@@ -28,6 +28,7 @@ pub fn list(
                 instances,
             })
             .collect(),
+        globals: Vec::new(),
     }
 }
 
@@ -103,6 +104,14 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
         size: v.size,
         path: v.path,
         image: v.image,
+        users: v
+            .users
+            .into_iter()
+            .map(|nid| FunctionId {
+                library: function.library.clone(),
+                function: nid,
+            })
+            .collect(),
         at,
     }
 }

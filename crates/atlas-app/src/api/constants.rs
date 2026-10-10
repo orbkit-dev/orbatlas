@@ -138,6 +138,8 @@ fn argument_row(library: &str, r: &crate::constants::ArgumentRow) -> ArgumentRow
         set: r.set.clone(),
         via: r.via.clone(),
         proposal: r.proposal.clone(),
+        values: r.values.clone(),
+        gaps: r.gaps.clone(),
     }
 }
 

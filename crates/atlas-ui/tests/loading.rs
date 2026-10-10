@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use atlas_api::{Atlas, FunctionId, Subject};
 use atlas_fake::Fake;
-use atlas_ui::views::make_set::READING;
+use atlas_ui::views::constants::MY_OWN;
+use atlas_ui::views::family_panel::{FROM_FREEBSD, READING, USE_IT};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -72,6 +73,16 @@ impl Slow {
             .unwrap_or_else(|| panic!("no button {label:?}"))
             .click();
         // The frame that reads the click, and the one after it.
+        self.h.run_steps(2);
+    }
+
+    /// An option of a panel, picked.
+    fn pick(&mut self, label: &str) {
+        self.h
+            .query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("no option {label:?}"))
+            .click();
         self.h.run_steps(2);
     }
 
@@ -183,27 +194,47 @@ fn name_it_clicked_while_its_proposal_is_loading_opens_once_it_answers() {
 }
 
 const CLOCK: &str = "clock_gettime · argument 1";
-const MAKE_AND_BIND: &str = "Make, its names applying to the type clockid_t";
+const MAKE_AND_BIND: &str = USE_IT;
 
-/// The make-set dialog opened for clock_gettime's argument over a slow project, its family not
-/// answered yet; `early` for the control.
+/// The family panel opened on FreeBSD's header for clock_gettime's argument over a slow
+/// project, another header picked whose family has not answered yet; `early` for the control.
 fn make_set(early: bool) -> Slow {
     let fake = Fake::tiny();
     let first = fake.recording().arg_values[0].function.clone();
     let mut s = slow(fake, Some(vec![Tab::Constants]), first, true);
-    s.h.state_mut().constants.dialog.early = early;
+    s.h.state_mut().constants.early = early;
+    s.h.state_mut().queue.turn(true);
+    for _ in 0..400 {
+        if s.has_button(CLOCK) {
+            break;
+        }
+        s.h.run_steps(1);
+    }
     s.button(CLOCK);
+    // The card offers the panel once the argument's details answer, FreeBSD's proposed family
+    // read with them.
+    for _ in 0..400 {
+        if s.has_button(MY_OWN) {
+            break;
+        }
+        s.h.run_steps(1);
+    }
+    s.button(MY_OWN);
+    s.button("From a FreeBSD header");
     s.quiet();
-    s.button("Apply a family of names…");
-    s.h.run_steps(2);
-    assert!(has(&s.h, "A new family of names"), "no dialog");
+    assert!(has(&s.h, FROM_FREEBSD), "no panel");
+    // Another header picked: its family is asked now.
+    s.pick(OTHER_HEADER);
     s
 }
+
+const OTHER_HEADER: &str = "include/time.h · CLOCK_*";
+const PROPOSED_HEADER: &str = "sys/sys/time.h · CLOCK_*";
 
 #[test]
 fn make_waits_for_the_family_and_the_edit_carries_its_source() {
     let mut s = make_set(false);
-    // Control: the family is Loading when the dialog opens, and Make says why it waits.
+    // Control: the family is Loading once the header is picked, and Use it says why it waits.
     assert!(has(&s.h, READING), "the family answered at once");
     let before = s.h.state().atlas.revision();
     s.button(MAKE_AND_BIND);
@@ -213,25 +244,27 @@ fn make_waits_for_the_family_and_the_edit_carries_its_source() {
         before,
         "a disabled Make was sent"
     );
-    assert!(has(&s.h, "A new family of names"));
+    assert!(has(&s.h, FROM_FREEBSD));
     assert!(!has(&s.h, READING));
-    assert!(s.has_button(MAKE_AND_BIND));
+    // The header proposed again, its family read: Use it carries its first #define.
+    s.pick(PROPOSED_HEADER);
+    s.quiet();
     s.button(MAKE_AND_BIND);
     s.quiet();
     assert_eq!(s.h.state().atlas.revision().0, before.0 + 1, "not made");
-    assert!(!has(&s.h, "A new family of names"), "the dialog stays open");
+    assert!(!has(&s.h, FROM_FREEBSD), "the panel stays open");
 }
 
 #[test]
 fn make_enabled_early_sends_an_edit_without_the_source_which_is_refused() {
     let mut s = make_set(true);
-    assert!(!has(&s.h, READING));
+    assert!(has(&s.h, READING));
     let before = s.h.state().atlas.revision();
     s.button(MAKE_AND_BIND);
     s.quiet();
     // The edit went out with no source: no answer is recorded for it, so it is refused.
     assert_eq!(s.h.state().atlas.revision(), before);
-    assert!(has(&s.h, "A new family of names"));
+    assert!(has(&s.h, FROM_FREEBSD));
     assert!(
         s.h.query_all_by_label_contains("was not recorded")
             .next()

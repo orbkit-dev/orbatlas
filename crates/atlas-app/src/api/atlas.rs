@@ -134,7 +134,14 @@ impl Atlas for App {
             let order = crate::workbench::grouped(0..l.rows.len(), |i| {
                 (l.rows[i].group, l.rows[i].permille)
             });
-            Ok(layouts::layouts(&l, &order, wb.marks().progress_line()))
+            let marks = wb.marks();
+            let mut out = layouts::layouts(&l, &order, marks.progress_line());
+            // ATL-55.9: what is left of each, from the progress read once per revision.
+            for row in &mut out.rows {
+                let entry = marks.layout_progress(&row.key, row.name.as_deref());
+                row.left = layouts::left(entry, row.name.is_some());
+            }
+            Ok(out)
         })
     }
 
@@ -152,7 +159,15 @@ impl Atlas for App {
                 .ok_or_else(|| missing(format!("{key}: no measured layout")))
         })?;
         let sources = self.offered_for(FormFor::Structure { layout: key.into() });
-        layouts::step_list(&steps, &findings, sources).map_err(unread)
+        let mut list = layouts::step_list(&steps, &findings, sources).map_err(unread)?;
+        // ATL-55.9: what each step proposes, taken from the step card in one click.
+        self.on_layout(&lib, key, |wb| {
+            if let Some(m) = wb.layout_model(key) {
+                layouts::propose(&wb.session, &m, key, &mut list);
+            }
+            Ok(())
+        })?;
+        Ok(list)
     }
 
     fn layout_proposals(
@@ -178,6 +193,15 @@ impl Atlas for App {
             Ok((names, types))
         })?;
         layouts::proposals(&names, &types).map_err(unread)
+    }
+
+    fn try_edits(
+        &self,
+        at: Revision,
+        trial: &atlas_api::EditTrial,
+    ) -> Result<atlas_api::Tried, Refusal> {
+        self.at(at)?;
+        self.tried(trial)
     }
 
     fn module_state(&self, at: Revision, library: &str) -> Result<Vec<Range>, Refusal> {
@@ -208,6 +232,46 @@ impl Atlas for App {
             None => Vec::new(),
         };
         layouts::step_list(&steps, &[], sources).map_err(unread)
+    }
+
+    fn range_detail(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<atlas_api::RangeDetail, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            let s = &wb.session;
+            let measured = s.shown_measured().map_err(refused)?;
+            let found = s.accesses_in(measured, start, end);
+            let mut by_at: Vec<&crate::globals::Access> = found.iter().collect();
+            by_at.sort_by_key(|a| a.at);
+            let mut users: Vec<FunctionId> = Vec::new();
+            for a in by_at {
+                let id = FunctionId {
+                    library: library.to_string(),
+                    function: s.function_start_id(measured, a.function),
+                };
+                if !users.contains(&id) {
+                    users.push(id);
+                }
+            }
+            Ok(atlas_api::RangeDetail {
+                start,
+                end,
+                accesses: found.iter().map(code::access).collect(),
+                users,
+                hands_out: s.range_hands_out(measured, start, end),
+                structure: s
+                    .module_ranges()
+                    .into_iter()
+                    .find(|r| r.start == start && r.end == end)
+                    .and_then(|r| r.structure),
+                image: measured["image"]["name"].as_str().unwrap_or("").to_string(),
+            })
+        })
     }
 
     fn function_list(&self, at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal> {
@@ -768,9 +832,12 @@ impl Atlas for App {
         self.at(at)?;
         let f = function;
         self.on_shown(&f.library, &f.function, |wb, _| {
-            wb.image_structures()
+            let mut list = wb
+                .image_structures()
                 .map(|l| structures::list(f, l))
-                .map_err(refused)
+                .map_err(refused)?;
+            list.globals = wb.image_globals().map_err(refused)?;
+            Ok(list)
         })
     }
 

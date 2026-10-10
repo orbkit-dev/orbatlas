@@ -108,30 +108,55 @@ struct Slot {
 }
 
 /// Everything the card of one step is drawn from, owned for the frame.
-struct Card {
-    kicker: String,
-    question: String,
-    proposal: CardProposal,
-    reason: String,
-    notes: Vec<String>,
-    source: Option<(Option<SourceKind>, String, bool, bool)>,
-    input_title: String,
-    inputs: Vec<(String, String, Option<String>)>,
-    preview: Option<CardPreview>,
-    refusal: Option<(String, String, Vec<String>)>,
-    ways: Vec<(String, Option<SourceKind>, String, String, bool)>,
-    primary: Option<(String, Option<String>)>,
-    secondary: Option<String>,
-    footnote: Option<String>,
-    pick_note: Option<String>,
-    input_note: Option<String>,
-    tone: Tone,
+pub(crate) struct Card {
+    pub(crate) kicker: String,
+    pub(crate) question: String,
+    pub(crate) proposal: CardProposal,
+    pub(crate) reason: String,
+    pub(crate) notes: Vec<String>,
+    pub(crate) source: Option<(Option<SourceKind>, String, bool, bool)>,
+    pub(crate) input_title: String,
+    pub(crate) inputs: Vec<(String, String, Option<String>)>,
+    pub(crate) preview: Option<CardPreview>,
+    pub(crate) refusal: Option<(String, String, Vec<String>)>,
+    pub(crate) ways: Vec<(String, Option<SourceKind>, String, String, bool)>,
+    pub(crate) primary: Option<(String, Option<String>)>,
+    pub(crate) secondary: Option<String>,
+    pub(crate) footnote: Option<String>,
+    pub(crate) pick_note: Option<String>,
+    pub(crate) input_note: Option<String>,
+    pub(crate) tone: Tone,
+}
+
+impl Card {
+    /// A card headed `kicker` asking `question`, `reason` under it, and nothing else yet.
+    pub(crate) fn of(kicker: String, question: String, reason: String) -> Card {
+        Card {
+            kicker,
+            question,
+            proposal: CardProposal::No,
+            reason,
+            notes: Vec::new(),
+            source: None,
+            input_title: String::new(),
+            inputs: Vec::new(),
+            preview: None,
+            refusal: None,
+            ways: Vec::new(),
+            primary: None,
+            secondary: None,
+            footnote: None,
+            pick_note: None,
+            input_note: None,
+            tone: Tone::Next,
+        }
+    }
 }
 
 /// What the card's after-preview shows: its title, its lines, a note.
-type CardPreview = (String, Vec<(Mark, String)>, Option<String>);
+pub(crate) type CardPreview = (String, Vec<(Mark, String)>, Option<String>);
 
-enum CardProposal {
+pub(crate) enum CardProposal {
     No,
     None(String),
     One(String),
@@ -1629,7 +1654,7 @@ fn choices_of(fill: &FillIn) -> Vec<(String, SourceKind, String, Edit)> {
 }
 
 /// The card drawn from what it is made of; what the person did.
-fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction> {
+pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction> {
     let choices: Vec<Choice> = match &c.proposal {
         CardProposal::Pick(list, _) => list
             .iter()

@@ -137,6 +137,16 @@ pub enum PanelPart<'a> {
     },
     /// A refusal of the panel's that names no field, with what it leaves as it was.
     Refused(&'a str),
+    /// Values and what each is named, in a sunken box (board `Family`: what a header names of
+    /// what callers pass); a value with no name says so, amber.
+    Table {
+        rows: Vec<(&'a str, &'a str, bool)>,
+    },
+    /// Lines of a difference, under a title (board `Family`: "libSceTiny.h gets").
+    Diff {
+        title: &'a str,
+        lines: Vec<(crate::atoms::Mark, &'a str)>,
+    },
 }
 
 /// The source the panel writes, as one line: its kind's tag, what it says and "change"; or, where
@@ -720,6 +730,53 @@ fn part_ui(
         }
         PanelPart::Refused(text) => {
             ui.add(egui::Label::new(small(text, c.red_soft)).wrap());
+        }
+        PanelPart::Table { rows } => {
+            egui::Frame::new()
+                .fill(c.sunken)
+                .corner_radius(f32::from(t.radius.frame))
+                .inner_margin(egui::Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = t.space.tight;
+                    for (value, name, named) in rows {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(
+                                egui::vec2(40.0, t.text.code + 4.0),
+                                Sense::hover(),
+                            );
+                            ui.painter().text(
+                                r.left_center(),
+                                egui::Align2::LEFT_CENTER,
+                                *value,
+                                t.font(t.text.code),
+                                c.purple,
+                            );
+                            ui.label(
+                                RichText::new(*name)
+                                    .font(t.font(t.text.code))
+                                    .color(if *named { c.bright } else { c.amber }),
+                            );
+                        });
+                    }
+                });
+        }
+        PanelPart::Diff { title, lines } => {
+            egui::Frame::new()
+                .fill(c.sunken)
+                .corner_radius(f32::from(t.radius.frame))
+                .inner_margin(egui::Margin::symmetric(0, 6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.horizontal(|ui| {
+                        ui.add_space(10.0);
+                        ui.label(small(title, c.muted));
+                    });
+                    for (mark, text) in lines {
+                        ui.add(crate::atoms::DiffLine::new(*mark, text));
+                    }
+                });
         }
         PanelPart::Group {
             title,

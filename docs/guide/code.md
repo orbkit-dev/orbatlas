@@ -79,9 +79,12 @@ under it. A name proposed is the first item, on green, *proposed · Enter*: Ente
 - a **local**: Rename or retype… (F2), Name only the value used here… (where the local merges
   several values), Split… (Split it into its values…, [Split a local](#split-a-local)), Show every
   use, Copy;
-- a **global**: Accept a name proposed for it, Name… (F2) ([Globals](globals.md)), Copy;
-- a **number** passed to a function of this library: Open this argument in
-  [Constants](constants.md), Copy the value; its head says its value in decimal;
+- a **global**: Accept a name proposed for it, Name… (F2) ([Globals](globals.md)), Open it in
+  Module state ([Module state](structures.md#module-state)), Show every function that touches it
+  (with how many do), Copy;
+- a **number** passed to a function of this library: Read it as the name its family proposes,
+  Give this value a name of your own…, Open this argument in [Constants](constants.md), Copy the
+  value; its head says its value in decimal;
 - every token: **Copy the line**, **Copy the function**.
 
 ![The menu of param_2, an argument of the function worked on: its step, never a write](img/argument-menu.png)

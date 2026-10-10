@@ -675,45 +675,107 @@ fn s_header() -> H {
     h
 }
 
+/// ATL-55.9, board `Structures`: TinyObject at its split step, the queue folded to its rail.
 fn s_structures_api() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    h.state_mut().sel.layout = Some("libSceTiny:pl1SObUN+Jg:arg0".into());
     show(&mut h, Tab::Structures);
-    click(&mut h, "TinyObject");
+    h.run_steps(4);
     h
 }
 
-/// ATL-42, ATL-44: this image's TinyPair, its second field removed, the gap selected, and a field
-/// being added there typed `int`: its size from the type.
+/// ATL-55.9, board `FieldMenu`: TinyObject's field at +8, its menu open.
+fn s_structures_menu() -> H {
+    let mut h = s_structures_api();
+    support::right_click(&mut h, "field +0x08");
+    h
+}
+
+/// ATL-55.9, board `FieldMenu`: the field at +0 named in its panel, a type that does not fit it
+/// refused beside it.
+fn s_structures_field() -> H {
+    let mut h = s_structures_api();
+    support::right_click(&mut h, "field +0x00");
+    button(&mut h, "Name and type it…");
+    type_into(&mut h, "name", "flags");
+    type_into(&mut h, "type", "const char *");
+    h
+}
+
+/// ATL-55.9, board `FieldMenu`: what kind of structure TinyObject is.
+fn s_structures_kind() -> H {
+    let mut h = s_structures_api();
+    button(&mut h, atlas_ui::views::structures::KIND_BUTTON);
+    h
+}
+
+/// ATL-55.9, board `ModuleState`: this image's TinyPair, moved here from Structures, its second
+/// field clicked and being retyped `int` in its panel: its size from the type.
 fn s_structures_image() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     // As a type card's Edit structure opens it.
     h.state_mut().sel.edit_image_structure("TinyPair");
     h.run_steps(4);
-    button(&mut h, "actions +0x8");
-    button(&mut h, "Remove +0x8");
-    button(&mut h, "Add a field at +0x8");
-    type_into(&mut h, "new field name", "len");
-    type_into(&mut h, "new field type", "int");
+    click(&mut h, "field +0x08");
+    type_into(&mut h, "type", "int");
     h
 }
 
+/// ATL-55.9, board `ModuleState`: what Module state lists, its queue open.
 fn s_module_state() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     show(&mut h, Tab::ModuleState);
-    click(&mut h, "0x10024 .. 0x1002c");
+    h.state_mut().queue.turn(true);
+    h.run_steps(4);
     h
 }
 
+/// ATL-55.9, board `Ranges`: a stretch with no name, its one question with three answers.
+fn s_module_state_range() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    h.state_mut()
+        .module_state
+        .open(atlas_ui::views::module_state::Item::Range(0x10030, 0x10040));
+    show(&mut h, Tab::ModuleState);
+    h
+}
+
+/// ATL-55.9, board `Ranges`: memory a function hands out, which belongs in a header.
+fn s_module_state_header() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    h.state_mut()
+        .module_state
+        .open(atlas_ui::views::module_state::Item::Range(0x10024, 0x1002c));
+    show(&mut h, Tab::ModuleState);
+    h
+}
+
+/// ATL-55.9, board `Constants`: clock_gettime's first argument, the first of the queue, at its
+/// names step.
 fn s_constants() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesMode")));
     show(&mut h, Tab::Constants);
-    button(&mut h, "clock_gettime · argument 1");
     h
 }
 
-fn s_make_set() -> H {
+/// ATL-55.9, board `Family`: a family from FreeBSD's headers, the header picked by the person,
+/// in the evidence's place.
+fn s_constants_family() -> H {
     let mut h = s_constants();
-    button(&mut h, "Apply a family of names…");
+    button(&mut h, atlas_ui::views::constants::MY_OWN);
+    button(&mut h, "From a FreeBSD header");
+    h
+}
+
+/// ATL-55.9, board `Family`: names of one's own for sceTinyTakesMode's argument, the value no
+/// name covers in its first row.
+fn s_constants_own() -> H {
+    let mut h = s_constants();
+    h.state_mut().queue.turn(true);
+    h.run_steps(4);
+    button(&mut h, "sceTinyTakesMode · argument 1");
+    h.state_mut().queue.turn(false);
+    h.run_steps(4);
     h
 }
 
@@ -809,10 +871,16 @@ const SHOTS: &[(&str, Make)] = &[
     ("assembly-both", s_assembly_both),
     ("header", s_header),
     ("structures-api", s_structures_api),
+    ("structures-menu", s_structures_menu),
+    ("structures-field", s_structures_field),
+    ("structures-kind", s_structures_kind),
     ("structures-image", s_structures_image),
     ("module-state", s_module_state),
+    ("module-state-range", s_module_state_range),
+    ("module-state-header", s_module_state_header),
     ("constants", s_constants),
-    ("make-set", s_make_set),
+    ("constants-family", s_constants_family),
+    ("constants-value", s_constants_own),
     ("name-it", s_name_it),
     ("review", s_review),
     ("review-change", s_review_change),

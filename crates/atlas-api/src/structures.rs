@@ -29,6 +29,25 @@ pub struct ImageStructures {
     /// Where they are saved: `annotations/<platform>/<firmware>/<library>.yaml`.
     pub path: String,
     pub structures: Vec<ImageStructureRow>,
+    /// The globals a person named (ATL-55.9, Module state's Named globals): each instance of a
+    /// structure of the image and each one value, by address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub globals: Vec<NamedGlobal>,
+}
+
+/// A global of the image's data a person named: its name, where it is, how many bytes it takes,
+/// the structure it is an instance of (`count` of them one after the other) or the one value's
+/// type.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedGlobal {
+    pub name: String,
+    pub at: u64,
+    pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
+    pub count: u64,
 }
 
 /// One structure of the list: its name, its size, how many fields it names and how many globals
@@ -56,6 +75,10 @@ pub struct ImageStructure {
     /// The check's contradictions of the structure, each with the field it is about (`+0xc`) or
     /// `None` for the whole.
     pub faults: Vec<StructureFault>,
+    /// The functions that touch it, through any instance, in the order of their first access
+    /// (ATL-55.9: the C Module state shows as its result is the first one's).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub users: Vec<FunctionId>,
 }
 
 impl ImageStructure {

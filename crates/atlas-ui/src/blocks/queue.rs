@@ -32,13 +32,15 @@ pub enum QueueAction {
 }
 
 /// How a group's head is drawn: conflicts red, the person's move bright and bold, ready green,
-/// the rest plain.
+/// what belongs in a header amber and bold, the rest plain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RowTone {
     Conflict,
     Move,
     Plain,
     Ready,
+    /// What belongs in a header though it is listed here (board `ModuleState`): amber.
+    Header,
 }
 
 /// One row: its key (what [`QueueAction::Open`] returns), its title, what stands on its right
@@ -383,6 +385,7 @@ fn head(ui: &mut Ui, t: &Tokens, g: &QueueGroup, open: bool) -> egui::Response {
         RowTone::Move => (c.bright, true),
         RowTone::Ready => (c.green, false),
         RowTone::Plain => (c.fg, false),
+        RowTone::Header => (c.amber, true),
     };
     let count_colour = if bold { colour } else { c.muted };
     let font = if bold {

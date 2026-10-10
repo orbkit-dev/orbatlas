@@ -254,10 +254,13 @@ fn a_job_of_no_form_refused_is_said_beside_its_button() {
     assert!(h.state().jobs.progress().is_some(), "the job did not start");
 }
 
+/// An argument whose details cannot be read says why where its material is (ATL-55.9: the
+/// family panel is reached from its step card, which it then cannot draw). The control: an
+/// argument whose details are recorded offers the panel and it opens, nothing refused.
 #[test]
-fn an_argument_s_dialog_that_cannot_open_says_so_under_its_row() {
+fn an_argument_whose_details_cannot_be_read_says_so_in_its_place() {
     let r = tiny();
-    // Both arguments unbound, the second's details taken away: its row's button refused.
+    // Both arguments unbound, the second's details taken away.
     let mut planted = r.clone();
     for c in &mut planted.constants {
         for a in &mut c.arguments {
@@ -274,38 +277,42 @@ fn an_argument_s_dialog_that_cannot_open_says_so_under_its_row() {
         mode.function,
         atlas_ui::words::argument(mode.argument.1)
     );
-    let f = r.arg_values[0].function.clone();
-    let mut h = window(planted, vec![Tab::Constants], Some(f.clone()));
-    // ATL-55.6: the argument worked on offers its dialog, under the queue that holds its row.
-    h.get_by_role_and_label(Role::Button, &row).click();
-    h.run_steps(4);
-    let mine = h
-        .get_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
-        .rect();
-    h.get_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
-        .click();
-    h.run_steps(6);
-    assert!(!h.state().constants.dialog.is_open(), "the dialog opened");
-    let why = h
-        .query_all_by_label_contains("refused: ")
-        .next()
-        .expect("the refusal is not drawn")
-        .rect();
-    assert!(
-        why.top() >= mine.bottom() - 1.0 && why.top() - mine.bottom() < 48.0,
-        "the refusal {why:?} is not under its argument's button {mine:?}"
+    let clock = planted.constants[0].arguments[0].clone();
+    let recorded = format!(
+        "{} · {}",
+        clock.function,
+        atlas_ui::words::argument(clock.argument.1)
     );
+    let f = r.arg_values[0].function.clone();
+    let mut h = window(planted.clone(), vec![Tab::Constants], Some(f.clone()));
+    h.state_mut().queue.turn(true);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, &row).click();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains("refused: ").next().is_some()
+            || h.query_all_by_label_contains("was not recorded")
+                .next()
+                .is_some(),
+        "the refusal is not drawn"
+    );
+    assert!(h.state().constants.panel.is_none(), "the panel opened");
     assert_eq!(h.state().status, None, "the status bar said it");
-    // Control: with its details recorded, the dialog opens and nothing is refused.
-    let mut h = window(r, vec![Tab::Constants], Some(f));
-    h.query_all_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
+    // Control: an argument of the same project whose details are recorded offers the panel, and
+    // it opens, nothing refused.
+    let mut h = window(planted, vec![Tab::Constants], Some(f));
+    h.state_mut().queue.turn(true);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, &recorded).click();
+    h.run_steps(6);
+    h.query_all_by_role_and_label(Role::Button, atlas_ui::views::constants::MY_OWN)
         .next()
         .expect("the button")
         .click();
     h.run_steps(6);
     assert!(
-        h.state().constants.dialog.is_open(),
-        "the dialog did not open"
+        h.state().constants.panel.is_some(),
+        "the panel did not open"
     );
     assert!(h.query_all_by_label_contains("refused: ").next().is_none());
 }

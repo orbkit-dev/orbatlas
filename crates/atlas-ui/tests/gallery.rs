@@ -232,6 +232,35 @@ fn every_atom_is_found_by_its_words() {
                 "No function in libSceTiny matches \"mmpa\".",
             ][..],
         ),
+        // ATL-55.9: the blocks of Structures, Constants and Module state.
+        ("byte-map", &["byte +0", "byte +17"][..]),
+        ("field-table", &["field +0x00", "field +0x10"][..]),
+        (
+            "evidence-column",
+            &[
+                "sceTinyTakesPath reads 4 bytes at +0x00",
+                "No code reads or writes these bytes yet.",
+            ][..],
+        ),
+        (
+            "choice-cards",
+            &[
+                "answer: Opaque",
+                "typedef struct TinyObject TinyObject;",
+                "two of its fields would overlap nothing",
+                "answer: One structure",
+            ][..],
+        ),
+        (
+            "edit-panel-family",
+            &[
+                "A family from FreeBSD",
+                "CLOCK_MONOTONIC_FAST",
+                "no name in this header",
+                "Use this family",
+                "libSceTiny.h gets",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -653,6 +682,12 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         "blocks/manual_page.rs",
         "blocks/freebsd_page.rs",
         "gallery/manual.rs",
+        // ATL-55.9: the byte map, the field table, the evidence column, the answers as cards.
+        "blocks/byte_map.rs",
+        "blocks/field_table.rs",
+        "blocks/evidence.rs",
+        "blocks/choice_cards.rs",
+        "gallery/state.rs",
     ] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),

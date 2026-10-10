@@ -147,6 +147,7 @@ impl Atlas for Timed {
         layout_proposals(k: &str, f: Option<usize>) -> Result<Proposals, Refusal>;
         module_state(l: &str) -> Result<Vec<Range>, Refusal>;
         range_steps(l: &str, s: u64, e: u64) -> Result<StepList, Refusal>;
+        range_detail(l: &str, s: u64, e: u64) -> Result<atlas_api::RangeDetail, Refusal>;
         function_list(q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
@@ -177,6 +178,7 @@ impl Atlas for Timed {
         review_detail(c: usize) -> Result<ReviewDetail, Refusal>;
         result(f: &FunctionId) -> Result<FunctionResult, Refusal>;
         preview_edit(e: &Edit) -> Result<EditPreview, Refusal>;
+        try_edits(t: &atlas_api::EditTrial) -> Result<atlas_api::Tried, Refusal>;
     }
 
     fn project(&self, at: Revision) -> Result<Project, Refusal> {

@@ -181,10 +181,37 @@ pub const SECTIONS: &[Section] = &[
         width: 900.0,
         draw: manual::freebsd,
     },
+    // ATL-55.9: Structures, Constants and Module state.
+    Section {
+        name: "byte-map",
+        width: 900.0,
+        draw: state::byte_map,
+    },
+    Section {
+        name: "field-table",
+        width: 1150.0,
+        draw: state::field_table,
+    },
+    Section {
+        name: "evidence-column",
+        width: 700.0,
+        draw: state::evidence,
+    },
+    Section {
+        name: "choice-cards",
+        width: 900.0,
+        draw: state::choice_cards,
+    },
+    Section {
+        name: "edit-panel-family",
+        width: 800.0,
+        draw: state::family,
+    },
 ];
 
 mod code;
 mod manual;
+mod state;
 mod steps;
 
 /// A section on the page: its heading, then the atom's states.

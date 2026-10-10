@@ -918,6 +918,19 @@ pub fn split_panel(
     }
 }
 
+/// A measured access to a range of the image's data, in atlas-api's words (ATL-55.9).
+pub fn access(a: &crate::globals::Access) -> Access {
+    Access {
+        address: a.address,
+        offset: a.offset,
+        width: a.width,
+        access: a.access.clone(),
+        function: a.name.clone(),
+        at: a.at,
+        role: a.role.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -70,6 +70,8 @@ pub struct StructureView {
     pub instances: Vec<(String, u64, u64)>,
     /// What the check says of it: the field it is about (`+0xc`), the code, the message.
     pub faults: Vec<(Option<String>, String, String)>,
+    /// The functions that touch it, by their identity, in the order of their first access.
+    pub users: Vec<String>,
 }
 
 /// A change as the workbench takes it: [`Reshape`] with its sources as picks of the source form.
@@ -156,6 +158,31 @@ impl Workbench {
                 })
                 .collect(),
         ))
+    }
+
+    /// The globals of the image shown's annotations/ a person named (ATL-55.9): each instance of a
+    /// structure and each one value, by address: its name, where, how many bytes, the structure
+    /// or the type, how many.
+    pub fn image_globals(&self) -> Result<Vec<atlas_api::NamedGlobal>, String> {
+        let file = self
+            .session
+            .shown_file()
+            .ok_or("no annotations file is open for the image shown")?;
+        let a = file.annotations()?;
+        let mut out: Vec<atlas_api::NamedGlobal> = a
+            .globals
+            .iter()
+            .map(|g| atlas_api::NamedGlobal {
+                name: g.name.clone(),
+                at: g.at,
+                size: g.size,
+                structure: (!g.scalar).then(|| g.structure.clone()),
+                ty: g.ty.clone(),
+                count: g.count,
+            })
+            .collect();
+        out.sort_by_key(|g| g.at);
+        Ok(out)
     }
 
     /// The bytes a field of `spelling` holds in a structure of the image shown (ATL-44): the size
@@ -253,7 +280,17 @@ impl Workbench {
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
+        let mut users: Vec<String> = Vec::new();
+        let mut first: Vec<&RowAccess> = accesses.iter().collect();
+        first.sort_by_key(|x| x.at);
+        for x in first {
+            let id = self.session.function_start_id(&measured, x.function);
+            if !users.contains(&id) {
+                users.push(id);
+            }
+        }
         Ok(StructureView {
+            users,
             name: s.name.clone(),
             size: s.size,
             path,

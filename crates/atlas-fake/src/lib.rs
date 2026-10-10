@@ -49,7 +49,7 @@ pub mod typed {
     pub const RENAMED: &str = "_atlas";
     /// ATL-44: the types whose size the recorder asks of a field, beside those its tables hold:
     /// a pointer, an int, an array of 11, and one this tool cannot size ([`UNSIZED`]).
-    pub const FIELD_TYPES: &[&str] = &["const char *", "int", "int [11]", UNSIZED];
+    pub const FIELD_TYPES: &[&str] = &["const char *", "int", "int [11]", "uint32_t", UNSIZED];
     /// A type no size is known of: the size stays a person's.
     pub const UNSIZED: &str = "AtlasOpaque";
     /// ATL-39: a prototype typed for an unexported function: its return type, and its one
@@ -156,6 +156,9 @@ pub struct Recording {
     pub module_state: Vec<(String, Vec<Range>)>,
     #[serde(default)]
     pub range_steps: Vec<((String, u64, u64), StepList)>,
+    /// ATL-55.9: each range whole.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub range_details: Vec<((String, u64, u64), atlas_api::RangeDetail)>,
     /// The function view's answers (ATL-2.3).
     #[serde(default)]
     pub function_views: FunctionViews,
@@ -209,6 +212,10 @@ pub struct Recording {
     pub results: Vec<(FunctionId, Result<atlas_api::FunctionResult, Refusal>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edit_previews: Vec<(Edit, Result<atlas_api::EditPreview, Refusal>)>,
+    /// ATL-55.9: each edit trial recorded: every structure step's proposal, tried on its
+    /// structure's definition.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edit_trials: Vec<(atlas_api::EditTrial, Result<atlas_api::Tried, Refusal>)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -389,6 +396,18 @@ impl Fake {
                         s.name,
                         t.edit.family()
                     ));
+                }
+            }
+        }
+        // ATL-55.9: each structure step's proposal has its trial on the structure's definition.
+        for (key, list) in &r.layout_steps {
+            for p in list.steps.iter().filter_map(|x| x.proposal.as_ref()) {
+                let trial = atlas_api::EditTrial {
+                    of: atlas_api::TrialOf::Layout { key: key.clone() },
+                    edits: p.edits.clone(),
+                };
+                if !r.edit_trials.iter().any(|(t, _)| *t == trial) {
+                    gaps.push(format!("no trial of {key}'s proposal {}", p.value));
                 }
             }
         }
@@ -840,6 +859,24 @@ impl Atlas for Fake {
         )
     }
 
+    fn range_detail(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<atlas_api::RangeDetail, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .range_details
+                .iter()
+                .find(|((l, s, e), _)| l == library && *s == start && *e == end)
+                .map(|(_, d)| d),
+            || format!("the range {start:#x}..{end:#x}"),
+        )
+    }
+
     fn function_list(&self, at: Revision, query: &ListQuery) -> Result<FunctionList, Refusal> {
         self.at(at)?;
         self.recording.function_views.list(query)
@@ -1114,6 +1151,22 @@ impl Atlas for Fake {
                 .find(|(f, _)| f == function)
                 .map(|(_, r)| r),
             || format!("the result of {}", function.function),
+        )?
+    }
+
+    fn try_edits(
+        &self,
+        at: Revision,
+        trial: &atlas_api::EditTrial,
+    ) -> Result<atlas_api::Tried, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .edit_trials
+                .iter()
+                .find(|(t, _)| t == trial)
+                .map(|(_, p)| p),
+            || "the trial of those edits".to_string(),
         )?
     }
 

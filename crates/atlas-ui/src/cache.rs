@@ -1016,6 +1016,28 @@ impl Atlas for Cached {
         })
     }
 
+    fn range_detail(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<atlas_api::RangeDetail, Refusal> {
+        let l = library.to_string();
+        self.ask(key!("range_detail", library, start, end), at, move |a| {
+            a.range_detail(at, &l, start, end)
+        })
+    }
+
+    fn try_edits(
+        &self,
+        at: Revision,
+        trial: &atlas_api::EditTrial,
+    ) -> Result<atlas_api::Tried, Refusal> {
+        let t = trial.clone();
+        self.ask(key!("try_edits", trial), at, move |a| a.try_edits(at, &t))
+    }
+
     fn unsaved(&self, at: Revision) -> Result<atlas_api::Unsaved, Refusal> {
         self.ask(key!("unsaved"), at, move |a| a.unsaved(at))
     }

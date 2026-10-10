@@ -1146,6 +1146,10 @@ pub trait Atlas: Send {
         key: &str,
         field: Option<usize>,
     ) -> Result<Proposals, Refusal>;
+    /// ATL-55.9: edits tried in order over the session and put back, nothing of them kept: what
+    /// an API structure's definition or a function's C would read after them (a step card's
+    /// after-preview). A refused edit is answered with its refusal; the revision stays.
+    fn try_edits(&self, at: Revision, trial: &EditTrial) -> Result<Tried, Refusal>;
     /// The measured candidate ranges of a library's module state.
     fn module_state(&self, at: Revision, library: &str) -> Result<Vec<Range>, Refusal>;
     fn range_steps(
@@ -1155,6 +1159,15 @@ pub trait Atlas: Send {
         start: u64,
         end: u64,
     ) -> Result<StepList, Refusal>;
+    /// ATL-55.9: a candidate range whole: its accesses, the functions that make them, what hands
+    /// it out.
+    fn range_detail(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<RangeDetail, Refusal>;
     // ATL-2.3, the function view.
     /// A library's functions, grouped, narrowed as asked.
     fn function_list(&self, at: Revision, query: &ListQuery) -> Result<FunctionList, Refusal>;

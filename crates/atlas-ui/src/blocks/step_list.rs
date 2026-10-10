@@ -57,11 +57,30 @@ pub struct StepRow<'a> {
 #[derive(Clone, Debug)]
 pub struct StepList<'a> {
     rows: &'a [StepRow<'a>],
+    title: &'a str,
+    count: Option<&'a str>,
 }
 
 impl<'a> StepList<'a> {
     pub fn new(rows: &'a [StepRow<'a>]) -> StepList<'a> {
-        StepList { rows }
+        StepList {
+            rows,
+            title: LABEL,
+            count: None,
+        }
+    }
+
+    /// Another title than "All steps" (board `ModuleState`: "What the tool noticed"); the list is
+    /// found by it.
+    pub fn title(mut self, title: &'a str) -> StepList<'a> {
+        self.title = title;
+        self
+    }
+
+    /// What the head says of the rows, in place of how many are left ("2 open").
+    pub fn count(mut self, count: &'a str) -> StepList<'a> {
+        self.count = Some(count);
+        self
     }
 
     /// How many are left: neither done nor skipped.
@@ -86,13 +105,14 @@ impl<'a> StepList<'a> {
                 ui.horizontal(|ui| {
                     ui.add_space(t.space.card);
                     ui.label(
-                        RichText::new(LABEL)
+                        RichText::new(self.title)
                             .font(t.bold_in(ui.ctx(), t.text.body))
                             .color(c.bright),
                     );
-                    let words = match left {
-                        0 => "nothing left".to_string(),
-                        n => format!("{n} left"),
+                    let words = match (self.count, left) {
+                        (Some(c), _) => c.to_string(),
+                        (None, 0) => "nothing left".to_string(),
+                        (None, n) => format!("{n} left"),
                     };
                     ui.label(
                         RichText::new(words)
@@ -108,7 +128,8 @@ impl<'a> StepList<'a> {
                 }
             })
             .response;
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, LABEL));
+        let title = self.title;
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, title));
         clicked
     }
 }

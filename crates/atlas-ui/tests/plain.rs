@@ -253,7 +253,7 @@ fn walk(r: &Recording) -> Found {
             found.scan(&h2, &m, &format!("Constants, {row}"));
             steps(&mut h2, &m, &mut found, &format!("Constants, {row}"));
             for b in [
-                atlas_ui::views::constants::APPLY_FAMILY,
+                atlas_ui::views::constants::MY_OWN,
                 atlas_ui::views::constants::FAMILY_FOR_IT,
             ] {
                 if press(&mut h2, b) {

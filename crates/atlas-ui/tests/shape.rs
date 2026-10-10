@@ -1,12 +1,12 @@
 //! ATL-6: what atlas-api gained of the session's edits, over atlas-fake's recording of atlas-app
 //! over tiny.c (recordings/tiny.json), by accessibility label: a parameter's suggestion taken by
-//! its rank and a flow's name taken, from the parameter step's card (ATL-55.4); a field added, a structure
-//! made opaque and an argument bound to a named structure, in the layouts view. Every check is
-//! paired with a control.
+//! its rank and a flow's name taken, from the parameter step's card (ATL-55.4). A field added, a
+//! structure made opaque and an argument bound to a named structure are Structures' (tests/structures.rs,
+//! ATL-55.9). Every check is paired with a control.
 
 mod support;
 
-use atlas_api::{Edit, FunctionId, StepAt, StructureCandidate};
+use atlas_api::{FunctionId, StepAt};
 use atlas_fake::{Fake, Recording};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
@@ -213,87 +213,4 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
         &h,
         "where the argument goes, written out as its source"
     ));
-}
-
-/// The layouts view alone in the window, layout `row` chosen.
-fn layouts(r: Recording, row: &str) -> Harness<'static, AtlasUi> {
-    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.show_tab(Tab::Structures);
-    let mut h = harness_sized(app, TALL);
-    h.run_steps(2);
-    // ATL-55.3: a layout no name names is listed by what its key says, no name yet.
-    let shown = atlas_ui::words::layout_row(row).unwrap_or_else(|| row.to_string());
-    click(&mut h, &shown);
-    h
-}
-
-/// A layout tiny binds no structure to.
-const UNBOUND: &str = "libSceTiny:MJ0kZzetO8g:arg0";
-
-#[test]
-fn a_field_is_added_where_a_structure_is_bound_and_refused_where_none_is() {
-    let mut h = layouts(tiny(), "TinyObject");
-    let before = revision(&h);
-    button(&mut h, "Add a field");
-    assert_eq!(revision(&h), before + 1, "the field was not added");
-    assert_eq!(
-        support::confirmed(&h).as_deref(),
-        Some("A field added after the last")
-    );
-    // Control: no structure is bound to this one, so nothing is added.
-    let mut h = layouts(tiny(), UNBOUND);
-    let before = revision(&h);
-    button(&mut h, "Add a field");
-    assert_eq!(revision(&h), before);
-    assert!(has(&h, "name the structure first"));
-}
-
-#[test]
-fn a_structure_is_made_opaque_and_offered_its_fields_again() {
-    let mut h = layouts(tiny(), "TinyObject");
-    // Control: laid out, it is offered as opaque and not as laid out.
-    assert!(has_button(&h, "Mark opaque"));
-    assert!(!has_button(&h, "Lay out its fields"));
-    button(&mut h, "Mark opaque");
-    assert!(has_button(&h, "Lay out its fields"), "opaque is not shown");
-    assert!(!has_button(&h, "Mark opaque"));
-}
-
-#[test]
-fn an_argument_is_bound_to_a_named_structure_by_its_candidate() {
-    let mut r = tiny();
-    let layout = r
-        .layout
-        .iter_mut()
-        .find(|l| l.key == UNBOUND)
-        .expect("the layout is recorded");
-    layout.candidates.push(StructureCandidate {
-        rank: 1,
-        structure: "TinyObject".into(),
-        evidence: vec!["one object with libSceTiny:pl1SObUN+Jg:arg0 at 1 call site(s)".into()],
-        contradictions: vec![],
-    });
-    let bind = Edit::BindStructure {
-        layout: UNBOUND.into(),
-        rank: 1,
-    };
-    r.commands.retain(|(e, _)| *e != bind);
-    r.commands
-        .push((bind, Ok("arg 0 bound to TinyObject".into())));
-    let mut h = layouts(r, UNBOUND);
-    assert!(has(
-        &h,
-        "one object with the structure of pl1SObUN+Jg's argument 1 at 1 call site(s)"
-    ));
-    button(&mut h, "Use TinyObject for this argument");
-    let atlas = &h.state().atlas;
-    let l = atlas.layout(atlas.revision(), UNBOUND).expect("the layout");
-    assert_eq!(l.name.as_deref(), Some("TinyObject"));
-    assert!(
-        l.candidates.is_empty(),
-        "a bound layout still offers candidates"
-    );
-    // Control: tiny's own recording offers no candidate, so nothing is offered to bind.
-    let h = layouts(tiny(), UNBOUND);
-    assert!(!has_button(&h, "Use TinyObject for this argument"));
 }

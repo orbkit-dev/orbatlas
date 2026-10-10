@@ -1,123 +1,324 @@
-//! ATL-2.6, rebuilt by ATL-15: the constants view (ps4-abi decision-41). On the left every argument
-//! callers pass constants to, one compact row each (the function, the argument, its parameter, a
-//! badge with its set or its best proposal, and Bind to set… where none is bound), filtered and
-//! searched, grouped by library; below them the sets, A new set… at their top. An argument selected
-//! shows at once what callers pass and the FreeBSD families proposed for it, each with what it
-//! covers and its gaps; a set selected shows its values, each with its origin's chip, its gaps, the
-//! C as it reads with it, and its steps. A set is made and bound in one dialog ([`MakeSet`]). And an
-//! argument's values row in the function view.
+//! Constants (docs/ui/redesign.md 4, boards `Constants` and `Family`, ATL-55.9; ATL-2.6, ATL-15):
+//! the arguments whose callers pass plain numbers. The queue lists them, your move where a value
+//! is still a number nobody chose to leave, ready where every value has a name or is left a
+//! number; the families of names they draw from under them. The material is what callers pass,
+//! each value with its call sites and its name; the result is the header fragment and every call
+//! site as the C reads; the steps are the names, where they apply, each value with no name, ready.
+//! A new family is the panel in the evidence's place ([`super::family_panel`]); removing a family
+//! asks a small confirmation. An argument's values row in the function view opens it here.
 
-use egui::{RichText, Ui};
+use std::collections::BTreeSet;
+
+use egui::{Id, RichText, Ui};
 
 use atlas_api::{
-    ArgValues, ArgumentDetails, ArgumentRow, Atlas, BindTarget, ConstantList, ConstantSet, Edit,
-    Family, FamilyYield, FormFor, FunctionId, HeaderProposal, Refusal, SetKind, Source, SourceLine,
-    StepKind,
+    ArgValues, ArgumentDetails, ArgumentRow, Atlas, BindTarget, Command, ConstantList, ConstantSet,
+    Edit, FamilyProposal, FamilyYield, FormFor, FunctionId, Refusal, SetKind,
 };
 
-use super::layouts::{library, send};
-use super::make_set::MakeSet;
-use super::step_panel::{self, StepPanel};
-use crate::blocks::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
-use crate::components::{chip, dialog, SourceChoice, Tone};
-use crate::theme::Theme;
+use super::family_panel::{self, FamilyPanel};
+use super::function::{draw, Card, CardProposal};
+use super::own::Own;
+use crate::atoms::Mark;
+use crate::blocks::shell::column;
+use crate::blocks::step_card::Tone;
+use crate::blocks::{
+    Columns, EvidenceColumn, EvidenceItem, FieldRow, FieldTable, Queue, QueueAction, QueueGroup,
+    QueueRow, QueueScope, ResultPanel, RowMark, RowState, RowTone, Status, StepCardAction,
+    StepList as StepListBlock, StepRow,
+};
+use crate::theme::{SourceKind, Theme, Tokens};
 use crate::{LineAt, Selection};
 
-/// What is typed in the view, kept while the set shown is the same.
-#[derive(Default)]
-struct Draft {
-    set: Option<String>,
-    own: bool,
-    tree: String,
-    header: String,
-    prefix: String,
-    value: String,
-    name: String,
-    ty: String,
-    function: usize,
-    param: String,
-    returns: bool,
-    /// The source a value or a binding is written with: the line offered, or the one form.
-    source: Option<SourceChoice>,
-    /// The line selected in the code view, as the view was last drawn.
-    line: Option<LineAt>,
-    family: Option<Result<FamilyYield, String>>,
-    headers: Option<Result<Vec<HeaderProposal>, String>>,
-    refusal: Option<String>,
-}
-
-/// Which arguments the list shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Filter {
-    #[default]
-    All,
-    /// No set bound.
-    NoSet,
-    /// No set bound, and something proposed.
-    Proposed,
-}
-
-/// The dialog asked for an argument whose details have not answered yet: opened once they have.
-#[derive(Clone)]
-struct Opening {
-    argument: (FunctionId, usize),
-    family: Option<Family>,
-    existing: Option<String>,
-}
-
-#[derive(Default)]
-pub struct ConstantsView {
-    steps: StepPanel,
-    draft: Draft,
-    /// The argument selected, where one is rather than a set.
-    pub argument: Option<(FunctionId, usize)>,
-    /// Whether anything was selected yet: the first argument is, when the view first draws.
-    chosen: bool,
-    pub filter: Filter,
-    search: String,
-    /// The dialog that makes a set; public for a test's control (ATL-21).
-    pub dialog: MakeSet,
-    opening: Option<Opening>,
-    removing: bool,
-    /// Why the dialog asked for an argument did not open, beside that argument's button.
-    open_refused: Option<OpenRefused>,
-}
-
-/// An argument whose dialog did not open, and why.
-type OpenRefused = ((FunctionId, usize), String);
-
-/// The buttons that make a family of names, and that apply one to an argument (section 3: a set
-/// of constants is a family of names; a binding, where its names apply).
-pub const NEW_FAMILY: &str = "A new family of names…";
-pub const APPLY_FAMILY: &str = "Apply a family of names…";
-/// The button that makes a family for one argument, its dialog filled from it.
+/// The queue's search, its scope's question and its groups' titles (board `Constants`).
+pub const SEARCH: &str = "Find an argument or a family";
+pub const SCOPE: &str = "Show the arguments of";
+pub const FAMILIES: &str = "Families of names";
+/// The button that makes a family of names (section 3: a set of constants is a family of names).
+pub const NEW_FAMILY: &str = "A new family…";
+/// The function view's button that makes a family for one argument: it opens the argument here.
 pub const FAMILY_FOR_IT: &str = "A family of names for it…";
+/// The card's secondary on the names step (board `Constants`).
+pub const MY_OWN: &str = "My own values…";
+/// The material's note (board `Constants`).
+pub const MEASURED_NOTE: &str =
+    "The values and their call sites are measured. You choose the names and where they apply.";
+pub const EVIDENCE_NOTE: &str =
+    "Only what bears on this step. Click a call site to open the code around it.";
+/// A family's confirmation.
+pub const REMOVE: &str = "Remove the family…";
+pub const REMOVE_IT: &str = "Remove it";
 
-/// Whether `row` passes the filter and the search (its function, parameter, type, set or
-/// proposal, ignoring case).
-fn shown(row: &ArgumentRow, filter: Filter, search: &str) -> bool {
-    let pass = match filter {
-        Filter::All => true,
-        Filter::NoSet => row.set.is_none(),
-        Filter::Proposed => row.set.is_none() && row.proposal.is_some(),
-    };
-    let needle = search.trim().to_lowercase();
-    let found = needle.is_empty()
-        || [
-            Some(&row.function),
-            row.param.as_ref(),
-            row.ty.as_ref(),
-            row.set.as_ref(),
-            row.proposal.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|w| w.to_lowercase().contains(&needle));
-    pass && found
+/// What Constants works on: an argument, or a family of names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Item {
+    Argument((FunctionId, usize)),
+    Family(String),
 }
 
-/// An argument's label in the list and its details: `clock_gettime · argument 1`.
-fn label(row: &ArgumentRow) -> String {
+impl Item {
+    fn key(&self) -> String {
+        match self {
+            Item::Argument((f, p)) => format!("arg:{}/{}/{p}", f.library, f.function),
+            Item::Family(s) => format!("set:{s}"),
+        }
+    }
+}
+
+/// An argument's step (board `Constants`): its names, where they apply, a value with no name,
+/// ready.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Names,
+    AppliesTo,
+    Value(i64, String),
+    Ready,
+}
+
+/// One step: what it is, where it stands, what it holds, who says so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub kind: Kind,
+    pub done: bool,
+    pub skipped: bool,
+    pub value: String,
+    pub by: Option<SourceKind>,
+}
+
+impl Step {
+    pub fn label(&self) -> String {
+        match &self.kind {
+            Kind::Names => "Names".into(),
+            Kind::AppliesTo => "Applies to".into(),
+            Kind::Value(_, w) => format!("Value {w}"),
+            Kind::Ready => "Ready".into(),
+        }
+    }
+
+    /// Its key, as the viewer's own state keeps it skipped.
+    pub fn key(&self, argument: &(FunctionId, usize)) -> String {
+        let k = match &self.kind {
+            Kind::Names => "names".to_string(),
+            Kind::AppliesTo => "applies".to_string(),
+            Kind::Value(v, _) => format!("value:{v}"),
+            Kind::Ready => "ready".to_string(),
+        };
+        format!(
+            "constant:{}:{}:{}:{k}",
+            argument.0.library, argument.0.function, argument.1
+        )
+    }
+}
+
+/// The type an argument's names may apply to everywhere, where its parameter has one.
+pub fn type_target(d: &ArgumentDetails) -> Option<String> {
+    d.make.targets.iter().find_map(|(t, _)| match t {
+        BindTarget::Type { ty } => Some(ty.clone()),
+        _ => None,
+    })
+}
+
+/// What names apply to where they apply to this argument alone, as atlas-app offers it: its
+/// parameter, or a libc function's parameter by its name.
+pub fn own_target(d: &ArgumentDetails) -> BindTarget {
+    d.make
+        .targets
+        .iter()
+        .map(|(t, _)| t)
+        .find(|t| !matches!(t, BindTarget::Type { .. }))
+        .cloned()
+        .unwrap_or_else(|| BindTarget::Param {
+            function: d.row.argument.0.clone(),
+            param: d.row.argument.1,
+        })
+}
+
+/// The values a step asks a name of: the bound family's gaps, else what the family proposed
+/// misses.
+pub fn unnamed(d: &ArgumentDetails) -> Vec<(i64, String)> {
+    let gap_words: Vec<String> = if d.row.set.is_some() {
+        d.gaps.clone()
+    } else {
+        proposed_family(d)
+            .map(|f| f.misses.clone())
+            .unwrap_or_default()
+    };
+    d.passed
+        .iter()
+        .filter(|p| gap_words.contains(&p.words))
+        .map(|p| (p.value, p.words.clone()))
+        .collect()
+}
+
+/// The edit an argument's names step proposes: the family that exists applied to it, or the
+/// FreeBSD family proposed made, its first #define as the source (a number's Read it as… sends
+/// the same edit).
+pub fn names_edit(d: &ArgumentDetails, yielded: Option<&FamilyYield>) -> Option<Edit> {
+    let library = d.row.argument.0.library.clone();
+    let param = own_target(d);
+    if let Some(existing) = &d.make.existing {
+        let source = d
+            .sets
+            .iter()
+            .find(|s| s.set == *existing)
+            .and_then(|s| s.source.clone())?;
+        return Some(Edit::ConstantBind {
+            library,
+            set: existing.clone(),
+            target: param,
+            source,
+        });
+    }
+    let from = d.make.from.clone()?;
+    let source = yielded
+        .and_then(|y| y.source.clone())
+        .or_else(|| d.make.source.clone());
+    Some(Edit::ConstantMake {
+        library,
+        set: d.make.name.clone(),
+        kind: d.make.kind,
+        from: Some(from),
+        values: Vec::new(),
+        bind: Some(param),
+        source,
+    })
+}
+
+/// The FreeBSD family an argument's names step proposes, where it proposes one.
+pub fn proposed_family(d: &ArgumentDetails) -> Option<&FamilyProposal> {
+    d.families
+        .iter()
+        .find(|f| Some(&f.family) == d.make.from.as_ref())
+}
+
+/// An argument's steps (board `Constants`), each with where it stands; a step the viewer skipped
+/// (a value left a number, the names left to this argument) counts as settled.
+pub fn steps(
+    d: &ArgumentDetails,
+    set: Option<&ConstantSet>,
+    skipped: &BTreeSet<String>,
+) -> Vec<Step> {
+    let a = &d.row.argument;
+    let bound = d.row.set.is_some();
+    let mut out = vec![Step {
+        kind: Kind::Names,
+        done: bound,
+        skipped: false,
+        value: match (&d.row.set, set.and_then(|s| s.from.as_ref())) {
+            (Some(_), Some(f)) => format!("{}* from {}", f.prefix, f.header),
+            (Some(n), None) => format!("{n}, names of your own"),
+            _ => String::new(),
+        },
+        by: set.map(|s| {
+            if s.from.is_some() {
+                SourceKind::Freebsd
+            } else {
+                SourceKind::You
+            }
+        }),
+    }];
+    let to_type = d.row.via.as_deref() == Some("type");
+    let applies = Step {
+        kind: Kind::AppliesTo,
+        done: bound && (to_type || type_target(d).is_none()),
+        skipped: false,
+        value: if to_type {
+            format!("the type {}", d.row.ty.clone().unwrap_or_default())
+        } else {
+            "this argument only".into()
+        },
+        by: Some(if to_type {
+            SourceKind::Freebsd
+        } else {
+            SourceKind::You
+        }),
+    };
+    let skip = bound && !applies.done && skipped.contains(&applies.key(a));
+    out.push(Step {
+        skipped: skip,
+        ..applies
+    });
+    for (v, w) in unnamed(d) {
+        let s = Step {
+            kind: Kind::Value(v, w),
+            done: false,
+            skipped: false,
+            value: "left as a number".into(),
+            by: Some(SourceKind::You),
+        };
+        let skip = skipped.contains(&s.key(a));
+        out.push(Step { skipped: skip, ..s });
+    }
+    let all = out.iter().all(|s| s.done || s.skipped);
+    out.push(Step {
+        kind: Kind::Ready,
+        done: all,
+        skipped: false,
+        value: "nothing left".into(),
+        by: Some(SourceKind::You),
+    });
+    out
+}
+
+/// The step shown: the one jumped to, else the first neither done nor skipped.
+pub fn next(steps: &[Step], jumped: Option<usize>) -> Option<usize> {
+    jumped
+        .filter(|i| *i < steps.len())
+        .or_else(|| steps.iter().position(|s| !s.done && !s.skipped))
+}
+
+/// Values in a list, as a sentence says them: `0, 4, 12 and 19`.
+fn list_words(v: &[String]) -> String {
+    match v {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// What is left of an argument, as its queue row says it (board `Constants`).
+pub fn left_words(r: &ArgumentRow) -> String {
+    let joined = |v: &[String]| v.join(", ");
+    match &r.set {
+        None if r.values.is_empty() => format!("{} values passed, no names yet", r.passed),
+        None => format!(
+            "values {} {} no names",
+            joined(&r.values),
+            if r.values.len() == 1 { "has" } else { "have" }
+        ),
+        Some(s) if r.gaps.is_empty() => format!("names come from {s}"),
+        Some(s) => format!(
+            "names come from {s} · {} {} no name",
+            joined(&r.gaps),
+            if r.gaps.len() == 1 { "has" } else { "have" }
+        ),
+    }
+}
+
+/// Whether an argument's row is ready: a family names it and every value it is passed has a name
+/// or is left a number by the viewer.
+pub fn row_ready(r: &ArgumentRow, skipped: &BTreeSet<String>) -> bool {
+    r.set.is_some()
+        && r.gaps.iter().all(|g| {
+            let value = family_panel::parse_value(g).unwrap_or_default();
+            skipped.contains(&format!(
+                "constant:{}:{}:{}:value:{value}",
+                r.argument.0.library, r.argument.0.function, r.argument.1
+            ))
+        })
+}
+
+/// A header's `#include` as a caller writes it: `sys/sys/time.h` is `<sys/time.h>`.
+pub fn include_of(header: &str) -> String {
+    let h = header
+        .strip_prefix("include/")
+        .or_else(|| header.strip_prefix("sys/"))
+        .unwrap_or(header);
+    format!("<{h}>")
+}
+
+/// An argument's label: `clock_gettime · argument 1`.
+pub fn label(row: &ArgumentRow) -> String {
     format!(
         "{} · {}",
         row.function,
@@ -125,80 +326,124 @@ fn label(row: &ArgumentRow) -> String {
     )
 }
 
-/// What the list and the details do, picked while they draw.
-enum Pick {
-    Set(String),
-    Argument((FunctionId, usize)),
-    /// The dialog for an argument: a family asked for, or a set that exists to bind.
-    Dialog(Opening),
-    NewSet,
+/// A call site of the argument as the C reads it: `clock_gettime(4, …);`.
+pub fn call_words(function: &str, position: usize, value: &str) -> String {
+    let before = "…, ".repeat(position);
+    format!("{function}({before}{value}, …);")
+}
+
+fn send(atlas: &mut dyn Atlas, edit: Edit) -> Result<(), Refusal> {
+    let against = atlas.revision();
+    atlas.command(Command { against, edit }).map(|_| ())
+}
+
+/// The source a family's own values are offered first.
+fn set_source(atlas: &dyn Atlas, library: &str, set: &str) -> Option<atlas_api::SourceLine> {
+    atlas
+        .constant_set(atlas.revision(), library, set)
+        .ok()
+        .and_then(|s| s.steps.sources.first().cloned())
+}
+
+#[derive(Default)]
+pub struct ConstantsView {
+    item: Option<Item>,
+    /// The step jumped to from the step list, for the item shown.
+    jumped: Option<usize>,
+    /// What is typed for the step shown: a value's name.
+    typed: String,
+    /// The source a value's name is written with, where "change" opened its form.
+    source: Option<crate::components::SourceChoice>,
+    /// The panel in the evidence's place (board `Family`).
+    pub panel: Option<FamilyPanel>,
+    /// The panel's Use it enabled before FreeBSD's family answered (only a control of the
+    /// tests sets it).
+    pub early: bool,
+    /// The panel asked for an argument whose details have not answered yet: (own, value).
+    opening: Option<((FunctionId, usize), bool, Option<i64>)>,
+    removing: bool,
+    search: String,
+    refused: Option<String>,
+    /// What the last edit made here changed: the values it named, at the revision it made.
+    changed: Option<(atlas_api::Revision, Vec<String>)>,
 }
 
 impl ConstantsView {
-    /// Show the argument `argument` (ATL-55.7: a number's Open this argument in Constants).
+    /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
+    pub fn editing(&self) -> bool {
+        self.panel.is_some()
+    }
+
+    /// Shows the argument `argument` (ATL-55.7: a number's Open this argument in Constants).
     pub fn open_argument(&mut self, argument: (FunctionId, usize)) {
-        self.argument = Some(argument);
-        self.chosen = true;
+        self.open(Item::Argument(argument));
     }
 
-    /// Show `set`: from a link elsewhere (an argument's values row).
-    pub fn open(&mut self, sel: &mut Selection, set: &str) {
-        sel.set = Some(set.into());
-        self.argument = None;
-        self.chosen = true;
-        self.steps = StepPanel::default();
-        self.draft = Draft::default();
+    /// Shows the family `set` (an argument's values row's link).
+    pub fn open_family(&mut self, set: &str) {
+        self.open(Item::Family(set.to_string()));
     }
 
-    /// The dialog that removes the set shown, and its bindings.
-    #[allow(clippy::too_many_arguments)]
-    fn remove_dialog(
+    /// Shows the argument with the panel that makes a family for it open: names of one's own
+    /// where `own`, `value` the first (a number's Give this value a name of your own…).
+    pub fn name_values(&mut self, argument: (FunctionId, usize), own: bool, value: Option<i64>) {
+        self.open(Item::Argument(argument.clone()));
+        self.opening = Some((argument, own, value));
+    }
+
+    /// Shows the argument at the step of `value`, where it has one (a number's Give this value a
+    /// name of your own…, where a family names the argument already).
+    pub fn name_value(
         &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        sel: &mut Selection,
-        library: &str,
-        set: Option<&Result<ConstantSet, Refusal>>,
-        _status: &mut Option<String>,
+        argument: (FunctionId, usize),
+        value: i64,
+        atlas: &dyn Atlas,
+        own: &Own,
     ) {
-        if let Some(Ok(s)) = set {
-            let r = dialog(
-                ui.ctx(),
-                t,
-                egui::Id::new("remove-set"),
-                "Remove the family of names",
-                &s.name,
-                360.0,
-                |ui| {
-                    ui.label(format!(
-                        "Remove {} and every place its names apply to?",
-                        s.name
-                    ));
-                    ui.horizontal(|ui| {
-                        let yes = ui.button("Remove").clicked();
-                        let no = ui.button("Cancel").clicked();
-                        (yes, no)
-                    })
-                    .inner
-                },
-            );
-            let (yes, no) = r.inner;
-            if yes {
-                let e = Edit::ConstantRemove {
-                    library: library.to_string(),
-                    set: s.name.clone(),
-                };
-                match send(atlas, e) {
-                    Ok(_) => sel.set = None,
-                    Err(r) => self.draft.refusal = Some(crate::words::refusal(&r)),
-                }
-            }
-            if yes || no || r.should_close {
-                self.removing = false;
-            }
-        } else {
+        self.open(Item::Argument(argument.clone()));
+        if let Ok(d) = atlas.constant_argument(atlas.revision(), &argument) {
+            let st = steps(&d, None, &own.skipped);
+            self.jumped = st
+                .iter()
+                .position(|s| matches!(s.kind, Kind::Value(v, _) if v == value));
+        }
+    }
+
+    fn open(&mut self, item: Item) {
+        if self.item.as_ref() != Some(&item) {
+            self.jumped = None;
+            self.typed.clear();
+            self.source = None;
+            self.refused = None;
+            self.panel = None;
             self.removing = false;
+        }
+        self.item = Some(item);
+    }
+
+    pub fn item(&self) -> Option<&Item> {
+        self.item.as_ref()
+    }
+
+    /// The key the shell folds the queue by.
+    pub fn subject(&self) -> Option<String> {
+        self.item.as_ref().map(Item::key)
+    }
+
+    /// Whether the argument shown is ready (nothing left), where that is answered.
+    pub fn ready(&self, atlas: &dyn Atlas, own: &Own) -> Option<bool> {
+        match &self.item {
+            Some(Item::Argument(a)) => {
+                let d = atlas.constant_argument(atlas.revision(), a).ok()?;
+                let set = d
+                    .row
+                    .set
+                    .as_ref()
+                    .and_then(|s| atlas.constant_set(atlas.revision(), &a.0.library, s).ok());
+                let st = steps(&d, set.as_ref(), &own.skipped);
+                Some(st.last().is_some_and(|s| s.done))
+            }
+            _ => None,
         }
     }
 
@@ -209,256 +454,1530 @@ impl ConstantsView {
         t: &Theme,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
-        status: &mut Option<String>,
-        cols: &crate::blocks::Columns,
-    ) {
-        let Some(library) = library(atlas, sel) else {
-            ui.label(RichText::new("no library").color(t.dim));
-            return;
+        own: &mut Own,
+        cols: &Columns,
+        strip: &mut dyn FnMut(&mut Ui),
+    ) -> Option<egui::Rect> {
+        let Some(library) = super::layouts::library(atlas, sel) else {
+            column(ui, cols.material, |ui| {
+                ui.label(RichText::new("no library").color(t.dim));
+            });
+            return None;
         };
         let rev = atlas.revision();
         let list = atlas.constants(rev, &library);
-        // The argument selected must be of the library shown.
-        if self
-            .argument
-            .as_ref()
-            .is_some_and(|(f, _)| f.library != library)
-        {
-            self.argument = None;
-            self.chosen = false;
+        if let Some(Item::Argument((f, _))) = &self.item {
+            if f.library != library {
+                self.item = None;
+            }
         }
-        if !self.chosen {
+        if self.item.is_none() {
             if let Ok(l) = &list {
-                self.chosen = true;
-                if sel.set.is_none() {
-                    self.argument = l.arguments.first().map(|r| r.argument.clone());
-                }
-                if self.argument.is_none() && sel.set.is_none() {
-                    sel.set = l
-                        .groups
-                        .iter()
-                        .filter(|g| g.id != "proposed")
-                        .flat_map(|g| &g.rows)
-                        .next()
-                        .map(|r| r.name.clone());
-                }
+                self.item = first_item(l, &own.skipped);
             }
         }
-        let set = sel
-            .set
-            .clone()
-            .filter(|_| self.argument.is_none())
-            .map(|s| atlas.constant_set(rev, &library, &s));
-        let details = self
-            .argument
-            .clone()
-            .map(|a| atlas.constant_argument(rev, &a));
-        // The draft is made for a set once its answer is in, not while it is Loading (ATL-19).
-        if self.draft.set != sel.set && !set.as_ref().is_some_and(crate::cache::loading) {
-            self.draft = Draft {
-                set: sel.set.clone(),
-                ..Draft::default()
-            };
-            if let Some(Ok(s)) = &set {
-                if let Some(f) = &s.from {
-                    self.draft.tree.clone_from(&f.tree);
-                    self.draft.header.clone_from(&f.header);
-                    self.draft.prefix.clone_from(&f.prefix);
-                } else {
-                    self.draft.tree = "11".into();
-                }
-            }
-        }
-        let (mut pick, mut pick_steps, mut pick_middle): (
-            Option<Pick>,
-            Option<Pick>,
-            Option<Pick>,
-        ) = (None, None, None);
-        let (filter, search, argument) = (&mut self.filter, &mut self.search, &self.argument);
-        let (steps_panel, draft, removing) = (&mut self.steps, &mut self.draft, &mut self.removing);
-        let open_refused = self.open_refused.as_ref();
-        let shown_sel = &*sel;
-        super::layouts::columns(
-            ui,
-            "constants",
-            cols,
-            |ui| {
-                list_ui(
-                    ui,
-                    t,
-                    (&library, &list, shown_sel),
-                    (argument.as_ref(), open_refused),
-                    (filter, search),
-                    &mut pick,
-                )
-            },
-            |ui| match (&set, &details) {
-                (_, Some(d)) => argument_steps(ui, t, d, open_refused, &mut pick_steps),
-                (None, None) => {
-                    ui.label(RichText::new("select a family of names or an argument").color(t.dim));
-                }
-                (Some(Err(r)), None) => {
-                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-                }
-                (Some(Ok(s)), None) => {
-                    if steps_panel.list(ui, t, &s.steps) {
-                        draft.refusal = None;
-                    }
-                    ui.separator();
-                    if let Some(i) = steps_panel.shown(&s.steps) {
-                        let step = &s.steps.steps[i];
-                        if steps_panel.tabs(ui, t, step) {
-                            draft.line = shown_sel.line.clone();
-                            let jump = fill(ui, t, atlas, s, step.kind, draft, status, removing);
-                            if let Some(kind) = jump {
-                                steps_panel.picked =
-                                    s.steps.steps.iter().position(|x| x.kind == kind);
-                            }
-                        } else {
-                            evidence(ui, t, s, step.kind);
-                        }
-                    }
-                }
-            },
-            |ui| match (&set, &details) {
-                (_, Some(d)) => argument_details(ui, t, d, &mut pick_middle),
-                (Some(Ok(s)), None) => middle(ui, t, s),
-                (Some(Err(r)), None) => {
-                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-                }
-                (None, None) => {
-                    ui.label(
-                        RichText::new(
-                            "select a family of names, or an argument callers pass constants to",
-                        )
-                        .color(t.dim),
-                    );
-                }
-            },
-        );
-        if self.removing {
-            self.remove_dialog(ui, t, atlas, sel, &library, set.as_ref(), status);
-        }
-        match pick.or(pick_steps).or(pick_middle) {
-            Some(Pick::Set(name)) => self.open(sel, &name),
-            Some(Pick::Argument(a)) => {
-                self.argument = Some(a);
-                self.chosen = true;
-                self.steps = StepPanel::default();
-            }
-            Some(Pick::Dialog(o)) => {
-                self.open_refused = None;
-                self.opening = Some(o);
-            }
-            Some(Pick::NewSet) => self.dialog.open_new(&library),
-            None => {}
-        }
-        // The dialog asked for an argument opens once its details have answered.
-        if let Some(o) = self.opening.clone() {
-            match atlas.constant_argument(atlas.revision(), &o.argument) {
+        // The panel asked for an argument opens once its details have answered.
+        if let Some((a, mine, value)) = self.opening.clone() {
+            match atlas.constant_argument(rev, &a) {
                 Err(Refusal::Loading) => {}
                 Err(r) => {
-                    // ATL-55.3: beside the argument's button that asked for it, not in the
-                    // status bar.
-                    self.open_refused = Some((o.argument.clone(), crate::words::refusal(&r)));
+                    self.refused = Some(crate::words::refusal(&r));
                     self.opening = None;
                 }
                 Ok(d) => {
-                    self.dialog
-                        .open_for(&d, o.family.as_ref(), o.existing.as_deref());
+                    self.panel = Some(FamilyPanel::for_argument(&d, mine, value));
                     self.opening = None;
                 }
             }
         }
-        let line = sel.line.clone();
-        if let Some(made) = self.dialog.ui(ui.ctx(), t, atlas, status, line.as_ref()) {
-            // A set made for no argument is shown; one made for an argument leaves it shown, bound.
-            if self.argument.is_none() || !made.bound {
-                self.open(sel, &made.set);
+        // The queue.
+        let mut pick = None;
+        let mut new_family = false;
+        if let Some(q) = cols.queue {
+            let item = self.item.clone();
+            let search = &mut self.search;
+            column(ui, q, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-list")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let (p, n) = queue(ui, t, &library, &list, item.as_ref(), search, own);
+                        pick = p;
+                        new_family = n;
+                    });
+            });
+        }
+        if new_family {
+            self.panel = Some(FamilyPanel::new_in(&library));
+        }
+        match self.item.clone() {
+            Some(Item::Argument(a)) => self.argument(ui, t, atlas, sel, own, cols, strip, &a),
+            Some(Item::Family(name)) => self.family(ui, t, atlas, cols, strip, &library, &name),
+            None => {
+                column(ui, cols.material, |ui| {
+                    ui.label(
+                        RichText::new("No argument of this library is passed plain numbers.")
+                            .color(t.dim),
+                    );
+                });
             }
+        }
+        // The panel, in the evidence's place.
+        if let Some(p) = &mut self.panel {
+            p.early = self.early;
+        }
+        let mut panel_at = None;
+        if let (Some(e), true) = (cols.evidence, self.panel.is_some()) {
+            panel_at = Some(e);
+            let mut done = family_panel::Done::Open;
+            let line: Option<LineAt> = sel.line.clone();
+            column(ui, e, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-panel")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if let Some(p) = &mut self.panel {
+                            done = p.ui(ui, t, atlas, line.as_ref());
+                        }
+                    });
+            });
+            match done {
+                family_panel::Done::Open => {}
+                family_panel::Done::Closed => self.panel = None,
+                family_panel::Done::Made(set) => {
+                    let for_argument = self.panel.as_ref().and_then(|p| p.argument.clone());
+                    self.panel = None;
+                    self.jumped = None;
+                    if for_argument.is_none() {
+                        self.open(Item::Family(set));
+                    }
+                }
+            }
+        }
+        if let Some(i) = pick {
+            self.open(i);
+        }
+        panel_at
+    }
+
+    /// An argument (board `Constants`): what callers pass, the header fragment and the call
+    /// sites, its steps; their evidence.
+    #[allow(clippy::too_many_arguments)]
+    fn argument(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        own: &mut Own,
+        cols: &Columns,
+        strip: &mut dyn FnMut(&mut Ui),
+        a: &(FunctionId, usize),
+    ) {
+        let rev = atlas.revision();
+        let d = match atlas.constant_argument(rev, a) {
+            Ok(d) => d,
+            Err(r) => {
+                column(ui, cols.material, |ui| {
+                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                });
+                return;
+            }
+        };
+        let set = d
+            .row
+            .set
+            .as_ref()
+            .and_then(|s| atlas.constant_set(rev, &a.0.library, s).ok());
+        let st = steps(&d, set.as_ref(), &own.skipped);
+        let shown = next(&st, self.jumped);
+        let step = shown.map(|i| st[i].clone());
+        let family = proposed_family(&d).cloned();
+        let yielded: Option<FamilyYield> = match &d.make.from {
+            Some(f) if d.row.set.is_none() => {
+                atlas.constant_family(rev, &a.0.library, f, Some(a)).ok()
+            }
+            _ => None,
+        };
+        let edits = self.edits(atlas, &d, set.as_ref(), step.as_ref(), yielded.as_ref());
+        let changed = self
+            .changed
+            .as_ref()
+            .filter(|(r, _)| *r == rev)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        let outlined: Vec<String> = match step.as_ref().map(|s| &s.kind) {
+            Some(Kind::Names) => d.passed.iter().map(|p| p.words.clone()).collect(),
+            Some(Kind::Value(_, w)) => vec![w.clone()],
+            _ => Vec::new(),
+        };
+        // The material: what callers pass.
+        column(ui, cols.material, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("constants-material")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    material(
+                        ui,
+                        &d,
+                        set.as_ref(),
+                        &outlined,
+                        &changed,
+                        &st,
+                        step.as_ref(),
+                    );
+                });
+        });
+        // The result, the strip, the step and every step.
+        let mut act = None;
+        let mut jump = None;
+        if let Some(r) = cols.result {
+            column(ui, r, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-result")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 10.0;
+                        result(
+                            ui,
+                            atlas,
+                            &d,
+                            set.as_ref(),
+                            step.as_ref(),
+                            yielded.as_ref(),
+                            &changed,
+                            &self.typed,
+                        );
+                        strip(ui);
+                        let card = match &step {
+                            Some(s) => self.card(
+                                &d,
+                                set.as_ref(),
+                                &st,
+                                s,
+                                family.as_ref(),
+                                yielded.as_ref(),
+                                &edits,
+                            ),
+                            None => {
+                                let mut c = Card::of(
+                                    "Done".into(),
+                                    format!("{} is ready", label(&d.row)),
+                                    "Every value has a name, or you chose to leave it a number. \
+                                     The list is open again on the left."
+                                        .into(),
+                                );
+                                c.tone = Tone::Done;
+                                c
+                            }
+                        };
+                        act = draw(ui, &card, Id::new(("constants-card", a, shown)));
+                        if let Some(c) = &mut self.source {
+                            if c.form.is_some() {
+                                c.ui(ui, t, atlas, None, sel.line.as_ref());
+                            }
+                        }
+                        let rows = step_rows(&st, shown);
+                        let block: Vec<StepRow> = rows
+                            .iter()
+                            .map(|(l, v, s, k)| StepRow {
+                                label: l,
+                                value: v,
+                                state: *s,
+                                kind: *k,
+                            })
+                            .collect();
+                        jump = StepListBlock::new(&block).show(ui);
+                        super::structures::kinds_legend(ui);
+                    });
+            });
+        }
+        if let Some(i) = jump {
+            if let Some(s) = st.get(i) {
+                own.skipped.remove(&s.key(a));
+            }
+            self.jumped = Some(i);
+            self.typed.clear();
+        }
+        if let (Some(action), Some(s)) = (act, &step) {
+            match action {
+                StepCardAction::Accept => {
+                    if let Some(Ok(edits)) = &edits {
+                        let mut ok = true;
+                        for e in edits.clone() {
+                            if let Err(r) = send(atlas, e) {
+                                self.refused = Some(crate::words::refusal(&r));
+                                ok = false;
+                                break;
+                            }
+                        }
+                        if ok {
+                            self.changed = Some((atlas.revision(), outlined.clone()));
+                            self.refused = None;
+                            self.jumped = None;
+                            self.typed.clear();
+                            self.source = None;
+                        }
+                    }
+                }
+                StepCardAction::Secondary => match &s.kind {
+                    Kind::Names => {
+                        self.panel = Some(FamilyPanel::for_argument(&d, true, None));
+                    }
+                    _ => {
+                        own.skipped.insert(s.key(a));
+                        self.jumped = None;
+                        self.typed.clear();
+                    }
+                },
+                StepCardAction::Typed(_, text) => {
+                    self.typed = text;
+                    self.refused = None;
+                }
+                StepCardAction::ChangeSource => {
+                    if let (Kind::Value(..), Some(set)) = (&s.kind, &d.row.set) {
+                        let of = FormFor::ConstantValue {
+                            library: a.0.library.clone(),
+                            set: set.clone(),
+                        };
+                        let offered = set_source(atlas, &a.0.library, set);
+                        self.source
+                            .get_or_insert_with(|| {
+                                crate::components::SourceChoice::new(of, offered)
+                            })
+                            .toggle();
+                    }
+                }
+                _ => {}
+            }
+        }
+        // The evidence, where no panel is in its place.
+        if let (Some(e), None) = (cols.evidence, &self.panel) {
+            let (about, items) = match &step {
+                Some(s) => (
+                    format!("for this step: {}", s.label().to_lowercase()),
+                    evidence(&d, s, family.as_ref()),
+                ),
+                None => ("nothing is open".into(), Vec::new()),
+            };
+            let mut clicked = None;
+            column(ui, e, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-evidence")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        clicked = EvidenceColumn::new(&about, &items)
+                            .note(EVIDENCE_NOTE)
+                            .show(ui);
+                    });
+            });
+            if clicked.is_some() {
+                sel.function = Some(a.0.clone());
+                sel.show_code = true;
+            }
+        }
+    }
+
+    /// The edits the step shown makes, or why it makes none.
+    fn edits(
+        &self,
+        atlas: &dyn Atlas,
+        d: &ArgumentDetails,
+        set: Option<&ConstantSet>,
+        step: Option<&Step>,
+        yielded: Option<&FamilyYield>,
+    ) -> Option<Result<Vec<Edit>, String>> {
+        let a = &d.row.argument;
+        let library = a.0.library.clone();
+        let param = own_target(d);
+        match &step?.kind {
+            Kind::Names => names_edit(d, yielded).map(|e| Ok(vec![e])),
+            Kind::AppliesTo => {
+                let name = d.row.set.clone()?;
+                let ty = type_target(d)?;
+                // Where the names apply rests on what the argument's binding rests on.
+                let source = set
+                    .and_then(|s| s.bindings.iter().find(|b| b.target == param))
+                    .and_then(|b| b.sources.first().cloned())
+                    .or_else(|| {
+                        d.sets
+                            .iter()
+                            .find(|s| s.set == name)
+                            .and_then(|s| s.source.clone())
+                    })?;
+                Some(Ok(vec![
+                    Edit::ConstantBind {
+                        library: library.clone(),
+                        set: name.clone(),
+                        target: BindTarget::Type { ty },
+                        source,
+                    },
+                    Edit::ConstantUnbind {
+                        library,
+                        set: name,
+                        target: param,
+                    },
+                ]))
+            }
+            Kind::Value(v, _) => {
+                let name = self.typed.trim().to_string();
+                if name.is_empty() {
+                    return None;
+                }
+                let Some(set) = d.row.set.clone() else {
+                    return Some(Err(
+                        "name the values first: a value's name is one of its family's".into(),
+                    ));
+                };
+                let source = match &self.source {
+                    Some(c) => match c.source() {
+                        Ok((s, _)) => s,
+                        Err(r) => return Some(Err(crate::words::refusal(&r))),
+                    },
+                    None => match set_source(atlas, &library, &set) {
+                        Some(l) => l.pick,
+                        None => return Some(Err("say how you know: no source is offered".into())),
+                    },
+                };
+                Some(Ok(vec![Edit::ConstantValue {
+                    library,
+                    set,
+                    value: *v,
+                    name,
+                    source,
+                }]))
+            }
+            Kind::Ready => None,
+        }
+    }
+
+    /// The card of an argument's step (board `Constants`).
+    #[allow(clippy::too_many_arguments)]
+    fn card(
+        &self,
+        d: &ArgumentDetails,
+        set: Option<&ConstantSet>,
+        st: &[Step],
+        s: &Step,
+        family: Option<&FamilyProposal>,
+        yielded: Option<&FamilyYield>,
+        edits: &Option<Result<Vec<Edit>, String>>,
+    ) -> Card {
+        let i = st.iter().position(|x| x == s).unwrap_or(0);
+        let kicker = format!("Next step {} of {}", i + 1, st.len());
+        let library = &d.row.argument.0.library;
+        let header_of = format!("After this step, {library}.h gets");
+        let function = &d.row.function;
+        let mut card = match &s.kind {
+            Kind::Names => {
+                let mut c = Card::of(
+                    kicker,
+                    "What are these values called?".into(),
+                    String::new(),
+                );
+                match (&d.make.existing, family) {
+                    (Some(existing), _) => {
+                        let covers = d
+                            .sets
+                            .iter()
+                            .find(|x| x.set == *existing)
+                            .map_or(0, |x| x.covers);
+                        c.proposal = CardProposal::One(format!("{existing}, a family that exists"));
+                        c.reason = format!(
+                            "{existing} names {covers} of the {} values callers pass.",
+                            d.passed.len()
+                        );
+                        c.primary = Some((format!("Use {existing}"), None));
+                    }
+                    (None, Some(f)) => {
+                        c.proposal = CardProposal::One(format!(
+                            "{}* from FreeBSD's {}",
+                            f.family.prefix, f.family.header
+                        ));
+                        let mut why = format!(
+                            "{}, and this family names {} of the {} values callers pass: {}.",
+                            capitalised(&crate::words::plain(&f.why)),
+                            f.covers.len(),
+                            d.passed.len(),
+                            list_words(&f.covers)
+                        );
+                        if !f.misses.is_empty() {
+                            why.push_str(&format!(
+                                " {} {} not in it and {} a number for now.",
+                                list_words(&f.misses),
+                                if f.misses.len() == 1 { "is" } else { "are" },
+                                if f.misses.len() == 1 { "stays" } else { "stay" }
+                            ));
+                        }
+                        c.reason = why;
+                        c.primary = Some((format!("Use {}*", f.family.prefix), None));
+                    }
+                    (None, None) => {
+                        c.proposal = CardProposal::None(
+                            "No FreeBSD header names these values, and no family that exists \
+                             does."
+                                .into(),
+                        );
+                        c.primary = None;
+                    }
+                }
+                let src = yielded
+                    .and_then(|y| y.source.clone())
+                    .or_else(|| family.and_then(|f| f.source.clone()));
+                c.source = src.map(|s| {
+                    (
+                        Some(crate::components::source_kind_of(&s)),
+                        crate::words::source_said(&s),
+                        false,
+                        false,
+                    )
+                });
+                // The call sites as they would read.
+                if let Some(y) = yielded {
+                    let first = d
+                        .passed
+                        .iter()
+                        .find_map(|p| {
+                            y.members
+                                .iter()
+                                .find(|(v, _, _)| *v == p.value && p.value != 0)
+                                .map(|(_, n, _)| (p, n))
+                        })
+                        .or_else(|| {
+                            d.passed.iter().find_map(|p| {
+                                y.members
+                                    .iter()
+                                    .find(|(v, _, _)| *v == p.value)
+                                    .map(|(_, n, _)| (p, n))
+                            })
+                        });
+                    if let Some((p, n)) = first {
+                        c.preview = Some((
+                            "After this step, the call sites read".into(),
+                            vec![
+                                (
+                                    Mark::Removed,
+                                    call_words(function, d.row.argument.1, &p.words),
+                                ),
+                                (Mark::Added, call_words(function, d.row.argument.1, n)),
+                            ],
+                            None,
+                        ));
+                    }
+                }
+                c.secondary = Some(MY_OWN.into());
+                c
+            }
+            Kind::AppliesTo => {
+                let ty = type_target(d).unwrap_or_default();
+                let mut c = Card::of(
+                    kicker,
+                    "Where do these names apply?".into(),
+                    format!(
+                        "Every parameter, field and return of the type {ty} picks up the names, \
+                         in this library and the others. An argument that has names of its own \
+                         keeps them."
+                    ),
+                );
+                c.proposal = CardProposal::One(format!("Everywhere the type {ty} is used"));
+                let src = set
+                    .and_then(|s| s.bindings.first())
+                    .and_then(|b| b.sources.first().cloned());
+                c.source = src.map(|s| {
+                    (
+                        Some(crate::components::source_kind_of(&s)),
+                        crate::words::source_said(&s),
+                        false,
+                        false,
+                    )
+                });
+                c.preview = Some((
+                    "After this step".into(),
+                    Vec::new(),
+                    Some(format!(
+                        "No header change. Every {ty} in the C reads with names."
+                    )),
+                ));
+                c.primary = Some((format!("Apply to {ty}"), None));
+                c.secondary = Some("Only this argument".into());
+                c
+            }
+            Kind::Value(v, w) => {
+                let mut c = Card::of(
+                    kicker,
+                    format!("{w} has no name"),
+                    "A name you type is recorded as your reading of the code and goes into the \
+                     header as a #define. Leaving it a number is a valid answer."
+                        .into(),
+                );
+                c.proposal = CardProposal::No;
+                c.input_title = format!("your name for {w}");
+                let refusal = match edits {
+                    Some(Err(why)) => Some(why.clone()),
+                    _ => None,
+                };
+                c.inputs = vec![(String::new(), self.typed.clone(), refusal)];
+                let offered = d
+                    .row
+                    .set
+                    .as_ref()
+                    .and(set)
+                    .and_then(|s| s.steps.sources.first());
+                c.source = Some(match (&self.source, offered) {
+                    (Some(sc), _) => {
+                        let (k, t, _) = crate::components::source_words(sc);
+                        (k, t, true, true)
+                    }
+                    (None, Some(o)) => (
+                        Some(crate::components::source_kind_of(&o.pick)),
+                        format!("code you read, {}", crate::words::plain(&o.label)),
+                        true,
+                        true,
+                    ),
+                    (None, None) => (None, String::new(), true, true),
+                });
+                let name = self.typed.trim();
+                if !name.is_empty() {
+                    c.preview = Some((
+                        header_of.clone(),
+                        vec![(Mark::Added, format!("#define {name} {v}"))],
+                        None,
+                    ));
+                }
+                c.primary = Some((
+                    if name.is_empty() {
+                        "Call it".into()
+                    } else {
+                        format!("Call it {name}")
+                    },
+                    (name.is_empty()).then(|| "type its name".to_string()),
+                ));
+                c.secondary = Some("Leave it a number".into());
+                c
+            }
+            Kind::Ready => {
+                let named = d.passed.iter().filter(|p| p.name.is_some()).count();
+                let mut c = Card::of(
+                    kicker,
+                    "Is it ready?".into(),
+                    "Nothing else is open: every value has a name, or you chose to leave it a \
+                     number."
+                        .into(),
+                );
+                c.proposal =
+                    CardProposal::One(format!("{named} of {} values have names", d.passed.len()));
+                c.primary = None;
+                c
+            }
+        };
+        if let Some(why) = &self.refused {
+            card.refusal = Some((why.clone(), "Refused".into(), Vec::new()));
+        }
+        if matches!(edits, Some(Err(_))) && !matches!(s.kind, Kind::Value(..)) {
+            if let Some(Err(why)) = edits {
+                card.refusal = Some((why.clone(), "Refused".into(), Vec::new()));
+            }
+        }
+        card
+    }
+
+    /// A family of names shown (board `Constants`: open one to see or add values): its values, the
+    /// calls as they read with it, what its names apply to.
+    #[allow(clippy::too_many_arguments)]
+    fn family(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        cols: &Columns,
+        strip: &mut dyn FnMut(&mut Ui),
+        library: &str,
+        name: &str,
+    ) {
+        let rev = atlas.revision();
+        let s = match atlas.constant_set(rev, library, name) {
+            Ok(s) => s,
+            Err(r) => {
+                column(ui, cols.material, |ui| {
+                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                });
+                return;
+            }
+        };
+        column(ui, cols.material, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("constants-family")
+                .auto_shrink([false, false])
+                .show(ui, |ui| family_material(ui, &s));
+        });
+        let mut kind = None;
+        let mut add = false;
+        let mut remove = false;
+        let mut confirmed = false;
+        let mut unbind = None;
+        if let Some(r) = cols.result {
+            let removing = self.removing;
+            column(ui, r, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-family-result")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let tk = Tokens::of(ui.ctx());
+                        ui.spacing_mut().item_spacing.y = 10.0;
+                        let lines: Vec<(Mark, &str)> = if s.preview.is_empty() {
+                            vec![(Mark::Folded, "No call site passes it a number.")]
+                        } else {
+                            s.preview
+                                .iter()
+                                .map(|l| (Mark::Plain, l.as_str()))
+                                .collect()
+                        };
+                        ResultPanel::new(
+                            "every call site, as the C reads with it",
+                            &lines,
+                            Status::Silent,
+                        )
+                        .show(ui);
+                        strip(ui);
+                        egui::Frame::new()
+                            .fill(tk.colour.raised)
+                            .stroke(egui::Stroke::new(1.0, tk.colour.line))
+                            .corner_radius(f32::from(tk.radius.card))
+                            .inner_margin(egui::Margin::same(tk.space.card as i8))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.spacing_mut().item_spacing.y = tk.space.card_gap;
+                                ui.label(
+                                    RichText::new("Where its names apply")
+                                        .font(tk.bold_in(ui.ctx(), tk.text.body))
+                                        .color(tk.colour.bright),
+                                );
+                                if s.bindings.is_empty() {
+                                    ui.label(
+                                        RichText::new(
+                                            "nothing yet: an argument's names step applies it",
+                                        )
+                                        .font(tk.font(tk.text.small))
+                                        .color(tk.colour.muted),
+                                    );
+                                }
+                                for b in &s.bindings {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(
+                                            RichText::new(crate::words::target_said(
+                                                &b.target, &b.label,
+                                            ))
+                                            .font(tk.font(tk.text.body))
+                                            .color(tk.colour.fg),
+                                        );
+                                        if ui
+                                            .add(
+                                                crate::atoms::Button::new(
+                                                    "No longer",
+                                                    crate::atoms::ButtonKind::Secondary,
+                                                )
+                                                .small(),
+                                            )
+                                            .clicked()
+                                        {
+                                            unbind = Some(b.target.clone());
+                                        }
+                                    });
+                                }
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        RichText::new("how they mix")
+                                            .font(tk.font(tk.text.small))
+                                            .color(tk.colour.muted),
+                                    );
+                                    for (k, words) in [
+                                        (SetKind::Enum, family_panel::ONE_AT_A_TIME),
+                                        (SetKind::Flags, family_panel::FLAGS),
+                                    ] {
+                                        if crate::blocks::shell::choice(ui, words, s.kind == k)
+                                            .clicked()
+                                            && s.kind != k
+                                        {
+                                            kind = Some(k);
+                                        }
+                                    }
+                                });
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui
+                                        .add(crate::atoms::Button::new(
+                                            "Add a value of my own…",
+                                            crate::atoms::ButtonKind::Secondary,
+                                        ))
+                                        .clicked()
+                                    {
+                                        add = true;
+                                    }
+                                    if ui
+                                        .add(crate::atoms::Button::new(
+                                            REMOVE,
+                                            crate::atoms::ButtonKind::Secondary,
+                                        ))
+                                        .clicked()
+                                    {
+                                        remove = true;
+                                    }
+                                });
+                                // A small confirmation, the one this screen asks (board `Saving`).
+                                if removing {
+                                    egui::Frame::new()
+                                        .fill(tk.colour.red_fill)
+                                        .stroke(egui::Stroke::new(1.0, tk.colour.red_line))
+                                        .corner_radius(f32::from(tk.radius.frame))
+                                        .inner_margin(egui::Margin::symmetric(10, 8))
+                                        .show(ui, |ui| {
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "Remove {} and every place its names apply to?",
+                                                    s.name
+                                                ))
+                                                .font(tk.font(tk.text.body))
+                                                .color(tk.colour.red_soft),
+                                            );
+                                            ui.horizontal(|ui| {
+                                                if ui
+                                                    .add(crate::atoms::Button::new(
+                                                        REMOVE_IT,
+                                                        crate::atoms::ButtonKind::Primary,
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    confirmed = true;
+                                                }
+                                                if ui
+                                                    .add(crate::atoms::Button::new(
+                                                        "Cancel",
+                                                        crate::atoms::ButtonKind::Secondary,
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    remove = true;
+                                                }
+                                            });
+                                        });
+                                }
+                                if let Some(r) = &self.refused {
+                                    crate::blocks::Refused::new(r)
+                                        .note(crate::words::NOTHING_CHANGED)
+                                        .show(ui);
+                                }
+                            });
+                    });
+            });
+        }
+        if remove {
+            self.removing = !self.removing;
+        }
+        let edit = if confirmed {
+            Some(Edit::ConstantRemove {
+                library: library.to_string(),
+                set: s.name.clone(),
+            })
+        } else if let Some(k) = kind {
+            Some(Edit::ConstantKind {
+                library: library.to_string(),
+                set: s.name.clone(),
+                kind: k,
+            })
+        } else {
+            unbind.map(|target| Edit::ConstantUnbind {
+                library: library.to_string(),
+                set: s.name.clone(),
+                target,
+            })
+        };
+        if let Some(e) = edit {
+            match send(atlas, e) {
+                Ok(()) => {
+                    self.refused = None;
+                    if confirmed {
+                        self.removing = false;
+                        self.item = None;
+                    }
+                }
+                Err(r) => self.refused = Some(crate::words::refusal(&r)),
+            }
+        }
+        if add {
+            let mut p = FamilyPanel::new_in(library);
+            p.bind_to(&s);
+            self.panel = Some(p);
+        }
+        if let (Some(e), None) = (cols.evidence, &self.panel) {
+            let items: Vec<EvidenceItem> = s
+                .values
+                .iter()
+                .map(|v| EvidenceItem {
+                    kind: Some(if v.origin == "freebsd" {
+                        SourceKind::Freebsd
+                    } else {
+                        SourceKind::You
+                    }),
+                    text: format!("{} is {}.", v.words, v.name),
+                    place: crate::words::plain(&v.from),
+                    jump: false,
+                    hover: None,
+                })
+                .collect();
+            column(ui, e, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-family-evidence")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        EvidenceColumn::new("for this family: its names", &items).show(ui);
+                    });
+            });
         }
     }
 }
 
-/// The queue's search, its scope's question and its groups' titles (board `Constants`).
-pub const SEARCH: &str = "Find an argument or a family";
-pub const SCOPE: &str = "Show the arguments of";
-pub const FAMILIES: &str = "Families of names";
-
-/// The queue (ATL-55.6, board `Constants`): the arguments callers pass numbers to, your move
-/// where no family's names apply to it, ready where one does; then the families of names, A new
-/// family at their foot.
-fn list_ui(
-    ui: &mut Ui,
-    t: &Theme,
-    (library, list, sel): (&str, &Result<ConstantList, Refusal>, &Selection),
-    (argument, refused): (Option<&(FunctionId, usize)>, Option<&OpenRefused>),
-    (filter, search): (&mut Filter, &mut String),
-    pick: &mut Option<Pick>,
-) {
-    let l = match list {
-        Err(r) => {
-            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-            return;
+/// The backend's words of where a family applies, its arguments counted from 1 as the UI counts
+/// them: `sceTinyTakesMode argument 0` is `sceTinyTakesMode argument 1`.
+pub fn arguments_from_one(words: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let parts: Vec<&str> = words.split(' ').collect();
+    let mut k = 0;
+    while k < parts.len() {
+        if parts[k] == "argument" {
+            if let Some(n) = parts
+                .get(k + 1)
+                .and_then(|n| n.trim_end_matches(',').parse::<usize>().ok())
+            {
+                let comma = if parts[k + 1].ends_with(',') { "," } else { "" };
+                out.push(format!("{}{comma}", crate::words::argument(n)));
+                k += 2;
+                continue;
+            }
         }
-        Ok(l) => l,
-    };
-    let key_of = |a: &(FunctionId, usize)| format!("arg:{}/{}/{}", a.0.library, a.0.function, a.1);
-    let rows: Vec<&ArgumentRow> = l
-        .arguments
-        .iter()
-        .filter(|r| shown(r, *filter, search))
-        .collect();
-    let arg_row = |r: &&ArgumentRow| {
+        out.push(parts[k].to_string());
+        k += 1;
+    }
+    out.join(" ")
+}
+
+fn capitalised(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+/// The step list's rows.
+fn step_rows(
+    st: &[Step],
+    shown: Option<usize>,
+) -> Vec<(String, String, RowState, Option<SourceKind>)> {
+    st.iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let state = if Some(i) == shown {
+                RowState::Now
+            } else if s.done {
+                RowState::Done
+            } else if s.skipped {
+                RowState::Skipped
+            } else {
+                RowState::Todo
+            };
+            let value = match state {
+                RowState::Now => "now".into(),
+                RowState::Done | RowState::Skipped => s.value.clone(),
+                _ => "not yet".into(),
+            };
+            let by = matches!(state, RowState::Done | RowState::Skipped)
+                .then_some(s.by)
+                .flatten();
+            (s.label(), value, state, by)
+        })
+        .collect()
+}
+
+/// What callers pass (board `Constants`): each value, its call sites, its name and where the name
+/// comes from; how they mix, where the names apply, the rest of the family.
+fn material(
+    ui: &mut Ui,
+    d: &ArgumentDetails,
+    set: Option<&ConstantSet>,
+    outlined: &[String],
+    changed: &[String],
+    st: &[Step],
+    step: Option<&Step>,
+) {
+    let tk = Tokens::of(ui.ctx());
+    let c = &tk.colour;
+    ui.spacing_mut().item_spacing.y = tk.space.card_gap;
+    let r = &d.row;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = tk.space.gap;
+        ui.label(
+            RichText::new("What callers pass")
+                .font(tk.bold_in(ui.ctx(), tk.text.body))
+                .color(c.bright),
+        );
         let param = [r.ty.as_deref(), r.param.as_deref()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(" ");
-        let note = match (&r.set, &r.proposal) {
-            (Some(s), _) => format!("names come from {s}"),
-            (None, Some(p)) => format!("names could come from {p} · {} values passed", r.passed),
-            (None, None) => format!("no family yet · {} values passed", r.passed),
+        let mut what = label(r);
+        if !param.is_empty() {
+            what.push_str(&format!(" · {param}"));
+        }
+        ui.label(
+            RichText::new(what)
+                .font(tk.font(tk.text.body))
+                .color(c.muted),
+        );
+    });
+    let hint = match (step.map(|s| &s.kind), changed.is_empty()) {
+        (Some(Kind::Names), _) => Some("Outlined: the values this step names."),
+        (Some(Kind::Value(..)), _) => Some("Outlined: the value this step is about."),
+        (_, false) => Some("Green: named by your last edit."),
+        _ => None,
+    };
+    if let Some(h) = hint {
+        ui.label(RichText::new(h).font(tk.font(tk.text.small)).color(c.teal));
+    }
+    let skipped_values: Vec<String> = st
+        .iter()
+        .filter(|s| s.skipped)
+        .filter_map(|s| match &s.kind {
+            Kind::Value(_, w) => Some(w.clone()),
+            _ => None,
+        })
+        .collect();
+    let rows: Vec<FieldRow> = d
+        .passed
+        .iter()
+        .map(|p| {
+            let named = set.and_then(|s| s.values.iter().find(|v| v.value == p.value));
+            let (name, dim) = match &p.name {
+                Some(n) => (n.clone(), false),
+                None => ("no name".into(), true),
+            };
+            let from = match (named, p.name.is_some()) {
+                (Some(v), true) => crate::words::plain(&v.from),
+                _ if skipped_values.contains(&p.words) => "left as a number, by your choice".into(),
+                _ if set.is_some() => "not in the family".into(),
+                _ => String::new(),
+            };
+            FieldRow {
+                offset: p.words.clone(),
+                bytes: p.sites.to_string(),
+                decl: name,
+                dim,
+                note: from,
+                mark: if changed.contains(&p.words) {
+                    RowMark::New
+                } else if outlined.contains(&p.words) {
+                    RowMark::Now
+                } else {
+                    RowMark::Plain
+                },
+            }
+        })
+        .collect();
+    FieldTable::new(&rows)
+        .heads(["value", "call sites", "name", "where the name comes from"])
+        .show(ui);
+    let kind = set.map_or(d.make.kind, |s| s.kind);
+    let facts = [
+        (
+            "how they mix",
+            match kind {
+                SetKind::Enum => "one value at a time, never combined".to_string(),
+                SetKind::Flags => "flags that combine".to_string(),
+            },
+            set.is_none(),
+        ),
+        (
+            "names apply to",
+            match (&r.set, r.via.as_deref()) {
+                (None, _) => "nothing yet".to_string(),
+                (Some(_), Some("type")) => {
+                    format!("the type {}, everywhere", r.ty.clone().unwrap_or_default())
+                }
+                (Some(_), _) => "this argument only".to_string(),
+            },
+            false,
+        ),
+        (
+            "rest of family",
+            match set {
+                None => "no family chosen yet".to_string(),
+                Some(s) => {
+                    let rest = s.values.iter().filter(|v| v.sites == 0).count();
+                    let prefix = s
+                        .from
+                        .as_ref()
+                        .map(|f| format!("{}* ", f.prefix))
+                        .unwrap_or_default();
+                    format!("{rest} more {prefix}names that no caller here passes")
+                }
+            },
+            false,
+        ),
+    ];
+    for (head, value, measured) in facts {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = tk.space.gap;
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 16.0), egui::Sense::hover());
+            ui.painter().text(
+                rect.left_center(),
+                egui::Align2::LEFT_CENTER,
+                head,
+                tk.font(tk.text.small),
+                c.muted,
+            );
+            ui.label(
+                RichText::new(value)
+                    .font(tk.font(tk.text.small))
+                    .color(c.fg),
+            );
+            if measured {
+                ui.add(crate::atoms::Tag::source(SourceKind::Measured).bare());
+            }
+        });
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(MEASURED_NOTE)
+                .font(tk.font(tk.text.small))
+                .color(c.muted),
+        )
+        .wrap(),
+    );
+}
+
+/// The result (board `Constants`): the header fragment, the person's names as `#define`s and the
+/// function's declaration; then every call site as the C reads, those the step names marked.
+#[allow(clippy::too_many_arguments)]
+fn result(
+    ui: &mut Ui,
+    atlas: &dyn Atlas,
+    d: &ArgumentDetails,
+    set: Option<&ConstantSet>,
+    step: Option<&Step>,
+    yielded: Option<&FamilyYield>,
+    changed: &[String],
+    typed: &str,
+) {
+    let tk = Tokens::of(ui.ctx());
+    let c = &tk.colour;
+    let a = &d.row.argument;
+    let mut lines: Vec<(Mark, String)> = Vec::new();
+    if let Some(s) = set {
+        for v in s.values.iter().filter(|v| v.origin == "yours") {
+            let mark = if changed.contains(&v.words) {
+                Mark::Changed
+            } else {
+                Mark::Plain
+            };
+            lines.push((mark, format!("#define {} {}", v.name, v.words)));
+        }
+    }
+    if let (Some(Kind::Value(v, _)), false) = (step.map(|s| &s.kind), typed.trim().is_empty()) {
+        lines.push((Mark::WillChange, format!("#define {} {v}", typed.trim())));
+    }
+    // The function's declaration as its header writes it; one libc declares, as libc does.
+    let header: Vec<String> = atlas
+        .result(atlas.revision(), &a.0)
+        .map(|r| {
+            r.header
+                .iter()
+                .filter(|l| !l.trim_start().starts_with("/*") && !l.trim_start().starts_with('*'))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    if header.is_empty() {
+        match atlas.declaration(atlas.revision(), &a.0) {
+            Ok(decl) => lines.push((
+                Mark::Plain,
+                super::function::FunctionView::declaration_text(&decl),
+            )),
+            Err(_) => lines.push((Mark::Folded, format!("{}: its declaration", d.row.function))),
+        }
+    } else {
+        lines.extend(super::step_model::result_lines(&header, None, None, None));
+    }
+    let file = format!("{}.h, exactly what orbsdk gets", a.0.library);
+    let drawn: Vec<(Mark, &str)> = lines.iter().map(|(m, s)| (*m, s.as_str())).collect();
+    ResultPanel::new(&file, &drawn, Status::Silent).show(ui);
+    let own = set.is_some_and(|s| s.values.iter().any(|v| v.origin == "yours"));
+    let header = set
+        .and_then(|s| s.from.as_ref())
+        .or(d.make.from.as_ref())
+        .map(|f| include_of(&f.header));
+    let note = match (header, own) {
+        (Some(h), true) => format!(
+            "The #define is yours. FreeBSD's names come with {h} and are not repeated here."
+        ),
+        (Some(h), false) => format!(
+            "FreeBSD's names come with {h}, so nothing is added here. Only a name of your own \
+             becomes a #define."
+        ),
+        (None, _) => "Only a name of your own becomes a #define.".to_string(),
+    };
+    ui.add(egui::Label::new(RichText::new(note).font(tk.font(tk.text.small)).color(c.fg)).wrap());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = tk.space.gap;
+        ui.label(
+            RichText::new("and in the code")
+                .font(tk.bold_in(ui.ctx(), tk.text.body))
+                .color(c.bright),
+        );
+        ui.label(
+            RichText::new("every call site, as the C reads")
+                .font(tk.font(tk.text.small))
+                .color(c.muted),
+        );
+    });
+    let names_now = matches!(step.map(|s| &s.kind), Some(Kind::Names));
+    let mut sites: Vec<(Mark, String)> = Vec::new();
+    for p in &d.passed {
+        let shown = p.name.clone().unwrap_or_else(|| p.words.clone());
+        let will = (names_now
+            && yielded.is_some_and(|y| y.members.iter().any(|(v, _, _)| *v == p.value)))
+            || matches!(step.map(|s| &s.kind), Some(Kind::Value(v, _)) if *v == p.value);
+        let mark = if will {
+            Mark::WillChange
+        } else if changed.contains(&p.words) {
+            Mark::Changed
+        } else {
+            Mark::Plain
         };
+        let n = if p.sites == 1 {
+            "1 call site".to_string()
+        } else {
+            format!("{} call sites", p.sites)
+        };
+        sites.push((
+            mark,
+            format!("{:<40} {n}", call_words(&d.row.function, a.1, &shown)),
+        ));
+    }
+    let drawn: Vec<(Mark, &str)> = sites.iter().map(|(m, s)| (*m, s.as_str())).collect();
+    ResultPanel::new("every call site, as the C reads", &drawn, Status::Silent).show(ui);
+}
+
+/// What bears on an argument's step (board `Constants`).
+fn evidence(d: &ArgumentDetails, s: &Step, family: Option<&FamilyProposal>) -> Vec<EvidenceItem> {
+    let measured = Some(SourceKind::Measured);
+    let freebsd = Some(SourceKind::Freebsd);
+    match &s.kind {
+        Kind::Names => {
+            let mut out = vec![EvidenceItem {
+                kind: measured,
+                text: format!(
+                    "Callers pass {}.",
+                    list_words(
+                        &d.passed
+                            .iter()
+                            .map(|p| format!(
+                                "{} at {} site{}",
+                                p.words,
+                                p.sites,
+                                if p.sites == 1 { "" } else { "s" }
+                            ))
+                            .collect::<Vec<_>>()
+                    )
+                ),
+                place: "every call site in the store".into(),
+                ..EvidenceItem::default()
+            }];
+            for f in d.families.iter().filter(|f| f.none.is_none()) {
+                out.push(EvidenceItem {
+                    kind: freebsd,
+                    text: format!(
+                        "{}* in {}: {} #defines{}.",
+                        f.family.prefix,
+                        f.family.header,
+                        f.defines,
+                        if f.covers.is_empty() {
+                            ", covers none of the values".to_string()
+                        } else {
+                            format!(", covers {}", list_words(&f.covers))
+                        }
+                    ),
+                    place: f
+                        .source
+                        .as_ref()
+                        .map(crate::words::source_said)
+                        .unwrap_or_else(|| format!("FreeBSD {}", f.family.tree)),
+                    ..EvidenceItem::default()
+                });
+            }
+            if let Some(f) = family {
+                out.push(EvidenceItem {
+                    kind: freebsd,
+                    text: format!(
+                        "The family is offered because of {}.",
+                        crate::words::plain(&f.why)
+                    ),
+                    ..EvidenceItem::default()
+                });
+            }
+            out
+        }
+        Kind::AppliesTo => vec![EvidenceItem {
+            kind: measured,
+            text: format!(
+                "{} is declared {}.",
+                label(&d.row),
+                [d.row.ty.as_deref(), d.row.param.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            ..EvidenceItem::default()
+        }],
+        Kind::Value(v, w) => {
+            let sites = d
+                .passed
+                .iter()
+                .find(|p| p.value == *v)
+                .map_or(0, |p| p.sites);
+            let mut out = vec![EvidenceItem {
+                kind: measured,
+                text: format!(
+                    "{} call site{} {w}.",
+                    if sites == 1 {
+                        "One".to_string()
+                    } else {
+                        sites.to_string()
+                    },
+                    if sites == 1 { " passes" } else { "s pass" }
+                ),
+                place: "open it from the table".into(),
+                ..EvidenceItem::default()
+            }];
+            if let Some(f) = family {
+                out.push(EvidenceItem {
+                    kind: freebsd,
+                    text: format!("No {}* is {w}.", f.family.prefix),
+                    place: format!("FreeBSD {}, {}", f.family.tree, f.family.header),
+                    ..EvidenceItem::default()
+                });
+            }
+            out
+        }
+        Kind::Ready => vec![EvidenceItem {
+            kind: Some(SourceKind::You),
+            text: "Nothing is left: every value has a name, or is left a number by your choice."
+                .into(),
+            ..EvidenceItem::default()
+        }],
+    }
+}
+
+/// A family's values (open one to see or add values): each with its name and where it comes
+/// from, each value no name covers.
+fn family_material(ui: &mut Ui, s: &ConstantSet) {
+    let tk = Tokens::of(ui.ctx());
+    let c = &tk.colour;
+    ui.spacing_mut().item_spacing.y = tk.space.card_gap;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = tk.space.gap;
+        ui.label(
+            RichText::new(&s.name)
+                .font(tk.bold_in(ui.ctx(), tk.text.body))
+                .color(c.bright),
+        );
+        ui.label(
+            RichText::new(format!(
+                "{} names · {}",
+                s.values.len(),
+                crate::words::plain(if s.source.is_empty() {
+                    "no values yet"
+                } else {
+                    &s.source
+                })
+            ))
+            .font(tk.font(tk.text.body))
+            .color(c.muted),
+        );
+    });
+    if let Some(u) = &s.unread {
+        crate::blocks::Refused::new(&format!(
+            "Its FreeBSD family was not read: {}",
+            crate::words::plain(u)
+        ))
+        .show(ui);
+    }
+    let mut rows: Vec<FieldRow> = s
+        .values
+        .iter()
+        .map(|v| FieldRow {
+            offset: v.words.clone(),
+            bytes: v.sites.to_string(),
+            decl: v.name.clone(),
+            dim: false,
+            note: crate::words::plain(&v.from),
+            mark: RowMark::Plain,
+        })
+        .collect();
+    rows.extend(s.gaps.iter().map(|g| FieldRow {
+        offset: g.words.clone(),
+        bytes: g.sites.to_string(),
+        decl: "no name".into(),
+        dim: true,
+        note: "stays a number in the C until you name it".into(),
+        mark: RowMark::Plain,
+    }));
+    FieldTable::new(&rows)
+        .heads(["value", "call sites", "name", "where the name comes from"])
+        .show(ui);
+}
+
+/// The first item shown: the first argument still the person's move, else the first.
+fn first_item(l: &ConstantList, skipped: &BTreeSet<String>) -> Option<Item> {
+    l.arguments
+        .iter()
+        .find(|r| !row_ready(r, skipped))
+        .or_else(|| l.arguments.first())
+        .map(|r| Item::Argument(r.argument.clone()))
+        .or_else(|| {
+            l.groups
+                .iter()
+                .flat_map(|g| &g.rows)
+                .next()
+                .map(|r| Item::Family(r.name.clone()))
+        })
+}
+
+/// The queue (board `Constants`): your move, ready, the families of names, A new family under
+/// them. The item clicked, and whether a new family was asked for.
+fn queue(
+    ui: &mut Ui,
+    t: &Theme,
+    library: &str,
+    list: &Result<ConstantList, Refusal>,
+    item: Option<&Item>,
+    search: &mut String,
+    own: &Own,
+) -> (Option<Item>, bool) {
+    let l = match list {
+        Err(r) => {
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+            return (None, false);
+        }
+        Ok(l) => l,
+    };
+    let groups = groups(l, item, search, &own.skipped);
+    let scope = QueueScope {
+        label: SCOPE.into(),
+        choices: vec![super::functions::library_choice(library)],
+        chosen: 0,
+        menus: vec![Vec::new()],
+        menu_first: vec![false],
+        note: "Arguments and fields whose callers pass plain numbers.".into(),
+        note_hover: None,
+    };
+    let typed = search.clone();
+    let mut pick = None;
+    match Queue::new("constants", &groups)
+        .scope(Some(&scope))
+        .search(SEARCH, &typed)
+        .show(ui)
+    {
+        Some(QueueAction::Open(k)) => {
+            if let Some(name) = k.strip_prefix("set:") {
+                pick = Some(Item::Family(name.to_string()));
+            } else if let Some(r) = l
+                .arguments
+                .iter()
+                .find(|r| Item::Argument(r.argument.clone()).key() == k)
+            {
+                pick = Some(Item::Argument(r.argument.clone()));
+            }
+        }
+        Some(QueueAction::Search(text)) => *search = text,
+        _ => {}
+    }
+    let new = ui
+        .add(crate::atoms::Button::new(NEW_FAMILY, crate::atoms::ButtonKind::Secondary).small())
+        .clicked();
+    (pick, new)
+}
+
+/// Constants' groups (board `Constants`): Your move, Ready, Families of names.
+pub fn groups(
+    l: &ConstantList,
+    item: Option<&Item>,
+    search: &str,
+    skipped: &BTreeSet<String>,
+) -> Vec<QueueGroup> {
+    let needle = search.trim().to_lowercase();
+    let found = |words: &[Option<&String>]| {
+        needle.is_empty()
+            || words
+                .iter()
+                .flatten()
+                .any(|w| w.to_lowercase().contains(&needle))
+    };
+    let rows: Vec<&ArgumentRow> = l
+        .arguments
+        .iter()
+        .filter(|r| {
+            found(&[
+                Some(&r.function),
+                r.param.as_ref(),
+                r.ty.as_ref(),
+                r.set.as_ref(),
+                r.proposal.as_ref(),
+            ])
+        })
+        .collect();
+    let row = |r: &&ArgumentRow| {
+        let i = Item::Argument(r.argument.clone());
         QueueRow {
-            key: key_of(&r.argument),
+            key: i.key(),
             title: label(r),
             side: None,
-            note,
+            note: left_words(r),
             tag: None,
-            selected: argument == Some(&r.argument),
-            hover: (!param.is_empty()).then_some(param),
+            selected: item == Some(&i),
+            hover: None,
         }
     };
     let moves: Vec<QueueRow> = rows
         .iter()
-        .filter(|r| r.set.is_none())
-        .map(arg_row)
+        .filter(|r| !row_ready(r, skipped))
+        .map(row)
         .collect();
     let ready: Vec<QueueRow> = rows
         .iter()
-        .filter(|r| r.set.is_some())
-        .map(arg_row)
+        .filter(|r| row_ready(r, skipped))
+        .map(row)
         .collect();
-    let needle = search.trim().to_lowercase();
     let families: Vec<QueueRow> = l
         .groups
         .iter()
-        .filter(|g| g.id != "proposed")
-        .flat_map(|g| g.rows.iter().map(move |r| (g, r)))
-        .filter(|(_, r)| needle.is_empty() || r.name.to_lowercase().contains(&needle))
-        .map(|(g, r)| QueueRow {
-            key: format!("set:{}", r.name),
-            title: r.name.clone(),
-            side: None,
-            note: format!(
-                "{} · {}",
-                crate::words::plain(&r.badge),
-                crate::words::constant_group(&g.id, &g.label)
-            ),
-            tag: None,
-            selected: argument.is_none() && sel.set.as_deref() == Some(r.name.as_str()),
-            hover: Some(crate::words::plain(&r.sub)),
+        .flat_map(|g| g.rows.iter())
+        .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+        .map(|r| {
+            let i = Item::Family(r.name.clone());
+            QueueRow {
+                key: i.key(),
+                title: r.name.clone(),
+                side: None,
+                note: format!(
+                    "{} names · {} · {}",
+                    r.values,
+                    crate::words::plain(&r.badge).replace(" + ", " and "),
+                    arguments_from_one(&crate::words::plain(&r.sub))
+                ),
+                tag: None,
+                selected: item == Some(&i),
+                hover: None,
+            }
         })
         .collect();
     let group =
@@ -472,7 +1991,7 @@ fn list_ui(
             folded: false,
             apart,
         };
-    let groups = vec![
+    vec![
         group(
             "Your move",
             "Numbers in the code that could read as names.",
@@ -482,7 +2001,7 @@ fn list_ui(
         ),
         group(
             "Ready",
-            "A family's names apply to it.",
+            "Every value has a name, or you chose to leave it a number.",
             RowTone::Ready,
             ready,
             true,
@@ -494,879 +2013,20 @@ fn list_ui(
             families,
             false,
         ),
-    ];
-    let scope = QueueScope {
-        label: SCOPE.into(),
-        choices: vec![super::functions::library_choice(library)],
-        chosen: 0,
-        menus: vec![Vec::new()],
-        menu_first: vec![false],
-        note: "Arguments and fields whose callers pass plain numbers.".into(),
-        note_hover: None,
-    };
-    let typed = search.clone();
-    match Queue::new("constants", &groups)
-        .scope(Some(&scope))
-        .search(SEARCH, &typed)
-        .show(ui)
-    {
-        Some(QueueAction::Open(k)) => {
-            if let Some(name) = k.strip_prefix("set:") {
-                *pick = Some(Pick::Set(name.to_string()));
-            } else if let Some(r) = l.arguments.iter().find(|r| key_of(&r.argument) == k) {
-                *pick = Some(Pick::Argument(r.argument.clone()));
-            }
-        }
-        Some(QueueAction::Search(text)) => *search = text,
-        _ => {}
-    }
-    // The argument worked on, unbound: its dialog, and why it did not open under it (ATL-55.3).
-    if let Some(r) = argument
-        .and_then(|a| l.arguments.iter().find(|r| r.argument == *a))
-        .filter(|r| r.set.is_none())
-    {
-        if ui
-            .add(
-                crate::atoms::Button::new(APPLY_FAMILY, crate::atoms::ButtonKind::Secondary)
-                    .small(),
-            )
-            .clicked()
-        {
-            *pick = Some(Pick::Dialog(Opening {
-                argument: r.argument.clone(),
-                family: None,
-                existing: None,
-            }));
-        }
-        if let Some((_, why)) = refused.filter(|(a, _)| *a == r.argument) {
-            crate::blocks::Refused::new(why).show(ui);
-        }
-    }
-    if ui
-        .add(crate::atoms::Button::new(NEW_FAMILY, crate::atoms::ButtonKind::Secondary).small())
-        .clicked()
-    {
-        *pick = Some(Pick::NewSet);
-    }
-}
-
-/// The dialog for `d`'s argument, filled with what is proposed.
-fn bind_to_set(d: &ArgumentDetails) -> Opening {
-    Opening {
-        argument: d.row.argument.clone(),
-        family: None,
-        existing: None,
-    }
-}
-
-/// An argument's steps: its set's, where one is bound; else the one thing to do, and what the
-/// dialog will be filled with.
-fn argument_steps(
-    ui: &mut Ui,
-    t: &Theme,
-    d: &Result<ArgumentDetails, Refusal>,
-    refused: Option<&OpenRefused>,
-    pick: &mut Option<Pick>,
-) {
-    let d = match d {
-        Ok(d) => d,
-        Err(r) => {
-            ui.label(RichText::new(crate::words::refusal(r)).color(t.dim));
-            return;
-        }
-    };
-    if let Some(set) = &d.row.set {
-        ui.label(
-            RichText::new(format!(
-                "{set}'s names apply to it: its steps are the family's"
-            ))
-            .color(t.soft),
-        );
-        if ui.button(format!("Open the family {set}")).clicked() {
-            *pick = Some(Pick::Set(set.clone()));
-        }
-        return;
-    }
-    ui.label(RichText::new("next: a family of names for these values").color(t.bright));
-    let m = &d.make;
-    let mut words = match (&m.existing, &m.from) {
-        (Some(s), _) => format!("proposed: apply {s}, which names every value passed"),
-        (None, Some(f)) => format!(
-            "proposed: a new family {} of FreeBSD {} {} {}*",
-            m.name, f.tree, f.header, f.prefix
-        ),
-        (None, None) => format!("proposed: a new family {} of your own values", m.name),
-    };
-    if m.existing.is_none() {
-        if let Some((tg, w)) = m.targets.first() {
-            words.push_str(&format!(
-                ", its names applying to {}",
-                crate::words::target_said(tg, w)
-            ));
-        }
-    }
-    ui.add(egui::Label::new(RichText::new(words).color(t.fg)).wrap());
-    if ui.button(APPLY_FAMILY).clicked() {
-        *pick = Some(Pick::Dialog(bind_to_set(d)));
-    }
-    if let Some((_, why)) = refused.filter(|(a, _)| *a == d.row.argument) {
-        crate::blocks::Refused::new(why).show(ui);
-    }
-}
-
-/// An argument whole: what callers pass and the names its set gives them, the FreeBSD families its
-/// parameter proposes with what each covers, and the sets that exist.
-fn argument_details(
-    ui: &mut Ui,
-    t: &Theme,
-    d: &Result<ArgumentDetails, Refusal>,
-    pick: &mut Option<Pick>,
-) {
-    let d = match d {
-        Ok(d) => d,
-        Err(r) => {
-            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-            return;
-        }
-    };
-    let r = &d.row;
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(label(r)).color(t.bright).strong());
-        let param = [r.ty.as_deref(), r.param.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if !param.is_empty() {
-            ui.label(RichText::new(param).monospace().color(t.soft));
-        }
-    });
-    match &r.set {
-        Some(set) => {
-            let via = if r.via.as_deref() == Some("type") {
-                "through its type"
-            } else {
-                "its own"
-            };
-            ui.label(RichText::new(format!("{set} · {via}")).color(t.fg));
-            if !d.gaps.is_empty() {
-                ui.label(
-                    RichText::new(format!(
-                        "not named: {} — each stays a number in the C",
-                        d.gaps.join(", ")
-                    ))
-                    .color(t.red),
-                );
-            }
-        }
-        None => {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("no family names them").color(t.dim));
-                if ui.button(FAMILY_FOR_IT).clicked() {
-                    *pick = Some(Pick::Dialog(bind_to_set(d)));
-                }
-            });
-        }
-    }
-    ui.add_space(6.0);
-    ui.label(RichText::new("what callers pass").color(t.bright));
-    egui::Grid::new("argument-passed")
-        .num_columns(3)
-        .spacing([12.0, 2.0])
-        .show(ui, |ui| {
-            for h in ["value", "sites", "name"] {
-                ui.label(RichText::new(h).size(t.small).color(t.muted));
-            }
-            ui.end_row();
-            for p in &d.passed {
-                ui.label(RichText::new(&p.words).monospace().color(t.purple));
-                ui.label(
-                    RichText::new(p.sites.to_string())
-                        .size(t.small)
-                        .color(t.dim),
-                );
-                match &p.name {
-                    Some(n) => ui.label(RichText::new(n).monospace().color(t.fg)),
-                    None => ui.label(RichText::new("—").color(t.dim)),
-                };
-                ui.end_row();
-            }
-        });
-    ui.add_space(6.0);
-    ui.label(RichText::new("FreeBSD families proposed").color(t.bright));
-    if d.families.is_empty() {
-        ui.label(
-            RichText::new("none: the parameter's type and name propose no header's #defines")
-                .size(t.small)
-                .color(t.dim),
-        );
-    }
-    for f in &d.families {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(format!("{} {}*", f.family.header, f.family.prefix))
-                    .monospace()
-                    .color(t.fg),
-            );
-            match &f.none {
-                Some(none) => {
-                    ui.label(
-                        RichText::new(crate::words::plain(none))
-                            .size(t.small)
-                            .color(t.red),
-                    );
-                }
-                None => {
-                    let mut words = format!("{} #defines", f.defines);
-                    if !f.covers.is_empty() {
-                        words.push_str(&format!(" · covers {}", f.covers.join(", ")));
-                    }
-                    if !f.misses.is_empty() {
-                        words.push_str(&format!(" · no name for {}", f.misses.join(", ")));
-                    }
-                    ui.label(RichText::new(words).size(t.small).color(t.soft));
-                    if r.set.is_none() && ui.small_button("A new family from it…").clicked() {
-                        *pick = Some(Pick::Dialog(Opening {
-                            argument: r.argument.clone(),
-                            family: Some(f.family.clone()),
-                            existing: None,
-                        }));
-                    }
-                }
-            }
-        });
-        ui.label(
-            RichText::new(format!("from {}", crate::words::plain(&f.why)))
-                .size(t.tiny)
-                .color(t.faint),
-        );
-    }
-    let covering: Vec<_> = d.sets.iter().filter(|s| s.covers > 0).collect();
-    if !covering.is_empty() {
-        ui.add_space(6.0);
-        ui.label(RichText::new("families that exist").color(t.bright));
-        for s in covering {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "{} · names {} of {}",
-                        s.set,
-                        s.covers,
-                        d.passed.len()
-                    ))
-                    .color(t.fg),
-                );
-                if r.set.is_none() && ui.small_button(format!("Apply {}…", s.set)).clicked() {
-                    *pick = Some(Pick::Dialog(Opening {
-                        argument: r.argument.clone(),
-                        family: None,
-                        existing: Some(s.set.clone()),
-                    }));
-                }
-            });
-        }
-    }
-}
-
-/// The set's values, its gaps, the C as it reads with it, and where it is used.
-fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
-    let kind = match s.kind {
-        SetKind::Enum => "enum",
-        SetKind::Flags => "flags",
-    };
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(&s.name).color(t.bright).strong());
-        ui.label(
-            RichText::new(format!("{kind} · {} values", s.values.len()))
-                .size(t.small)
-                .color(t.dim),
-        );
-        let source = if s.source.is_empty() {
-            "no values yet"
-        } else {
-            &s.source
-        };
-        let source = crate::words::plain(source);
-        chip(ui, t, &source, Tone::Neutral, Some(&source));
-    });
-    let bound = if s.bindings.is_empty() {
-        "its names apply to nothing yet".to_string()
-    } else {
-        format!(
-            "names apply to: {}",
-            s.used_by
-                .iter()
-                .map(|u| crate::words::plain(&u.label))
-                .collect::<Vec<_>>()
-                .join(", ")
-        )
-    };
-    ui.label(RichText::new(bound).size(t.small).color(t.dim));
-    if let Some(u) = &s.unread {
-        ui.label(
-            RichText::new(format!(
-                "its FreeBSD family was not read: {}",
-                crate::words::plain(u)
-            ))
-            .color(t.red),
-        );
-    }
-    egui::Grid::new("set-values")
-        .num_columns(4)
-        .spacing([12.0, 4.0])
-        .striped(false)
-        .show(ui, |ui| {
-            for h in ["value", "name", "from", "passed by callers"] {
-                ui.label(RichText::new(h).size(t.small).color(t.muted));
-            }
-            ui.end_row();
-            for v in &s.values {
-                ui.label(RichText::new(&v.words).monospace().color(t.purple));
-                ui.label(RichText::new(&v.name).monospace().color(t.fg));
-                let tone = if v.origin == "freebsd" {
-                    Tone::Teal
-                } else {
-                    Tone::Green
-                };
-                let from = crate::words::plain(&v.from);
-                chip(ui, t, &from, tone, Some(&from));
-                let passed = if v.sites > 0 {
-                    format!("{} site(s): {}", v.sites, v.passed_to.join(", "))
-                } else {
-                    "—".into()
-                };
-                ui.label(RichText::new(passed).size(t.small).color(t.dim));
-                ui.end_row();
-            }
-            for g in &s.gaps {
-                ui.label(RichText::new(&g.words).monospace().color(t.purple));
-                ui.label(RichText::new("has no name").color(t.red));
-                ui.label(
-                    RichText::new("it stays a number in the C until you name it")
-                        .size(t.small)
-                        .color(t.dim),
-                );
-                ui.label(
-                    RichText::new(format!("{} site(s): {}", g.sites, g.passed_to.join(", ")))
-                        .size(t.small)
-                        .color(t.dim),
-                );
-                ui.end_row();
-            }
-        });
-    ui.add_space(8.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("what the decompiler's C shows").color(t.bright));
-        ui.label(
-            RichText::new("each call, with the family's names")
-                .size(t.small)
-                .color(t.dim),
-        );
-    });
-    if s.preview.is_empty() {
-        ui.label(RichText::new("no call site passes it a constant").color(t.dim));
-    }
-    for line in &s.preview {
-        ui.label(RichText::new(line).monospace().color(t.soft));
-    }
-    ui.add_space(8.0);
-    ui.label(RichText::new("used by").color(t.bright));
-    if s.used_by.is_empty() {
-        ui.label(RichText::new("nothing yet: say what its names apply to").color(t.dim));
-    }
-    for u in &s.used_by {
-        let via = if u.via == "type" {
-            "through its type"
-        } else {
-            "its own"
-        };
-        ui.label(RichText::new(format!("{} ({via})", crate::words::plain(&u.label))).color(t.fg));
-    }
-}
-
-fn evidence(ui: &mut Ui, t: &Theme, s: &ConstantSet, kind: StepKind) {
-    match kind {
-        StepKind::Values | StepKind::Gaps => {
-            for v in &s.values {
-                ui.label(
-                    RichText::new(format!("{} {} — {}", v.words, v.name, v.from))
-                        .size(t.small)
-                        .color(t.fg),
-                );
-            }
-            for g in &s.gaps {
-                ui.label(
-                    RichText::new(format!(
-                        "{}: passed by {}, no name",
-                        g.words,
-                        g.passed_to.join(", ")
-                    ))
-                    .size(t.small)
-                    .color(t.red),
-                );
-            }
-        }
-        StepKind::Bind => {
-            for u in &s.used_by {
-                ui.label(
-                    RichText::new(format!("{} ({})", crate::words::plain(&u.label), u.via))
-                        .size(t.small)
-                        .color(t.fg),
-                );
-            }
-        }
-        _ => {
-            ui.label(
-                RichText::new("Only what bears on this step.")
-                    .size(t.small)
-                    .color(t.faint),
-            );
-        }
-    }
-}
-
-impl Draft {
-    /// The source asked for `of`, the set's first offered line shown first; drawn.
-    fn ask_source(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &dyn Atlas,
-        of: FormFor,
-        offered: Option<SourceLine>,
-    ) {
-        let c = self
-            .source
-            .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()));
-        c.about(of, offered);
-        c.ui(ui, t, atlas, None, self.line.as_ref());
-    }
-
-    /// The source picked, or why not, kept as the draft's refusal.
-    fn picked(&mut self) -> Option<Source> {
-        match self.source.as_ref().map(|c| c.source()) {
-            Some(Ok((s, _))) => Some(s),
-            Some(Err(r)) => {
-                self.refusal = Some(crate::words::refusal(&r));
-                None
-            }
-            None => {
-                self.refusal = Some("source: no source is picked".into());
-                None
-            }
-        }
-    }
-}
-
-fn run(atlas: &mut dyn Atlas, e: Edit, d: &mut Draft, _status: &mut Option<String>) -> bool {
-    match send(atlas, e) {
-        Ok(_) => {
-            d.refusal = None;
-            true
-        }
-        Err(r) => {
-            d.refusal = Some(crate::words::refusal(&r));
-            false
-        }
-    }
-}
-
-/// The step's Fill in; the step to show next, where one is asked for.
-#[allow(clippy::too_many_arguments)]
-fn fill(
-    ui: &mut Ui,
-    t: &Theme,
-    atlas: &mut dyn Atlas,
-    s: &ConstantSet,
-    kind: StepKind,
-    d: &mut Draft,
-    status: &mut Option<String>,
-    removing: &mut bool,
-) -> Option<StepKind> {
-    let (library, set) = (s.library.clone(), s.name.clone());
-    let mut jump = None;
-    match kind {
-        StepKind::SetName => {
-            ui.label(
-                RichText::new(
-                    "the family's name is the decompiler's enum's; one that applies to a type is named after the type",
-                )
-                .color(t.soft),
-            );
-            if ui.button("Remove the family…").clicked() {
-                *removing = true;
-            }
-        }
-        StepKind::SetKind => {
-            ui.label(RichText::new("one value at a time, or values OR'd together").color(t.soft));
-            ui.horizontal(|ui| {
-                for (k, label) in [(SetKind::Enum, "enum"), (SetKind::Flags, "flags")] {
-                    if ui.selectable_label(s.kind == k, label).clicked() && s.kind != k {
-                        let e = Edit::ConstantKind {
-                            library: library.clone(),
-                            set: set.clone(),
-                            kind: k,
-                        };
-                        run(atlas, e, d, status);
-                    }
-                }
-            });
-        }
-        StepKind::Values => values_form(ui, t, atlas, s, d, status),
-        StepKind::Bind => bind_form(ui, t, atlas, s, d, status),
-        StepKind::Gaps => {
-            ui.label(
-                RichText::new("a value no name covers stays a number in the C until you name it")
-                    .color(t.soft),
-            );
-            for g in &s.gaps {
-                ui.label(
-                    RichText::new(format!(
-                        "○ {} — passed by {}",
-                        g.words,
-                        g.passed_to.join(", ")
-                    ))
-                    .color(t.fg),
-                );
-            }
-            if !s.gaps.is_empty() && ui.button("Name them among the values").clicked() {
-                d.own = true;
-                d.value = s.gaps[0].words.clone();
-                jump = Some(StepKind::Values);
-            }
-        }
-        _ => {
-            ui.label(RichText::new("When the rest is done.").color(t.dim));
-        }
-    }
-    if let Some(r) = &d.refusal {
-        ui.add(egui::Label::new(RichText::new(r).color(t.red)).wrap());
-    }
-    jump
-}
-
-/// The argument a family is held to: the first the set is bound to.
-fn held_to(s: &ConstantSet) -> Option<(FunctionId, usize)> {
-    s.used_by.iter().find_map(|u| u.argument.clone())
-}
-
-fn values_form(
-    ui: &mut Ui,
-    t: &Theme,
-    atlas: &mut dyn Atlas,
-    s: &ConstantSet,
-    d: &mut Draft,
-    status: &mut Option<String>,
-) {
-    let (library, set) = (s.library.clone(), s.name.clone());
-    ui.label(RichText::new("Where do the values come from?").color(t.soft));
-    ui.horizontal(|ui| {
-        if ui.selectable_label(!d.own, "A FreeBSD header").clicked() {
-            d.own = false;
-        }
-        if ui.selectable_label(d.own, "My own values").clicked() {
-            d.own = true;
-        }
-    });
-    let rev = atlas.revision();
-    if !d.own {
-        step_panel::field(ui, "tree", &mut d.tree, "11 or 9");
-        step_panel::field(ui, "header", &mut d.header, "sys/sys/time.h");
-        step_panel::field(ui, "prefix", &mut d.prefix, "CLOCK_");
-        let at = held_to(s);
-        // A query still loading (ATL-13) is asked again each frame until it answers.
-        let still = Refusal::Loading.to_string();
-        let headers_loading = matches!(&d.headers, Some(Err(w)) if *w == still);
-        let family_loading = matches!(&d.family, Some(Err(w)) if *w == still);
-        ui.horizontal_wrapped(|ui| {
-            if let Some(at) = &at {
-                if ui.button("Propose headers").clicked() || headers_loading {
-                    d.headers = Some(
-                        atlas
-                            .constant_headers(rev, &library, d.tree.trim(), at)
-                            .map_err(|r| crate::words::refusal(&r)),
-                    );
-                }
-            }
-            if ui.button("What it yields").clicked() || family_loading {
-                let family = Family {
-                    tree: d.tree.trim().into(),
-                    header: d.header.trim().into(),
-                    prefix: d.prefix.trim().into(),
-                };
-                d.family = Some(
-                    atlas
-                        .constant_family(rev, &library, &family, at.as_ref())
-                        .map_err(|r| crate::words::refusal(&r)),
-                );
-            }
-        });
-        let mut take = None;
-        match &d.headers {
-            Some(Ok(hs)) if hs.is_empty() => {
-                ui.label(
-                    RichText::new("no header defines a family named for the parameter")
-                        .color(t.dim),
-                );
-            }
-            Some(Ok(hs)) => {
-                for h in hs {
-                    let label = format!("{} — {}* ({})", h.header, h.prefix, h.defines);
-                    if ui.button(label).clicked() {
-                        take = Some(h.clone());
-                    }
-                }
-            }
-            Some(Err(r)) => {
-                ui.label(RichText::new(r).color(t.red));
-            }
-            None => {}
-        }
-        if let Some(h) = take {
-            d.header = h.header;
-            d.prefix = h.prefix;
-        }
-        match &d.family {
-            Some(Ok(y)) => match &y.none {
-                Some(none) => {
-                    ui.label(RichText::new(none).color(t.red));
-                }
-                None => {
-                    let (first, last) = (y.members.first(), y.members.last());
-                    if let (Some(f), Some(l)) = (first, last) {
-                        let mut words = format!(
-                            "{} #defines at {}:{}–{} · {} {} … {} {}",
-                            y.members.len(),
-                            y.family.header,
-                            f.2,
-                            l.2,
-                            f.1,
-                            f.0,
-                            l.1,
-                            l.0
-                        );
-                        if !y.covers.is_empty() {
-                            words.push_str(&format!(" · they cover {}", y.covers.join(", ")));
-                        }
-                        if !y.misses.is_empty() {
-                            words.push_str(&format!(" · not {}", y.misses.join(", ")));
-                        }
-                        ui.add(
-                            egui::Label::new(RichText::new(words).size(t.small).color(t.fg)).wrap(),
-                        );
-                    }
-                }
-            },
-            Some(Err(r)) => {
-                ui.label(RichText::new(r).color(t.red));
-            }
-            None => {}
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Set the values").clicked() {
-                let e = Edit::ConstantFrom {
-                    library: library.clone(),
-                    set: set.clone(),
-                    from: Some(Family {
-                        tree: d.tree.trim().into(),
-                        header: d.header.trim().into(),
-                        prefix: d.prefix.trim().into(),
-                    }),
-                };
-                run(atlas, e, d, status);
-            }
-            if s.from.is_some() && ui.button("Take the family away").clicked() {
-                let e = Edit::ConstantFrom {
-                    library: library.clone(),
-                    set: set.clone(),
-                    from: None,
-                };
-                run(atlas, e, d, status);
-            }
-        });
-        ui.label(
-            RichText::new("cites the pinned tree's header, never typed")
-                .size(t.small)
-                .color(t.faint),
-        );
-    } else {
-        let own: Vec<_> = s.values.iter().filter(|v| v.origin == "yours").collect();
-        if own.is_empty() {
-            ui.label(RichText::new("no values of your own yet").color(t.dim));
-        }
-        for v in own {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("{} {}", v.words, v.name)).monospace());
-                ui.label(RichText::new(&v.from).size(t.small).color(t.dim));
-                if ui.button(format!("Remove {}", v.words)).clicked() {
-                    let e = Edit::ConstantRemoveValue {
-                        library: library.clone(),
-                        set: set.clone(),
-                        value: v.value,
-                    };
-                    run(atlas, e, d, status);
-                }
-            });
-        }
-        step_panel::field(ui, "value", &mut d.value, "16 or 0x10");
-        step_panel::field(ui, "value's name", &mut d.name, "SCE_CLOCK_…");
-        let of = FormFor::ConstantValue {
-            library: library.clone(),
-            set: set.clone(),
-        };
-        d.ask_source(ui, t, &*atlas, of, s.steps.sources.first().cloned());
-        if ui.button("Add the value").clicked() {
-            match parse_value(&d.value) {
-                None => d.refusal = Some("value: a number, 16 or 0x10".into()),
-                Some(value) => {
-                    if let Some(source) = d.picked() {
-                        let e = Edit::ConstantValue {
-                            library: library.clone(),
-                            set: set.clone(),
-                            value,
-                            name: d.name.trim().into(),
-                            source,
-                        };
-                        run(atlas, e, d, status);
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn parse_value(text: &str) -> Option<i64> {
-    let t = text.trim();
-    match t.strip_prefix("0x") {
-        Some(h) => i64::from_str_radix(h, 16).ok(),
-        None => t.parse().ok(),
-    }
-}
-
-fn bind_form(
-    ui: &mut Ui,
-    t: &Theme,
-    atlas: &mut dyn Atlas,
-    s: &ConstantSet,
-    d: &mut Draft,
-    status: &mut Option<String>,
-) {
-    let (library, set) = (s.library.clone(), s.name.clone());
-    ui.add(
-        egui::Label::new(
-            RichText::new(
-                "What does the set name? A type: every parameter and field of it, everywhere. \
-                 One parameter, field or return: for a plain int. A parameter's own set wins \
-                 over its type's.",
-            )
-            .color(t.soft),
-        )
-        .wrap(),
-    );
-    for b in &s.bindings {
-        if ui
-            .button(format!(
-                "No longer apply to {}",
-                crate::words::plain(&b.label)
-            ))
-            .clicked()
-        {
-            let e = Edit::ConstantUnbind {
-                library: library.clone(),
-                set: set.clone(),
-                target: b.target.clone(),
-            };
-            run(atlas, e, d, status);
-        }
-        ui.horizontal_wrapped(|ui| {
-            for src in &b.sources {
-                let tone = match src {
-                    atlas_api::Source::Freebsd { .. } => Tone::Teal,
-                    _ => Tone::Green,
-                };
-                chip(ui, t, &src.words(), tone, Some(&src.words()));
-            }
-        });
-    }
-    let functions: Vec<(FunctionId, String)> = atlas
-        .functions()
-        .into_iter()
-        .filter(|(f, _)| f.library == library)
-        .collect();
-    step_panel::field(ui, "type", &mut d.ty, "a type: clockid_t");
-    ui.label(RichText::new("or a function's").size(t.small).color(t.dim));
-    if !functions.is_empty() {
-        d.function = d.function.min(functions.len() - 1);
-        egui::ComboBox::new("bind-function", "function")
-            .selected_text(&functions[d.function].1)
-            .show_ui(ui, |ui| {
-                for (i, (_, name)) in functions.iter().enumerate() {
-                    ui.selectable_value(&mut d.function, i, name);
-                }
-            });
-    }
-    ui.horizontal(|ui| {
-        step_panel::field(ui, "argument", &mut d.param, "0");
-        ui.checkbox(&mut d.returns, "its return");
-    });
-    let of = FormFor::Binding {
-        library: library.clone(),
-        set: set.clone(),
-    };
-    d.ask_source(ui, t, &*atlas, of, s.steps.sources.first().cloned());
-    if ui.button("Apply the names").clicked() {
-        let target = if !d.ty.trim().is_empty() {
-            Some(BindTarget::Type {
-                ty: d.ty.trim().into(),
-            })
-        } else if let Some((f, _)) = functions.get(d.function) {
-            if d.returns {
-                Some(BindTarget::Returns {
-                    function: f.clone(),
-                })
-            } else {
-                d.param.trim().parse().ok().map(|param| BindTarget::Param {
-                    function: f.clone(),
-                    param,
-                })
-            }
-        } else {
-            None
-        };
-        match target {
-            None => d.refusal = Some("a type, or a function's argument or return".into()),
-            Some(target) => {
-                if let Some(source) = d.picked() {
-                    let e = Edit::ConstantBind {
-                        library,
-                        set,
-                        target,
-                        source,
-                    };
-                    run(atlas, e, d, status);
-                }
-            }
-        }
-    }
+    ]
 }
 
 // ---------------------------------------------------------------- the function view's row
 
-/// An argument's values rows, under the function's steps: the set bound to it, through its type
-/// or its own, with a link to it; or what callers pass and the sets proposed, those covering most
-/// first, each bound from here.
+/// An argument's values rows, under the function's steps: the family bound to it, through its
+/// type or its own, with a link to it; or what callers pass, with the button that opens the
+/// argument in Constants, the panel that makes a family for it open (ATL-55.9: no dialog).
 #[derive(Default)]
 pub struct ValuesRows {
-    /// The set to bind to an argument, `(position, set)`, while its source is picked.
-    binding: Option<(usize, String)>,
-    source: Option<SourceChoice>,
-    refusal: Option<String>,
-    /// A set a link asked to open, taken by the shell.
+    /// A family a link asked to open, taken by the shell.
     pub open: Option<String>,
-    /// The dialog that makes a set for the argument (ATL-15), and the argument it is asked for
-    /// while its details have not answered.
-    dialog: MakeSet,
-    opening: Option<(FunctionId, usize)>,
+    /// An argument whose family is asked for, taken by the shell: Constants opens at it.
+    pub family_for: Option<(FunctionId, usize)>,
 }
 
 impl ValuesRows {
@@ -1378,49 +2038,19 @@ impl ValuesRows {
         t: &Theme,
         atlas: &mut dyn Atlas,
         (function, position): (&FunctionId, usize),
-        status: &mut Option<String>,
-        line: Option<&LineAt>,
+        _status: &mut Option<String>,
+        _line: Option<&LineAt>,
     ) {
         let rev = atlas.revision();
         let Ok(values) = atlas.arg_values(rev, function) else {
             return;
         };
         for v in values.iter().filter(|v| v.position == position) {
-            self.row(ui, t, atlas, v, status, line);
-        }
-        if let Some(a) = self.opening.clone() {
-            match atlas.constant_argument(atlas.revision(), &a) {
-                Err(Refusal::Loading) => {}
-                Err(r) => {
-                    self.refusal = Some(crate::words::refusal(&r));
-                    self.opening = None;
-                }
-                Ok(d) => {
-                    self.dialog.open_for(&d, None, None);
-                    self.opening = None;
-                }
-            }
-        }
-        self.dialog.ui(ui.ctx(), t, atlas, status, line);
-    }
-
-    /// The button that opens the dialog making a family for `v`'s argument.
-    fn make_button(&mut self, ui: &mut Ui, v: &ArgValues) {
-        if ui.button(FAMILY_FOR_IT).clicked() {
-            self.opening = Some((v.function.clone(), v.position));
-            self.refusal = None;
+            self.row(ui, t, v);
         }
     }
 
-    fn row(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        v: &ArgValues,
-        _status: &mut Option<String>,
-        line: Option<&LineAt>,
-    ) {
+    fn row(&mut self, ui: &mut Ui, t: &Theme, v: &ArgValues) {
         let passed = if v.passed.is_empty() {
             String::new()
         } else {
@@ -1453,80 +2083,8 @@ impl ValuesRows {
             return;
         }
         ui.label(RichText::new(format!("none{passed}")).color(t.fg));
-        if v.proposals.is_empty() {
-            ui.label(
-                RichText::new("no family of names yet: make one for it")
-                    .size(t.small)
-                    .color(t.faint),
-            );
-            self.make_button(ui, v);
-            if let Some(r) = &self.refusal {
-                crate::blocks::Refused::new(r).show(ui);
-            }
-            return;
-        }
-        self.make_button(ui, v);
-        ui.label(
-            RichText::new("apply a family… (those covering what callers pass first)")
-                .size(t.small)
-                .color(t.dim),
-        );
-        for (set, covers) in &v.proposals {
-            let label = format!("Apply {set} — covers {covers} of {}", v.passed.len());
-            if ui.button(label).clicked() {
-                self.binding = Some((v.position, set.clone()));
-                self.refusal = None;
-            }
-        }
-        let Some((position, set)) = self.binding.clone().filter(|(p, _)| *p == v.position) else {
-            return;
-        };
-        let rev = atlas.revision();
-        let library = v.function.library.clone();
-        let offered = atlas
-            .constant_set(rev, &library, &set)
-            .ok()
-            .and_then(|s| s.steps.sources.first().cloned());
-        let of = FormFor::Binding {
-            library: library.clone(),
-            set: set.clone(),
-        };
-        let c = self
-            .source
-            .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()));
-        c.about(of, offered);
-        c.ui(ui, t, &*atlas, None, line);
-        if ui
-            .button(format!(
-                "Apply {set} to {}",
-                crate::words::argument(position)
-            ))
-            .clicked()
-        {
-            let picked = self.source.as_ref().map(|c| c.source());
-            if let Some(Err(r)) = &picked {
-                self.refusal = Some(crate::words::refusal(r));
-            }
-            if let Some(Ok((src, _))) = picked {
-                let e = Edit::ConstantBind {
-                    library,
-                    set,
-                    target: BindTarget::Param {
-                        function: v.function.clone(),
-                        param: position,
-                    },
-                    source: src,
-                };
-                match send(atlas, e) {
-                    Ok(_) => self.binding = None,
-                    Err(r) => self.refusal = Some(crate::words::refusal(&r)),
-                }
-            }
-        }
-        if let Some(r) = &self.refusal {
-            crate::blocks::Refused::new(r)
-                .note(crate::words::NOTHING_CHANGED)
-                .show(ui);
+        if ui.button(FAMILY_FOR_IT).clicked() {
+            self.family_for = Some((v.function.clone(), v.position));
         }
     }
 }
@@ -1534,12 +2092,137 @@ impl ValuesRows {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_api::{MakeProposal, PassedValue};
 
+    fn argument(set: Option<&str>, via: Option<&str>, gaps: &[&str]) -> ArgumentDetails {
+        let f = FunctionId {
+            library: "libSceTiny".into(),
+            function: "lLMT9vJAck0".into(),
+        };
+        let passed = |v: i64, n: Option<&str>| PassedValue {
+            value: v,
+            words: v.to_string(),
+            sites: 1,
+            name: n.map(str::to_string),
+        };
+        ArgumentDetails {
+            row: ArgumentRow {
+                argument: (f.clone(), 0),
+                function: "clock_gettime".into(),
+                param: Some("clock_id".into()),
+                ty: Some("clockid_t".into()),
+                passed: 2,
+                set: set.map(str::to_string),
+                via: via.map(str::to_string),
+                proposal: None,
+                values: vec!["4".into(), "19".into()],
+                gaps: gaps.iter().map(|g| g.to_string()).collect(),
+            },
+            passed: vec![passed(4, set.map(|_| "CLOCK_MONOTONIC")), passed(19, None)],
+            gaps: gaps.iter().map(|g| g.to_string()).collect(),
+            sets: vec![],
+            families: vec![FamilyProposal {
+                family: atlas_api::Family {
+                    tree: "11".into(),
+                    header: "sys/sys/time.h".into(),
+                    prefix: "CLOCK_".into(),
+                },
+                why: "the parameter's type clockid_t".into(),
+                defines: 14,
+                covers: vec!["4".into()],
+                misses: vec!["19".into()],
+                source: None,
+                none: None,
+            }],
+            make: MakeProposal {
+                existing: None,
+                name: "clockid_t".into(),
+                kind: SetKind::Enum,
+                from: Some(atlas_api::Family {
+                    tree: "11".into(),
+                    header: "sys/sys/time.h".into(),
+                    prefix: "CLOCK_".into(),
+                }),
+                source: None,
+                target: None,
+                targets: vec![(
+                    BindTarget::Type {
+                        ty: "clockid_t".into(),
+                    },
+                    "the type clockid_t".into(),
+                )],
+            },
+        }
+    }
+
+    /// The board's four steps: names, where they apply, each value the family does not name, ready;
+    /// with no family yet, only the names are open. The control: a value left a number by the
+    /// viewer is settled, and ready follows.
     #[test]
-    fn a_value_is_read_in_decimal_or_hex() {
-        assert_eq!(parse_value("16"), Some(16));
-        assert_eq!(parse_value(" 0x10 "), Some(16));
-        // Control: a word is no value.
-        assert_eq!(parse_value("sixteen"), None);
+    fn an_argument_s_steps_are_the_board_s() {
+        let d = argument(None, None, &[]);
+        let st = steps(&d, None, &BTreeSet::new());
+        let labels: Vec<String> = st.iter().map(Step::label).collect();
+        assert_eq!(vec!["Names", "Applies to", "Value 19", "Ready"], labels);
+        assert_eq!(Some(0), next(&st, None));
+        let bound = argument(Some("clockid_t"), Some("own"), &["19"]);
+        let st = steps(&bound, None, &BTreeSet::new());
+        assert_eq!(
+            Some(1),
+            next(&st, None),
+            "where they apply, after the names"
+        );
+        let mut skipped = BTreeSet::new();
+        skipped.insert(st[1].key(&bound.row.argument));
+        skipped.insert(st[2].key(&bound.row.argument));
+        let st = steps(&bound, None, &skipped);
+        assert!(st.last().is_some_and(|s| s.done), "control: ready");
+        assert_eq!(None, next(&st, None));
+    }
+
+    /// What is left of an argument, in the queue's words (board `Constants`). The control: one
+    /// every value of which is named says where its names come from alone.
+    #[test]
+    fn what_is_left_of_an_argument_is_worded() {
+        let d = argument(None, None, &[]);
+        assert_eq!("values 4, 19 have no names", left_words(&d.row));
+        let b = argument(Some("clockid"), Some("own"), &["99"]);
+        assert_eq!(
+            "names come from clockid · 99 has no name",
+            left_words(&b.row)
+        );
+        let all = argument(Some("clockid"), Some("own"), &[]);
+        assert_eq!("names come from clockid", left_words(&all.row));
+        assert!(row_ready(&all.row, &BTreeSet::new()));
+        assert!(!row_ready(&b.row, &BTreeSet::new()), "control");
+    }
+
+    /// A header is included as a caller includes it. The control: a path of neither kind is kept.
+    #[test]
+    fn a_header_is_included_as_a_caller_includes_it() {
+        assert_eq!("<sys/time.h>", include_of("sys/sys/time.h"));
+        assert_eq!("<time.h>", include_of("include/time.h"));
+        assert_eq!("<x/y.h>", include_of("x/y.h"));
+    }
+
+    /// The backend's argument is counted from 1 as the UI counts. The control: other words stay.
+    #[test]
+    fn a_family_s_arguments_are_counted_from_one() {
+        assert_eq!(
+            "sceTinyTakesMode argument 1",
+            arguments_from_one("sceTinyTakesMode argument 0")
+        );
+        assert_eq!(
+            "the type clockid_t",
+            arguments_from_one("the type clockid_t")
+        );
+    }
+
+    /// A call site reads with the value at its argument's place. The control: the first argument
+    /// has nothing before it.
+    #[test]
+    fn a_call_site_reads_with_the_value_at_its_place() {
+        assert_eq!("clock_gettime(4, …);", call_words("clock_gettime", 0, "4"));
+        assert_eq!("f(…, 7, …);", call_words("f", 1, "7"));
     }
 }

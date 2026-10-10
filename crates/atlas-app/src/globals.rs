@@ -228,6 +228,17 @@ impl Session {
             .unwrap_or_else(|| format!("fn_{start:x}"))
     }
 
+    /// The function `start` of the image `measured` was measured from, by its identity: the
+    /// export's NID, else `fn_<start>` (ATL-55.9).
+    pub fn function_start_id(&self, measured: &Value, start: u64) -> String {
+        let key = format!("{start:#x}");
+        measured["globals"]["functions"][&key][0]
+            .as_str()
+            .and_then(|e| e.split_once(':'))
+            .map(|(_, nid)| nid.to_string())
+            .unwrap_or_else(|| format!("fn_{start:x}"))
+    }
+
     /// Every measured access touching `[start, end)` of the image `measured` was measured from.
     pub fn accesses_in(&self, measured: &Value, start: u64, end: u64) -> Vec<Access> {
         accesses_touching(&measured["globals"], start, end)

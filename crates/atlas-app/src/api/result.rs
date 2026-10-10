@@ -130,7 +130,7 @@ fn written(v: crate::preview::Verdict) -> Written {
 
 /// The function's lines before and after, every one kept: a front end shows what it needs of
 /// them and knows where each change is.
-fn header_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
+pub(crate) fn header_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
     let whole = before.len().max(after.len()) + 1;
     crate::commands::review::lines::diff(&before.join("\n"), &after.join("\n"), whole)
 }
@@ -230,6 +230,60 @@ impl App {
             header: header_diff(&before.header, &after.header),
             manual: manual_diff(&before.page, &after.page),
             after,
+        })
+    }
+}
+
+impl App {
+    /// ATL-55.9: `trial`'s edits run in order over the session, what it is of read before and
+    /// after, and the session and the caches put back as they were, whether an edit was refused or
+    /// not; its refusal is the command's.
+    pub(crate) fn tried(&self, trial: &atlas_api::EditTrial) -> Result<atlas_api::Tried, Refusal> {
+        use atlas_api::TrialOf;
+        let read = |app: &App| -> Result<Vec<String>, Refusal> {
+            match &trial.of {
+                TrialOf::Layout { key } => app.layout_findings(key).map(|(l, _)| l.block),
+                TrialOf::Code { function } => app.c_of(function).map(|c| {
+                    c.lines
+                        .iter()
+                        .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect())
+                        .collect()
+                }),
+            }
+        };
+        let before = read(self)?;
+        let mut reqs = Vec::new();
+        for e in &trial.edits {
+            reqs.extend(self.requests(e)?);
+        }
+        let Some(library) = reqs.first().map(|r| r.library().to_string()) else {
+            return Err(refused("an edit of nothing: nothing to try"));
+        };
+        if let Some(r) = reqs.iter().find(|r| r.library() != library) {
+            return Err(refused(format!(
+                "the edits reach {} and {}: one library is tried at a time",
+                library,
+                r.library()
+            )));
+        }
+        let (point, kept) = self.on(&library, |wb| Ok((wb.session.trial_point(), wb.kept())))?;
+        let set_aside = self.preview.borrow_mut().kept(&library);
+        let mut done = Ok(());
+        for r in &reqs {
+            if let Err(why) = self.run(r) {
+                done = Err(why);
+                break;
+            }
+        }
+        let after = done.and_then(|()| read(self));
+        self.on(&library, |wb| {
+            wb.session.back_to(point).map_err(refused)?;
+            wb.put_back(kept);
+            Ok(())
+        })?;
+        self.preview.borrow_mut().put_back(set_aside);
+        Ok(atlas_api::Tried {
+            lines: header_diff(&before, &after?),
         })
     }
 }

@@ -13,9 +13,13 @@
 //! take plain data, draw from [`crate::theme::Tokens`] alone and return what the person did; none
 //! applies anything, and none names a type of atlas-api.
 
+pub mod byte_map;
+pub mod choice_cards;
 pub mod code_view;
 pub mod confirmation;
 pub mod edit_panel;
+pub mod evidence;
+pub mod field_table;
 pub mod freebsd_page;
 pub mod hover_card;
 pub mod manual_page;
@@ -27,9 +31,13 @@ pub mod step_card;
 pub mod step_list;
 pub mod token_menu;
 
+pub use byte_map::{ByteAction, ByteCell, ByteMap, CellMark};
+pub use choice_cards::{CardField, ChoiceAction, ChoiceCard, ChoiceCards};
 pub use code_view::{CodeOutput, CodeToken, CodeView, FindAction, FindBar, RowKind};
 pub use confirmation::{Confirmation, ConfirmationTone};
 pub use edit_panel::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+pub use evidence::{EvidenceColumn, EvidenceItem};
+pub use field_table::{FieldRow, FieldTable, RowMark, TableAction};
 pub use freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, PageRow};
 pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
 pub use manual_page::{ManualAction, ManualPage};

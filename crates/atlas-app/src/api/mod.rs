@@ -801,6 +801,19 @@ impl App {
             layout.ready = judged("ready");
             layout.unsure = judged("unsure");
             layout.freebsd = layouts::freebsd(&wb.proposal(&m.keys[0]));
+            // ATL-55.9: its accesses, where its fields' values go, whose argument it is.
+            let measured = wb.session.measured();
+            layout.accesses = layouts::accesses(&m);
+            layout.uses = layouts::uses(&wb.session, &m);
+            layout.image = measured["image"]["name"].as_str().unwrap_or("").to_string();
+            layout.of = argument_of(key).map(|(nid, position)| atlas_api::LayoutOf {
+                name: crate::layouts::function_name(&wb.session, &nid),
+                function: FunctionId {
+                    library: lib.to_string(),
+                    function: nid,
+                },
+                argument: Some(position),
+            });
             Ok((layout, findings))
         })
     }

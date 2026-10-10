@@ -108,8 +108,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   command palette, which lists every command with its key, if it has one. The key map is data
   and can be changed.
 - **Components, one each:** `Chip` (a source), `Badge` (a state), `Card`, `StepList`,
-  `SourceForm`, `Dialog`, `FieldTable` (ATL-42: a structure's fields and gaps, edited in place, by
-  its kind's rules). They are drawn from a `Theme` of tokens (colours, radii, spacing, fonts), the
+  `SourceForm`, `Dialog`. They are drawn from a `Theme` of tokens (colours, radii, spacing, fonts), the
   canvas designs' tokens. The code's tokens, menus and cards are blocks since ATL-55.7 (below).
 - **The redesign's atoms** (docs/ui/redesign.md, ATL-55.2) replace them stage by stage: modules
   of atlas-ui, `theme::tokens` (the boards' colours, spacing and text, the two destinations, the
@@ -178,6 +177,23 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   draws the assembly beside the C (the material taking the evidence's width, `Shell::wide`), a
   line clicked on either side outlined with what it came from on the other (`CodeLine::addresses`),
   an instruction cited for the step from its menu.
+- **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
+  (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
+  `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a
+  right click on a row), `EvidenceColumn` (the step's entries, each with who says so and where it
+  is seen) and `ChoiceCards` (one question, its answers as cards, the chosen asking its fields)
+  take plain data as the others do. Structures holds the API structures alone: its steps are
+  `Atlas::layout_steps` with a proposal each (`StepItem::proposal`, the edits it makes), its
+  queue rows say what is left (`LayoutRow::left`), and the card's after-preview is
+  `Atlas::try_edits` (the edits run and put back, the header's lines that change). Module state
+  holds the image's structures, its named globals and the ranges the code touches
+  (`Atlas::range_detail`: a range's accesses and the functions that make them); it has no order
+  and no ready, and the proposals it shows are optional, a dismissed one the viewer's own until
+  a new measurement. Constants is the arguments callers pass numbers to and the families of
+  names, each argument's steps (its names, where they apply, each value with no name, ready)
+  and its header fragment with its call sites as they will read; a new family is the
+  `FamilyPanel` in the evidence's place. A number of the C is read as its family's name, or
+  given one of one's own, from its menu; a global opens Module state on what it is part of.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

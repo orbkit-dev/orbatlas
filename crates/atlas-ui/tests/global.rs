@@ -263,3 +263,46 @@ fn a_datum_is_placed_as_an_instance_of_an_existing_structure() {
     assert!(open(&h));
     assert_eq!(before, h.state().atlas.revision());
 }
+
+/// ATL-55.9 (board `Menus`): a global's Open it in Module state opens Module state on the range
+/// it is part of, and Show every function that touches it says how many do. The control: an
+/// object Module state lists nothing at offers it disabled, saying why.
+#[test]
+fn a_global_opens_module_state_on_what_it_is_part_of() {
+    use atlas_ui::views::code::{EVERY_TOUCH, IN_MODULE_STATE};
+    use atlas_ui::views::module_state::Item;
+    let mut h = harness(state_set());
+    right_click(&mut h, STATE);
+    assert!(
+        h.query_all_by_label_contains(EVERY_TOUCH).next().is_some(),
+        "no {EVERY_TOUCH}"
+    );
+    button(&mut h, IN_MODULE_STATE);
+    h.run_steps(3);
+    assert_eq!(
+        h.state().workspace,
+        atlas_ui::workspace::Workspace::ModuleState
+    );
+    assert_eq!(
+        h.state().module_state.item(),
+        Some(&Item::Range(0x10030, 0x10040))
+    );
+    // Control: nothing Module state lists is at the exported object.
+    let mut h = harness(bumps());
+    right_click(&mut h, OBJECT);
+    let why = h
+        .query_all_by_role_and_label(Role::Button, IN_MODULE_STATE)
+        .next()
+        .expect("the item")
+        .value();
+    assert_eq!(
+        why.as_deref(),
+        Some("Module state lists nothing at this address"),
+        "the item is not disabled with its reason"
+    );
+    button(&mut h, IN_MODULE_STATE);
+    assert_ne!(
+        h.state().workspace,
+        atlas_ui::workspace::Workspace::ModuleState
+    );
+}

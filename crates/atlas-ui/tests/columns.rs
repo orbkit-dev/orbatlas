@@ -212,11 +212,13 @@ fn every_workspace_opens_in_its_columns() {
         }
     }
     // Structures, Constants and Module state lay their list, subject and steps out in the
-    // queue, the material and the result: the list left of the subject.
+    // queue, the material and the result: the list left of the subject (ATL-55.9: the queue
+    // folded while a structure is worked on, opened by its button).
     button(&mut h, "Structures");
     assert!(has(&h, "Structures"));
+    button(&mut h, "Show the structure list");
     let list = h.get_by_label(atlas_ui::views::structures::SCOPE).rect();
-    let subject = h.get_by_label("definition").rect();
+    let subject = h.get_by_label("Layout").rect();
     assert!(list.right() < subject.left(), "{list:?}, {subject:?}");
 }
 

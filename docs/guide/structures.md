@@ -1,105 +1,109 @@
 # Structures and module state
 
+Two workspaces hold structures, and a structure is in one of them, never both:
+
+- **Structures** holds the **API structures**: the structures functions take or return through
+  their arguments. They are declared in the library's header, so everything listed there goes
+  into a header.
+- **Module state** holds what only helps you read this image: its own structures, its named
+  globals, and the ranges of its memory the code touches. Nothing there reaches a header.
+
 ## Structures
 
-The Structures workspace holds every structure. Its queue lists them (**Show the structures of**
-the library), in two kinds that are never one:
+The queue lists the API structures of the library (**Show the structures of**) in its groups
+(Conflicts, Your move, Later, Ready), each row saying what is left of it: `left: a name, then
+everything`, `left: the field at +0x08`. One with no name yet is listed by its function and
+argument (`pl1SObUN+Jg · argument 1`) until a structure is named for it.
 
-- the **API structures**, in the queue's groups (Conflicts, Your move, Later, Ready): the
-  structures functions take or return through their arguments, named for the header (in names/)
-  and declared in the headers. Their offsets and sizes are a measurement's (◐): only names and
-  types are typed. One with no name yet is tagged so.
-- **This image's structures**, for reading only: the structures a person lays over the image's
-  own data (in annotations/, for this image), each with its size, fields and instances. They help
-  read the C and never reach a header, so every part of them is a person's: fields added
-  anywhere, split, merged, removed, the size.
+![TinyObject: its bytes, its fields, the header it gets, and its next step](img/structures-api.png)
 
-Click a group's head to open or fold it. Click a structure to show it. Whichever kind it is, its field
-table says so at its head, and where it is saved.
+- In the material column is the structure's **layout**: its bytes as the code touches them, eight
+  to a row, `R` read, `W` written, `·` no code touches it, each field in a shade of its own, the
+  bytes the step is about outlined. Under it is the **field table**: each field's offset and bytes
+  (measured, never typed over), its declaration, and what the code does there.
+- In the result column is the structure as **libSceTiny.h** declares it now, the line the step is
+  about marked, its `_Static_assert` lines folded on screen. Under it is the **next step**, one
+  question with the proposal, who says so, and what the header gets after it, then **All steps**:
+  its name, its size, each run of bytes (one field or two), each field, and ready.
+- The evidence column holds what bears on the step: each access, who makes it and where. Click
+  one to open the code that makes it.
 
-### An API structure
+Offsets and sizes are measured: only names and types are yours, and a type must fit the bytes it
+is laid over.
 
-![TinyObject: its definition, its steps, and the Fill in of its last filler](img/structures-api.png)
+### A field's menu
 
-- In the queue, in its group, is every structure an argument or a return points at, by its
-  function and argument (`pl1SObUN+Jg · argument 1`) until a structure is named for it.
-- In the material column is the structure's **definition** as the header declares it now, its
-  `_Static_assert`s included, marked measured, sourced or unsourced, its **bytes**, and its field
-  table, the same table as an image's structure's: each field at its measured offset and size
-  (◐, neither typed), its **name** and **type** typed in place (Enter, or a click elsewhere,
-  writes it with the structure's source), and in its **⋯** **Merge** with the field after it and
-  **Remove**. Its sources and what the check says of it are the evidence of the row selected.
-- Below the table is what shapes it: **Add a field**, **Mark opaque**, FreeBSD's layout, and the
-  named structures the argument may take (**Use TinyObject for this argument**).
-- In the result column are its **steps**: the structure's name, its **size** (from a measurement: nothing typed settles
-  it), each run of bytes no access reaches (a **filler**), each **field**, and **ready**. **Fill
-  in** for the step shown: a filler is split where an access begins or ends (**Split at +16**),
-  merged into the filler beside it (**Merge into filler**). Proposals have their own Take.
-  **Evidence for it**: the findings that settle the step.
+![TinyObject's field at +0x08, its menu open](img/structures-menu.png)
 
-### This image's structure
+Right-click a row of the table, or a byte, for the field's menu: **Shape**: **Split somewhere
+else…**, **Join with the bytes before it**, **Add a field after it**; **Name**: **Name and type
+it…**, **Take the name away**; **Go**: **Show the code that touches it**. Moving or resizing is not
+offered.
 
-![This image's TinyPair, its second field removed: the gap selected, a field added there typed int, 4 bytes](img/structures-image.png)
+![The field at +0 named in its panel, a type that does not fit it refused beside it](img/structures-field.png)
 
-A structure of the image is a type: any number of globals are instances of it, each with its own
-name ([Globals](globals.md)). Its head says its name, its size and where it is saved, and holds
-**size of the structure (bytes)**, typed in place (Enter, or a click elsewhere, sets it).
+**Name and type it…** opens its panel in the evidence's place: its name, its type, the source,
+**Apply**. A type that does not fit is refused under it, with the type that fits (**Use
+uint32_t**), and nothing changes.
 
-Under it are two columns (one under the other where the column is narrow). On the left is the
-field table, one row for each field and for each **gap**, a run of bytes no field names:
+### What kind of structure is it?
 
-- a field: **offset** · **size** · **name** · **type** · **⋯**. The name and the type are typed in
-  place; an array is its type with its count, `int [11]`. The size follows the type: any pointer
-  is 8 bytes, `int` 4, `int [11]` 44, a structure of the image its own size. It is shown, not
-  typed, unless the type gives none (no type, raw bytes, or a type this tool cannot size), and
-  then it is typed. **⋯** holds **Split…** (a small dialog asks **split at offset**, an offset
-  inside the field: the bytes from it on are a field of their own), **Merge** (with the field
-  after it, one field over both, under its name) and **Remove** (its bytes a gap again).
-- a gap: a dimmed row, `gap +0x8 · 48 B`, and **+**, which opens the row of a field added there
-  in the table, its offset filled; **+ Add a field** under the table opens one at the first gap.
-  Its size follows the type typed as a field's does; **Add the field** makes it.
+![What kind of structure TinyObject is, one answer chosen](img/structures-kind.png)
 
-Every input has a label you can see (its column's head, or the words beside it) and a hint on
-hover: the name is the field's C name; the type a C type (`int`, `const char *`, `int [11]`); the
-size bytes, from the type.
-
-On the right is the evidence of the row selected (click its offset, or a gap):
-
-- its **accesses**, as measured through every instance: who made each (the function), what it
-  is (`4-byte read`, `takes its address`) and where (its offset, the instruction's
-  address, and the instance it is made through);
-- a gap's **proposals**, each with its **Take** and the fact it rests on:
-  - each offset an access to an instance begins at: `field_0x8`, 4 bytes, from the widest access
-    there (`2 4-byte read/write at +0x8 by fn_16ff0, …`);
-  - an address of it that a function passes to a parameter of a known prototype: that
-    parameter's type, an array of as many as the gap holds from there. The address fn_16ff0
-    passes to sysctlnametomib's `int *mibp` proposes `int mib[11]` over the 44 bytes to the end.
-
-Every change is one edit and one undo step (⌘Z), and is checked as it is made: a field across a
-measured access, a type that does not fit its gap (`int [11]` is 44 bytes), a name twice, a field
-past the size, each is refused under its row, in a red box that says nothing changed.
-
-Under the table are the structure's **instances**. A field is the structure's, so every instance
-has it, and decomp is told the structure once: one change, and the C of every instance follows.
-
-**Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
-Name… ([Globals](globals.md)), opens the Structures workspace at the structure.
+**What kind is it?** asks one question with its answers as cards, each saying what it means and
+the line of the header it gives: a structure its callers see (its fields declared), or opaque
+(callers only pass a pointer to it, and the header names it and nothing more). **Mark it unsure**
+says the answer is not settled yet.
 
 ## Module state
 
-The Module state workspace holds the module's own data: ranges of the
-image's writable memory that its functions read and write. They are named for reading only (in
-annotations/, for this image), and never reach a header.
+The Module state workspace holds the image's own data, named for reading only (in your reading of
+this image). It has no order and no ready: name things when it helps you read the code.
 
-![The range 0x10024 .. 0x1002c: handed out by a function, so it is API too](img/module-state.png)
+![What Module state lists, its queue open](img/module-state.png)
 
-- The queue has no order and no ready: name things when it helps you read the code. Its groups
-  are **Named ranges** (a structure laid over them), **Unnamed ranges**, and **Belongs in a
-  header**: a range that a function hands out through its arguments or its return is API too, and
-  its **handed out** step makes it the header's structure, so one piece of memory has one name.
-  Each row says how many addresses and functions reach the range.
-- Next to it are the range's **accesses**, as measured from the instruction stream: each field's
-  offset, size and which function reads or writes it.
-- Below are the range's steps (the range, handed out, a name for the structure, each field, done)
-  and the Fill in of the step shown: **Name the range**, and each field's name, each with its
-  source.
+Its queue has four groups:
+
+- **Structures**: the structures you laid over the image's data, each with its size and how many
+  globals are instances of it;
+- **Named globals**: each with its address and what it is;
+- **Unnamed ranges**: memory the code touches that has no name yet. Open one when you meet it in
+  the code;
+- **Belongs in a header**: memory an exported function hands out a pointer into, so callers see it.
+
+### A structure of this image
+
+![This image's TinyPair, its second field being retyped int in its panel](img/structures-image.png)
+
+A structure of the image is a type: any number of globals are instances of it, each with its own
+name ([Globals](globals.md)). Its bytes and its field table are drawn as in Structures, and the
+result is the C of the image as you will read it. Click a field to rename or retype it: its panel
+opens in the evidence's place, its size from the type (any pointer is 8 bytes, `int` 4). A typed
+edit is recorded as your reading of the code unless you change the source. A field's menu holds
+**Rename or retype…**, **Split it at…**, **Join with the field after it** and **Take the name
+away**.
+
+What the tool proposes here is optional: **Accept** and **Dismiss** are equal, and a proposal
+dismissed stays dismissed, for you, until a new measurement.
+
+**Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
+Name… ([Globals](globals.md)), opens Module state at the structure.
+
+### A range with no name
+
+![0x10030 to 0x10040: one question with three answers](img/module-state-range.png)
+
+A range is bytes that functions touch side by side, with no name yet. Its question has three
+answers: **One structure** (a structure and a variable of it, named in one edit), **Two separate
+things** (cut where the second begins; each half is a range of its own to name), or **A single
+value** (one number or pointer with no fields). A structure is laid only where its size is a
+multiple of its fields' alignment, and says so when it is not.
+
+### Memory that belongs in a header
+
+![0x10024 to 0x1002c: a function hands this memory out](img/module-state-header.png)
+
+Memory an exported function returns a pointer into is part of what the library offers. Its card
+says so, and what moving it to Structures means: it gets a definition in the library's header,
+every field needs a source before it is ready, and the names you gave for reading come along as
+proposals. **Move it to Structures** waits where the tool cannot move it yet, and says why.

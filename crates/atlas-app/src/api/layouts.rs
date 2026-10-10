@@ -75,6 +75,7 @@ pub fn step_list(
                 form: x.form,
                 offset: x.offset,
                 size: x.size,
+                proposal: None,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -87,6 +88,62 @@ pub fn step_list(
         steps,
         sources,
     })
+}
+
+/// What is left of an API structure (ATL-55.9, the queue's "left: …"), from its progress `entry`
+/// alone: its name where none is `bound`, its size where a measurement is still to come (a
+/// console's where only a console run gives it), each field progress counts unnamed by its
+/// offset, then ready while it is not marked so. Nothing of its steps is read: they read its
+/// findings, too slow for every row of a list.
+pub fn left(entry: Option<&atlas_generate::progress::Entry>, bound: bool) -> Vec<atlas_api::Left> {
+    use atlas_api::{Left, StepState};
+    use atlas_generate::progress::Method;
+    let mut out = Vec::new();
+    if !bound {
+        out.push(Left {
+            kind: "name".into(),
+            position: None,
+            state: StepState::Todo,
+            console: false,
+        });
+    }
+    let Some(entry) = entry else {
+        return out;
+    };
+    let mut sized = false;
+    for e in entry.row.progress.missing() {
+        if e.what == "size" || e.what == "console size" {
+            if sized {
+                continue;
+            }
+            sized = true;
+            out.push(Left {
+                kind: "size".into(),
+                position: None,
+                state: StepState::Waiting,
+                console: e
+                    .methods
+                    .iter()
+                    .any(|m| matches!(m, Method::ConsoleTwoFills | Method::ConsoleReadExtent)),
+            });
+        } else if let Some(offset) = crate::steps::field_element(&e.what) {
+            out.push(Left {
+                kind: "field".into(),
+                position: Some(offset as usize),
+                state: StepState::Todo,
+                console: false,
+            });
+        }
+    }
+    if !entry.row.ready {
+        out.push(Left {
+            kind: "ready".into(),
+            position: None,
+            state: StepState::Todo,
+            console: false,
+        });
+    }
+    out
 }
 
 /// The layout rows in `order`, and the progress line above them.
@@ -103,6 +160,7 @@ pub fn layouts(l: &crate::layouts::Layouts, order: &[usize], progress: String) -
                 group: group_id(r.group).into(),
                 percent: Some((f64::from(r.permille) / 10.0) as f32),
                 contradiction: r.contradiction,
+                left: Vec::new(),
             })
             .collect(),
     }
@@ -167,6 +225,10 @@ pub fn layout(
             ready: false,
             unsure: false,
             freebsd: None,
+            accesses: Vec::new(),
+            uses: Vec::new(),
+            of: None,
+            image: String::new(),
         },
         findings.iter().map(|f| f.text.clone()).collect(),
     )
@@ -229,4 +291,217 @@ pub fn ranges(rows: &[crate::globals::RangeRow]) -> Vec<Range> {
             api: r.api,
         })
         .collect()
+}
+
+/// An address as a measurement writes it (`0x64a`).
+fn address(at: &str) -> Option<u64> {
+    u64::from_str_radix(at.strip_prefix("0x")?, 16).ok()
+}
+
+/// A layout's measured accesses, by offset (ATL-55.9).
+pub fn accesses(m: &crate::layouts::Model) -> Vec<atlas_api::LayoutAccess> {
+    use crate::layouts::Kind;
+    m.accesses
+        .iter()
+        .map(|a| atlas_api::LayoutAccess {
+            offset: a.offset,
+            width: a.width,
+            access: if a.clear {
+                "clear"
+            } else {
+                match a.kind {
+                    Kind::Read => "read",
+                    Kind::Write => "write",
+                    Kind::Zero => "zero",
+                }
+            }
+            .into(),
+            at: address(&a.at),
+        })
+        .collect()
+}
+
+/// Where a layout's fields' values go (ATL-55.9): each flow to a callee's argument and each log
+/// string printing one, as its findings' contents list them (ps4-abi ABI-77).
+pub fn uses(session: &crate::Session, m: &crate::layouts::Model) -> Vec<atlas_api::FieldUse> {
+    use atlas_api::{FieldGoes, FieldUse};
+    let measured = session.measured();
+    let mut out = Vec::new();
+    for key in &m.keys {
+        let record = &measured["structures"][key];
+        for e in record["field_flows"]["edges"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let to = e["to"].as_str().unwrap_or("");
+            let callee = match to {
+                "internal" => e["nids"][0].as_str(),
+                "import" => e["nid"].as_str(),
+                _ => None,
+            }
+            .unwrap_or("");
+            let function = match to {
+                "syscall" => format!("syscall {}", e["nr"]),
+                _ if !callee.is_empty() => crate::layouts::function_name(session, callee),
+                _ => e["target"].as_str().unwrap_or("?").to_string(),
+            };
+            let (Some(offset), Some(width), Some(argument)) = (
+                e["offset"].as_u64(),
+                e["width"].as_u64(),
+                e["callee_position"].as_u64(),
+            ) else {
+                continue;
+            };
+            out.push(FieldUse {
+                offset,
+                width,
+                at: e["at"].as_str().and_then(address),
+                goes: FieldGoes::Passed {
+                    function,
+                    argument: argument as usize,
+                },
+            });
+        }
+        for l in record["field_logs"]["logs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let (Some(offset), Some(width)) = (l["offset"].as_u64(), l["width"].as_u64()) else {
+                continue;
+            };
+            out.push(FieldUse {
+                offset,
+                width,
+                at: l["at"].as_str().and_then(address),
+                goes: FieldGoes::Printed {
+                    word: l["word"].as_str().unwrap_or("").to_string(),
+                    text: l["string"].as_str().unwrap_or("").to_string(),
+                },
+            });
+        }
+    }
+    out.sort_by_key(|u| (u.offset, u.at));
+    out
+}
+
+/// What the steps of layout `key` propose (ATL-55.9), each taken in one click: the structure's
+/// name its argument's flow proposes; a field's name its contents propose and the type its
+/// accesses do; a filler split where the first access inside it begins or ends; ready while it is
+/// not marked so. A step done, or one nothing proposes for, has none.
+pub fn propose(
+    session: &crate::Session,
+    m: &crate::layouts::Model,
+    key: &str,
+    list: &mut StepList,
+) {
+    use crate::layouts::Named;
+    use atlas_api::{Edit, Origin, Part, StepProposal, StepState};
+    let name_of = |p: &crate::layouts::NameProposal| source(&p.source).ok();
+    let open = |s: &StepItem| s.state != StepState::Done;
+    let points = crate::layouts::split_points(m);
+    for step in &mut list.steps {
+        if !open(step) {
+            continue;
+        }
+        step.proposal = match step.kind {
+            StepKind::Structure => crate::layouts::name_proposals(session, m, Named::Structure)
+                .first()
+                .and_then(|p| {
+                    let s = name_of(p)?;
+                    Some(StepProposal {
+                        value: p.name.clone(),
+                        edits: vec![Edit::Structure {
+                            layout: key.into(),
+                            name: p.name.clone(),
+                            source: s.clone(),
+                        }],
+                        origin: Origin::of(&s),
+                        source: Some(s),
+                        what: p.what.clone(),
+                        also: Vec::new(),
+                    })
+                }),
+            StepKind::Field => {
+                let Some(i) = m
+                    .fields
+                    .iter()
+                    .position(|f| f["offset"].as_u64() == step.offset)
+                else {
+                    continue;
+                };
+                let names = crate::layouts::name_proposals(session, m, Named::Field(i));
+                let types = crate::layouts::all_type_suggestions(session, m, i);
+                let (Some(n), Some(source)) = (names.first(), names.first().and_then(name_of))
+                else {
+                    continue;
+                };
+                let now = m.fields[i]["type"].as_str().unwrap_or("");
+                let mut edits = vec![Edit::Field {
+                    layout: key.into(),
+                    index: i,
+                    part: Part::Name,
+                    text: n.name.clone(),
+                    source: source.clone(),
+                }];
+                let ty = types.first();
+                if let Some(t) = ty.filter(|t| t.ty != now) {
+                    edits.push(Edit::Field {
+                        layout: key.into(),
+                        index: i,
+                        part: Part::Type,
+                        text: t.ty.clone(),
+                        source: atlas_api::Source::Measurement {
+                            fact: t.why.clone(),
+                        },
+                    });
+                }
+                let value = match ty {
+                    Some(t) => format!("{} {}", t.ty, n.name),
+                    None => n.name.clone(),
+                };
+                Some(StepProposal {
+                    value,
+                    edits,
+                    origin: Origin::of(&source),
+                    source: Some(source),
+                    what: n.what.clone(),
+                    also: types.iter().skip(1).map(|t| t.ty.clone()).collect(),
+                })
+            }
+            StepKind::Filler => {
+                let (Some(offset), Some(size)) = (step.offset, step.size) else {
+                    continue;
+                };
+                points
+                    .iter()
+                    .find(|p| offset < **p && **p < offset + size)
+                    .map(|p| StepProposal {
+                        value: format!("+{p}"),
+                        edits: vec![Edit::Split {
+                            layout: key.into(),
+                            at: *p,
+                        }],
+                        origin: Origin::Measured,
+                        source: None,
+                        what: format!("an access begins or ends at +{p}"),
+                        also: Vec::new(),
+                    })
+            }
+            // Ready is the person's judgement (ATL-8): offered whenever it is not marked.
+            StepKind::Ready => Some(StepProposal {
+                value: "ready".into(),
+                edits: vec![Edit::StructureReady {
+                    layout: key.into(),
+                    ready: true,
+                }],
+                origin: Origin::Person,
+                source: None,
+                what: String::new(),
+                also: Vec::new(),
+            }),
+            _ => None,
+        };
+    }
 }

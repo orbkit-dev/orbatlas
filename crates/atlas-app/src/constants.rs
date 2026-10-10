@@ -66,6 +66,10 @@ pub struct ArgumentRow {
     /// `type` or `own`.
     pub via: Option<String>,
     pub proposal: Option<String>,
+    /// What callers pass it, as the C writes each value (ATL-55.9: its row says what is left).
+    pub values: Vec<String>,
+    /// What callers pass that the set bound to it does not name.
+    pub gaps: Vec<String>,
 }
 
 fn badge(set: &sets::Set) -> String {
@@ -303,6 +307,16 @@ fn argument_row(
                 (n > 0).then_some(s)
             }),
     };
+    let gaps = binding
+        .as_ref()
+        .and_then(|b| resolved.iter().find(|(s, _)| s.name == b.set))
+        .map(|(s, _)| {
+            sets::gaps(s, passed)
+                .iter()
+                .map(|(v, _)| sets::value_words(*v))
+                .collect()
+        })
+        .unwrap_or_default();
     ArgumentRow {
         nid: nid.to_string(),
         position,
@@ -313,6 +327,8 @@ fn argument_row(
         set: binding.as_ref().map(|b| b.set.clone()),
         via: binding.as_ref().map(via),
         proposal,
+        values: passed.iter().map(|(v, _)| sets::value_words(*v)).collect(),
+        gaps,
     }
 }
 

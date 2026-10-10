@@ -1,62 +1,74 @@
 # Constants
 
-The Constants workspace lists, in its queue column, the arguments that callers pass constants to, and the
-**families of names** that name those values (a set of constants, as the data calls it). A family
-whose names apply to an argument makes the C read the constant by its name
-([The code](code.md#how-constants-and-globals-read)), and makes the header declare the argument
-with the family's type.
+The Constants workspace holds the arguments that callers pass plain numbers to, and the
+**families of names** that name those values. A family whose names apply to an argument makes the
+C read the number by its name ([The code](code.md#how-constants-and-globals-read)), and the header
+declare the argument with the family's type.
 
 ![clock_gettime's argument 1: what callers pass, and the FreeBSD family proposed](img/constants.png)
 
-## The arguments
+## The queue
 
-The queue holds one row per argument: the function and the argument (counted from 1:
-`clock_gettime · argument 1`), and under it where its names come from: `names come from clockid`,
-or the best proposal, `names could come from CLOCK_* · 2 values passed`. The parameter is on the
-row's hover. The arguments no family's names apply to are **Your move**; those a family's names
-apply to are **Ready**. Above them:
+The queue holds one row per argument, the function and the argument counted from 1
+(`clock_gettime · argument 1`), in its groups (your move, ready), each saying what is left of it.
+Under them are the **Families of names**, and **A new family…**. **Show the arguments of** is the
+library; **Find an argument or a family** finds a function, a type, a parameter's name or a
+family's.
 
-- **Show the arguments of**: the library (a set is not offered yet);
-- **Find an argument or a family**: a function, a type, a parameter's name or a family's.
+## An argument
 
-Click a row to see the argument's details on the right:
+- In the material column is **what callers pass**: each value, how many call sites pass it, its
+  name, and where the name comes from; the values the step names are outlined. Under it is how
+  the values mix, where the names apply, and the rest of the family.
+- In the result column is the argument's line of **libSceTiny.h** as it will read, and **in the
+  code**, every call site as the C will read it. Under it is the **next step** and **All steps**:
+  what the values are called, where the names apply (the type, every parameter of it, or this
+  argument only), each value with no name, and ready.
+- The evidence column holds what bears on the step: what callers pass, and each FreeBSD family
+  that names these values, with how many of them it covers.
 
-- **what callers pass**: each value, how many call sites pass it, and its name if a family gives
-  one;
-- **FreeBSD families proposed**: the families of `#define`s in the pinned FreeBSD headers that the
-  parameter's type or name points at, each with how many of the values it covers and those it has
-  no name for (`no name for 19`), and **A new family from it…**;
-- **next**: what the argument needs, with **Apply a family of names…**.
+The values and their call sites are measured. You choose the names and where they apply.
 
-No family is proposed for a parameter measured as used as a pointer, nor for one that callers only
-ever pass 0.
+**Use CLOCK_*** takes the family proposed, in one edit. **My own values…** opens the family panel.
 
-## Apply a family of names…
+### A value with no name
 
-**Apply a family of names…** under the queue for the argument selected, or in the details, **A new
-family of names…** under the families, and **A family of names for it…** on an argument's values row in
-[Steps](steps.md) open one dialog:
+![sceTinyTakesMode's argument 1: 99 has no name](img/constants-value.png)
 
-![The new family's dialog for clock_gettime's argument 1, filled in from FreeBSD's CLOCK_ family](img/make-set.png)
+A value no name covers is a step of its own: type a name, and the card shows the `#define` the
+header gets; **Call it …** makes it. **Leave it a number** is a valid answer: the value stays a
+number, and the step is settled for you.
 
-- **Make a new family**, or **Apply** one that exists (`clockid — names 3 of 4`);
-- **the family's name** and its **kind**: `enum` (one value) or `flags` (values OR'd together);
-- **Where do the values come from?** **A FreeBSD header** (pick a family: its tree, header and
-  prefix) or **My own values**;
-- the values the family gives, each with its name. A value callers pass that no name covers is
-  marked (`19 has no name`);
-- **where its names apply cites** the source: the FreeBSD tree's commit, the file and the line;
-- **its names apply to**: the parameter's **type** (every parameter of that type), this
-  **parameter** only, or **nothing yet**.
+## The family panel
 
-**Make, its names applying to …** is one edit. **Make** makes the family without applying it.
-**Cancel** changes nothing. A family taken from FreeBSD is pulled into external/freebsd-man/ when
-you save. A refusal is said under the field it is about, or under the button that asked it, and
-nothing changes.
+![A family from FreeBSD's headers, the header picked by you](img/constants-family.png)
 
-## The families of names
+The panel is drawn in the evidence's place:
 
-Under **Families of names** are the project's families, each saying where its names come from and
-what they apply to: a type, a parameter or a field, or nothing yet. Select one to see its values, each with its source,
-the values with no name, and what its names apply to. From there it can be applied and taken off,
-its kind changed, or the family removed.
+- **From a FreeBSD header**: the headers that define names for these values, each saying how
+  many it covers, the families that exist already, **or another header** and its **prefix**, and
+  each value with its name in that header (`19`: `no name in this header`). **Use this family**
+  makes it, its first `#define` as the source; it waits while the family is read.
+- **Names of my own**: each row a value and its name, **+ another value**, and what the header
+  gets. **Apply** makes them, with the source you give.
+
+How the values mix is **one at a time** or **flags that combine**. **A new family…** in the queue
+opens the panel for no argument: a family named, its values yours. **A family of names for it…**
+on an argument's values row in [Steps](steps.md) opens Constants with the panel open.
+
+A refusal is said under the field it is about, or under the button that asked it, and nothing
+changes.
+
+## A family
+
+Select a family in the queue to see its values, each with its source, where its names apply
+(**No longer** takes one away), how they mix, **Add a value of my own…** and **Remove the
+family…**, which asks once, small, before it removes the family and every place its names apply
+to.
+
+## From the code
+
+Right-click a number passed to a function ([The code](code.md#the-token-menu)): **Read it as …**
+takes the family that names it, and **Give this value a name of your own…** opens Constants on
+its argument, at its step where a family names the argument already, else in the panel with the
+value in its first row.

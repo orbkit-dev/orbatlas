@@ -235,8 +235,9 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
     assert!(status(h).starts_with("atlas_local_0 is "), "{}", status(h));
 }
 
-/// The layouts opened from the View menu, TinyObject's structure step chosen, its name typed and
-/// `address` given as the code read; Name the structure pressed.
+/// Structures opened from the View menu, TinyObject's name step chosen from its steps (ATL-55.9:
+/// board `Structures`), its name typed into the card's own answer, `address` given as the code
+/// read from the card's source; the card's button pressed.
 fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
     button(h, "View");
     // The menu's item, drawn over the top bar's workspace of the same name (ATL-55.5).
@@ -246,11 +247,21 @@ fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
         .unwrap_or_else(|| panic!("no item {layouts:?}"))
         .click();
     h.run_steps(3);
+    if !h.state().queue.open {
+        button(h, &atlas_ui::blocks::shell::show_label("structure list"));
+    }
     click(h, "TinyObject");
-    click(h, "structure");
-    type_into(h, "structure's name", "atlas_struct");
-    code_i_read(h, address);
-    button(h, "Name the structure");
+    click(h, "step name");
+    type_into(h, atlas_ui::blocks::step_card::OWN, "atlas_struct");
+    // The card's source: "change" opens the one source form under the card.
+    button(h, "change");
+    if !has(h, "Code I read") {
+        button(h, "change: the source");
+    }
+    assert!(has(h, "Code I read"), "no source form opened");
+    button(h, "Code I read");
+    type_into(h, "address", address);
+    button(h, "Use atlas_struct");
 }
 
 /// The three named, each with its source, nothing saved yet.
@@ -261,7 +272,12 @@ fn walk(h: &mut Harness<'_, AtlasUi>) {
     name_the_structure(h, "0x640");
     assert_eq!(revision(h), before + 1, "the structure was not named");
     assert_eq!(status(h), "The structure is named atlas_struct");
-    assert!(has(h, "atlas_struct"), "the layouts do not show the name");
+    assert!(
+        h.query_all_by_label_contains("of atlas_struct, as the code touches them")
+            .next()
+            .is_some(),
+        "Structures does not show the name"
+    );
     assert_eq!(structure_name(h).as_deref(), Some("atlas_struct"));
 }
 

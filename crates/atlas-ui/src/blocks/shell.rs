@@ -93,6 +93,9 @@ pub struct Shell<'a> {
     result: bool,
     evidence: bool,
     wide: bool,
+    /// After the context line, dashed: what the workspace's names are (board `ModuleState`:
+    /// "reading aids: nothing here reaches a header").
+    badge: Option<&'a str>,
 }
 
 impl<'a> Shell<'a> {
@@ -108,6 +111,7 @@ impl<'a> Shell<'a> {
             result: true,
             evidence: true,
             wide: false,
+            badge: None,
         }
     }
 
@@ -156,6 +160,12 @@ impl<'a> Shell<'a> {
     /// evidence is not drawn, and its width is the material's.
     pub fn wide(mut self, wide: bool) -> Shell<'a> {
         self.wide = wide;
+        self
+    }
+
+    /// A dashed badge after the context line: what the workspace's names are.
+    pub fn badge(mut self, badge: Option<&'a str>) -> Shell<'a> {
+        self.badge = badge;
         self
     }
 
@@ -257,6 +267,10 @@ impl<'a> Shell<'a> {
                     );
                     if context.clicked() {
                         action = Some(ShellAction::Context);
+                    }
+                    if let Some(b) = self.badge {
+                        ui.add_space(t.space.gap);
+                        ui.add(crate::atoms::Tag::new(b, crate::theme::Tone::Neutral).dashed());
                     }
                     context.rect
                 },

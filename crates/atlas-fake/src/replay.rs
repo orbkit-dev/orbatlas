@@ -29,6 +29,8 @@ pub struct Questions {
     pub proposals: Vec<(String, Option<usize>)>,
     pub module_state: Vec<String>,
     pub range_steps: Vec<(String, u64, u64)>,
+    /// ATL-55.9: the ranges whole.
+    pub range_details: Vec<(String, u64, u64)>,
     pub lists: Vec<ListQuery>,
     pub declarations: Vec<FunctionId>,
     pub evidence: Vec<StepAt>,
@@ -74,6 +76,8 @@ pub struct Questions {
     /// ATL-55.4: the functions whose result, and the edits whose after-preview.
     pub results: Vec<FunctionId>,
     pub edit_previews: Vec<Edit>,
+    /// ATL-55.9: the edit trials.
+    pub edit_trials: Vec<atlas_api::EditTrial>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -110,6 +114,7 @@ impl Questions {
             proposals: keys(&r.proposals),
             module_state: keys(&r.module_state),
             range_steps: keys(&r.range_steps),
+            range_details: keys(&r.range_details),
             lists: keys(&f.lists),
             declarations: keys(&f.declarations),
             evidence: keys(&f.evidence),
@@ -157,6 +162,7 @@ impl Questions {
             preview_urls: keys(&r.previews.urls),
             results: keys(&r.results),
             edit_previews: keys(&r.edit_previews),
+            edit_trials: keys(&r.edit_trials),
         }
     }
 }
@@ -359,6 +365,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
             r.module_state.push((k.clone(), m));
         }
     }
+    for (l, s, e) in &q.range_details {
+        if let Ok(d) = a.range_detail(at, l, *s, *e) {
+            r.range_details.push(((l.clone(), *s, *e), d));
+        }
+    }
     for (l, s, e) in &q.range_steps {
         if let Ok(steps) = a.range_steps(at, l, *s, *e) {
             r.range_steps.push(((l.clone(), *s, *e), steps));
@@ -489,6 +500,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.edit_previews {
         r.edit_previews.push((k.clone(), a.preview_edit(at, k)));
+    }
+    for k in &q.edit_trials {
+        r.edit_trials.push((k.clone(), a.try_edits(at, k)));
     }
     r
 }

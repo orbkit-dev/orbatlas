@@ -174,6 +174,52 @@ pub fn left(left: &[atlas_api::Left]) -> String {
     out
 }
 
+/// The note of an API structure's row in the Structures queue (ATL-55.9, board `Structures`):
+/// what is left of it as its progress counts it, the person's part first: `left: field +8, field
+/// +16, your OK`; a structure with no name, or more than two fields open, counts them (`left: a
+/// name, 3 fields`); what waits on a measurement after: `waits for a measurement: its size`.
+pub fn structure_left(left: &[atlas_api::Left]) -> String {
+    use atlas_api::StepState;
+    if left.is_empty() {
+        return "nothing left".into();
+    }
+    let named = !left.iter().any(|l| l.kind == "name");
+    let fields: Vec<usize> = left
+        .iter()
+        .filter(|l| l.kind == "field")
+        .filter_map(|l| l.position)
+        .collect();
+    let mut yours: Vec<String> = Vec::new();
+    if !named {
+        yours.push("a name".into());
+    }
+    match fields.len() {
+        0 => {}
+        n if named && n <= 2 => yours.extend(fields.iter().map(|o| format!("field +{o}"))),
+        1 => yours.push("1 field".into()),
+        n => yours.push(format!("{n} fields")),
+    }
+    if left.iter().any(|l| l.kind == "ready") {
+        yours.push("your OK".into());
+    }
+    let waiting = left
+        .iter()
+        .any(|l| l.kind == "size" && l.state == StepState::Waiting);
+    let mut out = String::new();
+    if !yours.is_empty() {
+        out = format!("left: {}", yours.join(", "));
+    }
+    if waiting {
+        let w = "waits for a measurement: its size";
+        out = if out.is_empty() {
+            w.to_string()
+        } else {
+            format!("{out} · {w}")
+        };
+    }
+    out
+}
+
 /// The tag of a queue's row, where one helps (ATL-55.6): what is left waits on a console run.
 pub fn left_tag(left: &[atlas_api::Left]) -> Option<&'static str> {
     left.iter()
@@ -545,6 +591,21 @@ pub fn target_said(t: &BindTarget, backend: &str) -> String {
     match t {
         BindTarget::Param { .. } => target(t),
         _ => plain(backend),
+    }
+}
+
+/// A source as a card's or a panel's source line says it, in plain words (ATL-55.9): FreeBSD's
+/// header at its line, the image at the address read, what was measured.
+pub fn source_said(s: &atlas_api::Source) -> String {
+    use atlas_api::Source;
+    match s {
+        Source::Freebsd { file, line, .. } => format!("FreeBSD, {file}:{line}"),
+        Source::Reading { image, at } => format!("{image}, {at}"),
+        Source::CallSite { image, at } => format!("a call site in {image}, {at}"),
+        Source::Measurement { fact } => plain(fact),
+        Source::ConsoleRun { run } => format!("console run {run}"),
+        Source::SonyString { image, text, .. } => format!("a string in {image}: {text}"),
+        Source::ArgumentFlow { chain } => plain(chain),
     }
 }
 

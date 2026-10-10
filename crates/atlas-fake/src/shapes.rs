@@ -33,6 +33,16 @@ impl Fake {
                         range.start, range.end
                     ));
                 }
+                let whole = r
+                    .range_details
+                    .iter()
+                    .any(|((l, s, e), _)| l == library && *s == range.start && *e == range.end);
+                if !whole {
+                    gaps.push(format!(
+                        "no detail of the range {:#x}..{:#x}",
+                        range.start, range.end
+                    ));
+                }
             }
         }
         gaps

@@ -28,7 +28,6 @@ use views::constants::{ConstantsView, ValuesRows};
 use views::function::FunctionView;
 use views::functions::FunctionsView;
 use views::jobs::{Form, JobsView};
-use views::layouts::RangesView;
 use views::manual::ManualView;
 use views::project::{ProjectAction, ProjectView};
 use views::structures::StructuresView;
@@ -80,6 +79,9 @@ pub struct Selection {
     pub follow: Option<FunctionId>,
     /// A FreeBSD page an evidence entry was clicked to (ATL-55.12): shown in the evidence's place.
     pub page: Option<PageId>,
+    /// The code of the function selected asked to be shown (ATL-55.9: an access of a structure
+    /// opened from its evidence or its field's menu).
+    pub show_code: bool,
 }
 
 /// The step the step card shows, as the code view marks its places (ATL-55.7).
@@ -279,11 +281,13 @@ pub struct AtlasUi {
     pub functions: FunctionsView,
     pub function: FunctionView,
     pub structures: StructuresView,
-    pub ranges: RangesView,
+    pub module_state: views::module_state::ModuleStateView,
     pub constants: ConstantsView,
     pub values: ValuesRows,
     pub freebsd: ManualView,
     pub project: ProjectView,
+    /// The viewer's own marks (ATL-55.9): steps skipped, proposals dismissed.
+    pub own: views::own::Own,
     /// The long jobs' forms and progress (ATL-12).
     pub jobs: JobsView,
     pub header: views::header::HeaderView,
@@ -435,7 +439,7 @@ impl AtlasUi {
             functions: FunctionsView::default(),
             function: FunctionView::default(),
             structures: StructuresView::default(),
-            ranges: RangesView::default(),
+            module_state: views::module_state::ModuleStateView::default(),
             constants: ConstantsView::default(),
             values: ValuesRows::default(),
             freebsd: ManualView::of(
@@ -446,6 +450,7 @@ impl AtlasUi {
                 },
             ),
             project: ProjectView::default(),
+            own: views::own::Own::default(),
             jobs: JobsView::default(),
             header: views::header::HeaderView::default(),
             review: views::review::ReviewView::default(),
@@ -990,6 +995,24 @@ impl AtlasUi {
                     self.atlas.steps(rev, f).ok().map(|s| s.group == "ready"),
                 ),
             },
+            // ATL-55.9: an API structure, ready once judged so.
+            Workspace::Structures => match (&self.sel.layout, self.library()) {
+                (Some(k), Some(lib)) => (
+                    Some(k.clone()),
+                    self.atlas
+                        .layouts(rev, &lib)
+                        .ok()
+                        .map(|l| l.rows.iter().any(|r| r.key == *k && r.group == "ready")),
+                ),
+                _ => (None, Some(false)),
+            },
+            // ATL-55.9: Constants' argument, ready once nothing is left of it.
+            Workspace::Constants => (
+                self.constants.subject(),
+                self.constants.ready(self.atlas.as_ref(), &self.own),
+            ),
+            // ATL-55.9: Module state's item, which has no ready.
+            Workspace::ModuleState => (self.module_state.item().map(|i| i.key()), None),
             _ => (None, Some(false)),
         }
     }
@@ -997,6 +1020,51 @@ impl AtlasUi {
     /// What the queue's rail says while it is folded: the scope listed and how many are the
     /// person's move (board `Main`), or the workspace's name.
     fn rail_text(&self) -> String {
+        // ATL-55.9: Structures' rail counts the person's move among the library's structures.
+        if self.workspace == Workspace::Structures {
+            let Some(library) = self.library() else {
+                return self.workspace.title().to_string();
+            };
+            let moves = self
+                .atlas
+                .layouts(self.atlas.revision(), &library)
+                .ok()
+                .map(|l| {
+                    l.rows
+                        .iter()
+                        .filter(|r| r.group == "exhausted" && !r.contradiction)
+                        .count()
+                });
+            return match moves {
+                Some(n) => format!("{library} · {n} {}", words::group("exhausted")),
+                None => library,
+            };
+        }
+        if self.workspace == Workspace::Constants {
+            let Some(library) = self.library() else {
+                return self.workspace.title().to_string();
+            };
+            let moves = self
+                .atlas
+                .constants(self.atlas.revision(), &library)
+                .ok()
+                .map(|l| {
+                    l.arguments
+                        .iter()
+                        .filter(|r| !views::constants::row_ready(r, &self.own.skipped))
+                        .count()
+                });
+            return match moves {
+                Some(n) => format!("{library} · {n} {}", words::group("exhausted")),
+                None => library,
+            };
+        }
+        if self.workspace == Workspace::ModuleState {
+            return match self.library() {
+                Some(l) => format!("{l} · module state"),
+                None => self.workspace.title().to_string(),
+            };
+        }
         if self.workspace != Workspace::Functions {
             return self.workspace.title().to_string();
         }
@@ -1163,7 +1231,14 @@ impl AtlasUi {
             && self.code.both
             && !self.code.editing();
         // A panel that edits is drawn where the evidence is: the queue folds for it.
-        if ws == Workspace::Functions && self.code.editing() && self.queue.open {
+        let editing = match ws {
+            Workspace::Functions => self.code.editing(),
+            Workspace::Structures => self.structures.editing(),
+            Workspace::Constants => self.constants.editing(),
+            Workspace::ModuleState => self.module_state.editing(),
+            _ => false,
+        };
+        if editing && self.queue.open {
             self.queue.turn(false);
         }
         let ShellRead {
@@ -1184,12 +1259,9 @@ impl AtlasUi {
             .unsaved(unsaved)
             .palette(palette.as_deref())
             .queue(queue)
-            // An image's structure has no steps: its table spans the material and the result.
-            .result(
-                ws.result()
-                    && !(ws == Workspace::Structures
-                        && self.sel.structures == StructureKind::Image),
-            )
+            .result(ws.result())
+            // ATL-55.9, board ModuleState: what its names are, beside what is looked at.
+            .badge((ws == Workspace::ModuleState).then_some(views::module_state::BADGE))
             .evidence(ws.evidence())
             .wide(wide)
             .show(ui);
@@ -1211,11 +1283,12 @@ impl AtlasUi {
             functions: &mut self.functions,
             function: &mut self.function,
             structures: &mut self.structures,
-            ranges: &mut self.ranges,
+            module_state: &mut self.module_state,
             constants: &mut self.constants,
             values: &mut self.values,
             freebsd: &mut self.freebsd,
             project: &mut self.project,
+            own: &mut self.own,
             header: &mut self.header,
             review: &mut self.review,
             review_action: &mut review_action,
@@ -1284,9 +1357,18 @@ impl AtlasUi {
         if review_action == Some(views::review::ReviewAction::Ask) {
             self.jobs.ask(Form::review());
         }
-        // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it.
+        // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it; a
+        // structure of the image alone is Module state's (ATL-55.9).
         if std::mem::take(&mut self.sel.show_structures) {
-            self.show_tab(Tab::Structures);
+            self.show_tab(match self.sel.structures {
+                StructureKind::Api => Tab::Structures,
+                StructureKind::Image => Tab::ModuleState,
+            });
+        }
+        // ATL-55.9: an access of a structure opened: the code that makes it.
+        if std::mem::take(&mut self.sel.show_code) {
+            self.show_tab(Tab::Code);
+            self.workspace = Workspace::Functions;
         }
         // ATL-55.4: an argument's Go to its step, the step shown.
         if std::mem::take(&mut self.sel.show_steps) {
@@ -1303,7 +1385,12 @@ impl AtlasUi {
         self.reopen();
         self.open_library();
         if let Some(set) = self.values.open.take() {
-            self.constants.open(&mut self.sel, &set);
+            self.constants.open_family(&set);
+            self.show_tab(Tab::Constants);
+        }
+        // ATL-55.9: an argument's A family of names for it…: Constants, its panel open.
+        if let Some(argument) = self.values.family_for.take() {
+            self.constants.name_values(argument, false, None);
             self.show_tab(Tab::Constants);
         }
         // ATL-55.7: a number's Open this argument in Constants.
@@ -1311,6 +1398,23 @@ impl AtlasUi {
             self.sel.set = None;
             self.constants.open_argument(argument);
             self.show_tab(Tab::Constants);
+        }
+        // ATL-55.9: a number's Give this value a name of your own…: at its step where a family
+        // names the argument already, else the panel for it, the value its first row.
+        if let Some((argument, value, bound)) = self.code.name_value.take() {
+            self.sel.set = None;
+            if bound {
+                self.constants
+                    .name_value(argument, value, self.atlas.as_ref(), &self.own);
+            } else {
+                self.constants.name_values(argument, true, Some(value));
+            }
+            self.show_tab(Tab::Constants);
+        }
+        // ATL-55.9: a global's Open it in Module state, Show every function that touches it.
+        if let Some(item) = self.code.open_state.take() {
+            self.module_state.open(item);
+            self.show_tab(Tab::ModuleState);
         }
         self.versions_popover(&ctx, &t, cols.context);
         self.read_shell(&ctx);
@@ -1551,11 +1655,12 @@ struct Viewer<'a> {
     functions: &'a mut FunctionsView,
     function: &'a mut FunctionView,
     structures: &'a mut StructuresView,
-    ranges: &'a mut RangesView,
+    module_state: &'a mut views::module_state::ModuleStateView,
     constants: &'a mut ConstantsView,
     values: &'a mut ValuesRows,
     freebsd: &'a mut ManualView,
     project: &'a mut ProjectView,
+    own: &'a mut views::own::Own,
     header: &'a mut views::header::HeaderView,
     review: &'a mut views::review::ReviewView,
     review_action: &'a mut Option<views::review::ReviewAction>,
@@ -1872,8 +1977,13 @@ impl Viewer<'_> {
     fn strip(&mut self, ui: &mut Ui, tab: Tab) {
         let refused = self.refused.filter(|r| r.tab == tab);
         let confirmed = self.confirmation.filter(|c| c.tab == tab);
-        // ATL-55.4: the steps' strip is drawn between their result and their card.
-        if tab == Tab::Steps || (refused.is_none() && confirmed.is_none()) {
+        // ATL-55.4: the steps' strip is drawn between their result and their card, as
+        // Structures' is (ATL-55.9).
+        if matches!(
+            tab,
+            Tab::Steps | Tab::Structures | Tab::ModuleState | Tab::Constants
+        ) || (refused.is_none() && confirmed.is_none())
+        {
             return;
         }
         egui::Frame::new()
@@ -1924,15 +2034,51 @@ impl Viewer<'_> {
                 self.looking(ui);
                 *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
             }
-            Tab::Structures => self
-                .structures
-                .ui(ui, t, self.atlas, self.sel, self.status, &cols),
-            Tab::ModuleState => self
-                .ranges
-                .ui(ui, t, self.atlas, self.sel, self.status, &cols),
-            Tab::Constants => self
-                .constants
-                .ui(ui, t, self.atlas, self.sel, self.status, &cols),
+            Tab::Structures => {
+                // ATL-55.9: the strip between the result and the step card (board Structures).
+                let refused = self.refused.filter(|r| r.tab == tab);
+                let confirmed = self.confirmation.filter(|c| c.tab == tab);
+                let undo_asked = &mut *self.undo_asked;
+                let mut strip = |ui: &mut Ui| {
+                    strip_of(ui, refused, confirmed, undo_asked);
+                };
+                let panel = self
+                    .structures
+                    .ui(ui, t, self.atlas, self.sel, self.own, &cols, &mut strip);
+                if panel.is_some() {
+                    *self.panel_at = panel;
+                }
+            }
+            Tab::ModuleState => {
+                // ATL-55.9: the strip between the C and the proposal (board ModuleState).
+                let refused = self.refused.filter(|r| r.tab == tab);
+                let confirmed = self.confirmation.filter(|c| c.tab == tab);
+                let undo_asked = &mut *self.undo_asked;
+                let mut strip = |ui: &mut Ui| {
+                    strip_of(ui, refused, confirmed, undo_asked);
+                };
+                let panel = self
+                    .module_state
+                    .ui(ui, t, self.atlas, self.sel, self.own, &cols, &mut strip);
+                if panel.is_some() {
+                    *self.panel_at = panel;
+                }
+            }
+            Tab::Constants => {
+                // ATL-55.9: the strip between the result and the step card (board Constants).
+                let refused = self.refused.filter(|r| r.tab == tab);
+                let confirmed = self.confirmation.filter(|c| c.tab == tab);
+                let undo_asked = &mut *self.undo_asked;
+                let mut strip = |ui: &mut Ui| {
+                    strip_of(ui, refused, confirmed, undo_asked);
+                };
+                let panel = self
+                    .constants
+                    .ui(ui, t, self.atlas, self.sel, self.own, &cols, &mut strip);
+                if panel.is_some() {
+                    *self.panel_at = panel;
+                }
+            }
         }
     }
 
@@ -2031,6 +2177,7 @@ impl AtlasUi {
         storage.set_string(RECENT_KEY, self.recent_text());
         storage.set_string(reopen::PLACES_KEY, self.places.text());
         storage.set_string(SKIPPED_KEY, self.function.skipped_text());
+        storage.set_string(views::own::OWN_KEY, self.own.text());
     }
 
     /// What [`AtlasUi::save_to`] kept, read back; a text that does not read is left as it is.
@@ -2040,6 +2187,11 @@ impl AtlasUi {
         }
         if let Some(saved) = storage.get_string(SKIPPED_KEY) {
             let _ = self.function.restore_skipped(&saved);
+        }
+        if let Some(saved) = storage.get_string(views::own::OWN_KEY) {
+            if let Ok(own) = views::own::Own::read(&saved) {
+                self.own = own;
+            }
         }
         if let Some(saved) = storage.get_string(reopen::PLACES_KEY) {
             if let Ok(places) = reopen::Places::read(&saved) {

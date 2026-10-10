@@ -84,6 +84,10 @@ pub struct Colours {
     /// A match Find found; the line of the match it is on (board `CodePanel`).
     pub found: Color32,
     pub line_current: Color32,
+    /// A byte map's fields, one shade and the next, so a change of shade is a field boundary
+    /// (boards `Structures`, `ModuleState`); bytes no code touches are the page's.
+    pub shade_a: Color32,
+    pub shade_b: Color32,
 }
 
 impl Default for Colours {
@@ -126,6 +130,8 @@ impl Default for Colours {
             teal_wash: hex(0x141f29),
             found: hex(0x3a3418),
             line_current: hex(0x17212b),
+            shade_a: hex(0x1a2530),
+            shade_b: hex(0x232f3c),
         }
     }
 }

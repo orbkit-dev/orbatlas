@@ -66,9 +66,8 @@ its own name. The C shows each by its name, with the structure's fields: `trcmem
 instance is held to its own measured accesses as it is placed: a structure that does not fit them is
 refused ([annotations/](../annotations-schema.md)).
 
-A structure laid at the address has **Edit the structure**, which opens the
-[Structures](structures.md) workspace at it: every field and gap of it, what the gaps' accesses propose,
-and its instances.
+A structure laid at the address has **Edit the structure**, which opens
+[Module state](structures.md#module-state) at it: its bytes, its fields, and its instances.
 
 Where the name goes depends on what the global is:
 

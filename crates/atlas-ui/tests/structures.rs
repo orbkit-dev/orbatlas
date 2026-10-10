@@ -1,45 +1,39 @@
-//! ATL-42: the Structures view over atlas-fake's recording of atlas-app over tiny.c, by
-//! accessibility label. Its two sections, never one: the API structures (names/, measured, in the
-//! headers) and this image's structures (annotations/, a reading aid). An image's structure is its
-//! field table, its head saying the kind and where it is saved: a field removed is a gap with Make
-//! a field here, one edit and one undo step; a name typed twice is refused at its field; a type
-//! card's click and Name it's Edit the structure open the view at it. Every check is
-//! paired with a control.
+//! ATL-55.9, boards `Structures` and `FieldMenu`: the Structures workspace over atlas-fake's
+//! recording of atlas-app over tiny.c, by accessibility label. The queue lists the API structures
+//! alone, each with what is left of it; the material is the byte map and the field table; the
+//! result is the definition, then the one next step with its after-preview, then every step; the
+//! evidence is what bears on the step. A field's menu shapes it and names it in a panel in the
+//! evidence's place. Every check is paired with a control.
 
 mod support;
 
-use atlas_api::{Edit, FunctionId};
-use atlas_fake::{typed, Fake, Recording};
-use atlas_ui::components::field_table::{hints, SPLIT_AT, STRUCTURE_SIZE};
-use atlas_ui::views::structures::{IMAGE_SECTION, SCOPE};
-use atlas_ui::{AtlasUi, StructureKind, Tab};
+use atlas_api::Edit;
+use atlas_fake::{Fake, Recording};
+use atlas_ui::blocks::step_card;
+use atlas_ui::views::structures::{FOOTER, KIND_BUTTON, SCOPE};
+use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use support::{harness_sized, has, shot, value_of};
+use support::{harness_sized, has, right_click};
 
 const SIZE: (f32, f32) = (1440.0, 1400.0);
+/// tiny's TinyObject, the argument of pl1SObUN+Jg.
+const TINY_OBJECT: &str = "libSceTiny:pl1SObUN+Jg:arg0";
 
 fn tiny() -> Recording {
     Fake::tiny().recording().clone()
 }
 
-fn open(r: Recording) -> Harness<'static, AtlasUi> {
+/// Structures shown over `r`, at `key` where one is given (else the first of the person's move).
+fn open(r: Recording, key: Option<&str>) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
     app.show_tab(Tab::Structures);
+    app.sel.layout = key.map(str::to_string);
     let mut h = harness_sized(app, SIZE);
-    h.run_steps(3);
+    h.run_steps(4);
     h
-}
-
-fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
-    support::reveal(h, label);
-    h.query_all_by_label(label)
-        .next()
-        .unwrap_or_else(|| panic!("no {label:?} drawn"))
-        .click();
-    h.run_steps(3);
 }
 
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
@@ -47,401 +41,397 @@ fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
         .next()
         .unwrap_or_else(|| panic!("no button {label:?}"))
         .click();
-    h.run_steps(3);
-}
-
-fn has_button(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
-    h.query_all_by_role_and_label(Role::Button, label)
-        .next()
-        .is_some()
-}
-
-/// The box emptied and `text` typed, as a person does it, nothing pressed after it.
-fn type_only(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::TextInput, field).click();
-    h.run_steps(1);
-    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, field)
-        .type_text(text);
-    h.run_steps(3);
-}
-
-/// The box emptied, `text` typed and Enter pressed, as a person does it.
-fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    type_only(h, field, text);
-    h.key_press(Key::Enter);
-    h.run_steps(5);
-}
-
-/// The ⋯ menu of the field at `key` opened and its item `item` clicked.
-fn menu(h: &mut Harness<'_, AtlasUi>, key: &str, item: &str) {
-    button(h, &format!("actions {key}"));
-    button(h, item);
-}
-
-/// Whether the box labelled `field` takes typing: a size the type gives is shown, not typed.
-fn editable(h: &Harness<'_, AtlasUi>, field: &str) -> bool {
-    !h.get_by_role_and_label(Role::TextInput, field)
-        .accesskit_node()
-        .is_disabled()
+    h.run_steps(4);
 }
 
 fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
     h.state().atlas.revision().0
 }
 
-/// tiny's image structure, TinyPair, a local's type: its two fields, no instance.
-const PAIR: &str = "TinyPair";
+fn card(question: &str) -> String {
+    step_card::label(question)
+}
 
+fn contains(h: &Harness<'_, AtlasUi>, words: &str) -> bool {
+    h.query_all_by_label_contains(words).next().is_some()
+}
+
+/// The queue lists the API structures with what is left of each, no percentage, and the image's
+/// structures are not in it (they are Module state's). The control: the image's TinyPair is not a
+/// row.
 #[test]
-fn the_two_kinds_are_two_sections_and_an_image_s_structure_is_its_field_table() {
-    let mut h = open(tiny());
-    assert!(has(&h, SCOPE), "no API structures' queue");
-    assert!(has(&h, "Your move"), "no API structures' groups");
-    assert!(
-        has(&h, IMAGE_SECTION),
-        "no section of the image's structures"
-    );
+fn the_queue_lists_api_structures_with_what_is_left_of_each() {
+    let mut h = open(tiny(), None);
+    h.state_mut().queue.turn(true);
+    h.run_steps(4);
+    assert!(has(&h, SCOPE));
+    assert!(has(&h, FOOTER));
     support::reveal(&mut h, "TinyObject");
-    assert!(has(&h, "TinyObject"), "no API structure listed");
-    // An API structure shown first: its head says what kind it is and where it is saved.
-    assert!(has(
-        &h,
-        "API structure — in the headers · saved in names/libSceTiny.yaml"
-    ));
-    click(&mut h, PAIR);
-    assert_eq!(StructureKind::Image, h.state().sel.structures);
+    assert!(has(&h, "TinyObject"));
     assert!(
         has(
             &h,
-            "this image's structure — reading aid only · saved in \
-             annotations/ps4/11.00/libSceTiny.yaml"
+            "left: field +8, field +16, your OK · waits for a measurement: its size"
         ),
-        "the head says the kind and where it is saved"
+        "TinyObject's row says what is left of it"
     );
-    assert_eq!(Some("first".to_string()), value_of(&h, "name +0x0"));
-    assert_eq!(Some("second".to_string()), value_of(&h, "name +0x8"));
-    assert_eq!(Some("uint64_t".to_string()), value_of(&h, "type +0x8"));
-    // Control: the API structure's table is not this one's.
-    assert!(!has(
+    assert!(has(&h, "left: a name, your OK"));
+    assert!(!contains(&h, "%"));
+    assert!(
+        !has(&h, "TinyPair"),
+        "control: the image's structure is not listed"
+    );
+}
+
+/// The material is TinyObject's bytes and fields: each byte by its offset and what touches it,
+/// each field with what the code does there; the step's bytes outlined is said in its hint. The
+/// control: a byte past the structure is not drawn.
+#[test]
+fn the_material_is_the_byte_map_and_the_field_table() {
+    let h = open(tiny(), Some(TINY_OBJECT));
+    assert!(has(
         &h,
-        "API structure — in the headers · saved in names/libSceTiny.yaml"
+        "the 24 bytes of TinyObject, as the code touches them"
     ));
-    shot(&mut h, "structures");
-}
-
-#[test]
-fn a_field_removed_is_a_gap_in_one_edit_and_one_undo_step() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    let before = revision(&h);
-    // Control: no gap before.
-    assert!(!has(&h, "gap +0x8 · 8 B"));
-    menu(&mut h, "+0x8", "Remove +0x8");
-    assert_eq!(before + 1, revision(&h), "one edit");
-    assert!(has(&h, "gap +0x8 · 8 B"), "no gap where second was");
-    assert!(has_button(&h, "Add a field at +0x8"));
-    assert_eq!(None, value_of(&h, "name +0x8"));
-    // Adding a field opens its row in the table, the gap's offset and size filled.
-    assert_eq!(None, value_of(&h, "new field offset"));
-    button(&mut h, "Add a field at +0x8");
-    assert_eq!(Some("+0x8".to_string()), value_of(&h, "new field offset"));
-    assert_eq!(Some("8".to_string()), value_of(&h, "new field size"));
-    // One undo step: the field is back.
-    h.state_mut()
-        .atlas
-        .command(atlas_api::Command {
-            against: atlas_api::Revision(before + 1),
-            edit: Edit::Undo,
-        })
-        .expect("undone");
-    h.run_steps(3);
-    assert_eq!(Some("second".to_string()), value_of(&h, "name +0x8"));
-    assert!(!has(&h, "gap +0x8, 8 bytes"));
-}
-
-#[test]
-fn a_name_typed_twice_is_refused_at_its_field_and_nothing_changes() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    let before = revision(&h);
-    type_into(&mut h, "name +0x8", "first");
-    assert_eq!(before, revision(&h), "nothing changed");
-    assert!(
-        has(&h, "duplicate: first names two fields"),
-        "refused at the field"
-    );
-    // Control: a name with a recorded answer is taken, one edit.
-    type_into(&mut h, "name +0x8", typed::FIELD);
-    assert_eq!(before + 1, revision(&h), "{:?}", h.state().status);
-    assert!(!has(&h, "× duplicate: first names two fields"));
-}
-
-/// sceTinyStoresPair: its C names TinyPair.
-fn stores_pair() -> FunctionId {
-    tiny()
-        .c
-        .iter()
-        .find(|c| {
-            c.lines
-                .iter()
-                .flat_map(|l| &l.tokens)
-                .any(|t| t.text == PAIR)
-        })
-        .map(|c| c.function.clone())
-        .expect("a C naming TinyPair")
-}
-
-#[test]
-fn a_type_card_s_edit_structure_opens_the_structures_view_at_it() {
-    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.show_tab(Tab::Code);
-    app.sel.function = Some(stores_pair());
-    let mut h = harness_sized(app, SIZE);
-    h.run_steps(3);
-    // Control: Structures not shown yet.
-    assert!(!h.state().shown(Tab::Structures));
-    h.query_all_by_label(PAIR)
-        .next()
-        .expect("TinyPair in the C")
-        .hover();
-    h.run_steps(31);
-    // ATL-55.7: a click on the card opens it in Structures (board `Menus`).
-    button(&mut h, &format!("struct {PAIR}"));
-    h.run_steps(3);
-    assert!(h.state().shown(Tab::Structures));
-    assert_eq!(StructureKind::Image, h.state().sel.structures);
-    assert_eq!(Some(PAIR), h.state().sel.image_structure.as_deref());
-}
-
-#[test]
-fn name_it_s_edit_the_structure_opens_the_structures_view_at_it() {
-    use atlas_ui::views::global::{GlobalDialog, EDIT_THE_STRUCTURE};
-    let r = tiny();
-    let (at, p) = r
-        .code_views
-        .globals
-        .iter()
-        .find_map(|(k, p)| Some((k.clone(), p.clone().ok()?)))
-        .expect("a global recorded");
-    let dialog = |structure: Option<&str>| {
-        let mut app = AtlasUi::new(Box::new(Fake::new(r.clone())));
-        app.show_tab(Tab::Code);
-        app.sel.function = Some(at.function.clone());
-        let mut p = p.clone();
-        p.structure = structure.map(String::from);
-        let against = app.atlas.revision();
-        let mut h = harness_sized(app, SIZE);
-        h.run_steps(2);
-        h.state_mut()
-            .code
-            .open_global(GlobalDialog::new(at.function.clone(), p, against));
-        h.run_steps(3);
-        h
+    let value = |label: &str| {
+        h.query_all_by_label(label)
+            .next()
+            .and_then(|n| n.value())
+            .unwrap_or_else(|| panic!("no {label}"))
     };
-    // Control: with nothing laid there, no button.
-    assert!(!has_button(&dialog(None), EDIT_THE_STRUCTURE));
-    let mut h = dialog(Some(PAIR));
-    button(&mut h, EDIT_THE_STRUCTURE);
+    assert_eq!("·", value("byte +0"));
+    assert_eq!("R", value("byte +8"));
+    assert_eq!("W", value("byte +16"));
+    assert!(!has(&h, "byte +24"), "control: no byte past the structure");
+    assert_eq!(
+        "16 · uint8_t unmeasured8[16] · read as 8 bytes at +8, written as 8 bytes at +16, passed \
+         to sceTinyTakesBuffer",
+        value("field +0x08")
+    );
+    assert!(has(&h, "Outlined: the bytes this step names."));
+}
+
+/// The next step is the split of bytes +8 to +24, its after-preview the header's two fields from
+/// the trial; the button splits in one command. The control: Keep one block skips the step, the
+/// viewer's own, and changes nothing.
+#[test]
+fn the_split_step_shows_what_the_header_gets_and_takes_it_in_one_edit() {
+    let q = "Bytes +8 to +24: one field or two?";
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    assert!(has(&h, &card(q)), "the split is the next step");
+    assert!(has(&h, "proposed: Two fields, split at +16"));
+    assert!(
+        contains(&h, "uint8_t unmeasured16[8];"),
+        "the after-preview shows the new field"
+    );
+    assert!(has(&h, "for this step: bytes +8 to +24"));
+    assert!(has(&h, "An 8-byte read at +8."));
+    let before = revision(&h);
+    button(&mut h, "Keep one block");
+    assert_eq!(before, revision(&h), "control: skipping changes nothing");
+    assert!(!has(&h, &card(q)), "skipped: another step is asked");
+    assert!(h
+        .state()
+        .own
+        .skipped
+        .iter()
+        .any(|k| k.starts_with("structure:libSceTiny:pl1SObUN+Jg:arg0:Filler:8")));
+    // Back to it from the step list, and taken.
+    button(&mut h, "step bytes +8 to +24");
+    assert!(has(&h, &card(q)));
+    button(&mut h, "Split at +16");
+    assert_eq!(before + 1, revision(&h), "one command");
+    let history = h
+        .state()
+        .atlas
+        .history(h.state().atlas.revision())
+        .expect("history");
+    assert_eq!(1, history.undo.len());
+}
+
+/// A right click on a field's row opens its menu in the board's groups; Name and type it opens
+/// the panel in the evidence's place, the field's bytes in its title; Esc closes the menu. The
+/// control: the evidence is not drawn while the panel is.
+#[test]
+fn a_field_s_menu_shapes_it_and_names_it_in_a_panel() {
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    right_click(&mut h, "field +0x08");
+    for item in [
+        "Split at +16",
+        "Split somewhere else…",
+        "Join with the bytes before it",
+        "Name and type it…",
+        "Show the code that touches it",
+    ] {
+        assert!(has(&h, item), "{item}");
+    }
+    assert!(has(&h, atlas_ui::views::structures::MENU_NOTE));
+    h.key_press(Key::Escape);
     h.run_steps(3);
-    assert!(h.state().shown(Tab::Structures));
-    assert_eq!(Some(PAIR), h.state().sel.image_structure.as_deref());
-}
-
-/// ATL-44: a field's size follows its type, as the check sizes it: `int` 4, `const char *` 8, shown
-/// as it is typed and not typed itself; Enter makes it one edit, the bytes after a gap. The
-/// control: before the type changes the size is the field's own, 8.
-#[test]
-fn a_field_s_size_follows_its_type() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    assert_eq!(Some("8".to_string()), value_of(&h, "size +0x8"));
-    assert!(!editable(&h, "size +0x8"), "uint64_t gives the size");
-    type_only(&mut h, "type +0x8", "int");
-    assert_eq!(Some("4".to_string()), value_of(&h, "size +0x8"));
-    type_only(&mut h, "type +0x8", "const char *");
-    assert_eq!(Some("8".to_string()), value_of(&h, "size +0x8"));
-    assert!(!editable(&h, "size +0x8"), "a pointer's size is not typed");
-    // Enter: int, its 4 bytes, one edit; the 4 after it are a gap.
-    let before = revision(&h);
-    type_into(&mut h, "type +0x8", "int");
-    assert_eq!(before + 1, revision(&h), "{:?}", h.state().status);
-    assert_eq!(Some("4".to_string()), value_of(&h, "size +0x8"));
-    assert!(has(&h, "gap +0xc · 4 B"));
-}
-
-/// ATL-44: a type this tool cannot size leaves the size to be typed; so does no type. The
-/// control: a type it sizes takes the box back.
-#[test]
-fn an_unknown_type_leaves_the_size_editable() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    type_only(&mut h, "type +0x8", typed::UNSIZED);
+    assert!(!has(&h, "Split somewhere else…"), "Esc closes the menu");
+    right_click(&mut h, "field +0x08");
+    button(&mut h, "Name and type it…");
+    assert!(has(&h, "Name bytes +8 to +24"));
     assert!(
-        editable(&h, "size +0x8"),
-        "{} gives no size",
-        typed::UNSIZED
+        h.state().panel_rect().is_some(),
+        "drawn in the evidence's place"
     );
-    type_only(&mut h, "type +0x8", "");
-    assert!(editable(&h, "size +0x8"), "raw bytes: the size is typed");
-    // Control.
-    type_only(&mut h, "type +0x8", "int");
-    assert!(!editable(&h, "size +0x8"));
+    assert!(
+        !has(&h, "for this step: bytes +8 to +24"),
+        "control: no evidence beside it"
+    );
 }
 
-/// ATL-44: a type that does not fit is refused at its field, and nothing changes: int [11] is 44
-/// bytes, past TinyPair's 16. The control: int fits and is taken.
+/// A type typed in the field's panel is held to the field's bytes: one that does not fill them is
+/// refused beside it, with the fixes. The control: one of the field's size is not refused.
 #[test]
-fn a_type_that_does_not_fit_is_refused_at_its_field() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    let before = revision(&h);
-    type_into(&mut h, "type +0x8", "int [11]");
-    assert_eq!(before, revision(&h), "nothing changed");
+fn a_type_that_does_not_fit_the_field_is_refused_beside_it() {
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    right_click(&mut h, "field +0x00");
+    button(&mut h, "Name and type it…");
+    let type_in = |h: &mut Harness<'_, AtlasUi>, text: &str| {
+        h.get_by_role_and_label(Role::TextInput, "type").click();
+        h.run_steps(1);
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::TextInput, "type")
+            .type_text(text);
+        h.run_steps(6);
+    };
+    type_in(&mut h, "int");
     assert!(
-        has(&h, "outside: [8, 52) is past the structure's size"),
-        "refused at the field"
+        !contains(&h, "The field is 4 bytes"),
+        "control: int fills 4 bytes"
     );
-    type_into(&mut h, "type +0x8", "int");
+    type_in(&mut h, "const char *");
+    assert!(
+        contains(&h, "const char * is 8 bytes. The field is 4 bytes here."),
+        "refused beside the type"
+    );
+    assert!(has(&h, "Use uint32_t"));
+}
+
+/// What kind of structure it is, is one question with three answers, each with its header; one
+/// chosen is one edit. The control: an answer no FreeBSD structure allows is not offered.
+#[test]
+fn the_kind_of_structure_is_one_question_with_its_answers() {
+    let r = tiny();
+    let opaque = Edit::Opaque {
+        layout: TINY_OBJECT.into(),
+        opaque: true,
+    };
+    assert!(
+        r.commands.iter().any(|(e, _)| *e == opaque),
+        "the opaque edit is recorded"
+    );
+    let mut h = open(r, Some(TINY_OBJECT));
+    button(&mut h, KIND_BUTTON);
+    assert!(has(&h, "TinyObject is…"));
+    for a in [
+        "answer: Laid out field by field",
+        "answer: Opaque",
+        "answer: The same as a FreeBSD structure…",
+    ] {
+        assert!(has(&h, a), "{a}");
+    }
+    let freebsd = h
+        .query_all_by_label("answer: The same as a FreeBSD structure…")
+        .next()
+        .expect("FreeBSD's answer");
+    assert!(
+        freebsd.accesskit_node().is_disabled(),
+        "control: no FreeBSD structure agrees"
+    );
+    let before = revision(&h);
+    h.query_all_by_label("answer: Opaque")
+        .next()
+        .expect("opaque")
+        .click();
+    h.run_steps(4);
     assert_eq!(before + 1, revision(&h));
 }
 
-/// TinyPair as its table would be with its second field a gap that an instance's accesses reach:
-/// an invented instance, function and proposal (tests build their inputs).
-fn with_a_proposing_gap() -> Recording {
-    let mut r = tiny();
-    for (_, t) in &mut r.structures.tables {
-        let Ok(t) = t else { continue };
-        if t.at.name != PAIR {
-            continue;
-        }
-        let second = t.rows.iter_mut().find(|r| r.offset == 8).expect("second");
-        second.name = None;
-        second.ty = None;
-        second.accesses = vec![atlas_api::FieldAccess {
-            offset: 8,
-            width: Some(4),
-            access: "read".into(),
-            function: "fn_atlas".into(),
-            at: 0x4000,
-            instance: "atlas_pair".into(),
-        }];
-        second.proposals = vec![atlas_api::FieldProposal {
-            offset: 8,
-            size: 4,
-            name: "field_0x8".into(),
-            ty: None,
-            fact: "1 4-byte read at +0x8 by fn_atlas (first at 0x4000, through atlas_pair)".into(),
-            edit: Edit::Undo,
-        }];
+fn layout(h: &Harness<'_, AtlasUi>, key: &str) -> atlas_api::Layout {
+    let atlas = &h.state().atlas;
+    atlas.layout(atlas.revision(), key).expect("the layout")
+}
+
+/// A layout tiny binds no structure to.
+const UNBOUND: &str = "libSceTiny:MJ0kZzetO8g:arg0";
+
+/// Ready is the person's judgement, asked in its step (ATL-8). The
+/// control: before it is marked, it is not ready.
+#[test]
+fn a_structure_is_judged_ready_in_its_step() {
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    button(&mut h, "step ready");
+    assert!(has(&h, &card("Is it ready?")));
+    assert!(!layout(&h, TINY_OBJECT).ready, "control: not ready yet");
+    let before = revision(&h);
+    button(&mut h, "Mark ready");
+    assert_eq!(before + 1, revision(&h));
+    assert!(layout(&h, TINY_OBJECT).ready);
+    assert_eq!(support::confirmed(&h).as_deref(), Some("Marked ready"));
+}
+
+/// A doubt to come back to is marked from the structure's kind (ATL-8). The control: a layout no
+/// structure is bound to is refused beside the button, and nothing changes.
+#[test]
+fn a_structure_is_marked_unsure_and_a_layout_none_is_bound_to_is_refused() {
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    button(&mut h, KIND_BUTTON);
+    let before = revision(&h);
+    button(&mut h, atlas_ui::views::structures::UNSURE);
+    assert_eq!(before + 1, revision(&h));
+    assert!(layout(&h, TINY_OBJECT).unsure);
+    let mut h = open(tiny(), Some(UNBOUND));
+    button(&mut h, KIND_BUTTON);
+    let before = revision(&h);
+    button(&mut h, atlas_ui::views::structures::UNSURE);
+    assert_eq!(before, revision(&h), "control: nothing changes");
+    assert!(contains(&h, "name the structure first"));
+}
+
+/// A named field's name is taken away from its menu, one edit; a filler has none to take. The
+/// control: the filler's item is listed, not offered.
+#[test]
+fn a_field_s_name_is_taken_away_from_its_menu() {
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    let fields = layout(&h, TINY_OBJECT).fields.len();
+    right_click(&mut h, "field +0x04");
+    let before = revision(&h);
+    button(&mut h, atlas_ui::views::structures::TAKE_AWAY);
+    assert_eq!(before + 1, revision(&h));
+    assert_eq!(fields - 1, layout(&h, TINY_OBJECT).fields.len());
+    right_click(&mut h, "field +0x00");
+    let item = h
+        .query_all_by_label_contains(atlas_ui::views::structures::TAKE_AWAY)
+        .next()
+        .expect("listed");
+    assert!(item.accesskit_node().is_disabled(), "control: none to take");
+}
+
+/// A field is added after the last from the last field's menu; where no structure is bound, the
+/// item says why it is not offered. The control: the unbound layout's item is disabled.
+#[test]
+fn a_field_is_added_after_the_last_and_not_where_no_structure_is_bound() {
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    right_click(&mut h, "field +0x08");
+    let before = revision(&h);
+    button(&mut h, atlas_ui::views::structures::ADD_AFTER);
+    assert_eq!(before + 1, revision(&h));
+    assert_eq!(
+        support::confirmed(&h).as_deref(),
+        Some("A field added after the last")
+    );
+    let mut h = open(tiny(), Some(UNBOUND));
+    let last = layout(&h, UNBOUND)
+        .fields
+        .last()
+        .map(|f| format!("field +0x{:02x}", f.offset));
+    if let Some(row) = last {
+        right_click(&mut h, &row);
+        let item = h
+            .query_all_by_label_contains(atlas_ui::views::structures::ADD_AFTER)
+            .next()
+            .expect("listed");
+        assert!(item.accesskit_node().is_disabled(), "control");
     }
+}
+
+/// tiny's bound layout with FreeBSD's proposal and the answer to taking it, planted by the test:
+/// tiny's arguments have no FreeBSD prototype.
+fn proposed() -> Recording {
+    use atlas_api::{FreebsdField, FreebsdLayout};
+    let mut r = tiny();
+    for l in r.layout.iter_mut().filter(|l| l.key == TINY_OBJECT) {
+        l.freebsd = Some(FreebsdLayout {
+            structure: "struct tiny_bsd".into(),
+            at: "sys/sys/tiny.h:10 at FreeBSD 11".into(),
+            fields: vec![
+                FreebsdField {
+                    offset: 0,
+                    name: "tb_mode".into(),
+                    ty: "uint32_t".into(),
+                },
+                FreebsdField {
+                    offset: 4,
+                    name: "tb_handle".into(),
+                    ty: "uint32_t".into(),
+                },
+            ],
+        });
+    }
+    let take = Edit::TakeFreebsd {
+        layout: TINY_OBJECT.into(),
+    };
+    r.commands.retain(|(e, _)| *e != take);
+    r.commands.push((
+        take,
+        Ok("taken from FreeBSD: struct tiny_bsd (planted by the test)".into()),
+    ));
     r
 }
 
-/// ATL-44: selecting a gap shows its evidence on the right: its accesses (who, what, where) and
-/// its proposals, each with Take and the fact it rests on. The control: before it is selected,
-/// neither is shown.
+/// FreeBSD's structure is the kind's third answer, its members shown; chosen, it is taken with
+/// FreeBSD's sources. The control: tiny's own recording proposes none, so it is not offered.
 #[test]
-fn selecting_a_gap_shows_its_proposals() {
-    let mut h = open(with_a_proposing_gap());
-    click(&mut h, PAIR);
-    assert!(has(&h, "gap +0x8 · 8 B"));
-    assert!(!has_button(&h, "Take field_0x8"));
-    assert!(!has(&h, "fn_atlas"));
-    click(&mut h, "gap +0x8 · 8 B");
-    assert!(has_button(&h, "Take field_0x8"), "the gap's proposal");
-    assert!(has(
+fn freebsd_s_layout_is_an_answer_of_the_kind_and_taken_with_its_sources() {
+    let mut h = open(proposed(), Some(TINY_OBJECT));
+    button(&mut h, KIND_BUTTON);
+    assert!(contains(
         &h,
-        "1 4-byte read at +0x8 by fn_atlas (first at 0x4000, through atlas_pair)"
+        "struct tiny_bsd (sys/sys/tiny.h:10 at FreeBSD 11)"
     ));
-    assert!(has(&h, "fn_atlas"));
-    assert!(has(&h, "4-byte read"));
-    assert!(has(&h, "+0x8 · at 0x4000 · through atlas_pair"));
-    // A field selected shows its own: no proposal.
-    click(&mut h, "+0x0");
-    assert!(!has_button(&h, "Take field_0x8"));
-    assert!(has(&h, "no measured access reaches it"));
-}
-
-/// Every text box drawn, by its accessible label (`None` where it has none).
-fn inputs(h: &Harness<'_, AtlasUi>) -> Vec<Option<String>> {
-    h.query_all_by_role(Role::TextInput)
-        .map(|n| n.accesskit_node().label().filter(|l| !l.is_empty()))
-        .collect()
-}
-
-/// ATL-44: every input of the table has an accessible label, a visible one (its column's head, or
-/// the words beside it) and a hover hint: the rows', the structure's size, the field being added,
-/// the split dialog. The control: each of them is there to be counted.
-#[test]
-fn every_input_is_labelled() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    for head in ["offset", "size", "name", "type", STRUCTURE_SIZE] {
-        assert!(has(&h, head), "no visible label {head:?}");
-    }
-    menu(&mut h, "+0x8", "Remove +0x8");
-    button(&mut h, "Add a field at +0x8");
-    let all = inputs(&h);
-    let labelled: Vec<String> = all.iter().flatten().cloned().collect();
-    assert_eq!(all.len(), labelled.len(), "an input with no label: {all:?}");
-    for want in [
-        STRUCTURE_SIZE,
-        "size +0x0",
-        "name +0x0",
-        "type +0x0",
-        "new field offset",
-        "new field size",
-        "new field name",
-        "new field type",
-    ] {
-        assert!(
-            labelled.iter().any(|l| l == want),
-            "no {want:?} in {labelled:?}"
-        );
-    }
-    // The split dialog's one box, with its visible label.
-    menu(&mut h, "+0x0", "Split +0x0…");
-    assert!(has(&h, SPLIT_AT));
-    assert!(inputs(&h).iter().flatten().any(|l| l == SPLIT_AT));
-    // A hover hint: the type's.
-    h.key_press(Key::Escape);
-    h.run_steps(3);
-    assert!(!has(&h, hints::TYPE));
-    h.get_by_role_and_label(Role::TextInput, "type +0x0")
-        .hover();
-    h.run_steps(31);
-    assert!(has(&h, hints::TYPE), "no hint on the type");
-}
-
-/// ATL-44: Split asks where in a small dialog, and the split is one edit. The control: Cancel
-/// changes nothing.
-#[test]
-fn split_asks_the_offset_in_a_dialog() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
     let before = revision(&h);
-    menu(&mut h, "+0x0", "Split +0x0…");
-    button(&mut h, "Cancel");
-    assert_eq!(before, revision(&h));
-    assert!(!has(&h, SPLIT_AT));
-    menu(&mut h, "+0x0", "Split +0x0…");
-    type_into(&mut h, SPLIT_AT, "+0x4");
-    assert_eq!(before + 1, revision(&h), "{:?}", h.state().status);
-    assert_eq!(Some("field_0x4".to_string()), value_of(&h, "name +0x4"));
+    h.query_all_by_label("answer: The same as a FreeBSD structure…")
+        .next()
+        .expect("FreeBSD's answer")
+        .click();
+    h.run_steps(4);
+    assert_eq!(before + 1, revision(&h));
+    let l = layout(&h, TINY_OBJECT);
+    let names: Vec<&str> = l.fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, vec!["tb_mode", "tb_handle"]);
+    assert!(l.fields.iter().all(|f| f.cited[0].kind == "freebsd"));
 }
 
-/// ATL-44: the structure's size is edited in its head, one edit. The control: the size it already
-/// has changes nothing.
+/// An argument whose layout has a named structure that may be its type is asked its name with
+/// the candidates to pick from; the card's button binds the one picked (ATL-6). The control:
+/// tiny's own recording offers no candidate, so nothing is offered to bind.
 #[test]
-fn the_structure_s_size_is_edited_in_its_head() {
-    let mut h = open(tiny());
-    click(&mut h, PAIR);
-    let before = revision(&h);
-    type_into(&mut h, STRUCTURE_SIZE, "16");
-    assert_eq!(before, revision(&h));
-    type_into(&mut h, STRUCTURE_SIZE, "24");
-    assert_eq!(before + 1, revision(&h), "{:?}", h.state().status);
-    assert!(has(&h, "gap +0x10 · 8 B"));
+fn an_argument_is_bound_to_a_named_structure_by_its_candidate() {
+    use atlas_api::StructureCandidate;
+    let mut r = tiny();
+    let l = r
+        .layout
+        .iter_mut()
+        .find(|l| l.key == UNBOUND)
+        .expect("the layout is recorded");
+    l.candidates.push(StructureCandidate {
+        rank: 1,
+        structure: "TinyObject".into(),
+        evidence: vec!["one object with libSceTiny:pl1SObUN+Jg:arg0 at 1 call site(s)".into()],
+        contradictions: vec![],
+    });
+    let bind = Edit::BindStructure {
+        layout: UNBOUND.into(),
+        rank: 1,
+    };
+    r.commands.retain(|(e, _)| *e != bind);
+    r.commands
+        .push((bind, Ok("arg 0 bound to TinyObject".into())));
+    let mut h = open(r, Some(UNBOUND));
+    assert!(has(&h, "pick TinyObject"));
+    assert!(contains(
+        &h,
+        "one object with the structure of pl1SObUN+Jg's argument 1 at 1 call site(s)"
+    ));
+    button(&mut h, "Use TinyObject for this argument");
+    assert_eq!(layout(&h, UNBOUND).name.as_deref(), Some("TinyObject"));
+    let h = open(tiny(), Some(UNBOUND));
+    assert!(
+        !has(&h, "Use TinyObject for this argument"),
+        "control: no candidate"
+    );
 }

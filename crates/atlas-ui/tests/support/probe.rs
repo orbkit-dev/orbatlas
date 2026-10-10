@@ -105,6 +105,7 @@ impl Atlas for Probe {
         layout_proposals(at: Revision, k: &str, f: Option<usize>) -> Result<Proposals, Refusal>;
         module_state(at: Revision, l: &str) -> Result<Vec<Range>, Refusal>;
         range_steps(at: Revision, l: &str, s: u64, e: u64) -> Result<StepList, Refusal>;
+        range_detail(at: Revision, l: &str, s: u64, e: u64) -> Result<atlas_api::RangeDetail, Refusal>;
         function_list(at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(at: Revision, f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
@@ -139,6 +140,7 @@ impl Atlas for Probe {
         review_detail(at: Revision, c: usize) -> Result<atlas_api::ReviewDetail, Refusal>;
         result(at: Revision, f: &FunctionId) -> Result<atlas_api::FunctionResult, Refusal>;
         preview_edit(at: Revision, e: &atlas_api::Edit) -> Result<atlas_api::EditPreview, Refusal>;
+        try_edits(at: Revision, t: &atlas_api::EditTrial) -> Result<atlas_api::Tried, Refusal>;
     }
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {

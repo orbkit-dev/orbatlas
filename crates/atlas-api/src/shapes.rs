@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Source, SourceLine, StepState};
+use crate::{Edit, FunctionId, Origin, Source, SourceLine, StepState};
 
 /// A source as a chip shows it: a short label, its whole text on hover, and its kind, which the
 /// chip's tone is drawn from.
@@ -91,6 +91,28 @@ pub struct StepItem {
     /// A field's or a filler's bytes, from the structure's start.
     pub offset: Option<u64>,
     pub size: Option<u64>,
+    /// What the tool proposes for it, taken in one click from the step card (ATL-55.9): an API
+    /// structure's name, a field's name and type, a filler split where an access begins, ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<StepProposal>,
+}
+
+/// What a step of a structure proposes (ATL-55.9): the value as the card shows it, the edits that
+/// take it (one or a few, in order, each its own command), who says so, and the source it is
+/// written with; what else fits, where something does.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepProposal {
+    pub value: String,
+    pub edits: Vec<Edit>,
+    pub origin: Origin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+    /// Where it comes from, in the backend's words.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub what: String,
+    /// Other values that fit as well, in the backend's words (`uint32_t`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
 }
 
 /// The steps that settle one subject, in order.
@@ -118,6 +140,11 @@ pub struct LayoutRow {
     pub percent: Option<f32>,
     /// A name file contradicts the measurement.
     pub contradiction: bool,
+    /// What is left of it (ATL-55.9), as its progress counts it open, in order: its name, its
+    /// size (waiting on a console run where `console`), each field by its offset, ready; read from
+    /// the library's progress once per revision, never from its steps (which read its findings).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<crate::Left>,
 }
 
 /// A library's API structures, in list order.
@@ -184,6 +211,83 @@ pub struct Layout {
     /// with the structure its prototype names (ps4-abi decision-20, ATL-8).
     #[serde(default)]
     pub freebsd: Option<FreebsdLayout>,
+    /// Every measured access to it, by offset (ATL-55.9): what its byte map and field table say,
+    /// and its fields' evidence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accesses: Vec<LayoutAccess>,
+    /// Where its fields' values go: passed to a function, printed by a log string (ATL-55.9).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<FieldUse>,
+    /// The function whose argument (or return) it is (ATL-55.9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<LayoutOf>,
+    /// The image its accesses are read from: `libSceTiny.sprx`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
+}
+
+/// A measured access to an API structure (ATL-55.9): its bytes, what it does (`read`, `write`,
+/// `zero`, `clear`) and the instruction, where the measurement gives one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayoutAccess {
+    pub offset: u64,
+    pub width: u64,
+    pub access: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+/// Where a field's value goes (ATL-55.9): its bytes, the instruction, and what it reaches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldUse {
+    pub offset: u64,
+    pub width: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    pub goes: FieldGoes,
+}
+
+/// What a field's value reaches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "goes", rename_all = "snake_case")]
+pub enum FieldGoes {
+    /// An argument of a function (counted from 0), by the name the function goes by.
+    Passed { function: String, argument: usize },
+    /// A log string of the image prints it, under the word before its format.
+    Printed { word: String, text: String },
+}
+
+/// The function an API structure is the argument of, by its id and the name it goes by, and the
+/// argument (counted from 0); `None` for a return.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayoutOf {
+    pub function: FunctionId,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argument: Option<usize>,
+}
+
+/// What an edit tried is seen in (ATL-55.9): an API structure's definition, by its layout key, or
+/// a function's C.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "of", rename_all = "snake_case")]
+pub enum TrialOf {
+    Layout { key: String },
+    Code { function: FunctionId },
+}
+
+/// Edits tried in order and put back (ATL-55.9: the step card's after-preview of a structure, a
+/// range or a family): what `of` would read after them.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct EditTrial {
+    pub of: TrialOf,
+    pub edits: Vec<Edit>,
+}
+
+/// What an edit trial reads: the lines before and after, every one kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tried {
+    pub lines: Vec<crate::DiffLine>,
 }
 
 /// A FreeBSD structure proposed for a layout: its tag, where it is declared, and its members as
@@ -252,4 +356,21 @@ pub struct Range {
     pub structure: Option<String>,
     /// A function returns a pointer into it: it reaches a caller, so it is API too.
     pub api: bool,
+}
+
+/// A candidate range of module state whole (ATL-55.9): its accesses, the functions that make them
+/// (in the order of their first access), the function that hands a pointer into it out where one
+/// does, by its name, and the structure a person laid over it, where one is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RangeDetail {
+    pub start: u64,
+    pub end: u64,
+    pub accesses: Vec<crate::Access>,
+    pub users: Vec<FunctionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hands_out: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<String>,
+    /// The image its accesses are read from: `libSceTiny.sprx`.
+    pub image: String,
 }

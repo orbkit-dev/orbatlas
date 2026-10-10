@@ -13,6 +13,9 @@ use crate::theme::{SourceKind, Tokens};
 /// What a note the tool measured starts with: the card draws it as the measured kind's word.
 pub const MEASURED: &str = "measured: ";
 
+/// The accessible name of "or type your own"'s one field, where it has no label of its own.
+pub const OWN: &str = "your own answer";
+
 /// The label the card is found by: `next step: <question>`.
 pub fn label(question: &str) -> String {
     format!("next step: {question}")
@@ -358,8 +361,11 @@ impl<'a> StepCard<'a> {
                         let refusal = input
                             .refusal
                             .map(|text| super::super::atoms::Refusal { text, fixes: &[] });
+                        // A field with no label of its own takes the card's width.
+                        let width = if input.label.is_empty() { 0.0 } else { 56.0 };
                         let out = Field::new(id.with(("input", k)), input.label, input.value)
-                            .label_width(56.0)
+                            .label_width(width)
+                            .accessible(input.label.is_empty().then_some(OWN))
                             .refusal(refusal)
                             .show(ui);
                         match out.action {

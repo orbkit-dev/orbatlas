@@ -81,6 +81,14 @@ pub const IN_ASSEMBLY: &str = "Show it in the assembly";
 pub const IN_ASSEMBLY_BAR: &str = "Show in the assembly";
 pub const EVERY_CALL: &str = "Show every call to it";
 pub const IN_CONSTANTS: &str = "Open this argument in Constants";
+/// A number's proposed name, its family's (board `Menus`): "Read it as CLOCK_MONOTONIC".
+pub const READ_AS: &str = "Read it as";
+/// A number given a name of one's own (board `Menus`).
+pub const NAME_VALUE: &str = "Give this value a name of your own…";
+/// A global's Module state (board `Menus`).
+pub const IN_MODULE_STATE: &str = "Open it in Module state";
+/// The functions that touch a global (board `Menus`).
+pub const EVERY_TOUCH: &str = "Show every function that touches it";
 /// What a read-only library's menu says (board `CodePanel`).
 pub const NAMING_OFF: &str = "Naming is off in a read-only library.";
 /// The way back after a call followed (board `CodePanel`).
@@ -261,6 +269,11 @@ pub enum CodeAction {
     CopyText(String),
     /// An argument opened in Constants.
     InConstants(FunctionId, usize),
+    /// A value passed to an argument given a name of one's own, in Constants (ATL-55.9): at its
+    /// step where a family names the argument already, else in the panel for it.
+    NameValue((FunctionId, usize), i64, bool),
+    /// Module state opened on what a global is part of (ATL-55.9).
+    InModuleState(super::module_state::Item),
     /// Copy the line, the function, the text selected; select everything.
     CopyLine(Option<usize>),
     CopyFunction,
@@ -477,6 +490,11 @@ pub struct CodeView {
     in_assembly: Option<u64>,
     /// An argument asked to be opened in Constants: the app opens it (ATL-55.7).
     pub open_constant: Option<(FunctionId, usize)>,
+    /// A value asked a name of one's own: the argument, the value, and whether a family names
+    /// the argument already (ATL-55.9). The app opens Constants on it.
+    pub name_value: Option<((FunctionId, usize), i64, bool)>,
+    /// What Module state is asked to show (ATL-55.9): the app opens it.
+    pub open_state: Option<super::module_state::Item>,
     /// The actions of the frame, as the pointer and the menus asked them.
     actions: Vec<CodeAction>,
     /// ATL-55.8 (board `Assembly`): the C and the assembly side by side.
@@ -533,6 +551,8 @@ impl Default for CodeView {
             changed: Changed::default(),
             in_assembly: None,
             open_constant: None,
+            name_value: None,
+            open_state: None,
             actions: Vec::new(),
             both: false,
             asm_pick: None,
@@ -2679,6 +2699,8 @@ impl CodeView {
                 *status = Some(format!("copied {text:?}"));
             }
             CodeAction::InConstants(f, k) => self.open_constant = Some((f, k)),
+            CodeAction::NameValue(a, v, bound) => self.name_value = Some((a, v, bound)),
+            CodeAction::InModuleState(item) => self.open_state = Some(item),
             CodeAction::CopyLine(line) => {
                 let line = line.or(sel.token.as_ref().map(|t| t.line));
                 self.copy_extra(true, line, ctx, status);
@@ -2892,6 +2914,56 @@ impl CodeView {
                 if let Some((call, k)) = argument_at(line, token.token) {
                     if let Some(target) = line.calls.get(call).and_then(|x| x.target.clone()) {
                         if target.library == token.function.library {
+                            // ATL-55.9 (board `Menus`): the value read as the name its family
+                            // proposes, or given a name of one's own.
+                            let argument = (target.clone(), k);
+                            let rev = atlas.revision();
+                            let value = super::family_panel::parse_value(tok.text.trim());
+                            if let (Some(v), Ok(d)) =
+                                (value, atlas.constant_argument(rev, &argument))
+                            {
+                                let bound = d.row.set.is_some();
+                                let from = d.make.from.clone().filter(|_| !bound);
+                                let yielded = from.as_ref().and_then(|f| {
+                                    atlas
+                                        .constant_family(rev, &target.library, f, Some(&argument))
+                                        .ok()
+                                });
+                                let named = yielded.as_ref().and_then(|y| {
+                                    y.members
+                                        .iter()
+                                        .find(|(m, _, _)| *m == v)
+                                        .map(|(_, n, _)| n.clone())
+                                });
+                                let edit = super::constants::names_edit(&d, yielded.as_ref());
+                                if let (Some(name), Some(edit), Some(f)) = (named, edit, &from) {
+                                    push(
+                                        Group::Name,
+                                        Pick::Do(Box::new(CodeAction::Take(
+                                            Box::new(edit),
+                                            token.clone(),
+                                        ))),
+                                        format!("{READ_AS} {name}"),
+                                        format!("{}* from FreeBSD's {}", f.prefix, f.header),
+                                        Some("proposed · Enter".into()),
+                                        true,
+                                        None,
+                                    );
+                                }
+                                push(
+                                    Group::Name,
+                                    Pick::Do(Box::new(CodeAction::NameValue(
+                                        argument.clone(),
+                                        v,
+                                        bound,
+                                    ))),
+                                    NAME_VALUE.into(),
+                                    "it becomes a #define in the header".into(),
+                                    None,
+                                    false,
+                                    None,
+                                );
+                            }
                             push(
                                 Group::Go,
                                 Pick::Do(Box::new(CodeAction::InConstants(target, k))),
@@ -2905,6 +2977,64 @@ impl CodeView {
                     }
                 }
             }
+        }
+        // ATL-55.9 (board `Menus`): a global opened in Module state, where it is part of what
+        // Module state lists, and the functions that touch it.
+        if let Some(Subject::Global { address }) = tok.as_ref().and_then(|t| t.subject.clone()) {
+            let rev = atlas.revision();
+            let library = &token.function.library;
+            let named = atlas
+                .image_structures(rev, &token.function)
+                .ok()
+                .and_then(|s| {
+                    s.globals
+                        .iter()
+                        .find(|g| {
+                            address >= g.at && address < g.at + (g.size * g.count.max(1)).max(1)
+                        })
+                        .map(|g| g.at)
+                });
+            let range = atlas.module_state(rev, library).ok().and_then(|r| {
+                r.into_iter()
+                    .find(|r| address >= r.start && address < r.end)
+            });
+            let item = named.map(super::module_state::Item::Global).or_else(|| {
+                range
+                    .as_ref()
+                    .map(|r| super::module_state::Item::Range(r.start, r.end))
+            });
+            let why = item
+                .is_none()
+                .then(|| "Module state lists nothing at this address".to_string());
+            push(
+                Group::Go,
+                Pick::Do(Box::new(CodeAction::InModuleState(
+                    item.clone()
+                        .unwrap_or(super::module_state::Item::Global(address)),
+                ))),
+                IN_MODULE_STATE.into(),
+                String::new(),
+                None,
+                false,
+                why,
+            );
+            let functions = range.as_ref().map(|r| r.functions);
+            push(
+                Group::Go,
+                Pick::Do(Box::new(CodeAction::InModuleState(
+                    range
+                        .as_ref()
+                        .map(|r| super::module_state::Item::Range(r.start, r.end))
+                        .unwrap_or(super::module_state::Item::Global(address)),
+                ))),
+                EVERY_TOUCH.into(),
+                String::new(),
+                functions.map(|n| n.to_string()),
+                false,
+                range
+                    .is_none()
+                    .then(|| "no function's access to it is measured".to_string()),
+            );
         }
         push(
             Group::Copy,
@@ -2954,6 +3084,9 @@ impl CodeView {
                 Pick::Do(a) => match **a {
                     CodeAction::EveryCall(..) => 2,
                     CodeAction::InConstants(..) => 4,
+                    CodeAction::Take(..) => 0,
+                    CodeAction::NameValue(..) => 1,
+                    CodeAction::InModuleState(_) => 4,
                     CodeAction::EveryUse(_) => 3,
                     CodeAction::CopyText(_) => 0,
                     CodeAction::CopyLine(_) => 1,

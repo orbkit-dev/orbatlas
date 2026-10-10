@@ -38,6 +38,9 @@ pub enum Status<'a> {
     Nothing(&'a str),
     /// What is left out, said whole (ATL-55.12b): `The argument list is left out until …`.
     Said(&'a str),
+    /// No status line: a result whose header has nothing entered to match (a structure's
+    /// definition, ATL-55.9), or what is read only.
+    Silent,
 }
 
 #[derive(Clone, Debug)]
@@ -126,20 +129,23 @@ impl<'a> ResultPanel<'a> {
                                 }
                             });
                     });
-                let (words, colour) = match self.status {
-                    Status::Matches => (format!("✓ {MATCHES}"), c.green),
-                    Status::LeftOut(why) => (format!("Left out: {why}"), c.amber),
-                    Status::Nothing(why) => (format!("Not declared: {why}"), c.amber),
-                    Status::Said(words) => (words.to_string(), c.amber),
+                let status = match self.status {
+                    Status::Matches => Some((format!("✓ {MATCHES}"), c.green)),
+                    Status::LeftOut(why) => Some((format!("Left out: {why}"), c.amber)),
+                    Status::Nothing(why) => Some((format!("Not declared: {why}"), c.amber)),
+                    Status::Said(words) => Some((words.to_string(), c.amber)),
+                    Status::Silent => None,
                 };
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(words)
-                            .font(t.font(t.text.small))
-                            .color(colour),
-                    )
-                    .wrap(),
-                );
+                if let Some((words, colour)) = status {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(words)
+                                .font(t.font(t.text.small))
+                                .color(colour),
+                        )
+                        .wrap(),
+                    );
+                }
                 // The change about to be made is not checked yet: said under the status, so the
                 // status is never read as the change's.
                 if self.when_applied {

@@ -292,6 +292,25 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 });
             }
         }
+        // ATL-55.9: each gap's proposal tried on the C of the first function that uses the
+        // structure (Module state's after-preview).
+        for at in q.structure_tables.clone() {
+            if let Ok(t) = a.image_structure(a.revision(), &at) {
+                if let Some(user) = t.users.first() {
+                    for p in t.rows.iter().flat_map(|r| &r.proposals) {
+                        once(
+                            &mut q.edit_trials,
+                            atlas_api::EditTrial {
+                                of: atlas_api::TrialOf::Code {
+                                    function: user.clone(),
+                                },
+                                edits: vec![p.edit.clone()],
+                            },
+                        );
+                    }
+                }
+            }
+        }
         // ATL-44: the size of each type a table holds or proposes, and of those a test types.
         let mut spellings: Vec<String> = Vec::new();
         for at in &q.structure_tables {
@@ -304,13 +323,25 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             }
         }
         spellings.extend(typed::FIELD_TYPES.iter().map(|t| t.to_string()));
-        for spelling in spellings {
-            let at = atlas_api::TypeSizeAt {
-                function: first.clone(),
-                spelling,
-            };
-            if !q.type_sizes.contains(&at) {
-                q.type_sizes.push(at);
+        // ATL-55.9: and by the function each API structure is the argument of, as a field's panel
+        // holds a type typed to the field's bytes.
+        let mut asked = vec![first.clone()];
+        for key in &q.layout {
+            if let Some(of) = a.layout(a.revision(), key).ok().and_then(|l| l.of) {
+                if !asked.contains(&of.function) {
+                    asked.push(of.function);
+                }
+            }
+        }
+        for function in asked {
+            for spelling in &spellings {
+                let at = atlas_api::TypeSizeAt {
+                    function: function.clone(),
+                    spelling: spelling.clone(),
+                };
+                if !q.type_sizes.contains(&at) {
+                    q.type_sizes.push(at);
+                }
             }
         }
     }
@@ -477,10 +508,36 @@ pub fn found(
             }
         }
     }
+    // ATL-55.9: each structure step's proposal tried on its definition (the card's after-view).
+    for key in q.layout_steps.clone() {
+        if let Ok(steps) = a.layout_steps(at, &key) {
+            for p in steps.steps.iter().filter_map(|x| x.proposal.as_ref()) {
+                once(
+                    &mut q.edit_trials,
+                    atlas_api::EditTrial {
+                        of: atlas_api::TrialOf::Layout { key: key.clone() },
+                        edits: p.edits.clone(),
+                    },
+                );
+            }
+        }
+    }
     q.module_state.push(lib.clone());
     if let Ok(ranges) = a.module_state(at, &lib) {
         for r in &ranges {
             q.range_steps.push((lib.clone(), r.start, r.end));
+            // ATL-55.9: each range whole, as Module state shows it, and the C of the first
+            // function that touches it (its result).
+            q.range_details.push((lib.clone(), r.start, r.end));
+            if let Some(u) = a
+                .range_detail(at, &lib, r.start, r.end)
+                .ok()
+                .and_then(|d| d.users.into_iter().next())
+            {
+                if !q.c.contains(&u) {
+                    ask_function(a, &u, &mut q)?;
+                }
+            }
         }
     }
     // ATL-2.6: the constants, each set whole, what a family yields and the headers proposed for
@@ -495,6 +552,9 @@ pub fn found(
         // ATL-15: each argument whole, and what each family it proposes yields for it.
         for row in &list.arguments {
             once(&mut q.constant_arguments, row.argument.clone());
+            // ATL-55.9: the function's result and declaration, Constants' header fragment.
+            once(&mut q.results, row.argument.0.clone());
+            once(&mut q.declarations, row.argument.0.clone());
             if let Ok(d) = a.constant_argument(at, &row.argument) {
                 for f in d.families.iter().filter(|f| f.none.is_none()) {
                     once(
@@ -816,10 +876,166 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
 
     function_commands(r, &read, &mut add);
     layout_commands(r, &read, &mut add);
+    module_state_commands(r, &mut add);
+    constant_step_commands(r, &mut add);
     annotation_commands(r, &read, &mut add)?;
     set_commands(&read, &mut add);
     let _ = at;
     Ok(out)
+}
+
+/// ATL-55.9: each argument's steps as Constants' card sends them: the family its names step
+/// proposes made for the argument alone, citing the family's first `#define`; its names applied to
+/// its type and no longer to it alone; each value no name covers named `SCE_TINY_MODE_99`, with the
+/// source its family offers.
+fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
+    for d in &r.constant_arguments {
+        let library = d.row.argument.0.library.clone();
+        // What names apply to on this argument alone, as atlas-app offers it.
+        let param = d
+            .make
+            .targets
+            .iter()
+            .map(|(t, _)| t)
+            .find(|t| !matches!(t, BindTarget::Type { .. }))
+            .cloned()
+            .unwrap_or_else(|| BindTarget::Param {
+                function: d.row.argument.0.clone(),
+                param: d.row.argument.1,
+            });
+        if let (None, Some(from)) = (&d.row.set, &d.make.from) {
+            let source = d
+                .families
+                .iter()
+                .find(|f| f.family == *from)
+                .and_then(|f| f.source.clone())
+                .or_else(|| d.make.source.clone());
+            add(Edit::ConstantMake {
+                library: library.clone(),
+                set: d.make.name.clone(),
+                kind: d.make.kind,
+                from: Some(from.clone()),
+                values: vec![],
+                bind: Some(param.clone()),
+                source: source.clone(),
+            });
+            // And under the name of a family that exists: refused at its name.
+            add(Edit::ConstantMake {
+                library: library.clone(),
+                set: tiny::CONSTANTS.into(),
+                kind: d.make.kind,
+                from: Some(from.clone()),
+                values: vec![],
+                bind: Some(param.clone()),
+                source,
+            });
+        }
+        let Some(set) = &d.row.set else { continue };
+        let sources = r
+            .constant_sets
+            .iter()
+            .find(|s| s.library == library && s.name == *set);
+        if let Some(ty) = d.make.targets.iter().find_map(|(t, _)| match t {
+            BindTarget::Type { ty } => Some(ty.clone()),
+            _ => None,
+        }) {
+            if let Some(src) = sources
+                .and_then(|s| s.bindings.iter().find(|b| b.target == param))
+                .and_then(|b| b.sources.first().cloned())
+            {
+                add(Edit::ConstantBind {
+                    library: library.clone(),
+                    set: set.clone(),
+                    target: BindTarget::Type { ty },
+                    source: src,
+                });
+                add(Edit::ConstantUnbind {
+                    library: library.clone(),
+                    set: set.clone(),
+                    target: param.clone(),
+                });
+            }
+        }
+        if let Some(offered) = sources.and_then(|s| s.steps.sources.first()) {
+            for g in &d.gaps {
+                let Some(p) = d.passed.iter().find(|p| p.words == *g) else {
+                    continue;
+                };
+                add(Edit::ConstantValue {
+                    library: library.clone(),
+                    set: set.clone(),
+                    value: p.value,
+                    name: "SCE_TINY_MODE_99".into(),
+                    source: offered.pick.clone(),
+                });
+            }
+        }
+    }
+}
+
+/// ATL-55.9: each range's one question answered as Module state sends it: one structure laid over
+/// it and its variable, two stretches cut where the second access begins, one value over its first
+/// bytes; each with the reading of the image at the range, names the tests type.
+fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
+    for ((library, start, end), d) in &r.range_details {
+        let Some((image, _)) = r.functions.iter().find(|(f, _)| f.library == *library) else {
+            continue;
+        };
+        let (start, end) = (*start, *end);
+        let size = end - start;
+        let source = Source::Reading {
+            image: d.image.clone(),
+            at: format!("{start:#x}"),
+        };
+        add(Edit::ImageStructure {
+            function: image.clone(),
+            name: typed::GLOBAL.into(),
+            size,
+            source: source.clone(),
+        });
+        add(Edit::GlobalInstance {
+            function: image.clone(),
+            at: start,
+            structure: typed::GLOBAL.into(),
+            name: typed::VARIABLE.into(),
+            count: 1,
+            source: source.clone(),
+        });
+        let mut starts: Vec<u64> = d.accesses.iter().map(|a| a.offset).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        if let Some(cut) = starts.iter().find(|o| **o > 0 && **o < size) {
+            add(Edit::Global {
+                function: image.clone(),
+                at: start,
+                size: *cut,
+                name: typed::GLOBAL.into(),
+                source: source.clone(),
+            });
+            add(Edit::Global {
+                function: image.clone(),
+                at: start + cut,
+                size: size - cut,
+                name: typed::GLOBAL_FIELD.into(),
+                source: source.clone(),
+            });
+        }
+        let first = d
+            .accesses
+            .iter()
+            .filter(|a| a.offset == 0)
+            .filter_map(|a| a.width)
+            .max()
+            .unwrap_or(size.min(8));
+        add(Edit::GlobalScalar {
+            function: image.clone(),
+            at: start,
+            size: first,
+            part: Part::Name,
+            text: typed::VARIABLE.into(),
+            source,
+        });
+    }
 }
 
 /// The function view's edits: its parts, its name and FreeBSD's page, the sections carried, see
@@ -1051,6 +1267,23 @@ fn layout_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
     // ATL-2.5: the structure, a field named by hand, by its proposal and typed by its proposal, a
     // filler split and a split refused, a field merged.
     // Each with the source its steps offer first, as the layouts view sends it.
+    // ATL-55.9: every structure step's proposal, as its card's one button sends it; each named
+    // field's name taken away from its menu.
+    for (_, steps) in &r.layout_steps {
+        for p in steps.steps.iter().filter_map(|x| x.proposal.as_ref()) {
+            for e in &p.edits {
+                add(e.clone());
+            }
+        }
+    }
+    for l in r.layout.iter().filter(|l| l.name.is_some()) {
+        for f in l.fields.iter().filter(|f| !f.filler) {
+            add(Edit::RemoveField {
+                layout: l.key.clone(),
+                index: f.index,
+            });
+        }
+    }
     let layout = tiny::tiny_layout();
     let offered = r
         .layout_steps

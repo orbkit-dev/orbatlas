@@ -23,8 +23,8 @@ binaries. Your own project looks the same, with your libraries in it.
 6. [The evidence](evidence.md): what a step, a token or a prototype rests on.
 7. [The manual and FreeBSD's page](manual.md).
 8. [The header and the live preview](header.md).
-9. [Structures and module state](structures.md): the API structures, this image's structures, and
-   the module's own data.
+9. [Structures and module state](structures.md): the API structures in Structures; this image's
+   structures, its named globals and the ranges its code touches in Module state.
 10. [Constants](constants.md): the values callers pass, and the families of names that name them.
 11. [Globals](globals.md): Name…, and the names proposed from the code.
 12. [Jobs](jobs.md): adding to the store, measuring a library, regenerating measured/.

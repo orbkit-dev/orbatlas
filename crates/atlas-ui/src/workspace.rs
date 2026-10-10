@@ -93,10 +93,15 @@ impl Workspace {
         )
     }
 
-    /// Whether it has an evidence column: Functions alone until stage 7 moves the others' evidence
-    /// out of their steps.
+    /// Whether it has an evidence column: the four workspaces a person works in (ATL-55.9).
     pub fn evidence(self) -> bool {
-        self == Workspace::Functions
+        matches!(
+            self,
+            Workspace::Functions
+                | Workspace::Structures
+                | Workspace::Constants
+                | Workspace::ModuleState
+        )
     }
 }
 

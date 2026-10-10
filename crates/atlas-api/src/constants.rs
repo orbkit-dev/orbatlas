@@ -88,6 +88,13 @@ pub struct ArgumentRow {
     pub via: Option<String>,
     /// What is proposed where no set is: an existing set's name, or a FreeBSD family (`CLOCK_*`).
     pub proposal: Option<String>,
+    /// What callers pass it, as the C writes each value (ATL-55.9: what the queue's row says is
+    /// left of it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<String>,
+    /// What they pass that the set bound to it does not name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<String>,
 }
 
 /// A value callers pass an argument: how many sites, and the name the bound set gives it.
