@@ -24,7 +24,11 @@ other way: "Jeżeli coś sprawdzę na ps5 to powinienem móc to przyjąć też n
   a measurement or a person's choice. Man pages are two trees, `man/orbis/` and `man/prospero/`. The
   site has one page per function, with a section per platform where the NID is on both.
 - **One NID list.** PS5 hashes names into NIDs as PS4 does: the PS4 list (ps4libdoc and names/) names
-  a PS5 NID. A PS5 NID no list names is the person's to find; guessing one is a later task. This
+  a PS5 NID. A PS5 NID no list names is the person's to find; guessing one is a later task.
+  zecoxao/sce_symbols (pinned in pins.toml at a commit, as ps4libdoc is) is a second list for both
+  platforms: a name from it is proposed only where its hash is a NID the image exports, with the
+  commit and the hash as its source; the list itself is never redistributed (it carries no
+  licence), only the names that hash to an export. Owner, 2026-10-11. This
   is checked on the first dump: a name of the list hashing to a NID the PS5 image exports.
 - **An entry taken across platforms in one step.** An entry settled on one platform (prototype,
   documentation, structures) is offered on the other where the same NID is exported; the person
