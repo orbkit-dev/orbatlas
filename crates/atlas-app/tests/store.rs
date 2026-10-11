@@ -3645,3 +3645,59 @@ fn each_dump_of_the_store_reads_as_the_platform_and_firmware_it_is_filed_under()
         );
     }
 }
+
+/// ATL-66.5 on the owner's store (read only): a new project made for PS5 7.00 lists the store's PS5
+/// libraries as not measured yet, libkernel among them, every image of ps5/firmware/7.00 read by the
+/// PS5 reader, and nothing of the person's configuration read or written (the home is the test's).
+/// The control: a PS4 11.00 project over the same store lists PS4's, which are not PS5's.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn a_new_ps5_project_lists_the_store_s_ps5_libraries_as_not_measured_yet() {
+    use atlas_api::{NewProject, Projects};
+    let store = std::env::var_os("ORBATLAS_STORE")
+        .map(PathBuf::from)
+        .expect("this test reads the store: set ORBATLAS_STORE (cargo xtask store-tests)");
+    let dir = std::env::temp_dir().join(format!("atlas-app-store-ps5-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let locator = atlas_app::commands::Locator {
+        home: Some(dir.join("home")),
+        store_var: None,
+    };
+    let mut projects =
+        atlas_app::projects::AppProjects::new(locator, Ok(support::settings()), &dir);
+    let made = |projects: &mut atlas_app::projects::AppProjects, root: &str, p: &str, f: &str| {
+        let t = Instant::now();
+        let a = projects
+            .create(&NewProject {
+                root: root.into(),
+                store: Some(store.display().to_string()),
+                platform: p.into(),
+                firmware: Some(f.into()),
+            })
+            .unwrap_or_else(|r| panic!("{r}"));
+        let p = a.project(a.revision()).unwrap_or_else(|r| panic!("{r}"));
+        println!("{root}: made and answered in {:?}", t.elapsed());
+        let t = Instant::now();
+        a.project(a.revision()).expect("again");
+        println!("{root}: project again in {:?}", t.elapsed());
+        p
+    };
+    let five = made(&mut projects, "five", "ps5", "7.00");
+    assert_eq!(
+        (five.platform.as_str(), five.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    assert!(five.libraries.is_empty());
+    assert!(
+        five.unmeasured.contains(&"libkernel".to_string()),
+        "{} libraries: {:?}",
+        five.unmeasured.len(),
+        five.unmeasured
+    );
+    println!("PS5 7.00: {} libraries in the store", five.unmeasured.len());
+    let four = made(&mut projects, "four", "ps4", "11.00");
+    assert!(!four.unmeasured.is_empty());
+    assert_ne!(four.unmeasured, five.unmeasured, "PS5's are PS4's");
+    std::fs::remove_dir_all(&dir).ok();
+}

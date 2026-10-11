@@ -61,6 +61,11 @@ fn root(h: &Harness<'_, AtlasUi>) -> String {
     a.project(a.revision()).expect("a project").root
 }
 
+/// The recent projects' directories, the latest first.
+fn roots(recent: &[atlas_ui::Recent]) -> Vec<&str> {
+    recent.iter().map(|r| r.root.as_str()).collect()
+}
+
 fn firmware(h: &Harness<'_, AtlasUi>) -> Option<String> {
     let a = &h.state().atlas;
     a.project(a.revision()).expect("a project").firmware
@@ -152,15 +157,12 @@ fn a_project_is_opened_remembered_and_a_new_one_made_with_its_store_and_firmware
     type_into(&mut h, "project directory", "other");
     button(&mut h, words::OPEN);
     assert_eq!(root(&h), "other");
-    assert_eq!(h.state().recent, vec!["other".to_string()]);
+    assert_eq!(roots(&h.state().recent), vec!["other"]);
     button(&mut h, words::OPEN_ANOTHER);
     type_into(&mut h, "project directory", "tiny");
     button(&mut h, words::OPEN);
     assert_eq!(root(&h), "tiny");
-    assert_eq!(
-        h.state().recent,
-        vec!["tiny".to_string(), "other".to_string()]
-    );
+    assert_eq!(roots(&h.state().recent), vec!["tiny", "other"]);
     button(&mut h, words::OPEN_ANOTHER);
     button(&mut h, "Open other");
     assert_eq!(root(&h), "other", "a recent project did not open");
@@ -168,7 +170,7 @@ fn a_project_is_opened_remembered_and_a_new_one_made_with_its_store_and_firmware
     let saved = h.state().recent_text();
     let mut again = AtlasUi::new(Box::new(Fake::tiny()));
     again.restore_recent(&saved).expect("reads");
-    assert_eq!(again.recent, vec!["other".to_string(), "tiny".to_string()]);
+    assert_eq!(roots(&again.recent), vec!["other", "tiny"]);
     // A new project, its store and the firmware its names are for, picked when it is made.
     button(&mut h, words::OPEN_ANOTHER);
     type_into(&mut h, "new project directory", "fresh");
@@ -558,4 +560,75 @@ fn the_progress_is_its_own_query_and_a_library_counted_again_says_so() {
         &h,
         "no progress is shown: the progress was not recorded"
     ));
+}
+
+/// A store holding PS4 11.00 and PS5 7.00, as a recording holds it.
+fn both() -> Store {
+    Store {
+        root: "/both/store".into(),
+        groups: ["ps4/firmware/11.00", "ps5/firmware/7.00"]
+            .iter()
+            .map(|g| StoreGroup {
+                group: g.to_string(),
+                files: 1,
+                bytes: 1,
+            })
+            .collect(),
+    }
+}
+
+/// ATL-64: the window as the desktop starts it with no project: Project, saying so; Open a project
+/// opens one and remembers it with its platform and firmware; Start a new one makes one for PS5
+/// from a store holding both, the platform picked with its firmware (ATL-66.5). The control: a
+/// window started over a project starts where it always did.
+#[test]
+fn with_no_project_the_window_starts_at_project_and_opens_or_makes_one() {
+    let mut none = tiny();
+    none.project = None;
+    none.stores.push(both());
+    let mut opened = at("tiny");
+    opened.stores.push(both());
+    let projects = FakeProjects::new(vec![opened]);
+    let app = atlas_ui::start(
+        Box::new(Fake::new(none)),
+        Some(Box::new(projects)),
+        AtlasUi::new,
+    );
+    let mut h = harness_of(app);
+    h.run_steps(3);
+    assert!(h.state().shown(Tab::Project), "it did not start at Project");
+    assert!(has(&h, words::NO_PROJECT));
+    shot(&mut h, "no-project");
+    button(&mut h, words::OPEN_A_PROJECT);
+    type_into(&mut h, "project directory", "tiny");
+    button(&mut h, words::OPEN);
+    assert_eq!(root(&h), "tiny");
+    assert_eq!(
+        h.state().recent,
+        vec![atlas_ui::Recent {
+            root: "tiny".into(),
+            platform: "ps4".into(),
+            firmware: Some("11.00".into()),
+        }]
+    );
+    button(&mut h, words::OPEN_ANOTHER);
+    assert!(has(&h, &words::recent_line("tiny", "ps4", Some("11.00"))));
+    type_into(&mut h, "new project directory", "five");
+    type_into(&mut h, "new project store", "/both/store");
+    assert!(has(&h, "PS4 11.00"), "PS4 11.00 not offered");
+    h.get_by_role_and_label(Role::Button, "PS5 7.00").click();
+    h.run_steps(2);
+    shot(&mut h, "new-ps5");
+    button(&mut h, words::CREATE);
+    assert_eq!(root(&h), "five");
+    let a = &h.state().atlas;
+    let p = a.project(a.revision()).expect("a project");
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    // Control: started over a project, the window is not sent to Project.
+    let app = atlas_ui::start(Box::new(Fake::tiny()), None, AtlasUi::new);
+    let h = harness_of(app);
+    assert!(!h.state().shown(Tab::Project));
 }

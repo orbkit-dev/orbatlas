@@ -32,6 +32,7 @@ pub mod launch;
 pub mod layouts;
 pub mod marks;
 pub mod preview;
+pub mod projects;
 mod session;
 pub use session::{NameList, ProposedName};
 pub mod sets;

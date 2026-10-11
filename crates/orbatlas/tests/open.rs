@@ -1,7 +1,8 @@
-//! What orbatlas refuses before it reads the store: a line it cannot read (2), and a directory that
-//! is not a project (1). The control: the project made from the reference at its HEAD passes that check and
-//! is refused only for the store, which a home with no configuration does not name. And which
-//! project it opens: the one given, else the configuration's `project` (ATL-10).
+//! What orbatlas refuses before it reads the store: a line it cannot read (2), no project to show
+//! with no window (2), and a directory that is not a project (1). The control: the project made
+//! from the reference at its HEAD passes that check and is refused only for the store, which a
+//! home with no configuration does not name. And which project it opens: the one given, else the
+//! configuration's `project` (ATL-10).
 
 mod support;
 
@@ -25,9 +26,9 @@ fn stderr(o: &Output) -> String {
 fn a_line_it_cannot_read_is_a_usage_error() {
     let home = support::Scratch::new("usage-home");
     std::fs::create_dir_all(&home.0).expect("a home");
+    // ATL-64: no argument at all opens the window with no project, so it is not among them.
     for bad in [
-        &[][..],
-        &["--nope".as_ref()],
+        &["--nope".as_ref()][..],
         &["a".as_ref(), "b".as_ref()],
         &["a".as_ref(), "--library".as_ref()],
     ] {

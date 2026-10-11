@@ -29,13 +29,37 @@ pub struct Choices {
     pub sets: Vec<String>,
 }
 
-/// What there is to open under `root`: every measured library, whether it has a names file yet, and
-/// every set in `sets`.
+/// What there is to open under `root`: every measured library of PS4, whether it has a names file
+/// yet, and every set in `sets`.
 pub fn choices(root: &Path, sets: &Path) -> Choices {
-    let libraries = atlas_generate::generate::measured_libraries(&under(root, "measured"))
+    choices_on(root, sets, atlas_format::conventions::DEFAULT_PLATFORM)
+}
+
+/// `relative` in the directory of `platform`'s data `dir` (`measured`, `names`): PS4's is the
+/// directory itself, another platform's `<dir>/<platform>/` (decision-20, ps4-abi decision-29 §1).
+pub fn of_platform(dir: &str, platform: &str, relative: &str) -> PathBuf {
+    let mut p = PathBuf::from(dir);
+    if platform != atlas_format::conventions::DEFAULT_PLATFORM {
+        p.push(platform);
+    }
+    if !relative.is_empty() {
+        p.push(relative);
+    }
+    p
+}
+
+/// What there is to open under `root` on `platform` (ATL-66.5): every library its measured/
+/// directory holds, whether its names directory has a file for it yet, and every set in `sets`.
+pub fn choices_on(root: &Path, sets: &Path, platform: &str) -> Choices {
+    let measured = under(root, of_platform("measured", platform, ""));
+    let libraries = atlas_generate::generate::measured_libraries(&measured)
         .into_iter()
         .map(|library| Library {
-            named: under(root, format!("names/{library}.yaml")).is_file(),
+            named: under(
+                root,
+                of_platform("names", platform, &format!("{library}.yaml")),
+            )
+            .is_file(),
             library,
         })
         .collect();
@@ -148,6 +172,13 @@ impl Inputs {
             review_cache: None,
         }
     }
+
+    /// The platform the workbench opens on: the one asked for, else PS4.
+    pub fn platform(&self) -> &str {
+        self.platform
+            .as_deref()
+            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+    }
 }
 
 /// `relative` under `root`, and `relative` itself where `root` is the working directory: a path a
@@ -161,12 +192,21 @@ pub fn under(root: &Path, relative: impl AsRef<Path>) -> PathBuf {
 }
 
 /// [`open`] over `library`'s names file and measurement in `inputs.root`: `names/<library>.yaml`
-/// beside `measured/<library>.json`. With `inputs.root` the working directory, every path the
-/// workbench shows (the bar, a save, the header's provenance) is relative to the repository, so no
-/// front end is answered where it lies on the host (ps4-abi ABI-136.4).
+/// beside `measured/<library>.json`; on another platform (`inputs.platform`, ATL-66.5) its own
+/// directories', `names/ps5/` and `measured/ps5/`, the session opened on that platform. With
+/// `inputs.root` the working directory, every path the workbench shows (the bar, a save, the
+/// header's provenance) is relative to the repository, so no front end is answered where it lies
+/// on the host (ps4-abi ABI-136.4).
 pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String> {
-    let names = under(&inputs.root, format!("names/{library}.yaml"));
-    let measured = under(&inputs.root, format!("measured/{library}.json"));
+    let platform = inputs.platform();
+    let names = under(
+        &inputs.root,
+        of_platform("names", platform, &format!("{library}.yaml")),
+    );
+    let measured = under(
+        &inputs.root,
+        of_platform("measured", platform, &format!("{library}.json")),
+    );
     if !measured.is_file() {
         return Err(format!("no library {library} is measured"));
     }

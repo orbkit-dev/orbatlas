@@ -364,7 +364,7 @@ impl eframe::Storage for Memory {
 #[test]
 fn no_layout_is_saved_and_an_old_one_is_ignored() {
     let mut first = app();
-    first.recent = vec!["/a/project".into()];
+    first.recent = vec![atlas_ui::Recent::at("/a/project")];
     let mut storage = Memory::default();
     eframe::App::save(&mut first, &mut storage);
     assert!(
@@ -380,7 +380,7 @@ fn no_layout_is_saved_and_an_old_one_is_ignored() {
     let mut second = app();
     second.restore_from(&storage);
     assert_eq!(second.workspace, atlas_ui::workspace::Workspace::Functions);
-    assert_eq!(second.recent, vec!["/a/project".to_string()]);
+    assert_eq!(second.recent, vec![atlas_ui::Recent::at("/a/project")]);
 }
 
 use eframe::Storage as _;

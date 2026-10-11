@@ -63,8 +63,8 @@ pub struct ProjectView {
     pub open_dir: String,
     pub new_dir: String,
     pub new_store: String,
-    /// The firmware picked for a new project, by its id.
-    pub new_firmware: Option<String>,
+    /// The firmware picked for a new project, with its platform (ATL-66.5).
+    pub new_firmware: Option<(String, String)>,
     pub store_dir: String,
     /// The store asked to be checked, by its path.
     pub checked: Option<String>,
@@ -85,7 +85,7 @@ pub struct ProjectView {
 /// What the screen draws from, beside the project.
 pub struct ProjectIn<'a> {
     pub cols: Columns,
-    pub recent: &'a [String],
+    pub recent: &'a [crate::Recent],
     /// The function the viewer left off at, and the set its queue is narrowed to.
     pub function: Option<&'a FunctionId>,
     pub set: Option<&'a str>,
@@ -1043,7 +1043,7 @@ impl ProjectView {
         &mut self,
         ui: &mut Ui,
         atlas: &dyn Atlas,
-        recent: &[String],
+        recent: &[crate::Recent],
     ) -> Option<ProjectAction> {
         let t = Tokens::of(ui.ctx());
         let mut action = None;
@@ -1061,17 +1061,9 @@ impl ProjectView {
                             .font(t.font(t.text.small))
                             .color(t.colour.muted),
                     );
-                    for root in recent {
-                        let named = format!("Open {root}");
-                        if ui
-                            .add(
-                                Button::new(root, ButtonKind::Secondary)
-                                    .small()
-                                    .named(&named),
-                            )
-                            .clicked()
-                        {
-                            action = Some(ProjectAction::Open(root.clone()));
+                    for r in recent {
+                        if recent_row(ui, &t, r) {
+                            action = Some(ProjectAction::Open(r.root.clone()));
                         }
                     }
                 });
@@ -1120,8 +1112,10 @@ impl ProjectView {
             // The firmwares of the store named, as the store check reads them.
             let store = (!self.new_store.trim().is_empty())
                 .then(|| atlas.store_at(atlas.revision(), self.new_store.trim()));
-            let firmwares: Vec<String> = match &store {
-                Some(Ok(s)) => s.firmwares().into_iter().map(|(_, f)| f).collect(),
+            // ATL-66.5: each a platform's firmware (`PS4 11.00`, `PS5 7.00`), the platform the
+            // project is for picked with it.
+            let firmwares: Vec<(String, String)> = match &store {
+                Some(Ok(s)) => s.firmwares(),
                 _ => Vec::new(),
             };
             if firmwares.is_empty() {
@@ -1133,7 +1127,7 @@ impl ProjectView {
             } else {
                 let picks: Vec<String> = firmwares
                     .iter()
-                    .map(|f| format!("{} {f}", words::platform_words("ps4")))
+                    .map(|(p, f)| format!("{} {f}", words::platform_words(p)))
                     .collect();
                 let picks: Vec<&str> = picks.iter().map(String::as_str).collect();
                 let on = self
@@ -1166,15 +1160,19 @@ impl ProjectView {
                     .clicked();
             });
             if create {
-                let firmware = self
+                let picked = self
                     .new_firmware
                     .clone()
                     .filter(|f| firmwares.contains(f))
                     .or_else(|| firmwares.first().cloned());
+                let (platform, firmware) = match picked {
+                    Some((p, f)) => (p, Some(f)),
+                    None => (String::new(), None),
+                };
                 action = Some(ProjectAction::Create(NewProject {
                     root: self.new_dir.trim().into(),
                     store: Some(self.new_store.trim().to_string()).filter(|s| !s.is_empty()),
-                    platform: "ps4".into(),
+                    platform,
                     firmware,
                 }));
             }
@@ -1532,4 +1530,50 @@ impl ProjectView {
 /// The width of a card that stands alone on a screen (board `States`): the result column's.
 fn t_card_width(ui: &Ui) -> f32 {
     Tokens::of(ui.ctx()).space.result
+}
+
+/// A recent project's row (board `ProjectDialogs`): its name, and under it its directory with the
+/// platform and the firmware its names are for; whether it was clicked.
+fn recent_row(ui: &mut Ui, t: &Tokens, r: &crate::Recent) -> bool {
+    let c = &t.colour;
+    let name = std::path::Path::new(&r.root)
+        .file_name()
+        .map_or_else(|| r.root.clone(), |n| n.to_string_lossy().into_owned());
+    let line = words::recent_line(&r.root, &r.platform, r.firmware.as_deref());
+    let frame = egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, c.line))
+        .corner_radius(f32::from(t.radius.control))
+        .inner_margin(egui::Margin::symmetric(9, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&name)
+                        .font(t.font(t.text.body))
+                        .color(c.bright),
+                )
+                .truncate(),
+            );
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&line)
+                        .font(t.font(t.text.small))
+                        .color(c.muted),
+                )
+                .wrap(),
+            );
+        })
+        .response;
+    let named = format!("Open {}", r.root);
+    let hit = ui.interact(
+        frame.rect,
+        ui.id().with(("recent", &r.root)),
+        egui::Sense::click(),
+    );
+    hit.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &named));
+    if hit.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    hit.clicked()
 }

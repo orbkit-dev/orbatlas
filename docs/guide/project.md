@@ -58,7 +58,9 @@ away.
 
 - **Open another project, or start one.** The projects you opened recently, each a button; a
   folder to open; and to start a new one, its folder, its store and the firmware its names are for,
-  picked from those the store holds. The firmware cannot be changed later, only compared. **Create
+  picked from those the store holds (`PS4 11.00`, `PS5 7.00`: the platform is picked with it). The
+  firmware cannot be changed later, only compared. A new project needs that firmware of the store
+  (its `store.needs`), and lists the store's libraries of it as not measured yet. **Create
   the project** makes it. A directory that is no project, one that is a project already, or a store
   that is not there is refused under its field, and nothing changes. Leaving the current project
   asks about unsaved edits first.
@@ -76,8 +78,10 @@ away.
 
 Where no project is open, Project says *No project is open*: a project holds your names for one
 firmware, and needs a folder of its own and a store with the console's files. **Open a project**
-and **Start a new one** open the dialog above. The desktop window itself opens over a project
-([Getting started](getting-started.md)).
+and **Start a new one** open the dialog above. Given no project and with none configured, the
+desktop window opens here ([Getting started](getting-started.md)). A project opened becomes the
+working directory, and the recent ones are remembered with the platform and firmware they were
+looked at.
 
 ## Another firmware
 

@@ -56,8 +56,9 @@ struct Held {
 pub struct App {
     held: RefCell<Held>,
     history: crate::history::History<Edits>,
-    /// The library a query names none of is asked of: the one opened first.
-    library: String,
+    /// The library a query names none of is asked of: the one opened first; none where the
+    /// project measures none yet (ATL-64: a new project, a PS5 one before ATL-66.3).
+    library: Option<String>,
     /// The project's directory as the launcher shows it.
     root: String,
     /// The firmware picked in the settings, where one is.
@@ -279,22 +280,22 @@ impl Held {
         )
     }
 
-    /// The libraries of the store at the reference firmware with no measured/ file (ATL-12); none
-    /// where the project file or the store cannot say.
-    fn unmeasured(&mut self) -> Vec<String> {
+    /// The libraries of the store at `platform`'s `firmware` with no measured/ file of the platform
+    /// (ATL-12, ATL-66.5: a PS5 project's are its store's PS5 libraries); none where the project file
+    /// or the store cannot say.
+    fn unmeasured(&mut self, platform: &str, firmware: &str) -> Vec<String> {
         if self.store_libraries.is_none() {
-            let reference = atlas_format::conventions::REFERENCE;
             let libraries = self
                 .place()
                 .context()
-                .and_then(|mut ctx| ctx.libraries(reference))
+                .and_then(|mut ctx| ctx.libraries_on(platform, firmware))
                 .map(|l| l.into_iter().collect())
                 .unwrap_or_default();
             self.store_libraries = Some(libraries);
         }
         let all = self.store_libraries.clone().unwrap_or_default();
         all.into_iter()
-            .filter(|l| !self.path(&format!("measured/{l}.json")).is_file())
+            .filter(|l| !self.measured_file(l).is_file())
             .collect()
     }
 
@@ -325,6 +326,13 @@ impl Held {
         }
     }
 
+    /// `library`'s measured/ file on the platform the workbench opens on.
+    fn measured_file(&self, library: &str) -> PathBuf {
+        let platform = self.inputs.platform();
+        let file = crate::launch::of_platform("measured", platform, &format!("{library}.json"));
+        crate::launch::under(&self.inputs.root, file)
+    }
+
     /// `relative` in the project.
     fn path(&self, relative: &str) -> PathBuf {
         crate::launch::under(&self.inputs.root, relative)
@@ -333,7 +341,7 @@ impl Held {
     /// The workbench with `lib` current, opened on the first library asked for.
     fn workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
         if self.workbench.is_none() {
-            if !self.path(&format!("measured/{lib}.json")).is_file() {
+            if !self.measured_file(lib).is_file() {
                 return Err(missing(format!("no library {lib} is measured")));
             }
             let wb = crate::launch::open_library(lib, &self.inputs).map_err(refused)?;
@@ -351,7 +359,7 @@ impl Held {
     /// one open, which shows the code of a library nothing measures read-only at the firmware of
     /// the library a call was followed from (ps4-abi ABI-136.22).
     fn code_workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
-        if self.path(&format!("measured/{lib}.json")).is_file() {
+        if self.measured_file(lib).is_file() {
             return self.workbench(lib);
         }
         self.workbench.as_mut().ok_or_else(|| {
@@ -379,20 +387,34 @@ impl App {
         library: &str,
         root: &str,
     ) -> Result<App, String> {
+        App::opened(inputs, store, Some(library), root)
+    }
+
+    /// [`App::open`], with no library open where `library` is none (ATL-64): a project that
+    /// measures nothing yet answers its project, its store and its jobs, and every query of a
+    /// library refuses until one is measured.
+    pub fn opened(
+        inputs: Inputs,
+        store: Option<PathBuf>,
+        library: Option<&str>,
+        root: &str,
+    ) -> Result<App, String> {
         let mut held = Held {
             inputs,
             store,
             workbench: None,
             store_libraries: None,
         };
-        held.workbench(library).map_err(|r| match r {
-            Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
-            r => r.to_string(),
-        })?;
+        if let Some(library) = library {
+            held.workbench(library).map_err(|r| match r {
+                Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
+                r => r.to_string(),
+            })?;
+        }
         let app = App {
             held: RefCell::new(held),
             history: crate::history::History::new(Revision(1)),
-            library: library.to_string(),
+            library: library.map(str::to_string),
             root: root.to_string(),
             firmware: None,
             notes: Vec::new(),
@@ -430,10 +452,26 @@ impl App {
         self.preview.borrow_mut().settle();
     }
 
+    /// The same application, its names for `firmware` where one is given: the firmware its project
+    /// was made for (docs/ui/redesign.md 11.7), shown where no library is measured yet (ATL-64).
+    pub fn made_for(mut self, firmware: Option<String>) -> App {
+        if firmware.is_some() {
+            self.firmware = firmware;
+        }
+        self
+    }
+
     /// The same application, with what opening its project noticed shown with the project (ATL-13).
     pub fn noted(mut self, notes: Vec<String>) -> App {
         self.notes = notes;
         self
+    }
+
+    /// The library opened first, or why there is none: the project measures none yet (ATL-64).
+    fn first_library(&self) -> Result<&str, Refusal> {
+        self.library
+            .as_deref()
+            .ok_or_else(|| missing("the project measures no library yet: measure one in Project"))
     }
 
     fn at(&self, at: Revision) -> Result<(), Refusal> {
@@ -883,7 +921,7 @@ impl App {
             include: held.path("include"),
         };
         if held.workbench.is_none() {
-            held.workbench(&self.library)?;
+            held.workbench(self.first_library()?)?;
         }
         let wb = held
             .workbench
@@ -993,7 +1031,10 @@ impl App {
     fn freebsd_trees(&self, page: &PageId) -> Vec<(String, String, String)> {
         let tail = format!("/{}.{}", page.name, page.section);
         let mut held = self.held.borrow_mut();
-        let Ok(wb) = held.workbench(&self.library) else {
+        let Some(library) = self.library.as_deref() else {
+            return Vec::new();
+        };
+        let Ok(wb) = held.workbench(library) else {
             return Vec::new();
         };
         let session = &wb.session;

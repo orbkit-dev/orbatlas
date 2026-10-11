@@ -1,0 +1,356 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-64, ATL-66.5 over a store and projects of the test's own: atlas-app's projects open a
+//! project by its directory and make one with its store, its platform and its firmware, each
+//! refusal at its field as atlas-fake's are; a project made for PS5 lists its store's PS5
+//! libraries as not measured yet, opens measured/ps5/ where it has it, and refuses to measure as
+//! PS4; the window's atlas with no project says so and still reads a store. The home is the
+//! test's own, so no configuration of the person's is read or written. Every check with its
+//! control.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use atlas_api::{Atlas, Configure, Job, NewProject, ProjectChange, Projects, Refusal, StartJob};
+use atlas_app::commands::in_project::{in_project, InProject, SYSTEM_LIB};
+use atlas_app::commands::{Cache, Io, Locator};
+use atlas_app::projects::{AppProjects, Closed, NO_PROJECT};
+use atlas_project::{Project, Store, Tool};
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// A store holding PS4 11.00 (tiny's module and its caller) and PS5 7.00 (the caller alone, built
+/// as a PS5 module), and a PS4 project that measured libSceTiny from it.
+struct World {
+    s: Scratch,
+    store: PathBuf,
+}
+
+impl World {
+    fn new(name: &str) -> World {
+        let dir =
+            std::env::temp_dir().join(format!("atlas-app-projects-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let s = Scratch(std::fs::canonicalize(&dir).expect("canonical"));
+        let build = s.0.join("build");
+        let tiny = atlas_testkit::sce::build(&build.join("tiny"), &[]).expect("tiny.c builds");
+        let caller = atlas_testkit::sce::build_caller(&build.join("caller")).expect("caller");
+        let caller5 =
+            atlas_testkit::sce::build_caller_ps5(&build.join("caller5")).expect("PS5 caller");
+        let ps4 = s.0.join("dump4").join(SYSTEM_LIB);
+        std::fs::create_dir_all(&ps4).expect("mkdir");
+        std::fs::copy(&tiny, ps4.join("libSceTiny.sprx")).expect("copy");
+        std::fs::copy(&caller, ps4.join("libSceTinyCaller.sprx")).expect("copy");
+        let ps5 = s.0.join("dump5").join(SYSTEM_LIB);
+        std::fs::create_dir_all(&ps5).expect("mkdir");
+        std::fs::copy(&caller5, ps5.join("libSceTinyCaller.sprx")).expect("copy");
+        let store = s.0.join("store");
+        Store::init(&store)
+            .and_then(|st| {
+                st.add_firmware(
+                    &s.0.join("dump4"),
+                    "ps4",
+                    "11.00",
+                    &atlas_app::commands::store::read_dump,
+                )?;
+                st.add_firmware(
+                    &s.0.join("dump5"),
+                    "ps5",
+                    "7.00",
+                    &atlas_app::commands::store::read_dump,
+                )
+            })
+            .expect("a store");
+        let w = World { s, store };
+        let project = w.s.0.join("project");
+        std::fs::create_dir_all(&project).expect("mkdir");
+        let mut p = Project::create(
+            &project,
+            Tool {
+                commit: "0".repeat(40),
+                measuring_digest: atlas_app::commands::project::running().measuring_digest,
+            },
+        )
+        .expect("a project");
+        p.file.store.needs = vec!["ps4/firmware/11.00".into()];
+        p.save().expect("saved");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = in_project(
+            &InProject {
+                root: project,
+                library: Some("libSceTiny".into()),
+                ..InProject::default()
+            },
+            &w.locator(),
+            Cache::at(&w.s.0.join("home")),
+            &mut Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+        w
+    }
+
+    /// A home of the test's own, the store named by the variable.
+    fn locator(&self) -> Locator {
+        Locator {
+            home: Some(self.s.0.join("home")),
+            store_var: Some(self.store.clone().into_os_string()),
+        }
+    }
+
+    /// atlas-app's projects under the scratch directory, with no store located: one is given.
+    fn projects(&self) -> AppProjects {
+        let locator = Locator {
+            home: Some(self.s.0.join("home")),
+            store_var: None,
+        };
+        AppProjects::new(locator, Ok(support::settings()), &self.s.0)
+    }
+
+    fn new_project(&self, root: &str, platform: &str, firmware: Option<&str>) -> NewProject {
+        NewProject {
+            root: root.into(),
+            store: Some(self.store.display().to_string()),
+            platform: platform.into(),
+            firmware: firmware.map(str::to_string),
+        }
+    }
+}
+
+fn field(r: Refusal) -> (Option<String>, String) {
+    match r {
+        Refusal::Refused { field, why } => (field, why),
+        other => panic!("not refused at a field: {other:?}"),
+    }
+}
+
+fn project_of(a: &dyn Atlas) -> atlas_api::Project {
+    a.project(a.revision()).unwrap_or_else(|r| panic!("{r}"))
+}
+
+fn needs(dir: &Path) -> Vec<String> {
+    Project::open(dir).expect("a project").file.store.needs
+}
+
+#[test]
+fn a_project_opens_by_its_directory_and_what_is_none_is_refused_at_the_directory() {
+    let w = World::new("open");
+    let mut projects = AppProjects::new(w.locator(), Ok(support::settings()), &w.s.0);
+    let a = projects.open("project").unwrap_or_else(|r| panic!("{r}"));
+    let p = project_of(a.as_ref());
+    assert!(p.root.ends_with("project"), "{}", p.root);
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps4", Some("11.00"))
+    );
+    assert_eq!(p.libraries.len(), 1, "{:?}", p.libraries);
+    assert!(!a.functions().is_empty(), "libSceTiny lists no function");
+    // Control: a directory with no project file, and none typed, are refused at the directory.
+    std::fs::create_dir_all(w.s.0.join("plain")).expect("mkdir");
+    let (f, why) = field(projects.open("plain").err().expect("refused"));
+    assert_eq!(f.as_deref(), Some("directory"));
+    assert!(why.contains("is not a project"), "{why}");
+    let (f, _) = field(projects.open("  ").err().expect("refused"));
+    assert_eq!(f.as_deref(), Some("directory"));
+}
+
+#[test]
+fn a_new_project_is_made_with_its_store_and_firmware_and_opens_again_as_made() {
+    let w = World::new("create");
+    let mut projects = w.projects();
+    let a = projects
+        .create(&w.new_project("fresh", "ps4", Some("11.00")))
+        .unwrap_or_else(|r| panic!("{r}"));
+    let p = project_of(a.as_ref());
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps4", Some("11.00"))
+    );
+    assert!(p.libraries.is_empty(), "{:?}", p.libraries);
+    assert!(
+        p.unmeasured.contains(&"libSceTiny".to_string()),
+        "{:?}",
+        p.unmeasured
+    );
+    assert!(a.functions().is_empty());
+    let progress = a
+        .progress(a.revision())
+        .expect("nothing to count is no refusal");
+    assert!(progress.libraries.is_empty());
+    let fresh = w.s.0.join("fresh");
+    assert_eq!(needs(&fresh), vec!["ps4/firmware/11.00".to_string()]);
+    // The firmware the names are for, fixed (docs/ui/redesign.md 11.7).
+    let mut a = a;
+    let (f, why) = field(
+        a.configure(Configure {
+            against: a.revision(),
+            change: ProjectChange::Firmware {
+                platform: "ps4".into(),
+                firmware: "9.00".into(),
+            },
+        })
+        .expect_err("refused"),
+    );
+    assert_eq!(f.as_deref(), Some("firmware"));
+    assert_eq!(why, atlas_api::firmware_fixed("ps4", "11.00"));
+    // A PS4 project measures: the job starts.
+    a.start_job(StartJob {
+        against: a.revision(),
+        job: Job::Measure {
+            library: "libSceTinyCaller".into(),
+            firmware: None,
+        },
+    })
+    .unwrap_or_else(|r| panic!("{r}"));
+    // Opened again, as it was made, over the store the person's configuration names.
+    let mut again = AppProjects::new(w.locator(), Ok(support::settings()), &w.s.0);
+    let b = again.open("fresh").unwrap_or_else(|r| panic!("{r}"));
+    let q = project_of(b.as_ref());
+    assert_eq!(
+        (q.platform.as_str(), q.firmware.as_deref()),
+        ("ps4", Some("11.00"))
+    );
+    // Controls: made again, refused; a store not there, at the store; a firmware the store does
+    // not hold, at the firmware; and nothing of either written.
+    let (f, why) = field(
+        projects
+            .create(&w.new_project("fresh", "ps4", Some("11.00")))
+            .err()
+            .expect("refused"),
+    );
+    assert_eq!(
+        (f.as_deref(), why.as_str()),
+        (Some("directory"), "fresh is a project already: open it")
+    );
+    let mut nowhere = w.new_project("elsewhere", "ps4", None);
+    nowhere.store = Some(w.s.0.join("nowhere").display().to_string());
+    let (f, _) = field(projects.create(&nowhere).err().expect("refused"));
+    assert_eq!(f.as_deref(), Some("store"));
+    let (f, why) = field(
+        projects
+            .create(&w.new_project("elsewhere", "ps4", Some("9.00")))
+            .err()
+            .expect("refused"),
+    );
+    assert_eq!(
+        (f.as_deref(), why.as_str()),
+        (Some("firmware"), "the store holds no ps4 9.00")
+    );
+    assert!(
+        !w.s.0.join("elsewhere").exists(),
+        "a refused project was written"
+    );
+}
+
+#[test]
+fn a_ps5_project_lists_its_store_s_ps5_libraries_as_not_measured_yet() {
+    let w = World::new("ps5");
+    let mut projects = w.projects();
+    let mut a = projects
+        .create(&w.new_project("five", "ps5", Some("7.00")))
+        .unwrap_or_else(|r| panic!("{r}"));
+    let p = project_of(a.as_ref());
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    assert!(p.libraries.is_empty());
+    // Read by the PS5 reader from ps5/firmware/7.00, which holds the caller alone.
+    assert_eq!(p.unmeasured, vec!["libSceTinyCaller".to_string()]);
+    assert_eq!(
+        needs(&w.s.0.join("five")),
+        vec!["ps5/firmware/7.00".to_string()]
+    );
+    assert!(a.progress(a.revision()).is_ok());
+    // Measuring is PS4's alone until ATL-66.3: refused, never run as PS4's.
+    let (f, why) = field(
+        a.start_job(StartJob {
+            against: a.revision(),
+            job: Job::Measure {
+                library: "libSceTinyCaller".into(),
+                firmware: None,
+            },
+        })
+        .expect_err("refused"),
+    );
+    assert_eq!(f.as_deref(), Some("library"));
+    assert!(
+        why.contains("PS5 libraries are read, not measured yet"),
+        "{why}"
+    );
+    // Control: a PS4 project over the same store lists PS4's, libSceTiny among them.
+    let b = projects
+        .create(&w.new_project("four", "ps4", Some("11.00")))
+        .unwrap_or_else(|r| panic!("{r}"));
+    let q = project_of(b.as_ref());
+    assert!(
+        q.unmeasured.contains(&"libSceTiny".to_string()),
+        "{:?}",
+        q.unmeasured
+    );
+}
+
+#[test]
+fn a_ps5_project_opens_its_measured_ps5_directory_and_not_ps4_s() {
+    let w = World::new("ps5-measured");
+    let mut projects = w.projects();
+    projects
+        .create(&w.new_project("five", "ps5", Some("7.00")))
+        .unwrap_or_else(|r| panic!("{r}"));
+    // PS4's measurement of libSceTiny, laid in as PS5 7.00's: the test's own input.
+    let text =
+        std::fs::read_to_string(w.s.0.join("project/measured/libSceTiny.json")).expect("measured");
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    doc["image"]["firmware"] = "7.00".into();
+    doc["image"]["platform"] = "ps5".into();
+    let five = w.s.0.join("five");
+    // Control first: in PS4's measured/ it is not the PS5 project's.
+    std::fs::write(five.join("measured/libSceTiny.json"), doc.to_string()).expect("written");
+    let mut locate = AppProjects::new(w.locator(), Ok(support::settings()), &w.s.0);
+    let a = locate.open("five").unwrap_or_else(|r| panic!("{r}"));
+    // PS4 is measured now, so the session starts there: asked for PS5, it is not PS5's.
+    assert_eq!(project_of(a.as_ref()).platform, "ps4");
+    std::fs::remove_file(five.join("measured/libSceTiny.json")).expect("removed");
+    std::fs::create_dir_all(five.join("measured/ps5")).expect("mkdir");
+    std::fs::write(five.join("measured/ps5/libSceTiny.json"), doc.to_string()).expect("written");
+    let a = locate.open("five").unwrap_or_else(|r| panic!("{r}"));
+    let p = project_of(a.as_ref());
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    assert_eq!(p.libraries.len(), 1, "{:?}", p.libraries);
+    assert!(!a.functions().is_empty(), "measured/ps5/ was not opened");
+}
+
+#[test]
+fn with_no_project_every_question_says_so_and_a_store_is_still_read() {
+    let w = World::new("closed");
+    let c = Closed;
+    match c.project(c.revision()) {
+        Err(Refusal::NotFound { why }) => assert_eq!(why, NO_PROJECT),
+        other => panic!("{other:?}"),
+    }
+    assert!(c.functions().is_empty());
+    let store = c
+        .store_at(c.revision(), &w.store.display().to_string())
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert!(store.groups.iter().any(|g| g.group == "ps5/firmware/7.00"));
+    // Control: a directory that is no store is refused at the store.
+    let (f, _) = field(
+        c.store_at(c.revision(), &w.s.0.join("nowhere").display().to_string())
+            .expect_err("refused"),
+    );
+    assert_eq!(f.as_deref(), Some("store"));
+}

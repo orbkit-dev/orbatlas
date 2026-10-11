@@ -38,6 +38,27 @@ use workspace::{Aside, Material, MaterialChoice, QueueState, Workspace};
 pub const RECENT_KEY: &str = "atlas-recent";
 /// How many recent projects are remembered.
 pub const RECENT: usize = 8;
+
+/// A project opened lately (board `ProjectDialogs`): its directory as it answered, and the
+/// platform and the firmware its names are for, said under its name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Recent {
+    pub root: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub firmware: Option<String>,
+}
+
+impl Recent {
+    /// A project known by its directory alone (one saved before ATL-64 kept more).
+    pub fn at(root: &str) -> Recent {
+        Recent {
+            root: root.to_string(),
+            ..Recent::default()
+        }
+    }
+}
 /// The key the steps skipped for now are saved under (ATL-55.4): the viewer's own, beside the
 /// app's settings, never in orbdata (docs/ui/redesign.md 11.8).
 pub const SKIPPED_KEY: &str = "atlas-skipped";
@@ -305,7 +326,7 @@ pub struct AtlasUi {
     /// What opens and makes projects, where the launcher may (ATL-2.7).
     pub projects: Option<Box<dyn Projects>>,
     /// The projects opened last, the latest first: the viewer's, saved with the app's settings.
-    pub recent: Vec<String>,
+    pub recent: Vec<Recent>,
     pub status: Option<String>,
     pub keys: KeyMap,
     pub palette: Palette,
@@ -1867,6 +1888,16 @@ impl AtlasUi {
                 return;
             }
         };
+        // ATL-64: remembered as the project answers it (its directory, platform and firmware), so a
+        // directory typed relative opens again from anywhere.
+        let opened = match atlas.project(atlas.revision()) {
+            Ok(p) => Recent {
+                root: p.root,
+                platform: p.platform,
+                firmware: p.firmware,
+            },
+            Err(_) => Recent::at(root),
+        };
         self.remember();
         let mut next = AtlasUi::asking(atlas, self.asking.clone());
         next.places = std::mem::take(&mut self.places);
@@ -1876,8 +1907,9 @@ impl AtlasUi {
         next.projects = self.projects.take();
         next.previewer = self.previewer.take();
         next.recent = std::mem::take(&mut self.recent);
-        next.recent.retain(|r| r != root);
-        next.recent.insert(0, root.to_string());
+        next.recent
+            .retain(|r| r.root != opened.root && r.root != root);
+        next.recent.insert(0, opened);
         next.recent.truncate(RECENT);
         next.status = Some(format!(
             "{} {root}",
@@ -1896,9 +1928,15 @@ impl AtlasUi {
         ron::to_string(&self.recent).unwrap_or_default()
     }
 
-    /// Saved recent projects restored; a text that does not read leaves them as they are.
+    /// Saved recent projects restored, a list of directories alone (as saved before ATL-64)
+    /// among them; a text that does not read leaves them as they are.
     pub fn restore_recent(&mut self, saved: &str) -> Result<(), String> {
-        let mut recent: Vec<String> = ron::from_str(saved).map_err(|e| e.to_string())?;
+        let mut recent: Vec<Recent> = match ron::from_str(saved) {
+            Ok(r) => r,
+            Err(e) => ron::from_str::<Vec<String>>(saved)
+                .map(|roots| roots.iter().map(|r| Recent::at(r)).collect())
+                .map_err(|_| e.to_string())?,
+        };
         recent.truncate(RECENT);
         self.recent = recent;
         Ok(())
@@ -1945,7 +1983,7 @@ struct Viewer<'a> {
     refused: Option<&'a Confirmed>,
     undo_asked: &'a mut bool,
     lead_asked: &'a mut bool,
-    recent: &'a [String],
+    recent: &'a [Recent],
     action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
     keys: &'a KeyMap,
@@ -2735,14 +2773,34 @@ pub fn icon() -> Result<egui::IconData, String> {
 
 /// The desktop window over `atlas`, its layout restored from the last run.
 pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
-    run_with(atlas, None, None, None)
+    run_with(atlas, None, None, None, None)
 }
 
-/// As [`run`], with what opens the browser's preview (ATL-17), the library the command line
+/// The window over `atlas` as the desktop starts it (ATL-64), made by `window` (on this thread, or
+/// asked on a worker): `projects` opens and makes the others, and with no project open it starts
+/// at Project, which says so and offers to open or start one (board `States`).
+pub fn start(
+    atlas: Box<dyn Atlas>,
+    projects: Option<Box<dyn Projects>>,
+    window: impl FnOnce(Box<dyn Atlas>) -> AtlasUi,
+) -> AtlasUi {
+    // Asked before the cache holds it, so the answer is the project's, never Loading.
+    let open = atlas.project(atlas.revision()).is_ok();
+    let mut app = window(atlas);
+    app.projects = projects;
+    if !open {
+        app.show_tab(Tab::Project);
+    }
+    app
+}
+
+/// As [`run`], with what opens and makes other projects (ATL-64), what opens the browser's
+/// preview (ATL-17), the library the command line
 /// opened, which wins over the place the viewer left the project at (ATL-41), and the pull request
 /// it asked to review (ATL-51).
 pub fn run_with(
     atlas: Box<dyn Atlas>,
+    projects: Option<Box<dyn Projects>>,
     previewer: Option<Box<dyn Previewer>>,
     library: Option<String>,
     review: Option<String>,
@@ -2770,8 +2828,11 @@ pub fn run_with(
     eframe::run_native(
         "orbatlas",
         options,
-        Box::new(|cc| {
-            let mut app = AtlasUi::in_background(atlas, Some(cc.egui_ctx.clone()), cache::BUDGET);
+        Box::new(move |cc| {
+            let ctx = cc.egui_ctx.clone();
+            let mut app = start(atlas, projects, |a| {
+                AtlasUi::in_background(a, Some(ctx), cache::BUDGET)
+            });
             app.previewer = previewer;
             match KeyMap::of_viewer() {
                 Ok(keys) => app.keys = keys,

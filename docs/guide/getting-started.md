@@ -51,6 +51,9 @@ cargo run --release -p orbatlas -- <project>          # this one; a project you 
 cargo run --release -p orbatlas -- <project> --library <name>
 ```
 
+Given no project and with none configured, the window opens with no project open: Project offers to
+open one or start a new one ([Project](project.md)).
+
 `--library` chooses the library shown first. Otherwise it is the first one `names/` names.
 `--no-window` prints what the window would show first, then exits. The project becomes the working
 directory, so paths in the window are relative to it (`names/…`, `measured/…`), and the store

@@ -11,7 +11,10 @@ impl Atlas for App {
     }
 
     fn functions(&self) -> Vec<(FunctionId, String)> {
-        self.rows(&self.library)
+        self.library
+            .as_deref()
+            .map(|l| self.rows(l))
+            .unwrap_or_default()
     }
 
     fn function_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
@@ -573,19 +576,26 @@ impl Atlas for App {
     fn project(&self, at: Revision) -> Result<Project, Refusal> {
         self.at(at)?;
         let root = self.root_path();
-        let choices = crate::launch::choices(&root, &crate::launch::under(&root, "sets"));
         let notes = self.notes.clone();
-        // ATL-31: cheap; the progress is a query of its own.
+        // ATL-31: cheap; the progress is a query of its own. A project that measures no library
+        // yet (ATL-64) is on the platform it was opened on, its firmware the one it was made for.
         let (platform, declared) = {
             let mut held = self.held.borrow_mut();
-            let wb = held.workbench(&self.library)?;
-            (
-                wb.session.selection().platform.clone(),
-                wb.session.declared(),
-            )
+            match self.library.as_deref() {
+                Some(library) => {
+                    let wb = held.workbench(library)?;
+                    (
+                        wb.session.selection().platform.clone(),
+                        Some(wb.session.declared()),
+                    )
+                }
+                None => (held.inputs.platform().to_string(), None),
+            }
         };
+        let sets = crate::launch::under(&root, "sets");
+        let choices = crate::launch::choices_on(&root, &sets, &platform);
         let store = project::store(self.held.borrow().store.as_deref()).ok();
-        let mut p = project::project(&self.root, &choices, &platform, &declared, store);
+        let mut p = project::project(&self.root, &choices, &platform, declared, store);
         if let Some(fw) = &self.firmware {
             p.firmware = Some(fw.clone());
         }
@@ -601,12 +611,20 @@ impl Atlas for App {
             })
             .into_iter()
             .collect();
-        p.unmeasured = self.held.borrow_mut().unmeasured();
+        let firmware = p
+            .firmware
+            .clone()
+            .unwrap_or_else(|| atlas_format::conventions::REFERENCE.to_string());
+        p.unmeasured = self.held.borrow_mut().unmeasured(&p.platform, &firmware);
         Ok(p)
     }
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
         self.at(at)?;
+        // ATL-64: a project that measures nothing yet has nothing to count.
+        if self.library.is_none() {
+            return Ok(ProjectProgress::default());
+        }
         // ATL-31: from the session's names as they are now, unsaved edits included, by the
         // preview's one path; each library computed again, on a thread of its own, only when its
         // revision moved, and no generated header read from disk (orbdata holds none).
@@ -657,8 +675,16 @@ impl Atlas for App {
                 format!("reading {platform} {firmware}")
             }
         };
-        let edits = self.edits_of(&self.library)?;
-        self.history.edited(edits.clone(), edits, message.clone());
+        match self.library.clone() {
+            Some(library) => {
+                let edits = self.edits_of(&library)?;
+                self.history.edited(edits.clone(), edits, message.clone());
+            }
+            // ATL-64: a project that measures nothing yet has no edits to keep beside it.
+            None => {
+                self.history.changed();
+            }
+        }
         self.applied(message)
     }
 
@@ -1060,10 +1086,11 @@ impl Atlas for App {
         // ATL-56.1: the library's check at the new revision, made once for it now, with the
         // edit, so the results asked next say whether it is written and stay as cheap as before
         // (the Manual view asks the same check at every revision).
-        let library = self.library.clone();
-        self.with_preview(|p, g| {
-            p.verdict(g, &library);
-        })?;
+        if let Some(library) = self.library.clone() {
+            self.with_preview(|p, g| {
+                p.verdict(g, &library);
+            })?;
+        }
         Ok(applied)
     }
 
@@ -1112,6 +1139,21 @@ impl Atlas for App {
                 unshown,
             );
         }
+        // ATL-66.5: another platform's libraries are read from its store, and measured from
+        // ATL-66.3 on; until then a measuring job of such a project is refused, never run as PS4's.
+        let platform = self.held.borrow().inputs.platform().to_string();
+        if platform != atlas_format::conventions::DEFAULT_PLATFORM
+            && matches!(start.job, Job::Measure { .. } | Job::Regenerate)
+        {
+            return Err(Refusal::Refused {
+                field: Some("library".into()),
+                why: format!(
+                    "this orbatlas measures PS4's libraries alone: the store's {} libraries are \
+                     read, not measured yet",
+                    platform.to_uppercase()
+                ),
+            });
+        }
         let unsaved = !self.history.summary().undo.is_empty();
         let place = self.held.borrow().place();
         jobs::start(&mut self.jobs, &start.job, &place, unsaved)
@@ -1144,6 +1186,13 @@ impl Atlas for App {
             jobs::Staged::File { .. } | jobs::Staged::Measured { .. } => {
                 // measured/ changed under the session: it is read again on the next query.
                 held.workbench = None;
+                // ATL-64: a project that measured nothing before opens the library it measured.
+                if self.library.is_none() {
+                    self.library = crate::commands::project::first_library(
+                        &held.inputs.root,
+                        held.inputs.platform(),
+                    );
+                }
                 drop(held);
                 // What the preview computed from the old measured/ is computed again.
                 *self.preview.borrow_mut() = crate::preview::Preview::default();

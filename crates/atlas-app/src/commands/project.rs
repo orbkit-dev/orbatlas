@@ -20,8 +20,8 @@ use crate::settings::{Settings, Unlocated};
 /// A project opened.
 pub struct Opened {
     pub app: App,
-    /// The library open first.
-    pub library: String,
+    /// The library open first; none where the project measures none yet (ATL-64).
+    pub library: Option<String>,
     /// The store it reads.
     pub store: PathBuf,
     /// Every way the data, the store and this orbatlas disagree with the project file
@@ -134,18 +134,94 @@ pub fn checkout(clone: &Path, commit: &str, into: &Path) -> Result<Project, Stri
     Project::open(into).map_err(|e| e.to_string())
 }
 
-/// The libraries `root` holds a names file for, in order: what opens first unless one is named.
-fn named_libraries(root: &Path) -> Vec<String> {
-    atlas_generate::generate::libraries(&root.join("names"))
+/// The library that opens first on `platform` unless one is named: the first `root`'s names
+/// directory holds a file for, else the first measured, else none (a project that measures
+/// nothing yet, ATL-64).
+pub(crate) fn first_library(root: &Path, platform: &str) -> Option<String> {
+    let names = crate::launch::under(root, crate::launch::of_platform("names", platform, ""));
+    let measured = crate::launch::under(root, crate::launch::of_platform("measured", platform, ""));
+    atlas_generate::generate::libraries(&names)
+        .into_iter()
+        .next()
+        .or_else(|| {
+            atlas_generate::generate::measured_libraries(&measured)
+                .into_iter()
+                .next()
+        })
 }
 
-/// The project at `dir`, with `library` open (else the first library it names), over the store
-/// `locator` finds, with the pinned tools as the front end located them (`settings`, refused only
-/// once the project and the store are found); the cross-references and the name hints are kept
-/// under `locator`'s home.
+/// The `(platform, firmware)` of each firmware group a project's `store.needs` names
+/// (`<platform>/firmware/<fw>`), in its order: what it measures from.
+fn firmware_needs(project: &Project) -> Vec<(String, String)> {
+    project
+        .file
+        .store
+        .needs
+        .iter()
+        .filter_map(|need| {
+            let mut parts = need.splitn(3, '/');
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some(p), Some("firmware"), Some(fw))
+                    if atlas_shared::platforms::is_platform(p) =>
+                {
+                    Some((p.to_string(), fw.to_string()))
+                }
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The firmware a project's names are for on `platform` (docs/ui/redesign.md 11.7): the first
+/// firmware of that platform its `store.needs` names, which [`crate::projects`] writes when it
+/// makes one; none where it names none.
+pub fn firmware_for(project: &Project, platform: &str) -> Option<String> {
+    firmware_needs(project)
+        .into_iter()
+        .find(|(p, _)| p == platform)
+        .map(|(_, f)| f)
+}
+
+/// The platform a session of the project starts on when none is asked for: PS4 where the project
+/// needs or measures anything of PS4, else the platform of the first firmware it needs (a project
+/// made for PS5 alone, ATL-66.5). A selection, as the firmware looked at is: nothing of the project
+/// fixes it.
+pub fn starting_platform(project: &Project, root: &Path) -> String {
+    let ps4 = atlas_format::conventions::DEFAULT_PLATFORM;
+    let needs = firmware_needs(project);
+    let measures_ps4 = !atlas_generate::generate::measured_libraries(&crate::launch::under(
+        root,
+        crate::launch::of_platform("measured", ps4, ""),
+    ))
+    .is_empty();
+    if measures_ps4 || needs.iter().any(|(p, _)| p == ps4) {
+        return ps4.to_string();
+    }
+    needs
+        .into_iter()
+        .next()
+        .map_or_else(|| ps4.to_string(), |(p, _)| p)
+}
+
+/// The project at `dir`, with `library` open (else the first library it names or measures, else
+/// none), over the store `locator` finds, with the pinned tools as the front end located them
+/// (`settings`, refused only once the project and the store are found); the cross-references and
+/// the name hints are kept under `locator`'s home. The session starts on [`starting_platform`].
 pub fn open(
     dir: &Path,
     library: Option<&str>,
+    locator: &Locator,
+    settings: Result<Settings, Unlocated>,
+) -> Result<Opened, String> {
+    open_on(dir, library, None, locator, settings)
+}
+
+/// [`open`], the session started on `platform` where one is asked for (ATL-66.5: it opens that
+/// platform's measured/ and names/ directories), its names for the firmware the project needs of it.
+pub fn open_on(
+    dir: &Path,
+    library: Option<&str>,
+    platform: Option<&str>,
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
@@ -171,15 +247,20 @@ pub fn open(
         .position(|f| matches!(f, atlas_project::Finding::Digest { .. }));
     let findings: Vec<String> = found.iter().map(|f| f.to_string()).collect();
     let settings = settings?;
-    let library = match library {
-        Some(l) => l.to_string(),
-        None => named_libraries(&root).into_iter().next().ok_or_else(|| {
-            format!(
-                "{}: names/ names no library; open one with --library <name>",
-                canonical.display()
-            )
-        })?,
+    let platform = match platform {
+        Some(p) if atlas_shared::platforms::is_platform(p) => p.to_string(),
+        Some(p) => {
+            return Err(format!(
+                "{p} is no platform: one of {}",
+                atlas_shared::platforms::PLATFORMS.join(", ")
+            ))
+        }
+        None => starting_platform(&project, &root),
     };
+    let firmware = firmware_for(&project, &platform);
+    let library = library
+        .map(str::to_string)
+        .or_else(|| first_library(&root, &platform));
     let home = locator.home.as_deref();
     let hints = home.map(|h| h.join(super::hints::CACHE));
     let inputs = Inputs {
@@ -191,10 +272,16 @@ pub fn open(
         review_cache: home.map(|h| h.join(crate::commands::review::CACHE)),
         ..Inputs::new(root, store.root.clone(), settings)
     };
+    // ATL-66.5: the session opens the platform's measured/ and names/ directories.
+    let inputs = Inputs {
+        platform: Some(platform),
+        ..inputs
+    };
     let shown = canonical.display().to_string();
-    let app = App::open(inputs, Some(store.root.clone()), &library, &shown)?
+    let app = App::opened(inputs, Some(store.root.clone()), library.as_deref(), &shown)?
         .noted(findings.clone())
-        .regenerable(digest_note);
+        .regenerable(digest_note)
+        .made_for(firmware);
     Ok(Opened {
         app,
         library,

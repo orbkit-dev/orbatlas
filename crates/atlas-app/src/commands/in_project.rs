@@ -32,6 +32,17 @@ pub const FREEBSD_PIN: &str = "freebsd-11";
 /// The module whose libraries are measured with FreeBSD's syscall table (ps4-abi decision-4).
 const KERNEL_MODULE: &str = "libkernel";
 
+/// A store group as its images' refusal names it: `firmware 11.00` for PS4's, `ps5 firmware 7.00`
+/// for another platform's.
+fn words_of(group: &str) -> String {
+    let mut parts = group.splitn(3, '/');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(PLATFORM), Some("firmware"), Some(fw)) => format!("firmware {fw}"),
+        (Some(p), Some("firmware"), Some(fw)) => format!("{p} firmware {fw}"),
+        _ => group.to_string(),
+    }
+}
+
 /// How the system modules are named as a caller corpus.
 pub fn callers_name(firmware: &str) -> String {
     format!("system modules, /{SYSTEM_LIB}, firmware {firmware}")
@@ -151,10 +162,10 @@ impl Context {
             .unwrap_or_else(|| self.project.root.join("measured"))
     }
 
-    /// `firmware`'s system modules, the project needing them and the store holding them, or why
-    /// not.
-    fn system_lib(&self, firmware: &str) -> Result<PathBuf, String> {
-        let group = format!("{PLATFORM}/firmware/{firmware}");
+    /// `platform`'s `firmware`'s system modules, the project needing them and the store holding
+    /// them, or why not.
+    fn system_lib(&self, platform: &str, firmware: &str) -> Result<PathBuf, String> {
+        let group = format!("{platform}/firmware/{firmware}");
         if !self.project.file.store.needs.contains(&group) {
             return Err(format!(
                 "{}: store.needs has no {group}, so the project measures nothing of firmware \
@@ -162,7 +173,7 @@ impl Context {
                 self.project_file()
             ));
         }
-        let dir = self.store.firmware(PLATFORM, firmware).join(SYSTEM_LIB);
+        let dir = self.store.firmware(platform, firmware).join(SYSTEM_LIB);
         if !dir.is_dir() {
             return Err(format!(
                 "the store at {} holds no {group}/{SYSTEM_LIB} (add it with `store add-firmware`)",
@@ -172,11 +183,11 @@ impl Context {
         Ok(dir)
     }
 
-    /// Every image of `dir`, read once per firmware. An image that does not read (a file of the
+    /// Every image of `dir`, read once per store group (`<platform>/firmware/<fw>`). An image that does not read (a file of the
     /// directory that is no Sony image among them) is refused, naming it and why: nothing in the
     /// store's system modules is left out unsaid.
-    fn images(&mut self, firmware: &str, dir: &Path) -> Result<&[Image], String> {
-        if !self.images.contains_key(firmware) {
+    fn images(&mut self, group: &str, dir: &Path) -> Result<&[Image], String> {
+        if !self.images.contains_key(group) {
             let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
                 .map_err(|e| format!("{}: {e}", dir.display()))?
                 .flatten()
@@ -208,22 +219,34 @@ impl Context {
             }
             if !unread.is_empty() {
                 return Err(format!(
-                    "{} of the store's images of firmware {firmware} do not read: {}",
+                    "{} of the store's images of {} do not read: {}",
                     unread.len(),
+                    words_of(group),
                     unread.join("; ")
                 ));
             }
-            self.images.insert(firmware.to_string(), images);
+            self.images.insert(group.to_string(), images);
         }
-        Ok(self.images.get(firmware).map_or(&[], Vec::as_slice))
+        Ok(self.images.get(group).map_or(&[], Vec::as_slice))
     }
 
     /// The libraries the images of `firmware`'s system modules export, every one: what can be
     /// measured there (ATL-12).
     pub fn libraries(&mut self, firmware: &str) -> Result<BTreeSet<String>, String> {
-        let dir = self.system_lib(firmware)?;
+        self.libraries_on(PLATFORM, firmware)
+    }
+
+    /// The libraries the images of `platform`'s `firmware`'s system modules export (ATL-66.5: a
+    /// PS5 project's, read by the PS5 reader): what its Project lists.
+    pub fn libraries_on(
+        &mut self,
+        platform: &str,
+        firmware: &str,
+    ) -> Result<BTreeSet<String>, String> {
+        let dir = self.system_lib(platform, firmware)?;
+        let group = format!("{platform}/firmware/{firmware}");
         Ok(self
-            .images(firmware, &dir)?
+            .images(&group, &dir)?
             .iter()
             .flat_map(|i| i.libraries.iter().cloned())
             .collect())
@@ -263,8 +286,9 @@ impl Context {
     /// exports it; FreeBSD's table for libkernel's module; the system modules as callers. A library
     /// no image of the store exports is refused, naming where it was looked for.
     pub fn find(&mut self, library: &str, firmware: &str) -> Result<Found, String> {
-        let dir = self.system_lib(firmware)?;
-        let images = self.images(firmware, &dir)?.to_vec();
+        let dir = self.system_lib(PLATFORM, firmware)?;
+        let group = format!("{PLATFORM}/firmware/{firmware}");
+        let images = self.images(&group, &dir)?.to_vec();
         let exporters: Vec<&Image> = images
             .iter()
             .filter(|i| i.libraries.iter().any(|l| l == library))

@@ -160,7 +160,15 @@ manifest by hand, then add it again.
 `orbatlas [<project>] [--library <name>]` opens the project over the located store in a window
 (`--no-window` prints what it would show first and exits). Given no project, it opens the one
 `project = "<path>"` names in `~/.config/orbatlas/config.toml`, beside `store` (ATL-10); a given one
-wins, an empty string is unset and a value that is not a string is refused. Opened, the project
+wins, an empty string is unset and a value that is not a string is refused. Given none and with
+none configured, the window opens with no project (ATL-64); `--no-window` then refuses, as there
+is nothing to show. In the window, atlas-app's `projects` opens another project (it becomes the
+working directory) or makes one: `Project::create` with the store given (else the configured one)
+and `store.needs` the one firmware group picked (`<platform>/firmware/<fw>`), its commit recorded as
+40 zeros, since no orbatlas made any of its data yet. A project that measures nothing opens with no
+library; the session starts on PS4 where the project needs or measures anything of it, else on the
+platform of its first firmware need, and reads that platform's `measured/<platform>/` and
+`names/<platform>/` (decision-20). Opened, the project
 becomes the working directory, so nothing it shows names where it lies. What `Project::check` finds is printed as a
 note and does not stop it. atlas-cli's `measure`, `check`, `generate`, `manuals`, `libc-report`,
 `site`, `validate` and `store` are ps4-abi's commands of those names (`measure` was `ingest`), run

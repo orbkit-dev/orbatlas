@@ -164,6 +164,16 @@ pub fn ready_count(n: usize) -> String {
 pub const LOOKING: &str = "What you are looking at";
 pub const LOOKING_NOTE: &str = "set once here, shown in the top bar";
 
+/// A recent project's line under its name (board `ProjectDialogs`): `<dir> · PS4 11.00`, its
+/// directory alone where nothing more was kept of it.
+pub fn recent_line(root: &str, platform: &str, firmware: Option<&str>) -> String {
+    match (platform.is_empty(), firmware) {
+        (false, Some(f)) => format!("{root} · {} {f}", platform_words(platform)),
+        (false, None) => format!("{root} · {}", platform_words(platform)),
+        (true, _) => root.to_string(),
+    }
+}
+
 /// The firmware the names are for, fixed when the project was made (docs/ui/redesign.md 11.7).
 pub fn firmware_fixed(firmware: &str) -> String {
     format!("{firmware}, the one your names are for")

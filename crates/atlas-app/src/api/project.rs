@@ -27,12 +27,13 @@ pub fn store(root: Option<&Path>) -> Result<Store, String> {
 }
 
 /// The project at `root` as the launcher shows it: what there is to open, `platform` and the
-/// firmware its headers declare, and the store. Its progress is [`progress`] (ATL-31).
+/// firmware its headers declare (none where it measures nothing yet), and the store. Its progress
+/// is [`progress`] (ATL-31).
 pub fn project(
     root: &str,
     choices: &crate::launch::Choices,
     platform: &str,
-    declared: &str,
+    declared: Option<String>,
     store: Option<Store>,
 ) -> Project {
     let libraries = choices
@@ -57,7 +58,7 @@ pub fn project(
     Project {
         root: root.into(),
         platform: platform.into(),
-        firmware: Some(declared.into()),
+        firmware: declared,
         firmwares,
         libraries,
         sets: choices.sets.clone(),

@@ -262,6 +262,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   read at run time from its pinned checkout and never kept but as a name a person takes into
   names/ (`By::SceSymbols`, its commit). The queue lists such a function by its NID until then, and
   its search finds it by the name proposed.
+- **Projects** (ATL-64): the desktop opens and makes projects through atlas-app's `projects`
+  (`AppProjects`, atlas-api's `Projects`, as atlas-fake's `FakeProjects` answers it), and with no
+  project open its window is over `projects::Closed`, which refuses every question of a project (so
+  Project says No project is open) but reads a store and hashes a name; `atlas_ui::start` starts it
+  at Project. A project that measures nothing opens with no library (`App::opened`); its session is
+  on a platform (`Inputs::platform`, reading `measured/<platform>/` and `names/<platform>/`), and
+  its unmeasured libraries are its store's of that platform's firmware.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown. Every page in the app
   is drawn through one path: the page reader (`views::manual`, an evidence entry's page), the
   material's page and FreeBSD's page on demand read that Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)

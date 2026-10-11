@@ -320,7 +320,7 @@ fn a_function_or_library_the_project_lacks_is_not_restored() {
     old.0.insert(RECENT_KEY.into(), "[\"tiny\"]".into());
     let h = reopened(at("tiny"), &old, None);
     assert_default(&h);
-    assert_eq!(h.state().recent, vec!["tiny".to_string()]);
+    assert_eq!(h.state().recent, vec![atlas_ui::Recent::at("tiny")]);
     // Control: the place as saved is restored.
     assert_left(&reopened(at("tiny"), &mem, None));
 }
