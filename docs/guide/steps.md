@@ -1,7 +1,7 @@
 # The steps
 
-The steps are Functions' result column, between the material and the evidence (**View > Steps**
-shows them). They show the result of the work on the selected function, the one step that moves it
+The steps are Functions' result column, between the material and the evidence (**The step and the result**, in the
+palette, shows them). They show the result of the work on the selected function, the one step that moves it
 forward, and every step.
 
 ![sceTinyPassesSecond: its result, and the next step, its name proposed by ps4libdoc](img/steps-take.png)
@@ -13,7 +13,7 @@ included. For the name, the return type, the argument count and the arguments it
 lines of its library's header; for the description, the errors and see also it is the function's
 manual page as `atlas-cli manuals` writes it, shown as the **Manual page** view renders it (the
 page's text, not its mdoc), the sections the step does not write folded.
-**View > The header block** shows the header whatever the step.
+**The header in the result**, in the palette, shows the header whatever the step.
 
 A line the last edit made here changed is marked green, a line the step now asked will change is
 marked amber. The C++ spelling of a declaration with unspecified arguments, `f(...)`, is folded
@@ -55,6 +55,9 @@ did not pick stays in the evidence, marked *not chosen*.
 
 A function known only by its NID asks for its name first: a name is right when its hash equals the
 NID, so the hash is its proof and it takes no other source. Every other step waits for the name.
+Where nothing proposes one, a name typed is checked on every letter: one that hashes to another
+code says *Not this one: it hashes to a different code. Keep typing.*, and the button waits,
+*needs a name that matches*; one that hashes to the NID says so, and the button sets it.
 
 ### A refused edit
 
@@ -116,7 +119,7 @@ Under the card is **All steps**: the name, the return type, the argument count, 
 | ◐ | waiting: a measurement can still settle it (a console run, a new corpus) |
 | × | written, but with no source: a save refuses it |
 
-A click on a row shows its step in the card. **Go > Next step** and **Go > Previous step** move
+A click on a row shows its step in the card. **Next step** and **Previous step**, in the palette, move
 through them. Under the card is the source form, and the values callers pass an argument; for a
 documentation step what may be pulled and typed is on the manual page, the material
 ([The manual and FreeBSD's page](manual.md)).

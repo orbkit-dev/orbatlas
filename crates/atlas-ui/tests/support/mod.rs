@@ -3,6 +3,7 @@
 //! ~/.cache/orbatlas-spike; a test that finds it missing fails and says how to make it.
 #![allow(dead_code)]
 
+pub mod firmware;
 pub mod images;
 pub mod plain;
 pub mod probe;
@@ -256,4 +257,41 @@ pub fn described(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
     )
     .next()
     .is_some()
+}
+
+/// ATL-55.11: a command run as a person finds it with no menu bar: ⌘K, its title typed, its row
+/// clicked (the row is labelled with its title, and its key where it has one).
+pub fn command(h: &mut Harness<'_, AtlasUi>, title: &str) {
+    assert!(
+        command_row(h, title).is_some_and(|on| on),
+        "the palette offers no {title:?} that runs now"
+    );
+    h.query_all_by_role(egui::accesskit::Role::Button)
+        .find(|n| row_of(n, title))
+        .map(|n| n.click())
+        .unwrap_or_else(|| panic!("no row {title:?}"));
+    h.run_steps(4);
+}
+
+/// The palette opened, `title` typed: whether its row is there and can run (`None`: no row).
+/// The palette is left open.
+pub fn command_row(h: &mut Harness<'_, AtlasUi>, title: &str) -> Option<bool> {
+    if !h.state().palette.open {
+        h.state_mut().palette.show();
+        h.run_steps(2);
+    }
+    h.state_mut().palette.query = title.to_string();
+    h.state_mut().palette.row = 0;
+    h.run_steps(3);
+    let found = h
+        .query_all_by_role(egui::accesskit::Role::Button)
+        .find(|n| row_of(n, title))
+        .map(|n| !n.accesskit_node().is_disabled());
+    found
+}
+
+fn row_of(n: &egui_kittest::Node<'_>, title: &str) -> bool {
+    n.accesskit_node()
+        .label()
+        .is_some_and(|l| l == title || l.starts_with(&format!("{title} ")))
 }

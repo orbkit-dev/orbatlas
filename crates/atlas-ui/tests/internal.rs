@@ -162,10 +162,9 @@ fn f2_and_the_palette_rename_the_function_shown() {
     let mut h = open(tiny(), &init_id(), vec![Tab::Code]);
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(2);
-    h.get_by_role_and_label(Role::TextInput, "command")
-        // ATL-55.3: Rename or retype… (a local's) matches `Rename` too; the function's is
-        // Rename… whole.
-        .type_text("Rename…");
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+        // ATL-55.11: the function's is Name… (F2), a local's Rename or retype….
+        .type_text("Name…");
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(5);

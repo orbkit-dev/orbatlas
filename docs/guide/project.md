@@ -1,6 +1,6 @@
 # The project
 
-**Project**, in the top bar (also **View > Project**), shows what the project is made of and what
+**Project**, in the top bar (also in the palette), shows what the project is made of and what
 it gives orbsdk. It lists nothing in a queue: its sets and libraries fill the material, and what
 orbsdk gets, what you are looking at and where the files are fill the result column on the right.
 
@@ -43,7 +43,7 @@ again. The window stays responsive the whole time.
 - **What you are looking at.** The **platform**, the **firmware** your names are for, another
   firmware to **compare to**, and the **SDK level**: yours, shown in the top bar's context line. The
   firmware is fixed when the project is made: another firmware is only compared with, never named
-  in.
+  in. The context line opens the same choice ([Another firmware](#another-firmware)).
 - **Where the files are.** The project's directory and its store, with what the store holds. A
   firmware dump or a title being added runs in its row here, under the store
   ([Jobs](jobs.md)). **Open another project…**, **Add a firmware dump…**, **Point at another
@@ -71,6 +71,46 @@ away.
   this check the project keeps the one it has (**Keep ../store**). Adding a dump to the store
   checked is not offered: a dump is added to the project's own store.
 - **Add a firmware dump** and **Add a title**: see [Jobs](jobs.md).
+
+## No project open
+
+Where no project is open, Project says *No project is open*: a project holds your names for one
+firmware, and needs a folder of its own and a store with the console's files. **Open a project**
+and **Start a new one** open the dialog above. The desktop window itself opens over a project
+([Getting started](getting-started.md)).
+
+## Another firmware
+
+The top bar's context line (`libSceTiny · PS4 11.00`) opens the firmwares the store holds:
+
+- under **Firmware**, the project's, *the one your names are for*, and each other, *in the store ·
+  opens for reading*;
+- under **Compare with**, *nothing*, or another, which *marks what differs*;
+- *Platform and SDK level are in Project. They change rarely.*, which opens Project.
+
+**Another firmware…** in the palette opens it too. Esc or a click elsewhere closes it.
+
+![Reading firmware 9.00: the dashed banner with Back to 11.00, the functions in 9.00 each marked, and the one picked beside its C at 11.00](img/firmware-reading.png)
+
+**Another firmware, for reading.** Functions shows a dashed banner, *You are looking at firmware
+9.00*: your names are for 11.00, they are shown where a function is the same, and nothing can be
+named while you look at 9.00; **Back to 11.00** returns. Under it, **Functions in 9.00**, each
+marked *the same as in 11.00*, *its measured facts differ*, *not in 9.00* or *only in 9.00*. "The
+same" means the measured facts agree: argument count, return, what it calls; the bytes may still
+differ. The function picked shows what the code measures otherwise at each firmware, and its C
+beside the project's. The context line says `PS4 9.00, for reading`.
+
+![Comparing with 9.00 while working: the code's places that differ, the lines one firmware alone has marked, and the result saying what the code measures otherwise at 9.00](img/firmware-compare.png)
+
+**Another firmware, compared.** While you work in 11.00 with 9.00 compared, the code's head says
+*Code differs from 9.00 in* how many places, or that it is the same, with the lines one firmware
+alone has marked (*11.00 only*) and the lines alike folded, saying how many; **Show 9.00 side by
+side** puts the two in columns, **Stop comparing** ends it. The result says *The same declaration
+fits 9.00.*, or what the code measures otherwise there. In the queue each function carries a short
+mark: *the same*, *differs*, *not in 9.00*. The context line says `· compared with 9.00`.
+
+A firmware is offered only where the library is measured at it: a project measured at one
+firmware offers nothing else to read or compare.
 
 ## A set as a filter
 

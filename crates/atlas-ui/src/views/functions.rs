@@ -28,6 +28,9 @@ pub struct FunctionsView {
     pub open: Option<String>,
     /// Why the library picked did not open: under the picker (ATL-55.3).
     pub refused: Option<String>,
+    /// ATL-55.11, board `Firmware`: each function's short mark while another firmware is
+    /// compared, set by the shell each frame.
+    pub marks: Vec<(FunctionId, String)>,
     /// The sets the list last answered it can be narrowed to, kept while a list is refused.
     sets: Vec<String>,
     list: Option<(Revision, ListQuery, Result<FunctionList, Refusal>)>,
@@ -41,6 +44,7 @@ impl Default for FunctionsView {
             search: String::new(),
             open: None,
             refused: None,
+            marks: Vec::new(),
             sets: Vec::new(),
             list: None,
         }
@@ -265,10 +269,20 @@ impl FunctionsView {
             note,
             note_hover: hover,
         };
-        let groups = match &list {
+        let mut groups = match &list {
             Ok(l) => groups(l, sel.function.as_ref()),
             Err(_) => Vec::new(),
         };
+        // Board `Firmware`: a compared function carries its short mark.
+        for row in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
+            if let Some((_, m)) = self
+                .marks
+                .iter()
+                .find(|(f, _)| format!("{}/{}", f.library, f.function) == row.key)
+            {
+                row.side = Some(m.clone());
+            }
+        }
         let search = self.search.clone();
         // The list still asked, the queue says so (ATL-55.8: the material no longer reads a page
         // of its own before a function is chosen).
@@ -292,21 +306,68 @@ impl FunctionsView {
             .iter()
             .position(|v| *v == self.view)
             .unwrap_or_default();
+        // ATL-55.11, board `States`: a queue that is empty says why and what to do next.
+        let state = match &list {
+            Ok(l) => self.state(atlas, l, &groups, &library),
+            Err(_) => None,
+        };
+        match &state {
+            Some(QueueState::NothingWaiting { .. }) => groups.retain(|g| g.key != "exhausted"),
+            Some(QueueState::NoMatch { close, .. }) => {
+                groups = if close.rows.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![close.clone()]
+                }
+            }
+            _ => {}
+        }
+        let empty = match &state {
+            Some(QueueState::NoMatch { .. }) => None,
+            _ => empty.filter(|_| groups.iter().all(|g| g.rows.is_empty())),
+        };
+        let mut asked = None;
         let mut action = None;
         egui::ScrollArea::vertical()
             .id_salt("functions-queue")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                action = Queue::new("functions", &groups)
+                let mut queue = Queue::new("functions", &groups)
                     .scope(Some(&scope))
                     .search(SEARCH, &search)
                     .views(VIEW, &views, chosen_view)
-                    .empty(empty.as_deref())
-                    .show(ui);
+                    .empty(empty.as_deref());
+                if let Some(s) = &state {
+                    let asked = &mut asked;
+                    let set = self.set.as_deref();
+                    let library = library.as_str();
+                    queue = queue.between(move |ui| *asked = state_card(ui, s, set, library));
+                }
+                action = queue.show(ui);
+                if let (Some(QueueState::NoMatch { .. }), Some(_)) = (&state, &self.set) {
+                    let words = crate::words::search_all_of(&library);
+                    if ui
+                        .add(crate::atoms::Button::new(
+                            &words,
+                            crate::atoms::ButtonKind::Secondary,
+                        ))
+                        .clicked()
+                    {
+                        asked = Some(StateAsk::AllOfLibrary);
+                    }
+                }
                 if let Some(why) = &self.refused {
                     crate::blocks::Refused::new(why).show(ui);
                 }
             });
+        match asked {
+            Some(StateAsk::Open(key)) => action = Some(QueueAction::Open(key)),
+            Some(StateAsk::Later) => {
+                crate::blocks::queue::unfold(ui.ctx(), "functions", "in_progress+untouched")
+            }
+            Some(StateAsk::AllOfLibrary) => self.set = None,
+            None => {}
+        }
         match action {
             Some(QueueAction::Open(key)) => {
                 if let Some((library, function)) = key.split_once('/') {
@@ -367,4 +428,237 @@ pub fn first_of(atlas: &dyn Atlas, library: &str) -> Result<FunctionId, Refusal>
         .ok_or_else(|| Refusal::NotFound {
             why: format!("{library} lists no function"),
         })
+}
+
+/// ATL-55.11, board `States`: why the queue shows nothing to do, and the way on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QueueState {
+    /// No function of the library has a name yet: the first step of each is its name.
+    NothingNamed {
+        count: usize,
+        first: Option<(String, String)>,
+    },
+    /// Nothing is the person's move, though functions are left for later.
+    NothingWaiting { later: usize },
+    /// A search that finds nothing, with the names close to it.
+    NoMatch { close: QueueGroup, words: String },
+}
+
+/// What a state card asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StateAsk {
+    Open(String),
+    Later,
+    AllOfLibrary,
+}
+
+/// How many close matches a search that finds nothing offers.
+pub const CLOSE: usize = 3;
+
+impl FunctionsView {
+    /// The state of the queue `list` shows, where it shows nothing to do.
+    fn state(
+        &self,
+        atlas: &dyn Atlas,
+        list: &FunctionList,
+        groups: &[QueueGroup],
+        library: &str,
+    ) -> Option<QueueState> {
+        let rows: Vec<&atlas_api::ListRow> = list.groups.iter().flat_map(|g| &g.rows).collect();
+        let search = self.search.trim();
+        if !search.is_empty() {
+            if !rows.is_empty() {
+                return None;
+            }
+            let all = ListQuery {
+                search: String::new(),
+                ..self.query(library)
+            };
+            let rev = atlas.revision();
+            let close = match atlas.function_list(rev, &all) {
+                Ok(l) => close_matches(&l, search),
+                Err(_) => Vec::new(),
+            };
+            let within = match &self.set {
+                Some(s) => format!("set {s}"),
+                None => library.to_string(),
+            };
+            return Some(QueueState::NoMatch {
+                words: format!("No function in {within} matches \"{search}\"."),
+                close: QueueGroup {
+                    key: "close".into(),
+                    title: crate::words::CLOSE_MATCHES.into(),
+                    count: close.len(),
+                    note: String::new(),
+                    tone: RowTone::Plain,
+                    rows: close,
+                    folded: false,
+                    apart: false,
+                },
+            });
+        }
+        if self.view != ListView::All || rows.is_empty() {
+            return None;
+        }
+        if rows.iter().all(|r| !r.named) {
+            let first = groups
+                .iter()
+                .find(|g| g.key == "exhausted")
+                .and_then(|g| g.rows.first())
+                .or_else(|| groups.iter().flat_map(|g| &g.rows).next())
+                .map(|r| (r.key.clone(), r.title.clone()));
+            return Some(QueueState::NothingNamed {
+                count: rows.len(),
+                first,
+            });
+        }
+        let moves = groups
+            .iter()
+            .find(|g| g.key == "exhausted")
+            .map_or(0, |g| g.rows.len());
+        let later = groups
+            .iter()
+            .find(|g| g.key == "in_progress+untouched")
+            .map_or(0, |g| g.rows.len());
+        (moves == 0 && later > 0).then_some(QueueState::NothingWaiting { later })
+    }
+}
+
+/// The rows of `list` whose name is closest to `search`, a letter or two away: as the queue draws
+/// them, each with its group.
+pub fn close_matches(list: &FunctionList, search: &str) -> Vec<QueueRow> {
+    let q = search.to_lowercase();
+    let room = q.chars().count().div_ceil(3).max(1);
+    let mut found: Vec<(usize, QueueRow)> = Vec::new();
+    for g in &list.groups {
+        for r in &g.rows {
+            let d = distance_within(&q, &r.name.to_lowercase());
+            if d <= room {
+                found.push((
+                    d,
+                    QueueRow {
+                        key: format!("{}/{}", r.function.library, r.function.function),
+                        title: crate::words::entry(&r.name, &r.function, r.named),
+                        side: Some(crate::words::group(&g.group)),
+                        note: String::new(),
+                        tag: None,
+                        selected: false,
+                        hover: None,
+                    },
+                ));
+            }
+        }
+    }
+    found.sort_by_key(|(d, _)| *d);
+    found.into_iter().take(CLOSE).map(|(_, r)| r).collect()
+}
+
+/// The fewest letters changed, added or taken away to make `q` a part of `name`.
+fn distance_within(q: &str, name: &str) -> usize {
+    let q: Vec<char> = q.chars().collect();
+    let n: Vec<char> = name.chars().collect();
+    // A row per letter of q; a part of name may start anywhere, so the first row costs nothing.
+    let mut prev: Vec<usize> = vec![0; n.len() + 1];
+    for (i, a) in q.iter().enumerate() {
+        let mut row = vec![i + 1; n.len() + 1];
+        for (j, b) in n.iter().enumerate() {
+            let swap = prev[j] + usize::from(a != b);
+            row[j + 1] = swap.min(prev[j + 1] + 1).min(row[j] + 1);
+        }
+        prev = row;
+    }
+    prev.into_iter().min().unwrap_or(q.len())
+}
+
+/// The card of the queue's state (board `States`), and what it asked.
+fn state_card(
+    ui: &mut Ui,
+    state: &QueueState,
+    set: Option<&str>,
+    library: &str,
+) -> Option<StateAsk> {
+    use crate::atoms::ButtonKind;
+    use crate::blocks::{CardLook, CardPart, InfoCard};
+    use crate::theme::Ink;
+    match state {
+        QueueState::NothingNamed { count, first } => {
+            let title = crate::words::nothing_named(library);
+            let body = crate::words::nothing_named_body(*count);
+            let start = first
+                .as_ref()
+                .map(|(_, entry)| crate::words::start_with(entry));
+            let mut card = InfoCard::new(CardLook::Plain)
+                .title(&title, false)
+                .part(CardPart::Text(&body, Ink::Soft))
+                .label(&title);
+            if let Some(start) = &start {
+                card = card.primary(
+                    start,
+                    ButtonKind::Primary,
+                    Some(crate::words::START_WITH_WHY),
+                );
+            }
+            let out = card.show(ui);
+            out.primary
+                .then(|| first.as_ref().map(|(k, _)| StateAsk::Open(k.clone())))
+                .flatten()
+        }
+        QueueState::NothingWaiting { later } => {
+            let scope = match set {
+                Some(s) => format!("set {s}"),
+                None => library.to_string(),
+            };
+            let title = crate::words::nothing_waiting(&scope);
+            let body = crate::words::still_waiting(*later, set.is_some());
+            let all = crate::words::work_on_all(library);
+            let mut card = InfoCard::new(CardLook::Plain)
+                .head(crate::words::QUEUE_GROUPS[1].0, Ink::Bright)
+                .state("0", Ink::Bright)
+                .title(&title, false)
+                .part(CardPart::Text(&body, Ink::Soft))
+                .primary(
+                    crate::words::SEE_WHAT_EACH_NEEDS,
+                    ButtonKind::Proposal,
+                    None,
+                )
+                .label(&title);
+            if set.is_some() {
+                card = card.secondary(&all);
+            }
+            let out = card.show(ui);
+            if out.primary {
+                Some(StateAsk::Later)
+            } else if out.secondary {
+                Some(StateAsk::AllOfLibrary)
+            } else {
+                None
+            }
+        }
+        QueueState::NoMatch { words, .. } => {
+            let tk = crate::theme::Tokens::of(ui.ctx());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(words)
+                        .font(tk.font(tk.text.body))
+                        .color(tk.colour.fg),
+                )
+                .wrap(),
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_a_letter_or_two_away_is_close() {
+        assert_eq!(distance_within("mmpa", "scekernelmmap"), 1);
+        assert_eq!(distance_within("takes", "scetinytakespath"), 0);
+        assert_eq!(distance_within("tkaes", "scetinytakespath"), 2);
+        // Control: a name of other letters is far.
+        assert!(distance_within("xyzw", "scetinytakespath") > 2);
+    }
 }

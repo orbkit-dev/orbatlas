@@ -7,8 +7,8 @@ selected, and every token has a menu.
 
 ![sceTinyPassesSecond on its argument 2's step: every line using it marked, the hint over the code](img/code-argument.png)
 
-The head of the column has **C**, **Assembly** and **Manual page** (also **View > The C** and
-**View > The assembly**). The C is the decompiler's (Ghidra's), told everything you named about the
+The head of the column has **C**, **Assembly**, **Both** and **Manual page** (also **The C**,
+**The assembly** and **The assembly next to the C** in the palette). The C is the decompiler's (Ghidra's), told everything you named about the
 image, for the header and for reading only: the prototypes, the locals, the structures, the
 families of names. When you name something, the C changes with it.
 
@@ -57,10 +57,10 @@ To work with the code:
 
 ![Find on its first match of param_2, 1 of 2](img/find.png)
 
-**⌘F** (**Edit > Find…**) opens **Find** over the code. It says which match it is on, *1 of 2*,
+**⌘F** (**Find in the code…** in the palette) opens **Find** over the code. It says which match it is on, *1 of 2*,
 marks that one amber and the others dim; **Enter** goes to the next, **Enter** with **Shift** and **↑** to
-the previous. It finds in this function; finding in the whole library is not there yet, and to find
-a function by name use the palette. **Esc** closes it.
+the previous. It finds in this function; finding in the whole library is not offered; to find a
+function by name or NID, type it in the palette. **Esc** closes it.
 
 ## The token menu
 
@@ -102,7 +102,7 @@ prints no instruction (a declaration, a brace) cannot be cited and says so.
 
 An item the token cannot offer there is listed with why (Follow it on a call nothing leads to). In
 a library nothing measures the menu says *Naming is off in a read-only library* and offers reading
-only. The **Token** menu in the menu bar holds the same commands for the selected token. Esc, or a
+only. The palette (⌘K) finds the same commands by their titles, for the selected token. Esc, or a
 click anywhere outside, closes the menu.
 
 An edit of a token that is refused (a name accepted, **F2** on an exported function, which is named
@@ -139,8 +139,8 @@ it.
 step card and the evidence stay on the function you are naming, and a banner says so, *You followed
 a call. Your open step is still name of pl1SObUN+Jg*, with **Back to my step**. Under it the
 function read is said, its library, its group and what is left of it, with **Work on this one
-instead**, which makes it the function you name. The head of the code shows **← Back** (**Go >
-Back**, ⌘[) and the way you followed. A call that lands in a library nothing measures shows a
+instead**, which makes it the function you name. The head of the code shows **← Back** (**Back to
+where you came from**, ⌘[) and the way you followed. A call that lands in a library nothing measures shows a
 neutral dashed banner, *Read only*, and why: reading there is a normal thing to do.
 
 ## A function passed by its address
@@ -166,7 +166,7 @@ keyed by its address in this image, and nothing of it reaches a header or the si
   - it writes a global a person named: `set_<global>`.
 
   Take is one edit, sourced by a reading of the image where its fact is.
-- **Token > Rename…** (**F2**, or *Rename* in the palette) opens the same panel for the function
+- **Name…** (**F2**, or in the palette) opens the same panel for the function
   under the selection, or for the internal function shown when nothing that can be named is
   selected.
 
@@ -262,9 +262,9 @@ how many lines it folds, all of them in the code: `▸ the compiler's stack prot
 folded`. The calls and the return around it are kept. Click the line to show what it hides, and
 click again to fold it.
 
-![View > Show compiler-inserted code: every fold open](img/canary-compiler.png)
+![The compiler's folded code shown: every fold open](img/canary-compiler.png)
 
-**View > Show compiler-inserted code** opens every fold at once. Choose it again to fold them all.
+**The compiler's folded code**, in the palette, opens every fold at once. Choose it again to fold them all.
 The canary's local is labelled `canary (compiler)` in Rename or retype.
 
 ## How constants and globals read

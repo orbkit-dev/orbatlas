@@ -497,16 +497,13 @@ fn every_part_asks_its_source_through_the_one_form() {
 #[test]
 fn the_step_commands_are_in_the_menus_and_move_the_step() {
     let mut h = harness();
-    button(&mut h, "Go");
-    button(&mut h, "Next step");
+    support::command(&mut h, "Next step");
     // The doc step is next; the one after it is errors.
     assert_eq!(h.state().sel.step, Some(6));
-    button(&mut h, "View");
-    button(&mut h, "Evidence for the step");
+    support::command(&mut h, "Evidence for the step");
     assert!(has(&h, atlas_ui::views::evidence::ONLY));
     // Control: Previous step goes back to the doc, where Next came from.
-    button(&mut h, "Go");
-    button(&mut h, "Previous step");
+    support::command(&mut h, "Previous step");
     assert_eq!(h.state().sel.step, Some(5));
 }
 

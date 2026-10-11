@@ -41,7 +41,7 @@ pub struct ReviewRecord {
 
 /// What a project with no review open answers the review.
 pub(crate) const NO_REVIEW: &str =
-    "no pull request is under review: File > Review pull request… starts one";
+    "no pull request is under review: Review a pull request… starts one";
 
 /// A recorded job replayed: one more line each time it is read.
 struct Replay {

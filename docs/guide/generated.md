@@ -75,5 +75,5 @@ lists its errors by these names, with their values ([Steps](steps.md)).
   availability.json) and the libc report. The same files give the same bytes on every host: paths
   in order, mtime 0, uid and gid 0, no user names, and gzip with no timestamp.
 
-View > Preview in browser serves the same site from the session, unsaved edits included
+**Preview in browser**, in Project or the palette, serves the same site from the session, unsaved edits included
 ([The header and the live preview](header.md)).

@@ -11,7 +11,7 @@ it with its own code. It never runs anything from the pull request: no script, n
 ## Starting a review
 
 **Review** in the top bar, then **Review a pull request** (or **Review another…**) in its queue
-column, asks which pull request to review, in place. **File > Review pull request…** and **Review
+column, asks which pull request to review, in place. **Review a pull request…** in the palette and **Review
 what changed…** in [Project](project.md) ask the same. It takes:
 
 - a **number**: pull request `<n>` of the project's `origin` (`git fetch origin pull/<n>/head`);

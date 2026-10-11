@@ -22,6 +22,8 @@ pub enum ShellAction {
     Context,
     /// The palette's key in the bar pressed.
     Palette,
+    /// The unsaved edits pressed: their list opens under them (board `Saving`, ATL-55.11).
+    Unsaved,
 }
 
 /// The queue column: what it lists, and whether it is open or folded to its rail.
@@ -52,6 +54,10 @@ pub struct Columns {
     pub evidence: Option<Rect>,
     /// The context line's button: what it opens is drawn under it.
     pub context: Rect,
+    /// The unsaved edits' words and Save, where they are drawn: what they open, or a save
+    /// refused, is drawn under them (board `Saving`).
+    pub unsaved: Option<Rect>,
+    pub save: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -197,6 +203,8 @@ impl<'a> Shell<'a> {
         let c = &t.colour;
         let all = ui.available_rect_before_wrap();
         let mut action = None;
+        let mut unsaved_at = None;
+        let mut save_at = None;
 
         // ---- the top bar.
         let bar_r = Rect::from_min_size(
@@ -229,24 +237,38 @@ impl<'a> Shell<'a> {
                         }
                     }
                     if self.save {
-                        if ui
-                            .add(
-                                crate::atoms::Button::new(
-                                    SAVE,
-                                    crate::atoms::ButtonKind::Secondary,
-                                )
+                        let save = ui.add(
+                            crate::atoms::Button::new(SAVE, crate::atoms::ButtonKind::Secondary)
                                 .small(),
-                            )
-                            .clicked()
-                        {
+                        );
+                        if save.clicked() {
                             action = Some(ShellAction::Save);
                         }
-                        let colour = if self.unsaved == 0 { c.muted } else { c.amber };
-                        ui.label(
-                            RichText::new(unsaved_words(self.unsaved))
-                                .font(t.font(t.text.body))
-                                .color(colour),
-                        );
+                        save_at = Some(save.rect);
+                        // Board `Saving`: the edits not saved yet, underlined, open their list.
+                        let words = unsaved_words(self.unsaved);
+                        if self.unsaved == 0 {
+                            ui.label(
+                                RichText::new(words)
+                                    .font(t.font(t.text.body))
+                                    .color(c.muted),
+                            );
+                        } else {
+                            let r = ui.add(
+                                egui::Label::new(
+                                    RichText::new(&words)
+                                        .font(t.font(t.text.body))
+                                        .color(c.amber)
+                                        .underline(),
+                                )
+                                .sense(Sense::click()),
+                            );
+                            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &words));
+                            if r.clicked() {
+                                action = Some(ShellAction::Unsaved);
+                            }
+                            unsaved_at = Some(r.rect);
+                        }
                     }
                     ui.min_rect()
                 },
@@ -427,6 +449,8 @@ impl<'a> Shell<'a> {
                 result: self.result.then(|| inner(result_r)),
                 evidence: evidence.then(|| inner(evidence_r)),
                 context: bar,
+                unsaved: unsaved_at,
+                save: save_at,
             },
         }
     }

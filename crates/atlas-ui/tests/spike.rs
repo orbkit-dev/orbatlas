@@ -227,10 +227,16 @@ fn control_the_view_a_call_is_drawn_in_follows_the_layout() {
     };
     let plain = with_notes(Vec::new());
     let mut noted = with_notes(vec!["a note planted by the test".into()]);
-    assert!(has(&noted, "note: a note planted by the test"));
-    assert!(
-        visible(&noted).height() < visible(&plain).height(),
-        "the notes took no room from the C"
+    // ATL-55.11: no notes bar: the note is a strip above the step, and takes no room from the C.
+    let strip = atlas_ui::blocks::confirmation::label(&format!(
+        "{} a note planted by the test",
+        atlas_ui::words::NOTICED
+    ));
+    assert!(has(&noted, &strip));
+    assert_eq!(
+        visible(&noted).height(),
+        visible(&plain).height(),
+        "the note took room from the C"
     );
     let p = picks(&noted);
     assert!(into_view(&mut noted, &p.call));

@@ -96,7 +96,12 @@ fn the_project_shows_its_sets_libraries_result_and_files() {
         &h,
         &words::store_line("../store", "ps4", &["11.00".into()])
     ));
-    assert!(has(&h, "the project was not recorded"));
+    // ATL-55.11, board `States`: no project open says so, and the two ways on.
+    assert!(has(&h, words::NO_PROJECT));
+    assert!(h
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, words::OPEN_A_PROJECT)
+        .next()
+        .is_some());
 }
 
 #[test]
@@ -310,14 +315,12 @@ fn the_file_menu_opens_the_project_s_dialog_at_its_field() {
     assert!(h
         .query_by_role_and_label(Role::TextInput, "project directory")
         .is_none());
-    button(&mut h, "File");
-    button(&mut h, "Open a project…");
+    support::command(&mut h, "Open a project…");
     h.run_steps(2);
     let field = h.get_by_role_and_label(Role::TextInput, "project directory");
     assert!(field.is_focused(), "the directory field is not focused");
     // Control: New project… focuses the other field.
-    button(&mut h, "File");
-    button(&mut h, "New project…");
+    support::command(&mut h, "Start a new project…");
     h.run_steps(2);
     assert!(h
         .get_by_role_and_label(Role::TextInput, "new project directory")
@@ -343,27 +346,36 @@ fn control_without_a_launcher_opening_says_so() {
     assert_eq!(h.state().status, None);
 }
 
-/// ATL-13: what opening the project noticed is shown under the menu bar until put away, and in
-/// Project as its own card; a project with no notes shows no bar (the control).
+/// ATL-13: what opening the project noticed is shown in the strip, leading to Project (ATL-55.11:
+/// no notes bar), and in Project as its own card; a project with no notes shows no strip (the
+/// control).
 #[test]
 fn the_notes_of_opening_are_shown_in_the_window() {
     let note = "the data was made with measuring digest 559afa7d, and this orbatlas's is 828aff41";
     let mut r = tiny();
     r.project.as_mut().expect("a project").notes = vec![note.into()];
     let mut h = harness_of(AtlasUi::new(Box::new(Fake::new(r.clone()))));
-    assert!(has(&h, &format!("note: {note}")));
-    button(&mut h, "hide the notes");
-    assert!(!has(&h, &format!("note: {note}")), "put away");
+    let strip = |n: &str| {
+        atlas_ui::blocks::confirmation::label(&format!(
+            "{} {}",
+            atlas_ui::words::NOTICED,
+            atlas_ui::words::plain(n)
+        ))
+    };
+    assert!(has(&h, &strip(note)), "no strip of the note");
+    button(&mut h, atlas_ui::words::OPEN_PROJECT);
+    assert!(h.state().shown(Tab::Project));
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
     app.show_tab(Tab::Project);
     let h = harness_of(app);
     assert!(h
         .query_all_by_label_contains("measuring digest 559afa7d")
         .any(|_| true));
-    // Control: the recording as it is has no notes, and no bar.
+    // Control: the recording as it is has no notes, and no strip.
     let h = harness_of(AtlasUi::new(Box::new(Fake::new(tiny()))));
-    assert!(!h.query_all_by_label_contains("note: ").any(|_| true));
-    assert!(!has(&h, "hide the notes"));
+    assert!(!h
+        .query_all_by_label_contains(atlas_ui::words::NOTICED)
+        .any(|_| true));
 }
 
 /// ATL-14: the project view, over the tiny recording (ATL-55.5: Project's workspace; the list is

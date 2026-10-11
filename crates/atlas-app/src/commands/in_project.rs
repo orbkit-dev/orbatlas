@@ -417,7 +417,7 @@ fn one(ctx: &mut Context, library: &str, m: &InProject, io: &mut Io<'_>) -> i32 
 
 /// `found` measured into `out` (or to `io`'s out with `stdout`) by the per-image form's path, its
 /// notes and its per-image command line printed first: `measure --library`, and the desktop's
-/// Library > Measure (ATL-12), which gives a file beside measured/ that it moves into place.
+/// Measure this library (ATL-12), which gives a file beside measured/ that it moves into place.
 pub fn measure_found(found: Found, out: &Path, stdout: bool, io: &mut Io<'_>) -> i32 {
     for note in &found.notes {
         io.err(&format!("note: {note}"));

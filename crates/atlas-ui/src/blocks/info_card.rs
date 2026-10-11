@@ -24,6 +24,9 @@ pub enum CardLook {
     Bad,
     /// A thin line on the page: said, nothing to do.
     Plain,
+    /// Amber on its wash: something is missing, and what to do about it (board `States`: this
+    /// function cannot be shown, ATL-55.11).
+    Warn,
 }
 
 /// A part of the card, in order.
@@ -45,6 +48,10 @@ pub enum CardPart<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CardOutput {
     pub primary: bool,
+    /// The second button, beside the first (ATL-55.11, board `States`).
+    pub secondary: bool,
+    /// The link under the buttons pressed (board `States`: show the tool's own message).
+    pub after: bool,
     /// The link of this index among the card's links.
     pub link: Option<usize>,
 }
@@ -58,6 +65,9 @@ pub struct InfoCard<'a> {
     big: bool,
     parts: Vec<CardPart<'a>>,
     primary: Option<(&'a str, ButtonKind)>,
+    secondary: Option<&'a str>,
+    after: Option<&'a str>,
+    after_text: Option<&'a str>,
     hint: Option<&'a str>,
     beside: bool,
     label: Option<&'a str>,
@@ -73,6 +83,9 @@ impl<'a> InfoCard<'a> {
             big: false,
             parts: Vec::new(),
             primary: None,
+            secondary: None,
+            after: None,
+            after_text: None,
             hint: None,
             beside: false,
             label: None,
@@ -115,6 +128,20 @@ impl<'a> InfoCard<'a> {
         self
     }
 
+    /// A link under the buttons, and the words it shows under itself once open (board `States`:
+    /// the tool's own message).
+    pub fn after(mut self, link: &'a str, text: Option<&'a str>) -> InfoCard<'a> {
+        self.after = Some(link);
+        self.after_text = text;
+        self
+    }
+
+    /// A second button beside the first, outlined (board `States`: Start a new one).
+    pub fn secondary(mut self, label: &'a str) -> InfoCard<'a> {
+        self.secondary = Some(label);
+        self
+    }
+
     /// The button on the right of the title and the parts, not under them (board `Project`'s
     /// Pick up where you left off).
     pub fn beside(mut self) -> InfoCard<'a> {
@@ -137,6 +164,7 @@ impl<'a> InfoCard<'a> {
             CardLook::Good => (c.green_line, c.green_fill),
             CardLook::Bad => (c.red_line, c.red_fill),
             CardLook::Plain => (c.line, c.raised),
+            CardLook::Warn => (c.amber_line, c.amber_fill),
         };
         let mut out = CardOutput::default();
         let r = egui::Frame::new()
@@ -187,6 +215,7 @@ impl<'a> InfoCard<'a> {
                 } else {
                     self.body(ui, &t, &mut out);
                     self.button(ui, &mut out);
+                    self.after_link(ui, &t, &mut out);
                 }
             })
             .response;
@@ -338,6 +367,32 @@ impl<'a> InfoCard<'a> {
         }
     }
 
+    fn after_link(&self, ui: &mut Ui, t: &Tokens, out: &mut CardOutput) {
+        let Some(link) = self.after else { return };
+        let r = ui.add(
+            egui::Label::new(
+                RichText::new(link)
+                    .font(t.font(t.text.body))
+                    .color(t.colour.teal)
+                    .underline(),
+            )
+            .sense(egui::Sense::click()),
+        );
+        let label = link.to_string();
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+        out.after = r.clicked();
+        if let Some(text) = self.after_text {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(text)
+                        .font(t.font(t.text.small))
+                        .color(t.colour.muted),
+                )
+                .wrap(),
+            );
+        }
+    }
+
     fn button(&self, ui: &mut Ui, out: &mut CardOutput) {
         let Some((label, kind)) = self.primary else {
             return;
@@ -358,6 +413,11 @@ impl<'a> InfoCard<'a> {
                             .font(t.font(t.text.small))
                             .color(t.colour.muted),
                     );
+                }
+            }
+            if let Some(second) = self.secondary {
+                if ui.add(Button::new(second, ButtonKind::Secondary)).clicked() {
+                    out.secondary = true;
                 }
             }
         });

@@ -8,7 +8,7 @@ mod support;
 use atlas_api::{Choice, Edit, Subject, TokenAt};
 use atlas_fake::Fake;
 use atlas_ui::keys::KeyMap;
-use atlas_ui::shell::{Menu, COMMANDS};
+use atlas_ui::shell::COMMANDS;
 use atlas_ui::workspace::Workspace;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
@@ -81,44 +81,65 @@ fn select(h: &mut Harness<'_, AtlasUi>, text: &str) {
     h.run_steps(2);
 }
 
+/// ATL-55.11: there is no menu bar; every command is found in the palette by its title, with its
+/// key where it has one. The control: a command atlas-ui does not have finds none.
 #[test]
-fn the_menu_bar_lists_every_command_under_its_menu() {
+fn there_is_no_menu_bar_and_the_palette_finds_every_command() {
     let mut h = harness();
-    for menu in Menu::ALL {
-        click_button(&mut h, menu.title());
-        for c in COMMANDS.iter().filter(|c| c.menu == menu) {
-            assert!(
-                button(&h, &row(&h, c.id)),
-                "{} is not in the {} menu",
-                c.title,
-                menu.title()
-            );
-        }
-        if menu == Menu::File {
-            shot(&mut h, "menu-file");
-        }
-        press(&mut h, Key::Escape);
+    for menu in ["File", "Edit", "View", "Go", "Token", "Store", "Library"] {
+        assert!(!button(&h, menu), "a menu bar's {menu} is drawn");
     }
-    // Control: a command atlas-ui does not have is in no menu.
-    for menu in Menu::ALL {
-        click_button(&mut h, menu.title());
-        assert!(!button(&h, "Print…"));
-        press(&mut h, Key::Escape);
+    for c in COMMANDS {
+        assert!(
+            support::command_row(&mut h, c.title).is_some(),
+            "the palette does not find {}",
+            c.title
+        );
+        assert!(
+            button(&h, &row(&h, c.id)),
+            "{}'s row lacks its key",
+            c.title
+        );
     }
+    // Control: a command atlas-ui does not have is found nowhere, and the palette says so.
+    assert_eq!(support::command_row(&mut h, "Print…"), None);
+    assert!(has(&h, &atlas_ui::views::palette::none_match("Print…")));
 }
 
+/// Board `Palette`: ⌘K opens it on what can be done right here (the step's own button, Skip,
+/// Undo, Save), Show and Go to; Esc closes it.
 #[test]
-fn cmd_k_opens_the_palette_listing_every_command_and_esc_closes_it() {
+fn cmd_k_opens_the_palette_on_what_is_useful_here_and_esc_closes_it() {
     let mut h = harness();
-    assert!(!has(&h, "Command palette"));
+    assert!(!has(&h, atlas_ui::blocks::palette::LABEL));
     cmd(&mut h, Key::K);
     assert!(h.state().palette.open, "⌘K did not open the palette");
-    for c in COMMANDS {
-        assert!(button(&h, &row(&h, c.id)), "the palette lacks {}", c.title);
+    let here = atlas_ui::views::palette::here_heading(&h.state().function.offered);
+    assert!(here.starts_with("Here: "), "{here}");
+    for heading in [
+        here.as_str(),
+        atlas_ui::views::palette::SHOW,
+        atlas_ui::views::palette::GO_TO,
+    ] {
+        assert!(has(&h, heading), "no section {heading:?}");
+    }
+    for id in [
+        "edit.undo",
+        "file.save",
+        "view.both",
+        "view.queue",
+        "go.next-function",
+        "view.structures",
+        "file.review",
+    ] {
+        assert!(button(&h, &row(&h, id)), "no row {id}");
     }
     shot(&mut h, "palette");
     press(&mut h, Key::Escape);
     assert!(!h.state().palette.open, "Esc left the palette open");
+    // Control: a command for later, by typing only, is not offered before anything is typed.
+    cmd(&mut h, Key::K);
+    assert!(!button(&h, &row(&h, "store.add-title")));
 }
 
 #[test]
@@ -136,6 +157,7 @@ fn the_palette_shows_a_key_only_where_the_key_map_gives_one() {
         "Save's row shows no {save:?}"
     );
     // Control: a command with no key is its title alone, and no row carries a single letter.
+    support::command_row(&mut h, "Rename or retype");
     assert!(button(&h, "Rename or retype…"));
     for c in COMMANDS {
         let label = row(&h, c.id);
@@ -149,8 +171,8 @@ fn the_palette_finds_a_command_and_enter_runs_it() {
     let mut h = harness();
     let open = h.state().queue.open;
     cmd(&mut h, Key::K);
-    h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("hide the queue");
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+        .type_text("list on the left");
     h.run_steps(2);
     assert!(button(&h, &row(&h, "view.queue")));
     assert!(
@@ -165,8 +187,8 @@ fn the_palette_finds_a_command_and_enter_runs_it() {
     let mut h = harness();
     let open = h.state().queue.open;
     cmd(&mut h, Key::K);
-    h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("hide the queue");
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+        .type_text("list on the left");
     h.run_steps(2);
     press(&mut h, Key::Escape);
     h.run_steps(2);
@@ -213,7 +235,7 @@ fn no_single_letter_reaches_a_command() {
     assert_eq!(h.state().status, None);
     // Control: the same command is reached by the palette.
     cmd(&mut h, Key::K);
-    h.get_by_role_and_label(Role::TextInput, "command")
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
         .type_text("retype");
     h.run_steps(2);
     press(&mut h, Key::Enter);
@@ -330,7 +352,7 @@ fn cmd_f_finds_in_the_c() {
 }
 
 #[test]
-fn save_from_the_file_menu_and_by_cmd_s() {
+fn save_from_the_palette_and_by_cmd_s() {
     let recorded = fake()
         .recording()
         .commands
@@ -340,9 +362,7 @@ fn save_from_the_file_menu_and_by_cmd_s() {
         .expect("a save is recorded");
     let mut h = harness();
     let before = h.state().atlas.revision();
-    click_button(&mut h, "File");
-    let save = row(&h, "file.save");
-    click_button(&mut h, &save);
+    support::command(&mut h, "Save");
     // ATL-55.3: what it did in the confirmation strip, plain, never in the status bar.
     assert_eq!(
         support::confirmed(&h).as_deref(),
@@ -363,20 +383,17 @@ fn save_from_the_file_menu_and_by_cmd_s() {
     let before = h.state().atlas.revision();
     cmd(&mut h, Key::S);
     assert_eq!(h.state().atlas.revision(), before);
-    // The refusal where the confirmation strip is, saying nothing changed; the status bar says
-    // nothing.
+    // ATL-55.11, board `Saving`: the refusal under Save, where it was pressed, saying nothing
+    // was written; the status bar says nothing.
     let refused = h
         .state()
-        .refused
+        .save_refused
         .clone()
         .expect("the save's refusal is drawn");
-    assert!(
-        refused.text.contains("was not recorded"),
-        "{}",
-        refused.text
-    );
-    assert!(refused.text.ends_with(atlas_ui::words::NOTHING_CHANGED));
-    assert!(has(&h, &atlas_ui::blocks::refused::label(&refused.text)));
+    assert!(refused.contains("was not recorded"), "{refused}");
+    assert!(has(&h, atlas_ui::words::NOT_SAVED));
+    assert!(has(&h, atlas_ui::words::NOT_SAVED_AFTER));
+    assert!(h.state().refused.is_none(), "said in the strip too");
     assert_eq!(h.state().status, None);
 }
 
@@ -422,22 +439,12 @@ fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() 
 }
 
 #[test]
-fn the_view_menu_shows_every_view_in_its_workspace() {
-    // Every view is in the View menu.
-    for tab in Tab::ALL {
-        let c = atlas_ui::shell::command(tab.command()).expect("a command");
-        assert_eq!(c.menu, Menu::View, "{tab:?}");
-    }
+fn the_palette_shows_every_view_in_its_workspace() {
+    // Every view has a command (ATL-55.11: found in the palette, no View menu).
     let mut h = harness();
     for tab in Tab::ALL {
-        click_button(&mut h, "View");
-        // The menu's item, drawn over the top bar's workspace of the same name.
-        let item = row(&h, tab.command());
-        h.query_all_by_role_and_label(Role::Button, &item)
-            .last()
-            .unwrap_or_else(|| panic!("no item {item:?}"))
-            .click();
-        h.run_steps(2);
+        let c = atlas_ui::shell::command(tab.command()).expect("a command");
+        support::command(&mut h, c.title);
         assert_eq!(
             h.state().workspace,
             Workspace::of(tab),
@@ -483,8 +490,9 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     h.run_steps(2);
     shot(&mut h, "versions");
     assert!(has(&h, atlas_ui::VERSIONS_TITLE), "the popover is not open");
-    // The firmware's, above the comparison's of the same words.
-    h.query_all_by_role_and_label(Role::RadioButton, "9.00 (planted by the test)")
+    // ATL-55.11, board `Firmware`: another firmware opens for reading.
+    let other = format!("9.00 {}", atlas_ui::words::OTHER_FIRMWARE);
+    h.query_all_by_role_and_label(Role::RadioButton, &other)
         .next()
         .expect("the firmware offered")
         .click();
@@ -492,33 +500,30 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     let pick = h.state().version.clone().expect("a version picked");
     assert_eq!(pick.firmware, "9.00");
     assert_eq!(pick.platform, "ps4");
+    let reading = atlas_ui::words::for_reading("9.00");
     assert!(
         h.query_all_by_role(Role::Button).any(|n| n
             .accesskit_node()
             .label()
             .map(|l| l.to_string())
-            .is_some_and(|l| l.ends_with(" 9.00"))),
-        "the context line does not say the firmware picked"
+            .is_some_and(|l| l.ends_with(&reading))),
+        "the context line does not say the firmware read"
     );
     // Control: compare offers the firmwares but the one looked at.
     let compare: Vec<String> = h
         .query_all_by_role(Role::RadioButton)
         .filter_map(|n| n.accesskit_node().label().map(|l| l.to_string()))
         .collect();
-    assert_eq!(
-        compare.iter().filter(|l| l.as_str() == first.text).count(),
-        2,
+    let marks = |fw: &str| format!("{fw} {}", atlas_ui::words::MARKS_DIFFERS);
+    assert!(
+        compare.contains(&marks(&first.id)),
         "compare lacks the other firmware: {compare:?}"
     );
-    assert_eq!(
-        compare
-            .iter()
-            .filter(|l| l.as_str() == "9.00 (planted by the test)")
-            .count(),
-        1,
+    assert!(
+        !compare.contains(&marks("9.00")),
         "compare offers the firmware looked at: {compare:?}"
     );
-    // Esc closes it; Open Project there shows the platform and the SDK level.
+    // Esc closes it; Project, named there, shows the platform and the SDK level.
     press(&mut h, Key::Escape);
     assert!(!has(&h, atlas_ui::VERSIONS_TITLE));
     let context = h
@@ -527,13 +532,13 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
             n.accesskit_node()
                 .label()
                 .map(|l| l.to_string())
-                .is_some_and(|l| l.ends_with(" 9.00"))
+                .is_some_and(|l| l.ends_with(&reading))
         })
         .and_then(|n| n.accesskit_node().label().map(|l| l.to_string()))
         .expect("the context line");
     h.get_by_role_and_label(Role::Button, &context).click();
     h.run_steps(2);
-    click_button(&mut h, "Open Project");
+    click_button(&mut h, atlas_ui::words::PLATFORM_IN_PROJECT);
     h.run_steps(2);
     assert_eq!(h.state().workspace, Workspace::Project);
     // ATL-55.10, board Project: picked there as choices, the firmware the names are for fixed.

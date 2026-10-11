@@ -3,7 +3,8 @@
 //! steps with their cards and evidence, its C, its assembly and a menu of each kind of token,
 //! its manual and FreeBSD's page, the header, every API structure and its steps, this image's
 //! structures, every range of module state, every family of names and every argument callers pass
-//! constants to, the project, the menus of the menu bar and the palette. No text drawn that is not
+//! constants to, the project, the palette (ATL-55.11: no menu bar) and the shortcut sheet. No text
+//! drawn that is not
 //! material (the C, a header, a manual page: the tool's output or the decompiler's, which this
 //! stage leaves as it is) holds a decision or task id or a word section 3 retired. The controls: a
 //! word planted where the window draws it verbatim is found, and the matcher finds each retired
@@ -314,16 +315,28 @@ fn walk(r: &Recording) -> Found {
             found.scan(&hd, &m, &format!("Header, {d}"));
         }
     }
-    for menu in atlas_ui::shell::Menu::ALL {
-        if press(&mut h, menu.title()) {
-            found.scan(&h, &m, &format!("the {} menu", menu.title()));
-            h.key_press(Key::Escape);
-            h.run_steps(2);
-        }
-    }
+    // ATL-55.11: no menu bar. The palette, nothing typed, each group's commands found and the
+    // functions a search finds; the shortcut sheet; what the context line opens.
     h.state_mut().palette.show();
     h.run_steps(4);
     found.scan(&h, &m, "the palette");
+    for g in atlas_ui::shell::Group::ALL {
+        h.state_mut().palette.query = g.title().into();
+        h.run_steps(3);
+        found.scan(&h, &m, &format!("the palette, {}", g.title()));
+    }
+    h.state_mut().palette.query = "Takes".into();
+    h.run_steps(3);
+    found.scan(&h, &m, "the palette, functions found");
+    h.state_mut().palette.open = false;
+    h.state_mut().sheet = true;
+    h.run_steps(3);
+    found.scan(&h, &m, "the shortcut sheet");
+    h.state_mut().sheet = false;
+    h.state_mut().versions_open = true;
+    h.run_steps(3);
+    found.scan(&h, &m, "what is looked at");
+    h.state_mut().versions_open = false;
     found
 }
 

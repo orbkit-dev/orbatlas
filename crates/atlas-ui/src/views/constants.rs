@@ -579,7 +579,7 @@ impl ConstantsView {
             Ok(d) => d,
             Err(r) => {
                 column(ui, cols.material, |ui| {
-                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                    crate::views::unread(ui, &r);
                 });
                 return;
             }
@@ -1087,7 +1087,7 @@ impl ConstantsView {
     fn family(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        _t: &Theme,
         atlas: &mut dyn Atlas,
         cols: &Columns,
         strip: &mut dyn FnMut(&mut Ui),
@@ -1099,7 +1099,7 @@ impl ConstantsView {
             Ok(s) => s,
             Err(r) => {
                 column(ui, cols.material, |ui| {
-                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                    crate::views::unread(ui, &r);
                 });
                 return;
             }
@@ -1856,7 +1856,7 @@ fn first_item(l: &ConstantList, skipped: &BTreeSet<String>) -> Option<Item> {
 /// them. The item clicked, and whether a new family was asked for.
 fn queue(
     ui: &mut Ui,
-    t: &Theme,
+    _t: &Theme,
     library: &str,
     list: &Result<ConstantList, Refusal>,
     item: Option<&Item>,
@@ -1865,7 +1865,7 @@ fn queue(
 ) -> (Option<Item>, bool) {
     let l = match list {
         Err(r) => {
-            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+            crate::views::unread(ui, r);
             return (None, false);
         }
         Ok(l) => l,

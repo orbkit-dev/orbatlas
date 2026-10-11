@@ -2,7 +2,7 @@
 
 ## Header
 
-**Header**, in the top bar (also **View > Header**), opens the Header workspace: the header is the
+**Header**, in the top bar (also **The whole header** in the palette), opens the Header workspace: the header is the
 product, as `atlas-cli generate` would write it now, your unsaved edits included. Nothing is
 written to disk.
 
@@ -34,7 +34,7 @@ is shown in place of the file, and nothing is declared.
 
 ## Preview in browser
 
-**Preview in browser**, in [Project](project.md) (also **View > Preview in browser**), shows the
+**Preview in browser**, in [Project](project.md) (also in the palette), shows the
 site the way `atlas-cli site` would write it now, unsaved edits included, and opens the selected
 function's page in your browser. The first time you choose it, a small server starts in the
 orbatlas binary:

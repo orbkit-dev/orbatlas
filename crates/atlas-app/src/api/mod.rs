@@ -904,7 +904,7 @@ impl App {
     /// The pull request under review, or why there is none (ATL-51).
     pub(crate) fn reviewing(&self) -> Result<&crate::commands::review::Held, Refusal> {
         self.review.as_deref().ok_or_else(|| {
-            missing("no pull request is under review: File > Review pull request… starts one")
+            missing("no pull request is under review: Review a pull request… starts one")
         })
     }
 

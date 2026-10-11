@@ -1,5 +1,5 @@
 //! ATL-51, ATL-55.10: the Review workspace over atlas-fake's review recording (board `Review`), by
-//! accessibility label: a pull request asked for in place (File > Review pull request… reaches it),
+//! accessibility label: a pull request asked for in place (the palette's Review a pull request… reaches it),
 //! its review running in its row with Cancel; then its verdict, its checks in plain words, what it
 //! changes listed by what each change does, and what a change does to the header, the manual page
 //! and the C as the lines that differ; a rejected one says why it fails and the ways to fix it.
@@ -90,13 +90,8 @@ fn a_pull_request_reviewed_shows_its_verdict_checks_and_changes() {
     // Control: before a review there is none, and the screen says how to start one.
     assert!(any_contains(&h, words::NO_REVIEW));
     assert!(!has(&h, words::VERDICT));
-    // File > Review pull request… asks for it in place.
-    button(&mut h, "File");
-    h.query_all_by_role_and_label(Role::Button, "Review pull request…")
-        .last()
-        .expect("the File menu's item")
-        .click();
-    h.run_steps(3);
+    // The palette's Review a pull request… asks for it in place (ATL-55.11: no menu bar).
+    support::command(&mut h, "Review a pull request…");
     assert!(h
         .query_by_role_and_label(Role::TextInput, words::REVIEW_FIELD)
         .is_some());
@@ -177,6 +172,8 @@ fn copy_the_summary_copies_the_review_s_text() {
     let mut h = over();
     review(&mut h, "pr/name");
     h.state_mut().status = None;
+    // ATL-55.11: what the status said goes with it from the strip: the page settles first.
+    h.run_steps(2);
     h.query_all_by_role_and_label(Role::Button, words::COPY_SUMMARY)
         .next()
         .expect("Copy the summary")

@@ -83,11 +83,11 @@ neither on the worker.
 
 ## The window
 
-- **Header** (View > Header): the selected function's library, its headers as generated now, a file
+- **Header** (the top bar's Header): the selected function's library, its headers as generated now, a file
   picker, the asserts' line, or the generator's refusal.
 - **Manual**: a page of section 3 a header declares is generated now (`atlas-cli manuals`'s page,
   rendered by the pinned mandoc to Markdown); any other is FreeBSD's.
-- **View > Preview in browser** starts a server in the orbatlas binary, the first time, and opens
+- **Preview in browser** (in Project) starts a server in the orbatlas binary, the first time, and opens
   the selected function's page in the browser.
 
 ## The server
@@ -95,7 +95,7 @@ neither on the worker.
 std::net alone, in the orbatlas binary (crates/orbatlas/src/preview.rs): no new crate, so no
 dependency rule changes.
 
-- Bound to `127.0.0.1:0`: the loopback only, on a port the system picks, which the status bar names.
+- Bound to `127.0.0.1:0`: the loopback only, on a port the system picks, which the strip names.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, and an `Origin`, where a request sends
   one, `http://` and the same; anything else is 403. GET only (405); a path with `..` is 400.
 - `/<path>` is the site's file, asked of the project through atlas-ui's `Asker` (the window's

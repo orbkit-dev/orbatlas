@@ -1102,6 +1102,11 @@ impl Atlas for App {
             crate::compare::code_comparison(wb, &function.function, other).map_err(refused)
         })
     }
+
+    fn nid_of(&self, at: Revision, name: &str) -> Result<String, Refusal> {
+        self.at(at)?;
+        Ok(atlas_shared::nid(name))
+    }
 }
 
 impl App {

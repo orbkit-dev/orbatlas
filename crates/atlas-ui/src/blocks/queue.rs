@@ -103,11 +103,32 @@ pub struct Queue<'a> {
     search: Option<(&'a str, &'a str)>,
     views: Option<(&'a str, &'a [String], usize)>,
     empty: Option<&'a str>,
+    /// What the caller draws between the search and the groups (board `States`: a card that says
+    /// why the queue is empty, and the way on).
+    between: Option<Between<'a>>,
 }
+
+/// What the caller draws between the search and the groups.
+type Between<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
 /// The label of a group's head: its title; its count is drawn beside it, and said on hover.
 pub fn head_label(title: &str) -> String {
     title.to_string()
+}
+
+/// The group `group` of the queue keyed `queue` opened, every row of it shown, as a click on its
+/// head opens it (ATL-55.11, board `States`: See what each one needs).
+pub fn unfold(ctx: &egui::Context, queue: &str, group: &str) {
+    let fid = Id::new(("atlas-ui.queue", queue)).with(("group", group));
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            fid,
+            Fold {
+                open: true,
+                all: true,
+            },
+        )
+    });
 }
 
 /// The words under a group whose rows are not all shown.
@@ -125,6 +146,7 @@ impl<'a> Queue<'a> {
             search: None,
             views: None,
             empty: None,
+            between: None,
         }
     }
 
@@ -142,6 +164,12 @@ impl<'a> Queue<'a> {
     /// The search: its label (`Find a function or NID`) and the text searched for now.
     pub fn search(mut self, label: &'a str, text: &'a str) -> Queue<'a> {
         self.search = Some((label, text));
+        self
+    }
+
+    /// What the caller draws between the search and the groups.
+    pub fn between(mut self, draw: impl FnOnce(&mut Ui) + 'a) -> Queue<'a> {
+        self.between = Some(Box::new(draw));
         self
     }
 
@@ -258,6 +286,9 @@ impl<'a> Queue<'a> {
                     action = Some(QueueAction::View(picked));
                 }
             });
+        }
+        if let Some(draw) = self.between {
+            ui.vertical(|ui| draw(ui));
         }
         let none = self.groups.iter().all(|g| g.rows.is_empty());
         if let (true, Some(words)) = (none, self.empty) {

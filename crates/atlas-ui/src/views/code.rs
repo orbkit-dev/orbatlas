@@ -1563,8 +1563,7 @@ impl CodeView {
         let c = match &self.c {
             Some((_, _, Ok(c))) => c.clone(),
             Some((_, _, Err(r))) => {
-                let why = crate::words::refusal(r);
-                ui.label(RichText::new(why).color(tk.colour.red_soft));
+                crate::views::unread(ui, r);
                 return;
             }
             None => return,
@@ -1581,7 +1580,7 @@ impl CodeView {
         }
         if self.view == View::Listing {
             if let Some((_, _, Err(r))) = &self.listing {
-                ui.label(RichText::new(crate::words::refusal(r)).color(tk.colour.red_soft));
+                crate::views::unread(ui, r);
                 return;
             }
         }
@@ -1839,7 +1838,7 @@ impl CodeView {
         let listing = match &self.listing {
             Some((_, _, Ok(l))) => l.clone(),
             Some((_, _, Err(r))) => {
-                ui.label(RichText::new(crate::words::refusal(r)).color(tk.colour.red_soft));
+                crate::views::unread(ui, r);
                 return;
             }
             None => {

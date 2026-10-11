@@ -6,6 +6,7 @@ pub mod constants;
 pub mod customize;
 pub mod evidence;
 pub mod family_panel;
+pub mod firmware;
 pub mod function;
 pub mod functions;
 pub mod global;
@@ -16,6 +17,7 @@ pub mod manual;
 pub mod manual_material;
 pub mod module_state;
 pub mod own;
+pub mod palette;
 pub mod project;
 pub mod review;
 pub mod split;
@@ -24,3 +26,21 @@ pub mod step_panel;
 pub mod structure_model;
 pub mod structures;
 pub mod summary;
+
+/// ATL-55.11, board `States`: what did not load, said where it would have been drawn, with the
+/// way on (no dead end); while it is still asked, Loading.
+pub fn unread(ui: &mut egui::Ui, r: &atlas_api::Refusal) {
+    let t = crate::theme::Tokens::of(ui.ctx());
+    if matches!(r, atlas_api::Refusal::Loading) {
+        ui.label(
+            egui::RichText::new("Loading…")
+                .font(t.font(t.text.body))
+                .color(t.colour.muted),
+        );
+        return;
+    }
+    let why = format!("{} {}", crate::words::NOT_LOADED, crate::words::refusal(r));
+    crate::blocks::Refused::new(&why)
+        .note(crate::words::NOT_LOADED_NOTE)
+        .show(ui);
+}

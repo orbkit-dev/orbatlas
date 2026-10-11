@@ -1,5 +1,5 @@
 //! The key map: which key reaches which command. It is data, read from a file (assets/keys.ron
-//! by default), and every command is reachable without it, by the menu bar and the palette.
+//! by default), and every command is reachable without it, by the palette (ATL-55.11: no menu bar).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -107,7 +107,8 @@ impl KeyMap {
 
     /// The key of `id` as the platform writes it (⌘S on a Mac).
     pub fn words(&self, ctx: &egui::Context, id: &str) -> Option<String> {
-        self.shortcut(id).map(|s| ctx.format_shortcut(&s))
+        self.shortcut(id)
+            .map(|s| key_words(&ctx.format_shortcut(&s)))
     }
 
     /// Every command bound, with its key.
@@ -121,6 +122,20 @@ impl Default for KeyMap {
         // The default is part of the build: a test holds it to parse and to STANDARD.
         KeyMap::parse(DEFAULT).unwrap_or(KeyMap { binds: Vec::new() })
     }
+}
+
+/// A key as the boards write it (ATL-55.11, board `Palette`): `Ctrl+[`, not egui's
+/// `Ctrl+OpenBracket`; `Esc`, not `Escape`.
+pub fn key_words(formatted: &str) -> String {
+    [
+        ("OpenBracket", "["),
+        ("CloseBracket", "]"),
+        ("Escape", "Esc"),
+    ]
+    .iter()
+    .fold(formatted.to_string(), |w, (name, word)| {
+        w.replace(name, word)
+    })
 }
 
 fn viewer_path() -> Option<PathBuf> {

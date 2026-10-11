@@ -1496,13 +1496,13 @@ fn material(
 /// left of it. The structure clicked, by its key.
 fn queue(
     ui: &mut Ui,
-    t: &Theme,
+    _t: &Theme,
     layouts: &Result<atlas_api::Layouts, Refusal>,
     selected: Option<&str>,
 ) -> Option<String> {
     let l = match layouts {
         Err(r) => {
-            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+            crate::views::unread(ui, r);
             return None;
         }
         Ok(l) => l,

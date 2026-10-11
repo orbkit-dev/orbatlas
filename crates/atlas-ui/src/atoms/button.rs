@@ -1,7 +1,8 @@
 //! Button: the boards' three buttons. Primary (green, bold: the one step's answer, bound to
 //! Enter), Secondary (outlined), Proposal (teal: the fix that is proposed, under a refusal), each
 //! full-sized or small; one that cannot be pressed is drawn so and says why beside it. ATL-55.10:
-//! Caution (amber outlined: what sets a warning right).
+//! Caution (amber outlined: what sets a warning right); ATL-55.11: Danger (red outlined: what
+//! cannot be taken back).
 
 use egui::{Response, Sense, Ui, Widget, WidgetInfo, WidgetText, WidgetType};
 
@@ -14,6 +15,9 @@ pub enum ButtonKind {
     Proposal,
     /// Outlined in amber: what sets a warning right (board `Project`: Regenerate measurements).
     Caution,
+    /// Outlined in red on its wash: what cannot be taken back (board `Saving`: Discard 3 edits,
+    /// ATL-55.11).
+    Danger,
 }
 
 #[derive(Clone, Debug)]
@@ -113,6 +117,7 @@ impl Widget for Button<'_> {
             }
             (true, ButtonKind::Proposal) => (c.teal_fill, Some(c.teal_line), c.teal),
             (true, ButtonKind::Caution) => (egui::Color32::TRANSPARENT, Some(c.amber), c.amber),
+            (true, ButtonKind::Danger) => (c.red_fill, Some(c.red_line), c.red_soft),
         };
         let font = if self.kind == ButtonKind::Primary && !self.small {
             t.bold_in(ui.ctx(), t.text.body)

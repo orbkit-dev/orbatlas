@@ -285,8 +285,7 @@ fn s_digest_note() -> H {
 
 fn s_store_add_firmware() -> H {
     let mut h = window(stale(), Some(named("sceTinyTakesPath")));
-    button(&mut h, "Store");
-    button(&mut h, "Add firmware…");
+    support::command(&mut h, "Add a firmware dump to the store…");
     type_into(&mut h, "dump directory", "../dump");
     type_into(&mut h, "firmware", "9.00");
     h
@@ -604,13 +603,104 @@ fn s_split() -> H {
     h
 }
 
+/// Board `Palette`: ⌘K with nothing typed: what can be done here, Show and Go to.
 fn s_palette() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::K);
-    h.run_steps(3);
-    h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("the");
     h.run_steps(4);
+    h
+}
+
+/// Board `Palette`: a name typed: the functions it finds, their FreeBSD pages, the commands.
+fn s_palette_found() -> H {
+    let mut h = s_palette();
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+        .type_text("Takes");
+    h.run_steps(6);
+    h
+}
+
+/// Board `Palette`: the `?` key's shortcut sheet.
+fn s_shortcuts() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    h.event(egui::Event::Text(atlas_ui::shell::SHEET_KEY.into()));
+    h.run_steps(4);
+    h
+}
+
+/// Board `Saving`: one Take, then the top bar's unsaved edits opened.
+fn s_unsaved() -> H {
+    let mut h = s_steps_take();
+    button(&mut h, "Accept sceTinyPassesSecond");
+    button(&mut h, &atlas_ui::blocks::shell::unsaved_words(1));
+    h
+}
+
+/// Board `Saving`: Discard all…, the one place that asks twice.
+fn s_discard() -> H {
+    let mut h = s_unsaved();
+    button(&mut h, atlas_ui::blocks::saving::DISCARD_ALL);
+    h
+}
+
+/// Board `States`: a function whose measurements are missing (planted: its steps and its C taken
+/// out of tiny's answers).
+fn s_cannot_show() -> H {
+    let mut r = tiny().recording().clone();
+    let f = named("sceTinyTakesPath");
+    r.steps.retain(|s| s.function != f);
+    r.c.retain(|c| c.function != f);
+    window(Fake::new(r), Some(f))
+}
+
+/// Board `States`: a search that finds nothing, and the names close to it.
+fn s_no_match() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    button(
+        &mut h,
+        &atlas_ui::blocks::shell::show_label("function list"),
+    );
+    type_into(&mut h, atlas_ui::views::functions::SEARCH, xtask_no_match());
+    h.run_steps(4);
+    h
+}
+
+/// The search tiny's recordings answer with nothing (xtask record's NO_MATCH).
+fn xtask_no_match() -> &'static str {
+    "Tkaes"
+}
+
+/// Board `Firmware`: 9.00 planted beside 11.00, compared while sceTinyPassesSecond is named.
+fn s_firmware_compare() -> H {
+    let mut h = window(
+        support::firmware::two_firmwares(),
+        Some(named("sceTinyPassesSecond")),
+    );
+    h.state_mut().version.as_mut().expect("a version").compare =
+        Some(support::firmware::OTHER.into());
+    h.run_steps(6);
+    h
+}
+
+/// Board `Firmware`: 9.00 read, its functions marked.
+fn s_firmware_reading() -> H {
+    let mut h = window(
+        support::firmware::two_firmwares(),
+        Some(named("sceTinyPassesSecond")),
+    );
+    button(&mut h, "libSceTiny · PS4 11.00");
+    let other = format!(
+        "{} {}",
+        support::firmware::OTHER,
+        atlas_ui::words::OTHER_FIRMWARE
+    );
+    h.query_all_by_label(&other)
+        .next()
+        .expect("9.00 offered")
+        .click();
+    h.run_steps(3);
+    h.key_press(Key::Escape);
+    h.run_steps(6);
     h
 }
 
@@ -620,8 +710,7 @@ fn s_canary_folded() -> H {
 
 fn s_canary_compiler() -> H {
     let mut h = s_canary_folded();
-    button(&mut h, "View");
-    button(&mut h, "Show compiler-inserted code");
+    support::command(&mut h, "The compiler's folded code");
     h
 }
 
@@ -812,17 +901,15 @@ fn s_name_it() -> H {
 fn s_quit() -> H {
     let mut h = s_steps_take();
     button(&mut h, "Accept sceTinyPassesSecond");
-    button(&mut h, "File");
-    item(&mut h, "Quit");
+    support::command(&mut h, "Quit");
     h
 }
 
-/// `pr` reviewed from File > Review pull request…, which asks for it in Review's queue; its
+/// `pr` reviewed from the palette's Review a pull request…, which asks for it in Review's queue; its
 /// review runs in its row there (ATL-55.10).
 fn reviewed(pr: &str) -> H {
     let mut h = window(reviews(), Some(named("sceTinyTakesPath")));
-    button(&mut h, "File");
-    item(&mut h, "Review pull request…");
+    support::command(&mut h, "Review a pull request…");
     type_into(&mut h, atlas_ui::words::REVIEW_FIELD, pr);
     button(&mut h, atlas_ui::words::REVIEW_START);
     for _ in 0..400 {
@@ -854,6 +941,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("functions-queue", s_functions_queue),
     ("functions-conflict", s_functions_conflict),
     ("palette", s_palette),
+    ("palette-found", s_palette_found),
+    ("shortcuts", s_shortcuts),
     ("project", s_project),
     ("functions-set", s_functions_set),
     ("digest-note", s_digest_note),
@@ -902,7 +991,13 @@ const SHOTS: &[(&str, Make)] = &[
     ("name-it", s_name_it),
     ("review", s_review),
     ("review-change", s_review_change),
+    ("unsaved", s_unsaved),
+    ("discard", s_discard),
     ("quit", s_quit),
+    ("cannot-show", s_cannot_show),
+    ("no-match", s_no_match),
+    ("firmware-compare", s_firmware_compare),
+    ("firmware-reading", s_firmware_reading),
 ];
 
 // ---- the images: drawn, written, compared (support::images).

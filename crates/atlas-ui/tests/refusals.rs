@@ -234,21 +234,29 @@ fn noted(record_the_job: bool) -> Recording {
 
 #[test]
 fn a_job_of_no_form_refused_is_said_beside_its_button() {
-    let mut h = window(noted(false), vec![Tab::Steps], None);
-    let button = h.get_by_role_and_label(Role::Button, "Regenerate").rect();
-    h.get_by_role_and_label(Role::Button, "Regenerate").click();
+    // ATL-55.11: no notes bar; the note's job is in Project's card.
+    let mut h = window(noted(false), vec![Tab::Project], None);
+    let regenerate = atlas_ui::words::REGENERATE;
+    let button = h.get_by_role_and_label(Role::Button, regenerate).rect();
+    h.get_by_role_and_label(Role::Button, regenerate).click();
     h.run_steps(4);
     let (_, why) = h.state().jobs.refused.clone().expect("the refusal is kept");
     assert!(why.contains("not recorded"), "{why}");
-    let refusal = refusal_rect(&h, &why).expect("the refusal is not drawn");
+    // In Project the job's card is its row: the refusal is its text, beside its button.
+    let refusal = h
+        .query_all_by_label_contains(&atlas_ui::words::plain(&why))
+        .next()
+        .map(|n| n.rect())
+        .expect("the refusal is not drawn");
     assert!(
-        refusal.top() >= button.bottom() - 1.0 && refusal.top() - button.bottom() < 48.0,
+        (refusal.center().y - button.center().y).abs() < 120.0,
         "the refusal {refusal:?} is not beside its button {button:?}"
     );
     assert_eq!(h.state().status, None, "the status bar said it");
     // Control: recorded, it starts and nothing is refused.
-    let mut h = window(noted(true), vec![Tab::Steps], None);
-    h.get_by_role_and_label(Role::Button, "Regenerate").click();
+    let mut h = window(noted(true), vec![Tab::Project], None);
+    h.get_by_role_and_label(Role::Button, atlas_ui::words::REGENERATE)
+        .click();
     h.run_steps(4);
     assert!(h.state().jobs.refused.is_none());
     assert!(h.state().jobs.progress().is_some(), "the job did not start");

@@ -96,6 +96,19 @@ pub struct FunctionView {
     pub pulled: Option<(FunctionId, String, super::manual_material::Pulling)>,
     /// The function the steps last answered for, and its name, as the material's head says it.
     pub named: Option<(FunctionId, String)>,
+    /// What the card drawn last offers (ATL-55.11): the palette lists its button and Skip.
+    pub offered: crate::views::palette::Here,
+    /// What the palette asked of the card: pressed as its own button is, the next frame.
+    pub asked: Option<StepCardAction>,
+    /// ATL-55.11, board `States`: the library's Measure asked from a function that cannot be
+    /// shown, for the shell to start; the tool's own message shown under it.
+    pub measure_asked: bool,
+    pub own_message: bool,
+    /// ATL-55.11, board `Firmware`: what another firmware compared says of the declaration, set
+    /// by the shell each frame while one is compared.
+    pub compared: Option<(String, crate::theme::Ink)>,
+    /// ATL-55.11, board `Unnamed`: the name typed for the name step, and the NID it hashes to.
+    pub name_hash: Option<(String, Result<String, Refusal>)>,
 }
 
 /// One part of a step the card sets: what it is, its inputs' labels and values, and its source.
@@ -239,8 +252,14 @@ impl FunctionView {
                         self.named = Some((f.clone(), s.name.clone()));
                         s
                     }
+                    Err(Refusal::Loading) => {
+                        ui.label(RichText::new("Loading…").color(t.dim));
+                        return;
+                    }
                     Err(r) => {
-                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                        // The strip still says what was done, or noticed, above the state.
+                        strip(ui);
+                        self.cannot_show(ui, &f, &r);
                         return;
                     }
                 };
@@ -369,6 +388,19 @@ impl FunctionView {
                 let kind = step.map_or("", |s| s.kind.as_str());
                 self.result(ui, &result, kind, preview.as_ref());
                 strip(ui);
+                // ATL-55.11, board `Unnamed`: the name typed, hashed as it is typed.
+                self.name_hash = match (step, &self.editing) {
+                    (Some(s), Some(e)) if s.kind == "name" && Some(&e.at) == at.as_ref() => e
+                        .text
+                        .first()
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .map(|t| {
+                            let nid = atlas.nid_of(rev, &t);
+                            (t, nid)
+                        }),
+                    _ => None,
+                };
                 let action = match (step, &fill) {
                     (Some(s), Some(fill)) => {
                         let card = self.card(
@@ -382,13 +414,31 @@ impl FunctionView {
                             &evidence,
                             pull.as_ref().filter(|_| !typed_one),
                         );
-                        draw(ui, &card, egui::Id::new(("step-card", &f, shown))).map(|a| (a, card))
+                        // ATL-55.11: what the palette offers of the card, and what it asked.
+                        self.offered = crate::views::palette::Here {
+                            function: Some(steps.name.clone()),
+                            step: Some(crate::words::step(s)),
+                            primary: card
+                                .primary
+                                .as_ref()
+                                .map(|(l, why)| (l.clone(), why.is_none())),
+                            skip: card.secondary.is_some(),
+                        };
+                        let asked = self.asked.take();
+                        draw(ui, &card, egui::Id::new(("step-card", &f, shown)))
+                            .or(asked)
+                            .map(|a| (a, card))
                     }
                     (Some(_), None) => {
                         ui.label(RichText::new("Loading…").color(t.dim));
                         None
                     }
                     (None, _) => {
+                        self.offered = crate::views::palette::Here {
+                            function: Some(steps.name.clone()),
+                            ..Default::default()
+                        };
+                        self.asked = None;
                         let card = self.done_card(&steps);
                         draw(ui, &card, egui::Id::new(("step-card", &f, "done")));
                         None
@@ -514,6 +564,12 @@ impl FunctionView {
         ResultPanel::new(&title, &lines, status)
             .not_written(not_written.as_deref())
             .when_applied(when_applied)
+            .compared(
+                self.compared
+                    .as_ref()
+                    .filter(|_| !manual)
+                    .map(|(w, i)| (w.as_str(), *i)),
+            )
             .show(ui);
     }
 
@@ -985,6 +1041,7 @@ impl FunctionView {
                 Ok(None) => false,
                 Err(_) => true,
             };
+        let what_named = what.clone();
         card.primary = match (candidate, typing) {
             (Err(why), _) => Some((what, Some(why.clone()))),
             (Ok(Some(_)), true) => Some((what, None)),
@@ -999,6 +1056,27 @@ impl FunctionView {
             }
             _ => None,
         };
+        // ATL-55.11, board `Unnamed`: a name typed for an export is checked on every letter: it
+        // is right when its hash is the export's NID, and the hash is the proof.
+        if s.kind == "name" {
+            let nid = &steps.function.function;
+            let typed_now = typed.and_then(|e| e.text.first()).map(|t| t.trim());
+            match self.name_hash.as_ref() {
+                Some((t, Ok(hash))) if Some(t.as_str()) == typed_now && hash != nid => {
+                    if let Some(first) = card.inputs.first_mut() {
+                        first.2 = Some(crate::words::NOT_THIS_ONE.into());
+                    }
+                    card.input_note = Some(crate::words::KEEP_TYPING.into());
+                    // Nothing would change: a name that does not hash is refused.
+                    card.preview = None;
+                    card.primary = Some((what_named, Some(crate::words::NEEDS_A_MATCH.into())));
+                }
+                Some((t, Ok(hash))) if Some(t.as_str()) == typed_now && hash == nid => {
+                    card.input_note = Some(crate::words::HASH_IS_PROOF.into());
+                }
+                _ => {}
+            }
+        }
         // A refusal in place, what holds said (board Refused).
         if let Some(r) = &refused {
             let mut fixes = Vec::new();
@@ -1125,6 +1203,39 @@ impl FunctionView {
             pick_note: None,
             input_note: None,
             tone: Tone::Done,
+        }
+    }
+
+    /// ATL-55.11, board `States`: a function whose steps the project cannot answer. What is
+    /// missing, that the person's names are safe, the one way on (Measure the library again) and,
+    /// behind a link, the tool's own message in full.
+    fn cannot_show(&mut self, ui: &mut Ui, f: &FunctionId, r: &Refusal) {
+        use crate::blocks::{CardLook, CardPart, InfoCard};
+        use crate::theme::Ink;
+        let missing = matches!(r, Refusal::NotFound { .. });
+        let safe = crate::words::names_safe(&f.library);
+        let message = crate::words::plain(&r.to_string());
+        let mut card = InfoCard::new(CardLook::Warn)
+            .title(crate::words::CANNOT_SHOW, false)
+            .part(CardPart::Text(crate::words::cannot_show(missing), Ink::Fg))
+            .part(CardPart::Small(&safe, Ink::Soft))
+            .primary(
+                crate::words::MEASURE_AGAIN,
+                crate::atoms::ButtonKind::Primary,
+                None,
+            )
+            .label(crate::words::CANNOT_SHOW);
+        card = if self.own_message {
+            card.after(crate::words::OWN_MESSAGE_HIDE, Some(&message))
+        } else {
+            card.after(crate::words::OWN_MESSAGE, None)
+        };
+        let out = card.show(ui);
+        if out.primary {
+            self.measure_asked = true;
+        }
+        if out.after {
+            self.own_message = !self.own_message;
         }
     }
 
@@ -1276,7 +1387,7 @@ impl FunctionView {
             match atlas.carry(atlas.revision(), &fill.at.function) {
                 Ok(c) => self.carry(ui, t, atlas, &c, fill),
                 Err(r) => {
-                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                    crate::views::unread(ui, &r);
                 }
             }
         }

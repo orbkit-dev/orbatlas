@@ -39,12 +39,6 @@ fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.run_steps(2);
 }
 
-/// `menu`'s item `item`, clicked from the menu bar.
-fn menu(h: &mut Harness<'_, AtlasUi>, menu: &str, item: &str) {
-    button(h, menu);
-    button(h, item);
-}
-
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
     h.run_steps(2);
     h.get_by_role_and_label(Role::TextInput, field).click();
@@ -107,7 +101,7 @@ fn a_firmware_dump_from_the_menu_runs_in_its_row_and_a_refusal_shows_at_its_fiel
     let mut h = over(Fake::stale().paced(30));
     // Control: before it is asked, no panel takes the result's place.
     assert!(!has(&h, atlas_ui::words::DUMP_TITLE));
-    menu(&mut h, "Store", "Add firmware…");
+    support::command(&mut h, "Add a firmware dump to the store…");
     assert!(has(&h, atlas_ui::words::DUMP_TITLE), "no panel");
     assert!(
         !has(&h, atlas_ui::words::FILES),
@@ -154,8 +148,8 @@ fn a_title_from_the_palette_and_a_refused_id_shows_at_its_field() {
     let mut h = over(Fake::stale());
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(2);
-    h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("Add title");
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+        .type_text("Add a title");
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(3);
@@ -177,7 +171,7 @@ fn a_title_from_the_palette_and_a_refused_id_shows_at_its_field() {
     assert!(groups(&h).contains(&"ps4/callers/tinyapps".to_string()));
     // Control: a panel cancelled starts nothing.
     let mut h = over(Fake::stale());
-    menu(&mut h, "Store", "Add title…");
+    support::command(&mut h, "Add a title to the store…");
     assert!(has(&h, atlas_ui::words::TITLE_TITLE));
     button(&mut h, atlas_ui::words::CANCEL);
     assert!(!has(&h, atlas_ui::words::TITLE_TITLE));
@@ -244,7 +238,7 @@ fn library_measure_from_the_menu_is_refused_for_its_row_never_in_a_window() {
     // The library looked at is libSceTiny, which the recording never measures: the refusal is
     // kept for its row, and nothing starts.
     let mut h = over(Fake::stale());
-    menu(&mut h, "Library", "Measure…");
+    support::command(&mut h, "Measure this library");
     assert!(h.state().shown(Tab::Project));
     let refused = h
         .state()
@@ -311,13 +305,20 @@ fn the_digest_card_s_regenerate_runs_in_it_and_the_card_says_when_it_is_current(
 
 /// A job started from the notes bar of another workspace shows Project, where its row is.
 #[test]
-fn a_job_started_from_the_notes_bar_shows_its_row_in_project() {
+fn a_job_started_from_the_notes_strip_shows_its_row_in_project() {
+    // ATL-55.11: no notes bar. What opening noticed is a strip that leads to Project, whose card
+    // has the job that sets it right.
     let mut app = AtlasUi::new(Box::new(Fake::stale().paced(30)));
     app.show_tab(Tab::Code);
     let mut h = harness_of(app);
     h.run_steps(2);
     assert!(!h.state().shown(Tab::Project));
-    button(&mut h, "Regenerate");
+    button(&mut h, atlas_ui::words::OPEN_PROJECT);
+    assert!(
+        h.state().shown(Tab::Project),
+        "the strip did not lead to Project"
+    );
+    button(&mut h, atlas_ui::words::REGENERATE);
     assert!(h.state().shown(Tab::Project), "its row is not shown");
     assert!(has(&h, atlas_ui::words::REGENERATING));
     // Control: nothing started, the bar's workspace stays.

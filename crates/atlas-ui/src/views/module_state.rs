@@ -348,7 +348,7 @@ impl ModuleStateView {
             Ok(s) => s,
             Err(r) => {
                 column(ui, cols.material, |ui| {
-                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                    crate::views::unread(ui, &r);
                 });
                 return None;
             }
@@ -938,7 +938,7 @@ impl ModuleStateView {
             Ok(d) => d,
             Err(r) => {
                 column(ui, cols.material, |ui| {
-                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                    crate::views::unread(ui, &r);
                 });
                 return;
             }
@@ -2128,7 +2128,7 @@ fn first_item(s: Option<&ImageStructures>, ranges: &Result<Vec<Range>, Refusal>)
 /// its key.
 fn queue(
     ui: &mut Ui,
-    t: &Theme,
+    _t: &Theme,
     structures: Option<&Result<ImageStructures, Refusal>>,
     ranges: &Result<Vec<Range>, Refusal>,
     item: Option<&Item>,
@@ -2144,10 +2144,10 @@ fn queue(
     );
     ui.add_space(4.0);
     if let Some(Err(r)) = structures {
-        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+        crate::views::unread(ui, r);
     }
     if let Err(r) = ranges {
-        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+        crate::views::unread(ui, r);
     }
     let list = structures.and_then(|s| s.as_ref().ok());
     let ranges = ranges.as_ref().map(Vec::as_slice).unwrap_or_default();

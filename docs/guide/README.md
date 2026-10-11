@@ -67,11 +67,12 @@ its sets and libraries are its material, what orbsdk gets and its setup its resu
 what its file declares in the queue, the whole file in the material and the declaration selected in
 the result; Review lists the pull request and what it changes, what a change does to the result, and
 the verdict with the checks. Structures, Constants and Module state put their list in the queue, the
-subject in the material and its steps in the result. The **View**
-menu shows any view in its workspace and column.
+subject in the material and its steps in the result. The palette (⌘K) shows any view in its
+workspace and column.
 
 The window also reopens each project where you left it: the same library and function, the C or
-the assembly, the list's view and set, the steps' selected step and the way **Go > Back** goes.
+the assembly, the list's view and set, the steps' selected step and the way **Back to where you
+came from** goes.
 [Saving and quitting](saving.md#what-the-window-remembers) says how.
 
 **One selection is shared by every view.** When you choose a function in the Functions list, a
@@ -85,37 +86,67 @@ control that asked it, and changes nothing. The words are plain: what goes to th
 is for reading only, the argument count, argument 1 and 2 counted from 1, your move and later; the
 precise term, where it matters, is on the hover.
 
-The bar at the bottom shows what a command that is no edit did (a copy, a library opening). The
-context line opens **What you are looking at**: the **firmware** and another to **compare with**,
-for the selected function's library; the **platform** and the **SDK** level (every SDK, or one) are
-at the top of [Project](project.md). They are what you look at, never the project's settings.
+What a command that is no edit did (a copy, a library opening) is said in a neutral strip where the
+confirmation strip is; there is no status bar. What opening the project noticed (measurements made
+by another orbatlas, a library of the store not measured) is a strip too, *Opening the project
+noticed: …*, with **Open Project**, whose card offers what sets it right ([Jobs](jobs.md)).
 
-## Menus, keys and the command palette
+The context line opens what you are looking at: the **firmware**, and another to **compare with**,
+for the selected function's library ([Another firmware](project.md#another-firmware)); the
+**platform** and the **SDK** level (every SDK, or one) are at the top of [Project](project.md).
+They are what you look at, never the project's settings.
 
-Everything can be done with the mouse. The menu bar holds every command: **File**, **Edit**,
-**View**, **Go**, **Token**, **Store** and **Library**. Every token in the C also has its own menu,
-on a right click. The keys are the platform's standard ones:
+## The palette, the keys and the shortcut sheet
 
-| key | command |
+Everything can be done with the mouse. There is no menu bar: **Save** is in the top bar, every name
+in the code has its own menu on a right click ([The code](code.md)), the project's commands are in
+[Project](project.md), and every command is found in the palette. The top bar's
+**⌘K: anything else** opens it.
+
+![The palette with nothing typed: the step's own button, Skip this step, Undo and Save under Here, then Show and Go to](img/palette.png)
+
+With nothing typed, the palette shows what can be done right here: under **Here** (the function
+and the step shown, as `Here: sceTinyTakesPath, step "description"`) the step card's own button,
+**Skip this step**, **Undo the last edit** and **Save**; under **Show**, **The assembly next to the
+C**, **The manual page**, **FreeBSD's page for this function**, **The compiler's folded code** and
+**The list on the left**; under **Go to**, **The next function in your queue**, then Structures ·
+Constants · Module state · Project, then The whole header · Review a pull request….
+
+![The palette with "Takes" typed: the functions found with where each stands, the FreeBSD pages matched for them, and the commands](img/palette-found.png)
+
+Typing finds three things in one box: the functions of the queue's scope whose name or NID holds
+what is typed, each with where it stands and what is left of it; the FreeBSD pages matched for
+them; and the commands whose title holds it, each with its key where it has one. A section that
+finds nothing says so (`none match "…"`). The arrows move the row, **Enter** runs it or opens the
+function, **⌘Enter** opens a function without leaving your step (it is read as a call followed is,
+[The code](code.md)), **Esc** closes the palette. An address is not looked up.
+
+The keys are the platform's standard ones:
+
+| key | what it does |
 |---|---|
-| ⌘S | File > Save |
-| ⌘Q | File > Quit |
-| ⌘Z, ⇧⌘Z | Edit > Undo, Redo |
-| ⌘C, ⌘A | Edit > Copy, Select all (in the C) |
-| ⌘F | Edit > Find… (in the C) |
-| ⌘K | View > Command palette… |
-| ⌘L | View > Show or hide the queue |
-| ⌘[ | Go > Back |
-| arrows | Go > the previous or next token, the line above or below |
-| Enter | Go > Open the token's menu |
-| F2 | Token > Rename… (an internal function, [The code](code.md#an-internal-function)) |
-| Esc | closes a menu, a card, a panel that edits or a dialog |
+| Enter | accept the proposal, or open the menu of the name selected |
+| F2 | name the thing under the cursor (**Name…**) |
+| ⌘K | find or do anything |
+| ⌘F | find in the code |
+| ⌘Z, ⇧⌘Z | undo the last edit, redo |
+| ⌘S | save |
+| ⌘Q | quit |
+| ⌘C, ⌘A | copy, select everything (in the C) |
+| ⌘L | show or hide the list on the left |
+| ⌘[ | back to where you came from |
+| arrows | move through the code, name by name |
+| Esc | close a menu, a card or a panel without applying it |
+| ? | the shortcut sheet |
 
-![The command palette, finding the commands that hold "the"](img/palette.png)
+![The shortcut sheet: the keys and what each does, and where each old menu went](img/shortcuts.png)
 
-**⌘K** opens the command palette. Type part of a command's title, move with the arrows and press
-Enter. The palette lists every command with its key, if it has one, and greys out the commands that
-cannot run now.
+**?**, typed where no field takes text, shows the shortcut sheet: the keys as your key map has
+them, and, under *Looking for a menu?*, where each menu went: File's Save is in the top bar and
+opening and creating projects in Project; Undo sits next to every change and in the unsaved list;
+the workspaces are the top bar and the rest of View is the palette's Show; Go is the palette's Go
+to; a token's commands are its menu in the code, or F2; Store and Library are in Project. Esc or a
+click elsewhere closes it.
 
 The key map is data. To change it, write `~/.config/orbatlas/keys.ron` (or name another file with
 `$ORBATLAS_KEYS`) in the form of `crates/atlas-ui/assets/keys.ron`. Every key needs a modifier, or

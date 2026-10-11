@@ -92,15 +92,6 @@ fn type_into_steps(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
     h.run_steps(3);
 }
 
-/// A command's row in a menu, as it is labelled: its title and its key.
-fn row(h: &Harness<'_, AtlasUi>, id: &str) -> String {
-    let c = atlas_ui::shell::command(id).expect("a command");
-    match h.state().keys.words(&h.ctx, id) {
-        Some(k) => format!("{} {k}", c.title),
-        None => c.title.to_string(),
-    }
-}
-
 /// The row the functions list draws for the function `nid`.
 fn listed(h: &Harness<'_, AtlasUi>, nid: &str) -> String {
     let app = h.state();
@@ -235,18 +226,12 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
     assert!(status(h).starts_with("atlas_local_0 is "), "{}", status(h));
 }
 
-/// Structures opened from the View menu, TinyObject's name step chosen from its steps (ATL-55.9:
+/// Structures opened from the palette, TinyObject's name step chosen from its steps (ATL-55.9:
 /// board `Structures`), its name typed into the card's own answer, `address` given as the code
 /// read from the card's source; the card's button pressed.
 fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
-    button(h, "View");
-    // The menu's item, drawn over the top bar's workspace of the same name (ATL-55.5).
-    let layouts = row(h, "view.structures");
-    h.query_all_by_role_and_label(Role::Button, &layouts)
-        .last()
-        .unwrap_or_else(|| panic!("no item {layouts:?}"))
-        .click();
-    h.run_steps(3);
+    // ATL-55.11: no View menu; the palette's Structures.
+    support::command(h, "Structures");
     if !h.state().queue.open {
         button(h, &atlas_ui::blocks::shell::show_label("structure list"));
     }

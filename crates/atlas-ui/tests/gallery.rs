@@ -326,6 +326,50 @@ fn every_atom_is_found_by_its_words() {
                 "✗ PS4 firmware 11.00, the one this project is for",
             ][..],
         ),
+        // ATL-55.11: the palette, the sheet, saving, the states, another firmware.
+        (
+            "palette",
+            &[
+                "Accept const char *path Enter",
+                "Structures",
+                "none match \"Takes\"",
+                "sceTinyTakesPath",
+            ][..],
+        ),
+        (
+            "shortcut-sheet",
+            &[
+                "F2: name the thing under the cursor",
+                "Token: Right click it in the code, or F2.",
+            ][..],
+        ),
+        (
+            "saving",
+            &[
+                "Not saved yet",
+                "Undo Named sceTinyTakesPath",
+                "Discard 2 edits",
+                "3 edits are not saved",
+                "Not saved",
+            ][..],
+        ),
+        (
+            "states",
+            &[
+                "No project is open",
+                "This function cannot be shown",
+                "show the tool's own message",
+            ][..],
+        ),
+        (
+            "firmware",
+            &[
+                "11.00 the one your names are for",
+                "Functions in 9.00",
+                "sceTinyTakesMode: not in 9.00",
+                "11.00 only:   iVar1 = sceTinyTakesPath(param_2);",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -762,6 +806,14 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         "blocks/check_list.rs",
         "blocks/dialog_card.rs",
         "gallery/screens.rs",
+        // ATL-55.11: the palette, the sheet, saving, another firmware.
+        "blocks/palette.rs",
+        "blocks/shortcut_sheet.rs",
+        "blocks/saving.rs",
+        "blocks/code_compare.rs",
+        "blocks/compare_list.rs",
+        "blocks/firmware_pick.rs",
+        "gallery/shell.rs",
     ] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),

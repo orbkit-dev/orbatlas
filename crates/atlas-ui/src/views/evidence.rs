@@ -70,7 +70,7 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) 
                 match atlas.step_evidence(atlas.revision(), &at) {
                     Ok(entries) => evidence_blocks(ui, atlas, sel, &entries),
                     Err(r) => {
-                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                        crate::views::unread(ui, &r);
                     }
                 }
             }

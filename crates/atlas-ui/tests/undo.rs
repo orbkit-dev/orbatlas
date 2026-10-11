@@ -5,7 +5,6 @@ mod support;
 
 use atlas_api::{Command, Edit, Refusal, Subject};
 use atlas_ui::AtlasUi;
-use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
@@ -60,28 +59,14 @@ fn cmd(h: &mut Harness<'_, AtlasUi>, modifiers: Modifiers, key: Key) {
 }
 
 fn menu_item(h: &mut Harness<'_, AtlasUi>, menu: &str, item: &str) -> bool {
-    h.get_by_role_and_label(Role::Button, menu).click();
-    h.run_steps(2);
-    let label = {
-        let ctx = h.ctx.clone();
-        let id = atlas_ui::shell::COMMANDS
-            .iter()
-            .find(|c| c.title == item)
-            .expect("a command")
-            .id;
-        match h.state().keys.words(&ctx, id) {
-            Some(k) => format!("{item} {k}"),
-            None => item.to_string(),
-        }
-    };
-    let node = h.get_by_role_and_label(Role::Button, &label);
-    let enabled = !node.accesskit_node().is_disabled();
-    node.click();
-    h.run_steps(3);
+    // ATL-55.11: no menu bar; the palette finds it (`menu` names where it was).
+    let _ = menu;
+    let enabled = support::command_row(h, item).expect("the palette lists it");
+    if enabled {
+        support::command(h, item);
+    }
     enabled
 }
-
-use egui_kittest::kittest::NodeT;
 
 #[test]
 fn an_edit_is_undone_and_redone_by_its_keys() {
@@ -118,10 +103,10 @@ fn an_edit_is_undone_and_redone_by_its_keys() {
 }
 
 #[test]
-fn undo_and_redo_are_in_the_edit_menu_disabled_with_nothing_to_do() {
+fn undo_and_redo_are_in_the_palette_disabled_with_nothing_to_do() {
     let mut h = harness();
     // Control: with no edit, both are disabled and do nothing.
-    assert!(!menu_item(&mut h, "Edit", "Undo"));
+    assert!(!menu_item(&mut h, "Edit", "Undo the last edit"));
     h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(!menu_item(&mut h, "Edit", "Redo"));
@@ -129,7 +114,7 @@ fn undo_and_redo_are_in_the_edit_menu_disabled_with_nothing_to_do() {
     h.run_steps(2);
     let (old, new) = rename(&mut h);
     assert!(
-        menu_item(&mut h, "Edit", "Undo"),
+        menu_item(&mut h, "Edit", "Undo the last edit"),
         "Undo is disabled after an edit"
     );
     assert!(has(&h, &old));
@@ -138,10 +123,10 @@ fn undo_and_redo_are_in_the_edit_menu_disabled_with_nothing_to_do() {
         "Redo is disabled after an undo"
     );
     assert!(has(&h, &new));
-    // The palette lists both.
+    // The palette lists Undo before anything is typed (board `Palette`: Here), and Redo typed.
     cmd(&mut h, Modifiers::COMMAND, Key::K);
     assert!(h.query_all_by_label_contains("Undo").next().is_some());
-    assert!(h.query_all_by_label_contains("Redo").next().is_some());
+    assert!(support::command_row(&mut h, "Redo").is_some());
 }
 
 #[test]

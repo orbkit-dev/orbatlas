@@ -8,6 +8,7 @@ pub mod cache;
 pub mod components;
 pub mod gallery;
 pub mod keys;
+pub mod overlays;
 pub mod quit;
 pub mod reopen;
 pub mod shell;
@@ -241,7 +242,7 @@ impl VersionPick {
 }
 
 /// What opens the browser's preview (ATL-17): the desktop's local server, given where to ask the
-/// project and the function whose page to open. Its answer is what the status bar says.
+/// project and the function whose page to open. Its answer is said in the strip (ATL-55.11).
 pub trait Previewer {
     fn open(
         &mut self,
@@ -345,10 +346,34 @@ pub struct AtlasUi {
     /// confirmation is, never in the status bar (ATL-55.3).
     pub refused: Option<Confirmed>,
     /// What each edit Undo would take back did, in words, the last last; and what Redo would do.
-    done: Vec<String>,
-    undone: Vec<String>,
+    done: Vec<Done>,
+    undone: Vec<Done>,
     /// The strip's Undo pressed this frame.
     undo_asked: bool,
+    /// The strip's other button pressed this frame (what opening the project noticed: Project).
+    lead_asked: bool,
+    /// What the status said last, drawn as a neutral strip once when it changes (ATL-55.11: no
+    /// status bar).
+    said: Option<String>,
+    /// ATL-55.11, board `Palette`: the shortcut sheet (the `?` key) shown.
+    pub sheet: bool,
+    /// ATL-55.11, board `Saving`: the unsaved edits' list open under the top bar's words, Discard
+    /// all asking, and a save refused, said under Save where it was pressed.
+    pub unsaved_open: bool,
+    pub discard_open: bool,
+    pub save_refused: Option<String>,
+    /// The palette's content as last made, so a row chosen runs what was drawn.
+    palette_content: views::palette::Content,
+    /// ATL-55.11, board `Firmware`: another firmware read or compared, the viewer's own.
+    pub firmware_view: views::firmware::FirmwareView,
+}
+
+/// An edit done, as the unsaved list says it (board `Saving`): what it did, its library, when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Done {
+    pub words: String,
+    pub library: Option<String>,
+    pub at: std::time::Instant,
 }
 
 /// What the shell says, read after the views (ATL-55.5): the rail's words, the context line and
@@ -369,6 +394,8 @@ pub struct Confirmed {
     pub undo: bool,
     /// An edit taken back, done again, saved or dropped: said, not celebrated.
     pub neutral: bool,
+    /// Words of a button in Undo's place, where the strip leads somewhere (ATL-55.11).
+    pub lead: Option<&'static str>,
 }
 
 /// Where [`AtlasUi`] asks its project (ATL-13).
@@ -472,6 +499,14 @@ impl AtlasUi {
             done: Vec::new(),
             undone: Vec::new(),
             undo_asked: false,
+            lead_asked: false,
+            said: None,
+            sheet: false,
+            unsaved_open: false,
+            discard_open: false,
+            save_refused: None,
+            palette_content: views::palette::Content::default(),
+            firmware_view: views::firmware::FirmwareView::default(),
         }
     }
 
@@ -522,12 +557,17 @@ impl AtlasUi {
             let applied = match &e.answer {
                 Ok(a) => a,
                 Err(r) => {
-                    if from.is_none() {
+                    // ATL-55.11, board `Saving`: a save refused is said under Save, where it was
+                    // pressed.
+                    if matches!(e.edit, Edit::Save { .. }) && from.is_none() {
+                        self.save_refused = Some(words::refusal(r));
+                    } else if from.is_none() {
                         self.refused = Some(Confirmed {
                             tab,
                             text: format!("{} {}", words::refusal(r), words::NOTHING_CHANGED),
                             undo: false,
                             neutral: false,
+                            lead: None,
                         });
                     }
                     continue;
@@ -538,25 +578,35 @@ impl AtlasUi {
             let (text, undo, neutral) = match e.edit {
                 Edit::Undo => match self.done.pop() {
                     Some(w) => {
-                        self.undone.push(w.clone());
-                        (format!("Undone: {w}"), false, true)
+                        let text = format!("Undone: {}", w.words);
+                        self.undone.push(w);
+                        (text, false, true)
                     }
                     None => (said, false, true),
                 },
                 Edit::Redo => match self.undone.pop() {
                     Some(w) => {
-                        self.done.push(w.clone());
-                        (format!("Done again: {w}"), true, false)
+                        let text = format!("Done again: {}", w.words);
+                        self.done.push(Done {
+                            at: std::time::Instant::now(),
+                            ..w
+                        });
+                        (text, true, false)
                     }
                     None => (said, true, false),
                 },
                 Edit::Save { .. } | Edit::Discard => {
                     self.done.clear();
                     self.undone.clear();
+                    self.save_refused = None;
                     (said, false, true)
                 }
                 _ => {
-                    self.done.push(said.clone());
+                    self.done.push(Done {
+                        words: said.clone(),
+                        library: self.library(),
+                        at: std::time::Instant::now(),
+                    });
                     self.undone.clear();
                     (said, true, false)
                 }
@@ -566,6 +616,7 @@ impl AtlasUi {
                 text,
                 undo,
                 neutral,
+                lead: None,
             });
         }
     }
@@ -589,6 +640,21 @@ impl AtlasUi {
                 }
             }),
             "edit.copy" => self.code.range.is_some(),
+            // ATL-55.11: the step card's own buttons, where the card offers them.
+            "step.accept" => {
+                self.workspace == Workspace::Functions
+                    && self
+                        .function
+                        .offered
+                        .primary
+                        .as_ref()
+                        .is_some_and(|(_, on)| *on)
+            }
+            "step.skip" => self.workspace == Workspace::Functions && self.function.offered.skip,
+            "view.unsaved" | "file.discard" => self.shell_read.unsaved > 0,
+            "view.both" | "view.manual" | "view.freebsd" => self.sel.function.is_some(),
+            "go.next-function" => self.library().is_some(),
+            "view.firmware" | "view.shortcuts" => true,
             "view.preview" => self.previewer.is_some(),
             "view.queue" => self.workspace.queue().is_some() && !self.workspace.fixed_queue(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
@@ -635,7 +701,7 @@ impl AtlasUi {
         }
     }
 
-    /// Whether the toggle `id` is on: View > Show compiler-inserted code (ATL-24).
+    /// Whether the toggle `id` is on: the compiler's folded code shown (ATL-24).
     pub fn checked(&self, id: &str) -> bool {
         id == "code.compiler" && self.code.compiler
     }
@@ -652,7 +718,31 @@ impl AtlasUi {
         };
         match id {
             "file.save" => edit(self, Edit::Save { confirmed: vec![] }),
-            "file.discard" => edit(self, Edit::Discard),
+            // ATL-55.11, board `Saving`: discarding every edit is the one place that asks twice.
+            "file.discard" => {
+                self.unsaved_open = true;
+                self.discard_open = true;
+            }
+            "view.unsaved" => {
+                self.unsaved_open = !self.unsaved_open;
+                self.discard_open = false;
+            }
+            "step.accept" => {
+                self.function.asked = Some(blocks::StepCardAction::Accept);
+                self.show_tab(Tab::Steps);
+            }
+            "step.skip" => {
+                self.function.asked = Some(blocks::StepCardAction::Secondary);
+                self.show_tab(Tab::Steps);
+            }
+            "view.both" => {
+                self.code.view = atlas_api::View::C;
+                self.code.both = true;
+                self.show_tab(Tab::Code);
+            }
+            "view.shortcuts" => self.sheet = true,
+            "view.firmware" => self.versions_open = true,
+            "go.next-function" => self.next_function(),
             "edit.undo" => edit(self, Edit::Undo),
             "edit.redo" => edit(self, Edit::Redo),
             "edit.copy" => {
@@ -666,6 +756,7 @@ impl AtlasUi {
                 self.code.select_all();
             }
             "code.c" | "code.listing" => {
+                self.code.both = false;
                 self.code.view = if id == "code.c" {
                     atlas_api::View::C
                 } else {
@@ -783,6 +874,7 @@ impl AtlasUi {
                                 text: format!("The preview did not open: {}", words::plain(&why)),
                                 undo: false,
                                 neutral: false,
+                                lead: None,
                             })
                         }
                     }
@@ -820,9 +912,26 @@ impl AtlasUi {
     /// only where no field takes text and no popup or dialog is open; while one is, it is theirs.
     fn pressed(&mut self, ctx: &egui::Context) -> Vec<&'static str> {
         let typing = ctx.egui_wants_keyboard_input();
-        let modal = self.palette.open || self.code.customize_open() || self.quit.open();
-        let popup = modal || self.code.popup_open();
+        let modal = self.palette.open
+            || self.sheet
+            || self.discard_open
+            || self.code.customize_open()
+            || self.quit.open();
+        let popup = modal || self.code.popup_open() || self.unsaved_open || self.versions_open;
         let mut run = Vec::new();
+        // ATL-55.11, board `Palette`: `?` shows the shortcut sheet, where it is typed into nothing.
+        if !typing && !popup {
+            let asked = ctx.input_mut(|i| {
+                let n = i.events.len();
+                i.events.retain(
+                    |e| !matches!(e, egui::Event::Text(t) if t.as_str() == shell::SHEET_KEY),
+                );
+                i.events.len() != n
+            });
+            if asked {
+                run.push("view.shortcuts");
+            }
+        }
         for (id, s) in self.keys.binds().to_vec() {
             let Some(c) = shell::command(&id) else {
                 continue;
@@ -850,6 +959,46 @@ impl AtlasUi {
             }
         }
         run
+    }
+
+    /// ATL-55.11, board `Palette`: the next function of the person's move in the queue's scope,
+    /// after the one worked on, in the queue's order; its first step shown.
+    fn next_function(&mut self) {
+        let Some(library) = self.library() else {
+            return;
+        };
+        let query = atlas_api::ListQuery {
+            search: String::new(),
+            ..self.functions.query(&library)
+        };
+        let Ok(list) = self.atlas.function_list(self.atlas.revision(), &query) else {
+            return;
+        };
+        let groups = views::functions::groups(&list, self.sel.function.as_ref());
+        let Some(moves) = groups.iter().find(|g| g.key == "exhausted") else {
+            return;
+        };
+        let at = moves.rows.iter().position(|r| r.selected);
+        let next = match at {
+            Some(i) => moves.rows.get(i + 1).or(moves.rows.first()),
+            None => moves.rows.first(),
+        };
+        let Some(next) = next.filter(|r| !r.selected) else {
+            return;
+        };
+        let function = list
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .find(|r| format!("{}/{}", r.function.library, r.function.function) == next.key)
+            .map(|r| r.function.clone());
+        if let Some(f) = function {
+            self.sel = Selection {
+                function: Some(f),
+                ..Selection::default()
+            };
+            self.show_tab(Tab::Steps);
+        }
     }
 
     /// The library looked at: the function selected's, else the project's first.
@@ -880,6 +1029,17 @@ impl AtlasUi {
         }
         let pick = self.version.as_mut()?;
         Some(Ok((versions, pick)))
+    }
+
+    /// ATL-55.11, board `Firmware`: what the viewer looks at: the project's firmware, another read,
+    /// or another compared.
+    pub fn looking(&mut self) -> views::firmware::Looking {
+        let (versions, firmware, compare) = match self.versions() {
+            Some(Ok((v, pick))) => (v, pick.firmware.clone(), pick.compare.clone()),
+            _ => return views::firmware::Looking::Own,
+        };
+        let own = views::firmware::own(self.atlas.as_ref(), &versions);
+        views::firmware::looking(own.as_deref(), &firmware, compare.as_deref())
     }
 
     /// The top bar's context line (board `Main`): the set the list is narrowed to, the library and
@@ -917,7 +1077,13 @@ impl AtlasUi {
                         .find(|c| c.id == id)
                         .map_or_else(|| id.to_string(), |c| c.text.clone())
                 };
-                let mut out = format!("{} {}", text(&v.platforms, &pick.platform), pick.firmware);
+                let platform = text(&v.platforms, &pick.platform);
+                // ATL-55.11, board `Firmware`: another firmware read says so.
+                let mut out = if Some(&pick.firmware) == v.firmwares.first().map(|c| &c.id) {
+                    format!("{platform} {}", pick.firmware)
+                } else {
+                    format!("{platform} {}", words::for_reading(&pick.firmware))
+                };
                 if let Some(c) = &pick.compare {
                     out.push_str(&format!(" · compared with {c}"));
                 }
@@ -940,48 +1106,53 @@ impl AtlasUi {
             return;
         }
         let mut open_project = false;
+        let _ = t;
+        // ATL-55.11, board `Firmware`: the project's firmware, another for reading, or compared.
+        let own = match self.versions() {
+            Some(Ok((v, _))) => views::firmware::own(self.atlas.as_ref(), &v),
+            _ => None,
+        };
         let r = egui::Area::new(egui::Id::new("versions-popover"))
             .order(egui::Order::Foreground)
             .fixed_pos(under.left_bottom() + egui::vec2(0.0, 6.0))
             .show(ctx, |ui| {
-                t.popup_frame()
-                    .inner_margin(egui::Margin::symmetric(14, 12))
-                    .show(ui, |ui| {
-                        ui.set_width(320.0);
-                        ui.spacing_mut().item_spacing.y = 6.0;
-                        let (versions, pick) = match self.versions() {
-                            Some(Ok(v)) => v,
-                            Some(Err(r)) => {
-                                blocks::Refused::new(&words::refusal(&r)).show(ui);
-                                return;
-                            }
-                            None => {
-                                ui.label(RichText::new("no library").color(t.dim));
-                                return;
-                            }
-                        };
-                        ui.label(RichText::new(VERSIONS_TITLE).color(t.bright).strong());
-                        ui.label(RichText::new("Firmware").color(t.muted).size(t.small));
-                        for fw in &versions.firmwares {
-                            ui.radio_value(&mut pick.firmware, fw.id.clone(), &fw.text);
-                        }
-                        ui.label(RichText::new("Compare with").color(t.muted).size(t.small));
-                        ui.radio_value(&mut pick.compare, None, "nothing");
-                        for fw in versions.firmwares.iter().filter(|c| c.id != pick.firmware) {
-                            ui.radio_value(&mut pick.compare, Some(fw.id.clone()), &fw.text);
-                        }
-                        if pick.compare.as_deref() == Some(pick.firmware.as_str()) {
-                            pick.compare = None;
-                        }
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new("Platform and SDK level are in Project.")
-                                    .size(t.small)
-                                    .color(t.soft),
-                            );
-                            open_project = ui.button("Open Project").clicked();
-                        });
-                    });
+                ui.set_width(overlays::PICK_WIDTH);
+                let (versions, pick) = match self.versions() {
+                    Some(Ok(v)) => v,
+                    Some(Err(r)) => {
+                        views::unread(ui, &r);
+                        return;
+                    }
+                    None => return,
+                };
+                let ids: Vec<&str> = versions.firmwares.iter().map(|c| c.id.as_str()).collect();
+                let at = |id: &str| ids.iter().position(|f| *f == id);
+                let own_at = own.as_deref().and_then(at).unwrap_or(0);
+                let looked = at(&pick.firmware).unwrap_or(own_at);
+                let compare = pick.compare.as_deref().and_then(at);
+                let words = [
+                    words::FIRMWARE,
+                    words::COMPARE_WITH,
+                    words::OWN_FIRMWARE,
+                    words::OTHER_FIRMWARE,
+                    words::MARKS_DIFFERS,
+                    words::PLATFORM_IN_PROJECT,
+                ];
+                match blocks::FirmwarePick::new(&ids, own_at, looked, compare, words).show(ui) {
+                    Some(blocks::PickAction::Firmware(i)) => {
+                        pick.firmware = ids[i].to_string();
+                        // Another firmware read compares nothing: it is looked at itself.
+                        pick.compare = None;
+                    }
+                    Some(blocks::PickAction::Compare(i)) => {
+                        pick.compare = i.map(|i| ids[i].to_string());
+                    }
+                    Some(blocks::PickAction::Project) => open_project = true,
+                    None => {}
+                }
+                if pick.compare.as_deref() == Some(pick.firmware.as_str()) {
+                    pick.compare = None;
+                }
             });
         let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let elsewhere = r.response.clicked_elsewhere()
@@ -1225,31 +1396,10 @@ impl AtlasUi {
             self.quit.ask(quit::Leave::Quit);
         }
         let mut run = self.pressed(&ctx);
-        egui::Panel::top("menu-bar")
-            .frame(
-                egui::Frame::new()
-                    .fill(t.panel)
-                    .inner_margin(egui::Margin::symmetric(8, 4)),
-            )
-            .show(ui, |ui| {
-                let this = &*self;
-                let enabled = |id: &str| this.enabled(id);
-                let checked = |id: &str| this.checked(id);
-                run.extend(shell::menu_bar(ui, &t, &this.keys, &enabled, &checked));
-            });
-        self.notes_bar(ui, &t);
-        // ATL-55.5: the status bar says what a command of the menu did; the version it showed is
-        // the top bar's context line now, its settings Project's.
-        egui::Panel::bottom("status")
-            .frame(
-                egui::Frame::new()
-                    .fill(t.panel)
-                    .inner_margin(egui::Margin::symmetric(8, 3)),
-            )
-            .show(ui, |ui| {
-                let text = self.status.clone().unwrap_or_default();
-                ui.label(RichText::new(text).size(t.small).color(t.dim));
-            });
+        // ATL-55.11: no menu bar, no notes bar and no status bar. Every command is in the
+        // palette (Save in the top bar too); what a command said is a neutral strip where the
+        // confirmation is; what opening the project noticed is a strip that leads to Project.
+        self.say_status();
         // ATL-55.10: a job's progress is read every frame and shown in its row; no window.
         self.jobs.poll(&ctx, self.atlas.as_mut());
         // ATL-51: `orbatlas --review <pr>` starts its review once the window is up.
@@ -1261,6 +1411,35 @@ impl AtlasUi {
         // and whether the queue is open are read after the views (`read_shell`), so the views ask
         // first, the edited view's queries before every other (ATL-38).
         let ws = self.workspace;
+        // ATL-55.11, board `Firmware`: another firmware read takes Functions' columns; one
+        // compared marks the queue, the code and the result.
+        let looking = if ws == Workspace::Functions {
+            self.looking()
+        } else {
+            views::firmware::Looking::Own
+        };
+        let reading = matches!(looking, views::firmware::Looking::Reading { .. });
+        if reading && self.queue.open {
+            self.queue.turn(false);
+        }
+        match &looking {
+            views::firmware::Looking::Comparing { other, .. } => {
+                self.function.compared = self
+                    .sel
+                    .function
+                    .as_ref()
+                    .and_then(|f| views::firmware::result_words(self.atlas.as_ref(), f, other));
+                self.functions.marks = self
+                    .library()
+                    .map(|l| views::firmware::marks(self.atlas.as_ref(), &l, other))
+                    .unwrap_or_default();
+            }
+            _ => {
+                self.function.compared = None;
+                self.functions.marks.clear();
+            }
+        }
+        let mut firmware_ask = None;
         self.settle_material();
         self.function.manual_shown = self.material == Material::Manual;
         // ATL-55.8: the C and the assembly side by side take the evidence's width too.
@@ -1310,7 +1489,7 @@ impl AtlasUi {
             .save(ws != Workspace::Review)
             // ATL-55.9, board ModuleState: what its names are, beside what is looked at.
             .badge(badge)
-            .evidence(ws.evidence())
+            .evidence(ws.evidence() && !reading)
             .wide(wide)
             .show(ui);
         let cols = shell.columns;
@@ -1325,6 +1504,18 @@ impl AtlasUi {
         let keys_free = !(self.palette.open || self.quit.open() || self.code.customize_open());
         let mut drawn = Vec::new();
         self.panel_at = None;
+        // ATL-55.11: what opening the project noticed, where no edit is said: a strip that leads
+        // to Project, whose cards say it with what sets it right (board `Project`).
+        let note = (ws != Workspace::Project && !self.notes_hidden)
+            .then(|| self.notes.first())
+            .flatten()
+            .map(|n| Confirmed {
+                tab: self.strip_tab(),
+                text: format!("{} {}", words::NOTICED, words::plain(n)),
+                undo: false,
+                neutral: true,
+                lead: Some(words::OPEN_PROJECT),
+            });
         let mut viewer = Viewer {
             atlas: self.atlas.as_mut(),
             theme: &t,
@@ -1344,9 +1535,10 @@ impl AtlasUi {
             jobs: &mut self.jobs,
             preview,
             keys_free,
-            confirmation: self.confirmation.as_ref(),
+            confirmation: self.confirmation.as_ref().or(note.as_ref()),
             refused: self.refused.as_ref(),
             undo_asked: &mut self.undo_asked,
+            lead_asked: &mut self.lead_asked,
             recent: &self.recent,
             action: &mut action,
             status: &mut self.status,
@@ -1359,9 +1551,31 @@ impl AtlasUi {
             looked: looked.as_ref(),
             version: &mut self.version,
             panel_at: &mut self.panel_at,
+            firmware: &mut self.firmware_view,
+            looking: &looking,
+            firmware_ask: &mut firmware_ask,
         };
         viewer.workspace(ui, ws, &mut drawn);
         self.drawn_at = drawn;
+        // ATL-55.11, board `Firmware`: back to the project's firmware, or no longer compared.
+        if let Some(ask) = firmware_ask {
+            let own = match &looking {
+                views::firmware::Looking::Reading { own, .. }
+                | views::firmware::Looking::Comparing { own, .. } => Some(own.clone()),
+                views::firmware::Looking::Own => None,
+            };
+            if let Some(pick) = self.version.as_mut() {
+                match ask {
+                    views::firmware::FirmwareAsk::Back => {
+                        if let Some(own) = own {
+                            pick.firmware = own;
+                        }
+                    }
+                    views::firmware::FirmwareAsk::Stop => pick.compare = None,
+                }
+            }
+            ctx.request_repaint();
+        }
         match shell.action {
             Some(blocks::ShellAction::Workspace(i)) => {
                 self.workspace = Workspace::ALL[i];
@@ -1371,6 +1585,7 @@ impl AtlasUi {
             Some(blocks::ShellAction::ToggleQueue) => run.push("view.queue"),
             Some(blocks::ShellAction::Context) => self.versions_open = !self.versions_open,
             Some(blocks::ShellAction::Palette) => run.push("view.palette"),
+            Some(blocks::ShellAction::Unsaved) => run.push("view.unsaved"),
             None => {}
         }
         if ws != self.workspace {
@@ -1471,15 +1686,20 @@ impl AtlasUi {
         }
         self.versions_popover(&ctx, &t, cols.context);
         self.read_shell(&ctx);
-        let mut palette = std::mem::take(&mut self.palette);
-        {
-            let this = &*self;
-            let enabled = |id: &str| this.enabled(id);
-            run.extend(palette.ui(&ctx, &t, &this.keys, &enabled));
-        }
-        self.palette = palette;
+        // ATL-55.11: what is drawn over the columns: the palette, the shortcut sheet, the unsaved
+        // edits' list and a save refused.
+        run.extend(self.palette_ui(&ctx));
+        self.sheet_ui(&ctx);
+        run.extend(self.unsaved_ui(&ctx, cols));
         if std::mem::take(&mut self.undo_asked) {
             run.push("edit.undo");
+        }
+        if std::mem::take(&mut self.lead_asked) {
+            self.show_tab(Tab::Project);
+        }
+        // ATL-55.11, board `States`: a function that cannot be shown, its library measured again.
+        if std::mem::take(&mut self.function.measure_asked) {
+            run.push("library.measure");
         }
         for id in run {
             self.run(id, &ctx);
@@ -1493,9 +1713,21 @@ impl AtlasUi {
         if let Some(v) = &self.views {
             v.drawn();
         }
+        // Board `Saving`: what each edit did and where, the last first, for "show them".
+        let edits: Vec<String> = if self.quit.open() {
+            self.edits_said()
+                .into_iter()
+                .map(|(w, under)| match under.split(" · ").next() {
+                    Some(l) if under.contains(" · ") => format!("{w} · {l}"),
+                    _ => w,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         match self
             .quit
-            .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status)
+            .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status, &edits)
         {
             Some(quit::Leave::Quit) => {
                 self.quit.closing = true;
@@ -1558,65 +1790,6 @@ impl AtlasUi {
             self.notes = notes;
             self.note_actions = actions;
             ctx.request_repaint();
-        }
-    }
-
-    /// What opening the project noticed, under the menu bar until put away (ATL-13).
-    fn notes_bar(&mut self, ui: &mut Ui, t: &Theme) {
-        // ATL-55.10: Project says them itself, each in its card (board `Project`).
-        if self.notes_hidden || self.notes.is_empty() || self.workspace == Workspace::Project {
-            return;
-        }
-        let notes = self.notes.clone();
-        let actions = self.note_actions.clone();
-        let mut start = None;
-        egui::Panel::top("notes-bar")
-            .frame(
-                egui::Frame::new()
-                    .fill(t.panel)
-                    .inner_margin(egui::Margin::symmetric(8, 4)),
-            )
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        for (i, n) in notes.iter().enumerate() {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(
-                                    RichText::new(format!("note: {}", words::plain(n)))
-                                        .size(t.small)
-                                        .color(t.amber),
-                                );
-                                // ATL-12: what sets the note right, as a button beside it.
-                                for a in actions.iter().filter(|a| a.note == i) {
-                                    if ui.button(words::plain(&a.title)).clicked() {
-                                        start = Some(a.job.clone());
-                                    }
-                                }
-                            });
-                            // ATL-55.3: its refusal, beside the button that asked it.
-                            let refused = self.jobs.refused.as_ref().filter(|(job, _)| {
-                                actions.iter().any(|a| a.note == i && a.job == *job)
-                            });
-                            if let Some((_, why)) = refused {
-                                blocks::Refused::new(why)
-                                    .note(words::NOTHING_CHANGED)
-                                    .show(ui);
-                            }
-                        }
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        if ui.button("hide the notes").clicked() {
-                            self.notes_hidden = true;
-                        }
-                    });
-                });
-            });
-        // ATL-55.10: its progress is in its row, in Project; a refusal stays beside the button.
-        if let Some(job) = start {
-            self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
-            if self.jobs.running() {
-                self.show_tab(Tab::Project);
-            }
         }
     }
 }
@@ -1730,6 +1903,7 @@ struct Viewer<'a> {
     confirmation: Option<&'a Confirmed>,
     refused: Option<&'a Confirmed>,
     undo_asked: &'a mut bool,
+    lead_asked: &'a mut bool,
     recent: &'a [String],
     action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
@@ -1744,6 +1918,9 @@ struct Viewer<'a> {
     looked: Option<&'a Versions>,
     version: &'a mut Option<VersionPick>,
     panel_at: &'a mut Option<Rect>,
+    firmware: &'a mut views::firmware::FirmwareView,
+    looking: &'a views::firmware::Looking,
+    firmware_ask: &'a mut Option<views::firmware::FirmwareAsk>,
 }
 
 /// What a view shown an answer from before the last edit says, while the new one is asked (ATL-38).
@@ -1760,6 +1937,30 @@ impl Viewer<'_> {
     fn workspace(&mut self, ui: &mut Ui, ws: Workspace, drawn: &mut Vec<(Tab, Rect)>) {
         let cols = self.cols;
         match ws {
+            // ATL-55.11, board `Firmware`: another firmware read, in Functions' columns.
+            Workspace::Functions
+                if matches!(self.looking, views::firmware::Looking::Reading { .. }) =>
+            {
+                let views::firmware::Looking::Reading { own, other } = self.looking else {
+                    return;
+                };
+                let library = self
+                    .sel
+                    .function
+                    .as_ref()
+                    .map(|f| f.library.clone())
+                    .unwrap_or_default();
+                *self.firmware_ask = self.firmware.reading(
+                    ui,
+                    self.atlas,
+                    &library,
+                    own,
+                    other,
+                    cols.material,
+                    cols.result,
+                    self.sel.function.as_ref(),
+                );
+            }
             Workspace::Functions => {
                 if let Some(q) = cols.queue {
                     self.pane(ui, Tab::Functions, q, drawn);
@@ -1901,6 +2102,21 @@ impl Viewer<'_> {
         });
         let mut rest = rect;
         rest.min.y = head.bottom() + f32::from(t.pad).max(8.0);
+        // ATL-55.11, board `Firmware`: another firmware compared: where the code differs, over it.
+        if let (views::firmware::Looking::Comparing { own, other }, Material::Code, Some(f)) =
+            (self.looking, *self.material, self.sel.function.clone())
+        {
+            let mut ask = None;
+            let used = blocks::shell::column(ui, rest, |ui| {
+                let top = ui.cursor().top();
+                ask = self.firmware.code(ui, self.atlas, &f, own, other, true);
+                ui.cursor().top() - top
+            });
+            if ask.is_some() {
+                *self.firmware_ask = ask;
+            }
+            rest.min.y += used + 8.0;
+        }
         let tab = match self.material {
             Material::Code => Tab::Code,
             Material::Manual => Tab::Manual,
@@ -1951,9 +2167,18 @@ impl Viewer<'_> {
             Aside::Page => {
                 let head = blocks::shell::column(ui, rect, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(Tab::Freebsd.title()).color(t.bright).strong());
+                        // ATL-55.11: the head in the boards' type, its way back a button of theirs.
+                        let tk = theme::Tokens::of(ui.ctx());
+                        ui.label(
+                            RichText::new(Tab::Freebsd.title())
+                                .font(tk.bold_in(ui.ctx(), tk.text.body))
+                                .color(tk.colour.bright),
+                        );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(BACK_TO_EVIDENCE).clicked() {
+                            let back =
+                                atoms::Button::new(BACK_TO_EVIDENCE, atoms::ButtonKind::Secondary)
+                                    .small();
+                            if ui.add(back).clicked() {
                                 *self.aside = Aside::Evidence;
                             }
                         });
@@ -2026,12 +2251,16 @@ impl Viewer<'_> {
     /// so in its corner.
     fn updating(&self, ui: &mut Ui, id: egui::Id, rect: Rect) {
         if self.views.and_then(|v| v.end(id)).is_some() {
-            let t = self.theme;
             // In its corner, inside the column: what the view is drawn in holds it.
             let corner = rect.right_top() + egui::vec2(-86.0, 0.0);
             ui.put(
                 egui::Rect::from_min_size(corner, egui::vec2(86.0, 16.0)),
-                egui::Label::new(RichText::new(UPDATING).size(t.small).color(t.dim)),
+                egui::Label::new({
+                    let tk = theme::Tokens::of(ui.ctx());
+                    RichText::new(UPDATING)
+                        .font(tk.font(tk.text.small))
+                        .color(tk.colour.muted)
+                }),
             );
         }
     }
@@ -2057,7 +2286,9 @@ impl Viewer<'_> {
                 top: 0,
                 bottom: 8,
             })
-            .show(ui, |ui| strip_of(ui, refused, confirmed, self.undo_asked));
+            .show(ui, |ui| {
+                strip_of(ui, refused, confirmed, self.undo_asked, self.lead_asked)
+            });
     }
 
     fn draw(&mut self, ui: &mut Ui, tab: Tab) {
@@ -2073,8 +2304,9 @@ impl Viewer<'_> {
                 let refused = self.refused.filter(|r| r.tab == Tab::Steps);
                 let confirmed = self.confirmation.filter(|c| c.tab == Tab::Steps);
                 let undo_asked = &mut *self.undo_asked;
+                let lead_asked = &mut *self.lead_asked;
                 let mut strip = |ui: &mut Ui| {
-                    strip_of(ui, refused, confirmed, undo_asked);
+                    strip_of(ui, refused, confirmed, undo_asked, lead_asked);
                 };
                 self.function.ui(
                     ui,
@@ -2117,8 +2349,9 @@ impl Viewer<'_> {
                 let refused = self.refused.filter(|r| r.tab == tab);
                 let confirmed = self.confirmation.filter(|c| c.tab == tab);
                 let undo_asked = &mut *self.undo_asked;
+                let lead_asked = &mut *self.lead_asked;
                 let mut strip = |ui: &mut Ui| {
-                    strip_of(ui, refused, confirmed, undo_asked);
+                    strip_of(ui, refused, confirmed, undo_asked, lead_asked);
                 };
                 let panel = self
                     .structures
@@ -2132,8 +2365,9 @@ impl Viewer<'_> {
                 let refused = self.refused.filter(|r| r.tab == tab);
                 let confirmed = self.confirmation.filter(|c| c.tab == tab);
                 let undo_asked = &mut *self.undo_asked;
+                let lead_asked = &mut *self.lead_asked;
                 let mut strip = |ui: &mut Ui| {
-                    strip_of(ui, refused, confirmed, undo_asked);
+                    strip_of(ui, refused, confirmed, undo_asked, lead_asked);
                 };
                 let panel = self
                     .module_state
@@ -2147,8 +2381,9 @@ impl Viewer<'_> {
                 let refused = self.refused.filter(|r| r.tab == tab);
                 let confirmed = self.confirmation.filter(|c| c.tab == tab);
                 let undo_asked = &mut *self.undo_asked;
+                let lead_asked = &mut *self.lead_asked;
                 let mut strip = |ui: &mut Ui| {
-                    strip_of(ui, refused, confirmed, undo_asked);
+                    strip_of(ui, refused, confirmed, undo_asked, lead_asked);
                 };
                 let panel = self
                     .constants
@@ -2177,6 +2412,7 @@ fn strip_of(
     refused: Option<&Confirmed>,
     confirmed: Option<&Confirmed>,
     undo_asked: &mut bool,
+    lead_asked: &mut bool,
 ) {
     if let Some(r) = refused {
         blocks::Refused::new(&r.text).show(ui);
@@ -2188,9 +2424,14 @@ fn strip_of(
         };
         if blocks::Confirmation::new(&c.text, tone)
             .undo(c.undo)
+            .button(c.lead)
             .show(ui)
         {
-            *undo_asked = true;
+            if c.lead.is_some() && !c.undo {
+                *lead_asked = true;
+            } else {
+                *undo_asked = true;
+            }
         }
     }
 }

@@ -174,7 +174,7 @@ pub struct FunctionC {
 }
 
 /// Code the compiler inserted, which the C shows folded into one line until it is clicked or
-/// View > Show compiler-inserted code shows it (ATL-24).
+/// The palette's The compiler's folded code shows it (ATL-24).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fold {
     /// What it is: `stack protector`.
@@ -1312,6 +1312,10 @@ pub trait Atlas: Send {
         function: &FunctionId,
         other: &str,
     ) -> Result<CodeComparison, Refusal>;
+    /// ATL-55.11, board `Unnamed`: the NID `name` hashes to, so a name typed for an export is
+    /// checked on every letter (an export's name must hash to its NID, docs/ui/redesign.md 11.5).
+    /// Nothing changes: the revision stays.
+    fn nid_of(&self, at: Revision, name: &str) -> Result<String, Refusal>;
 }
 
 #[cfg(test)]

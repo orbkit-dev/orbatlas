@@ -15,6 +15,8 @@ mod facts;
 pub use facts::*;
 mod screens;
 pub use screens::*;
+mod shell;
+pub use shell::*;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";

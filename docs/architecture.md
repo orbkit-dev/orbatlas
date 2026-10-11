@@ -87,6 +87,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   answers a library's functions at the project's firmware beside another's (the same, its facts
   differ with each fact, not at the other, only at the other), and `code_comparison` a function's
   C at both, aligned line by line; a firmware the library is not measured at is refused.
+  `nid_of` (board `Unnamed`) answers the NID a name hashes to, so a name typed for an export is
+  checked as it is typed.
 - Every choice carries its source in the same command. A command that would leave a name
   unsourced does not exist.
 
@@ -106,11 +108,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   Nothing of the layout is saved. egui_dock, its saved layouts and Reset the layout are gone.
 - **Selection is shared.** Choosing a function, a structure or a set in any view makes it the
   current subject, and every view shows its side of that subject. No view reaches into another.
-- **No keyboard-only features.** Everything is reachable with the mouse: a menu bar, context
-  menus on every token, buttons in each view. The keys are the platform's standard ones (⌘S save,
-  ⌘Z undo, ⌘F find, ⌘K the command palette, Esc closes, arrows move, Enter opens) plus the
-  command palette, which lists every command with its key, if it has one. The key map is data
-  and can be changed.
+- **No keyboard-only features.** Everything is reachable with the mouse: Save in the top bar,
+  context menus on every token, buttons in each view, and the command palette (the top bar's
+  "⌘K: anything else"), which finds every command of `shell::COMMANDS` by its title with its key,
+  if it has one. There is no menu bar (ATL-55.11). The keys are the platform's standard ones (⌘S
+  save, ⌘Z undo, ⌘F find, ⌘K the palette, Esc closes, arrows move, Enter opens, `?` the shortcut
+  sheet). The key map is data and can be changed.
 - **Components, one each:** `Chip` (a source), `Badge` (a state), `Card`, `StepList`,
   `SourceForm`, `Dialog`. They are drawn from a `Theme` of tokens (colours, radii, spacing, fonts), the
   canvas designs' tokens. The code's tokens, menus and cards are blocks since ATL-55.7 (below).
@@ -218,6 +221,23 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   entry, code and NID, files no longer generated, measured/ remade, console runs) and why it
   fails. `Shell` gains a fixed queue (never folded), a result of its own width and no Save where
   nothing is saved.
+- **Stage 9** (ATL-55.11): no menu bar, no notes bar, no status bar. `CommandPalette` (board
+  `Palette`) is drawn over the columns by `overlays`, its content made by `views::palette` from
+  atlas-api's answers: nothing typed, the step card's own button and Skip (`FunctionView::offered`,
+  pressed through `FunctionView::asked`), Undo, Save, Show and Go to; typed, the queue's functions
+  found by `function_list`'s search, their FreeBSD pages (`pages_of`) and the commands by title.
+  `ShortcutSheet` is the `?` key's. What a command says (the status) is a neutral strip where the
+  confirmation is; what opening the project noticed is a strip leading to Project. Board `Saving`:
+  `UnsavedList` under the top bar's unsaved edits (the window's own words of each edit, Undo on the
+  last), `AskCard` for Discard all (asking twice), for leaving with edits (`quit`) and for a save
+  refused, said under Save. Board `States`: an `InfoCard` says why a screen is empty and the way on
+  (no project, nothing named, nothing of your move, a function that cannot be shown, a search that
+  finds nothing with its close matches), and `views::unread` says what did not load. Board
+  `Firmware`: `FirmwarePick` under the context line; another firmware read takes Functions'
+  columns (`views::firmware`: `CompareList` of `Atlas::firmware_comparison`), one compared marks
+  the queue, the result (`ResultPanel::compared`) and the code (`CodeCompare` of
+  `Atlas::code_comparison`). Board `Unnamed`: a name typed for an export is checked with
+  `Atlas::nid_of` on every letter.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

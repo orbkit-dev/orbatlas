@@ -1,7 +1,8 @@
 //! ATL-20: leaving a project with unsaved edits asks first, over atlas-fake's tiny recording, by
-//! accessibility label: the window's close button, ⌘Q, File > Quit and opening another project
-//! each ask; Save saves then goes on, Don't Save goes on, Cancel and Esc stay, Enter is Save, and
-//! a refused save keeps the window open with why. Control: with no edit, each goes on at once.
+//! accessibility label: the window's close button, ⌘Q, the palette's Quit and opening another
+//! project each ask, with the card of board `Saving` (ATL-55.11); Save and quit (or open) saves
+//! then goes on, Quit (or open) without saving goes on, Stay and Esc stay, Enter is Save, and a
+//! refused save keeps the window open with why. Control: with no edit, each goes on at once.
 
 mod support;
 
@@ -99,10 +100,9 @@ fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
 
 /// The dialog is up, naming the project open.
 fn asking(h: &Harness<'_, AtlasUi>) -> bool {
-    let a = &h.state().atlas;
-    let root = a.project(a.revision()).map(|p| p.root).unwrap_or_default();
-    let question = format!("Do you want to save the changes you made to {root}?");
-    let shown = has(h, &question);
+    // ATL-55.11, board `Saving`: the card says how many edits are not saved.
+    let n = unsaved(h).edits();
+    let shown = has(h, &atlas_ui::quit::not_saved_words(n));
     assert_eq!(
         shown,
         h.state().quit.open(),
@@ -138,13 +138,15 @@ fn closing_with_an_edit_asks_and_cancel_keeps_the_window_and_the_edit() {
     assert!(asking(&h), "the window closed unasked");
     let u = unsaved(&h);
     let n = u.edits();
-    let words = format!(
-        "{n} unsaved edit{} in 1 library.",
-        if n == 1 { "" } else { "s" }
-    );
+    let words = atlas_ui::quit::in_words(&u.libraries());
+    assert_eq!(words, "In libSceTiny.");
     assert!(has(&h, &words), "no {words:?}");
-    assert!(has(&h, &format!("libSceTiny · {n} edit(s)")));
-    for b in ["Don't Save", "Cancel", "Save"] {
+    assert!(n > 0);
+    for b in [
+        atlas_ui::quit::QUIT_WITHOUT_SAVING,
+        atlas_ui::quit::STAY,
+        atlas_ui::quit::SAVE_AND_QUIT,
+    ] {
         assert!(
             h.query_all_by_role_and_label(Role::Button, b)
                 .next()
@@ -155,7 +157,7 @@ fn closing_with_an_edit_asks_and_cancel_keeps_the_window_and_the_edit() {
     // While it asks, a second close asks nothing more and closes nothing.
     let sent = close(&mut h);
     assert!(sent.contains(&ViewportCommand::CancelClose), "{sent:?}");
-    button(&mut h, "Cancel");
+    button(&mut h, atlas_ui::quit::STAY);
     assert!(!asking(&h));
     assert!(!closing(&h));
     assert_eq!(unsaved(&h), u, "Cancel changed what is unsaved");
@@ -179,9 +181,9 @@ fn dont_save_closes_and_saves_nothing() {
     let mut h = window(tiny());
     edit(&mut h);
     close(&mut h);
-    h.query_all_by_role_and_label(Role::Button, "Don't Save")
+    h.query_all_by_role_and_label(Role::Button, atlas_ui::quit::QUIT_WITHOUT_SAVING)
         .next()
-        .expect("Don't Save")
+        .expect("Quit without saving")
         .click();
     h.step();
     let sent = commands(&h);
@@ -198,9 +200,9 @@ fn save_saves_then_closes() {
     let mut h = window(tiny());
     edit(&mut h);
     close(&mut h);
-    h.query_all_by_role_and_label(Role::Button, "Save")
+    h.query_all_by_role_and_label(Role::Button, atlas_ui::quit::SAVE_AND_QUIT)
         .last()
-        .expect("Save")
+        .expect("Save and quit")
         .click();
     h.step();
     let sent = commands(&h);
@@ -238,7 +240,7 @@ fn a_refused_save_keeps_the_window_open_with_why() {
     let mut h = window(r);
     edit(&mut h);
     close(&mut h);
-    button(&mut h, "Save");
+    save_and_go(&mut h);
     assert!(!closing(&h), "a refused save closed the window");
     assert!(asking(&h), "a refused save put the dialog away");
     assert!(
@@ -247,7 +249,7 @@ fn a_refused_save_keeps_the_window_open_with_why() {
     );
     assert!(!unsaved(&h).is_empty());
     // Control: Don't Save still closes.
-    button(&mut h, "Don't Save");
+    leave_unsaved(&mut h);
     assert!(closing(&h));
 }
 
@@ -258,22 +260,16 @@ fn cmd_q_and_file_quit_ask_and_with_no_edit_quit_at_once() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Q);
     h.run_steps(3);
     assert!(asking(&h), "⌘Q quit unasked");
-    button(&mut h, "Cancel");
-    let quit = format!(
-        "Quit {}",
-        h.state().keys.words(&h.ctx, "file.quit").expect("a key")
-    );
-    button(&mut h, "File");
-    button(&mut h, &quit);
-    assert!(asking(&h), "File > Quit quit unasked");
+    button(&mut h, atlas_ui::quit::STAY);
+    support::command(&mut h, "Quit");
+    assert!(asking(&h), "the palette's Quit quit unasked");
     assert!(!closing(&h));
-    button(&mut h, "Cancel");
-    // Control: with no edit, ⌘Q and File > Quit quit at once.
+    button(&mut h, atlas_ui::quit::STAY);
+    // Control: with no edit, ⌘Q and the palette's Quit quit at once.
     for by_menu in [false, true] {
         let mut h = window(tiny());
         if by_menu {
-            button(&mut h, "File");
-            button(&mut h, &quit);
+            support::command(&mut h, "Quit");
         } else {
             h.key_press_modifiers(Modifiers::COMMAND, Key::Q);
             h.run_steps(3);
@@ -282,7 +278,11 @@ fn cmd_q_and_file_quit_ask_and_with_no_edit_quit_at_once() {
         assert!(
             closing(&h),
             "{} did not quit",
-            if by_menu { "File > Quit" } else { "⌘Q" }
+            if by_menu {
+                "the palette's Quit"
+            } else {
+                "⌘Q"
+            }
         );
     }
 }
@@ -314,13 +314,13 @@ fn opening_another_project_asks_and_goes_on_as_answered() {
     button(&mut h, "Open");
     assert!(asking(&h), "another project opened unasked");
     assert_eq!(root(&h), "tiny");
-    button(&mut h, "Cancel");
+    button(&mut h, atlas_ui::quit::STAY);
     assert_eq!(root(&h), "tiny", "Cancel opened it");
     assert!(!unsaved(&h).is_empty());
     // Save: saved, then opened.
     button(&mut h, "Open");
     assert!(asking(&h));
-    button(&mut h, "Save");
+    save_and_go(&mut h);
     assert_eq!(root(&h), "other", "Save did not open it");
     assert!(!closing(&h), "opening a project closed the window");
     // Don't Save, by the directory, from a recent project and from Create.
@@ -328,20 +328,20 @@ fn opening_another_project_asks_and_goes_on_as_answered() {
     type_into(&mut h, "project directory", "tiny");
     button(&mut h, "Open");
     assert!(asking(&h));
-    button(&mut h, "Don't Save");
+    leave_unsaved(&mut h);
     assert_eq!(root(&h), "tiny");
     edit(&mut h);
     button(&mut h, atlas_ui::words::OPEN_ANOTHER);
     button(&mut h, "Open other");
     assert!(asking(&h), "a recent project opened unasked");
     assert_eq!(root(&h), "tiny");
-    button(&mut h, "Don't Save");
+    leave_unsaved(&mut h);
     assert_eq!(root(&h), "other");
     edit(&mut h);
     type_into(&mut h, "new project directory", "fresh");
     button(&mut h, atlas_ui::words::CREATE);
     assert!(asking(&h), "a project was made unasked");
-    button(&mut h, "Don't Save");
+    leave_unsaved(&mut h);
     assert_eq!(root(&h), "fresh");
     // Control: with no edit, another project opens at once.
     type_into(&mut h, "project directory", "other");
@@ -400,4 +400,33 @@ fn unsaved_now(h: &Harness<'_, AtlasUi>) -> Option<atlas_api::Unsaved> {
         (Ok(u), of) if of == at => Some(u),
         _ => None,
     }
+}
+
+/// The card's Quit without saving, or Open without saving where another project is opened.
+fn leave_unsaved(h: &mut Harness<'_, AtlasUi>) {
+    let label = [
+        atlas_ui::quit::QUIT_WITHOUT_SAVING,
+        atlas_ui::quit::OPEN_WITHOUT_SAVING,
+    ]
+    .into_iter()
+    .find(|l| {
+        h.query_all_by_role_and_label(Role::Button, l)
+            .next()
+            .is_some()
+    })
+    .expect("the card's way on without saving");
+    button(h, label);
+}
+
+/// The card's Save and quit, or Save and open.
+fn save_and_go(h: &mut Harness<'_, AtlasUi>) {
+    let label = [atlas_ui::quit::SAVE_AND_QUIT, atlas_ui::quit::SAVE_AND_OPEN]
+        .into_iter()
+        .find(|l| {
+            h.query_all_by_role_and_label(Role::Button, l)
+                .next()
+                .is_some()
+        })
+        .expect("the card's Save");
+    button(h, label);
 }

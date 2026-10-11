@@ -177,6 +177,13 @@ pub fn stale(scratch: &Path) -> Result<Recording, String> {
     replay::ask(&stale_questions(), &mut open)
 }
 
+/// ATL-55.11, board `Unnamed`: names typed for a function known only by its NID (synthetic: none
+/// hashes to one of tiny's), whose NIDs the recording holds; and searches that find nothing, so
+/// the queue's close matches are drawn.
+pub const TYPED_NAMES: [&str; 2] = ["sceTinyGetObject", "sceTinyGetObj"];
+/// A search no name of tiny's holds, a letter swapped from one that does (board `States`).
+pub const NO_MATCH: &str = "Tkaes";
+
 fn once<T: PartialEq>(v: &mut Vec<T>, x: T) {
     if !v.contains(&x) {
         v.push(x);
@@ -269,6 +276,17 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             },
             ListQuery {
                 search: "MJ0kZ".into(),
+                ..ListQuery::of(&lib)
+            },
+            // ATL-55.11, board `States`: a search that finds nothing, in the library and in the
+            // set, its close matches drawn from the list unsearched.
+            ListQuery {
+                search: NO_MATCH.into(),
+                ..ListQuery::of(&lib)
+            },
+            ListQuery {
+                set: Some(tiny::SET.into()),
+                search: NO_MATCH.into(),
                 ..ListQuery::of(&lib)
             },
             // ATL-14: a library opened beside the first, one with no names file yet.
@@ -525,19 +543,37 @@ pub fn found(
     // ATL-55.11, board `Firmware`: the library beside each other firmware it is measured at, and
     // beside 9.00 whatever it is measured at (tiny is measured at 11.00 only: its refusal), and
     // the C of its first function beside the same.
-    let mut others: Vec<String> = a
-        .versions(at, &lib)
-        .map(|v| v.firmwares.into_iter().map(|c| c.id).collect())
-        .unwrap_or_default();
-    if !others.is_empty() {
-        others.remove(0);
+    // Each library whose versions are recorded (ATL-55.11: the spike's libkernel too).
+    let mut compared = vec![lib.clone()];
+    for l in &plan.versions {
+        once(&mut compared, l.clone());
     }
-    once(&mut others, "9.00".to_string());
-    for fw in others {
-        once(&mut q.firmware_comparisons, (lib.clone(), fw.clone()));
-        if let Some(f) = plan.whole.first() {
-            once(&mut q.code_comparisons, (f.clone(), fw));
+    for l in compared {
+        let mut others: Vec<String> = a
+            .versions(at, &l)
+            .map(|v| v.firmwares.into_iter().map(|c| c.id).collect())
+            .unwrap_or_default();
+        if !others.is_empty() {
+            others.remove(0);
         }
+        once(&mut others, "9.00".to_string());
+        let first = plan.whole.iter().find(|f| f.library == l);
+        for fw in others {
+            once(&mut q.firmware_comparisons, (l.clone(), fw.clone()));
+            if let Some(f) = first {
+                once(&mut q.code_comparisons, (f.clone(), fw));
+            }
+        }
+    }
+    // ATL-55.11, board `Unnamed`: the NID of each name the library's functions go by, and of the
+    // names a test types for one known only by its NID, so the check as it is typed is answered.
+    for (f, name) in a.functions() {
+        if f.library == lib && name != f.function {
+            once(&mut q.nids, name);
+        }
+    }
+    for typed in TYPED_NAMES {
+        once(&mut q.nids, typed.to_string());
     }
     q.module_state.push(lib.clone());
     if let Ok(ranges) = a.module_state(at, &lib) {

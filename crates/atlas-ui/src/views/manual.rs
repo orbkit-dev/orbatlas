@@ -280,7 +280,7 @@ impl ManualView {
         let markdown = match answer {
             Ok(p) => p.markdown.clone(),
             Err(r) => {
-                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+                crate::views::unread(ui, r);
                 return;
             }
         };

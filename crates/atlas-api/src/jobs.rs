@@ -16,17 +16,17 @@ use crate::Revision;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "job", rename_all = "snake_case")]
 pub enum Job {
-    /// Store > Add firmware…: a dump of a console's modules, laid out as on the console, as
+    /// Add a firmware dump to the store…: a dump of a console's modules, laid out as on the console, as
     /// `store add-firmware <dump> --platform <platform> --firmware <firmware>`.
     AddFirmware {
         dump: String,
         platform: String,
         firmware: String,
     },
-    /// Store > Add title…: a caller corpus (a title, or Sony's applications with an id given), as
+    /// Add a title to the store…: a caller corpus (a title, or Sony's applications with an id given), as
     /// `store add-callers <dir> [--id <id>]`.
     AddTitle { dir: String, id: Option<String> },
-    /// Library > Measure…: one library of the store into measured/, as `measure --library
+    /// Measure this library: one library of the store into measured/, as `measure --library
     /// <library> [--firmware <firmware>]` (the reference firmware unless given).
     Measure {
         library: String,
@@ -36,7 +36,7 @@ pub enum Job {
     /// only when the whole run succeeds, and this orbatlas's measuring digest recorded in
     /// orbatlas.toml.
     Regenerate,
-    /// File > Review pull request… (ATL-51): an orbdata pull request (its number, a branch or a
+    /// Review a pull request… (ATL-51): an orbdata pull request (its number, a branch or a
     /// commit of the project's repository, or another clone's path) fetched apart from the
     /// working tree, read and checked here, never run. Nothing of the project changes.
     Review { pr: String },

@@ -191,8 +191,7 @@ fn preview_in_browser_opens_the_selected_function_s_page() {
     app.sel.function = Some(takes_path());
     assert!(app.enabled("view.preview"));
     let mut h = harness_of(app);
-    click_button(&mut h, "View");
-    click_button(&mut h, "Preview in browser");
+    support::command(&mut h, "Preview in browser");
     assert_eq!(*asked.0.lock().expect("lock"), vec![Some(takes_path())]);
     assert_eq!(
         h.state().status.as_deref(),

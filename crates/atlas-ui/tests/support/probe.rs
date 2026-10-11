@@ -108,6 +108,7 @@ impl Atlas for Probe {
         range_detail(at: Revision, l: &str, s: u64, e: u64) -> Result<atlas_api::RangeDetail, Refusal>;
         firmware_comparison(at: Revision, l: &str, o: &str) -> Result<atlas_api::FirmwareComparison, Refusal>;
         code_comparison(at: Revision, f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
+        nid_of(at: Revision, n: &str) -> Result<String, Refusal>;
         function_list(at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(at: Revision, f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;

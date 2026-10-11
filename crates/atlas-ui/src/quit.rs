@@ -1,19 +1,20 @@
-//! ATL-20: leaving a project with unsaved edits asks first. Closing the window, ⌘Q, File > Quit
+//! ATL-20: leaving a project with unsaved edits asks first. Closing the window, ⌘Q, the palette's Quit
 //! and opening another project each ask the project what is unsaved; with nothing, they go on at
-//! once; with edits, the platform's dialog asks: Don't Save / Cancel / Save, Save the default
-//! (Enter), Esc cancels. Save saves, then goes on; a save refused keeps the dialog, with why.
+//! once; with edits, the card of board `Saving` asks (ATL-55.11): Save and quit (or open), Quit (or
+//! open) without saving, Stay; Save the default (Enter), Esc stays, "show them" lists the edits. Save saves, then goes on; a save refused keeps the dialog, with why.
 
-use egui::{Id, Key, Modifiers, RichText};
+use egui::{Id, Key, Modifiers};
 
 use atlas_api::{Atlas, Command, Edit, Refusal, Unsaved};
 
-use crate::components::dialog::dialog;
-use crate::theme::Theme;
+use crate::atoms::ButtonKind;
+use crate::blocks::{AskButton, AskCard, AskLine, AskLook};
+use crate::theme::{Ink, Theme};
 
 /// What waits on the answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Leave {
-    /// The window closed (its close button, ⌘Q, File > Quit).
+    /// The window closed (its close button, ⌘Q, the palette's Quit).
     Quit,
     /// Another project opened, or made.
     Open {
@@ -42,6 +43,8 @@ pub struct Quit {
     pub error: Option<String>,
     /// The window may close now: a close request is no longer cancelled.
     pub closing: bool,
+    /// The edits listed (board `Saving`: "show them").
+    pub shown: bool,
 }
 
 impl Quit {
@@ -63,6 +66,7 @@ impl Quit {
         self.leave = None;
         self.unsaved = None;
         self.error = None;
+        self.shown = false;
     }
 
     /// What to go on with this frame, where it is settled: nothing unsaved, or the dialog
@@ -74,6 +78,7 @@ impl Quit {
         t: &Theme,
         atlas: &mut dyn Atlas,
         status: &mut Option<String>,
+        edits: &[String],
     ) -> Option<Leave> {
         self.leave.as_ref()?;
         if self.unsaved.is_none() {
@@ -99,12 +104,7 @@ impl Quit {
                 answer => self.unsaved = Some(answer),
             }
         }
-        let project = atlas
-            .project(atlas.revision())
-            .ok()
-            .map(|p| name_of(&p.root))
-            .unwrap_or_else(|| "this project".into());
-        match self.dialog(ctx, t, &project)? {
+        match self.dialog(ctx, t, edits)? {
             Answer::Cancel => {
                 self.clear();
                 None
@@ -135,68 +135,87 @@ impl Quit {
         }
     }
 
-    /// The dialog, and its answer where one was given this frame.
-    fn dialog(&mut self, ctx: &egui::Context, t: &Theme, project: &str) -> Option<Answer> {
+    /// The dialog (board `Saving`: quitting, or opening another project, with unsaved edits), and
+    /// its answer where one was given this frame. Enter saves and goes on; Esc stays.
+    fn dialog(&mut self, ctx: &egui::Context, _t: &Theme, edits: &[String]) -> Option<Answer> {
         let unsaved = self.unsaved.clone()?;
-        let question = format!("Do you want to save the changes you made to {project}?");
+        let open = matches!(self.leave, Some(Leave::Open { .. }));
+        let (title, body) = match &unsaved {
+            Ok(u) => (not_saved_words(u.edits()), Some(in_words(&u.libraries()))),
+            Err(r) => (
+                "What is unsaved was not read".to_string(),
+                Some(format!(
+                    "{} Your edits may be lost if you leave now.",
+                    crate::words::refusal(r)
+                )),
+            ),
+        };
+        let (save, leave) = if open {
+            (SAVE_AND_OPEN, OPEN_WITHOUT_SAVING)
+        } else {
+            (SAVE_AND_QUIT, QUIT_WITHOUT_SAVING)
+        };
+        let rows = [
+            vec![AskButton {
+                label: save,
+                kind: ButtonKind::Primary,
+                hint: Some("Enter"),
+            }],
+            vec![
+                AskButton {
+                    label: leave,
+                    kind: ButtonKind::Secondary,
+                    hint: None,
+                },
+                AskButton {
+                    label: STAY,
+                    kind: ButtonKind::Secondary,
+                    hint: None,
+                },
+            ],
+        ];
+        let lines: Vec<AskLine<'_>> = if self.shown {
+            edits
+                .iter()
+                .map(|w| AskLine {
+                    words: w,
+                    ink: Ink::Soft,
+                    mark: None,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let error = self.error.clone();
-        let r = dialog(
-            ctx,
-            t,
-            Id::new("quit-unsaved"),
-            &question,
-            "",
-            460.0,
-            |ui| {
-                match &unsaved {
-                    Ok(u) => {
-                        let libraries = u.by_library();
-                        ui.label(RichText::new(edits_words(u)).color(t.fg));
-                        for (library, n) in libraries {
-                            ui.label(
-                                RichText::new(format!("{library} · {n} edit(s)"))
-                                    .size(t.small)
-                                    .color(t.soft),
-                            );
-                        }
-                    }
-                    Err(r) => {
-                        ui.label(
-                            RichText::new(format!(
-                                "what is unsaved was not read: {}",
-                                crate::words::refusal(r)
-                            ))
-                            .size(t.small)
-                            .color(t.amber),
-                        );
-                    }
-                }
-                ui.label(
-                    RichText::new("Your changes will be lost if you don't save them.")
-                        .size(t.small)
-                        .color(t.dim),
-                );
+        let link = (!self.shown && !edits.is_empty()).then_some(SHOW_THEM);
+        let r = egui::Modal::new(Id::new("quit-unsaved"))
+            .area(
+                egui::Modal::default_area(Id::new("quit-unsaved").with("area"))
+                    .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 90.0)),
+            )
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                ui.set_width(380.0);
+                let out = AskCard::new(AskLook::Plain, &title)
+                    .body(body.as_deref())
+                    .lines(&lines)
+                    .link(link)
+                    .rows(&rows)
+                    .show(ui);
                 if let Some(e) = &error {
                     crate::blocks::Refused::new(&format!("Not saved: {e}"))
                         .note(crate::words::NOTHING_CHANGED)
                         .show(ui);
                 }
-                let mut answer = None;
-                ui.horizontal(|ui| {
-                    if ui.button("Don't Save").clicked() {
-                        answer = Some(Answer::DontSave);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let save = egui::Button::new(RichText::new("Save").color(t.bg).strong())
-                            .fill(t.green);
-                        if ui.add(save).clicked() {
-                            answer = Some(Answer::Save);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            answer = Some(Answer::Cancel);
-                        }
-                    });
-                });
+                let mut answer = match out.button {
+                    Some((0, _)) => Some(Answer::Save),
+                    Some((1, 0)) => Some(Answer::DontSave),
+                    Some((1, _)) => Some(Answer::Cancel),
+                    _ => None,
+                };
+                if out.link {
+                    self.shown = true;
+                }
                 // Save is the default: Enter answers it, where no button has the focus.
                 let focused = ui.ctx().memory(|m| m.focused().is_some());
                 if answer.is_none()
@@ -206,12 +225,39 @@ impl Quit {
                     answer = Some(Answer::Save);
                 }
                 answer
-            },
-        );
-        if r.should_close {
+            });
+        let escape =
+            r.is_top_modal && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+        if r.backdrop_response.clicked() || escape {
             return Some(Answer::Cancel);
         }
         r.inner
+    }
+}
+
+/// The dialog's words (board `Saving`).
+pub const SAVE_AND_QUIT: &str = "Save and quit";
+pub const QUIT_WITHOUT_SAVING: &str = "Quit without saving";
+pub const SAVE_AND_OPEN: &str = "Save and open";
+pub const OPEN_WITHOUT_SAVING: &str = "Open without saving";
+pub const STAY: &str = "Stay";
+pub const SHOW_THEM: &str = "show them";
+
+/// `3 edits are not saved`.
+pub fn not_saved_words(n: usize) -> String {
+    if n == 1 {
+        "1 edit is not saved".into()
+    } else {
+        format!("{n} edits are not saved")
+    }
+}
+
+/// `In libkernel and libSceTiny.`
+pub fn in_words(libraries: &[String]) -> String {
+    match libraries {
+        [] => "In this project.".into(),
+        [one] => format!("In {one}."),
+        [rest @ .., last] => format!("In {} and {last}.", rest.join(", ")),
     }
 }
 
@@ -226,26 +272,20 @@ pub fn edits_words(u: &Unsaved) -> String {
     )
 }
 
-/// The project's name: the last component of its directory.
-fn name_of(root: &str) -> String {
-    let trimmed = root.trim_end_matches('/');
-    trimmed
-        .rsplit('/')
-        .next()
-        .filter(|n| !n.is_empty())
-        .unwrap_or(trimmed)
-        .to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_project_is_named_by_its_directory() {
-        assert_eq!(name_of("/home/u/orbdata/"), "orbdata");
-        assert_eq!(name_of("tiny"), "tiny");
-        // Control: a root of no component is said as it is.
-        assert_eq!(name_of(""), "");
+    fn the_libraries_with_edits_are_said_in_one_sentence() {
+        assert_eq!(in_words(&["libSceTiny".into()]), "In libSceTiny.");
+        assert_eq!(
+            in_words(&["libkernel".into(), "libSceTiny".into()]),
+            "In libkernel and libSceTiny."
+        );
+        assert_eq!(not_saved_words(1), "1 edit is not saved");
+        assert_eq!(not_saved_words(3), "3 edits are not saved");
+        // Control: no library is said as the project.
+        assert_eq!(in_words(&[]), "In this project.");
     }
 }

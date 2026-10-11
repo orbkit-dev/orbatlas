@@ -128,20 +128,17 @@ fn the_canary_is_folded_and_a_click_on_its_line_shows_it() {
 #[test]
 fn view_show_compiler_inserted_code_shows_it() {
     let mut h = open(canary());
-    button(&mut h, "View");
-    button(&mut h, "The C");
+    support::command(&mut h, "The C");
     assert_eq!(
         (true, false, false),
         drawn(&h),
         "another command folds nothing open"
     );
-    button(&mut h, "View");
-    button(&mut h, "Show compiler-inserted code");
+    support::command(&mut h, "The compiler's folded code");
     assert!(h.state().code.compiler);
     assert_eq!((false, false, true), drawn(&h), "every fold shown");
     shot(&mut h, "canary-compiler");
-    button(&mut h, "View");
-    button(&mut h, "Show compiler-inserted code");
+    support::command(&mut h, "The compiler's folded code");
     assert_eq!((true, false, false), drawn(&h), "folded again");
 }
 

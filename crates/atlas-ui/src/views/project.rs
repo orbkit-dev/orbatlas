@@ -345,10 +345,32 @@ impl ProjectView {
                                 action = Some(a);
                             }
                         }
+                        Err(Refusal::Loading) => {
+                            let dim = Tokens::of(ui.ctx()).colour.muted;
+                            ui.label(RichText::new("Loading…").color(dim));
+                        }
+                        // ATL-55.11, board `States`: no project open, and the two ways on.
                         Err(r) => {
-                            InfoCard::new(CardLook::Plain)
-                                .title(&words::refusal(r), false)
-                                .show(ui);
+                            let why = words::refusal(r);
+                            let missing = matches!(r, Refusal::NotFound { .. });
+                            let mut card = InfoCard::new(CardLook::Plain)
+                                .title(words::NO_PROJECT, true)
+                                .part(CardPart::Text(words::NO_PROJECT_BODY, Ink::Soft))
+                                .primary(words::OPEN_A_PROJECT, ButtonKind::Primary, None)
+                                .secondary(words::START_A_NEW_ONE)
+                                .label(words::NO_PROJECT);
+                            if !missing {
+                                card = card.part(CardPart::Small(&why, Ink::Muted));
+                            }
+                            // As wide as the board's card, not the whole column.
+                            let w = ui.available_width().min(t_card_width(ui));
+                            let out = ui.allocate_ui(egui::vec2(w, 0.0), |ui| card.show(ui)).inner;
+                            if out.primary {
+                                self.open(Panel::Projects, Some("project directory"));
+                            }
+                            if out.secondary {
+                                self.open(Panel::Projects, Some("new project directory"));
+                            }
                         }
                     }
                 });
@@ -748,13 +770,8 @@ impl ProjectView {
     ) -> Option<ProjectAction> {
         let t = Tokens::of(ui.ctx());
         let mut action = None;
+        // ATL-55.11: with no project, the material's card holds both ways on.
         let Ok(p) = project else {
-            if ui
-                .add(Button::new(words::OPEN_ANOTHER, ButtonKind::Secondary).small())
-                .clicked()
-            {
-                self.open(Panel::Projects, None);
-            }
             return None;
         };
         let progress = self.last_progress.clone();
@@ -1454,4 +1471,9 @@ impl ProjectView {
             }
         }
     }
+}
+
+/// The width of a card that stands alone on a screen (board `States`): the result column's.
+fn t_card_width(ui: &Ui) -> f32 {
+    Tokens::of(ui.ctx()).space.result
 }

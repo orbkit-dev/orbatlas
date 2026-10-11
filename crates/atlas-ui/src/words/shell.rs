@@ -1,0 +1,354 @@
+//! The words of the shell's own screens (ATL-55.11): the shortcut sheet, the unsaved edits, the
+//! empty and broken states and another firmware (boards `Palette`, `Saving`, `States`,
+//! `Firmware`).
+
+/// What opening the project noticed, said in the strip, and its way to Project.
+pub const NOTICED: &str = "Opening the project noticed:";
+pub const OPEN_PROJECT: &str = "Open Project";
+
+/// The shortcut sheet's keys (board `Palette`), by the command whose key it is.
+pub const SHEET_KEYS: [(&str, &str); 8] = [
+    (
+        "go.open",
+        "accept the proposal, or open the menu of the name selected",
+    ),
+    ("token.name", "name the thing under the cursor"),
+    ("view.palette", "find or do anything"),
+    ("edit.find", "find in the code"),
+    ("edit.undo", "undo the last edit"),
+    ("file.save", "save"),
+    ("view.queue", "show or hide the list on the left"),
+    ("go.back", "back to where you came from"),
+];
+/// The arrows' row and Esc's (they are no single command's key).
+pub const ARROWS: &str = "arrows";
+pub const ARROWS_DO: &str = "move through the code, name by name";
+pub const ESC: &str = "Esc";
+pub const ESC_DO: &str = "close a panel without applying it";
+/// The `?` key's row: this sheet.
+pub const SHEET_DO: &str = "this sheet";
+
+/// Where the old menu bar's menus went (board `Palette`), with the palette's key and Back's.
+pub fn menus(palette: &str, back: &str) -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "File",
+            "Save is in the top bar. Opening and creating projects is in Project.".into(),
+        ),
+        (
+            "Edit",
+            "Undo sits next to every change, and in the unsaved list.".into(),
+        ),
+        (
+            "View",
+            format!("The workspaces are the top bar. Everything else: {palette}, Show."),
+        ),
+        ("Go", format!("{palette}, Go to. {back} goes back.")),
+        ("Token", "Right click it in the code, or F2.".into()),
+        ("Store, Library", "Both are in Project.".into()),
+    ]
+}
+
+/// The unsaved edits (board `Saving`).
+pub const UNSAVED_NOTE: &str = "Undo takes edits back one at a time, the last first.";
+pub const DISCARD_BODY: &str = "The files on disk stay as they are. These edits are gone for good:";
+pub const KEEP_THEM: &str = "Keep them";
+pub const DISCARD_NOTE: &str =
+    "Enter and Esc both keep the edits. Discarding takes a click on its own button.";
+pub const NOT_SAVED: &str = "Not saved";
+pub const NOT_SAVED_AFTER: &str = "Your edits are still here, unsaved, waiting for you.";
+pub const NOT_SAVED_NOTE: &str =
+    "This shows where Save was pressed, not in a status bar. Nothing was written.";
+pub const STAY: &str = "Keep editing";
+
+/// `Discard 3 unsaved edits?`
+pub fn discard_question(n: usize) -> String {
+    if n == 1 {
+        "Discard 1 unsaved edit?".into()
+    } else {
+        format!("Discard {n} unsaved edits?")
+    }
+}
+
+/// `Discard 3 edits`.
+pub fn discard_button(n: usize) -> String {
+    if n == 1 {
+        "Discard 1 edit".into()
+    } else {
+        format!("Discard {n} edits")
+    }
+}
+
+/// `Saving writes 2 files: names/libkernel.yaml and names/libSceTiny.yaml.`
+pub fn saving_writes(files: &[String]) -> Option<String> {
+    let list = match files {
+        [] => return None,
+        [one] => return Some(format!("Saving writes 1 file: {one}.")),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    Some(format!("Saving writes {} files: {list}.", files.len()))
+}
+
+/// How long ago an edit was made: `just now`, `2 minutes ago`, `an hour ago`.
+pub fn ago(seconds: u64) -> String {
+    match seconds {
+        0..=59 => "just now".into(),
+        60..=119 => "a minute ago".into(),
+        120..=3599 => format!("{} minutes ago", seconds / 60),
+        3600..=7199 => "an hour ago".into(),
+        s => format!("{} hours ago", s / 3600),
+    }
+}
+
+/// What did not load, and the way on (board `States`).
+pub const NOT_LOADED: &str = "This did not load:";
+pub const NOT_LOADED_NOTE: &str =
+    "Nothing changed. Measuring the library again, in Project, reads it afresh.";
+
+/// The empty and broken states (board `States`).
+pub const CANNOT_SHOW: &str = "This function cannot be shown";
+pub const MEASURE_AGAIN: &str = "Measure the library again";
+pub const OWN_MESSAGE: &str = "show the tool's own message";
+pub const OWN_MESSAGE_HIDE: &str = "hide the tool's own message";
+
+/// Why a function cannot be shown, by what refused it: its measurements missing, or the project
+/// not answering.
+pub fn cannot_show(missing: bool) -> &'static str {
+    if missing {
+        "Its measurements are not in the project's files. The library may have been measured by \
+         an older orbatlas, before this function was covered."
+    } else {
+        "The project did not answer for it. Measuring the library again reads it afresh."
+    }
+}
+
+/// `Your names are not affected. Other functions of libSceTinyCaller open as usual.`
+pub fn names_safe(library: &str) -> String {
+    format!("Your names are not affected. Other functions of {library} open as usual.")
+}
+
+/// A library none of whose functions has a name yet.
+pub fn nothing_named(library: &str) -> String {
+    format!("Nothing is named in {library} yet")
+}
+
+/// `It is measured: 3 functions, none with a name. The first step for each is its name.`
+pub fn nothing_named_body(n: usize) -> String {
+    let functions = if n == 1 { "function" } else { "functions" };
+    format!(
+        "It is measured: {n} {functions}, none with a name. The first step for each is its name."
+    )
+}
+
+/// `Start with ojRZtAEqu7w`, and why that one.
+pub fn start_with(entry: &str) -> String {
+    format!("Start with {entry}")
+}
+pub const START_WITH_WHY: &str = "the one the tool knows most about";
+
+/// The queue with nothing of the person's move (board `States`).
+pub fn nothing_waiting(scope: &str) -> String {
+    format!("Nothing is waiting on you in {scope}")
+}
+
+/// `9 functions of the set still need a measurement before you can do anything with them.`
+pub fn still_waiting(n: usize, set: bool) -> String {
+    let of = if set { " of the set" } else { "" };
+    if n == 1 {
+        format!("1 function{of} is left for later: it needs a measurement first, or has not been opened yet.")
+    } else {
+        format!("{n} functions{of} are left for later: they need a measurement first, or have not been opened yet.")
+    }
+}
+pub const SEE_WHAT_EACH_NEEDS: &str = "See what each one needs";
+
+/// `Work on all of libkernel`.
+pub fn work_on_all(library: &str) -> String {
+    format!("Work on all of {library}")
+}
+
+/// A search that finds nothing (board `States`).
+pub const CLOSE_MATCHES: &str = "Close matches";
+
+/// `Search all of libkernel instead`: the scope widened from the set to its library.
+pub fn search_all_of(library: &str) -> String {
+    format!("Search all of {library} instead")
+}
+
+/// No project open (board `States`).
+pub const NO_PROJECT: &str = "No project is open";
+pub const NO_PROJECT_BODY: &str = "A project holds your names for one firmware. It needs a folder \
+                                   of its own and a store with the console's files.";
+
+/// Another firmware (board `Firmware`).
+pub const FIRMWARE: &str = "Firmware";
+pub const COMPARE_WITH: &str = "Compare with";
+pub const OWN_FIRMWARE: &str = "the one your names are for";
+pub const OTHER_FIRMWARE: &str = "in the store · opens for reading";
+pub const MARKS_DIFFERS: &str = "marks what differs";
+pub const PLATFORM_IN_PROJECT: &str = "Platform and SDK level are in Project. They change rarely.";
+pub const SAME_MEANS: &str = "\"The same\" means the measured facts agree: argument count, \
+                              return, what it calls. The bytes may still differ.";
+pub const STOP_COMPARING: &str = "Stop comparing";
+pub const MARKS_IN_QUEUE: &str =
+    "In the queue, a compared function carries the same short mark: the same, differs, not in it.";
+
+/// `You are looking at firmware 9.00`.
+pub fn looking_at(other: &str) -> String {
+    format!("You are looking at firmware {other}")
+}
+
+/// What reading another firmware means.
+pub fn looking_body(own: &str, other: &str) -> String {
+    format!(
+        "Your names are for {own}. Where a function is the same they are shown here too. Nothing \
+         can be named while you look at {other}."
+    )
+}
+
+/// `Back to 11.00`.
+pub fn back_to(own: &str) -> String {
+    format!("Back to {own}")
+}
+
+/// `Functions in 9.00`.
+pub fn functions_in(other: &str) -> String {
+    format!("Functions in {other}")
+}
+
+/// How a function compares, in the list of another firmware, and in its ink.
+pub fn compared(c: atlas_api::Compared, own: &str, other: &str) -> (String, crate::theme::Ink) {
+    use crate::theme::Ink;
+    match c {
+        atlas_api::Compared::Same => (format!("the same as in {own}"), Ink::Green),
+        atlas_api::Compared::Differs => ("its measured facts differ".into(), Ink::Amber),
+        atlas_api::Compared::Absent => (format!("not in {other}"), Ink::Red),
+        atlas_api::Compared::Only => (format!("only in {other}"), Ink::Blue),
+    }
+}
+
+/// The queue's short mark of a function compared (board `Firmware`).
+pub fn compared_mark(c: atlas_api::Compared, other: &str) -> String {
+    match c {
+        atlas_api::Compared::Same => "the same".into(),
+        atlas_api::Compared::Differs => "differs".into(),
+        atlas_api::Compared::Absent => format!("not in {other}"),
+        atlas_api::Compared::Only => format!("only in {other}"),
+    }
+}
+
+/// A measured fact compared, in plain words (`arity floor` is the least argument count).
+pub fn fact_words(fact: &str) -> String {
+    let at = |rest: &str| {
+        rest.trim_end_matches(']')
+            .parse::<usize>()
+            .map(|n| n + 1)
+            .ok()
+    };
+    if let Some(rest) = fact.strip_prefix("classes[") {
+        if let Some(n) = at(rest) {
+            return format!("argument {n}'s register class");
+        }
+    }
+    if let Some(rest) = fact.strip_prefix("widths[") {
+        if let Some(n) = at(rest) {
+            return format!("argument {n}'s width");
+        }
+    }
+    match fact {
+        "arity floor" => "the least argument count".into(),
+        "arity ceiling" => "the most arguments".into(),
+        "float arity floor" => "the least float arguments".into(),
+        "float arity ceiling" => "the most float arguments".into(),
+        "variadic" => "whether it is variadic".into(),
+        "returns" => "what it returns".into(),
+        "syscalls" => "the system calls it makes".into(),
+        "stub calls" => "the calls it makes".into(),
+        "sdk gates" => "the SDK versions it checks".into(),
+        other => crate::words::plain(other),
+    }
+}
+
+/// What the result says of the declaration while another firmware is compared.
+pub fn fits(other: &str) -> String {
+    format!("The same declaration fits {other}.")
+}
+
+/// `At 9.00 the code measures otherwise: the least argument count (2, here 1).`
+pub fn differs_at(other: &str, facts: &[atlas_api::FactDiffers]) -> String {
+    let said: Vec<String> = facts
+        .iter()
+        .map(|f| {
+            let v = |x: &Option<String>| x.clone().unwrap_or_else(|| "nothing".into());
+            format!(
+                "{} ({}, here {})",
+                fact_words(&f.fact),
+                v(&f.there),
+                v(&f.here)
+            )
+        })
+        .collect();
+    format!(
+        "At {other} the code measures otherwise: {}.",
+        said.join("; ")
+    )
+}
+
+/// The C compared: `differs from 9.00 in 1 place`, or the same.
+pub fn code_differs(other: &str, places: usize) -> String {
+    match places {
+        0 => format!("is the same as in {other}"),
+        1 => format!("differs from {other} in 1 place"),
+        n => format!("differs from {other} in {n} places"),
+    }
+}
+
+/// A line one firmware alone has: `11.00 only`.
+pub fn only(firmware: &str) -> String {
+    format!("{firmware} only")
+}
+
+/// `Show 9.00 side by side`, and back.
+pub fn side_by_side(other: &str, shown: bool) -> String {
+    if shown {
+        format!("Hide {other}")
+    } else {
+        format!("Show {other} side by side")
+    }
+}
+
+/// The context line's part while another firmware is read or compared.
+pub fn for_reading(other: &str) -> String {
+    format!("{other}, for reading")
+}
+
+/// A name typed for a function known only by its NID (board `Unnamed`).
+pub const NOT_THIS_ONE: &str = "Not this one: it hashes to a different code.";
+pub const KEEP_TYPING: &str = "Keep typing. The check runs on every letter.";
+pub const NEEDS_A_MATCH: &str = "needs a name that matches";
+pub const HASH_IS_PROOF: &str =
+    "It hashes to the code. A matching name needs no other source: the \
+                                 hash is the proof.";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_unsaved_words_count_and_list() {
+        assert_eq!(discard_question(3), "Discard 3 unsaved edits?");
+        assert_eq!(discard_button(1), "Discard 1 edit");
+        assert_eq!(
+            saving_writes(&[
+                "names/libkernel.yaml".into(),
+                "names/libSceTiny.yaml".into()
+            ])
+            .as_deref(),
+            Some("Saving writes 2 files: names/libkernel.yaml and names/libSceTiny.yaml.")
+        );
+        assert_eq!(ago(5), "just now");
+        assert_eq!(ago(150), "2 minutes ago");
+        // Control: nothing to write says nothing.
+        assert_eq!(saving_writes(&[]), None);
+    }
+}

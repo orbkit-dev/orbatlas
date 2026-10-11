@@ -1237,4 +1237,10 @@ impl Atlas for Cached {
             a.code_comparison(at, &f, &o)
         })
     }
+
+    // ATL-55.11: a name's NID, checked as a name is typed.
+    fn nid_of(&self, at: Revision, name: &str) -> Result<String, Refusal> {
+        let n = name.to_string();
+        self.ask(key!("nid_of", name), at, move |a| a.nid_of(at, &n))
+    }
 }

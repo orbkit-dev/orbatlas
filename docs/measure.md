@@ -74,9 +74,10 @@ on the owner's store. It replaced atlas-measure's tests/parity.rs.
 
 The desktop runs the same paths as atlas-api's **jobs** (ATL-12), each in the row of Project it
 belongs to (ATL-55.10): a firmware dump and a title from their panels (`store add-firmware`, `store
-add-callers`; also Store > Add firmware… and Add title…), Measure in the row of a library the store
-exports with no measured/ file (`measure --library`; also Library > Measure…, for the library looked
-at) and the measurements' card's Regenerate measurements (`measure --all`). Each is also in the
+add-callers`; also the palette's Add a firmware dump to the store… and Add a title to the
+store…), Measure in the row of a library the store exports with no measured/ file (`measure
+--library`; also the palette's Measure this library, for the library looked at)
+and the measurements' card's Regenerate measurements (`measure --all`). Each is also in the
 command palette. A person picks a job's inputs, never a number.
 
 - A job is started against the project's revision and refused, naming the field of its form

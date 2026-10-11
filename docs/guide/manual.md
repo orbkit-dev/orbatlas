@@ -33,7 +33,7 @@ it; [What is generated](generated.md) says how its errors are named.
 
 ## FreeBSD's page
 
-**View > FreeBSD's page** opens the FreeBSD page matched for the function in the evidence column's
+**FreeBSD's page for this function**, in the palette, opens the FreeBSD page matched for the function in the evidence column's
 place: a reference, never edited. Its head says the tree it is read from and how it matches the
 function; under it, each of its sections with what the function's page takes of it (*1 pulled*,
 *not offered: Sony's differ*, *yours comes from the prototype*, *never pulled*). The section the

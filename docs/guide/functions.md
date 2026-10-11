@@ -17,7 +17,8 @@ At the top:
   function. Under the buttons the queue says what it lists: `68 exported functions of
   libSceTiny.`, or `2 functions of set tiny in libSceTiny.`; its hover is the library's tally,
   `your move 2 · later 64 · ready 0 · not yours 2`.
-- **Find a function or NID**: a search box. A search that finds nothing says so.
+- **Find a function or NID**: a search box. A search that finds nothing says so, with the close
+  matches ([below](#when-the-queue-shows-nothing-to-do)).
 - **view**: `all`, `sce` (the functions with a known `sce` name), `named`, `no name yet`,
   `conflicts`, or `not exported` (the functions the image does not export, below).
 
@@ -57,3 +58,29 @@ exported, named` (named for reading only) and `not exported, no name yet`, each 
 it: `called from N places`. Click a row to open its C, where it is named and typed ([An internal
 function](code.md#an-internal-function)). A set narrows the view to nothing: a set's members are
 exports.
+
+## When the queue shows nothing to do
+
+The queue never leaves you at a blank list: it says why and what to do next.
+
+- **Nothing named yet.** In a library none of whose functions has a name, a card says *Nothing is
+  named in libSceTinyCaller yet*, how many functions it measures, that the first step of each is
+  its name, and **Start with** the one the tool knows most about.
+- **Nothing is your move.** Where every function waits for later, the card *Your move 0* says
+  *Nothing is waiting on you in* the set or the library, and how many are left for later; **See
+  what each one needs** opens Later, and, in a set, **Work on all of** the library widens the scope.
+- **A search that finds nothing** says *No function in libSceTiny matches "Tkaes".* and lists the
+  **Close matches**, the names a letter or two away; in a set, **Search all of** the library
+  searches the whole library.
+
+![A search that finds nothing: No function in libSceTiny matches "Tkaes", and its close matches](img/no-match.png)
+
+A function whose measurements cannot be read is said in the result column, beside the code:
+
+![This function cannot be shown: its measurements are not in the project's files, your names are not affected, Measure the library again, and the tool's own message behind a link](img/cannot-show.png)
+
+*This function cannot be shown* says what is missing, that your names are not affected and that the
+library's other functions open as usual. **Measure the library again** measures it in its row in
+[Project](project.md) ([Jobs](jobs.md)); **show the tool's own message** shows the precise words.
+Anything else that did not load says *This did not load:* and why, where it would be drawn, with
+the way on.

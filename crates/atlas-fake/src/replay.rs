@@ -81,6 +81,8 @@ pub struct Questions {
     /// ATL-55.11: the firmware comparisons, by library and by function, with the other firmware.
     pub firmware_comparisons: Vec<(String, String)>,
     pub code_comparisons: Vec<(FunctionId, String)>,
+    /// ATL-55.11: the names whose NID is asked.
+    pub nids: Vec<String>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -168,6 +170,7 @@ impl Questions {
             edit_trials: keys(&r.edit_trials),
             firmware_comparisons: keys(&r.firmware_comparisons),
             code_comparisons: keys(&r.code_comparisons),
+            nids: keys(&r.nids),
         }
     }
 }
@@ -517,6 +520,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     for (f, fw) in &q.code_comparisons {
         let answer = a.code_comparison(at, f, fw);
         r.code_comparisons.push(((f.clone(), fw.clone()), answer));
+    }
+    for n in &q.nids {
+        if let Ok(nid) = a.nid_of(at, n) {
+            r.nids.push((n.clone(), nid));
+        }
     }
     r
 }

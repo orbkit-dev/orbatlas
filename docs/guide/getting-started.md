@@ -57,11 +57,11 @@ shows as `<store>/…`.
 
 Opening checks the project: that this orbatlas measures as the data was measured (the measuring
 digest), that the data directories are there, and that the store holds what the project needs. A
-disagreement does not stop the window opening. It shows as a **note** under the menu bar, and in
-[Project](project.md) as a card of its own; the digest's card offers Regenerate measurements
-([Jobs](jobs.md)). **hide the notes** puts the notes under the menu bar away.
+disagreement does not stop the window opening. It shows as a strip, *Opening the project noticed:
+…*, where the confirmation strip is, with **Open Project**; in [Project](project.md) it is a card
+of its own, and the digest's card offers Regenerate measurements ([Jobs](jobs.md)).
 
-**File > Open a project…** and **File > New project…** open another project, or make one with its
+**Open a project…** and **Start a new project…**, in the palette, open another project, or make one with its
 store and the firmware its names are for, from [Project](project.md)'s dialog in its result column. The project you leave asks about unsaved edits first
 ([Saving and quitting](saving.md)).
 
@@ -80,7 +80,8 @@ cargo run --release -p atlas-cli -- store add-hardware <log>
 cargo run --release -p atlas-cli -- store list | verify | path
 ```
 
-In the window, **Store > Add firmware…** and **Store > Add title…** do the same as `add-firmware`
+In the window, **Add a firmware dump to the store…** and **Add a title to the store…** (in
+Project, or the palette) do the same as `add-firmware`
 and `add-callers`, with their progress and Cancel ([Jobs](jobs.md)). [Project](project.md)
 shows the store's contents, and you can point the window at another store from there.
 [project-file.md](../project-file.md#the-store) gives the store's layout and the rules of each

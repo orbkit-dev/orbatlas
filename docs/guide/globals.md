@@ -1,7 +1,7 @@
 # Globals
 
 A global in the C (`xRam…`, `iRam…`, or an object the image exports or imports by its NID) is
-named with **Name…** (F2) from its token menu, or with **Token > Name the global…**. Its panel
+named with **Name…** (F2) from its token menu, or with **Name the global…** in the palette. Its panel
 opens in the evidence column's place, beside the C, titled *Name the global at* its address (*Name
 the object at* for one the image exports or imports), with where a name goes: *for reading only*, or
 *goes to the header* for an object named by its NID. The lines of the C that print it are marked

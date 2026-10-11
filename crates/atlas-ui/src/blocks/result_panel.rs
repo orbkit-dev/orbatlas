@@ -9,7 +9,7 @@
 use egui::{RichText, Ui, WidgetInfo, WidgetType};
 
 use super::super::atoms::{DiffLine, Mark};
-use crate::theme::Tokens;
+use crate::theme::{Ink, Tokens};
 
 /// The label the panel is found by: `result: <title>`.
 pub fn label(title: &str) -> String {
@@ -50,6 +50,8 @@ pub struct ResultPanel<'a> {
     status: Status<'a>,
     written: Option<&'a str>,
     when_applied: bool,
+    /// What another firmware compared says of it (ATL-55.11, board `Firmware`), in its ink.
+    compared: Option<(&'a str, Ink)>,
 }
 
 impl<'a> ResultPanel<'a> {
@@ -65,6 +67,7 @@ impl<'a> ResultPanel<'a> {
             status,
             written: None,
             when_applied: false,
+            compared: None,
         }
     }
 
@@ -78,6 +81,12 @@ impl<'a> ResultPanel<'a> {
     /// of its own under the status line (owner, 2026-10-09), while a change is tried.
     pub fn when_applied(mut self, when: bool) -> ResultPanel<'a> {
         self.when_applied = when;
+        self
+    }
+
+    /// What another firmware compared says of it: "The same declaration fits 9.00." in green.
+    pub fn compared(mut self, compared: Option<(&'a str, Ink)>) -> ResultPanel<'a> {
+        self.compared = compared;
         self
     }
 
@@ -154,6 +163,16 @@ impl<'a> ResultPanel<'a> {
                             RichText::new(WHEN_APPLIED)
                                 .font(t.font(t.text.small))
                                 .color(c.muted),
+                        )
+                        .wrap(),
+                    );
+                }
+                if let Some((words, ink)) = self.compared {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(words)
+                                .font(t.font(t.text.small))
+                                .color(t.ink(ink)),
                         )
                         .wrap(),
                     );

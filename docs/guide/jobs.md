@@ -15,14 +15,14 @@ a title id.
 
 ![Add a firmware dump, in Project's result column](img/store-add-firmware.png)
 
-**Add a firmware dump…** in [Project](project.md) (also **Store > Add firmware…**) opens its panel
+**Add a firmware dump…** in [Project](project.md) (also **Add a firmware dump to the store…** in the palette) opens its panel
 in the result column's place:
 
 - **Add a firmware dump** (`atlas-cli store add-firmware`) takes a dump laid out as on the console
   (it holds `system/`), its platform, and its firmware (`digits.digits`): the dump is not read
   before it is copied, so say which firmware it is. It copies every executable at the path it has
   on the console.
-- **Add a title…** (also **Store > Add title…**, `atlas-cli store add-callers`) takes a title's
+- **Add a title…** (also **Add a title to the store…** in the palette, `atlas-cli store add-callers`) takes a title's
   directory, and a corpus id where the title's `param.sfo` gives none.
 
 **Copy it into the store** starts it, and its row under the store says how far it is (`3 of 4
@@ -34,7 +34,7 @@ copied, and puts the manifest back as it was.
 A library the store exports that the project has not measured yet says so in its row of
 [Project](project.md)'s libraries, with **Measure** (`atlas-cli measure --library`). The job runs in
 that row: *Measuring…*, with **Cancel** beside it, then *Measured just now. Ready to open.*, with
-**Open**. **Library > Measure…** measures the library you are looking at the same way.
+**Open**. **Measure this library**, in the palette, measures the library you are looking at the same way.
 
 ![Measuring libSceTinyCaller in its row, Cancel beside it](img/measure.png)
 
@@ -53,7 +53,7 @@ Regenerate (`atlas-cli measure --all`) makes every file of measured/ again, from
 counts the files as it goes, in the card, with Cancel. When every file has been made, measured/ is
 swapped for the new one, and this orbatlas's measuring digest is recorded in `orbatlas.toml`; the
 card then says the measurements are current. A run that fails leaves measured/ and `orbatlas.toml`
-as they were: the card says why, and Regenerate stays. Started from the note under the menu bar of
-another workspace, the job shows Project, where its card is.
+as they were: the card says why, and Regenerate stays. Outside Project, what opening noticed is a strip with **Open Project**,
+which leads to this card.
 
 [measure.md](../measure.md) has the rules: which image, which callers, which firmware.

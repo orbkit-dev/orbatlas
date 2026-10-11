@@ -30,6 +30,9 @@ pub struct Confirmation<'a> {
     text: &'a str,
     tone: ConfirmationTone,
     undo: bool,
+    /// A button of other words in Undo's place (ATL-55.11: what opening the project noticed,
+    /// with the screen that says more).
+    button: Option<&'a str>,
 }
 
 impl<'a> Confirmation<'a> {
@@ -38,12 +41,19 @@ impl<'a> Confirmation<'a> {
             text,
             tone,
             undo: false,
+            button: None,
         }
     }
 
     /// Whether it offers Undo: the edit it says is the last one, and can be taken back.
     pub fn undo(mut self, undo: bool) -> Confirmation<'a> {
         self.undo = undo;
+        self
+    }
+
+    /// A button of `words` in Undo's place; `show` says whether it was pressed.
+    pub fn button(mut self, words: Option<&'a str>) -> Confirmation<'a> {
+        self.button = words;
         self
     }
 
@@ -65,7 +75,10 @@ impl<'a> Confirmation<'a> {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = t.space.card_gap;
-                    let room = ui.available_width() - if self.undo { 80.0 } else { 0.0 };
+                    let wide = self
+                        .button
+                        .map_or(0.0, |b| 8.0 * b.chars().count() as f32 + 30.0);
+                    let room = ui.available_width() - if self.undo { 80.0 } else { wide };
                     ui.allocate_ui_with_layout(
                         egui::vec2(room.max(40.0), 0.0),
                         egui::Layout::left_to_right(egui::Align::Center),
@@ -87,6 +100,15 @@ impl<'a> Confirmation<'a> {
                             .clicked()
                     {
                         undo = true;
+                    }
+                    if let Some(b) = self.button {
+                        if !self.undo
+                            && ui
+                                .add(Button::new(b, ButtonKind::Secondary).small())
+                                .clicked()
+                        {
+                            undo = true;
+                        }
                     }
                 });
             })

@@ -1,123 +1,151 @@
-//! The shell: every command atlas-ui has, the menu bar that lists them, the command palette (⌘K)
-//! that finds them, and the keys of the key map that reach them.
+//! The shell's commands (ATL-55.11, board `Palette`): every command atlas-ui has, the group the
+//! palette (⌘K) finds it under, and the keys of the key map that reach them. There is no menu bar:
+//! Save is in the top bar, a name's commands are its menu in the code (right click, F2), a
+//! project's are in Project, and every command is found in the palette, its key beside it.
 
-use egui::{Id, Key, RichText, Ui};
+use egui::Key;
 
 use atlas_api::Action;
 
-use crate::keys::KeyMap;
-use crate::theme::Theme;
-
-/// The menu of the menu bar a command is in.
+/// What a command is about, as the palette groups what it finds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Menu {
-    File,
-    Edit,
-    View,
+pub enum Group {
+    /// The step shown: its proposal, skipping it, moving between steps.
+    Here,
+    /// Undo, Redo, Save and the edits not saved yet.
+    Edits,
+    /// What a column shows.
+    Show,
+    /// Another workspace, function or place.
     Go,
-    Token,
-    /// ATL-12: what the store holds.
-    Store,
-    /// ATL-12: a library measured.
-    Library,
+    /// The code and the name selected in it.
+    Code,
+    /// The project, the store and a library's measurements (board `Palette`: "Both are in
+    /// Project").
+    Project,
 }
 
-impl Menu {
-    pub const ALL: [Menu; 7] = [
-        Menu::File,
-        Menu::Edit,
-        Menu::View,
-        Menu::Go,
-        Menu::Token,
-        Menu::Store,
-        Menu::Library,
+impl Group {
+    pub const ALL: [Group; 6] = [
+        Group::Here,
+        Group::Edits,
+        Group::Show,
+        Group::Go,
+        Group::Code,
+        Group::Project,
     ];
 
     pub fn title(self) -> &'static str {
         match self {
-            Menu::File => "File",
-            Menu::Edit => "Edit",
-            Menu::View => "View",
-            Menu::Go => "Go",
-            Menu::Token => "Token",
-            Menu::Store => "Store",
-            Menu::Library => "Library",
+            Group::Here => "This step",
+            Group::Edits => "Edits",
+            Group::Show => "Show",
+            Group::Go => "Go to",
+            Group::Code => "In the code",
+            Group::Project => "Project",
         }
     }
 }
 
-/// A command: its id (what the key map names), its title and its menu.
+/// A command: its id (what the key map names), its title and its group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommandDef {
     pub id: &'static str,
     pub title: &'static str,
-    pub menu: Menu,
+    pub group: Group,
 }
 
-const fn def(id: &'static str, title: &'static str, menu: Menu) -> CommandDef {
-    CommandDef { id, title, menu }
+const fn def(id: &'static str, title: &'static str, group: Group) -> CommandDef {
+    CommandDef { id, title, group }
 }
 
-/// Every command atlas-ui has. The menu bar and the palette list exactly these.
+/// Every command atlas-ui has. The palette finds exactly these; the key map binds only these.
 pub const COMMANDS: &[CommandDef] = &[
-    def("file.open-project", "Open a project…", Menu::File),
-    def("file.new-project", "New project…", Menu::File),
-    def("file.save", "Save", Menu::File),
-    def("file.discard", "Discard unsaved edits", Menu::File),
-    // ATL-51: a pull request of the data reviewed, apart from the working tree.
-    def("file.review", "Review pull request…", Menu::File),
-    def("file.quit", "Quit", Menu::File),
-    def("edit.undo", "Undo", Menu::Edit),
-    def("edit.redo", "Redo", Menu::Edit),
-    def("edit.copy", "Copy", Menu::Edit),
-    def("edit.find", "Find…", Menu::Edit),
-    def("edit.select-all", "Select all", Menu::Edit),
-    def("edit.copy-declaration", "Copy the declaration", Menu::Edit),
-    def("view.palette", "Command palette…", Menu::View),
-    def("view.functions", "Functions", Menu::View),
-    def("view.steps", "Steps", Menu::View),
-    def("view.code", "C", Menu::View),
-    def("view.evidence", "Evidence", Menu::View),
-    def("view.manual", "Manual", Menu::View),
-    def("view.header-file", "Header", Menu::View),
-    def("view.review", "Review", Menu::View),
-    def("view.structures", "Structures", Menu::View),
-    def("view.module_state", "Module state", Menu::View),
-    def("code.c", "The C", Menu::View),
-    def("code.listing", "The assembly", Menu::View),
+    // ATL-55.11: the step card's own two buttons, found in the palette (board `Palette`: Here).
+    def("step.accept", "Accept the proposal", Group::Here),
+    def("step.skip", "Skip this step", Group::Here),
+    def("go.next-step", "Next step", Group::Here),
+    def("go.previous-step", "Previous step", Group::Here),
+    def("edit.undo", "Undo the last edit", Group::Edits),
+    def("edit.redo", "Redo", Group::Edits),
+    def("file.save", "Save", Group::Edits),
+    // ATL-55.11, board `Saving`: the edits not saved yet, each with what it did.
+    def("view.unsaved", "The unsaved edits", Group::Edits),
+    def("file.discard", "Discard all unsaved edits…", Group::Edits),
+    def("view.both", "The assembly next to the C", Group::Show),
+    def("view.manual", "The manual page", Group::Show),
+    def(
+        "view.freebsd",
+        "FreeBSD's page for this function",
+        Group::Show,
+    ),
     // ATL-24: what the compiler inserted, folded in the C unless this shows it.
-    def("code.compiler", "Show compiler-inserted code", Menu::View),
-    def("view.fill", "Fill in the step", Menu::View),
-    def("view.step-evidence", "Evidence for the step", Menu::View),
-    def("view.header", "The header block", Menu::View),
-    def("view.constants", "Constants", Menu::View),
-    def("view.freebsd", "FreeBSD's page", Menu::View),
-    def("view.project", "Project", Menu::View),
-    def("view.preview", "Preview in browser", Menu::View),
+    def("code.compiler", "The compiler's folded code", Group::Show),
     // ATL-55.5: the queue opened, or folded to its rail.
-    def("view.queue", "Show or hide the queue", Menu::View),
-    def("go.left", "Previous token", Menu::Go),
-    def("go.right", "Next token", Menu::Go),
-    def("go.up", "Line above", Menu::Go),
-    def("go.down", "Line below", Menu::Go),
-    def("go.open", "Open the token's menu", Menu::Go),
-    def("go.back", "Back", Menu::Go),
-    def("go.next-step", "Next step", Menu::Go),
-    def("go.previous-step", "Previous step", Menu::Go),
-    def("token.customize", "Rename or retype…", Menu::Token),
-    def("token.card", "Show the declaration", Menu::Token),
-    def("token.follow", "Follow it", Menu::Token),
-    def("token.uses", "Show every use", Menu::Token),
-    def("token.value", "Name this value only", Menu::Token),
-    // ATL-45: a local's split panel, and a split at the value selected.
-    def("token.split", "Split…", Menu::Token),
-    def("token.split-here", "Split here", Menu::Token),
-    def("token.global", "Name the global…", Menu::Token),
+    def("view.queue", "The list on the left", Group::Show),
+    def("code.c", "The C", Group::Show),
+    def("code.listing", "The assembly", Group::Show),
+    def("view.code", "The code", Group::Show),
+    def("view.steps", "The step and the result", Group::Show),
+    def("view.fill", "Fill in the step", Group::Show),
+    def("view.evidence", "The evidence for the step", Group::Show),
+    def("view.step-evidence", "Evidence for the step", Group::Show),
+    def("view.header", "The header in the result", Group::Show),
+    // ATL-55.11, board `Firmware`: another firmware, for reading only, or compared.
+    def("view.firmware", "Another firmware…", Group::Show),
+    def("view.shortcuts", "Keyboard shortcuts", Group::Show),
+    def("view.palette", "Find or do anything…", Group::Show),
+    // ATL-55.11, board `Palette`: the next function of the person's move.
+    def(
+        "go.next-function",
+        "The next function in your queue",
+        Group::Go,
+    ),
+    def("view.functions", "Functions", Group::Go),
+    def("view.structures", "Structures", Group::Go),
+    def("view.constants", "Constants", Group::Go),
+    def("view.module_state", "Module state", Group::Go),
+    def("view.project", "Project", Group::Go),
+    def("view.header-file", "The whole header", Group::Go),
+    // ATL-51: a pull request of the data reviewed, apart from the working tree.
+    def("file.review", "Review a pull request…", Group::Go),
+    def("view.review", "Review", Group::Go),
+    def("go.back", "Back to where you came from", Group::Go),
     // ATL-39: the function shown, or the unexported function the token is, named and typed.
-    def("token.name", "Rename…", Menu::Token),
-    def("store.add-firmware", "Add firmware…", Menu::Store),
-    def("store.add-title", "Add title…", Menu::Store),
-    def("library.measure", "Measure…", Menu::Library),
+    def("token.name", "Name…", Group::Code),
+    def("token.customize", "Rename or retype…", Group::Code),
+    def("token.global", "Name the global…", Group::Code),
+    def("token.value", "Name only the value used here…", Group::Code),
+    // ATL-45: a local's split panel, and a split at the value selected.
+    def("token.split", "Split…", Group::Code),
+    def("token.split-here", "Split here", Group::Code),
+    def("token.card", "Show the declaration", Group::Code),
+    def("token.follow", "Follow it", Group::Code),
+    def("token.uses", "Show every use", Group::Code),
+    def("go.open", "The menu of the name selected", Group::Code),
+    def("go.left", "The name before", Group::Code),
+    def("go.right", "The name after", Group::Code),
+    def("go.up", "The line above", Group::Code),
+    def("go.down", "The line below", Group::Code),
+    def("edit.find", "Find in the code…", Group::Code),
+    def("edit.copy", "Copy", Group::Code),
+    def("edit.select-all", "Select everything", Group::Code),
+    def("edit.copy-declaration", "Copy the declaration", Group::Code),
+    def("file.open-project", "Open a project…", Group::Project),
+    def("file.new-project", "Start a new project…", Group::Project),
+    def(
+        "store.add-firmware",
+        "Add a firmware dump to the store…",
+        Group::Project,
+    ),
+    def(
+        "store.add-title",
+        "Add a title to the store…",
+        Group::Project,
+    ),
+    def("library.measure", "Measure this library", Group::Project),
+    def("view.preview", "Preview in browser", Group::Project),
+    def("file.quit", "Quit", Group::Project),
 ];
 
 pub fn command(id: &str) -> Option<&'static CommandDef> {
@@ -142,7 +170,7 @@ pub fn action_command(action: Action) -> &'static str {
     }
 }
 
-/// The token menu's action a command runs, for the Token menu's commands.
+/// The token menu's action a command runs, for the commands of a name in the code.
 pub fn command_action(id: &str) -> Option<Action> {
     Some(match id {
         "token.customize" => Action::Customize,
@@ -167,49 +195,19 @@ pub fn plain_key(key: Key) -> bool {
     )
 }
 
-/// The menu bar: every command under its menu, with its key, a toggle drawn selected while
-/// `checked` says it is on. The command clicked, if one was.
-pub fn menu_bar(
-    ui: &mut Ui,
-    t: &Theme,
-    keys: &KeyMap,
-    enabled: &dyn Fn(&str) -> bool,
-    checked: &dyn Fn(&str) -> bool,
-) -> Option<&'static str> {
-    let mut run = None;
-    egui::MenuBar::new().ui(ui, |ui| {
-        // ATL-55.5: the name is the top bar's, under the menus until stage 9 removes them.
-        let _ = t;
-        for menu in Menu::ALL {
-            ui.menu_button(menu.title(), |ui| {
-                for c in COMMANDS.iter().filter(|c| c.menu == menu) {
-                    if ["view.queue", "view.functions", "file.quit"].contains(&c.id) {
-                        ui.separator();
-                    }
-                    let mut b = egui::Button::new(c.title).selected(checked(c.id));
-                    if let Some(k) = keys.words(ui.ctx(), c.id) {
-                        b = b.shortcut_text(k);
-                    }
-                    if ui.add_enabled(enabled(c.id), b).clicked() {
-                        run = Some(c.id);
-                        ui.close();
-                    }
-                }
-            });
-        }
-    });
-    run
-}
+/// The shortcut sheet's key (board `Palette`: "The ? key"): typed, so it reaches the sheet only
+/// where no field takes text and nothing asks over the screen. It is no key of the key map, which
+/// refuses a key typed as text.
+pub const SHEET_KEY: &str = "?";
 
-/// The command palette: a field that finds a command by its title, and the commands it finds,
-/// each with its key where it has one.
+/// The palette's state (board `Palette`): open or not, what is typed, the row Enter runs.
 #[derive(Default)]
 pub struct Palette {
     pub open: bool,
     pub query: String,
-    /// The row Enter runs; the arrows move it.
+    /// The row Enter runs, among every row the palette shows; the arrows move it.
     pub row: usize,
-    focus: bool,
+    pub focus: bool,
 }
 
 impl Palette {
@@ -220,92 +218,25 @@ impl Palette {
         self.focus = true;
     }
 
-    /// The commands the query finds, in the order of [`COMMANDS`].
+    /// The commands the query finds by their title or their group's, in the order of
+    /// [`COMMANDS`]; none for an empty query (the palette then shows what is useful here).
     pub fn found(&self) -> Vec<&'static CommandDef> {
-        let q = self.query.trim().to_lowercase();
-        COMMANDS
-            .iter()
-            .filter(|c| {
-                q.is_empty()
-                    || c.title.to_lowercase().contains(&q)
-                    || c.menu.title().to_lowercase().contains(&q)
-            })
-            .collect()
+        found(&self.query)
     }
+}
 
-    /// Drawn while open; the command chosen, if one was.
-    pub fn ui(
-        &mut self,
-        ctx: &egui::Context,
-        t: &Theme,
-        keys: &KeyMap,
-        enabled: &dyn Fn(&str) -> bool,
-    ) -> Option<&'static str> {
-        if !self.open {
-            return None;
-        }
-        let found = self.found();
-        self.row = self.row.min(found.len().saturating_sub(1));
-        let (down, up, enter) = ctx.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                i.consume_key(egui::Modifiers::NONE, Key::Enter),
-            )
-        });
-        if down && self.row + 1 < found.len() {
-            self.row += 1;
-        }
-        if up {
-            self.row = self.row.saturating_sub(1);
-        }
-        let mut run = None;
-        if enter {
-            run = found.get(self.row).filter(|c| enabled(c.id)).map(|c| c.id);
-        }
-        let modal = egui::Modal::new(Id::new("command-palette"))
-            .frame(t.popup_frame().inner_margin(egui::Margin::same(10)))
-            .show(ctx, |ui| {
-                ui.set_width(460.0);
-                ui.label(RichText::new("Command palette").color(t.bright).strong());
-                let field = ui.add(
-                    egui::TextEdit::singleline(&mut self.query)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("a command")
-                        .id_salt("palette-query"),
-                );
-                field.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "command")
-                });
-                if self.focus {
-                    field.request_focus();
-                    self.focus = false;
-                }
-                if field.changed() {
-                    self.row = 0;
-                }
-                ui.add_space(4.0);
-                for (i, c) in found.iter().enumerate() {
-                    let on = enabled(c.id);
-                    let mut b = egui::Button::new(c.title)
-                        .selected(i == self.row)
-                        .min_size(egui::vec2(ui.available_width(), 22.0));
-                    if let Some(k) = keys.words(ctx, c.id) {
-                        b = b.shortcut_text(k);
-                    }
-                    if ui.add_enabled(on, b).clicked() {
-                        run = Some(c.id);
-                    }
-                }
-                if found.is_empty() {
-                    ui.label(RichText::new("no command").color(t.dim));
-                }
-            });
-        if modal.should_close() || run.is_some() {
-            self.open = false;
-        }
-        run
+/// The commands `query` finds by their title or their group's, ignoring case.
+pub fn found(query: &str) -> Vec<&'static CommandDef> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
     }
+    COMMANDS
+        .iter()
+        .filter(|c| {
+            c.title.to_lowercase().contains(&q) || c.group.title().to_lowercase().contains(&q)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -313,12 +244,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_command_has_one_id_and_every_token_action_a_command() {
+    fn every_command_has_one_id_and_title_and_every_token_action_a_command() {
         for (i, c) in COMMANDS.iter().enumerate() {
             assert!(
                 !COMMANDS[..i].iter().any(|d| d.id == c.id),
                 "{} twice",
                 c.id
+            );
+            assert!(
+                !COMMANDS[..i].iter().any(|d| d.title == c.title),
+                "the title {:?} twice",
+                c.title
             );
         }
         for id in ["token.customize", "token.card", "token.follow"] {
@@ -330,15 +266,17 @@ mod tests {
     }
 
     #[test]
-    fn the_palette_finds_by_title() {
+    fn the_palette_finds_by_title_and_group() {
         let mut p = Palette {
-            query: "hide the queue".into(),
+            query: "list on the left".into(),
             ..Palette::default()
         };
         let found: Vec<&str> = p.found().iter().map(|c| c.id).collect();
         assert_eq!(found, vec!["view.queue"]);
-        // Control: an empty query finds every command.
+        p.query = "project".into();
+        assert!(p.found().iter().any(|c| c.id == "store.add-firmware"));
+        // Control: an empty query finds no command (the palette shows what is useful here).
         p.query.clear();
-        assert_eq!(p.found().len(), COMMANDS.len());
+        assert!(p.found().is_empty());
     }
 }

@@ -150,6 +150,7 @@ impl Atlas for Timed {
         range_detail(l: &str, s: u64, e: u64) -> Result<atlas_api::RangeDetail, Refusal>;
         firmware_comparison(l: &str, o: &str) -> Result<atlas_api::FirmwareComparison, Refusal>;
         code_comparison(f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
+        nid_of(n: &str) -> Result<String, Refusal>;
         function_list(q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;

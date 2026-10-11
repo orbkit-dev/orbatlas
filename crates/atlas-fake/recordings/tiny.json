@@ -83788,6 +83788,182 @@
       ],
       [
         {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
+          "search": "Tkaes"
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 3 / 89 · mean 22.3% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  5
+                ],
+                [
+                  "untouched",
+                  81
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 223
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": []
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": []
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": []
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": []
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": "tiny",
+          "search": "Tkaes"
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 3 / 89 · mean 22.3% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  5
+                ],
+                [
+                  "untouched",
+                  81
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 223
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": []
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": []
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": []
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": []
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
           "library": "libSceTinyCaller",
           "view": "all",
           "set": null,
@@ -335241,6 +335417,32 @@
           }
         }
       }
+    ]
+  ],
+  "nids": [
+    [
+      "sceTinyErrnoWrapper",
+      "Fy0Ob1yWhY8"
+    ],
+    [
+      "sceTinyTakesPath",
+      "MJ0kZzetO8g"
+    ],
+    [
+      "sceTinyTakesMode",
+      "Zvyo9tPRsR8"
+    ],
+    [
+      "sceTinyTakesBuffer",
+      "y8KQ-PJxzxI"
+    ],
+    [
+      "sceTinyGetObject",
+      "aZZ3lqlLUmA"
+    ],
+    [
+      "sceTinyGetObj",
+      "N5ZJ8TUOWBc"
     ]
   ]
 }

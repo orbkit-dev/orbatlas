@@ -228,6 +228,9 @@ pub struct Recording {
         (FunctionId, String),
         Result<atlas_api::CodeComparison, Refusal>,
     )>,
+    /// ATL-55.11, board `Unnamed`: the NID each name asked hashes to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nids: Vec<(String, String)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -1400,6 +1403,18 @@ impl Atlas for Fake {
                 )
             },
         )?
+    }
+
+    fn nid_of(&self, at: Revision, name: &str) -> Result<String, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .nids
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, nid)| nid),
+            || format!("the NID of {name}"),
+        )
     }
 }
 

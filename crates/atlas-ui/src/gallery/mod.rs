@@ -243,11 +243,39 @@ pub const SECTIONS: &[Section] = &[
         width: 900.0,
         draw: screens::dialog_cards,
     },
+    // ATL-55.11: the palette and the shortcut sheet, saving, the empty and broken states, another
+    // firmware.
+    Section {
+        name: "palette",
+        width: 1000.0,
+        draw: shell::palette,
+    },
+    Section {
+        name: "shortcut-sheet",
+        width: 560.0,
+        draw: shell::shortcut_sheet,
+    },
+    Section {
+        name: "saving",
+        width: 1500.0,
+        draw: shell::saving,
+    },
+    Section {
+        name: "states",
+        width: 1500.0,
+        draw: shell::states,
+    },
+    Section {
+        name: "firmware",
+        width: 1300.0,
+        draw: shell::firmware,
+    },
 ];
 
 mod code;
 mod manual;
 mod screens;
+mod shell;
 mod state;
 mod steps;
 
@@ -689,6 +717,7 @@ fn shell(ui: &mut Ui) -> Option<String> {
                 ShellAction::ToggleQueue => "the queue turned".into(),
                 ShellAction::Context => "what is looked at".into(),
                 ShellAction::Palette => "the palette".into(),
+                ShellAction::Unsaved => "the unsaved edits".into(),
             });
         }
     }
