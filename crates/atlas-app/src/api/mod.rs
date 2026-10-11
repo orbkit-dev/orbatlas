@@ -771,12 +771,15 @@ impl App {
     fn layout_findings(&self, key: &str) -> Result<(Layout, Vec<String>), Refusal> {
         let f = layout_library(key)?;
         let lib = f.library.as_str();
-        let name = self
-            .layouts(self.revision(), lib)
-            .ok()
-            .and_then(|l| l.rows.into_iter().find(|r| r.key == key))
-            .and_then(|r| r.name);
         self.on_layout(lib, key, |wb| {
+            // Its name from the list the workbench keeps: `Atlas::layouts` would word what is left
+            // of every row again (ATL-59: P1).
+            let name = wb
+                .layouts()
+                .rows
+                .iter()
+                .find(|r| r.key == key)
+                .and_then(|r| r.name.clone());
             let m = wb
                 .layout_model(key)
                 .ok_or_else(|| missing(format!("{key}: no measured layout")))?;
