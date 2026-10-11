@@ -21,7 +21,7 @@ use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
   atlas-cli measure --image <elf> --library <name> [--out <file> | --stdout]
-                [--module <name>] [--firmware <text>] [--source-path <path>]
+                [--module <name>] [--firmware <text>] [--source-path <path>] [--platform <p>]
                 [--import-return placeholder|zero|negative] [--budget INSNS]
                 [--kernel-arity-from <syscalls.master> --kernel-arity-commit <freebsd commit>]
                 [--callers <dir of caller images> --callers-name <how the corpus is named>]
@@ -29,13 +29,15 @@ const USAGE: &str = "usage:
                  one image of a library into measured/<library>.json, as ps4-abi's ingest wrote
                  it; the caller sweep resumes from $ORBATLAS_SWEEP_CACHE, else
                  ~/.cache/ps4-abi-sweep, unless --no-cache
-  atlas-cli measure --library <name> [--firmware <fw>] [--out <file> | --stdout] [--check]
-                [--no-cache]
+  atlas-cli measure --library <name> [--platform <p>] [--firmware <fw>] [--out <file> | --stdout]
+                [--check] [--no-cache]
                  in a project: the library's inputs found in orbatlas.toml and the store
-                 (docs/measure.md), measured as the form above measures them
+                 (docs/measure.md), measured as the form above measures them; the platform
+                 the project's (PS4 unless it needs only another's), a PS5 library into
+                 measured/ps5/
   atlas-cli measure --all [--out <dir>] [--check] [--no-cache]
-                 in a project: every file of measured/ regenerated; --check compares and
-                 writes nothing
+                 in a project: every file of measured/ regenerated, every platform
+                 store.needs names a firmware of; --check compares and writes nothing
   atlas-cli validate [--measured] <file>...
   atlas-cli check <names.yaml> [<measured.json>] [--hardware <measured/hardware/lib.json>]
                 [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
@@ -86,6 +88,7 @@ const MEASURE: Spec = Spec {
         "--out",
         "--module",
         "--firmware",
+        "--platform",
         "--source-path",
         "--budget",
         "--kernel-arity-from",
@@ -487,6 +490,7 @@ fn measure_in_project(p: &Parsed, io: &mut Io<'_>) -> i32 {
     let m = InProject {
         root,
         library: owned(p, "--library"),
+        platform: owned(p, "--platform"),
         firmware: owned(p, "--firmware"),
         out: path(p, "--out"),
         stdout: p.has("--stdout"),
@@ -520,6 +524,7 @@ fn measure(p: &Parsed, io: &mut Io<'_>) -> i32 {
     let m = Measure {
         image: PathBuf::from(image),
         library: library.to_string(),
+        platform: owned(p, "--platform"),
         module: owned(p, "--module"),
         firmware: owned(p, "--firmware"),
         source_path: owned(p, "--source-path"),

@@ -23,6 +23,24 @@ pub(super) const A_WRAPPER: &str = "that this syscall number on the PS4 is FreeB
     ceiling is (ABI-7). And an agreeing arity is evidence about shape, not behaviour: whether Sony \
     changed what the syscall does behind the same number is not measured";
 
+/// What a run that reached a syscall leaves open on a platform with no syscall table (decision-20:
+/// PS5 until its dump shows its FreeBSD base): how many arguments the kernel reads, whether the
+/// function is a thin wrapper, and whether FreeBSD's name corroborates the number. Nothing is
+/// borrowed from PS4's table. PS4 is left as it is, so its files keep their bytes.
+pub(super) fn no_kernel_table(record: &mut Value, platform: sce::Platform) {
+    if platform == sce::Platform::Ps4 || record.get("syscalls").is_none() {
+        return;
+    }
+    record["not_established"]["kernel_arity"] = json!(format!(
+        "{} has no syscall table here (decision-20: FreeBSD as its base is expected, not \
+         assumed), so how many arguments the kernel reads for each syscall above is not \
+         established, an argument that only reaches a syscall is not counted in the floor, and \
+         no thin-wrapper verdict or FreeBSD name is given; FreeBSD's table is PS4's and is not \
+         borrowed",
+        platform.name().to_uppercase()
+    ));
+}
+
 /// The syscalls a run reached, as facts, and — when the kernel's table was given — whether the
 /// function is a thin wrapper over one of them. Every condition is recorded, passing or not.
 pub(super) fn syscall_facts(record: &mut Value, report: &Value, with_table: bool) {

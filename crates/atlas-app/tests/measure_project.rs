@@ -182,7 +182,7 @@ fn measure_library_writes_what_the_per_image_form_writes_with_the_inputs_it_foun
         image: lib.join("libSceTiny.sprx"),
         library: "libSceTiny".into(),
         callers: Some(lib.clone()),
-        callers_name: Some(callers_name("11.00")),
+        callers_name: Some(callers_name("ps4", "11.00")),
         other_images: vec![lib.join("libSceTinyForNeoMode.sprx")],
         system_images: vec![lib.join("libSceTiny_sys.sprx")],
         sweep_cache: Some(w.sweep()),
@@ -287,7 +287,7 @@ fn what_the_project_or_the_store_does_not_hold_is_refused_naming_it() {
     )
     .expect("opens");
     let found = ctx
-        .find("libkernel", "11.00")
+        .find("ps4", "libkernel", "11.00")
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         Some("5ed7eb0d97ba"),
@@ -461,4 +461,128 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     want.retain(|(rel, _)| rel != "README.md");
     assert_eq!(want, tree(&elsewhere));
     assert_eq!(before, tree(&w.project.join("measured")));
+}
+
+/// A project over PS4 11.00 (World's) and PS5 7.00: the PS5 group's system/common/lib holds tiny's
+/// module built as a PS5 one as libSceTiny.sprx, its PS5 caller, and tiny's PS4 module as
+/// store.prx, an image of the other platform among them as the 7.00 dump carries one.
+fn with_ps5(name: &str, needs_ps4: bool) -> World {
+    let w = World::new(name);
+    let build = w.s.0.join("build5");
+    let tiny = atlas_testkit::sce::build_ps5(&build.join("tiny"), &[]).expect("tiny.c, PS5");
+    let caller = atlas_testkit::sce::build_caller_ps5(&build.join("caller")).expect("caller, PS5");
+    let dump = w.s.0.join("dump5");
+    let lib = dump.join(SYSTEM_LIB);
+    std::fs::create_dir_all(&lib).expect("mkdir");
+    std::fs::copy(&tiny, lib.join("libSceTiny.sprx")).expect("copy");
+    std::fs::copy(&tiny, lib.join("libSceTinyCopy.sprx")).expect("copy");
+    std::fs::copy(&caller, lib.join("libSceTinyCaller.sprx")).expect("copy");
+    std::fs::copy(w.lib().join("libSceTiny.sprx"), lib.join("store.prx")).expect("copy");
+    Store::open(&w.store)
+        .expect("the store")
+        .add_firmware(&dump, "ps5", "7.00", &atlas_app::commands::store::read_dump)
+        .expect("added");
+    let mut p = Project::open(&w.project).expect("opens");
+    p.file.store.needs = if needs_ps4 {
+        vec![
+            "ps4/firmware/11.00".into(),
+            "ps4/callers/tinyapps".into(),
+            "ps5/firmware/7.00".into(),
+        ]
+    } else {
+        vec!["ps5/firmware/7.00".into()]
+    };
+    p.save().expect("saved");
+    w
+}
+
+/// ATL-66.3: `measure --library --platform ps5` measures the PS5 store's image with PS5's loader
+/// into measured/ps5/<lib>.json, `image.platform` "ps5" at its firmware 7.00, with the PS5 system
+/// modules as its callers and the PS4 image among them named, not measured; PS4's file is the same
+/// bytes before and after. `measure --all --check` covers both platforms. The controls: PS4's file
+/// names no platform; without ps5/firmware/7.00 in store.needs, `--platform ps5` is refused and
+/// `--all` reports the PS5 file as nothing it regenerates; `--all --platform` is a usage error.
+#[test]
+fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
+    let w = with_ps5("ps5", true);
+    let (code, _, err) = w.run(w.library("libSceTiny"));
+    assert_eq!(0, code, "{err}");
+    let ps4 = std::fs::read(w.measured("libSceTiny.json")).expect("PS4's");
+    let five = InProject {
+        platform: Some("ps5".into()),
+        ..w.library("libSceTiny")
+    };
+    let (code, _, err) = w.run(five.clone());
+    assert_eq!(0, code, "{err}");
+    assert!(
+        err.contains("store.prx also exports libSceTiny, laid out for ps4; not measured as ps5's"),
+        "{err}"
+    );
+    assert!(err.contains("--platform ps5"), "{err}");
+    let doc: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(w.measured("ps5/libSceTiny.json")).expect("PS5's"),
+    )
+    .expect("JSON");
+    assert_eq!(doc["image"]["platform"], "ps5");
+    assert_eq!(doc["image"]["firmware"], "7.00");
+    assert_eq!(
+        doc["image"]["source_path"],
+        "/system/common/lib/libSceTiny.sprx"
+    );
+    let pins = doc["pins"].to_string();
+    assert!(
+        pins.contains("system modules, /system/common/lib, PS5 firmware 7.00"),
+        "{pins}"
+    );
+    assert!(atlas_format::validate::check_value(&doc, true).is_empty());
+    assert_eq!(
+        ps4,
+        std::fs::read(w.measured("libSceTiny.json")).expect("PS4's")
+    );
+    let four: serde_json::Value = serde_json::from_slice(&ps4).expect("JSON");
+    assert!(four["image"].get("platform").is_none());
+
+    let all = InProject {
+        check: true,
+        ..InProject::default()
+    };
+    let (code, out, err) = w.run(all.clone());
+    assert_eq!(0, code, "{err}");
+    assert!(
+        out.contains("2 file(s), each what its inputs give now"),
+        "{out}"
+    );
+    let (code, _, err) = w.run(InProject {
+        platform: Some("ps5".into()),
+        ..all.clone()
+    });
+    assert_eq!(2, code, "{err}");
+
+    // The controls: the project no longer needs PS5's firmware.
+    let mut p = Project::open(&w.project).expect("opens");
+    p.file.store.needs.retain(|g| !g.starts_with("ps5/"));
+    p.save().expect("saved");
+    let (code, _, err) = w.run(five);
+    assert_eq!(1, code);
+    assert!(
+        err.contains("store.needs names no ps5/firmware/<fw>"),
+        "{err}"
+    );
+    let (code, _, err) = w.run(all);
+    assert_eq!(1, code);
+    assert!(
+        err.contains("ps5/libSceTiny.json: nothing measure --all regenerates gives this file"),
+        "{err}"
+    );
+}
+
+/// ATL-66.3: a project that needs only PS5's firmware measures PS5 without `--platform`. The
+/// control is World's PS4 project, which measures into measured/<lib>.json.
+#[test]
+fn a_project_of_ps5_alone_measures_ps5_unless_told() {
+    let w = with_ps5("ps5-alone", false);
+    let (code, _, err) = w.run(w.library("libSceTiny"));
+    assert_eq!(0, code, "{err}");
+    assert!(w.measured("ps5/libSceTiny.json").is_file());
+    assert!(!w.measured("libSceTiny.json").exists());
 }

@@ -68,7 +68,7 @@ pub struct App {
     held: RefCell<Held>,
     history: crate::history::History<Edits>,
     /// The library a query names none of is asked of: the one opened first; none where the
-    /// project measures none yet (ATL-64: a new project, a PS5 one before ATL-66.3).
+    /// project measures none yet (ATL-64: a new project, a PS5 one before it measures a library).
     library: Option<String>,
     /// The project's directory as the launcher shows it.
     root: String,

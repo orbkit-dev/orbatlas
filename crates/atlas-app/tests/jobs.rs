@@ -290,6 +290,7 @@ fn measure_writes_what_measure_library_writes_and_each_refusal_names_its_field()
             Job::Measure {
                 library: "libSceTinyNothing".into(),
                 firmware: None,
+                platform: None,
             },
             "library",
         ),
@@ -297,6 +298,7 @@ fn measure_writes_what_measure_library_writes_and_each_refusal_names_its_field()
             Job::Measure {
                 library: "libSceTinyCaller".into(),
                 firmware: Some("9.00".into()),
+                platform: None,
             },
             "firmware",
         ),
@@ -304,6 +306,7 @@ fn measure_writes_what_measure_library_writes_and_each_refusal_names_its_field()
             Job::Measure {
                 library: " ".into(),
                 firmware: None,
+                platform: None,
             },
             "library",
         ),
@@ -317,6 +320,7 @@ fn measure_writes_what_measure_library_writes_and_each_refusal_names_its_field()
         Job::Measure {
             library: "libSceTinyCaller".into(),
             firmware: None,
+            platform: None,
         },
     )
     .expect("started");

@@ -1187,24 +1187,12 @@ impl Atlas for App {
                 unshown,
             );
         }
-        // ATL-66.5: another platform's libraries are read from its store, and measured from
-        // ATL-66.3 on; until then a measuring job of such a project is refused, never run as PS4's.
+        // ATL-66.3: Measure without a platform measures the session's (a PS5 library into
+        // measured/ps5/); Regenerate covers every platform store.needs names.
         let platform = self.held.borrow().inputs.platform().to_string();
-        if platform != atlas_format::conventions::DEFAULT_PLATFORM
-            && matches!(start.job, Job::Measure { .. } | Job::Regenerate)
-        {
-            return Err(Refusal::Refused {
-                field: Some("library".into()),
-                why: format!(
-                    "this orbatlas measures PS4's libraries alone: the store's {} libraries are \
-                     read, not measured yet",
-                    platform.to_uppercase()
-                ),
-            });
-        }
         let unsaved = !self.history.summary().undo.is_empty();
         let place = self.held.borrow().place();
-        jobs::start(&mut self.jobs, &start.job, &place, unsaved)
+        jobs::start(&mut self.jobs, &start.job, &place, unsaved, &platform)
     }
 
     fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal> {

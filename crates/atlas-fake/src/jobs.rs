@@ -259,6 +259,7 @@ mod tests {
         Job::Measure {
             library: "libSceTinyCaller".into(),
             firmware: None,
+            platform: None,
         }
     }
 
@@ -321,6 +322,7 @@ mod tests {
             Job::Measure {
                 library: "libSceTinyNothing".into(),
                 firmware: None,
+                platform: None,
             },
         )
         .expect_err("refused");
@@ -334,6 +336,7 @@ mod tests {
             Job::Measure {
                 library: "libSceElsewhere".into(),
                 firmware: None,
+                platform: None,
             },
         )
         .expect_err("not recorded");

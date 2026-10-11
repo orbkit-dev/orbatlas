@@ -855,6 +855,7 @@ impl AtlasUi {
                 let job = atlas_api::Job::Measure {
                     library,
                     firmware: None,
+                    platform: None,
                 };
                 self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
                 self.show_tab(Tab::Project);

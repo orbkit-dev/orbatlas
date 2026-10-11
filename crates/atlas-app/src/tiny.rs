@@ -808,6 +808,7 @@ pub fn stale_jobs() -> Vec<atlas_api::Job> {
     let measure = |library: &str, firmware: Option<&str>| Job::Measure {
         library: library.into(),
         firmware: firmware.map(str::to_string),
+        platform: None,
     };
     vec![
         firmware("../nowhere", "ps4", "9.00"),

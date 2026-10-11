@@ -240,8 +240,12 @@ pub fn scan_image(
                 .push((image.imports[s.import].nid.clone(), s.at));
         }
     }
-    let module = atlas_probe::Module::parse_with(&elf, &atlas_image::sce::load_spec())
-        .map_err(|e| e.to_string())?;
+    // ATL-66.3: a PS5 caller mapped with PS5's loader; anything else with PS4's, as before.
+    let spec = match atlas_image::sce::platform(&elf) {
+        Ok(p) => p.load_spec(),
+        Err(_) => atlas_image::sce::load_spec(),
+    };
+    let module = atlas_probe::Module::parse_with(&elf, &spec).map_err(|e| e.to_string())?;
     let mut prober = atlas_probe::Prober::new(&module);
     for (function, sites) in by_function {
         for import_return in [

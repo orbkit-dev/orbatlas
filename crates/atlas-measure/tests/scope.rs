@@ -75,3 +75,64 @@ fn the_sweep_refuses_an_image_of_the_other_platform() {
     assert_eq!(Vec::<String>::new(), swept(&ps5, Platform::Ps5));
     std::fs::remove_dir_all(&out).ok();
 }
+
+/// ATL-66.3 (ps4-abi decision-31): a corpus file is made only for a callee of its own platform, and
+/// a PS5 callee's file names it at measured/ps5/<lib>.json; a PS5 corpus's images' SDK is not read
+/// (the process param read is PS4's), so every caller's is "unknown". The controls: the PS4 callee
+/// with a PS4 corpus gives measured/<lib>.json, and a PS5 callee with a PS4 corpus is refused.
+#[test]
+fn a_corpus_file_is_made_for_a_callee_of_its_own_platform() {
+    use atlas_measure::ceilings::Corpus;
+    use atlas_measure::ingest::{ingest, Options};
+    let out = std::env::temp_dir().join(format!("atlas-measure-corpus-{}", std::process::id()));
+    let ps4 = atlas_testkit::sce::build(&out.join("ps4"), &[]).expect("tiny.c builds");
+    let ps5 = atlas_testkit::sce::build_ps5(&out.join("ps5"), &[]).expect("tiny.c, PS5");
+    let caller4 = atlas_testkit::sce::build_caller(&out.join("c4")).expect("caller");
+    let caller5 = atlas_testkit::sce::build_caller_ps5(&out.join("c5")).expect("caller, PS5");
+    let options = Options {
+        library: "libSceTiny".into(),
+        firmware: Some("n/a".into()),
+        source_path: Some("tests/synthetic/tiny.c".into()),
+        ..Options::default()
+    };
+    let callee = |m: &Path| ingest(m, &options).unwrap_or_else(|e| panic!("{e}"));
+    let corpus = |caller: &Path, platform: Platform| Corpus {
+        images: vec![caller.to_path_buf()],
+        root: caller.parent().expect("a parent").to_path_buf(),
+        name: "a test corpus".into(),
+        progress: false,
+        cache: None,
+        platform,
+    };
+    let made = |doc: &serde_json::Value, c: &Corpus| {
+        atlas_measure::corpus::ingest(
+            doc,
+            &atlas_measure::corpus::Request {
+                id: "tinyapps",
+                corpus: c,
+                budget: None,
+            },
+        )
+    };
+    let five = made(&callee(&ps5), &corpus(&caller5, Platform::Ps5)).expect("PS5's");
+    assert_eq!(five["callee"]["measured"], "measured/ps5/libSceTiny.json");
+    let sdks: Vec<&serde_json::Value> = five["functions"]
+        .as_object()
+        .expect("functions")
+        .values()
+        .flat_map(|r| r["callers"].as_array().into_iter().flatten())
+        .map(|c| &c["sdk"])
+        .collect();
+    assert!(
+        !sdks.is_empty() && sdks.iter().all(|s| *s == "unknown"),
+        "{sdks:?}"
+    );
+    let four = made(&callee(&ps4), &corpus(&caller4, Platform::Ps4)).expect("PS4's");
+    assert_eq!(four["callee"]["measured"], "measured/libSceTiny.json");
+    let why = made(&callee(&ps5), &corpus(&caller4, Platform::Ps4)).expect_err("refused");
+    assert!(
+        why.contains("a corpus is a caller of its own platform's modules only"),
+        "{why}"
+    );
+    std::fs::remove_dir_all(&out).ok();
+}

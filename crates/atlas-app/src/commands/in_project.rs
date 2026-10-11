@@ -23,29 +23,48 @@ use super::Io;
 /// library is looked for in, and the caller corpus every library is measured with.
 pub const SYSTEM_LIB: &str = "system/common/lib";
 
-/// The platform measured.
-const PLATFORM: &str = atlas_format::conventions::DEFAULT_PLATFORM;
-
 /// The project pin FreeBSD's syscall table is read at, for a library of libkernel's module.
 pub const FREEBSD_PIN: &str = "freebsd-11";
 
-/// The module whose libraries are measured with FreeBSD's syscall table (ps4-abi decision-4).
+/// The module whose libraries are measured with FreeBSD's syscall table (ps4-abi decision-4), on
+/// PS4 alone: PS5 carries no syscall table (decision-20).
 const KERNEL_MODULE: &str = "libkernel";
+
+/// PS4, the platform an absent `platform` means.
+const PS4: &str = atlas_format::conventions::DEFAULT_PLATFORM;
+
+/// How the system modules of `platform` are named as a caller corpus: PS4's as ps4-abi named them,
+/// another platform's with its name.
+pub fn callers_name(platform: &str, firmware: &str) -> String {
+    if platform == PS4 {
+        format!("system modules, /{SYSTEM_LIB}, firmware {firmware}")
+    } else {
+        format!(
+            "system modules, /{SYSTEM_LIB}, {} firmware {firmware}",
+            platform.to_uppercase()
+        )
+    }
+}
 
 /// A store group as its images' refusal names it: `firmware 11.00` for PS4's, `ps5 firmware 7.00`
 /// for another platform's.
 fn words_of(group: &str) -> String {
     let mut parts = group.splitn(3, '/');
     match (parts.next(), parts.next(), parts.next()) {
-        (Some(PLATFORM), Some("firmware"), Some(fw)) => format!("firmware {fw}"),
+        (Some(PS4), Some("firmware"), Some(fw)) => format!("firmware {fw}"),
         (Some(p), Some("firmware"), Some(fw)) => format!("{p} firmware {fw}"),
         _ => group.to_string(),
     }
 }
 
-/// How the system modules are named as a caller corpus.
-pub fn callers_name(firmware: &str) -> String {
-    format!("system modules, /{SYSTEM_LIB}, firmware {firmware}")
+/// Where a platform's measurements lie below measured/ (ps4-abi decision-29 §1): PS4's in measured/
+/// itself, another platform's in `measured/<platform>/`, `""` or `"<platform>/"`.
+pub fn platform_dir(platform: &str) -> String {
+    if platform == PS4 {
+        String::new()
+    } else {
+        format!("{platform}/")
+    }
 }
 
 /// What `measure --library` or `measure --all` was asked.
@@ -55,7 +74,11 @@ pub struct InProject {
     pub root: PathBuf,
     /// One library, or every file of measured/ when `None` (`--all`).
     pub library: Option<String>,
-    /// The firmware whose modules are measured; the reference firmware unless given.
+    /// The platform measured (`--platform`); the project's when not given ([`default_platform`]).
+    /// `--all` measures every platform `store.needs` names a firmware of.
+    pub platform: Option<String>,
+    /// The firmware whose modules are measured; the platform's reference firmware unless given
+    /// ([`Context::reference`]).
     pub firmware: Option<String>,
     /// `--library`: the file written in place of the project's; `--all`: the directory written in
     /// place of the project's measured/.
@@ -85,6 +108,9 @@ impl Found {
             "--library".into(),
             m.library.clone(),
         ];
+        if let Some(p) = m.platform.as_ref().filter(|p| p.as_str() != PS4) {
+            line.extend(["--platform".into(), p.clone()]);
+        }
         if let (Some(from), Some(commit)) = (&m.kernel_arity_from, &m.kernel_arity_commit) {
             line.extend([
                 "--kernel-arity-from".into(),
@@ -117,6 +143,8 @@ struct Image {
     name: String,
     module: Option<String>,
     libraries: Vec<String>,
+    /// The platform it is laid out for (`ps4`, `ps5`).
+    platform: &'static str,
     /// Each export as `(library, nid)`.
     exports: Vec<(String, String)>,
 }
@@ -164,15 +192,47 @@ impl Context {
             .unwrap_or_else(|| self.project.root.join("measured"))
     }
 
+    /// The platforms the project measures, in [`atlas_shared::platforms::PLATFORMS`]' order: those
+    /// `store.needs` names a firmware of (`<platform>/firmware/<fw>`). What `measure --all` covers.
+    pub fn platforms(&self) -> Vec<String> {
+        platforms_of(&self.project)
+    }
+
+    /// `platform`'s reference firmware: PS4's is the reference (ps4-abi decision-23,
+    /// `measured/<lib>.json`); another platform's is the first firmware of it `store.needs` names,
+    /// the one the project's names are for (docs/ui/redesign.md 11.7), measured into
+    /// `measured/<platform>/<lib>.json` (ps4-abi decision-29 §1).
+    pub fn reference(&self, platform: &str) -> Result<String, String> {
+        if platform == PS4 {
+            return Ok(atlas_format::conventions::REFERENCE.to_string());
+        }
+        firmwares_of(&self.project, platform)
+            .into_iter()
+            .next()
+            .ok_or_else(|| {
+                format!(
+                    "{}: store.needs names no {platform}/firmware/<fw>, so the project measures \
+                     nothing of {platform}",
+                    self.project_file()
+                )
+            })
+    }
+
     /// `platform`'s `firmware`'s system modules, the project needing them and the store holding
     /// them, or why not.
     fn system_lib(&self, platform: &str, firmware: &str) -> Result<PathBuf, String> {
+        if !atlas_shared::platforms::is_platform(platform) {
+            return Err(format!(
+                "{platform:?} is not a platform: {}",
+                atlas_shared::platforms::PLATFORMS.join(" or ")
+            ));
+        }
         let group = format!("{platform}/firmware/{firmware}");
         if !self.project.file.store.needs.contains(&group) {
             return Err(format!(
-                "{}: store.needs has no {group}, so the project measures nothing of firmware \
-                 {firmware}",
-                self.project_file()
+                "{}: store.needs has no {group}, so the project measures nothing of {}",
+                self.project_file(),
+                words_of(&group)
             ));
         }
         let dir = self.store.firmware(platform, firmware).join(SYSTEM_LIB);
@@ -185,9 +245,9 @@ impl Context {
         Ok(dir)
     }
 
-    /// Every image of `dir`, read once per store group (`<platform>/firmware/<fw>`). An image that does not read (a file of the
-    /// directory that is no Sony image among them) is refused, naming it and why: nothing in the
-    /// store's system modules is left out unsaid.
+    /// Every image of `dir`, read once per store group (`<platform>/firmware/<fw>`). An image that
+    /// does not read (a file of the directory that is no Sony image among them) is refused, naming
+    /// it and why: nothing in the store's system modules is left out unsaid.
     fn images(&mut self, group: &str, dir: &Path) -> Result<&[Image], String> {
         if !self.images.contains_key(group) {
             let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -215,6 +275,7 @@ impl Context {
                             .into_owned(),
                         module: sce.module,
                         libraries: sce.libraries,
+                        platform: sce.platform.name(),
                         exports: sce
                             .exports
                             .into_iter()
@@ -237,14 +298,14 @@ impl Context {
         Ok(self.images.get(group).map_or(&[], Vec::as_slice))
     }
 
-    /// The libraries the images of `firmware`'s system modules export, every one: what can be
-    /// measured there (ATL-12).
+    /// The libraries the images of PS4's `firmware`'s system modules export, every one: what can
+    /// be measured there (ATL-12).
     pub fn libraries(&mut self, firmware: &str) -> Result<BTreeSet<String>, String> {
-        self.libraries_on(PLATFORM, firmware)
+        self.libraries_on(PS4, firmware)
     }
 
-    /// The libraries the images of `platform`'s `firmware`'s system modules export (ATL-66.5: a
-    /// PS5 project's, read by the PS5 reader): what its Project lists.
+    /// The libraries the images of `platform`'s `firmware`'s system modules laid out for that
+    /// platform export: what can be measured there.
     pub fn libraries_on(
         &mut self,
         platform: &str,
@@ -255,13 +316,14 @@ impl Context {
         Ok(self
             .images(&group, &dir)?
             .iter()
+            .filter(|i| i.platform == platform)
             .flat_map(|i| i.libraries.iter().cloned())
             .collect())
     }
 
     /// The NIDs each library exports on `platform`'s `firmware`, by library, every image of its
-    /// system modules read once (ATL-66.5: where a function is on another platform the project
-    /// holds, before that platform is measured).
+    /// system modules laid out for that platform read once (ATL-66.5: where a function is on
+    /// another platform the project holds, before that platform is measured).
     pub fn exports_on(
         &mut self,
         platform: &str,
@@ -270,7 +332,11 @@ impl Context {
         let dir = self.system_lib(platform, firmware)?;
         let group = format!("{platform}/firmware/{firmware}");
         let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for i in self.images(&group, &dir)? {
+        for i in self
+            .images(&group, &dir)?
+            .iter()
+            .filter(|i| i.platform == platform)
+        {
             for (library, nid) in &i.exports {
                 out.entry(library.clone()).or_default().insert(nid.clone());
             }
@@ -306,20 +372,34 @@ impl Context {
         Ok((master, tree.short().to_string()))
     }
 
-    /// The inputs `library` of `firmware` is measured from (docs/measure.md): the image named
-    /// after it, else the image of the module the images exporting it share; that image's
-    /// `<stem>_sys.sprx` as a system image and `<stem>ForNeoMode.sprx` as a variant when either
-    /// exports it; FreeBSD's table for libkernel's module; the system modules as callers. A library
-    /// no image of the store exports is refused, naming where it was looked for.
-    pub fn find(&mut self, library: &str, firmware: &str) -> Result<Found, String> {
-        let dir = self.system_lib(PLATFORM, firmware)?;
-        let group = format!("{PLATFORM}/firmware/{firmware}");
-        let images = self.images(&group, &dir)?.to_vec();
+    /// The inputs `library` of `platform`'s `firmware` is measured from (docs/measure.md): the
+    /// image named after it, else the image of the module the images exporting it share; that
+    /// image's `<stem>_sys.sprx` as a system image and `<stem>ForNeoMode.sprx` as a variant when
+    /// either exports it; on PS4, FreeBSD's table for libkernel's module (PS5 has none,
+    /// decision-20); the system modules as callers. Only the images laid out for `platform` are
+    /// looked at; one laid out for the other is named in a note (a PS5 firmware carries a PS4
+    /// image, the 7.00 dump's store.prx). A library no image of the store exports is refused,
+    /// naming where it was looked for.
+    pub fn find(&mut self, platform: &str, library: &str, firmware: &str) -> Result<Found, String> {
+        let dir = self.system_lib(platform, firmware)?;
+        let group = format!("{platform}/firmware/{firmware}");
+        let all = self.images(&group, &dir)?.to_vec();
+        let mut notes = Vec::new();
+        for other in all
+            .iter()
+            .filter(|i| i.platform != platform && i.libraries.iter().any(|l| l == library))
+        {
+            notes.push(format!(
+                "{} also exports {library}, laid out for {}; not measured as {platform}'s",
+                other.name, other.platform
+            ));
+        }
+        let images: Vec<Image> = all.into_iter().filter(|i| i.platform == platform).collect();
         let exporters: Vec<&Image> = images
             .iter()
             .filter(|i| i.libraries.iter().any(|l| l == library))
             .collect();
-        let at = || format!("{}/firmware/{firmware}/{SYSTEM_LIB}", PLATFORM);
+        let at = || format!("{group}/{SYSTEM_LIB}");
         if exporters.is_empty() {
             return Err(format!(
                 "{library}: no image of the store's {} exports it (the store is {})",
@@ -363,12 +443,12 @@ impl Context {
         let mut measure = Measure {
             image: dir.join(&base.name),
             library: library.to_string(),
+            platform: Some(platform.to_string()),
             callers: Some(dir.clone()),
-            callers_name: Some(callers_name(firmware)),
+            callers_name: Some(callers_name(platform, firmware)),
             sweep_cache: self.sweep_cache.clone(),
             ..Measure::default()
         };
-        let mut notes = Vec::new();
         for other in exporters.iter().filter(|i| i.name != base.name) {
             if other.module != base.module {
                 notes.push(format!(
@@ -389,11 +469,58 @@ impl Context {
             }
         }
         if base.module.as_deref() == Some(KERNEL_MODULE) {
-            let (master, commit) = self.kernel_table(library)?;
-            measure.kernel_arity_from = Some(master);
-            measure.kernel_arity_commit = Some(commit);
+            if platform == PS4 {
+                let (master, commit) = self.kernel_table(library)?;
+                measure.kernel_arity_from = Some(master);
+                measure.kernel_arity_commit = Some(commit);
+            } else {
+                notes.push(format!(
+                    "{library} is of {KERNEL_MODULE}'s module: {platform} carries no syscall \
+                     table (decision-20), so FreeBSD's is not read and what it would give is \
+                     recorded as not established"
+                ));
+            }
         }
         Ok(Found { measure, notes })
+    }
+}
+
+/// The firmwares of `platform` the project's `store.needs` names (`<platform>/firmware/<fw>`), in
+/// its order.
+fn firmwares_of(project: &Project, platform: &str) -> Vec<String> {
+    project
+        .file
+        .store
+        .needs
+        .iter()
+        .filter_map(|g| {
+            let mut parts = g.splitn(3, '/');
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some(p), Some("firmware"), Some(fw)) if p == platform => Some(fw.to_string()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The platforms of [`atlas_shared::platforms::PLATFORMS`] the project's `store.needs` names a
+/// firmware of, in that order.
+fn platforms_of(project: &Project) -> Vec<String> {
+    atlas_shared::platforms::PLATFORMS
+        .iter()
+        .filter(|p| !firmwares_of(project, p).is_empty())
+        .map(|p| p.to_string())
+        .collect()
+}
+
+/// The platform `measure --library` measures when none is given: PS4 where the project needs a
+/// PS4 firmware (or none at all), else the first platform it needs a firmware of.
+pub fn default_platform(project: &Project) -> String {
+    let platforms = platforms_of(project);
+    if platforms.is_empty() || platforms.iter().any(|p| p == PS4) {
+        PS4.to_string()
+    } else {
+        platforms[0].clone()
     }
 }
 
@@ -412,6 +539,13 @@ pub fn in_project(m: &InProject, locator: &Locator, cache: Cache, io: &mut Io<'_
             );
             return super::USAGE;
         }
+        if m.platform.is_some() {
+            io.err(
+                "measure --all measures every platform store.needs names a firmware of: \
+                 --platform is for --library",
+            );
+            return super::USAGE;
+        }
     }
     let mut ctx = match Context::open(&m.root, locator, cache, m.sweep_cache.clone()) {
         Ok(c) => c,
@@ -426,31 +560,43 @@ pub fn in_project(m: &InProject, locator: &Locator, cache: Cache, io: &mut Io<'_
     }
 }
 
-/// Where a library of `firmware` lies below measured/.
-pub fn rel_of(library: &str, firmware: &str) -> String {
-    if firmware == atlas_format::conventions::REFERENCE {
-        format!("{library}.json")
+/// Where a library of `platform`'s `firmware` lies below measured/, `reference` the platform's
+/// reference firmware ([`Context::reference`]): `<lib>.json` or `firmware/<fw>/<lib>.json` in the
+/// platform's root, measured/ for PS4 and `measured/<platform>/` for another (ps4-abi decision-29
+/// §1).
+pub fn rel_of(platform: &str, library: &str, firmware: &str, reference: &str) -> String {
+    let root = platform_dir(platform);
+    if firmware == reference {
+        format!("{root}{library}.json")
     } else {
-        format!("firmware/{firmware}/{library}.json")
+        format!("{root}firmware/{firmware}/{library}.json")
     }
 }
 
 fn one(ctx: &mut Context, library: &str, m: &InProject, io: &mut Io<'_>) -> i32 {
-    let firmware = m
-        .firmware
+    let platform = m
+        .platform
         .clone()
-        .unwrap_or_else(|| atlas_format::conventions::REFERENCE.to_string());
-    let found = match ctx.find(library, &firmware) {
+        .unwrap_or_else(|| default_platform(&ctx.project));
+    let reference = match ctx.reference(&platform) {
+        Ok(r) => r,
+        Err(e) => {
+            io.err(&format!("Error: {e}"));
+            return 1;
+        }
+    };
+    let firmware = m.firmware.clone().unwrap_or_else(|| reference.clone());
+    let found = match ctx.find(&platform, library, &firmware) {
         Ok(f) => f,
         Err(e) => {
             io.err(&format!("Error: {e}"));
             return 1;
         }
     };
-    let out = m
-        .out
-        .clone()
-        .unwrap_or_else(|| ctx.measured().join(rel_of(library, &firmware)));
+    let out = m.out.clone().unwrap_or_else(|| {
+        ctx.measured()
+            .join(rel_of(&platform, library, &firmware, &reference))
+    });
     if !m.check {
         return measure_found(found, &out, m.stdout, io);
     }
@@ -487,6 +633,13 @@ pub fn measure_found(found: Found, out: &Path, stdout: bool, io: &mut Io<'_>) ->
         stdout,
         ..found.measure
     };
+    // A platform's root (measured/ps5/) or a firmware's may not be there yet.
+    if let Some(dir) = out.parent().filter(|_| !stdout) {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            io.err(&format!("Error: {}: {e}", dir.display()));
+            return 1;
+        }
+    }
     super::measure::measure(&per_image, io)
 }
 
@@ -650,7 +803,6 @@ pub fn all_into(
     io: &mut Io<'_>,
 ) -> Ran {
     let measured = ctx.measured();
-    let reference = atlas_format::conventions::REFERENCE;
     let mut sink = Sink {
         to: to.to_path_buf(),
         check,
@@ -659,86 +811,101 @@ pub fn all_into(
         written: 0,
         io,
     };
-    // The caller corpora's files, by the library each is of.
-    let mut by_library: BTreeMap<String, Vec<CorpusSpec>> = BTreeMap::new();
-    let mut committed = BTreeSet::new();
-    files(&measured.join("callers"), &measured, &mut committed);
-    for rel in &committed {
-        match corpus_spec(&measured, rel) {
-            Ok((library, spec)) => by_library.entry(library).or_default().push(spec),
+    // PS4 always, as before; every other platform store.needs names a firmware of (ATL-66.3), each
+    // from its own root, measured/<platform>/ (ps4-abi decision-29 §1).
+    let mut platforms = vec![PS4.to_string()];
+    platforms.extend(ctx.platforms().into_iter().filter(|p| p != PS4));
+    for platform in &platforms {
+        let base = measured.join(platform_dir(platform));
+        let reference = match ctx.reference(platform) {
+            Ok(r) => r,
             Err(e) => {
-                sink.given.insert(rel.clone());
-                sink.fail(&e);
-            }
-        }
-    }
-    let mut roots = vec![(reference.to_string(), measured.clone())];
-    for fw in atlas_format::roots::firmware_dirs(&measured) {
-        let dir = measured.join("firmware").join(&fw);
-        roots.push((fw, dir));
-    }
-    for (firmware, dir) in &roots {
-        for library in json_stems(dir) {
-            if cancelled() {
-                return Ran::Cancelled;
-            }
-            let rel = rel_of(&library, firmware);
-            let made = ctx
-                .find(&library, firmware)
-                .and_then(|found| {
-                    for note in &found.notes {
-                        sink.io.err(&format!("note: {library}: {note}"));
-                    }
-                    measured_text(&found.measure)
-                })
-                .and_then(|(text, doc)| {
-                    let faults = atlas_format::validate::check_value(&doc, true);
-                    match faults.first() {
-                        None => Ok((text, doc)),
-                        Some(f) => Err(format!(
-                            "{} fault(s), the first {}: {}: {}",
-                            faults.len(),
-                            f.at,
-                            f.code,
-                            f.message
-                        )),
-                    }
-                });
-            let doc = match made {
-                Ok((text, doc)) => {
-                    sink.emit(&rel, &text);
-                    doc
-                }
-                Err(e) => {
-                    sink.given.insert(rel.clone());
-                    sink.fail(&format!("{}: {e}", measured.join(&rel).display()));
-                    continue;
-                }
-            };
-            if firmware != reference {
+                sink.fail(&format!("{}: {e}", base.display()));
                 continue;
             }
-            for spec in by_library.remove(&library).unwrap_or_default() {
+        };
+        // The caller corpora's files, by the library each is of.
+        let mut by_library: BTreeMap<String, Vec<CorpusSpec>> = BTreeMap::new();
+        let mut committed = BTreeSet::new();
+        files(&base.join("callers"), &measured, &mut committed);
+        for rel in &committed {
+            match corpus_spec(&measured, rel) {
+                Ok((library, spec)) => by_library.entry(library).or_default().push(spec),
+                Err(e) => {
+                    sink.given.insert(rel.clone());
+                    sink.fail(&e);
+                }
+            }
+        }
+        let mut roots = vec![(reference.clone(), base.clone())];
+        for fw in atlas_format::roots::firmware_dirs(&base) {
+            let dir = base.join("firmware").join(&fw);
+            roots.push((fw, dir));
+        }
+        for (firmware, dir) in &roots {
+            for library in json_stems(dir) {
                 if cancelled() {
                     return Ran::Cancelled;
                 }
-                match corpus(ctx, &doc, &spec) {
-                    Ok(text) => sink.emit(&spec.rel, &text),
+                let rel = rel_of(platform, &library, firmware, &reference);
+                let made = ctx
+                    .find(platform, &library, firmware)
+                    .and_then(|found| {
+                        for note in &found.notes {
+                            sink.io.err(&format!("note: {library}: {note}"));
+                        }
+                        measured_text(&found.measure)
+                    })
+                    .and_then(|(text, doc)| {
+                        let faults = atlas_format::validate::check_value(&doc, true);
+                        match faults.first() {
+                            None => Ok((text, doc)),
+                            Some(f) => Err(format!(
+                                "{} fault(s), the first {}: {}: {}",
+                                faults.len(),
+                                f.at,
+                                f.code,
+                                f.message
+                            )),
+                        }
+                    });
+                let doc = match made {
+                    Ok((text, doc)) => {
+                        sink.emit(&rel, &text);
+                        doc
+                    }
                     Err(e) => {
-                        sink.given.insert(spec.rel.clone());
-                        sink.fail(&format!("{}: {e}", measured.join(&spec.rel).display()));
+                        sink.given.insert(rel.clone());
+                        sink.fail(&format!("{}: {e}", measured.join(&rel).display()));
+                        continue;
+                    }
+                };
+                if *firmware != reference {
+                    continue;
+                }
+                for spec in by_library.remove(&library).unwrap_or_default() {
+                    if cancelled() {
+                        return Ran::Cancelled;
+                    }
+                    match corpus(ctx, platform, &doc, &spec) {
+                        Ok(text) => sink.emit(&spec.rel, &text),
+                        Err(e) => {
+                            sink.given.insert(spec.rel.clone());
+                            sink.fail(&format!("{}: {e}", measured.join(&spec.rel).display()));
+                        }
                     }
                 }
             }
         }
-    }
-    for (library, specs) in by_library {
-        for spec in specs {
-            sink.given.insert(spec.rel.clone());
-            sink.fail(&format!(
-                "{}: its callee, measured/{library}.json, is not measured",
-                measured.join(&spec.rel).display()
-            ));
+        for (library, specs) in by_library {
+            for spec in specs {
+                sink.given.insert(spec.rel.clone());
+                sink.fail(&format!(
+                    "{}: its callee, measured/{}{library}.json, is not measured",
+                    measured.join(&spec.rel).display(),
+                    platform_dir(platform)
+                ));
+            }
         }
     }
     let hardware = ctx
@@ -793,12 +960,13 @@ pub fn all_into(
     Ran::Done(i32::from(bad > 0))
 }
 
-/// `callers/<id>/<lib>.json` for the callee `doc`, from the store's corpus `<id>`.
-fn corpus(ctx: &Context, doc: &Value, spec: &CorpusSpec) -> Result<String, String> {
-    let dir = ctx.store.callers(PLATFORM, &spec.id);
+/// `callers/<id>/<lib>.json` for the callee `doc`, from the store's corpus `<platform>/callers/<id>`:
+/// a PS5 module's callers are PS5 images only (ps4-abi decision-31).
+fn corpus(ctx: &Context, platform: &str, doc: &Value, spec: &CorpusSpec) -> Result<String, String> {
+    let dir = ctx.store.callers(platform, &spec.id);
     if !dir.is_dir() {
         return Err(format!(
-            "the store at {} holds no {PLATFORM}/callers/{}",
+            "the store at {} holds no {platform}/callers/{}",
             ctx.store.root.display(),
             spec.id
         ));
@@ -806,6 +974,8 @@ fn corpus(ctx: &Context, doc: &Value, spec: &CorpusSpec) -> Result<String, Strin
     let corpus = Corpus {
         progress: true,
         cache: ctx.sweep_cache.clone(),
+        platform: atlas_image::sce::Platform::named(platform)
+            .ok_or_else(|| format!("{platform:?} is not a platform"))?,
         ..Corpus::scan(&dir, &spec.name)?
     };
     let request = atlas_measure::corpus::Request {

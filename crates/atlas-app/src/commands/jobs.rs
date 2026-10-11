@@ -469,9 +469,10 @@ pub(crate) fn start(
     job: &Job,
     place: &Place,
     unsaved: bool,
+    platform: &str,
 ) -> Result<Started, Refusal> {
     let shown = place.shown(Path::new("/nonexistent"));
-    started(jobs, job, place, unsaved).map_err(|r| match r {
+    started(jobs, job, place, unsaved, platform).map_err(|r| match r {
         Refusal::Refused { field, mut why } => {
             for (from, to) in &shown {
                 why = why.replace(from.as_str(), to);
@@ -482,7 +483,13 @@ pub(crate) fn start(
     })
 }
 
-fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<Started, Refusal> {
+fn started(
+    jobs: &mut Jobs,
+    job: &Job,
+    place: &Place,
+    unsaved: bool,
+    session_platform: &str,
+) -> Result<Started, Refusal> {
     if let Some(running) = jobs.running() {
         return Err(refused(
             None,
@@ -617,20 +624,30 @@ fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<S
             });
             (body, None, None)
         }
-        Job::Measure { library, firmware } => {
+        Job::Measure {
+            library,
+            firmware,
+            platform,
+        } => {
             if library.trim().is_empty() {
                 return Err(refused(Some("library"), "the library to measure"));
             }
             let mut ctx = place.context().map_err(|e| refused(None, e))?;
+            let platform = platform
+                .filter(|p| !p.trim().is_empty())
+                .unwrap_or_else(|| session_platform.to_string());
+            let reference = ctx
+                .reference(&platform)
+                .map_err(|e| refused(Some("platform"), e))?;
             let firmware = firmware
                 .filter(|f| !f.trim().is_empty())
-                .unwrap_or_else(|| atlas_format::conventions::REFERENCE.to_string());
-            ctx.libraries(&firmware)
+                .unwrap_or_else(|| reference.clone());
+            ctx.libraries_on(&platform, &firmware)
                 .map_err(|e| refused(Some("firmware"), e))?;
             let found = ctx
-                .find(&library, &firmware)
+                .find(&platform, &library, &firmware)
                 .map_err(|e| refused(Some("library"), e))?;
-            let rel = in_project::rel_of(&library, &firmware);
+            let rel = in_project::rel_of(&platform, &library, &firmware, &reference);
             let to = ctx.measured().join(&rel);
             let from = staging.join("measured").join(&rel);
             let body: Body = Box::new(move |_, io| {

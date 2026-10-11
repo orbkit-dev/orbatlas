@@ -40,19 +40,23 @@ pub(crate) fn gated_arms(functions: &Map<String, Value>) -> BTreeMap<String, Vec
 }
 
 /// The SDK of each caller image `labels` names, by its label: read from its process param
-/// ([`crate::gates::process_param_sdk`]), `None` where it has none or cannot be read.
+/// ([`crate::gates::process_param_sdk`]), `None` where it has none or cannot be read. The layout
+/// read is PS4's (libkernel's at 11.00): on another platform no caller's SDK is read, every one is
+/// `None`, and [`apply_other_arms`] says why (decision-20, ATL-66.3).
 pub(crate) fn image_sdks(
     corpus: &crate::ceilings::Corpus,
     labels: &BTreeSet<&str>,
 ) -> BTreeMap<String, Option<u32>> {
+    let read = corpus.platform == atlas_image::sce::Platform::Ps4;
     corpus
         .images
         .iter()
         .filter_map(|path| {
             let label = corpus.label(path);
             labels.contains(label.as_str()).then(|| {
-                let sdk = std::fs::read(path)
-                    .ok()
+                let sdk = read
+                    .then(|| std::fs::read(path).ok())
+                    .flatten()
                     .and_then(|raw| atlas_image::sce::unwrap_self(raw).ok())
                     .and_then(|elf| crate::gates::process_param_sdk(&elf));
                 (label, sdk)
@@ -184,7 +188,18 @@ pub(crate) fn apply_other_arms(
             "assumes": A_ARM_CALLERS,
             "task": TASK_CALLER_SDK,
         });
-        if !none.is_empty() {
+        if !none.is_empty() && corpus.platform != atlas_image::sce::Platform::Ps4 {
+            record["not_established"]["sdk_arm"] = json!(format!(
+                "{} call site(s) of {} count toward no SDK arm of this gated function and bound \
+                 nothing here (decision-29 §5): where a {} process param holds the SDK its image \
+                 was built with is not read (the layout read is PS4's, and which word of {}'s \
+                 param is the SDK is not established, decision-20): sdk_arms.no_arm",
+                none.len(),
+                corpus.name,
+                corpus.platform.name().to_uppercase(),
+                corpus.platform.name().to_uppercase()
+            ));
+        } else if !none.is_empty() {
             record["not_established"]["sdk_arm"] = json!(format!(
                 "{} call site(s) of {} are in images with no process param (a module has none), so \
                  they count toward no SDK arm of this gated function and bound nothing here \

@@ -69,6 +69,24 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
     let library = measured["library"]
         .as_str()
         .ok_or("the callee's measured file names no library")?;
+    // ps4-abi decision-31: a corpus is a caller of its own platform's modules only.
+    let platform = measured["image"]["platform"]
+        .as_str()
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+    if platform != request.corpus.platform.name() {
+        return Err(format!(
+            "the callee {library} is measured on {platform}, and the corpus {id} is of {} \
+             images: a corpus is a caller of its own platform's modules only (ps4-abi \
+             decision-31)",
+            request.corpus.platform.name()
+        ));
+    }
+    // Where the callee's file lies: measured/ for PS4, measured/<platform>/ for another.
+    let callee_file = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
+        format!("measured/{library}.json")
+    } else {
+        format!("measured/{platform}/{library}.json")
+    };
     let mut functions = Map::new();
     for (nid, record) in measured["functions"].as_object().into_iter().flatten() {
         // Only what the caller facts read of the callee: its floors, for a ceiling below one and
@@ -180,7 +198,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
         "library": library,
         "corpus": corpus,
         "callee": {
-            "measured": format!("measured/{library}.json"),
+            "measured": callee_file,
             "image_sha256": measured["image"]["sha256"],
             "firmware": measured["image"]["firmware"],
         },

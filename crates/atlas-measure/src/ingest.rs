@@ -488,6 +488,10 @@ pub struct Options {
     /// Other images of the same library loaded only by a system process (ps4-abi ABI-154), measured and
     /// compared as `other_images` are, recorded with the role `system`.
     pub system_images: Vec<PathBuf>,
+    /// The platform the image is measured for, where the store files it (`<store>/<platform>/…`):
+    /// an image laid out for the other is refused (ATL-66.3). `None`: the platform it is laid out
+    /// for.
+    pub platform: Option<sce::Platform>,
 }
 
 impl Options {
@@ -559,11 +563,25 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     let elf = atlas_image::sce::unwrap_self(bytes.clone())
         .or_else(|e| fail(format!("{}: {e}", path.display())))?;
     let image = SceImage::parse(&elf).or_else(|e| fail(format!("{}: {e}", path.display())))?;
-    // ATL-66.1: the reader reads a PS5 image, but measuring one is ATL-66.3's, by its own spec and into
-    // its own root (ps4-abi decision-29): until then it is refused, never measured as a PS4 one.
-    if image.platform != sce::Platform::Ps4 {
+    // ATL-66.3: each platform's image is measured with its own loader (ps4-abi decision-29 §6b); one
+    // filed under the other platform (the 7.00 dump's store.prx, a PS4 image) is refused, never
+    // measured as that platform's.
+    if let Some(filed) = options.platform.filter(|p| *p != image.platform) {
         return fail(format!(
-            "{}: a {} image, which this ingest does not measure (it measures PS4's)",
+            "{}: laid out for {}, measured here as {}'s: not measured with {}'s loader \
+             (ps4-abi decision-29 §6b)",
+            path.display(),
+            image.platform.name(),
+            filed.name(),
+            filed.name()
+        ));
+    }
+    // decision-20: PS5 carries no syscall table until its dump shows its FreeBSD base, so none is
+    // passed to the probe for it, and what the table would give is recorded as not established.
+    if image.platform != sce::Platform::Ps4 && options.kernel_table.is_some() {
+        return fail(format!(
+            "{}: a {} image is measured with no kernel syscall table: FreeBSD's is PS4's \
+             (decision-20)",
             path.display(),
             image.platform.name()
         ));
@@ -573,7 +591,8 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         (None, None) => return fail(format!("{}: no DT_SCE_MODULE_INFO", path.display())),
     };
     if !image.libraries.contains(&options.library) {
-        if let Some(doc) = measured_elsewhere(path, &bytes, &module_name, options)? {
+        if let Some(doc) = measured_elsewhere(path, &bytes, &module_name, options, image.platform)?
+        {
             return Ok(doc);
         }
         return fail(format!(
@@ -602,7 +621,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         ));
     }
 
-    let module = Module::parse_with(&elf, &sce::load_spec())
+    let module = Module::parse_with(&elf, &image.load_spec())
         .or_else(|e| fail(format!("{}: {e}", path.display())))?;
     sce::check_relocations(&module).or_else(|e| fail(format!("{}: {e}", path.display())))?;
     let mut config = ProbeConfig {
@@ -659,7 +678,13 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
 
     let mut caller_relocations = None;
     let mut swept = None;
-    if let Some(corpus) = &options.callers {
+    // ps4-abi decision-31: the callers of a platform's module are images of that platform, mapped
+    // with its loader; one laid out for the other is refused by the sweep, never run.
+    let callers = options.callers.as_ref().map(|c| crate::ceilings::Corpus {
+        platform: image.platform,
+        ..c.clone()
+    });
+    if let Some(corpus) = &callers {
         let (record, declared) = sweep_callers(
             corpus,
             &options.library,
@@ -711,10 +736,14 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
             },
         ],
         "pins": pins,
-        "reproduce": reproduce(options, import_return),
+        "reproduce": reproduce(options, import_return, image.platform),
         "functions": functions,
         "structures": structures,
     });
+    // ps4-abi decision-29 §6b: absent means PS4, so a PS4 file keeps its bytes.
+    if image.platform != sce::Platform::Ps4 {
+        doc["image"]["platform"] = json!(image.platform.name());
+    }
     if let Some(record) = caller_relocations {
         doc["caller_relocations"] = record;
     }
@@ -728,7 +757,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     }
     // decision-18: what an export hands out, laid out from the globals scan.
     returned::return_layouts(&mut doc);
-    compare_others(&mut doc, path, options)?;
+    compare_others(&mut doc, path, options, image.platform)?;
     Ok(doc)
 }
 
@@ -782,7 +811,12 @@ fn provenance(
 
 /// ps4-abi ABI-149: each other image of the library, and this one, from the callee alone,
 /// compared, into `doc`.
-fn compare_others(doc: &mut Value, path: &Path, options: &Options) -> Result<(), IngestError> {
+fn compare_others(
+    doc: &mut Value,
+    path: &Path,
+    options: &Options,
+    platform: sce::Platform,
+) -> Result<(), IngestError> {
     // ps4-abi ABI-149: each other image of the library, and this one, from the callee alone, compared.
     let others = options.others();
     if !others.is_empty() {
@@ -796,6 +830,7 @@ fn compare_others(doc: &mut Value, path: &Path, options: &Options) -> Result<(),
                     import_return: options.import_return,
                     budget: options.budget,
                     kernel_table: options.kernel_table.clone(),
+                    platform: Some(platform),
                     ..Options::default()
                 },
             )
@@ -877,6 +912,7 @@ fn measure_export(
         verdict.as_ref(),
     );
     syscall_facts(&mut record, &report, m.kernel_table);
+    no_kernel_table(&mut record, m.image.platform);
     flow_facts(&mut record, &report, m.callees);
     constants.extend(internal_constants(
         &report,
@@ -1086,7 +1122,14 @@ fn shape_facts(
 }
 
 /// How every fact of the file is reproduced, by the options it was measured with.
-fn reproduce(options: &Options, import_return: &str) -> Value {
+fn reproduce(options: &Options, import_return: &str, platform: sce::Platform) -> Value {
+    // ATL-66.3: the loader the probe ran the image under, its platform's.
+    let loader = match platform {
+        sce::Platform::Ps4 => "atlas_image::sce::load_spec",
+        sce::Platform::Ps5 => {
+            "atlas_image::sce::Platform::Ps5's load_spec (PT_LOAD, DT_RELA and DT_JMPREL)"
+        }
+    };
     let budget = options
         .budget
         .map_or_else(String::new, |b| format!(" --budget {b}"));
@@ -1108,8 +1151,8 @@ fn reproduce(options: &Options, import_return: &str) -> Value {
         {
             "name": "every arity, width, class, access and return below",
             "command": format!(
-                "atlas_probe::probe of <image> loaded by atlas_image::sce::load_spec, at \
-                 <name>=<address>, import return {import_return}{probe_budget}{probe_kernel}"
+                "atlas_probe::probe of <image> loaded by {loader}, at <name>=<address>, import \
+                 return {import_return}{probe_budget}{probe_kernel}"
             ),
         },
         {
@@ -1153,6 +1196,7 @@ fn measured_elsewhere(
     bytes: &[u8],
     module: &str,
     options: &Options,
+    platform: sce::Platform,
 ) -> Result<Option<Value>, IngestError> {
     let others = options.others();
     for (other, role) in &others {
@@ -1181,6 +1225,7 @@ fn measured_elsewhere(
                 source_path: None,
                 image_name: None,
                 module: None,
+                platform: Some(platform),
                 ..options.clone()
             },
         )?;
@@ -1195,7 +1240,7 @@ fn measured_elsewhere(
                 path.display()
             ));
         };
-        let base = json!({
+        let mut base = json!({
             "name": options.image_name.clone().unwrap_or_else(|| path
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned())),
@@ -1203,6 +1248,9 @@ fn measured_elsewhere(
             "sha256": atlas_shared::sha256(bytes),
             "firmware": firmware,
         });
+        if platform != sce::Platform::Ps4 {
+            base["platform"] = json!(platform.name());
+        }
         crate::images::elsewhere(&mut doc, base, module, *role);
         name_others(&mut doc, &[(other, *role)]);
         return Ok(Some(doc));

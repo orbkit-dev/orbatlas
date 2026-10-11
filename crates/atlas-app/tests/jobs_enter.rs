@@ -63,6 +63,7 @@ fn a_job_writes_into_its_own_project_whatever_the_working_directory_is_by_then()
             job: Job::Measure {
                 library: "libSceTiny".into(),
                 firmware: None,
+                platform: None,
             },
         })
         .unwrap_or_else(|r| panic!("{r}"));

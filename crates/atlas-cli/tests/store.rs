@@ -353,3 +353,132 @@ fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
     assert!(err(&o).contains("README.md: not what the transposition writes now"));
 }
+
+/// ATL-66.3 on the owner's store (read only): the reference's project with `ps5/firmware/7.00` added
+/// to store.needs measures PS5's libkernel and a few PS5 libraries with `measure --library
+/// --platform ps5` into its scratch copy's measured/ps5/, each with `image.platform` "ps5" at 7.00,
+/// valid, and no fact of FreeBSD's table (decision-20); PS4's committed files are untouched. Prints
+/// the arity coverage of PS5's libkernel beside PS4's on the NIDs both export, and each library's
+/// time. The control: PS5's libkernel image measured as PS4's (`--platform ps4`) is refused.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn ps5_libraries_measure_from_the_store_into_measured_ps5() {
+    let s = support::Scratch::project("measure-ps5");
+    let toml = s.join("orbatlas.toml");
+    let text = std::fs::read_to_string(&toml).expect("orbatlas.toml");
+    let added = text.replacen(
+        "needs = [\"ps4/firmware/11.00\"",
+        "needs = [\"ps4/firmware/11.00\", \"ps5/firmware/7.00\"",
+        1,
+    );
+    assert_ne!(added, text, "{text}");
+    std::fs::write(&toml, added).expect("written");
+    let mut ps4_before = Vec::new();
+    tree(&s.join("measured"), &s.join("measured"), &mut ps4_before);
+    let read = |rel: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(s.join(rel)).expect("read")).expect("JSON")
+    };
+    for library in [
+        "libkernel",
+        "libSceAudioOut",
+        "libScePad",
+        "libSceUserService",
+        "libSceSysmodule",
+    ] {
+        let t = std::time::Instant::now();
+        let o = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+            .args(["measure", "--library", library, "--platform", "ps5"])
+            .current_dir(&s.0)
+            .env("ORBATLAS_STORE", support::store())
+            .output()
+            .expect("the binary runs");
+        assert_eq!(Some(0), o.status.code(), "{library}: {}", err(&o));
+        let doc = read(&format!("measured/ps5/{library}.json"));
+        assert_eq!(doc["image"]["platform"], "ps5", "{library}");
+        assert_eq!(doc["image"]["firmware"], "7.00", "{library}");
+        let file = s.join(format!("measured/ps5/{library}.json"));
+        let v = cli(&["validate", "--measured", file.to_str().expect("UTF-8")]);
+        assert_eq!(Some(0), v.status.code(), "{library}: {}", err(&v));
+        let functions = doc["functions"].as_object().expect("functions");
+        assert!(
+            functions
+                .values()
+                .all(|f| f["arity"]["floor"].get("kernel_table").is_none()
+                    && f.get("wrapper").is_none()),
+            "{library}: a fact of FreeBSD's table"
+        );
+        println!(
+            "{library}: {} function(s) in {:.1?}",
+            functions.len(),
+            t.elapsed()
+        );
+    }
+    let mut ps4_after = Vec::new();
+    tree(&s.join("measured"), &s.join("measured"), &mut ps4_after);
+    ps4_after.retain(|(rel, _)| !rel.starts_with("ps5/"));
+    assert!(ps4_before == ps4_after, "PS4's measured/ changed");
+
+    // PS5's libkernel beside PS4's, on the NIDs both export.
+    let (four, five) = (
+        read("measured/libkernel.json"),
+        read("measured/ps5/libkernel.json"),
+    );
+    let (f4, f5) = (
+        four["functions"].as_object().expect("PS4's"),
+        five["functions"].as_object().expect("PS5's"),
+    );
+    let both: Vec<&String> = f4.keys().filter(|n| f5.contains_key(*n)).collect();
+    let value = |f: &serde_json::Value, k: &str| f["arity"][k]["value"].as_u64();
+    let count = |p: &dyn Fn(&serde_json::Value, &serde_json::Value) -> bool| {
+        both.iter().filter(|n| p(&f4[**n], &f5[**n])).count()
+    };
+    println!(
+        "libkernel: PS4 {} function(s), PS5 {}, both {}",
+        f4.len(),
+        f5.len(),
+        both.len()
+    );
+    println!(
+        "  floors: PS4 {}, PS5 {}, equal {}, PS5 lower {}, PS5 higher {}; PS4's resting on \
+         FreeBSD's table {}; PS5's kernel arity not established {}",
+        count(&|a, _| value(a, "floor").is_some()),
+        count(&|_, b| value(b, "floor").is_some()),
+        count(&|a, b| value(a, "floor").is_some() && value(a, "floor") == value(b, "floor")),
+        count(
+            &|a, b| matches!((value(a, "floor"), value(b, "floor")), (Some(x), Some(y)) if y < x)
+        ),
+        count(
+            &|a, b| matches!((value(a, "floor"), value(b, "floor")), (Some(x), Some(y)) if y > x)
+        ),
+        count(&|a, _| a["arity"]["floor"].get("kernel_table").is_some()),
+        count(&|_, b| b["not_established"].get("kernel_arity").is_some()),
+    );
+    println!(
+        "  ceilings: PS4 {}, PS5 {}, equal {}; exact (floor = ceiling): PS4 {}, PS5 {}",
+        count(&|a, _| value(a, "ceiling").is_some()),
+        count(&|_, b| value(b, "ceiling").is_some()),
+        count(&|a, b| value(a, "ceiling").is_some() && value(a, "ceiling") == value(b, "ceiling")),
+        count(&|a, _| value(a, "floor").is_some() && value(a, "floor") == value(a, "ceiling")),
+        count(&|_, b| value(b, "floor").is_some() && value(b, "floor") == value(b, "ceiling")),
+    );
+    assert!(both.len() > 1000, "{} NID(s) on both", both.len());
+
+    // The control: PS5's image filed as PS4's is refused, never measured with PS4's loader.
+    let image = support::store().join("ps5/firmware/7.00/system/common/lib/libkernel.sprx");
+    let o = cli(&[
+        "measure",
+        "--image",
+        image.to_str().expect("UTF-8"),
+        "--library",
+        "libkernel",
+        "--platform",
+        "ps4",
+        "--stdout",
+    ]);
+    assert_eq!(Some(1), o.status.code(), "{}", err(&o));
+    assert!(
+        err(&o).contains("laid out for ps5, measured here as ps4's"),
+        "{}",
+        err(&o)
+    );
+}

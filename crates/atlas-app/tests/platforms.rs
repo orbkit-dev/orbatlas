@@ -352,3 +352,62 @@ fn a_platform_joins_the_project_at_a_firmware_of_the_store_and_it_is_fixed() {
         other => panic!("{other:?}"),
     }
 }
+
+/// ATL-66.3: once PS5 is measured by `measure --library --platform ps5` (the store's PS5 image,
+/// PS5's loader, measured/ps5/libSceTiny.json), every NID on both platforms answers its side as
+/// measured, Same or Differs, never NotMeasured; a PS4-only NID stays Absent. The control is the
+/// same project before the measurement, where the side is NotMeasured.
+#[test]
+fn measured_on_ps5_a_side_is_same_or_differs() {
+    let w = World::new("sides-measured", BOTH);
+    let id = |nid: &str| FunctionId {
+        library: "libSceTiny".into(),
+        function: nid.into(),
+    };
+    let sides = |a: &App, nids: &[String]| -> Vec<OtherIs> {
+        nids.iter()
+            .map(|n| {
+                let s = a
+                    .other_sides(a.revision(), &id(n))
+                    .unwrap_or_else(|r| panic!("{r}"));
+                s.into_iter().next().expect("one side").is
+            })
+            .collect()
+    };
+    let a = w.open();
+    let both = listed(&a, Some(OnPlatforms::Both));
+    let ps4 = listed(
+        &a,
+        Some(OnPlatforms::Only {
+            platform: "ps4".into(),
+        }),
+    );
+    assert!(sides(&a, &both).iter().all(|s| *s == OtherIs::NotMeasured));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = in_project(
+        &InProject {
+            root: w.project.clone(),
+            library: Some("libSceTiny".into()),
+            platform: Some("ps5".into()),
+            ..InProject::default()
+        },
+        &w.locator(),
+        Cache::at(&w.s.0.join("home")),
+        &mut Io {
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+    assert!(w.project.join("measured/ps5/libSceTiny.json").is_file());
+    let a = w.open();
+    let measured = sides(&a, &both);
+    assert!(
+        measured
+            .iter()
+            .all(|s| matches!(s, OtherIs::Same | OtherIs::Differs)),
+        "{measured:?}"
+    );
+    assert!(measured.contains(&OtherIs::Same), "{measured:?}");
+    assert!(sides(&a, &ps4).iter().all(|s| *s == OtherIs::Absent));
+}

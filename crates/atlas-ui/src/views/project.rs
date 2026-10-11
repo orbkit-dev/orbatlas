@@ -716,6 +716,7 @@ impl ProjectView {
                             let job = Job::Measure {
                                 library: l.clone(),
                                 firmware: None,
+                                platform: None,
                             };
                             jobs.start(atlas, job, status);
                         }

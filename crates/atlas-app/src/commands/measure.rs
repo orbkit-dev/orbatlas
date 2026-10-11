@@ -18,6 +18,9 @@ use super::Io;
 pub struct Measure {
     pub image: PathBuf,
     pub library: String,
+    /// The platform the image is filed as (`--platform`): one laid out for the other is refused.
+    /// `None`: the platform it is laid out for.
+    pub platform: Option<String>,
     pub module: Option<String>,
     pub firmware: Option<String>,
     pub source_path: Option<String>,
@@ -70,6 +73,15 @@ pub fn options(m: &Measure) -> Result<Options, String> {
         source_path: m.source_path.clone(),
         budget: m.budget,
         ..Options::default()
+    };
+    options.platform = match m.platform.as_deref() {
+        None => None,
+        Some(p) => Some(atlas_image::sce::Platform::named(p).ok_or_else(|| {
+            format!(
+                "--platform takes {}, not {p}",
+                atlas_shared::platforms::PLATFORMS.join(" or ")
+            )
+        })?),
     };
     if let Some(r) = &m.import_return {
         options.import_return = import_return(r)?;

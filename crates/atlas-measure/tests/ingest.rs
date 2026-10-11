@@ -1377,11 +1377,14 @@ fn the_recorded_measurements_are_what_this_ingest_gives() {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
-/// ATL-66.1: a PS5 module reads, but this ingest measures PS4's only (measuring PS5 is ATL-66.3),
-/// so it is refused, naming the platform, never measured as a PS4 one. The control is the same code
-/// laid out as a PS4 module, which `run_ingest` measures in every test above.
+/// ATL-66.3: a PS5 module is measured with PS5's loader (atlas-image's `Platform::Ps5`), into a file
+/// that says `image.platform: "ps5"` and validates; tiny.c's code gives the floors it gives as a PS4
+/// module, and a function that reaches a syscall says the kernel's arity is not established, since
+/// PS5 has no syscall table (decision-20). The controls: the PS4 module's file names no platform
+/// (absent means PS4) and has no such entry; the PS5 module filed as PS4's is refused, and PS5 with
+/// FreeBSD's table is refused.
 #[test]
-fn a_ps5_image_is_refused_by_the_ps4_ingest() {
+fn a_ps5_image_is_measured_with_its_own_loader_and_borrows_nothing_of_ps4() {
     let dir = std::env::temp_dir().join(format!("atlas-measure-ps5-{}", std::process::id()));
     let module = atlas_testkit::sce::build_ps5(&dir, &[]).unwrap_or_else(|e| panic!("{e}"));
     let options = Options {
@@ -1390,14 +1393,72 @@ fn a_ps5_image_is_refused_by_the_ps4_ingest() {
         source_path: Some("tests/synthetic/tiny.c".into()),
         ..Options::default()
     };
-    let why = ingest(&module, &options).expect_err("refused").to_string();
-    std::fs::remove_dir_all(&dir).ok();
+    let five = ingest(&module, &options).unwrap_or_else(|e| panic!("{e}"));
+    let ps4 = build_module(&dir.join("ps4"), &[]).unwrap_or_else(|e| panic!("{e}"));
+    let four = ingest(&ps4, &options).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(five["image"]["platform"], "ps5");
     assert!(
-        why.contains("a ps5 image, which this ingest does not measure"),
+        four["image"].get("platform").is_none(),
+        "{:#}",
+        four["image"]
+    );
+    assert_eq!(check_value(&five, true), vec![]);
+    let floor = |doc: &Value, nid: &str| doc["functions"][nid]["arity"]["floor"]["value"].clone();
+    for nid in [TWO_ARGS, NO_GAP, THREE_ARGS, NO_ARGS, FIXED_TWO] {
+        assert_eq!(floor(&five, nid), floor(&four, nid), "{nid}");
+    }
+    assert!(five["reproduce"][0]["command"]
+        .as_str()
+        .is_some_and(|c| c.contains("Platform::Ps5's load_spec")));
+    let syscalls = atlas_shared::nid("sceTinySyscalls");
+    let open = &five["functions"][&syscalls]["not_established"]["kernel_arity"];
+    assert!(
+        open.as_str()
+            .is_some_and(|s| s.contains("PS5 has no syscall table")),
+        "{open}"
+    );
+    assert!(four["functions"][&syscalls]["not_established"]
+        .get("kernel_arity")
+        .is_none());
+    // Filed as PS4's, the PS5 image is refused; filed as PS5's, measured.
+    let filed = |p| Options {
+        platform: Some(p),
+        ..options.clone()
+    };
+    let why = ingest(&module, &filed(atlas_image::sce::Platform::Ps4))
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("laid out for ps5, measured here as ps4's"),
         "{why}"
     );
-    let ps4 = build_module(&dir.join("ps4"), &[]).unwrap_or_else(|e| panic!("{e}"));
-    assert!(ingest(&ps4, &options).is_ok());
+    assert!(ingest(&module, &filed(atlas_image::sce::Platform::Ps5)).is_ok());
+    let why = ingest(&ps4, &filed(atlas_image::sce::Platform::Ps5))
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("laid out for ps4, measured here as ps5's"),
+        "{why}"
+    );
+    // FreeBSD's table is PS4's: a PS5 measurement given it is refused, PS4's takes it.
+    let table = atlas_measure::ingest::KernelTable {
+        arity: [(73, 2)].into_iter().collect(),
+        commit: "c".into(),
+        sha256: "s".into(),
+        ..Default::default()
+    };
+    let with_table = Options {
+        kernel_table: Some(table),
+        ..options.clone()
+    };
+    let why = ingest(&module, &with_table)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("measured with no kernel syscall table"),
+        "{why}"
+    );
+    assert!(ingest(&ps4, &with_table).is_ok());
     std::fs::remove_dir_all(&dir).ok();
 }
 

@@ -6,7 +6,7 @@ project, with the project's directory as the working directory, over the store
 
 ```sh
 atlas-cli measure --image <elf> --library <name> [inputs...]   # one image, every input a flag
-atlas-cli measure --library <name> [--firmware <fw>] [--out <file> | --stdout] [--check]
+atlas-cli measure --library <name> [--platform <p>] [--firmware <fw>] [--out <file> | --stdout] [--check]
 atlas-cli measure --all [--out <dir>] [--check]
 ```
 
@@ -16,11 +16,19 @@ atlas-cli measure --all [--out <dir>] [--check]
 measures them through the per-image form's own code, so the file it writes is byte for byte the one
 the per-image form writes with those inputs. It prints that per-image command line as `inputs:`
 before it starts. By default it writes `measured/<name>.json`, or `measured/firmware/<fw>/<name>.json`
-for a firmware other than the reference (11.00). The rules:
+for a firmware other than the reference (11.00); on PS5, `measured/ps5/<name>.json` and
+`measured/ps5/firmware/<fw>/<name>.json` (ps4-abi decision-29 §1). The rules:
 
-- **The firmware** is `--firmware`, by default the reference. `store.needs` must name
-  `ps4/firmware/<fw>`, and the store must hold that group.
-- **The images looked in** are `<store>/ps4/firmware/<fw>/system/common/lib`. A library that no image
+- **The platform** is `--platform`, by default the project's: PS4 where `store.needs` names a PS4
+  firmware (or none), else the platform it names a firmware of. Each platform's image is measured
+  with its own loader (atlas-image's `Platform`); an image laid out for the other platform among
+  the store's (the 7.00 dump's `store.prx`) is named in a note and never measured as this one's. A
+  PS5 file carries `image.platform: "ps5"`; a PS4 file carries none (absent means PS4).
+
+- **The firmware** is `--firmware`, by default the platform's reference: 11.00 for PS4, and for PS5
+  the first PS5 firmware `store.needs` names (7.00). `store.needs` must name
+  `<platform>/firmware/<fw>`, and the store must hold that group.
+- **The images looked in** are `<store>/<platform>/firmware/<fw>/system/common/lib`. A library that no image
   there exports is refused, and the refusal names that directory.
 - **The image** is `<name>.sprx` when it exports the library. When no such image does, the image is
   the one named after the module that the exporting images share. libkernel_devtoollog is that case:
@@ -30,23 +38,32 @@ for a firmware other than the reference (11.00). The rules:
   - `<stem>ForNeoMode.sprx` is measured as a variant (`--other-image`);
   - any other image (libkernel_web.sprx) is named in a note and not measured, as ps4-abi measured
     none.
-- **FreeBSD's syscall table** is used for a library of libkernel's module. It is read at the
+- **FreeBSD's syscall table** is used for a library of libkernel's module on PS4. It is read at the
   project's `freebsd-11` pin, in the tree `cargo xtask bootstrap` fetches. A project without that pin
-  is refused.
+  is refused. PS5 carries no syscall table (decision-20): a function whose run reaches a syscall
+  says in `not_established.kernel_arity` that the kernel's arity is not established, an argument
+  that only reaches a syscall is not counted, and no thin-wrapper verdict or FreeBSD name is given.
+  Nothing of PS4's table is borrowed.
 - **The callers** are the system modules of that directory, named
-  `system modules, /system/common/lib, firmware <fw>`.
+  `system modules, /system/common/lib, firmware <fw>` (on PS5, `… PS5 firmware <fw>`). A caller
+  laid out for the other platform is refused by the sweep and listed as unreadable (ps4-abi
+  decision-31). A caller's SDK is read from its process param on PS4 only: the layout read is
+  PS4's (libkernel at 11.00), so on PS5 every caller's SDK is `unknown` and the sites of a gated
+  function count toward no arm, saying why.
 
 `--check` compares the result with the file instead of writing it.
 
 ## `--all`: measured/ regenerated
 
-`measure --all` regenerates every file of measured/, the way ps4-abi's ingest regenerated its own:
+`measure --all` regenerates every file of measured/, the way ps4-abi's ingest regenerated its own,
+for PS4 and for every other platform `store.needs` names a firmware of, each from its own root
+(`measured/` and `measured/ps5/`, the same shape below each):
 
 - every `<lib>.json`, at the reference firmware, with its inputs found as `--library` finds them;
 - every `firmware/<fw>/<lib>.json`, at its own firmware;
-- every `callers/<id>/<lib>.json`, from the store's corpus `ps4/callers/<id>`, using the corpus name
+- every `callers/<id>/<lib>.json`, from the store's corpus `<platform>/callers/<id>`, using the corpus name
   and budget the file itself records (ps4-abi's `ingest-callers --regenerate`);
-- `hardware/` and each `firmware/<fw>/hardware/`, from the project's hardware/ and
+- PS4's `hardware/` and each `firmware/<fw>/hardware/`, from the project's hardware/ and
   external/ps4libdoc, exactly as `ingest-klog` writes them. The raw captures are checked by
   `ingest-klog --raw`, not here.
 

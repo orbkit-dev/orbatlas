@@ -27,10 +27,14 @@ pub enum Job {
     /// `store add-callers <dir> [--id <id>]`.
     AddTitle { dir: String, id: Option<String> },
     /// Measure this library: one library of the store into measured/, as `measure --library
-    /// <library> [--firmware <firmware>]` (the reference firmware unless given).
+    /// <library> [--firmware <firmware>] [--platform <platform>]` (the platform's reference firmware
+    /// unless given; the session's platform unless given, ATL-66.3: a PS5 library into
+    /// measured/ps5/).
     Measure {
         library: String,
         firmware: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        platform: Option<String>,
     },
     /// The digest note's Regenerate: `measure --all` into a directory beside measured/, swapped in
     /// only when the whole run succeeds, and this orbatlas's measuring digest recorded in
@@ -81,9 +85,18 @@ impl Job {
             Job::AddTitle { dir, id: None } => format!("adding {dir} to the store"),
             Job::Measure {
                 library,
-                firmware: Some(fw),
-            } => format!("measuring {library} at firmware {fw}"),
-            Job::Measure { library, .. } => format!("measuring {library}"),
+                firmware,
+                platform,
+            } => {
+                let on = platform
+                    .as_deref()
+                    .filter(|p| *p != "ps4")
+                    .map_or_else(String::new, |p| format!(" on {p}"));
+                match firmware {
+                    Some(fw) => format!("measuring {library}{on} at firmware {fw}"),
+                    None => format!("measuring {library}{on}"),
+                }
+            }
             Job::Regenerate => "regenerating measured/".into(),
             Job::Review { pr } => format!("reviewing the pull request {pr}"),
             Job::Find { library, text } => format!("finding {text:?} in the C of {library}"),
@@ -186,6 +199,7 @@ mod tests {
             Job::Measure {
                 library: "libSceTiny".into(),
                 firmware: None,
+                platform: None,
             },
             Job::Regenerate,
             Job::Review { pr: "7".into() },

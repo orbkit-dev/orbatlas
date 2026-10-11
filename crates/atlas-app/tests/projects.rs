@@ -210,6 +210,7 @@ fn a_new_project_is_made_with_its_store_and_firmware_and_opens_again_as_made() {
         job: Job::Measure {
             library: "libSceTinyCaller".into(),
             firmware: None,
+            platform: None,
         },
     })
     .unwrap_or_else(|r| panic!("{r}"));
@@ -254,7 +255,7 @@ fn a_new_project_is_made_with_its_store_and_firmware_and_opens_again_as_made() {
 }
 
 #[test]
-fn a_ps5_project_lists_its_store_s_ps5_libraries_as_not_measured_yet() {
+fn a_ps5_project_lists_its_store_s_ps5_libraries_as_not_measured_yet_and_measures_them() {
     let w = World::new("ps5");
     let mut projects = w.projects();
     let mut a = projects
@@ -273,22 +274,36 @@ fn a_ps5_project_lists_its_store_s_ps5_libraries_as_not_measured_yet() {
         vec!["ps5/firmware/7.00".to_string()]
     );
     assert!(a.progress(a.revision()).is_ok());
-    // Measuring is PS4's alone until ATL-66.3: refused, never run as PS4's.
-    let (f, why) = field(
-        a.start_job(StartJob {
+    // ATL-66.3: Measure on the PS5 session measures PS5's library into measured/ps5/, its image
+    // read by the PS5 reader and mapped with PS5's loader.
+    let started = a
+        .start_job(StartJob {
             against: a.revision(),
             job: Job::Measure {
                 library: "libSceTinyCaller".into(),
                 firmware: None,
+                platform: None,
             },
         })
-        .expect_err("refused"),
+        .unwrap_or_else(|r| panic!("{r}"));
+    let since = std::time::Instant::now();
+    while !started.watch.progress().state.ended() && since.elapsed().as_secs() < 120 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let lines = started.watch.progress().lines.join("\n");
+    a.finish_job(started.id)
+        .unwrap_or_else(|r| panic!("{r}: {lines}"));
+    let five = w.s.0.join("five/measured");
+    let doc: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(five.join("ps5/libSceTinyCaller.json")).expect("measured"),
+    )
+    .expect("JSON");
+    assert_eq!(
+        (&doc["image"]["platform"], &doc["image"]["firmware"]),
+        (&"ps5".into(), &"7.00".into())
     );
-    assert_eq!(f.as_deref(), Some("library"));
-    assert!(
-        why.contains("PS5 libraries are read, not measured yet"),
-        "{why}"
-    );
+    // Control: nothing of PS4's root is written.
+    assert!(!five.join("libSceTinyCaller.json").exists());
     // Control: a PS4 project over the same store lists PS4's, libSceTiny among them.
     let b = projects
         .create(&w.new_project("four", "ps4", Some("11.00")))
