@@ -73,24 +73,40 @@ impl Workspace {
     }
 
     /// Its queue's heading and its name in the queue's buttons, where it has a queue (section 4's
-    /// table: Project lists nothing; Header's and Review's lists stay their views' own until
-    /// stage 8).
+    /// table: Project lists nothing; Header lists the declarations of its file and Review the
+    /// changes of its pull request, ATL-55.10).
     pub fn queue(self) -> Option<(&'static str, &'static str)> {
         match self {
             Workspace::Functions => Some(("Functions", "function list")),
             Workspace::Structures => Some(("Structures", "structure list")),
             Workspace::Constants => Some(("Constants", "constants list")),
             Workspace::ModuleState => Some(("Module state", "module state list")),
-            Workspace::Project | Workspace::Header | Workspace::Review => None,
+            Workspace::Header => Some(("Header", "declarations")),
+            Workspace::Review => Some(("Review", "changes")),
+            Workspace::Project => None,
         }
     }
 
-    /// Whether its material and its result are columns apart; else one view spans both.
+    /// Whether its queue is never folded (ATL-55.10, boards `Header` and `Review`: what the file
+    /// or the pull request holds stays beside it).
+    pub fn fixed_queue(self) -> bool {
+        matches!(self, Workspace::Header | Workspace::Review)
+    }
+
+    /// Whether its material and its result are columns apart (ATL-55.10: every workspace's are).
     pub fn result(self) -> bool {
-        !matches!(
-            self,
-            Workspace::Project | Workspace::Header | Workspace::Review
-        )
+        true
+    }
+
+    /// Its result column's own width, where the board gives one (ATL-55.10): Project's setup,
+    /// Header's declaration, Review's verdict; the others share what is left with the material.
+    pub fn result_width(self, t: &crate::theme::Tokens) -> Option<f32> {
+        match self {
+            Workspace::Project => Some(t.space.side),
+            Workspace::Header => Some(t.space.declaration),
+            Workspace::Review => Some(t.space.verdict),
+            _ => None,
+        }
     }
 
     /// Whether it has an evidence column: the four workspaces a person works in (ATL-55.9).

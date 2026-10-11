@@ -79,6 +79,72 @@ pub struct ReviewCheck {
     pub said: String,
     /// What it found, each thing on a line of its own.
     pub lines: Vec<String>,
+    /// What it found, as facts for a front end to word (ATL-55.10, board `Review`); `said` and
+    /// `lines` stay its precise wording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<Found>,
+}
+
+/// What a check found, by its kind (ATL-55.10).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "found", rename_all = "snake_case")]
+pub enum Found {
+    /// `files`: how many files it changes, and how many of them are no plain file.
+    Files { changed: usize, not_plain: usize },
+    /// `check`: each conflict the pull request adds, how many it takes away, and how many of its
+    /// files do not read.
+    Conflicts {
+        new: Vec<Conflict>,
+        gone: usize,
+        unreadable: usize,
+    },
+    /// `generated`: how many files of include/ and man/ change and are new, the files no longer
+    /// generated, and the libraries the generator refuses with the pull request.
+    Generated {
+        changed: usize,
+        added: usize,
+        gone: Vec<String>,
+        refused: Vec<String>,
+    },
+    /// `measured`: what remaking measured/ from the reviewer's store says, over how many of its
+    /// files the pull request changes.
+    Measured { measured: Remade, files: usize },
+    /// `hardware`: how many console runs it adds or changes, and how many of them are at fault.
+    Hardware { runs: usize, faults: usize },
+}
+
+/// What remaking measured/ from the reviewer's store says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Remade {
+    /// The pull request leaves measured/ as it is (but for what the console's runs give).
+    Untouched,
+    /// What it changes is what the store gives, byte for byte.
+    Reproduces,
+    /// It is not what the store gives.
+    Differs,
+    /// The store lacks what it is made from, or it was made by other measuring code.
+    CannotVerify,
+    Cancelled,
+}
+
+/// A conflict a pull request adds: the file and the entry it is in, the check's code, and the
+/// NID of a function's name where the entry names one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conflict {
+    pub file: String,
+    /// The library the file is of, where it is a library's.
+    pub library: Option<String>,
+    /// Where in the file: `functions.sceTinyNoSuchFunction`.
+    pub at: String,
+    /// The entry's name: `sceTinyNoSuchFunction`.
+    pub subject: String,
+    /// The check's code: `not-measured`.
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nid: Option<String>,
+    /// The check's own message.
+    pub message: String,
 }
 
 /// What kind of entry a change is of.

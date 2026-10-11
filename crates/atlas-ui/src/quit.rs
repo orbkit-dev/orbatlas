@@ -16,7 +16,10 @@ pub enum Leave {
     /// The window closed (its close button, ⌘Q, File > Quit).
     Quit,
     /// Another project opened, or made.
-    Open { root: String, create: bool },
+    Open {
+        root: String,
+        create: Option<atlas_api::NewProject>,
+    },
 }
 
 /// What the dialog was answered with.

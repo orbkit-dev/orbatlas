@@ -590,7 +590,7 @@ impl AtlasUi {
             }),
             "edit.copy" => self.code.range.is_some(),
             "view.preview" => self.previewer.is_some(),
-            "view.queue" => self.workspace.queue().is_some(),
+            "view.queue" => self.workspace.queue().is_some() && !self.workspace.fixed_queue(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
             "go.back" => !self.code.back.is_empty(),
             // ATL-39: the token's function, else the unexported function shown.
@@ -687,9 +687,23 @@ impl AtlasUi {
             }
             "view.palette" => self.palette.show(),
             "file.quit" => self.quit.ask(quit::Leave::Quit),
-            "file.review" => self.jobs.ask(Form::review()),
-            "store.add-firmware" => self.jobs.ask(Form::add_firmware()),
-            "store.add-title" => self.jobs.ask(Form::add_title()),
+            // ATL-55.10: a job's form is a panel of the screen it belongs to, its progress that
+            // screen's row: Review's pull request, Project's dump and title, a library's Measure.
+            "file.review" => {
+                self.jobs.ask(Form::review());
+                self.review.asking = true;
+                self.show_tab(Tab::Review);
+            }
+            "store.add-firmware" | "store.add-title" => {
+                let (form, panel) = if id == "store.add-firmware" {
+                    (Form::add_firmware(), views::project::Panel::Dump)
+                } else {
+                    (Form::add_title(), views::project::Panel::Title)
+                };
+                self.jobs.ask(form);
+                self.project.open(panel, Some("first"));
+                self.show_tab(Tab::Project);
+            }
             "library.measure" => {
                 let library = self
                     .sel
@@ -697,14 +711,21 @@ impl AtlasUi {
                     .as_ref()
                     .map(|f| f.library.clone())
                     .unwrap_or_default();
-                self.jobs.ask(Form::measure(&library));
+                let job = atlas_api::Job::Measure {
+                    library,
+                    firmware: None,
+                };
+                self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
+                self.show_tab(Tab::Project);
             }
             "file.open-project" | "file.new-project" => {
-                self.project.focus = Some(if id == "file.open-project" {
+                let focus = if id == "file.open-project" {
                     "project directory"
                 } else {
                     "new project directory"
-                });
+                };
+                self.project
+                    .open(views::project::Panel::Projects, Some(focus));
                 self.show_tab(Tab::Project);
             }
             "edit.copy-declaration" => {
@@ -799,8 +820,7 @@ impl AtlasUi {
     /// only where no field takes text and no popup or dialog is open; while one is, it is theirs.
     fn pressed(&mut self, ctx: &egui::Context) -> Vec<&'static str> {
         let typing = ctx.egui_wants_keyboard_input();
-        let modal =
-            self.palette.open || self.code.customize_open() || self.jobs.open() || self.quit.open();
+        let modal = self.palette.open || self.code.customize_open() || self.quit.open();
         let popup = modal || self.code.popup_open();
         let mut run = Vec::new();
         for (id, s) in self.keys.binds().to_vec() {
@@ -865,6 +885,22 @@ impl AtlasUi {
     /// The top bar's context line (board `Main`): the set the list is narrowed to, the library and
     /// what is looked at, `libSceTiny · PS4 11.00`.
     fn context_line(&mut self) -> String {
+        // ATL-55.10, board Review: the pull request and the libraries it changes.
+        if self.workspace == Workspace::Review {
+            if let Ok(r) = self.atlas.review(self.atlas.revision()) {
+                let mut libraries: Vec<&str> = Vec::new();
+                for c in &r.changes {
+                    if !libraries.contains(&c.library.as_str()) {
+                        libraries.push(&c.library);
+                    }
+                }
+                return if libraries.is_empty() {
+                    r.pr.clone()
+                } else {
+                    format!("{} · {}", r.pr, libraries.join(", "))
+                };
+            }
+        }
         let set = self.functions.set.clone();
         let Some(library) = self.library() else {
             return String::new();
@@ -1214,6 +1250,8 @@ impl AtlasUi {
                 let text = self.status.clone().unwrap_or_default();
                 ui.label(RichText::new(text).size(t.small).color(t.dim));
             });
+        // ATL-55.10: a job's progress is read every frame and shown in its row; no window.
+        self.jobs.poll(&ctx, self.atlas.as_mut());
         // ATL-51: `orbatlas --review <pr>` starts its review once the window is up.
         if let Some(pr) = self.review_given.take() {
             let job = atlas_api::Job::Review { pr };
@@ -1252,7 +1290,15 @@ impl AtlasUi {
             name,
             rail: &rail,
             open: self.queue.open,
+            fixed: ws.fixed_queue(),
         });
+        let tokens = theme::Tokens::of(&ctx);
+        // ATL-55.10, board Review: a review reads and runs nothing.
+        let badge = match ws {
+            Workspace::ModuleState => Some(views::module_state::BADGE),
+            Workspace::Review => Some(words::READ_ONLY_REVIEW),
+            _ => None,
+        };
         let shell = blocks::Shell::new(&Workspace::TITLES, ws.index())
             .apart(Workspace::APART)
             .context(&context)
@@ -1260,8 +1306,10 @@ impl AtlasUi {
             .palette(palette.as_deref())
             .queue(queue)
             .result(ws.result())
+            .result_width(ws.result_width(&tokens))
+            .save(ws != Workspace::Review)
             // ATL-55.9, board ModuleState: what its names are, beside what is looked at.
-            .badge((ws == Workspace::ModuleState).then_some(views::module_state::BADGE))
+            .badge(badge)
             .evidence(ws.evidence())
             .wide(wide)
             .show(ui);
@@ -1272,7 +1320,9 @@ impl AtlasUi {
             .flatten()
             .and_then(|l| self.atlas.versions(self.atlas.revision(), &l).ok());
         let mut action = None;
-        let mut review_action = None;
+        let preview = self.previewer.is_some();
+        // A dialog asking over the screen has its keys (Enter is its answer).
+        let keys_free = !(self.palette.open || self.quit.open() || self.code.customize_open());
         let mut drawn = Vec::new();
         self.panel_at = None;
         let mut viewer = Viewer {
@@ -1291,7 +1341,9 @@ impl AtlasUi {
             own: &mut self.own,
             header: &mut self.header,
             review: &mut self.review,
-            review_action: &mut review_action,
+            jobs: &mut self.jobs,
+            preview,
+            keys_free,
             confirmation: self.confirmation.as_ref(),
             refused: self.refused.as_ref(),
             undo_asked: &mut self.undo_asked,
@@ -1326,13 +1378,13 @@ impl AtlasUi {
         }
         self.read_notes(&ctx);
         match action {
-            Some(ProjectAction::Open(root)) => self.quit.ask(quit::Leave::Open {
-                root,
-                create: false,
-            }),
-            Some(ProjectAction::Create(root)) => {
-                self.quit.ask(quit::Leave::Open { root, create: true })
+            Some(ProjectAction::Open(root)) => {
+                self.quit.ask(quit::Leave::Open { root, create: None })
             }
+            Some(ProjectAction::Create(new)) => self.quit.ask(quit::Leave::Open {
+                root: new.root.clone(),
+                create: Some(new),
+            }),
             Some(ProjectAction::Library(library)) => {
                 self.opening = Some(library);
                 // ATL-55.5: Functions is shown once it opened; a refusal stays beside the Open.
@@ -1342,20 +1394,21 @@ impl AtlasUi {
                 self.functions.set = Some(set);
                 self.show_tab(Tab::Functions);
             }
-            Some(ProjectAction::Measure(library)) => {
-                self.jobs.ask(Form::measure(&library));
-                let job = Form::measure(&library).job();
-                self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
+            // ATL-55.10: where the viewer left off, the function's steps.
+            Some(ProjectAction::Continue) => self.show_tab(Tab::Steps),
+            Some(ProjectAction::Header) => self.show_tab(Tab::Header),
+            Some(ProjectAction::Review) => {
+                self.review.asking = true;
+                self.jobs.ask(Form::review());
+                self.show_tab(Tab::Review);
             }
+            Some(ProjectAction::Preview) => run.push("view.preview"),
             None => {}
         }
         if let Some(library) = self.functions.open.take() {
             self.opening = Some(library);
             // ATL-55.5: the queue's own scope changed, not the item worked on: it stays open.
             self.reopen_queue = self.queue.open;
-        }
-        if review_action == Some(views::review::ReviewAction::Ask) {
-            self.jobs.ask(Form::review());
         }
         // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it; a
         // structure of the image alone is Module state's (ATL-55.9).
@@ -1431,8 +1484,6 @@ impl AtlasUi {
         for id in run {
             self.run(id, &ctx);
         }
-        self.jobs
-            .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status);
         // ATL-51: a review finished is shown.
         if std::mem::take(&mut self.jobs.reviewed) {
             self.show_tab(Tab::Review);
@@ -1450,7 +1501,7 @@ impl AtlasUi {
                 self.quit.closing = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            Some(quit::Leave::Open { root, create }) => self.open_project(&root, create),
+            Some(quit::Leave::Open { root, create }) => self.open_project(&root, create.as_ref()),
             None => {}
         }
     }
@@ -1512,7 +1563,8 @@ impl AtlasUi {
 
     /// What opening the project noticed, under the menu bar until put away (ATL-13).
     fn notes_bar(&mut self, ui: &mut Ui, t: &Theme) {
-        if self.notes_hidden || self.notes.is_empty() {
+        // ATL-55.10: Project says them itself, each in its card (board `Project`).
+        if self.notes_hidden || self.notes.is_empty() || self.workspace == Workspace::Project {
             return;
         }
         let notes = self.notes.clone();
@@ -1559,8 +1611,12 @@ impl AtlasUi {
                     });
                 });
             });
+        // ATL-55.10: its progress is in its row, in Project; a refusal stays beside the button.
         if let Some(job) = start {
             self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
+            if self.jobs.running() {
+                self.show_tab(Tab::Project);
+            }
         }
     }
 }
@@ -1575,7 +1631,7 @@ fn text_selected(ctx: &egui::Context) -> bool {
 impl AtlasUi {
     /// The project at `root` opened, or a new one made there: the views start again over it, the
     /// keys and the recent projects are kept, Project is shown. A refusal is shown in the launcher.
-    pub fn open_project(&mut self, root: &str, create: bool) {
+    pub fn open_project(&mut self, root: &str, create: Option<&atlas_api::NewProject>) {
         let Some(projects) = self.projects.as_mut() else {
             // ATL-55.3: in the launcher, beside what asked it.
             self.project.refused(Refusal::Refused {
@@ -1585,10 +1641,9 @@ impl AtlasUi {
             self.show_tab(Tab::Project);
             return;
         };
-        let answer = if create {
-            projects.create(root)
-        } else {
-            projects.open(root)
+        let answer = match create {
+            Some(new) => projects.create(new),
+            None => projects.open(root),
         };
         let atlas = match answer {
             Ok(a) => a,
@@ -1612,7 +1667,11 @@ impl AtlasUi {
         next.recent.truncate(RECENT);
         next.status = Some(format!(
             "{} {root}",
-            if create { "made the project" } else { "opened" }
+            if create.is_some() {
+                "made the project"
+            } else {
+                "opened"
+            }
         ));
         *self = next;
         self.show_tab(Tab::Project);
@@ -1663,7 +1722,11 @@ struct Viewer<'a> {
     own: &'a mut views::own::Own,
     header: &'a mut views::header::HeaderView,
     review: &'a mut views::review::ReviewView,
-    review_action: &'a mut Option<views::review::ReviewAction>,
+    jobs: &'a mut JobsView,
+    /// Whether Preview in browser can open (ATL-17), in Project.
+    preview: bool,
+    /// Whether the keys are the screen's: no dialog asks over it.
+    keys_free: bool,
     confirmation: Option<&'a Confirmed>,
     refused: Option<&'a Confirmed>,
     undo_asked: &'a mut bool,
@@ -1712,9 +1775,10 @@ impl Viewer<'_> {
             Workspace::Structures => self.spanning(ui, Tab::Structures, drawn),
             Workspace::Constants => self.spanning(ui, Tab::Constants, drawn),
             Workspace::ModuleState => self.spanning(ui, Tab::ModuleState, drawn),
-            Workspace::Project => self.pane(ui, Tab::Project, cols.material, drawn),
-            Workspace::Header => self.pane(ui, Tab::Header, cols.material, drawn),
-            Workspace::Review => self.pane(ui, Tab::Review, cols.material, drawn),
+            // ATL-55.10: each draws its own columns, as Structures does.
+            Workspace::Project => self.spanning(ui, Tab::Project, drawn),
+            Workspace::Header => self.spanning(ui, Tab::Header, drawn),
+            Workspace::Review => self.spanning(ui, Tab::Review, drawn),
         }
     }
 
@@ -2026,13 +2090,27 @@ impl Viewer<'_> {
             // ATL-55.8: the function's manual page as the material, section by section.
             Tab::Manual => self.function.manual_material(ui, t, self.atlas, self.sel),
             Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
-            Tab::Header => self.header.ui(ui, t, self.atlas, self.sel),
-            Tab::Review => {
-                *self.review_action = self.review.ui(ui, t, self.atlas, self.status);
-            }
+            // ATL-55.10: Header and Review in their three columns, Project in its two.
+            Tab::Header => self
+                .header
+                .ui(ui, self.atlas, self.sel, &cols, self.keys_free),
+            Tab::Review => self
+                .review
+                .ui(ui, self.atlas, self.jobs, &cols, self.status),
             Tab::Project => {
-                self.looking(ui);
-                *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
+                let input = views::project::ProjectIn {
+                    cols,
+                    recent: self.recent,
+                    function: self.sel.function.as_ref(),
+                    set: self.functions.set.as_deref(),
+                    versions: self.looked,
+                    version: self.version,
+                    preview: self.preview,
+                    keys: self.keys_free,
+                };
+                *self.action = self
+                    .project
+                    .ui(ui, self.atlas, self.jobs, input, self.status);
             }
             Tab::Structures => {
                 // ATL-55.9: the strip between the result and the step card (board Structures).
@@ -2080,47 +2158,6 @@ impl Viewer<'_> {
                 }
             }
         }
-    }
-
-    /// Project's platform and SDK level looked at (board `Firmware`: they change rarely), the
-    /// viewer's, as the context line's popover picks the firmware.
-    fn looking(&mut self, ui: &mut Ui) {
-        let t = self.theme;
-        let Some(versions) = self.looked else { return };
-        let pick = match &mut *self.version {
-            Some(p) if p.library == versions.library => p,
-            slot => slot.insert(VersionPick::first(versions)),
-        };
-        let text = |choices: &[atlas_api::Choice], id: &str| {
-            choices
-                .iter()
-                .find(|c| c.id == id)
-                .map_or_else(|| id.to_string(), |c| c.text.clone())
-        };
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(VERSIONS_TITLE).color(t.muted).size(t.small));
-            ui.spacing_mut().combo_width = 90.0;
-            egui::ComboBox::from_label("platform")
-                .selected_text(text(&versions.platforms, &pick.platform))
-                .show_ui(ui, |ui| {
-                    for p in &versions.platforms {
-                        ui.selectable_value(&mut pick.platform, p.id.clone(), &p.text);
-                    }
-                });
-            let arm = pick
-                .arm
-                .as_deref()
-                .map_or_else(|| "every".to_string(), |a| text(&versions.arms, a));
-            egui::ComboBox::from_label("SDK")
-                .selected_text(arm)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut pick.arm, None, "every");
-                    for a in &versions.arms {
-                        ui.selectable_value(&mut pick.arm, Some(a.id.clone()), &a.text);
-                    }
-                });
-        });
-        ui.add_space(8.0);
     }
 }
 

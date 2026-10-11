@@ -577,3 +577,78 @@ fn the_result_says_when_its_library_is_not_written() {
         .expect("the result");
     assert!(other.written.header.is_some());
 }
+
+/// ATL-55.10 (board `Header`): every declaration of the library's own header is its own lines of
+/// the file: a function's are the block the header carries for it, a structure's its definition
+/// under the link to its evidence, with its fields, its filler and its size; a function whose
+/// line says less than its entry says so. The control: a library the generator refuses has no
+/// declarations.
+#[test]
+fn the_header_s_declarations_are_its_own_lines() {
+    use atlas_api::DeclarationKind;
+    let a = open();
+    let h = a.header(a.revision(), tiny::TINY).expect("the headers");
+    let own = &h.files[0];
+    let lines: Vec<&str> = own.text.lines().collect();
+    assert!(!h.declarations.is_empty());
+    let mut last = 0;
+    for d in &h.declarations {
+        assert!(
+            d.first >= last && d.end > d.first && d.end <= lines.len(),
+            "{d:?}"
+        );
+        last = d.end;
+        if let Some(f) = &d.function {
+            let block = shown_block(&a, f).expect("a declared function's block");
+            let span: Vec<String> = lines[d.first..d.end]
+                .iter()
+                .map(|l| l.to_string())
+                .collect();
+            assert_eq!(span, block, "{}", d.name);
+        }
+    }
+    let path = h
+        .declarations
+        .iter()
+        .find(|d| d.name == tiny::TINY_PAGE)
+        .expect("sceTinyTakesPath is declared");
+    assert!(!path.says_less, "its whole prototype is declared");
+    let mode = h
+        .declarations
+        .iter()
+        .find(|d| d.name == "sceTinyTakesMode")
+        .expect("sceTinyTakesMode is declared");
+    assert!(mode.says_less, "its argument list is left out");
+    let s = h
+        .declarations
+        .iter()
+        .find(|d| d.kind == DeclarationKind::Structure)
+        .expect("TinyObject");
+    assert_eq!(
+        (s.name.as_str(), s.fields, s.filler, s.size),
+        ("TinyObject", 3, 2, Some(24))
+    );
+    assert!(lines[s.first].contains("evidence"), "{}", lines[s.first]);
+    assert!(s.layout.is_some(), "its layout, to open in Structures");
+    // Control: a contradiction refuses the library, and nothing is declared.
+    let mut c = open();
+    let against = c.revision();
+    c.command(Command {
+        against,
+        edit: Edit::Param {
+            function: f(tiny::TINY_PAGE),
+            index: 0,
+            part: Part::Type,
+            text: "char".into(),
+            source: Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+            also: vec![],
+        },
+    })
+    .unwrap_or_else(|r| panic!("the type: {r}"));
+    let refused = c.header(c.revision(), tiny::TINY).expect("the headers");
+    assert!(refused.refused.is_some());
+    assert!(refused.declarations.is_empty());
+}

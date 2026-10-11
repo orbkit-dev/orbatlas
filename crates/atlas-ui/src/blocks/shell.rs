@@ -34,6 +34,9 @@ pub struct QueueColumn<'a> {
     /// The rail's text while folded: `libSceTiny · 3 your move`.
     pub rail: &'a str,
     pub open: bool,
+    /// Always open, with no heading and no button (ATL-55.10, boards `Header` and `Review`: what
+    /// the file or the pull request holds is never folded).
+    pub fixed: bool,
 }
 
 /// Where the caller draws each column, inside its padding; a column the workspace has not got, or
@@ -93,6 +96,10 @@ pub struct Shell<'a> {
     result: bool,
     evidence: bool,
     wide: bool,
+    /// The result column's own width, the material taking the rest (ATL-55.10).
+    result_width: Option<f32>,
+    /// The unsaved edits and Save drawn (ATL-55.10: not in Review, which reads only).
+    save: bool,
     /// After the context line, dashed: what the workspace's names are (board `ModuleState`:
     /// "reading aids: nothing here reaches a header").
     badge: Option<&'a str>,
@@ -111,6 +118,8 @@ impl<'a> Shell<'a> {
             result: true,
             evidence: true,
             wide: false,
+            result_width: None,
+            save: true,
             badge: None,
         }
     }
@@ -163,6 +172,19 @@ impl<'a> Shell<'a> {
         self
     }
 
+    /// Whether the unsaved edits and Save are drawn (board `Review`: a review reads only).
+    pub fn save(mut self, save: bool) -> Shell<'a> {
+        self.save = save;
+        self
+    }
+
+    /// The result column `width` wide, the material taking what is left (boards `Project`,
+    /// `Header`, `Review`).
+    pub fn result_width(mut self, width: Option<f32>) -> Shell<'a> {
+        self.result_width = width;
+        self
+    }
+
     /// A dashed badge after the context line: what the workspace's names are.
     pub fn badge(mut self, badge: Option<&'a str>) -> Shell<'a> {
         self.badge = badge;
@@ -206,21 +228,26 @@ impl<'a> Shell<'a> {
                             action = Some(ShellAction::Palette);
                         }
                     }
-                    if ui
-                        .add(
-                            crate::atoms::Button::new(SAVE, crate::atoms::ButtonKind::Secondary)
+                    if self.save {
+                        if ui
+                            .add(
+                                crate::atoms::Button::new(
+                                    SAVE,
+                                    crate::atoms::ButtonKind::Secondary,
+                                )
                                 .small(),
-                        )
-                        .clicked()
-                    {
-                        action = Some(ShellAction::Save);
+                            )
+                            .clicked()
+                        {
+                            action = Some(ShellAction::Save);
+                        }
+                        let colour = if self.unsaved == 0 { c.muted } else { c.amber };
+                        ui.label(
+                            RichText::new(unsaved_words(self.unsaved))
+                                .font(t.font(t.text.body))
+                                .color(colour),
+                        );
                     }
-                    let colour = if self.unsaved == 0 { c.muted } else { c.amber };
-                    ui.label(
-                        RichText::new(unsaved_words(self.unsaved))
-                            .font(t.font(t.text.body))
-                            .color(colour),
-                    );
                     ui.min_rect()
                 },
             )
@@ -287,11 +314,11 @@ impl<'a> Shell<'a> {
 
         // ---- the columns' widths: the queue and the evidence fixed, the rest shared.
         let queue_w = match &self.queue {
-            Some(q) if q.open => t.space.queue.min(body.width() * 0.4),
+            Some(q) if q.open || q.fixed => t.space.queue.min(body.width() * 0.4),
             Some(_) => t.space.rail,
             None => 0.0,
         };
-        let open = self.queue.is_some_and(|q| q.open);
+        let open = self.queue.is_some_and(|q| q.open || q.fixed);
         let evidence = self.evidence && !open && !self.wide;
         let given = if self.wide && self.evidence && !open {
             t.space.evidence.min(body.width() * 0.3)
@@ -305,7 +332,10 @@ impl<'a> Shell<'a> {
             0.0
         };
         let rest = (body.width() - queue_w - evidence_w - given).max(0.0);
-        let (material_w, result_w) = if self.result {
+        let (material_w, result_w) = if let Some(w) = self.result_width.filter(|_| self.result) {
+            let w = w.min(rest * 0.45);
+            (rest - w, w)
+        } else if self.result {
             let bases = t.space.material + t.space.result;
             if rest >= bases {
                 let extra = (rest - bases) / 2.0;
@@ -346,7 +376,9 @@ impl<'a> Shell<'a> {
         // ---- the queue: its heading and the button that folds it, or the rail.
         let mut queue_inner = None;
         if let Some(q) = &self.queue {
-            if q.open {
+            if q.fixed {
+                queue_inner = Some(inner(queue_r));
+            } else if q.open {
                 let head = ui
                     .scope_builder(UiBuilder::new().max_rect(inner(queue_r)), |ui| {
                         ui.horizontal(|ui| {

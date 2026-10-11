@@ -1,29 +1,51 @@
-//! ATL-51: the Review view. The pull request under review, as the Review job left it: the verdict
-//! for the whole of it, each check with what it found, and what it changes library by library,
-//! each part before and after with its sources. A change clicked opens below: its library's header
-//! and its function's manual page and C as the lines that differ, each scrolled sideways where a
-//! line is longer than the view. Copy summary puts the verdict and a note per change on the clipboard: nothing is sent
-//! anywhere.
+//! ATL-51, ATL-55.10 (board `Review`): a pull request reviewed. Its queue is the pull request (its
+//! review running in its row with Cancel, another asked for in place) and what it changes, listed
+//! by what each change does to a function, a structure or a constant; its material is what the
+//! change does to the result (the header, the manual page and the C, each as the lines that
+//! differ), or, where the generator stops for the library, what the pull request adds and the
+//! files it would stop being written; its result is the verdict for the whole of it, each check
+//! with what it found, and why it fails or that nothing is left to fix. Copy the summary puts the
+//! verdict and a note per change on the clipboard: nothing is sent anywhere.
 
-use egui::{RichText, Ui};
+use egui::{Id, RichText, Ui};
 
-use atlas_api::{Atlas, DiffKind, DiffLine, Outcome, Refusal, Review, ReviewChange, Verdict};
+use atlas_api::{
+    Atlas, Conflict, DiffKind, DiffLine, Found, Job, Outcome, Refusal, Review, ReviewChange,
+    Verdict,
+};
 
-use crate::theme::Theme;
+use crate::atoms::{Button, ButtonKind, Field, FieldAction, Mark};
+use crate::blocks::{
+    CardLook, CardPart, CheckList, CheckRow, Columns, InfoCard, ItemList, JobRow, ListItem,
+    ListSection, RowLook,
+};
+use crate::theme::{Ink, Tokens};
+use crate::views::jobs::{Form, JobsView, Shown};
+use crate::words;
 
-/// What the view asks of the window.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReviewAction {
-    /// File > Review pull request…'s form.
-    Ask,
+/// What Copy the summary says it did.
+pub const COPIED: &str = "copied the review's summary";
+
+/// Which of a change's three results the material shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Header,
+    Manual,
+    C,
 }
 
 #[derive(Default)]
 pub struct ReviewView {
     /// The change open, by its number in the review.
     pub open: Option<usize>,
-    /// The review the change open is of, by its head: another review opens none.
+    /// The review the change open is of, by its head: another review opens its first.
     of: Option<String>,
+    pub tab: Tab,
+    /// The pull request asked for, in place in the queue.
+    pub asking: bool,
+    /// The checker's own message shown, in the card that says why it fails.
+    pub own: bool,
 }
 
 /// The label a change's row is found by.
@@ -31,286 +53,562 @@ pub fn row_label(c: &ReviewChange) -> String {
     format!("{} {} ({})", c.kind.words(), c.subject, c.state.words())
 }
 
-/// What Copy summary says it did.
-pub const COPIED: &str = "copied the review's summary";
-
-/// How a check's outcome is drawn.
-fn colour(t: &Theme, o: Outcome) -> egui::Color32 {
-    match o {
-        Outcome::Pass => t.green,
-        Outcome::Fail => t.red,
-        Outcome::CannotVerify => t.amber,
-    }
+/// The conflicts the review's `check` found, new with the pull request.
+fn conflicts(r: &Review) -> Vec<&Conflict> {
+    r.checks
+        .iter()
+        .filter_map(|c| match &c.found {
+            Some(Found::Conflicts { new, .. }) => Some(new.iter()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
 }
 
-fn short(commit: &str) -> &str {
-    &commit[..commit.len().min(12)]
+/// The files the pull request would stop being generated, and the libraries the generator
+/// refuses with it.
+fn gone(r: &Review) -> (Vec<&str>, Vec<&str>) {
+    r.checks
+        .iter()
+        .find_map(|c| match &c.found {
+            Some(Found::Generated { gone, refused, .. }) => Some((
+                gone.iter().map(String::as_str).collect(),
+                refused.iter().map(String::as_str).collect(),
+            )),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
-/// Lines of a difference under their title, coloured as a unified diff is read. A line is never
-/// wrapped (a diff is read by its columns) nor drawn past the view: the lines scroll sideways.
-fn diff_lines(ui: &mut Ui, t: &Theme, title: &str, lines: &[DiffLine]) {
-    if lines.is_empty() {
-        return;
-    }
-    ui.add_space(4.0);
-    ui.label(RichText::new(title).color(t.fg).strong());
-    egui::ScrollArea::horizontal()
-        .id_salt(("review-diff", title))
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            for l in lines {
-                diff_line(ui, t, l);
+/// How many files the result changes.
+fn changed(r: &Review) -> usize {
+    r.checks
+        .iter()
+        .find_map(|c| match &c.found {
+            Some(Found::Generated { changed, .. }) => Some(*changed),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+/// A difference's lines as the material shows them, and how many of them change.
+fn diff(lines: &[DiffLine]) -> (Vec<(Mark, String)>, usize) {
+    let mut n = 0;
+    let shown = lines
+        .iter()
+        .map(|l| match l.kind {
+            DiffKind::Added => {
+                n += 1;
+                (Mark::Added, l.text.clone())
             }
+            DiffKind::Removed => (Mark::Removed, l.text.clone()),
+            DiffKind::Same => (Mark::Context, l.text.clone()),
+            DiffKind::Skipped => (Mark::Hunk, words::plain(&l.text)),
+        })
+        .collect();
+    (shown, n)
+}
+
+/// A box of lines, as a result's.
+fn lines_box(ui: &mut Ui, lines: &[(Mark, String)], border: Option<egui::Color32>, salt: &str) {
+    let t = Tokens::of(ui.ctx());
+    egui::Frame::new()
+        .fill(t.colour.sunken)
+        .stroke(egui::Stroke::new(1.0, border.unwrap_or(t.colour.line)))
+        .corner_radius(f32::from(t.radius.frame))
+        .inner_margin(egui::Margin::symmetric(0, t.space.gap as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::horizontal()
+                .id_salt(("review-lines", salt))
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (mark, text) in lines {
+                        ui.add(crate::atoms::DiffLine::new(*mark, text));
+                    }
+                });
         });
 }
 
-fn diff_line(ui: &mut Ui, t: &Theme, l: &DiffLine) {
-    let colour = match l.kind {
-        DiffKind::Added => t.green,
-        DiffKind::Removed => t.red,
-        DiffKind::Skipped => t.dim,
-        DiffKind::Same => t.soft,
-    };
+fn small(ui: &mut Ui, words: &str, ink: Ink) {
+    let t = Tokens::of(ui.ctx());
     ui.add(
         egui::Label::new(
-            RichText::new(l.unified())
-                .monospace()
-                .size(t.small)
-                .color(colour),
+            RichText::new(words)
+                .font(t.font(t.text.small))
+                .color(t.ink(ink)),
         )
-        .extend(),
+        .wrap(),
     );
 }
 
 impl ReviewView {
-    /// The view; what it asks of the window, where it asks.
+    /// The screen, in the queue, the material and the result columns.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
-        atlas: &dyn Atlas,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        cols: &Columns,
         status: &mut Option<String>,
-    ) -> Option<ReviewAction> {
-        let r = match atlas.review(atlas.revision()) {
-            Ok(r) => r,
-            Err(Refusal::Loading) => {
-                ui.label(RichText::new("Loading…").color(t.dim));
-                return None;
-            }
-            Err(r) => {
-                ui.add(
-                    egui::Label::new(RichText::new(crate::words::refusal(&r)).color(t.dim)).wrap(),
-                );
-                ui.add_space(6.0);
-                return ui
-                    .button("Review pull request…")
-                    .clicked()
-                    .then_some(ReviewAction::Ask);
-            }
+    ) {
+        let review = match atlas.review(atlas.revision()) {
+            Ok(r) => Some(r),
+            Err(Refusal::Loading) => None,
+            Err(_) => None,
         };
-        if self.of.as_deref() != Some(r.head.as_str()) {
-            self.of = Some(r.head.clone());
-            self.open = None;
+        if let Some(r) = &review {
+            if self.of.as_deref() != Some(r.head.as_str()) {
+                self.of = Some(r.head.clone());
+                self.open = r.changes.first().map(|c| c.id);
+                self.own = false;
+            }
         }
-        let mut asked = None;
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                asked = self.head(ui, t, &r, status);
-                ui.add_space(6.0);
-                self.checks(ui, t, &r);
-                ui.add_space(6.0);
-                self.changes(ui, t, &r);
-                if let Some(id) = self.open {
-                    ui.separator();
-                    self.detail(ui, t, atlas, &r, id);
-                }
+        if let Some(q) = cols.queue {
+            crate::blocks::shell::column(ui, q, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("review-queue")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        self.queue(ui, atlas, jobs, review.as_ref(), status)
+                    });
             });
-        asked
+        }
+        crate::blocks::shell::column(ui, cols.material, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("review-material")
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.material(ui, atlas, review.as_ref()));
+        });
+        if let (Some(rect), Some(r)) = (cols.result, &review) {
+            crate::blocks::shell::column(ui, rect, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("review-result")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.verdict(ui, r, status));
+            });
+        }
     }
 
-    fn head(
+    /// The queue: the pull request, its review in its row, another asked for; what it changes.
+    fn queue(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
-        r: &Review,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        review: Option<&Review>,
         status: &mut Option<String>,
-    ) -> Option<ReviewAction> {
-        let mut asked = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "pull request {}: base {} (the merge base), head {}",
-                    r.pr,
-                    short(&r.base),
-                    short(&r.head)
-                ))
-                .color(t.bright),
-            );
-            if ui.button("Copy summary").clicked() {
-                ui.ctx().copy_text(r.summary.clone());
-                *status = Some(COPIED.into());
-            }
-            if ui.button("Review another…").clicked() {
-                asked = Some(ReviewAction::Ask);
-            }
+    ) {
+        let t = Tokens::of(ui.ctx());
+        ui.spacing_mut().item_spacing.y = t.space.section;
+        let reviewing = |j: &Job| matches!(j, Job::Review { .. });
+        let failing = review.map_or(0, |r| {
+            r.checks
+                .iter()
+                .filter(|c| c.outcome != Outcome::Pass)
+                .count()
         });
-        let (words, c) = match &r.verdict {
-            Verdict::Accept => ("accept: every check passes".to_string(), t.green),
-            v @ Verdict::Reject { .. } => (crate::words::plain(&v.words()), t.red),
-        };
-        ui.add(egui::Label::new(RichText::new(words).strong().color(c)).wrap());
-        ui.label(
-            RichText::new(
-                "read and checked here; nothing of the pull request was run, nothing is sent",
-            )
-            .size(t.small)
-            .color(t.dim),
-        );
-        asked
-    }
-
-    fn checks(&mut self, ui: &mut Ui, t: &Theme, r: &Review) {
-        egui::CollapsingHeader::new(
-            RichText::new(format!("Checks ({})", r.checks.len()))
-                .color(t.bright)
-                .strong(),
-        )
-        .default_open(true)
-        .show(ui, |ui| {
-            for c in &r.checks {
-                let head = RichText::new(format!(
-                    "[{}] {}: {}",
-                    c.outcome.words(),
-                    c.check,
-                    crate::words::plain(&c.said)
-                ))
-                .color(colour(t, c.outcome));
-                if c.lines.is_empty() {
-                    ui.add(egui::Label::new(head).wrap());
-                    continue;
-                }
-                egui::CollapsingHeader::new(head)
-                    .id_salt(("review-check", &r.head, &c.check))
-                    .default_open(c.outcome != Outcome::Pass)
-                    .show(ui, |ui| {
-                        for l in &c.lines {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(crate::words::plain(l))
-                                        .size(t.small)
-                                        .monospace()
-                                        .color(t.soft),
-                                )
-                                .wrap(),
-                            );
-                        }
-                    });
-            }
-        });
-    }
-
-    fn changes(&mut self, ui: &mut Ui, t: &Theme, r: &Review) {
-        egui::CollapsingHeader::new(
-            RichText::new(format!("Changes ({})", r.changes.len()))
-                .color(t.bright)
-                .strong(),
-        )
-        .default_open(true)
-        .show(ui, |ui| {
-            if r.changes.is_empty() {
-                ui.label(
-                    RichText::new(
-                        "nothing that goes to the header, nothing for reading only and no set changes",
-                    )
-                    .color(t.dim),
-                );
-            }
-            let mut libraries: Vec<&str> = Vec::new();
-            for c in &r.changes {
-                if !libraries.contains(&c.library.as_str()) {
-                    libraries.push(&c.library);
-                }
-            }
-            for lib in libraries {
-                egui::CollapsingHeader::new(RichText::new(lib).color(t.fg))
-                    .id_salt(("review-library", &r.head, lib))
-                    .default_open(true)
-                    .show(ui, |ui| {
-                        for c in r.changes.iter().filter(|c| c.library == lib) {
-                            self.change(ui, t, c);
-                        }
-                    });
-            }
-        });
-    }
-
-    fn change(&mut self, ui: &mut Ui, t: &Theme, c: &ReviewChange) {
-        let open = self.open == Some(c.id);
-        if ui.selectable_label(open, row_label(c)).clicked() {
-            self.open = if open { None } else { Some(c.id) };
+        let label = review.map(|r| format!("pull request {}", r.pr));
+        let mut sections = vec![ListSection {
+            title: words::PULL_REQUEST,
+            count: None,
+            note: None,
+            items: review
+                .map(|r| ListItem {
+                    title: &r.pr,
+                    note: words::review_note(matches!(r.verdict, Verdict::Accept), failing),
+                    ink: if matches!(r.verdict, Verdict::Accept) {
+                        Ink::Green
+                    } else {
+                        Ink::RedSoft
+                    },
+                    aside: None,
+                    selected: true,
+                    label: label.clone().unwrap_or_default(),
+                })
+                .into_iter()
+                .collect(),
+            more: None,
+        }];
+        if review.is_none() {
+            sections[0].note = Some(words::NO_REVIEW.into());
         }
-        let side = |s: &Option<String>| s.clone().unwrap_or_else(|| "(none)".into());
-        ui.indent(("review-change", c.id), |ui| {
-            for f in &c.fields {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!(
-                            "{}: {} → {}",
-                            f.field,
-                            side(&f.before),
-                            side(&f.after)
-                        ))
-                        .size(t.small)
-                        .color(t.soft),
+        ItemList::new(&sections).show(ui);
+        // The review running, or how it ended, in its row.
+        match jobs.of(reviewing) {
+            Some(Shown::Running { line, .. }) => {
+                let pr = match jobs.progress().map(|p| &p.job) {
+                    Some(Job::Review { pr }) => pr.clone(),
+                    _ => String::new(),
+                };
+                let title = words::reviewing(&pr);
+                if JobRow::new("", RowLook::Running)
+                    .title(&title)
+                    .under(line.as_deref())
+                    .button(
+                        words::CANCEL,
+                        ButtonKind::Secondary,
+                        Some("Cancel the review"),
                     )
-                    .wrap(),
-                );
-            }
-            if open {
-                for s in &c.sources {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("source: {}", crate::words::plain(s)))
-                                .size(t.small)
-                                .color(t.dim),
-                        )
-                        .wrap(),
-                    );
+                    .label(&title)
+                    .show(ui)
+                    .button
+                {
+                    jobs.cancel();
                 }
             }
-        });
+            Some(Shown::Failed(why)) => {
+                JobRow::new(&why, RowLook::Failed).show(ui);
+            }
+            _ => {}
+        }
+        if self.asking
+            || jobs
+                .form
+                .as_ref()
+                .is_some_and(|f| matches!(f, Form::Review { .. }))
+        {
+            self.ask(ui, atlas, jobs, status);
+        } else {
+            let label = if review.is_some() {
+                words::REVIEW_ANOTHER
+            } else {
+                words::REVIEW_ONE
+            };
+            if ui
+                .add(Button::new(label, ButtonKind::Secondary).small())
+                .clicked()
+            {
+                self.asking = true;
+                jobs.ask(Form::review());
+            }
+        }
+        let Some(r) = review else { return };
+        let conflicted: Vec<&str> = conflicts(r).iter().map(|c| c.subject.as_str()).collect();
+        let labels: Vec<String> = r.changes.iter().map(row_label).collect();
+        let changes = vec![ListSection {
+            title: words::WHAT_IT_CHANGES,
+            count: Some(r.changes.len()),
+            note: Some(words::base_head(&r.base, &r.head)),
+            items: r
+                .changes
+                .iter()
+                .zip(&labels)
+                .map(|(c, label)| ListItem {
+                    title: &c.subject,
+                    note: words::change_note(c, &conflicted),
+                    ink: if conflicted.contains(&c.subject.as_str()) {
+                        Ink::RedSoft
+                    } else {
+                        Ink::Soft
+                    },
+                    aside: Some(&c.library),
+                    selected: self.open == Some(c.id),
+                    label: label.clone(),
+                })
+                .collect(),
+            more: None,
+        }];
+        if let Some((_, i)) = ItemList::new(&changes).show(ui) {
+            let id = r.changes[i].id;
+            self.open = Some(id);
+        }
+        small(ui, words::BY_WHAT_IT_DOES, Ink::Muted);
     }
 
-    fn detail(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, r: &Review, id: usize) {
-        let Some(c) = r.changes.get(id) else {
+    /// A pull request asked for in place: its field, and Review it.
+    fn ask(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        status: &mut Option<String>,
+    ) {
+        let t = Tokens::of(ui.ctx());
+        let mut pr = match &jobs.form {
+            Some(Form::Review { pr }) => pr.clone(),
+            _ => String::new(),
+        };
+        let refusal = jobs
+            .refusal_of(Some("pr"))
+            .or_else(|| jobs.refusal_of(None));
+        let mut start = false;
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = t.space.small;
+            let r = refusal
+                .as_deref()
+                .map(|text| crate::atoms::Refusal { text, fixes: &[] });
+            let out = Field::new(Id::new("review-pr"), words::REVIEW_FIELD, &pr)
+                .label_width(0.0)
+                .refusal(r)
+                .show(ui);
+            match out.action {
+                Some(FieldAction::Edited(t)) => pr = t,
+                Some(FieldAction::Submitted(t)) => {
+                    pr = t;
+                    start = true;
+                }
+                _ => {}
+            }
+            small(ui, words::REVIEW_HINT, Ink::Muted);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = t.space.gap;
+                start |= ui
+                    .add(Button::new(words::REVIEW_START, ButtonKind::Primary).small())
+                    .clicked();
+                if ui
+                    .add(Button::new(words::CANCEL, ButtonKind::Secondary).small())
+                    .clicked()
+                {
+                    self.asking = false;
+                    jobs.close();
+                }
+            });
+        });
+        if self.asking || jobs.form.is_some() {
+            jobs.form = Some(Form::Review { pr: pr.clone() });
+        }
+        if start {
+            jobs.start(
+                atlas,
+                Job::Review {
+                    pr: pr.trim().into(),
+                },
+                status,
+            );
+            if jobs.running() {
+                self.asking = false;
+            }
+        }
+    }
+
+    /// The material: what the change open does to the result, or what the pull request adds and
+    /// the files it stops being generated.
+    fn material(&mut self, ui: &mut Ui, atlas: &dyn Atlas, review: Option<&Review>) {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        ui.spacing_mut().item_spacing.y = t.space.card_gap;
+        let Some(r) = review else {
+            InfoCard::new(CardLook::Plain)
+                .title(words::NO_REVIEW, false)
+                .part(CardPart::Text(words::NO_REVIEW_NOTE, Ink::Soft))
+                .show(ui);
             return;
         };
-        ui.label(
-            RichText::new(format!("{} — {}", row_label(c), c.file))
-                .color(t.bright)
-                .strong(),
-        );
-        let d = match atlas.review_detail(atlas.revision(), id) {
+        let (gone_files, refused) = gone(r);
+        let stops = !refused.is_empty();
+        let mut tab = self.tab;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.gap;
+            ui.label(
+                RichText::new(words::WHAT_IT_DOES)
+                    .font(t.bold_in(ui.ctx(), t.text.body))
+                    .color(c.bright),
+            );
+            ui.label(
+                RichText::new(words::result_sub(stops, changed(r)))
+                    .font(t.font(t.text.body))
+                    .color(c.muted),
+            );
+            if !stops {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for (w, k) in [
+                        (words::TAB_C, Tab::C),
+                        (words::TAB_MANUAL, Tab::Manual),
+                        (words::TAB_HEADER, Tab::Header),
+                    ] {
+                        if crate::blocks::shell::choice(ui, w, tab == k).clicked() {
+                            tab = k;
+                        }
+                    }
+                });
+            }
+        });
+        self.tab = tab;
+        let open = self
+            .open
+            .and_then(|id| r.changes.iter().find(|c| c.id == id))
+            .or(r.changes.first());
+        if stops {
+            // The pull request adds an entry the measurements do not have: the library is not
+            // written at all.
+            let conflicted = conflicts(r);
+            let added = open.filter(|c| conflicted.iter().any(|x| x.subject == c.subject));
+            if let Some(change) = added {
+                small(ui, &words::adds(change.kind.words()), Ink::Soft);
+                let lines: Vec<(Mark, String)> = change
+                    .fields
+                    .iter()
+                    .filter_map(|f| {
+                        f.after
+                            .as_ref()
+                            .map(|a| (Mark::Added, words::added_line(&f.field, a)))
+                    })
+                    .collect();
+                lines_box(ui, &lines, None, "added");
+            }
+            if !gone_files.is_empty() {
+                small(ui, &words::gone_files(gone_files.len()), Ink::RedSoft);
+                let lines: Vec<(Mark, String)> = gone_files
+                    .iter()
+                    .map(|f| (Mark::Removed, f.to_string()))
+                    .collect();
+                lines_box(ui, &lines, Some(c.red_line), "gone");
+                small(ui, &words::why_gone(gone_files.len()), Ink::Soft);
+            }
+            return;
+        }
+        let Some(change) = open else {
+            small(ui, &words::accept_text(&r.changes), Ink::Soft);
+            return;
+        };
+        let d = match atlas.review_detail(atlas.revision(), change.id) {
             Ok(d) => d,
-            Err(r) => {
-                ui.label(RichText::new(crate::words::refusal(&r)).color(t.dim));
+            Err(e) => {
+                small(ui, &words::refusal(&e), Ink::Muted);
                 return;
             }
         };
-        for n in &d.notes {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(crate::words::plain(n))
-                        .size(t.small)
-                        .color(t.dim),
+        let (lines, note) = match self.tab {
+            Tab::Header => {
+                let (shown, n) = diff(&d.header);
+                let file = words::header_path(&change.library);
+                (shown, words::diff_note(&file, n))
+            }
+            Tab::Manual => {
+                let (shown, n) = diff(&d.manual);
+                let file = format!("man/man3/{}.3", change.subject);
+                (
+                    shown,
+                    format!("{} {}", words::diff_note(&file, n), words::MANUAL_SOURCE),
                 )
-                .wrap(),
-            );
+            }
+            Tab::C => {
+                let (shown, _) = diff(&d.c);
+                (
+                    shown,
+                    format!(
+                        "The decompiled C of {}, {}",
+                        change.subject,
+                        words::C_AS_READ
+                    ),
+                )
+            }
+        };
+        small(ui, &note, Ink::Soft);
+        if lines.is_empty() {
+            for n in &d.notes {
+                small(ui, &words::plain(n), Ink::Muted);
+            }
+        } else {
+            lines_box(ui, &lines, None, "diff");
         }
-        diff_lines(ui, t, "Header", &d.header);
-        diff_lines(ui, t, "Manual", &d.manual);
-        diff_lines(ui, t, "C", &d.c);
+        small(ui, words::IN_STEP, Ink::Muted);
+    }
+
+    /// The result: the verdict, the checks, why it fails or that nothing is left to fix.
+    fn verdict(&mut self, ui: &mut Ui, r: &Review, status: &mut Option<String>) {
+        let t = Tokens::of(ui.ctx());
+        ui.spacing_mut().item_spacing.y = t.space.section;
+        let accept = matches!(r.verdict, Verdict::Accept);
+        let rows: Vec<CheckRow> = r
+            .checks
+            .iter()
+            .map(|c| CheckRow {
+                pass: c.outcome == Outcome::Pass,
+                label: words::check_label(&c.check),
+                note: words::check_note(&c.check, c.outcome, c.found.as_ref(), &c.said),
+            })
+            .collect();
+        let count = crate::blocks::check_list::passing(&rows);
+        let conflicted = conflicts(r);
+        let (_, refused) = gone(r);
+        let first = conflicted.first().copied();
+        let text = if accept {
+            words::accept_text(&r.changes)
+        } else {
+            words::reject_text(
+                first.and_then(|c| c.library.as_deref()),
+                first,
+                !refused.is_empty(),
+            )
+        };
+        let (look, ink, title) = if accept {
+            (CardLook::Good, Ink::Green, words::ACCEPT)
+        } else {
+            (CardLook::Bad, Ink::RedSoft, words::REJECT)
+        };
+        let out = InfoCard::new(look)
+            .head(words::VERDICT, ink)
+            .state(&count, Ink::Muted)
+            .title(title, true)
+            .part(CardPart::Text(&text, Ink::Fg))
+            .primary(
+                words::COPY_SUMMARY,
+                ButtonKind::Primary,
+                Some(words::COPY_NOTE),
+            )
+            .label(words::VERDICT)
+            .show(ui);
+        if out.primary {
+            ui.ctx().copy_text(r.summary.clone());
+            *status = Some(COPIED.into());
+        }
+        CheckList::new(words::CHECKS, &rows).show(ui);
+        if accept {
+            let sources: Vec<String> = r.changes.iter().flat_map(|c| c.sources.clone()).collect();
+            InfoCard::new(CardLook::Plain)
+                .title(words::NOTHING_TO_FIX, false)
+                .part(CardPart::Text(&words::nothing_to_fix(&sources), Ink::Soft))
+                .label(words::NOTHING_TO_FIX)
+                .show(ui);
+            return;
+        }
+        // Why it fails: its first conflict, or the first check that fails.
+        let failing = r.checks.iter().find(|c| c.outcome != Outcome::Pass);
+        let (title, text, message) = match first {
+            Some(c) => (
+                words::conflict_title(c),
+                match (&c.nid, c.code.as_str()) {
+                    (Some(nid), "not-measured") => words::not_measured_text(nid),
+                    _ => words::plain(&c.message),
+                },
+                words::plain(&c.message),
+            ),
+            None => match failing {
+                Some(c) => (
+                    words::check_label(&c.check).to_string(),
+                    words::check_note(&c.check, c.outcome, c.found.as_ref(), &c.said),
+                    words::plain(&c.said),
+                ),
+                None => return,
+            },
+        };
+        let link = if self.own {
+            "hide the checker's own message"
+        } else {
+            words::CHECKER_OWN
+        };
+        let mut card = InfoCard::new(CardLook::Bad)
+            .head(words::WHY_IT_FAILS, Ink::RedSoft)
+            .title(&title, false)
+            .part(CardPart::Text(&text, Ink::Fg));
+        if first.is_some_and(|c| c.code == "not-measured") {
+            card = card
+                .part(CardPart::Numbered(
+                    words::ONE_OF_THREE,
+                    words::THREE_FIXES.to_vec(),
+                ))
+                .part(CardPart::Small(words::IN_THE_SUMMARY, Ink::Soft));
+        }
+        card = card.part(CardPart::Link(link));
+        if self.own {
+            card = card.part(CardPart::Small(&message, Ink::Muted));
+        }
+        if card.label(words::WHY_IT_FAILS).show(ui).link.is_some() {
+            self.own = !self.own;
+        }
     }
 }

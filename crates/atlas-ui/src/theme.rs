@@ -5,7 +5,7 @@
 
 pub mod tokens;
 
-pub use tokens::{Destination, Line, Look, SourceKind, Tokens, Tone};
+pub use tokens::{Destination, Ink, Line, Look, SourceKind, Tokens, Tone};
 
 use std::sync::Arc;
 

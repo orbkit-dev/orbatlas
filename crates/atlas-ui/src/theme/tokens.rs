@@ -176,6 +176,13 @@ pub struct Space {
     pub evidence: f32,
     /// The queue's round button.
     pub round: f32,
+    /// ATL-55.10: the right-hand column of Project (its result and its setup), of Header (the
+    /// declaration selected) and of Review (the verdict and the checks), as boards `Project`,
+    /// `Header` and `Review` give them; and a table's first column, the name of a set or a library.
+    pub side: f32,
+    pub declaration: f32,
+    pub verdict: f32,
+    pub name_column: f32,
 }
 
 impl Default for Space {
@@ -201,6 +208,10 @@ impl Default for Space {
             result: 440.0,
             evidence: 300.0,
             round: 30.0,
+            side: 340.0,
+            declaration: 360.0,
+            verdict: 400.0,
+            name_column: 170.0,
         }
     }
 }
@@ -310,6 +321,25 @@ pub enum Tone {
     Blue,
 }
 
+/// The colour of words, by what they are (ATL-55.10): the tones and the page's greys, as the
+/// boards set them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ink {
+    Fg,
+    Bright,
+    Soft,
+    Muted,
+    Teal,
+    Green,
+    /// A confirmation's green.
+    GreenSoft,
+    Amber,
+    Red,
+    /// A refusal's red.
+    RedSoft,
+    Blue,
+}
+
 /// A border drawn whole or in dashes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Line {
@@ -380,6 +410,24 @@ impl Tokens {
             Tone::Amber => c.amber,
             Tone::Red => c.red,
             Tone::Blue => c.blue,
+        }
+    }
+
+    /// The colour of `ink`.
+    pub fn ink(&self, ink: Ink) -> Color32 {
+        let c = &self.colour;
+        match ink {
+            Ink::Fg => c.fg,
+            Ink::Bright => c.bright,
+            Ink::Soft => c.soft,
+            Ink::Muted => c.muted,
+            Ink::Teal => c.teal,
+            Ink::Green => c.green,
+            Ink::GreenSoft => c.green_soft,
+            Ink::Amber => c.amber,
+            Ink::Red => c.red,
+            Ink::RedSoft => c.red_soft,
+            Ink::Blue => c.blue,
         }
     }
 

@@ -558,7 +558,81 @@
       {
         "library": "libSceTiny",
         "entries": 85,
-        "mean_percent": 22.956017
+        "mean_percent": 22.956017,
+        "tally": {
+          "groups": [
+            [
+              "ready",
+              0
+            ],
+            [
+              "exhausted",
+              1
+            ],
+            [
+              "in_progress",
+              5
+            ],
+            [
+              "untouched",
+              56
+            ],
+            [
+              "contradicts",
+              0
+            ],
+            [
+              "linked",
+              6
+            ],
+            [
+              "system",
+              0
+            ]
+          ],
+          "queued": 62,
+          "permille": 0
+        }
+      }
+    ],
+    "sets": [
+      {
+        "set": "tiny",
+        "tally": {
+          "groups": [
+            [
+              "ready",
+              0
+            ],
+            [
+              "exhausted",
+              0
+            ],
+            [
+              "in_progress",
+              1
+            ],
+            [
+              "untouched",
+              1
+            ],
+            [
+              "contradicts",
+              0
+            ],
+            [
+              "linked",
+              0
+            ],
+            [
+              "system",
+              0
+            ]
+          ],
+          "queued": 2,
+          "permille": 0
+        },
+        "libraries": 1
       }
     ]
   },
@@ -745,7 +819,81 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.956017
+                "mean_percent": 22.956017,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      1
+                    ],
+                    [
+                      "untouched",
+                      1
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 2,
+                  "permille": 0
+                },
+                "libraries": 1
               }
             ]
           }
@@ -888,7 +1036,81 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.956017
+                "mean_percent": 22.956017,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      1
+                    ],
+                    [
+                      "untouched",
+                      1
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 2,
+                  "permille": 0
+                },
+                "libraries": 1
               }
             ]
           }
@@ -1018,12 +1240,120 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.956017
+                "mean_percent": 22.956017,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
               },
               {
                 "library": "libSceTinyCaller",
                 "entries": 3,
-                "mean_percent": 13.893079
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      1
+                    ],
+                    [
+                      "untouched",
+                      1
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 2,
+                  "permille": 0
+                },
+                "libraries": 1
               }
             ]
           }
@@ -1108,12 +1438,120 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 23.04005
+                "mean_percent": 23.04005,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
               },
               {
                 "library": "libSceTinyCaller",
                 "entries": 3,
-                "mean_percent": 13.893079
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      1
+                    ],
+                    [
+                      "untouched",
+                      1
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 2,
+                  "permille": 0
+                },
+                "libraries": 1
               }
             ]
           }

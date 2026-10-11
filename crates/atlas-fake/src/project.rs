@@ -1,10 +1,39 @@
 //! ATL-2.7: the project of a recording and what opens one. A store is pointed at only where the
-//! recording holds it, and a firmware picked only where that store has it; a project is opened
-//! only where one is recorded at that directory, and a new one is empty.
+//! recording holds it, and a firmware picked only where that store has it and the project has none
+//! yet (docs/ui/redesign.md 11.7: the firmware is fixed when the project is made); a project is
+//! opened only where one is recorded at that directory, and a new one is empty, reading the store
+//! and the firmware it was made with.
 
-use atlas_api::{Atlas, Choice, Project, ProjectChange, Projects, Refusal, Revision};
+use atlas_api::{
+    Atlas, Choice, NewProject, Project, ProjectChange, Projects, Refusal, Revision, Store,
+};
 
 use crate::{Fake, Recording};
+
+/// The store recorded at `path`, or the refusal naming the field `store`.
+pub(crate) fn store_of(stores: &[Store], path: &str) -> Result<Store, Refusal> {
+    stores
+        .iter()
+        .find(|s| s.root == path)
+        .cloned()
+        .ok_or_else(|| Refusal::Refused {
+            field: Some("store".into()),
+            why: format!("no store was recorded at {path}"),
+        })
+}
+
+/// The firmwares of `platform` `store` holds, as a project offers them.
+fn firmwares(store: &Store, platform: &str) -> Vec<Choice> {
+    store
+        .firmwares()
+        .into_iter()
+        .filter(|(p, _)| p == platform)
+        .map(|(_, f)| Choice {
+            id: f.clone(),
+            text: f,
+        })
+        .collect()
+}
 
 impl Fake {
     pub(crate) fn apply_configure(&mut self, change: &ProjectChange) -> Result<String, Refusal> {
@@ -14,29 +43,9 @@ impl Fake {
         })?;
         match change {
             ProjectChange::Store { path } => {
-                let store = r
-                    .stores
-                    .iter()
-                    .find(|s| s.root == *path)
-                    .cloned()
-                    .ok_or_else(|| Refusal::Refused {
-                        field: Some("store".into()),
-                        why: format!("no store was recorded at {path}"),
-                    })?;
-                project.firmwares = store
-                    .firmwares()
-                    .into_iter()
-                    .filter(|(p, _)| *p == project.platform)
-                    .map(|(_, f)| Choice {
-                        id: f.clone(),
-                        text: f,
-                    })
-                    .collect();
-                if !project
-                    .firmwares
-                    .iter()
-                    .any(|f| Some(&f.id) == project.firmware.as_ref())
-                {
+                let store = store_of(&r.stores, path)?;
+                project.firmwares = firmwares(&store, &project.platform);
+                if project.firmware.is_none() {
                     project.firmware = project.firmwares.first().map(|f| f.id.clone());
                 }
                 let n = project.firmwares.len();
@@ -44,6 +53,13 @@ impl Fake {
                 Ok(format!("the store at {path}: {n} firmware(s)"))
             }
             ProjectChange::Firmware { platform, firmware } => {
+                // docs/ui/redesign.md 11.7: fixed once the project has one.
+                if let Some(fixed) = project.firmware.as_ref().filter(|f| *f != firmware) {
+                    return Err(Refusal::Refused {
+                        field: Some("firmware".into()),
+                        why: atlas_api::firmware_fixed(&project.platform, fixed),
+                    });
+                }
                 if *platform != project.platform
                     || !project.firmwares.iter().any(|f| f.id == *firmware)
                 {
@@ -63,11 +79,19 @@ impl Fake {
 #[derive(Default)]
 pub struct FakeProjects {
     pub projects: Vec<Recording>,
+    /// The stores a new project may read, as a recording's stores are.
+    pub stores: Vec<Store>,
 }
 
 impl FakeProjects {
     pub fn new(projects: Vec<Recording>) -> FakeProjects {
-        FakeProjects { projects }
+        let mut stores: Vec<Store> = Vec::new();
+        for s in projects.iter().flat_map(|r| r.stores.clone()) {
+            if !stores.iter().any(|x| x.root == s.root) {
+                stores.push(s);
+            }
+        }
+        FakeProjects { projects, stores }
     }
 
     fn at(&self, root: &str) -> Option<&Recording> {
@@ -88,8 +112,9 @@ impl Projects for FakeProjects {
         }
     }
 
-    fn create(&mut self, root: &str) -> Result<Box<dyn Atlas>, Refusal> {
-        if root.trim().is_empty() {
+    fn create(&mut self, new: &NewProject) -> Result<Box<dyn Atlas>, Refusal> {
+        let root = new.root.trim();
+        if root.is_empty() {
             return Err(Refusal::Refused {
                 field: Some("directory".into()),
                 why: "a directory for the project".into(),
@@ -101,15 +126,38 @@ impl Projects for FakeProjects {
                 why: format!("{root} is a project already: open it"),
             });
         }
+        let platform = if new.platform.is_empty() {
+            "ps4".to_string()
+        } else {
+            new.platform.clone()
+        };
+        let store = match new.store.as_deref().map(str::trim) {
+            Some(path) if !path.is_empty() => Some(store_of(&self.stores, path)?),
+            _ => None,
+        };
+        let offered = store
+            .as_ref()
+            .map(|s| firmwares(s, &platform))
+            .unwrap_or_default();
+        let firmware = match &new.firmware {
+            Some(f) if offered.iter().any(|c| c.id == *f) => Some(f.clone()),
+            Some(f) => {
+                return Err(Refusal::Refused {
+                    field: Some("firmware".into()),
+                    why: format!("the store holds no {platform} {f}"),
+                })
+            }
+            None => offered.first().map(|c| c.id.clone()),
+        };
         let r = Recording {
             recorded_from: format!("a new project at {root}"),
             revision: Some(Revision(1)),
             project: Some(Project {
                 root: root.into(),
-                store: None,
-                platform: "ps4".into(),
-                firmware: None,
-                firmwares: vec![],
+                store,
+                platform,
+                firmware,
+                firmwares: offered,
                 libraries: vec![],
                 sets: vec![],
                 notes: vec![],
@@ -117,6 +165,7 @@ impl Projects for FakeProjects {
                 unmeasured: vec![],
             }),
             progress: Some(atlas_api::ProjectProgress::default()),
+            stores: self.stores.clone(),
             ..Recording::default()
         };
         self.projects.push(r.clone());

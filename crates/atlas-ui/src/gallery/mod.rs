@@ -207,10 +207,47 @@ pub const SECTIONS: &[Section] = &[
         width: 800.0,
         draw: state::family,
     },
+    // ATL-55.10: Project, Header and Review.
+    Section {
+        name: "job-row",
+        width: 900.0,
+        draw: screens::job_rows,
+    },
+    Section {
+        name: "tally-table",
+        width: 900.0,
+        draw: screens::tally_tables,
+    },
+    Section {
+        name: "info-card",
+        width: 1150.0,
+        draw: screens::info_cards,
+    },
+    Section {
+        name: "item-list",
+        width: 640.0,
+        draw: screens::item_lists,
+    },
+    Section {
+        name: "file-view",
+        width: 700.0,
+        draw: screens::file_view,
+    },
+    Section {
+        name: "check-list",
+        width: 420.0,
+        draw: screens::check_list,
+    },
+    Section {
+        name: "dialog-card",
+        width: 900.0,
+        draw: screens::dialog_cards,
+    },
 ];
 
 mod code;
 mod manual;
+mod screens;
 mod state;
 mod steps;
 
@@ -615,6 +652,7 @@ fn shell(ui: &mut Ui) -> Option<String> {
                             name: "function list",
                             rail: "libSceTiny · 3 your move",
                             open,
+                            fixed: false,
                         }))
                         .show(ui);
                     // Each column says what it is, drawn where the shell laid it out.

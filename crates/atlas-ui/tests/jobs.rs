@@ -1,8 +1,10 @@
-//! ATL-12: the long jobs over atlas-fake's recordings, by accessibility label: Store > Add
-//! firmware… and Add title… and Library > Measure… from the menu bar and the command palette,
-//! each with its progress and Cancel; Measure in the project's library table for a library of the
-//! store with no measured/ file; and the digest note's Regenerate. A refusal shows at the field it
-//! names. Every check is paired with a control.
+//! ATL-12, ATL-55.10: the long jobs over atlas-fake's recordings, by accessibility label. Each
+//! runs in the row it belongs to, with Cancel beside it, and never covers the screen
+//! (docs/ui/redesign.md 6, boards `Project` and `ProjectDialogs`): a firmware dump and a title
+//! from their panels in Project's result column (Store > Add firmware… and the palette reach
+//! them), a library of the store not measured from its row's Measure, measured/ from the digest
+//! card's Regenerate measurements. A refusal shows at the field it names, or in the row. Every
+//! check is paired with a control.
 
 mod support;
 
@@ -44,7 +46,6 @@ fn menu(h: &mut Harness<'_, AtlasUi>, menu: &str, item: &str) {
 }
 
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    // A dialog that grew (a refusal shown) is centred again on the frame after: let it settle.
     h.run_steps(2);
     h.get_by_role_and_label(Role::TextInput, field).click();
     h.run_steps(1);
@@ -60,7 +61,7 @@ fn ended(h: &mut Harness<'_, AtlasUi>) -> JobState {
     for _ in 0..400 {
         let state = h.state().jobs.progress().map(|p| p.state.clone());
         if let Some(state) = state.filter(JobState::ended) {
-            h.run_steps(2);
+            h.run_steps(3);
             return state;
         }
         h.run_steps(1);
@@ -85,52 +86,71 @@ fn groups(h: &Harness<'_, AtlasUi>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// No window covers the screen while a job runs: the material's own buttons are still there and
+/// still answer (the old progress dialog was modal).
+fn screen_answers(h: &mut Harness<'_, AtlasUi>) {
+    assert!(has_button(h, "Work on tiny"), "the sets are not drawn");
+    let set = h.state().functions.set.clone();
+    button(h, "Work on tiny");
+    assert_eq!(
+        h.state().functions.set.as_deref(),
+        Some("tiny"),
+        "the screen did not answer while the job ran"
+    );
+    h.state_mut().functions.set = set;
+    h.state_mut().show_tab(Tab::Project);
+    h.run_steps(2);
+}
+
 #[test]
-fn store_add_firmware_from_the_menu_runs_with_progress_and_a_refusal_shows_at_its_field() {
+fn a_firmware_dump_from_the_menu_runs_in_its_row_and_a_refusal_shows_at_its_field() {
     let mut h = over(Fake::stale().paced(30));
+    // Control: before it is asked, no panel takes the result's place.
+    assert!(!has(&h, atlas_ui::words::DUMP_TITLE));
     menu(&mut h, "Store", "Add firmware…");
-    assert!(has(&h, "Add firmware"), "no form");
+    assert!(has(&h, atlas_ui::words::DUMP_TITLE), "no panel");
+    assert!(
+        !has(&h, atlas_ui::words::FILES),
+        "the panel is not in the result's place"
+    );
     type_into(&mut h, "dump directory", "../dump");
     type_into(&mut h, "firmware", "11.00");
-    button(&mut h, "Start");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
     // Control: a firmware the store holds is refused at its field, and nothing starts.
     assert!(has(&h, "ps4/firmware/11.00 is in the store already"));
     assert!(h.state().jobs.progress().is_none(), "a refused job started");
     type_into(&mut h, "firmware", "9.00");
     type_into(&mut h, "platform", "ps3");
-    button(&mut h, "Start");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
     assert!(has(&h, "\"ps3\" is not a platform: ps4 or ps5"));
     type_into(&mut h, "platform", "ps4");
     let at = h.state().atlas.revision();
-    button(&mut h, "Start");
-    assert!(
-        has(&h, "adding ps4 9.00 from ../dump to the store"),
-        "no progress"
-    );
-    assert!(has_button(&h, "Cancel"), "a running job offers no Cancel");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
+    // In its row under where the files are, with Cancel beside it.
+    let adding = atlas_ui::words::adding("ps4", "9.00");
+    assert!(has(&h, &adding), "no row");
+    assert!(has(&h, atlas_ui::words::FILES), "the panel stayed");
+    assert!(has_button(&h, &format!("Cancel {adding}")));
     assert!(
         !groups(&h).contains(&"ps4/firmware/9.00".to_string()),
         "applied before it ended"
     );
+    screen_answers(&mut h);
+    shot(&mut h, "job-add-firmware");
     assert_eq!(
         ended(&mut h),
         JobState::Succeeded {
             message: "ps4/firmware/9.00: 4 file(s) added to the store".into()
         }
     );
-    shot(&mut h, "job-add-firmware");
-    assert!(has(
-        &h,
-        "done: ps4/firmware/9.00: 4 file(s) added to the store"
-    ));
+    assert!(has(&h, &atlas_ui::words::added("ps4", "9.00")));
+    assert!(!has_button(&h, &format!("Cancel {adding}")));
     assert!(h.state().atlas.revision().0 > at.0);
     assert!(groups(&h).contains(&"ps4/firmware/9.00".to_string()));
-    button(&mut h, "Close");
-    assert!(!h.state().jobs.open(), "Close left the dialog");
 }
 
 #[test]
-fn store_add_title_from_the_palette_and_a_refused_id_shows_at_its_field() {
+fn a_title_from_the_palette_and_a_refused_id_shows_at_its_field() {
     let mut h = over(Fake::stale());
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(2);
@@ -138,88 +158,136 @@ fn store_add_title_from_the_palette_and_a_refused_id_shows_at_its_field() {
         .type_text("Add title");
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(2);
+    h.run_steps(3);
     assert!(!h.state().palette.open);
-    assert!(has(&h, "Add title"), "the palette did not run it");
+    assert!(
+        has(&h, atlas_ui::words::TITLE_TITLE),
+        "the palette did not run it"
+    );
     type_into(&mut h, "title directory", "../apps");
     type_into(&mut h, "corpus id", "NOT AN ID");
-    button(&mut h, "Start");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
     assert!(has(
         &h,
         "\"NOT AN ID\" is not a corpus id: a title id (CUSA03173) or lower-case letters, digits and -"
     ));
     type_into(&mut h, "corpus id", "tinyapps");
-    button(&mut h, "Start");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
     assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
     assert!(groups(&h).contains(&"ps4/callers/tinyapps".to_string()));
-    // Control: a form closed starts nothing.
-    button(&mut h, "Close");
+    // Control: a panel cancelled starts nothing.
+    let mut h = over(Fake::stale());
     menu(&mut h, "Store", "Add title…");
-    button(&mut h, "Close");
-    assert!(!h.state().jobs.open());
+    assert!(has(&h, atlas_ui::words::TITLE_TITLE));
+    button(&mut h, atlas_ui::words::CANCEL);
+    assert!(!has(&h, atlas_ui::words::TITLE_TITLE));
     assert!(h.state().jobs.progress().is_none());
+    assert!(h.state().jobs.form.is_none());
 }
 
 #[test]
-fn library_measure_cancelled_changes_nothing_and_run_to_its_end_measures_it() {
+fn a_library_measured_in_its_row_cancelled_changes_nothing_and_run_to_its_end_opens() {
     let mut h = over(Fake::stale().paced(30));
-    menu(&mut h, "Library", "Measure…");
-    type_into(&mut h, "library", "libSceTinyCaller");
+    assert!(has(&h, atlas_ui::words::NOT_MEASURED));
     let at = h.state().atlas.revision();
-    button(&mut h, "Start");
-    assert!(has(&h, "measuring libSceTinyCaller"));
-    assert!(has_button(&h, "Cancel"));
-    button(&mut h, "Cancel");
+    button(&mut h, "Measure libSceTinyCaller");
+    assert!(
+        has(&h, atlas_ui::words::MEASURING),
+        "not running in its row"
+    );
+    assert!(has_button(&h, "Cancel measuring libSceTinyCaller"));
+    screen_answers(&mut h);
+    button(&mut h, "Cancel measuring libSceTinyCaller");
     assert_eq!(ended(&mut h), JobState::Cancelled);
-    assert!(has(&h, "cancelled: nothing changed"));
+    assert!(has(
+        &h,
+        &atlas_ui::words::measure_failed(atlas_ui::words::CANCELLED)
+    ));
     assert_eq!(h.state().atlas.revision(), at, "a cancelled job bumped it");
     assert_eq!(project(&h).unmeasured, vec!["libSceTinyCaller".to_string()]);
-    button(&mut h, "Close");
-    // Control: not cancelled, it measures the library, which the store then holds measured.
-    menu(&mut h, "Library", "Measure…");
-    type_into(&mut h, "library", "libSceTinyCaller");
-    button(&mut h, "Start");
+    // Control: not cancelled, it measures the library: its row says so, with Open.
+    button(&mut h, "Measure libSceTinyCaller");
     shot(&mut h, "job-measure-running");
     assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
     assert!(h.state().atlas.revision().0 > at.0);
     assert!(project(&h).unmeasured.is_empty());
+    assert!(has(&h, atlas_ui::words::MEASURED));
+    assert!(!has_button(&h, "Measure libSceTinyCaller"));
+    // Its Open asks the library to open, as the table's does (the stale recording holds no list of
+    // it: refused beside the table), and the row is put away.
+    button(&mut h, "Open libSceTinyCaller");
+    h.run_steps(4);
+    let opened = h.state().sel.function.as_ref().map(|f| f.library.clone());
+    let refused = h.state().project.library_refused.clone().map(|(l, _)| l);
+    assert!(
+        opened.as_deref() == Some("libSceTinyCaller")
+            || refused.as_deref() == Some("libSceTinyCaller"),
+        "{opened:?} {refused:?}"
+    );
+    assert!(h.state().jobs.ended.is_none());
 }
 
 #[test]
-fn a_library_of_the_store_not_measured_shows_measure_in_the_project_s_table() {
+fn a_library_of_the_store_not_measured_shows_measure_in_its_row() {
     let mut h = over(Fake::stale());
-    assert!(has(&h, "not measured"));
     assert!(!has_button(&h, "Open libSceTinyCaller"));
+    assert!(has_button(&h, "Measure libSceTinyCaller"));
     shot(&mut h, "job-project-unmeasured");
-    button(&mut h, "Measure libSceTinyCaller");
-    assert!(has(&h, "measuring libSceTinyCaller"));
-    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
-    button(&mut h, "Close");
-    assert!(!has_button(&h, "Measure libSceTinyCaller"));
-    assert!(has_button(&h, "Open libSceTinyCaller"));
     // Control: tiny's project, every library of its store measured, offers no Measure.
     let h = over(Fake::tiny());
     assert!(!h.query_all_by_label_contains("Measure lib").any(|_| true));
-    assert!(!has(&h, "not measured"));
+    assert!(!has(&h, atlas_ui::words::NOT_MEASURED));
 }
 
 #[test]
-fn the_digest_note_s_regenerate_runs_and_the_note_goes_and_a_failed_run_keeps_it() {
-    let note = |h: &Harness<'_, AtlasUi>| {
-        h.query_all_by_label_contains("note: the data was made with measuring digest")
-            .any(|_| true)
-    };
+fn library_measure_from_the_menu_is_refused_for_its_row_never_in_a_window() {
+    // The library looked at is libSceTiny, which the recording never measures: the refusal is
+    // kept for its row, and nothing starts.
     let mut h = over(Fake::stale());
-    assert!(note(&h));
+    menu(&mut h, "Library", "Measure…");
+    assert!(h.state().shown(Tab::Project));
+    let refused = h
+        .state()
+        .jobs
+        .refused
+        .clone()
+        .expect("the refusal is kept for the row");
+    assert!(
+        matches!(refused.0, atlas_api::Job::Measure { ref library, .. } if library == "libSceTiny")
+    );
+    assert!(h.state().jobs.progress().is_none());
+    // Control: the row of a library of the store starts its own.
+    button(&mut h, "Measure libSceTinyCaller");
+    assert!(h.state().jobs.progress().is_some());
+}
+
+#[test]
+fn the_digest_card_s_regenerate_runs_in_it_and_the_card_says_when_it_is_current() {
+    let card = |h: &Harness<'_, AtlasUi>| has(h, atlas_ui::words::DIGEST_TITLE);
+    let mut h = over(Fake::stale().paced(30));
+    assert!(card(&h));
+    // The notes bar is Project's card here: said once.
+    assert!(!h
+        .query_all_by_label_contains("note: the data was made with measuring digest")
+        .any(|_| true));
+    // Its precise words, one click away.
+    let digest = "the data was made with measuring digest";
+    assert!(!h.query_all_by_label_contains(digest).any(|_| true));
+    button(&mut h, atlas_ui::words::DIGEST_SHOW);
+    assert!(h.query_all_by_label_contains(digest).any(|_| true));
     shot(&mut h, "job-digest-note");
-    button(&mut h, "Regenerate");
-    assert!(has(&h, "regenerating measured/"));
+    button(&mut h, atlas_ui::words::REGENERATE);
+    assert!(
+        has(&h, atlas_ui::words::REGENERATING),
+        "not running in its card"
+    );
+    assert!(has_button(&h, "Cancel regenerating"));
     assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
-    button(&mut h, "Close");
-    assert!(!note(&h), "the note stayed after Regenerate");
-    assert!(!has_button(&h, "Regenerate"));
+    assert!(has(&h, atlas_ui::words::REGENERATED));
+    assert!(!card(&h), "the card stayed after Regenerate");
+    assert!(!has_button(&h, atlas_ui::words::REGENERATE));
     // Control: tiny's Regenerate fails (no image of its store exports libSceTinyOuter): the
-    // project is as it was, and the note stays.
+    // project is as it was, the card says why, and Regenerate stays.
     let mut r = Fake::tiny().recording().clone();
     let p = r.project.as_mut().expect("a project");
     p.notes =
@@ -231,12 +299,30 @@ fn the_digest_note_s_regenerate_runs_and_the_note_goes_and_a_failed_run_keeps_it
     }];
     let mut h = over(Fake::new(r));
     let at = h.state().atlas.revision();
-    button(&mut h, "Regenerate");
+    button(&mut h, atlas_ui::words::REGENERATE);
     assert!(matches!(ended(&mut h), JobState::Failed { .. }));
     let failed =
         atlas_ui::words::plain("the run failed: measured/ and orbatlas.toml are kept as they were");
-    assert!(has(&h, &format!("failed: {failed}; nothing changed")));
-    button(&mut h, "Close");
+    assert!(has(&h, &atlas_ui::words::regenerate_failed(&failed)));
     assert_eq!(h.state().atlas.revision(), at);
-    assert!(note(&h), "a failed run took the note away");
+    assert!(card(&h), "a failed run took the card away");
+    assert!(has_button(&h, atlas_ui::words::REGENERATE));
+}
+
+/// A job started from the notes bar of another workspace shows Project, where its row is.
+#[test]
+fn a_job_started_from_the_notes_bar_shows_its_row_in_project() {
+    let mut app = AtlasUi::new(Box::new(Fake::stale().paced(30)));
+    app.show_tab(Tab::Code);
+    let mut h = harness_of(app);
+    h.run_steps(2);
+    assert!(!h.state().shown(Tab::Project));
+    button(&mut h, "Regenerate");
+    assert!(h.state().shown(Tab::Project), "its row is not shown");
+    assert!(has(&h, atlas_ui::words::REGENERATING));
+    // Control: nothing started, the bar's workspace stays.
+    let mut app = AtlasUi::new(Box::new(Fake::stale()));
+    app.show_tab(Tab::Code);
+    let h = harness_of(app);
+    assert!(!h.state().shown(Tab::Project));
 }

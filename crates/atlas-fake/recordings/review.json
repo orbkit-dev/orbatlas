@@ -659,12 +659,120 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 23.04005
+                "mean_percent": 23.04005,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
               },
               {
                 "library": "libSceTinyCaller",
                 "entries": 3,
-                "mean_percent": 13.893079
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      1
+                    ],
+                    [
+                      "untouched",
+                      1
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 2,
+                  "permille": 0
+                },
+                "libraries": 1
               }
             ]
           },
@@ -683,7 +791,12 @@
                   "said": "1 file(s) changed, each a plain file",
                   "lines": [
                     "M names/libSceTiny.yaml"
-                  ]
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 1,
+                    "not_plain": 0
+                  }
                 },
                 {
                   "check": "check",
@@ -691,7 +804,13 @@
                   "said": "no new contradiction (0 before, 0 after)",
                   "lines": [
                     "checked: libSceTiny, the libraries it changes"
-                  ]
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
                 },
                 {
                   "check": "generated",
@@ -700,19 +819,36 @@
                   "lines": [
                     "include/orbis/libSceTiny.h: 1 line(s) added, 1 removed",
                     "man/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
-                  ]
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 2,
+                    "added": 0,
+                    "gone": [],
+                    "refused": []
+                  }
                 },
                 {
                   "check": "measured",
                   "outcome": "pass",
                   "said": "measured/ is not changed, but for what the console's runs give",
-                  "lines": []
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
                 },
                 {
                   "check": "hardware",
                   "outcome": "pass",
                   "said": "no console run is added or changed",
-                  "lines": []
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
                 }
               ],
               "changes": [
@@ -980,12 +1116,120 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 23.04005
+                "mean_percent": 23.04005,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
               },
               {
                 "library": "libSceTinyCaller",
                 "entries": 3,
-                "mean_percent": 13.893079
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      1
+                    ],
+                    [
+                      "untouched",
+                      1
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 2,
+                  "permille": 0
+                },
+                "libraries": 1
               }
             ]
           },
@@ -1008,7 +1252,12 @@
                   "said": "1 file(s) changed, each a plain file",
                   "lines": [
                     "M names/libSceTiny.yaml"
-                  ]
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 1,
+                    "not_plain": 0
+                  }
                 },
                 {
                   "check": "check",
@@ -1017,7 +1266,23 @@
                   "lines": [
                     "new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
                     "checked: libSceTiny, the libraries it changes"
-                  ]
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [
+                      {
+                        "file": "names/libSceTiny.yaml",
+                        "library": "libSceTiny",
+                        "at": "functions.sceTinyNoSuchFunction",
+                        "subject": "sceTinyNoSuchFunction",
+                        "code": "not-measured",
+                        "nid": "RJ49XndouCY",
+                        "message": "nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`"
+                      }
+                    ],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
                 },
                 {
                   "check": "generated",
@@ -1031,19 +1296,45 @@
                     "man/man3/sceTinyTakesMode.3: no longer generated",
                     "man/man3/sceTinyTakesPath.3: no longer generated",
                     "refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`"
-                  ]
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 0,
+                    "added": 0,
+                    "gone": [
+                      "include/orbis/libSceTiny.h",
+                      "include/orbis/libSceTiny.names.h",
+                      "man/man3/sceTinyErrnoWrapper.3",
+                      "man/man3/sceTinyTakesBuffer.3",
+                      "man/man3/sceTinyTakesMode.3",
+                      "man/man3/sceTinyTakesPath.3"
+                    ],
+                    "refused": [
+                      "libSceTiny"
+                    ]
+                  }
                 },
                 {
                   "check": "measured",
                   "outcome": "pass",
                   "said": "measured/ is not changed, but for what the console's runs give",
-                  "lines": []
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
                 },
                 {
                   "check": "hardware",
                   "outcome": "pass",
                   "said": "no console run is added or changed",
-                  "lines": []
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
                 }
               ],
               "changes": [

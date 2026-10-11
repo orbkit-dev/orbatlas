@@ -43,12 +43,31 @@ pub struct ProjectLibrary {
     pub named: bool,
 }
 
-/// One library's progress as the site's index shows it: its rows and their mean percentage.
+/// One library's progress as the site's index shows it: its rows and their mean percentage, and
+/// its functions by the queue's groups (ATL-55.10, board `Project`: ready, your move, later, not
+/// yours), for a front end to word.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LibraryProgress {
     pub library: String,
     pub entries: u32,
     pub mean_percent: f32,
+    /// Its functions, by the progress groups' ids (`ready`, `exhausted`, …), as the queue groups
+    /// them; layouts are not counted.
+    #[serde(default)]
+    pub tally: crate::Tally,
+}
+
+/// A set of functions (the functions one application needs) and how far they are named
+/// (ATL-55.10, board `Project`): its members by the progress groups of the libraries they are
+/// in, and how many libraries those are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SetProgress {
+    pub set: String,
+    pub tally: crate::Tally,
+    pub libraries: u32,
+    /// Why the set is not counted, where it does not resolve: shown in its row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// The project's progress (ATL-31), computed from the names as they are now, unsaved edits
@@ -59,12 +78,16 @@ pub struct LibraryProgress {
 pub struct ProjectProgress {
     /// Every library measured, by name.
     pub libraries: Vec<LibraryProgress>,
-    /// The libraries whose progress at this revision is not computed yet.
+    /// The libraries whose progress at this revision is not computed yet, and the sets not resolved
+    /// yet (ATL-55.10), by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub computing: Vec<String>,
     /// What the generator refused to compute, a library's name first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// Every set of the project, counted over the libraries computed (ATL-55.10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<SetProgress>,
 }
 
 /// An open project, as the launcher shows it.
@@ -103,13 +126,36 @@ pub enum ProjectChange {
     Firmware { platform: String, firmware: String },
 }
 
+/// A project to make (board `ProjectDialogs`): its directory, the store it reads, and the
+/// firmware its names are for, which is fixed once it is made (docs/ui/redesign.md 11.7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewProject {
+    pub root: String,
+    /// The store's directory, where one is given.
+    pub store: Option<String>,
+    pub platform: String,
+    /// The firmware its names are for, one the store holds; where none is given, the store's
+    /// first.
+    pub firmware: Option<String>,
+}
+
+/// What a refusal of a firmware change says (docs/ui/redesign.md 11.7): the project's firmware
+/// is fixed when it is made.
+pub fn firmware_fixed(platform: &str, firmware: &str) -> String {
+    format!(
+        "the project's names are for {platform} {firmware}, fixed when it was made: another \
+         firmware is only compared with"
+    )
+}
+
 /// What opens and makes projects: asked before there is an [`Atlas`].
 pub trait Projects {
     /// The project at `root`, or why it is none.
     fn open(&mut self, root: &str) -> Result<Box<dyn Atlas>, Refusal>;
-    /// A new project at `root`, an empty data directory; one that is a project already is
-    /// refused.
-    fn create(&mut self, root: &str) -> Result<Box<dyn Atlas>, Refusal>;
+    /// A new project, an empty data directory, reading the store given at the firmware given;
+    /// one that is a project already is refused, and a store or a firmware that cannot be read
+    /// is refused naming its field (`directory`, `store`, `firmware`).
+    fn create(&mut self, new: &NewProject) -> Result<Box<dyn Atlas>, Refusal>;
 }
 
 /// The pages of a function: its manual page (written from names/ by the pinned mandoc) and the

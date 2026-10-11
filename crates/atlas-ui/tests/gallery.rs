@@ -261,6 +261,71 @@ fn every_atom_is_found_by_its_words() {
                 "libSceTiny.h gets",
             ][..],
         ),
+        // ATL-55.10: the blocks of Project, Header and Review.
+        (
+            "job-row",
+            &[
+                "In the store, not measured yet. Nothing can be named until it is.",
+                "Measuring… its functions appear here when it finishes.",
+                "2 of 3 files made",
+                "Adding PS4 9.00",
+                "Regenerate measurements",
+                "Measurements are current. Nothing you entered was changed.",
+            ][..],
+        ),
+        (
+            "tally-table",
+            &[
+                "Work on tiny",
+                "Open libSceTiny",
+                "your move",
+                "not yours",
+                "61",
+            ][..],
+        ),
+        (
+            "info-card",
+            &[
+                "Pick up where you left off",
+                "int32_t sceTinyTakesMode(int32_t mode);",
+                "Go to its next step: argument count",
+                "Copy the summary",
+                "show the checker's own message",
+            ][..],
+        ),
+        (
+            "item-list",
+            &[
+                "declaration sceTinyTakesMode",
+                "and 2 more declarations",
+                "function sceTinyNoSuchFunction (added)",
+                "base f18f779fbe90 → head 97a36feaf341",
+            ][..],
+        ),
+        (
+            "file-view",
+            &[
+                "file: libSceTiny.h",
+                "int32_t sceTinyTakesMode();",
+                "its C++ spelling folded, 4 lines, all of them in the file",
+            ][..],
+        ),
+        (
+            "check-list",
+            &[
+                "✗ Conflicts: 1 new: a function the measurements do not have",
+                "✓ Files: 1 file changed, a plain data file",
+                "3 of 5 pass",
+            ][..],
+        ),
+        (
+            "dialog-card",
+            &[
+                "Start a new one",
+                "PS4 11.00",
+                "✗ PS4 firmware 11.00, the one this project is for",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -688,6 +753,15 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         "blocks/evidence.rs",
         "blocks/choice_cards.rs",
         "gallery/state.rs",
+        // ATL-55.10: the blocks of Project, Header and Review.
+        "blocks/job_row.rs",
+        "blocks/tally_table.rs",
+        "blocks/info_card.rs",
+        "blocks/item_list.rs",
+        "blocks/file_view.rs",
+        "blocks/check_list.rs",
+        "blocks/dialog_card.rs",
+        "gallery/screens.rs",
     ] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),

@@ -37,6 +37,49 @@ pub struct HeaderPreview {
     /// Why the generator writes nothing: a name contradicting the measurement, among others.
     pub refused: Option<String>,
     pub asserts: Asserts,
+    /// Every declaration of the library's own header, in the file's order (ATL-55.10, board
+    /// `Header`): what the file is clicked by, and what each says of its entry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub declarations: Vec<HeaderDeclaration>,
+}
+
+/// What a declaration of a header declares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeclarationKind {
+    Structure,
+    Function,
+}
+
+/// A declaration of a library's own header, by the generator's own lines of it (ATL-55.10).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct HeaderDeclaration {
+    pub kind: DeclarationKind,
+    /// The name it is declared by.
+    pub name: String,
+    /// The function a function's declaration is of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<crate::FunctionId>,
+    /// A structure's layout, by its key, where one is bound to it: what Structures opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
+    /// Its lines of the library's own header (its evidence link, its definition, its asserts):
+    /// the first, and one past the last.
+    pub first: usize,
+    pub end: usize,
+    /// The line says less than its entry (the argument list left out): the function's result
+    /// says why ([`crate::FunctionResult::left_out`]).
+    pub says_less: bool,
+    /// Its entry is marked ready.
+    pub ready: bool,
+    /// A structure's fields, of them the regions no access gave a type (filler), and its size
+    /// where measured.
+    #[serde(default)]
+    pub fields: u32,
+    #[serde(default)]
+    pub filler: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
 }
 
 /// A file of the site as `atlas-cli site` would write it now, by its path in the site.

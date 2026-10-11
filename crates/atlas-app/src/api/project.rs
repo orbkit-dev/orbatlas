@@ -68,26 +68,85 @@ pub fn project(
     }
 }
 
-/// The project's progress in atlas-api's types: each library computed, a refusal as a note.
-pub fn progress(summary: &crate::preview::Summary) -> ProjectProgress {
+/// Functions counted by their groups' ids, every group in the progress's order (ATL-55.10), as
+/// [`super::function::tally`] counts a library's rows.
+fn tally_of(groups: impl Iterator<Item = atlas_generate::progress::Group>) -> atlas_api::Tally {
+    use atlas_generate::progress::Group;
+    let mut counts = [0usize; Group::ALL.len()];
+    for g in groups {
+        if let Some(i) = Group::ALL.iter().position(|x| *x == g) {
+            counts[i] += 1;
+        }
+    }
+    atlas_api::Tally {
+        groups: Group::ALL
+            .iter()
+            .zip(counts)
+            .map(|(g, n)| (super::function::group_id(*g).to_string(), n))
+            .collect(),
+        queued: Group::ALL
+            .iter()
+            .zip(counts)
+            .filter(|(g, _)| g.queued())
+            .map(|(_, n)| n)
+            .sum(),
+        permille: 0,
+    }
+}
+
+/// The project's progress in atlas-api's types: each library computed, a refusal as a note, and
+/// each of `sets` (its members, or why it does not resolve) counted over the libraries computed.
+pub fn progress(
+    summary: &crate::preview::Summary,
+    sets: &[(String, crate::preview::SetMembers)],
+) -> ProjectProgress {
+    use crate::preview::Progress;
     let mut p = ProjectProgress {
         computing: summary.computing.clone(),
         ..ProjectProgress::default()
     };
     for (library, shown) in &summary.libraries {
         match shown {
-            crate::preview::Progress::Shown {
+            Progress::Shown {
                 entries,
                 mean_percent,
+                groups,
             } => p.libraries.push(LibraryProgress {
                 library: library.clone(),
                 entries: *entries as u32,
                 mean_percent: *mean_percent as f32,
+                tally: tally_of(groups.values().copied()),
             }),
-            crate::preview::Progress::Refused(why) => p.notes.push(format!(
+            Progress::Refused(why) => p.notes.push(format!(
                 "{library}: the generator refuses its progress: {why}"
             )),
         }
+    }
+    for (set, members) in sets {
+        let members = match members {
+            Ok(m) => m,
+            Err(why) => {
+                p.sets.push(atlas_api::SetProgress {
+                    set: set.clone(),
+                    tally: atlas_api::Tally::default(),
+                    libraries: 0,
+                    refused: Some(why.clone()),
+                });
+                continue;
+            }
+        };
+        let group = |(library, nid): &(String, String)| match summary.libraries.get(library) {
+            Some(Progress::Shown { groups, .. }) => groups.get(nid).copied(),
+            _ => None,
+        };
+        let libraries: std::collections::BTreeSet<&str> =
+            members.iter().map(|(l, _)| l.as_str()).collect();
+        p.sets.push(atlas_api::SetProgress {
+            set: set.clone(),
+            tally: tally_of(members.iter().filter_map(group)),
+            libraries: libraries.len() as u32,
+            refused: None,
+        });
     }
     p
 }

@@ -987,6 +987,11 @@ impl Atlas for Cached {
         self.change(move |a| a.configure(configure))
     }
 
+    fn store_at(&self, at: Revision, path: &str) -> Result<atlas_api::Store, Refusal> {
+        let p = path.to_string();
+        self.ask(key!("store_at", path), at, move |a| a.store_at(at, &p))
+    }
+
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal> {
         let f = function.clone();
         self.ask(key!("pages_of", function), at, move |a| a.pages_of(at, &f))

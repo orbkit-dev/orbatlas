@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use atlas_api::{ChangedFile, Outcome, ReviewCheck};
+use atlas_api::{ChangedFile, Conflict, Found, Outcome, Remade, ReviewCheck};
 
 use crate::api::App;
 use crate::commands::in_project::{self, Ran};
@@ -30,7 +30,14 @@ fn check(name: &str, outcome: Outcome, said: impl Into<String>, lines: Vec<Strin
         outcome,
         said: said.into(),
         lines,
+        found: None,
     }
+}
+
+/// `c` with what it found, as facts (ATL-55.10).
+fn found(mut c: ReviewCheck, f: Found) -> ReviewCheck {
+    c.found = Some(f);
+    c
 }
 
 /// `files`: every file the pull request changes, as git says it; one git says is a symbolic link
@@ -42,8 +49,12 @@ pub(crate) fn files(files: &[ChangedFile], refused: &[String]) -> ReviewCheck {
         .collect();
     let bad: Vec<&ChangedFile> = files.iter().filter(|f| f.status.contains('(')).collect();
     lines.extend(refused.iter().cloned());
+    let facts = Found::Files {
+        changed: files.len(),
+        not_plain: bad.len() + refused.len(),
+    };
     if !bad.is_empty() || !refused.is_empty() {
-        return check(
+        let c = check(
             "files",
             Outcome::Fail,
             format!(
@@ -53,30 +64,68 @@ pub(crate) fn files(files: &[ChangedFile], refused: &[String]) -> ReviewCheck {
             ),
             lines,
         );
+        return found(c, facts);
     }
-    check(
+    let c = check(
         "files",
         Outcome::Pass,
         format!("{} file(s) changed, each a plain file", files.len()),
         lines,
-    )
+    );
+    found(c, facts)
+}
+
+/// A fault of a side's check: what it is keyed by (without its `at`: an entry added above
+/// another moves it), how it is shown, and the conflict it is.
+struct Fault {
+    key: String,
+    shown: String,
+    conflict: Conflict,
+}
+
+/// The library a file is of: `names/libX.yaml`'s, `annotations/libX/…`'s.
+fn library_of(file: &str) -> Option<String> {
+    let rest = file
+        .strip_prefix("names/")
+        .or_else(|| file.strip_prefix("annotations/"))?;
+    let lib = rest.split(['/', '.']).next()?;
+    (!lib.is_empty()).then(|| lib.to_string())
+}
+
+/// The entry a fault at `at` is about, and the NID its name hashes to where it is a function's.
+fn subject_of(at: &str) -> (String, Option<String>) {
+    let mut parts = at.splitn(2, '.');
+    let table = parts.next().unwrap_or("");
+    let rest = parts.next().unwrap_or(at);
+    let subject = rest.split('.').next().unwrap_or(rest).to_string();
+    let nid = (table == "functions" && !subject.is_empty()).then(|| atlas_shared::nid(&subject));
+    (subject, nid)
 }
 
 /// What a side's check says of the libraries, annotations files and sets given, each fault as
-/// `<file>: <at>: <code>: <message>`, keyed without its `at` (an entry added above another moves
-/// it).
+/// `<file>: <at>: <code>: <message>`.
 fn faults(
     side: &App,
     root: &Path,
     libraries: &BTreeSet<String>,
     files: &[ChangedFile],
-) -> Vec<(String, String)> {
+) -> Vec<Fault> {
     let mut out = Vec::new();
     let mut put = |file: &str, at: &str, code: &str, message: &str| {
-        out.push((
-            format!("{file}: {code}: {message}"),
-            format!("{file}: {at}: {code}: {message}"),
-        ));
+        let (subject, nid) = subject_of(at);
+        out.push(Fault {
+            key: format!("{file}: {code}: {message}"),
+            shown: format!("{file}: {at}: {code}: {message}"),
+            conflict: Conflict {
+                file: file.to_string(),
+                library: library_of(file),
+                at: at.to_string(),
+                subject,
+                code: code.to_string(),
+                nid,
+                message: message.to_string(),
+            },
+        });
     };
     for lib in libraries {
         let file = format!("names/{lib}.yaml");
@@ -157,27 +206,36 @@ pub(crate) fn contradictions(
     let before = faults(base.0, base.1, libraries, files);
     let after = faults(head.0, head.1, libraries, files);
     let mut was: BTreeMap<&str, usize> = BTreeMap::new();
-    for (k, _) in &before {
-        *was.entry(k.as_str()).or_default() += 1;
+    for f in &before {
+        *was.entry(f.key.as_str()).or_default() += 1;
     }
     let mut new = Vec::new();
-    for (k, shown) in &after {
-        match was.get_mut(k.as_str()) {
+    let mut conflicts = Vec::new();
+    for f in &after {
+        match was.get_mut(f.key.as_str()) {
             Some(n) if *n > 0 => *n -= 1,
-            _ => new.push(shown.clone()),
+            _ => {
+                new.push(f.shown.clone());
+                conflicts.push(f.conflict.clone());
+            }
         }
     }
     let mut now: BTreeMap<&str, usize> = BTreeMap::new();
-    for (k, _) in &after {
-        *now.entry(k.as_str()).or_default() += 1;
+    for f in &after {
+        *now.entry(f.key.as_str()).or_default() += 1;
     }
     let mut fixed = Vec::new();
-    for (k, shown) in &before {
-        match now.get_mut(k.as_str()) {
+    for f in &before {
+        match now.get_mut(f.key.as_str()) {
             Some(n) if *n > 0 => *n -= 1,
-            _ => fixed.push(shown.clone()),
+            _ => fixed.push(f.shown.clone()),
         }
     }
+    let facts = Found::Conflicts {
+        new: conflicts,
+        gone: fixed.len(),
+        unreadable: unreadable.len(),
+    };
     let mut lines: Vec<String> = unreadable
         .iter()
         .map(|u| format!("unreadable: {u}"))
@@ -191,7 +249,7 @@ pub(crate) fn contradictions(
     };
     lines.push(format!("checked: {checked}, the libraries it changes"));
     if !new.is_empty() || !unreadable.is_empty() {
-        return check(
+        let c = check(
             "check",
             Outcome::Fail,
             format!(
@@ -201,8 +259,9 @@ pub(crate) fn contradictions(
             ),
             lines,
         );
+        return found(c, facts);
     }
-    check(
+    let c = check(
         "check",
         Outcome::Pass,
         format!(
@@ -211,7 +270,8 @@ pub(crate) fn contradictions(
             after.len()
         ),
         lines,
-    )
+    );
+    found(c, facts)
 }
 
 /// What a side generates: every header file and manual page by its path, and what the generator
@@ -294,6 +354,7 @@ pub(crate) fn generated(
     let mut names: BTreeSet<&String> = b.files.keys().collect();
     names.extend(h.files.keys());
     let (mut added, mut removed, mut changed) = (0, 0, 0);
+    let mut gone = Vec::new();
     for n in names {
         match (b.files.get(n), h.files.get(n)) {
             (None, Some(t)) => {
@@ -302,6 +363,7 @@ pub(crate) fn generated(
             }
             (Some(_), None) => {
                 removed += 1;
+                gone.push(n.clone());
                 lines.push(format!("{n}: no longer generated"));
             }
             (Some(x), Some(y)) if x != y => {
@@ -313,24 +375,35 @@ pub(crate) fn generated(
         }
     }
     let mut refused = 0;
+    let mut libraries = Vec::new();
     for (lib, why) in &h.refused {
         if b.refused.get(lib) != Some(why) {
             refused += 1;
+            if !libraries.contains(lib) {
+                libraries.push(lib.clone());
+            }
             lines.push(format!("refused: {lib}: {why}"));
         }
     }
+    let facts = Found::Generated {
+        changed,
+        added,
+        gone,
+        refused: libraries,
+    };
     let said = format!(
         "{changed} file(s) of include/ and man/ changed, {added} new, {removed} no longer generated"
     );
     if refused > 0 {
-        return check(
+        let c = check(
             "generated",
             Outcome::Fail,
             format!("the generator refuses {refused} library(ies) of the pull request; {said}"),
             lines,
         );
+        return found(c, facts);
     }
-    check("generated", Outcome::Pass, said, lines)
+    found(check("generated", Outcome::Pass, said, lines), facts)
 }
 
 /// Whether `path` is measured/'s console part: `hardware/` and `firmware/<fw>/hardware/`, which
@@ -390,13 +463,24 @@ pub(crate) fn measured(
         .iter()
         .filter(|f| f.path.starts_with("measured/") && !console_part(&f.path))
         .collect();
+    let n = changed.len();
+    let m = |c: ReviewCheck, r: Remade| {
+        found(
+            c,
+            Found::Measured {
+                measured: r,
+                files: n,
+            },
+        )
+    };
     if changed.is_empty() {
-        return check(
+        let c = check(
             "measured",
             Outcome::Pass,
             "measured/ is not changed, but for what the console's runs give",
             Vec::new(),
         );
+        return m(c, Remade::Untouched);
     }
     let mut lines: Vec<String> = changed
         .iter()
@@ -412,12 +496,13 @@ pub(crate) fn measured(
         Ok(c) => c,
         Err(e) => {
             lines.push(e);
-            return check(
+            let c = check(
                 "measured",
                 Outcome::CannotVerify,
                 "measured/ cannot be made again here (fails by default)",
                 lines,
             );
+            return m(c, Remade::CannotVerify);
         }
     };
     let digest = atlas_measure::ingest::MEASURING_DIGEST;
@@ -427,12 +512,13 @@ pub(crate) fn measured(
              measures with {digest}",
             ctx.project.file.orbatlas.measuring_digest
         ));
-        return check(
+        let c = check(
             "measured",
             Outcome::CannotVerify,
             "measured/ was made by other measuring code: cannot verify here (fails by default)",
             lines,
         );
+        return m(c, Remade::CannotVerify);
     }
     let measured = ctx.measured();
     let mut out = Kept {
@@ -456,34 +542,43 @@ pub(crate) fn measured(
         .filter(|l| !l.starts_with("note: ") && !l.ends_with("difference(s) or failure(s)"))
         .collect();
     match ran {
-        Ran::Cancelled => check("measured", Outcome::CannotVerify, "cancelled", lines),
-        Ran::Done(0) => check(
-            "measured",
-            Outcome::Pass,
-            format!(
-                "{} file(s) of measured/ changed, each what the reviewer's store gives",
-                changed.len()
+        Ran::Cancelled => m(
+            check("measured", Outcome::CannotVerify, "cancelled", lines),
+            Remade::Cancelled,
+        ),
+        Ran::Done(0) => m(
+            check(
+                "measured",
+                Outcome::Pass,
+                format!(
+                    "{} file(s) of measured/ changed, each what the reviewer's store gives",
+                    changed.len()
+                ),
+                lines,
             ),
-            lines,
+            Remade::Reproduces,
         ),
         Ran::Done(_) => {
             let lacking = |l: &String| l.contains("holds no");
             let cannot = !said.is_empty() && said.iter().all(lacking);
             lines.extend(said);
             if cannot {
-                check(
+                m(check(
                     "measured",
                     Outcome::CannotVerify,
                     "the reviewer's store lacks what measured/ is made from: cannot verify (fails \
                      by default)",
                     lines,
-                )
+                ), Remade::CannotVerify)
             } else {
-                check(
-                    "measured",
-                    Outcome::Fail,
-                    "measured/ is not what the reviewer's store gives: it does not reproduce",
-                    lines,
+                m(
+                    check(
+                        "measured",
+                        Outcome::Fail,
+                        "measured/ is not what the reviewer's store gives: it does not reproduce",
+                        lines,
+                    ),
+                    Remade::Differs,
                 )
             }
         }
@@ -506,12 +601,13 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
         .collect();
     let derived = files.iter().any(|f| console_part(&f.path));
     if runs.is_empty() && !derived {
-        return check(
+        let c = check(
             "hardware",
             Outcome::Pass,
             "no console run is added or changed",
             Vec::new(),
         );
+        return found(c, Found::Hardware { runs: 0, faults: 0 });
     }
     let mut lines = Vec::new();
     let mut bad = 0;
@@ -627,15 +723,20 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
             }
         }
     }
+    let facts = Found::Hardware {
+        runs: runs.len(),
+        faults: bad,
+    };
     if bad > 0 {
-        return check(
+        let c = check(
             "hardware",
             Outcome::Fail,
             format!("{bad} problem(s) with the console's runs"),
             lines,
         );
+        return found(c, facts);
     }
-    check(
+    let c = check(
         "hardware",
         Outcome::Pass,
         format!(
@@ -643,7 +744,8 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
             runs.len()
         ),
         lines,
-    )
+    );
+    found(c, facts)
 }
 
 /// measured/hardware and each measured/firmware/<fw>/hardware of a side, with its path below

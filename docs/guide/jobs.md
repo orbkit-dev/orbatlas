@@ -1,50 +1,59 @@
 # Jobs
 
 Some work takes minutes: adding a firmware to the store, measuring a library, regenerating the
-whole of measured/. The window runs these as **jobs**, on a thread of their own, each with its
-progress and **Cancel**. Each job runs the same code as its atlas-cli command. You pick a job's
-inputs; you never type a number. One job runs at a time. A measuring job is refused while the
-session has unsaved edits, so save first.
+whole of measured/, reviewing a pull request. The window runs these as **jobs**, on a thread of
+their own, each in the row it belongs to, with its progress and **Cancel** beside it. No window
+opens for a job, and you can keep working while it runs. Each job runs the same code as its
+atlas-cli command. You pick a job's inputs; you never type a number. One job runs at a time. A
+measuring job is refused while the session has unsaved edits, so save first.
 
-A refused job says why at the field it is about, and nothing starts. For example: a firmware the
-store already holds, a platform that is not `ps4` or `ps5`, or a corpus id that is not a title id.
+A refused job says why at the field it is about, or in its row, and nothing starts. For example: a
+firmware the store already holds, a platform that is not `ps4` or `ps5`, or a corpus id that is not
+a title id.
 
-## Store > Add firmware… and Add title…
+## Adding a firmware dump or a title
 
-![Store > Add firmware…: a dump laid out as on the console](img/store-add-firmware.png)
+![Add a firmware dump, in Project's result column](img/store-add-firmware.png)
 
-- **Add firmware…** (`atlas-cli store add-firmware`) takes a dump laid out as on the console
-  (it holds `system/`), the platform, and the firmware (`digits.digits`). It copies every
-  executable at the path it has on the console.
-- **Add title…** (`atlas-cli store add-callers`) takes a title's directory, and a corpus id where
-  the title's `param.sfo` gives none.
+**Add a firmware dump…** in [Project](project.md) (also **Store > Add firmware…**) opens its panel
+in the result column's place:
 
-Cancel stops before the next file, removes what was copied, and puts the manifest back as it was.
+- **Add a firmware dump** (`atlas-cli store add-firmware`) takes a dump laid out as on the console
+  (it holds `system/`), its platform, and its firmware (`digits.digits`): the dump is not read
+  before it is copied, so say which firmware it is. It copies every executable at the path it has
+  on the console.
+- **Add a title…** (also **Store > Add title…**, `atlas-cli store add-callers`) takes a title's
+  directory, and a corpus id where the title's `param.sfo` gives none.
 
-## Library > Measure…
+**Copy it into the store** starts it, and its row under the store says how far it is (`3 of 4
+files copied`), with Cancel, then what it did. Cancel stops before the next file, removes what was
+copied, and puts the manifest back as it was.
 
-**Library > Measure…** (`atlas-cli measure --library`) measures a library of the store into
-measured/. It finds the library's image and its other inputs in `orbatlas.toml` and the store. A
-library the store exports that the project has not measured shows **Measure** in the
-[Project](project.md) table, and that button starts the same job.
+## Measuring a library
 
-![Measuring libSceTinyCaller: its inputs, its result, done](img/measure.png)
+A library the store exports that the project has not measured yet says so in its row of
+[Project](project.md)'s libraries, with **Measure** (`atlas-cli measure --library`). The job runs in
+that row: *Measuring…*, with **Cancel** beside it, then *Measured just now. Ready to open.*, with
+**Open**. **Library > Measure…** measures the library you are looking at the same way.
 
-The job's lines are atlas-cli's. Paths on your machine are shown the way the project names them
-(`measured/…`, `<store>/…`, `~/…`). What the job makes is written beside the data and moved into
-measured/ only when the job finishes successfully. A job that fails, or that you cancel, changes
-nothing.
+![Measuring libSceTinyCaller in its row, Cancel beside it](img/measure.png)
 
-## Regenerate
+What the job makes is written beside the data and moved into measured/ only when the job finishes
+successfully. A job that fails, or that you cancel, changes nothing, and its row says so. Paths on
+your machine are shown the way the project names them (`measured/…`, `<store>/…`, `~/…`).
 
-When measured/ was made with another measuring digest than the one this orbatlas has, a note under
-the menu bar says so, and offers **Regenerate**:
+## Regenerate measurements
 
-![The digest note and its Regenerate](img/digest-note.png)
+When measured/ was made with another measuring digest than the one this orbatlas has, a card at the
+top of [Project](project.md) says so, and offers **Regenerate measurements**:
+
+![The measurements' card and its Regenerate measurements](img/digest-note.png)
 
 Regenerate (`atlas-cli measure --all`) makes every file of measured/ again, from the store, and
-counts the files as it goes. When every file has been made, measured/ is swapped for the new one,
-and this orbatlas's measuring digest is recorded in `orbatlas.toml`. The note then goes. A run that
-fails leaves measured/ and `orbatlas.toml` as they were, and the note stays.
+counts the files as it goes, in the card, with Cancel. When every file has been made, measured/ is
+swapped for the new one, and this orbatlas's measuring digest is recorded in `orbatlas.toml`; the
+card then says the measurements are current. A run that fails leaves measured/ and `orbatlas.toml`
+as they were: the card says why, and Regenerate stays. Started from the note under the menu bar of
+another workspace, the job shows Project, where its card is.
 
 [measure.md](../measure.md) has the rules: which image, which callers, which firmware.

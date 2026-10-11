@@ -1,6 +1,7 @@
 //! Button: the boards' three buttons. Primary (green, bold: the one step's answer, bound to
 //! Enter), Secondary (outlined), Proposal (teal: the fix that is proposed, under a refusal), each
-//! full-sized or small; one that cannot be pressed is drawn so and says why beside it.
+//! full-sized or small; one that cannot be pressed is drawn so and says why beside it. ATL-55.10:
+//! Caution (amber outlined: what sets a warning right).
 
 use egui::{Response, Sense, Ui, Widget, WidgetInfo, WidgetText, WidgetType};
 
@@ -11,6 +12,8 @@ pub enum ButtonKind {
     Primary,
     Secondary,
     Proposal,
+    /// Outlined in amber: what sets a warning right (board `Project`: Regenerate measurements).
+    Caution,
 }
 
 #[derive(Clone, Debug)]
@@ -19,6 +22,8 @@ pub struct Button<'a> {
     kind: ButtonKind,
     small: bool,
     enabled: bool,
+    /// The name it is found by, where it says more than its words (`Open libSceTiny` for `Open`).
+    named: Option<&'a str>,
 }
 
 impl<'a> Button<'a> {
@@ -28,7 +33,14 @@ impl<'a> Button<'a> {
             kind,
             small: false,
             enabled: true,
+            named: None,
         }
+    }
+
+    /// The name it is found by, where it says more than its words.
+    pub fn named(mut self, name: &'a str) -> Button<'a> {
+        self.named = Some(name);
+        self
     }
 
     pub fn small(mut self) -> Button<'a> {
@@ -100,6 +112,7 @@ impl Widget for Button<'_> {
                 (egui::Color32::TRANSPARENT, Some(c.line_strong), c.fg)
             }
             (true, ButtonKind::Proposal) => (c.teal_fill, Some(c.teal_line), c.teal),
+            (true, ButtonKind::Caution) => (egui::Color32::TRANSPARENT, Some(c.amber), c.amber),
         };
         let font = if self.kind == ButtonKind::Primary && !self.small {
             t.bold_in(ui.ctx(), t.text.body)
@@ -142,7 +155,7 @@ impl Widget for Button<'_> {
             let at = rect.center() - galley.size() / 2.0;
             p.galley(at, galley, text);
         }
-        let label = self.label.to_string();
+        let label = self.named.unwrap_or(self.label).to_string();
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.enabled, &label));
         r
     }

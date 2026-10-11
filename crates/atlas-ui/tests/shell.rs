@@ -536,10 +536,12 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     click_button(&mut h, "Open Project");
     h.run_steps(2);
     assert_eq!(h.state().workspace, Workspace::Project);
-    for label in ["platform", "SDK"] {
-        assert!(
-            h.query_by_role_and_label(Role::ComboBox, label).is_some(),
-            "no {label} picker in Project"
-        );
+    // ATL-55.10, board Project: picked there as choices, the firmware the names are for fixed.
+    for label in ["platform", "SDK level", "compare to"] {
+        assert!(has(&h, label), "no {label} in Project");
     }
+    assert!(has(&h, atlas_ui::words::EVERY_SDK));
+    assert!(h
+        .query_by_role_and_label(Role::ComboBox, "platform")
+        .is_none());
 }

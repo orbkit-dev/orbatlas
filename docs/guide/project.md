@@ -1,44 +1,81 @@
 # The project
 
-**Project**, in the top bar (also **View > Project**), shows what is open and what else you can
-open. It lists nothing in a queue: its one view spans the window.
+**Project**, in the top bar (also **View > Project**), shows what the project is made of and what
+it gives orbsdk. It lists nothing in a queue: its sets and libraries fill the material, and what
+orbsdk gets, what you are looking at and where the files are fill the result column on the right.
 
-![Project: the project, its store, its libraries and its sets](img/project.png)
+![Project: where you left off, the sets and the libraries counted, what orbsdk gets](img/project.png)
 
-From top to bottom:
+## The sets and the libraries
 
-- **What you are looking at.** The **platform** and the **SDK** level (every SDK, or one) shown
-  for the selected function's library: the viewer's, never the project's settings. The firmware
-  and another to compare with are picked from the top bar's context line.
-- **What there is to open.** The open project's name, a field to open another project by its
-  directory (**Open**), and one to make a new project in a directory (**Create**). Creating a
-  project writes an `orbatlas.toml` and the usual data directories, and keeps whatever is already
-  in the directory. The projects you opened recently are listed here too, each with its own Open
-  button. Leaving the current project asks about unsaved edits first.
-- **Store.** Where the store is, and what it holds: one line per firmware and per corpus, with
-  their file counts and sizes. **Point at the store** takes another directory. The
-  **project firmware** picker chooses the firmware this project measures at.
-- **Libraries.** Every library the project measures. For each one, the table shows its names file
-  (or *no names file yet*), how many entries were measured and the mean progress of its functions,
-  and an **Open** button. Open makes the library current: the Functions list switches to it and its
-  first function is selected. Opening is not an edit and changes nothing on disk.
-  A library the store exports but the project has not measured yet shows *not measured* and a
-  **Measure** button in place of Open ([Jobs](jobs.md)).
-- **Sets.** The constant sets the project names ([Constants](constants.md)). When you pick one
-  here, the Functions list shows only the functions that set names.
+- **Pick up where you left off.** The function you worked on last, its library, the set the queue
+  is narrowed to, and what is left of it. **Continue** (or **Enter**) goes back to its steps.
+- **The measurements' card.** When measured/ was made with another measuring digest than the one
+  this orbatlas has, a card says so: your names and sources are not affected, but a measured fact
+  may be out of date. **Regenerate measurements** runs in the card ([Jobs](jobs.md)); **show the
+  two build digests** says which two. Any other note of opening the project is a card of its own.
+- **Sets.** Each set (the functions one application needs) with how many functions it has, how
+  many of them are **ready**, **your move**, **later**, and how many libraries they are in. **Work
+  on it** narrows the Functions queue to its functions. **A new set from an application…** is not
+  built yet: orbatlas cannot read which functions a program imports, and the button says so.
+- **Libraries.** Each library the project measures becomes one header. Its row counts its
+  functions, ready, your move, later and not yours (libc's and the system processes'), and **Open**
+  makes it current: the Functions queue switches to it and its first function is selected. Opening
+  is not an edit and changes nothing on disk. A library the store exports but the project has not
+  measured yet says so in its row, with **Measure**, which runs in that row
+  ([Jobs](jobs.md)). The legend under the table says what each group means.
 
-## The progress, computed live
+### The numbers, counted live
 
-Each library's progress is computed from the session in memory, with your unsaved edits included,
-by the same code that writes the site's numbers. Nothing is read from generated headers on disk. After
-an edit, only the edited library is computed again, on a thread of its own. While it computes, its
-row is dimmed and shows its old progress beside *computing…*. The window stays responsive the whole
-time.
+Each library is counted from the session in memory, with your unsaved edits included, by the same
+code that writes the site's numbers. Nothing is read from generated headers on disk. After an edit,
+only the edited library is counted again, on a thread of its own. Meanwhile its row is dimmed and
+shows its numbers from before, and a line under the table says which libraries are being counted
+again. The window stays responsive the whole time.
+
+## What orbsdk gets, what you are looking at, where the files are
+
+- **Result.** Each library's header (`include/orbis/libSceTiny.h`) with how many of its functions
+  are ready, the man pages and the website. A header also carries the functions that are not ready,
+  with whatever is already settled. **Open a header** opens [Header](header.md), **Review what
+  changed…** asks for a pull request to [review](review.md), and **Preview in browser** opens the
+  site as it would be written now ([The header and the live preview](header.md#preview-in-browser)).
+- **What you are looking at.** The **platform**, the **firmware** your names are for, another
+  firmware to **compare to**, and the **SDK level**: yours, shown in the top bar's context line. The
+  firmware is fixed when the project is made: another firmware is only compared with, never named
+  in.
+- **Where the files are.** The project's directory and its store, with what the store holds. A
+  firmware dump or a title being added runs in its row here, under the store
+  ([Jobs](jobs.md)). **Open another project…**, **Add a firmware dump…**, **Point at another
+  store…** and **Add a title…** open their dialog in this column's place.
+
+## The dialogs
+
+Each dialog takes the place of the result column, never covers the window, and **Cancel** puts it
+away.
+
+![Start a new one: its folder, its store, and the firmware its names are for](img/project-new.png)
+
+- **Open another project, or start one.** The projects you opened recently, each a button; a
+  folder to open; and to start a new one, its folder, its store and the firmware its names are for,
+  picked from those the store holds. The firmware cannot be changed later, only compared. **Create
+  the project** makes it. A directory that is no project, one that is a project already, or a store
+  that is not there is refused under its field, and nothing changes. Leaving the current project
+  asks about unsaved edits first.
+
+![Another store checked: the firmware this project is for is not in it](img/store-check.png)
+
+- **Point at another store.** What the folder holds is read as you type it, and nothing changes:
+  each firmware it has, and whether the project's own is among them. A store without the project's
+  firmware cannot be used, and says why; one with it offers **Use this store**. Until a store passes
+  this check the project keeps the one it has (**Keep ../store**). Adding a dump to the store
+  checked is not offered: a dump is added to the project's own store.
+- **Add a firmware dump** and **Add a title**: see [Jobs](jobs.md).
 
 ## A set as a filter
 
-![The set tiny picked: the Functions list shows the two functions it names](img/functions-set.png)
+![The set tiny worked on: the Functions queue lists the two functions it names](img/functions-set.png)
 
-Picking the set **tiny** narrows the Functions list on the left to its functions. The list's header
-says `set tiny · 2 here`, and **clear the set** there shows every function again. The list's own
-**set** picker does the same.
+**Work on it** for the set **tiny** narrows the Functions queue to its functions. The queue's scope
+says `2 functions of set tiny in libSceTiny.`, and choosing the library there lists every function
+again.

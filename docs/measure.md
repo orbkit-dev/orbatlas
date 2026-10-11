@@ -72,11 +72,12 @@ on the owner's store. It replaced atlas-measure's tests/parity.rs.
 
 ## From the desktop
 
-The desktop runs the same paths as atlas-api's **jobs** (ATL-12): Store > Add firmware… and Add
-title… (`store add-firmware`, `store add-callers`), Library > Measure… (`measure --library`, also
-the Measure button of a library the store exports with no measured/ file in the project's table) and
-the digest note's Regenerate (`measure --all`). Each is also in the command palette. A person
-picks a job's inputs, never a number.
+The desktop runs the same paths as atlas-api's **jobs** (ATL-12), each in the row of Project it
+belongs to (ATL-55.10): a firmware dump and a title from their panels (`store add-firmware`, `store
+add-callers`; also Store > Add firmware… and Add title…), Measure in the row of a library the store
+exports with no measured/ file (`measure --library`; also Library > Measure…, for the library looked
+at) and the measurements' card's Regenerate measurements (`measure --all`). Each is also in the
+command palette. A person picks a job's inputs, never a number.
 
 - A job is started against the project's revision and refused, naming the field of its form
   (`dump`, `platform`, `firmware`, `dir`, `id`, `library`), before it runs. One runs at a time, and
@@ -87,7 +88,7 @@ picks a job's inputs, never a number.
   into place only when the job is **finished** after it succeeded: Measure's file is renamed into
   measured/; Regenerate renames measured/ aside, renames the new one in, records this orbatlas's
   measuring digest in orbatlas.toml (the commit is left as it was) and removes the old one, putting
-  both back where either step fails. The digest note then goes. A failed or cancelled run leaves
+  both back where either step fails. The digest's note and its card then go. A failed or cancelled run leaves
   measured/ and orbatlas.toml as they were, and its directory is removed.
 - **Cancel** is seen between two files. A measuring job is Cancelled at once; the file it was
   measuring may run on unseen, and its output is never applied. A store add stops before its next

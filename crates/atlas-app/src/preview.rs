@@ -67,12 +67,29 @@ pub struct Summary {
     pub computing: Vec<String>,
 }
 
-/// One library's progress: how many rows it has and their mean percentage, or why the generator
+/// One library's progress: how many rows it has and their mean percentage, and the group of each
+/// of its functions by NID (ATL-55.10: what the project's tallies count), or why the generator
 /// refuses to compute it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Progress {
-    Shown { entries: usize, mean_percent: f64 },
+    Shown {
+        entries: usize,
+        mean_percent: f64,
+        groups: Arc<FunctionGroups>,
+    },
     Refused(String),
+}
+
+/// The group of each function of `library`, by NID.
+fn groups_of(
+    library: &atlas_generate::progress::Library,
+) -> BTreeMap<String, atlas_generate::progress::Group> {
+    library
+        .entries
+        .iter()
+        .filter(|e| e.row.kind == atlas_choices::names::Kind::Function)
+        .map(|e| (e.row.key.clone(), e.group))
+        .collect()
 }
 
 /// One library's part, kept by the revision it was generated at.
@@ -88,6 +105,8 @@ struct Lib {
     /// by the signature of every function declared, as `manuals` (ATL-56.1).
     refused: Option<(u64, Verdict)>,
     part: Option<(u64, Result<Part, String>)>,
+    /// Its own header's declarations (ATL-55.10), as read at its revision.
+    declarations: Option<Vec<atlas_api::HeaderDeclaration>>,
 }
 
 /// FreeBSD's pages kept by the key of the transposition they read: what a trial sets aside and
@@ -164,7 +183,27 @@ pub struct Preview {
     pub refusals: Vec<String>,
     /// Each library whose progress was computed again, in order (ATL-31): what a test counts.
     pub progressed: Arc<Mutex<Vec<String>>>,
+    /// Each library's functions by group, by the key and the progress they were read from
+    /// (ATL-55.10).
+    groups: KeptGroups,
+    /// The project's sets resolved, each its members or why it does not resolve: read once, on a
+    /// thread of its own as the progress is (ATL-55.10: resolving reads every library's exports);
+    /// a job that changes measured/ makes a new preview.
+    sets: KeptSets,
+    resolving: Option<std::thread::JoinHandle<()>>,
 }
+
+/// A library's functions by NID, each with its group.
+pub type FunctionGroups = BTreeMap<String, atlas_generate::progress::Group>;
+
+/// A set's members, as `(library, NID)`, or why it does not resolve.
+pub type SetMembers = Result<BTreeSet<(String, String)>, String>;
+
+/// The project's sets once resolved, shared with the thread that resolves them.
+type KeptSets = Arc<Mutex<Option<Vec<(String, SetMembers)>>>>;
+
+/// A library's groups by the key they were read at, with the progress they were read from.
+type KeptGroups = BTreeMap<String, (Option<u64>, (Measured, Arc<FunctionGroups>))>;
 
 /// What the generator reads to compute `library`'s image and progress.
 struct Inputs<'a> {
@@ -343,11 +382,23 @@ impl Preview {
                 match shown {
                     Ok(None) => {}
                     Ok(Some(m)) => {
+                        // ATL-55.10: each function's group, kept by the key its progress is at.
+                        let at = kept.get(&library).and_then(|(k, _)| *k);
+                        let groups = match self.groups.get(&library) {
+                            Some((k, g)) if *k == at && Arc::ptr_eq(&g.0, &m) => g.1.clone(),
+                            _ => {
+                                let g = Arc::new(groups_of(&m.1.library));
+                                self.groups
+                                    .insert(library.clone(), (at, (m.clone(), g.clone())));
+                                g
+                            }
+                        };
                         summary.libraries.insert(
                             library.clone(),
                             Progress::Shown {
                                 entries: m.1.library.queued(),
                                 mean_percent: m.1.library.mean_percent(),
+                                groups,
                             },
                         );
                     }
@@ -392,7 +443,62 @@ impl Preview {
         if let Some(t) = self.computing.take() {
             t.join().ok();
         }
+        if let Some(t) = self.resolving.take() {
+            t.join().ok();
+        }
         self.transpositions.settle();
+    }
+
+    /// The project's sets as resolved, and while they are not yet, the names of those still being
+    /// resolved, on a thread started the first time they are asked (ATL-55.10): the progress
+    /// answers at once.
+    pub fn sets(
+        &mut self,
+        root: &std::path::Path,
+        sets_dir: &std::path::Path,
+    ) -> (Vec<(String, SetMembers)>, Vec<String>) {
+        if let Some(s) = lock(&self.sets).as_ref() {
+            return (s.clone(), Vec::new());
+        }
+        let names = crate::launch::choices(root, sets_dir).sets;
+        if self.resolving.is_none() {
+            let (root, dir, kept) = (
+                root.to_path_buf(),
+                sets_dir.to_path_buf(),
+                self.sets.clone(),
+            );
+            let all = names.clone();
+            self.resolving = Some(std::thread::spawn(move || {
+                let resolved = all
+                    .into_iter()
+                    .map(|s| {
+                        let members = crate::launch::set(&root, &dir, &s).map(|set| set.members);
+                        (s, members)
+                    })
+                    .collect();
+                *lock(&kept) = Some(resolved);
+            }));
+        }
+        (Vec::new(), names)
+    }
+
+    /// `library`'s own header's declarations as last read at its revision (ATL-55.10).
+    pub fn declarations(
+        &mut self,
+        g: &Given,
+        library: &str,
+    ) -> Option<Vec<atlas_api::HeaderDeclaration>> {
+        self.lib(g, library).declarations.clone()
+    }
+
+    /// `library`'s own header's declarations kept for its revision.
+    pub fn keep_declarations(
+        &mut self,
+        g: &Given,
+        library: &str,
+        d: Vec<atlas_api::HeaderDeclaration>,
+    ) {
+        self.lib(g, library).declarations = Some(d);
     }
 
     /// The functions `library`'s headers declare, by name, with their NIDs.

@@ -15,7 +15,8 @@ binaries. Your own project looks the same, with your libraries in it.
 
 1. [Getting started](getting-started.md): what to install, the configuration file, opening a
    project, the store, and the tests.
-2. [The project](project.md): what is open, the store, the libraries and their progress, the sets.
+2. [The project](project.md): where you left off, the sets and the libraries and how far each is,
+   what orbsdk gets, what you are looking at, where the files are, and its dialogs.
 3. [The functions list](functions.md): one library's functions, grouped by how far each is.
 4. [The steps](steps.md): what is left to decide for a function, Take and Fill in.
 5. [The code](code.md): the C and the assembly, what the step bears on, Find, the token menu, the
@@ -27,7 +28,8 @@ binaries. Your own project looks the same, with your libraries in it.
    structures, its named globals and the ranges its code touches in Module state.
 10. [Constants](constants.md): the values callers pass, and the families of names that name them.
 11. [Globals](globals.md): Name…, and the names proposed from the code.
-12. [Jobs](jobs.md): adding to the store, measuring a library, regenerating measured/.
+12. [Jobs](jobs.md): adding to the store, measuring a library, regenerating measured/, each in
+   the row it belongs to.
 13. [Saving and quitting](saving.md).
 14. [What is generated](generated.md): the headers, the manual pages and the site.
 15. [Reviewing a pull request](review.md): what a pull request of the data changes, checked here.
@@ -60,9 +62,12 @@ Every working workspace has the same columns, left to right:
 
 ![The function queue opened by its round button: the evidence is not drawn while it is open](img/functions-queue.png)
 
-The columns are fixed: nothing is dragged, and nothing of the layout is saved. Project, Header and
-Review show one view across the material and the result; Structures, Constants and Module state put
-their list in the queue, the subject in the material and its steps in the result. The **View**
+The columns are fixed: nothing is dragged, and nothing of the layout is saved. Project has no queue:
+its sets and libraries are its material, what orbsdk gets and its setup its result. Header lists
+what its file declares in the queue, the whole file in the material and the declaration selected in
+the result; Review lists the pull request and what it changes, what a change does to the result, and
+the verdict with the checks. Structures, Constants and Module state put their list in the queue, the
+subject in the material and its steps in the result. The **View**
 menu shows any view in its workspace and column.
 
 The window also reopens each project where you left it: the same library and function, the C or

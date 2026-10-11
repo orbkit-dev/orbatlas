@@ -173,7 +173,8 @@ pub const RETIRED: &[&str] = &[
     "binding",
     "Unbind",
     "Make a set",
-    "A new set",
+    // The constants' old dialog; a set of functions made from an application keeps its word (section 3).
+    "A new set of",
 ];
 
 /// The retired words `text` holds. `#` in a pattern is a digit; a pattern starting or ending in a
@@ -256,6 +257,15 @@ pub fn raw(text: &str) -> Vec<String> {
     for tag in ["[ps4 ", "[ps5 "] {
         if text.contains(tag) {
             out.push(tag.trim().to_string() + "…]");
+        }
+    }
+    // ATL-55.10: a key of a names entry's part, as a review's field is (`params.0`).
+    for key in ["params.", "fields."] {
+        if text
+            .match_indices(key)
+            .any(|(i, _)| text[i + key.len()..].starts_with(|c: char| c.is_ascii_digit()))
+        {
+            out.push(format!("{key}N"));
         }
     }
     for word in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {

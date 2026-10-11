@@ -346,3 +346,75 @@ fn atlas_fake_answers_the_review_project_as_atlas_app_does() {
     }
     assert!(!atlas_fake::replay::differences(&perturbed, &asked).is_empty());
 }
+
+/// ATL-55.10: what each check found, as facts a front end words: the files changed, the conflict
+/// added with its library, entry, code and the NID its name hashes to, the files no longer
+/// generated and the library refused, measured/ untouched, no console run. The control: the name
+/// every check passes adds no conflict and loses no file.
+#[test]
+fn each_check_says_what_it_found_as_facts() {
+    use atlas_api::{Found, Remade};
+    let _l = lock();
+    let found = |r: &Review, check: &str| {
+        r.checks
+            .iter()
+            .find(|c| c.check == check)
+            .and_then(|c| c.found.clone())
+            .unwrap_or_else(|| panic!("{check} carries no facts"))
+    };
+    let (r, _) = reviewed(tiny::PR_CONTRADICTION);
+    assert_eq!(
+        found(&r, "files"),
+        Found::Files {
+            changed: 1,
+            not_plain: 0
+        }
+    );
+    match found(&r, "check") {
+        Found::Conflicts { new, .. } => {
+            assert_eq!(new.len(), 1, "{new:?}");
+            let c = &new[0];
+            assert_eq!(c.library.as_deref(), Some(tiny::TINY));
+            assert_eq!(c.subject, tiny::REVIEW_NO_SUCH);
+            assert_eq!(c.code, "not-measured");
+            assert_eq!(c.nid, Some(atlas_shared::nid(tiny::REVIEW_NO_SUCH)));
+        }
+        other => panic!("{other:?}"),
+    }
+    match found(&r, "generated") {
+        Found::Generated { gone, refused, .. } => {
+            assert_eq!(refused, vec![tiny::TINY.to_string()]);
+            assert!(
+                gone.contains(&format!("include/orbis/{}.h", tiny::TINY)),
+                "{gone:?}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        found(&r, "measured"),
+        Found::Measured {
+            measured: Remade::Untouched,
+            files: 0
+        }
+    );
+    assert_eq!(
+        found(&r, "hardware"),
+        Found::Hardware { runs: 0, faults: 0 }
+    );
+    // Control: the name every check passes.
+    let (ok, _) = reviewed(tiny::PR_NAME);
+    assert!(matches!(found(&ok, "check"), Found::Conflicts { new, .. } if new.is_empty()));
+    match found(&ok, "generated") {
+        Found::Generated {
+            changed,
+            gone,
+            refused,
+            ..
+        } => {
+            assert!(changed > 0);
+            assert!(gone.is_empty() && refused.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
+}

@@ -9,19 +9,29 @@
 //! [`TokenMenu`] (a token's menu in fixed groups), [`HoverCard`] and [`EditPanel`] (the panel that
 //! names or types something of the code, in the evidence column's place); ATL-55.8's [`ManualPage`]
 //! (the manual page section by section, filled in place) and [`FreebsdPage`] (FreeBSD's page on
-//! demand, or the ways on where none matches). Like the atoms they
+//! demand, or the ways on where none matches); ATL-55.10's [`JobRow`] (a long job in the row it
+//! belongs to), [`TallyTable`] (sets and libraries counted), [`InfoCard`] (where something
+//! stands and the one thing to do), [`ItemList`] (what a file or a pull request holds),
+//! [`FileView`] (a generated file whole), [`CheckList`] (a review's checks) and [`DialogCard`] (a
+//! project's dialogs, in the place of their column). Like the atoms they
 //! take plain data, draw from [`crate::theme::Tokens`] alone and return what the person did; none
 //! applies anything, and none names a type of atlas-api.
 
 pub mod byte_map;
+pub mod check_list;
 pub mod choice_cards;
 pub mod code_view;
 pub mod confirmation;
+pub mod dialog_card;
 pub mod edit_panel;
 pub mod evidence;
 pub mod field_table;
+pub mod file_view;
 pub mod freebsd_page;
 pub mod hover_card;
+pub mod info_card;
+pub mod item_list;
+pub mod job_row;
 pub mod manual_page;
 pub mod queue;
 pub mod refused;
@@ -29,17 +39,24 @@ pub mod result_panel;
 pub mod shell;
 pub mod step_card;
 pub mod step_list;
+pub mod tally_table;
 pub mod token_menu;
 
 pub use byte_map::{ByteAction, ByteCell, ByteMap, CellMark};
+pub use check_list::{CheckList, CheckRow};
 pub use choice_cards::{CardField, ChoiceAction, ChoiceCard, ChoiceCards};
 pub use code_view::{CodeOutput, CodeToken, CodeView, FindAction, FindBar, RowKind};
 pub use confirmation::{Confirmation, ConfirmationTone};
+pub use dialog_card::DialogCard;
 pub use edit_panel::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
 pub use evidence::{EvidenceColumn, EvidenceItem};
 pub use field_table::{FieldRow, FieldTable, RowMark, TableAction};
+pub use file_view::{FileLine, FileView};
 pub use freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, PageRow};
 pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
+pub use info_card::{CardLook, CardOutput, CardPart, InfoCard};
+pub use item_list::{ItemList, ListItem, ListSection};
+pub use job_row::{JobRow, RowLook, RowOutput};
 pub use manual_page::{ManualAction, ManualPage};
 pub use queue::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 pub use refused::Refused;
@@ -47,4 +64,5 @@ pub use result_panel::{ResultPanel, Status};
 pub use shell::{Columns, QueueColumn, Shell, ShellAction, ShellOutput};
 pub use step_card::{StepCard, StepCardAction};
 pub use step_list::{RowState, StepList, StepRow};
+pub use tally_table::{CountRow, TallyTable};
 pub use token_menu::{Chosen, MenuAside, MenuGroup, TokenMenu};

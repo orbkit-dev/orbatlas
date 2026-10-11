@@ -79,8 +79,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the
   generation and the C go through one path). A job is started against a revision (`start_job`), watched through its `JobWatch`
-  without asking the project, so a front end reads its progress every frame and can cancel it, and
-  then finished (`finish_job`): one that succeeded is applied and bumps the revision; one that failed
+  without asking the project, so a front end reads its progress every frame (in the row the job
+  belongs to, ATL-55.10) and can cancel it, and then finished (`finish_job`): one that succeeded is applied and bumps the revision; one that failed
   or was cancelled changes nothing. atlas-fake replays recorded jobs line by line
   (docs/measure.md).
 - Every choice carries its source in the same command. A command that would leave a name
@@ -194,6 +194,26 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   and its header fragment with its call sites as they will read; a new family is the
   `FamilyPanel` in the evidence's place. A number of the C is read as its family's name, or
   given one of one's own, from its menu; a global opens Module state on what it is part of.
+- **Stage 8** (ATL-55.10): Project, Header and Review. A long job runs in the row it belongs to,
+  with Cancel beside it (`JobRow`; `views::jobs` reads its watch every frame and finishes it once):
+  a library's Measure, the measurements' card's Regenerate, a dump or a title under the store,
+  a review under its pull request; no window opens for one. Project's material is where the viewer
+  left off (`InfoCard`), the measurements' card, the sets and the libraries counted by the queue's
+  groups (`TallyTable`; `LibraryProgress::tally`, `ProjectProgress::sets`, counted with the
+  progress on its own thread); its result is what orbsdk gets, Preview in browser, what is looked
+  at (the firmware the names are for fixed: `ProjectChange::Firmware` refuses another once the
+  project has one, `Projects::create` takes a `NewProject` with its store and firmware) and where
+  the files are. Its dialogs (`DialogCard`) are drawn in the result's place; another store is
+  read before anything changes (`Atlas::store_at`). Header lists its file's declarations
+  (`ItemList`; `HeaderPreview::declarations`, each the generator's own lines of it, whether its
+  line says less than its entry), draws the file whole (`FileView`, only the rows in view, its
+  repeats folded saying how many lines) and the declaration selected (`InfoCard`, the
+  `EvidenceColumn`). Review's queue is the pull request, its review's row and its changes; its
+  material what a change does to the header, the manual page and the C; its result the verdict,
+  the checks (`CheckList`, worded from `ReviewCheck::found`, facts: files, conflicts with their
+  entry, code and NID, files no longer generated, measured/ remade, console runs) and why it
+  fails. `Shell` gains a fixed queue (never folded), a result of its own width and no Save where
+  nothing is saved.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

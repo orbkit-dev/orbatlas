@@ -92,6 +92,26 @@ fn press(h: &mut H, label: &str) -> bool {
     pressed
 }
 
+/// A store typed into the store's check (ATL-55.10), checked as it is typed.
+fn type_store(h: &mut H, path: &str) {
+    let found = match h
+        .query_all_by_role_and_label(Role::TextInput, "store directory")
+        .next()
+    {
+        Some(n) => {
+            n.click();
+            true
+        }
+        None => false,
+    };
+    if found {
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::TextInput, "store directory")
+            .type_text(path);
+        h.run_steps(4);
+    }
+}
+
 /// Every step of the view shown, its card and its evidence (ATL-55.4: drawn beside it), each
 /// scanned.
 fn steps(h: &mut H, m: &Material, found: &mut Found, at: &str) {
@@ -270,6 +290,30 @@ fn walk(r: &Recording) -> Found {
     // The project, the menus of the menu bar, the palette.
     let mut h = window(r, vec![Tab::Project, Tab::Steps], first.clone());
     found.scan(&h, &m, "Project");
+    // ATL-55.10: the project's dialogs, each in the result's place.
+    for (panel, close) in [
+        (atlas_ui::words::OPEN_ANOTHER, atlas_ui::words::CANCEL),
+        (atlas_ui::words::ADD_DUMP, atlas_ui::words::CANCEL),
+        (atlas_ui::words::ADD_TITLE, atlas_ui::words::CANCEL),
+    ] {
+        if press(&mut h, panel) {
+            found.scan(&h, &m, &format!("Project, {panel}"));
+            press(&mut h, close);
+        }
+    }
+    if press(&mut h, atlas_ui::words::ANOTHER_STORE) {
+        type_store(&mut h, "../store");
+        found.scan(&h, &m, "Project, another store");
+        press(&mut h, &atlas_ui::words::keep_store("../store"));
+    }
+    // ATL-55.10: the header, each declaration selected.
+    let mut hd = window(r, vec![Tab::Header], first.clone());
+    found.scan(&hd, &m, "Header");
+    for d in buttons(&hd, "declaration ") {
+        if press(&mut hd, &d) {
+            found.scan(&hd, &m, &format!("Header, {d}"));
+        }
+    }
     for menu in atlas_ui::shell::Menu::ALL {
         if press(&mut h, menu.title()) {
             found.scan(&h, &m, &format!("the {} menu", menu.title()));
@@ -526,6 +570,7 @@ fn the_raw_matcher_finds_keys_counts_from_zero_and_tags() {
         ("classes #0 int", vec!["#N"]),
         ("no (prologue) [ps4 11.00]", vec!["[ps4…]"]),
         ("see_also", vec!["see_also"]),
+        ("params.0: name and type", vec!["params.N"]),
     ] {
         assert_eq!(raw(text), words, "{text:?}");
     }
@@ -537,7 +582,57 @@ fn the_raw_matcher_finds_keys_counts_from_zero_and_tags() {
         "The code uses 8 bytes of argument 2.",
         "#ifdef __cplusplus",
         "param_2",
+        "params. of a page",
     ] {
         assert_eq!(raw(text), Vec::<String>::new(), "{text:?}");
     }
+}
+
+/// ATL-55.10: Review over the review project's recording, each of its pull requests reviewed and
+/// each tab of what a change does, draws plain words. The control is the walk's: a word planted
+/// where it is drawn verbatim is found.
+#[test]
+fn review_draws_plain_words() {
+    let mut r = Fake::tiny().recording().clone();
+    let v = Fake::review().recording().clone();
+    r.project = v.project;
+    r.jobs = v.jobs;
+    let m = material();
+    let mut found = Found::default();
+    let mut h = window(&r, vec![Tab::Review], None);
+    found.scan(&h, &m, "Review, none");
+    for pr in ["pr/name", "pr/contradiction"] {
+        {
+            let app = h.state_mut();
+            let mut status = None;
+            let job = atlas_api::Job::Review { pr: pr.into() };
+            app.jobs.start(&mut *app.atlas, job, &mut status);
+        }
+        for _ in 0..400 {
+            if h.state().jobs.ended.is_some() {
+                break;
+            }
+            h.run_steps(1);
+        }
+        h.run_steps(4);
+        found.scan(&h, &m, &format!("Review, {pr}"));
+        for tab in [atlas_ui::words::TAB_MANUAL, atlas_ui::words::TAB_C] {
+            if press(&mut h, tab) {
+                found.scan(&h, &m, &format!("Review, {pr}, {tab}"));
+            }
+        }
+        press(&mut h, atlas_ui::words::CHECKER_OWN);
+        found.scan(&h, &m, &format!("Review, {pr}, the checker's own"));
+        for o in raw_offenders(&h, &m) {
+            found
+                .0
+                .entry(o)
+                .or_insert_with(|| format!("Review, {pr}, raw"));
+        }
+    }
+    assert!(
+        found.0.is_empty(),
+        "words section 3 retired, drawn:\n{}",
+        found.report()
+    );
 }

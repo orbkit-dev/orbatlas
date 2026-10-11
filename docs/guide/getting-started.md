@@ -57,11 +57,12 @@ shows as `<store>/…`.
 
 Opening checks the project: that this orbatlas measures as the data was measured (the measuring
 digest), that the data directories are there, and that the store holds what the project needs. A
-disagreement does not stop the window opening. It shows as a **note** under the menu bar, and the
-digest's note offers Regenerate ([Jobs](jobs.md)). **hide the notes** puts the notes away.
+disagreement does not stop the window opening. It shows as a **note** under the menu bar, and in
+[Project](project.md) as a card of its own; the digest's card offers Regenerate measurements
+([Jobs](jobs.md)). **hide the notes** puts the notes under the menu bar away.
 
-**File > Open a project…** and **File > New project…** open another project, or make one, from the
-[Project](project.md) workspace. The project you leave asks about unsaved edits first
+**File > Open a project…** and **File > New project…** open another project, or make one with its
+store and the firmware its names are for, from [Project](project.md)'s dialog in its result column. The project you leave asks about unsaved edits first
 ([Saving and quitting](saving.md)).
 
 ## The store

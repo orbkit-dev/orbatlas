@@ -120,6 +120,7 @@ impl Atlas for Probe {
         constant_headers(at: Revision, l: &str, t: &str, a: &(FunctionId, usize)) -> Result<Vec<HeaderProposal>, Refusal>;
         arg_values(at: Revision, f: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
         project(at: Revision) -> Result<Project, Refusal>;
+        store_at(at: Revision, p: &str) -> Result<atlas_api::Store, Refusal>;
         pages_of(at: Revision, f: &FunctionId) -> Result<FunctionPages, Refusal>;
         history(at: Revision) -> Result<History, Refusal>;
         unsaved(at: Revision) -> Result<Unsaved, Refusal>;

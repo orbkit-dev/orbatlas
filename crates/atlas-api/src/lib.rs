@@ -1218,6 +1218,10 @@ pub trait Atlas: Send {
     /// A change of the project's settings, made against the revision it was read at. Applied,
     /// it bumps the revision.
     fn configure(&mut self, configure: Configure) -> Configured;
+    /// ATL-55.10 (board `ProjectDialogs`): what the store at `path` holds, read and nothing
+    /// changed, so a store is checked before the project is pointed at it; one that cannot be
+    /// read is refused naming the field `store`.
+    fn store_at(&self, at: Revision, path: &str) -> Result<Store, Refusal>;
     /// A function's manual page and the FreeBSD page matched for it.
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal>;
     /// What Undo and Redo would take back or do again now (ATL-2.8).

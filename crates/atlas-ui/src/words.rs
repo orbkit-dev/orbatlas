@@ -13,6 +13,8 @@ use atlas_api::{Action, BindTarget, Edit, FunctionId, ListView, Part, Refusal, S
 
 mod facts;
 pub use facts::*;
+mod screens;
+pub use screens::*;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";

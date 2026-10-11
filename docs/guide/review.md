@@ -3,14 +3,16 @@
 Changes to the data come as pull requests. orbatlas reviews one for you: it shows what the pull
 request changes, entry by entry, and checks it here, on your machine, with your store. You then
 take the whole pull request or leave it. The review is a summary for you: nothing is sent to
-GitHub or anywhere else.
+GitHub or anywhere else, and the top bar says so (*read only: nothing is run, nothing is sent*).
 
 What a pull request holds is data. orbatlas reads it with the same readers the check uses and checks
 it with its own code. It never runs anything from the pull request: no script, no hook, no build.
 
 ## Starting a review
 
-**File > Review pull request…** asks which pull request to review:
+**Review** in the top bar, then **Review a pull request** (or **Review another…**) in its queue
+column, asks which pull request to review, in place. **File > Review pull request…** and **Review
+what changed…** in [Project](project.md) ask the same. It takes:
 
 - a **number**: pull request `<n>` of the project's `origin` (`git fetch origin pull/<n>/head`);
 - a **branch** or a **commit** of the project's own repository;
@@ -24,57 +26,60 @@ pull request, is written out there as plain files. Your working tree is only rea
 its `origin`): nothing in it changes. A symbolic link, a submodule or a path that leaves the side's
 directory is never written, and the review says so.
 
-The review runs as a [job](jobs.md), with its progress and **Cancel**. When it ends, the **Review**
-workspace opens. **Review** in the top bar (or **View > Review**) opens it again later.
+The review runs as a [job](jobs.md), in its row under the pull request (*Reviewing pr/name…*), with
+**Cancel**. When it ends, Review shows it.
 
 ## The verdict and the checks
 
-![A pull request that adds a conflict: rejected, its failing checks open](img/review.png)
+![A pull request that adds a conflict: rejected, why, and the files it would stop being written](img/review.png)
 
-At the top is the **verdict**, for the whole pull request: **accept** when every check passes,
-**reject** with the checks that do not. **Copy summary** copies the verdict, each check and a note
-for each change as text, ready to paste where you answer the pull request.
+On the right is the **verdict**, for the whole pull request: **Accept** when every check passes,
+**Reject** when one does not, with what that pull request does in a sentence and how many checks
+pass. **Copy the summary** copies the verdict, each check and a note for each change as text, ready
+to paste where you answer the pull request.
 
-The checks:
+The checks, each passing or failing, with what it found in a line:
 
-- **files**: every file the pull request changes. A symbolic link or a submodule fails: data is
+- **Files**: every file the pull request changes. A symbolic link or a submodule fails: data is
   plain files.
-- **check**: the check before and after, over every library whose names/, annotations/ or measured/
-  the pull request changes; annotations/ held to its image, sets/ resolved. A conflict it adds
-  fails (a name that does not hash to a measured NID, a source outside the rules), and so does a
-  file that does not read. A conflict it removes is listed as gone. The window says the checks in
-  plain words (`no new conflict`); the files keep their names (names/, annotations/).
-- **generated**: include/ and man/ generated from each side, file by file. The generator refusing
-  the pull request's names fails.
-- **measured**: when the pull request changes measured/ (beside what the console's runs give), every
-  file of it is made again from **your store** (`atlas-cli measure --all --check` over the pull
-  request) and must be the same, byte for byte. A firmware or a corpus your store lacks, or a
-  measured/ made by other measuring code, shows **cannot verify**, which fails the verdict.
-- **hardware**: a console run the pull request adds comes as its cut klog with its record. Neither may
-  hold a user id unmasked (the cut writes it as `<user>`, [klog-cut.md](../klog-cut.md)), and
-  measured/hardware must be what `ingest-klog` gives the runs. The raw capture the klog was cut from
-  is the owner's, is never published and is not in the pull request, so the klog is held to the
+- **Conflicts**: the check before and after, over every library whose names/, annotations/ or
+  measured/ the pull request changes; annotations/ held to its image, sets/ resolved. A conflict it
+  adds fails (a name that does not hash to a measured NID, a source outside the rules), and so does
+  a file that does not read. A conflict it removes is counted as gone.
+- **Generated result**: include/ and man/ generated from each side, file by file. The generator
+  refusing the pull request's names fails, and the files it would stop being written are listed.
+- **Measurements**: when the pull request changes measured/ (beside what the console's runs give),
+  every file of it is made again from **your store** (`atlas-cli measure --all --check` over the
+  pull request) and must be the same, byte for byte. A firmware or a corpus your store lacks, or a
+  measured/ made by other measuring code, cannot be verified here, which fails the verdict.
+- **Console runs**: a console run the pull request adds comes as its cut klog with its record.
+  Neither may hold a user id unmasked (the cut writes it as `<user>`, [klog-cut.md](../klog-cut.md)),
+  and measured/hardware must be what `ingest-klog` gives the runs. The raw capture the klog was cut
+  from is the owner's, is never published and is not in the pull request, so the klog is held to the
   cut's rule, not to its capture.
 
-## The changes
+A rejected pull request says **why it fails** under the checks: for a name that is not measured,
+the NID it hashes to, the three things that may be true and the fix of each (all three are in the
+summary you copy); **show the checker's own message** gives the check's own words. An accepted one
+says there is **nothing for you to fix**, with the sources its changes keep.
 
-Below the checks, the changes are listed library by library: each function (its name, parameters,
-return, doc, see also, ready, …), structure, constant set, binding, object, internal function,
-image structure, global and local, and each set of functions. Each row says whether the entry is
-added, removed or changed, and each part that changed, before → after.
+## What it changes
 
-![A change opened: what it changes in its header, its manual page and its C](img/review-change.png)
+In the queue, under the pull request, its changes are listed by what they do to a function, a
+structure or a constant, not by the lines of the YAML file: each entry's name, its library, and
+what it does (`argument 1 renamed: path → src`, `added · not in the measurements`). The base and
+the head it is held to are named above them.
 
-Click a change to open it. Its sources are listed under it, and below the list you see what the
-change does to:
+![A change: what it does to the C, as the lines that differ](img/review-change.png)
+
+Click a change to show what it does to the result, in the middle:
 
 - **Header**: the library's headers as each side generates them, the lines that differ;
-- **Manual**: the function's manual page (mdoc), the lines that differ;
+- **Manual page**: the function's manual page, shown as the source the page is built from;
 - **C**: the function's C as decomp gives it with each side's annotations, the lines that differ.
 
-Each is shown as a unified diff: a line the pull request removes starts with `-`, one it adds with
-`+`, and the three lines around each change are shown as they are; a line starting with `@@`
-marks what is left out (in the header, it also names the file). When a part is the same on both sides, a note says so. A line longer than
-the view scrolls sideways.
-
-Click the change again to close it.
+Each is shown as a difference: a line the pull request removes starts with `-`, one it adds with
+`+`, and the lines around each change are shown as they are; a line naming how many are left out
+marks what is skipped. When a part is the same on both sides, a note says so. A line longer than
+the view scrolls sideways. Where the generator stops writing the library, the middle shows instead
+what the pull request adds and the files it would stop being written.

@@ -162,6 +162,7 @@ impl Atlas for Timed {
         constant_headers(l: &str, t: &str, a: &(FunctionId, usize)) -> Result<Vec<HeaderProposal>, Refusal>;
         arg_values(f: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
         pages_of(f: &FunctionId) -> Result<FunctionPages, Refusal>;
+        store_at(p: &str) -> Result<atlas_api::Store, Refusal>;
         listing(f: &FunctionId) -> Result<Listing, Refusal>;
         listing_card(c: &CallAt) -> Result<CallCard, Refusal>;
         listing_menu(t: &TokenAt) -> Result<TokenMenu, Refusal>;

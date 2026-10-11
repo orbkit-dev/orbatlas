@@ -200,23 +200,6 @@ fn rest_on(h: &mut H, label: &str) {
     h.run_steps(32);
 }
 
-/// `tab`'s view scrolled down by the wheel, `points` in all, as a person scrolls it.
-fn scroll(h: &mut H, tab: Tab, points: f32) {
-    let rect = h.state().tab_rect(tab).expect("the tab is in the layout");
-    h.hover_at(rect.center());
-    h.run_steps(1);
-    for _ in 0..(points / 40.0).ceil() as usize {
-        h.event(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -40.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: egui::Modifiers::default(),
-        });
-        h.run_steps(2);
-    }
-    h.run_steps(4);
-}
-
 /// The token selected and its menu opened, as Enter opens it.
 fn menu_of(h: &mut H, at: TokenAt) {
     h.state_mut().sel.token = Some(at);
@@ -290,7 +273,7 @@ fn s_project() -> H {
 
 fn s_functions_set() -> H {
     let mut h = s_project();
-    button(&mut h, "tiny");
+    button(&mut h, "Work on tiny");
     h
 }
 
@@ -309,14 +292,41 @@ fn s_store_add_firmware() -> H {
     h
 }
 
+/// Board `Project`: a library of the store measured in its row, Cancel beside it (ATL-55.10).
 fn s_measure() -> H {
     let mut h = window(stale().paced(30), Some(named("sceTinyTakesPath")));
     show(&mut h, Tab::Project);
-    button(&mut h, "Library");
-    button(&mut h, "Measure…");
-    type_into(&mut h, "library", "libSceTinyCaller");
-    button(&mut h, "Start");
-    h.run_steps(70);
+    button(&mut h, "Measure libSceTinyCaller");
+    h.run_steps(20);
+    h
+}
+
+/// Board `ProjectDialogs`: a new project, its store and the firmware its names are for, in the
+/// result's place.
+fn s_project_new() -> H {
+    let mut h = s_project();
+    button(&mut h, atlas_ui::words::OPEN_ANOTHER);
+    type_into(&mut h, "new project directory", "fresh");
+    type_into(&mut h, "new project store", "../store");
+    h
+}
+
+/// Board `ProjectDialogs`: another store checked before anything changes, the project's
+/// firmware missing from it.
+fn s_store_check() -> H {
+    let mut r = tiny().recording().clone();
+    r.stores.push(atlas_api::Store {
+        root: "../other-store".into(),
+        groups: vec![atlas_api::StoreGroup {
+            group: "ps4/firmware/9.00".into(),
+            files: 4,
+            bytes: 353520,
+        }],
+    });
+    let mut h = window(Fake::new(r), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Project);
+    button(&mut h, atlas_ui::words::ANOTHER_STORE);
+    type_into(&mut h, "store directory", "../other-store");
     h
 }
 
@@ -675,6 +685,13 @@ fn s_header() -> H {
     h
 }
 
+/// Board `Header`: a partial declaration selected, why its line says less, and its next step.
+fn s_header_partial() -> H {
+    let mut h = s_header();
+    click(&mut h, "declaration sceTinyTakesMode");
+    h
+}
+
 /// ATL-55.9, board `Structures`: TinyObject at its split step, the queue folded to its rail.
 fn s_structures_api() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
@@ -800,22 +817,21 @@ fn s_quit() -> H {
     h
 }
 
-/// `pr` reviewed from File > Review pull request…, its progress closed once it ended.
+/// `pr` reviewed from File > Review pull request…, which asks for it in Review's queue; its
+/// review runs in its row there (ATL-55.10).
 fn reviewed(pr: &str) -> H {
     let mut h = window(reviews(), Some(named("sceTinyTakesPath")));
     button(&mut h, "File");
     item(&mut h, "Review pull request…");
-    type_into(&mut h, "pull request", pr);
-    button(&mut h, "Start");
+    type_into(&mut h, atlas_ui::words::REVIEW_FIELD, pr);
+    button(&mut h, atlas_ui::words::REVIEW_START);
     for _ in 0..400 {
-        if h.state().jobs.progress().is_some_and(|p| p.state.ended()) {
+        if h.state().jobs.ended.is_some() {
             break;
         }
         h.run_steps(1);
     }
-    h.run_steps(4);
-    button(&mut h, "Close");
-    h.run_steps(4);
+    h.run_steps(6);
     h
 }
 
@@ -825,8 +841,7 @@ fn s_review() -> H {
 
 fn s_review_change() -> H {
     let mut h = reviewed("pr/name");
-    click(&mut h, "function sceTinyTakesPath (changed)");
-    scroll(&mut h, Tab::Review, 700.0);
+    button(&mut h, atlas_ui::words::TAB_C);
     h
 }
 
@@ -844,6 +859,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("digest-note", s_digest_note),
     ("store-add-firmware", s_store_add_firmware),
     ("measure", s_measure),
+    ("project-new", s_project_new),
+    ("store-check", s_store_check),
     ("steps-take", s_steps_take),
     ("steps-no-measurement", s_steps_no_measurement),
     ("steps-refused", s_steps_refused),
@@ -870,6 +887,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("freebsd-none", s_freebsd_none),
     ("assembly-both", s_assembly_both),
     ("header", s_header),
+    ("header-partial", s_header_partial),
     ("structures-api", s_structures_api),
     ("structures-menu", s_structures_menu),
     ("structures-field", s_structures_field),

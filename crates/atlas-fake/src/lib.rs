@@ -1023,6 +1023,11 @@ impl Atlas for Fake {
         })
     }
 
+    fn store_at(&self, at: Revision, path: &str) -> Result<atlas_api::Store, Refusal> {
+        self.at(at)?;
+        project::store_of(&self.recording.stores, path)
+    }
+
     fn pages_of(
         &self,
         at: Revision,

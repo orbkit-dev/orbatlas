@@ -588,7 +588,14 @@ impl Atlas for App {
         // preview's one path; each library computed again, on a thread of its own, only when its
         // revision moved, and no generated header read from disk (orbdata holds none).
         let summary = self.with_preview(|p, g| p.summary(g))?.map_err(refused)?;
-        Ok(project::progress(&summary))
+        // ATL-55.10: the project's sets, resolved once (as measured/ is read), counted over it.
+        let root = self.root_path();
+        let sets_dir = crate::launch::under(&root, "sets");
+        let (sets, resolving) = self.with_preview(|p, _| p.sets(&root, &sets_dir))?;
+        let mut p = project::progress(&summary, &sets);
+        // Asked again while a set is still being resolved, as a library still being computed is.
+        p.computing.extend(resolving);
+        Ok(p)
     }
 
     fn configure(&mut self, c: Configure) -> Configured {
@@ -609,6 +616,14 @@ impl Atlas for App {
             }
             ProjectChange::Firmware { platform, firmware } => {
                 let p = self.project(c.against)?;
+                // docs/ui/redesign.md 11.7: the firmware the names are for is fixed when the
+                // project is made; another is only compared with.
+                if let Some(fixed) = p.firmware.as_ref().filter(|f| *f != firmware) {
+                    return Err(Refusal::Refused {
+                        field: Some("firmware".into()),
+                        why: atlas_api::firmware_fixed(&p.platform, fixed),
+                    });
+                }
                 if *platform != p.platform || !p.firmwares.iter().any(|f| f.id == *firmware) {
                     return Err(Refusal::Refused {
                         field: Some("firmware".into()),
@@ -622,6 +637,14 @@ impl Atlas for App {
         let edits = self.edits_of(&self.library)?;
         self.history.edited(edits.clone(), edits, message.clone());
         self.applied(message)
+    }
+
+    fn store_at(&self, at: Revision, path: &str) -> Result<atlas_api::Store, Refusal> {
+        self.at(at)?;
+        project::store(Some(Path::new(path))).map_err(|why| Refusal::Refused {
+            field: Some("store".into()),
+            why,
+        })
     }
 
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal> {
@@ -869,10 +892,10 @@ impl Atlas for App {
 
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         self.at(at)?;
-        self.with_preview(|p, g| {
+        let own = atlas_generate::generate::header_file(library);
+        let (mut preview, blocks) = self.with_preview(|p, g| {
             let (files, refused) = match p.headers(g, library) {
                 Ok(files) => {
-                    let own = atlas_generate::generate::header_file(library);
                     let mut out: Vec<GeneratedFile> = files
                         .into_iter()
                         .filter(|(name, _)| name != atlas_generate::generate::TYPES_FILE)
@@ -883,13 +906,52 @@ impl Atlas for App {
                 }
                 Err(why) => (Vec::new(), Some(why)),
             };
-            HeaderPreview {
-                library: library.to_string(),
-                files,
-                refused,
-                asserts: p.asserts(g, library),
-            }
-        })
+            // ATL-55.10: where each function the header declares stands in its own file, by the
+            // link to its evidence, else by the block the header carries for it, generated alone
+            // by the code that writes the header (ATL-56.1); kept for the library's revision.
+            let kept = p.declarations(g, library);
+            let spans = match (&refused, &kept) {
+                (None, None) => {
+                    let declared = p.declared_in(g, library).unwrap_or_default();
+                    let text = files
+                        .iter()
+                        .find(|f| f.name == own)
+                        .map(|f| f.text.clone())
+                        .unwrap_or_default();
+                    super::header::function_spans(library, &text, declared, |nid| {
+                        p.header_block(g, library, nid)
+                    })
+                }
+                _ => Vec::new(),
+            };
+            let blocks = (kept, spans);
+            (
+                HeaderPreview {
+                    library: library.to_string(),
+                    files,
+                    refused,
+                    asserts: p.asserts(g, library),
+                    declarations: Vec::new(),
+                },
+                blocks,
+            )
+        })?;
+        let (kept, spans) = blocks;
+        if let Some(kept) = kept.filter(|_| preview.refused.is_none()) {
+            preview.declarations = kept;
+        } else if let Some(text) = preview
+            .files
+            .iter()
+            .find(|f| f.name == own)
+            .map(|f| f.text.clone())
+        {
+            let d = self.on(library, |wb| {
+                Ok(super::header::declarations(library, &text, spans, wb))
+            })?;
+            self.with_preview(|p, g| p.keep_declarations(g, library, d.clone()))?;
+            preview.declarations = d;
+        }
+        Ok(preview)
     }
 
     fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal> {

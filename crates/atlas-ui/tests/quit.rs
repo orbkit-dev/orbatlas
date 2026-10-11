@@ -288,6 +288,10 @@ fn cmd_q_and_file_quit_ask_and_with_no_edit_quit_at_once() {
 }
 
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
+    // ATL-55.10: the project's dialog, in the result's place, opened where it is not.
+    if h.query_by_role_and_label(Role::TextInput, field).is_none() {
+        button(h, atlas_ui::words::OPEN_ANOTHER);
+    }
     h.get_by_role_and_label(Role::TextInput, field).click();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -327,6 +331,7 @@ fn opening_another_project_asks_and_goes_on_as_answered() {
     button(&mut h, "Don't Save");
     assert_eq!(root(&h), "tiny");
     edit(&mut h);
+    button(&mut h, atlas_ui::words::OPEN_ANOTHER);
     button(&mut h, "Open other");
     assert!(asking(&h), "a recent project opened unasked");
     assert_eq!(root(&h), "tiny");
@@ -334,7 +339,7 @@ fn opening_another_project_asks_and_goes_on_as_answered() {
     assert_eq!(root(&h), "other");
     edit(&mut h);
     type_into(&mut h, "new project directory", "fresh");
-    button(&mut h, "Create");
+    button(&mut h, atlas_ui::words::CREATE);
     assert!(asking(&h), "a project was made unasked");
     button(&mut h, "Don't Save");
     assert_eq!(root(&h), "fresh");
