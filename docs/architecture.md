@@ -172,9 +172,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   and the plain check holds the card and the evidence to no key of measured/, no `#0` and no
   firmware tag. ATL-55.12b carries the rest of the Functions screen the same way: a step's
   value (`Held`, the step list's rows), why the header writes less (`FunctionResult.left_out`,
-  the result's status line), ready's evidence by source (`Fact::Sourced`), a caller's site as a
-  jump (`Where::Site::opens`); the evidence column keeps to the step, the facts of the code open
-  from their line over the C.
+  the result's status line), ready's evidence by source (`Fact::Sourced`), ready refused while
+  the header would write less than the entry says (ATL-61, `Reason::NotReady::writes_less`: the
+  header's line, each argument it leaves out, what it waits on, by the generator's own
+  `Carried::writes_less`, the verdict check's `ready-but-unspecified` and the mark's refusal rest
+  on), worded beside the ready step with the step that settles it, a caller's site as a jump
+  (`Where::Site::opens`); the evidence column keeps to the step, the facts of the code open from
+  their line over the C.
 - **Stage 6** (ATL-55.8): the material follows the step (`workspace::MaterialChoice`: the manual
   page for a documentation step, the code for the others, the person's choice holding for the step
   it was made at). `ManualPage` draws the function's page section by section from the result's

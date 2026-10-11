@@ -790,6 +790,35 @@ pub fn left_out(l: &LeftOut) -> String {
     }
 }
 
+/// Why ready is refused (ATL-61, docs/ui/redesign.md 12.2): what the header would leave out of
+/// what was entered, each argument named, and what it waits on, as the result's status line says
+/// it. `Argument 1 (const char *from) and argument 2 (const char *to) are not in the header, so it
+/// says less than you entered. The argument list is left out until the argument count is
+/// settled.`
+pub fn writes_less(w: &atlas_api::WritesLess) -> String {
+    let named: Vec<String> = w
+        .arguments
+        .iter()
+        .map(|(p, a)| format!("{} ({a})", argument(*p)))
+        .collect();
+    let what = match named.len() {
+        0 => "The header claims nothing of the arguments, so it says less than you entered."
+            .to_string(),
+        1 => format!(
+            "{} is not in the header, so it says less than you entered.",
+            cap(&named[0])
+        ),
+        _ => format!(
+            "{} are not in the header, so it says less than you entered.",
+            cap(&listed(&named))
+        ),
+    };
+    match w.left_out.as_ref().map(left_out) {
+        Some(why) => format!("{what} {why}"),
+        None => what,
+    }
+}
+
 /// Why the first of several proposals is recommended (board `StepVariants`): a manual page over
 /// a kernel table, as callers are promised the page; else that more sources propose it.
 pub fn why_first(first: &[By], others: &[&[By]]) -> Option<String> {
@@ -1024,7 +1053,9 @@ pub fn reason(s: &Step, nid: &str, take: Option<&StepTake>, evidence: &[Evidence
                 format!("Marked ready; still open: {}.", first_of(open))
             }
         }
-        Reason::NotReady { open, exhausted } => {
+        Reason::NotReady {
+            open, exhausted, ..
+        } => {
             if let Some(t) = take {
                 if open.is_empty() {
                     return "Every value has a source and no measurement is pending.".into();

@@ -119,6 +119,36 @@ impl Declaration {
             .is_some_and(|p| p.text.is_empty() && p.shown.is_none())
     }
 
+    /// Each parameter as the declaration writes it (`const char *from`), in order, the ellipsis
+    /// of a variadic list last; none for `(void)`, and `None` for an unspecified list
+    /// ([`Self::is_unspecified`]).
+    pub fn params(&self) -> Option<Vec<String>> {
+        if self.is_unspecified() {
+            return None;
+        }
+        let inside: Vec<&Part> = self
+            .parts
+            .iter()
+            .skip_while(|p| p.text != "(" || p.status.is_some())
+            .skip(1)
+            .take_while(|p| p.text != ");" || p.status.is_some())
+            .collect();
+        let mut out: Vec<String> = Vec::new();
+        let mut one = String::new();
+        for p in inside {
+            if p.status.is_none() && p.text == ", " {
+                out.push(std::mem::take(&mut one));
+            } else {
+                one.push_str(&p.text);
+            }
+        }
+        out.push(one);
+        if out.len() == 1 && (out[0].is_empty() || out[0] == "void") {
+            out.clear();
+        }
+        Some(out)
+    }
+
     /// As the header declares it in C++ where that differs from C: unspecified arguments, which
     /// C++ spells `f(...)` ([`unspecified`]). `None` for a declaration both spell alike.
     pub fn cxx(&self) -> Option<String> {
@@ -368,6 +398,38 @@ impl Carried {
     pub fn differs(&self) -> bool {
         self.header.text() != self.written.text()
     }
+
+    /// What the header would write less of than the names entry says, where it would (ATL-61):
+    /// an unspecified list, or a declaration other than the entry's. Ready is refused while it
+    /// is, and check holds an entry marked ready to it. `None` where the header writes all of it.
+    pub fn writes_less(&self) -> Option<WritesLess> {
+        let why = match (&self.unspecified, self.differs()) {
+            (Some(why), _) => why.clone(),
+            (None, true) => "the header declares otherwise".to_string(),
+            (None, false) => return None,
+        };
+        let header = self.header.params().unwrap_or_default();
+        let params = self
+            .written
+            .params()
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+            .filter(|(i, p)| header.get(*i) != Some(p))
+            .collect();
+        Some(WritesLess { params, why })
+    }
+}
+
+/// What the header leaves out of a names entry (ATL-61, [`Carried::writes_less`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WritesLess {
+    /// Each parameter the entry lists and the header does not write, by its index in the list,
+    /// as the entry writes it. Empty where the entry lists none either: the header then claims
+    /// nothing of the arguments, and the entry no more.
+    pub params: Vec<(usize, String)>,
+    /// Why, as [`Carried::unspecified`] says it.
+    pub why: String,
 }
 
 /// [`Carried`] for `nid`: the header's declaration by [`function_declaration`]'s code, the names

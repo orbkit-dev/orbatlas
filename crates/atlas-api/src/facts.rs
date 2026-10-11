@@ -136,10 +136,13 @@ pub enum Reason {
     Ready {
         open: Vec<Element>,
     },
-    /// Not marked ready: what is still open, and whether nothing but a person's choice is left.
+    /// Not marked ready: what is still open, whether nothing but a person's choice is left, and
+    /// what the header would write less of than the entry says, which refuses the mark (ATL-61).
     NotReady {
         open: Vec<Element>,
         exhausted: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        writes_less: Option<WritesLess>,
     },
     /// libc declares it: FreeBSD's `page` agrees with every fact measured.
     LibcAgrees {
@@ -474,4 +477,19 @@ pub enum LeftOut {
     Arguments { until: Vec<Element> },
     /// libc declares it, never a header here.
     Libc,
+}
+
+/// What the header would write less of than a function's entry says (ATL-61,
+/// docs/ui/redesign.md 12.2): why ready is refused, part by part. The generator's own verdict,
+/// the one the result's "≠ header" line says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WritesLess {
+    /// The declaration the header writes now.
+    pub header: String,
+    /// Each argument the entry lists and the header leaves out: its position (from 0) and the
+    /// argument as the entry writes it. Empty where the entry lists none: the list is what is
+    /// left out.
+    pub arguments: Vec<(usize, String)>,
+    /// What the list waits on, as the result's status line says it, where it says.
+    pub left_out: Option<LeftOut>,
 }

@@ -542,3 +542,45 @@ fn ready_on_an_unspecified_declaration_is_a_fault() {
     assert!(report.faults.is_empty(), "{:?}", report.faults);
     assert!(report.missing.iter().all(|m| m.code == "ready-but-missing"));
 }
+
+/// ATL-61: what the header would write less of than the entry says, by the generator's own
+/// verdict. Without the arity the header writes `sceKernelRename()` and leaves out both
+/// parameters, each as the entry writes it, with why; an entry that lists no parameter leaves out
+/// the list and names none. The control is the chosen arity: the header writes the entry's list,
+/// and nothing is left out.
+#[test]
+fn the_header_names_each_parameter_it_would_leave_out() {
+    let measured = unbounded(|_| {});
+    let carried = |names: &Map<String, Value>| {
+        atlas_generate::generate::carried_declaration(&measured, names, &nid(RENAME), None)
+            .expect("declared")
+    };
+    let less = carried(&names_with(const_entry(None)))
+        .writes_less()
+        .expect("the header writes less");
+    assert_eq!(
+        vec![
+            (0, "const char *from".to_string()),
+            (1, "const char *to".to_string())
+        ],
+        less.params
+    );
+    assert!(less.why.contains("no float ceiling"), "{}", less.why);
+    let mut bare = const_entry(None);
+    bare.as_object_mut().expect("entry").remove("params");
+    let less = carried(&names_with(bare))
+        .writes_less()
+        .expect("an unspecified list writes less");
+    assert!(less.params.is_empty(), "{:?}", less.params);
+    assert_eq!("the names entry lists no parameter", less.why);
+    // Control: the chosen arity settles the list, and the header writes it whole.
+    let whole = carried(&names_with(const_entry(Some(chosen(2)))));
+    assert_eq!(None, whole.writes_less());
+    assert_eq!(
+        Some(vec![
+            "const char *from".to_string(),
+            "const char *to".to_string()
+        ]),
+        whole.header.params()
+    );
+}

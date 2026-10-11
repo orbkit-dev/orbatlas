@@ -458,27 +458,27 @@ impl Workbench {
     }
 
     /// Mark function `nid` ready in names/, or unmark it (ps4-abi ABI-104). Check refuses the mark on an
-    /// entry that contradicts the measurement, so a save does too. The mark on a function the header
-    /// declares with unspecified arguments is refused here, with why, as check refuses it
-    /// (`ready-but-unspecified`, ATL-54).
+    /// entry that contradicts the measurement, so a save does too. The mark on a function whose
+    /// header would write less than its entry says (an unspecified list, an argument left out) is
+    /// refused here, naming each part left out and why, as check refuses it
+    /// (`ready-but-unspecified`, ATL-54, ATL-61).
     pub fn toggle_ready(&mut self, nid: &str) -> Result<String, String> {
         let ready = self
             .session
             .function_entry(nid)
             .is_some_and(|i| self.session.names()["functions"][i]["ready"] == true);
         if !ready {
-            if let Some(why) = self
+            let why = self
                 .session
                 .carried(nid)
                 .ok()
-                .and_then(|c| c.unspecified.map(|why| (c.header.text(), why)))
-            {
-                return Err(format!(
-                    "not marked ready: the header declares `{}` with unspecified arguments, \
-                     {}. Ready says the entry says what it can; settle the list first \
-                     (ready-but-unspecified)",
-                    why.0, why.1
-                ));
+                .and_then(|c| c.writes_less())
+                .map(|w| w.why);
+            let less = why
+                .as_ref()
+                .and_then(|_| crate::api::result::writes_less(&self.session, nid, Vec::new()));
+            if let (Some(why), Some(less)) = (why, less) {
+                return Err(crate::api::result::writes_less_words(&less, &why));
             }
         }
         self.on_nid(On::Function(nid), |s, n| s.toggle_function_flag(n, "ready"))?;

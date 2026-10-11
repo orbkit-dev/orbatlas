@@ -105,9 +105,27 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
     );
 }
 
-/// ATL-54 AC7: marking ready is refused while the header declares the function with unspecified
-/// arguments, with why; once the chosen arity declares the list, the mark is taken and the row is
-/// ready. The control is the refusal before the choice.
+/// The fact the ready step of `n` carries of what the header would leave out (ATL-61), by the
+/// steps' one path.
+fn writes_less(wb: &atlas_app::workbench::Workbench, n: &str) -> Option<atlas_api::WritesLess> {
+    let progress = wb.function_progress(n);
+    let steps = atlas_app::steps::of(&wb.session, n, progress.as_ref(), &[]);
+    let ready = steps
+        .steps
+        .iter()
+        .find(|s| s.kind == atlas_app::steps::Kind::Ready)
+        .expect("a ready step");
+    match &ready.reason {
+        atlas_api::Reason::NotReady { writes_less, .. } => writes_less.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// ATL-54 AC7, ATL-61: marking ready is refused while the header would write less than the entry
+/// says, naming each argument it leaves out and why, and the ready step carries the same as a
+/// fact: the header's line, each argument by its position as the entry writes it, and what the
+/// list waits on. Once the chosen arity declares the list, the step carries none, the mark is
+/// taken and the row is ready. The control is the refusal before the choice.
 #[test]
 fn ready_is_refused_until_the_header_declares_the_list() {
     let tree = Tree::new("ready");
@@ -116,14 +134,34 @@ fn ready_is_refused_until_the_header_declares_the_list() {
     let refused = wb.toggle_ready(&n).expect_err("unspecified");
     assert!(
         refused.contains("`int sceKernelRename();`")
+            && refused.contains("argument 1 (char *from) and argument 2 (char *to)")
             && refused.contains("waiting for exact arity: integer floor 2 ≠ ceiling 3"),
         "{refused}"
+    );
+    let less = writes_less(&wb, &n).expect("the header leaves the list out");
+    assert_eq!("int sceKernelRename();", less.header);
+    assert_eq!(
+        vec![(0, "char *from".to_string()), (1, "char *to".to_string())],
+        less.arguments
+    );
+    assert!(
+        matches!(
+            &less.left_out,
+            Some(atlas_api::LeftOut::Arguments { until }) if !until.is_empty()
+        ),
+        "{:?}",
+        less.left_out
     );
     let committed = wb
         .commit(On::Function(&n), Target::Arity, "2")
         .expect("within");
     let (then, _) = committed.then.expect("its source is asked for");
     wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
+    assert_eq!(
+        None,
+        writes_less(&wb, &n),
+        "the header writes the list whole"
+    );
     wb.toggle_ready(&n).expect("declared, so it may be marked");
     let marks = wb.marks();
     let row = marks.rows.iter().find(|r| r.nid == n).expect("the row");

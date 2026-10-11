@@ -787,6 +787,34 @@ impl FunctionView {
                 return card;
             }
         }
+        // Ready, refused while the header would write less than the entry says (ATL-61): what it
+        // leaves out beside the step, with the step that settles it as the fix.
+        if s.kind == "ready" {
+            if let Some(w) = model::writes_less(steps) {
+                card.question = "Not ready yet".into();
+                card.reason = crate::words::writes_less(w);
+                card.tone = Tone::Blocked;
+                card.preview = Some((
+                    format!(
+                        "{} would write",
+                        result.map_or("The header", |r| r.file.as_str())
+                    ),
+                    model::result_lines(std::slice::from_ref(&w.header), None, None, None),
+                    None,
+                ));
+                card.primary = model::settles(steps, w).map(|b| {
+                    let what = model::row_label(&steps.steps[b]).to_lowercase();
+                    (format!("Go to {what}"), None)
+                });
+                card.secondary = Some("Leave it for later".into());
+                card.footnote = Some(
+                    "Ready says the header carries everything you entered. Until it does, ready \
+                     is refused."
+                        .into(),
+                );
+                return card;
+            }
+        }
         // Ready, a part of the prototype still to do: never a card with no way on (rule 4).
         if s.kind == "ready" && fill.take.is_none() && s.state != StepState::Done {
             if let Some(open) = steps
@@ -1262,6 +1290,11 @@ impl FunctionView {
             if s.kind == "ready" {
                 if let Some(b) = model::ready_blocked_by(steps, &view.skipped) {
                     return Accepted::Go(b);
+                }
+                // ATL-61: refused while the header would write less; the button goes to the
+                // step that settles it, and never sends the mark.
+                if let Some(w) = model::writes_less(steps) {
+                    return model::settles(steps, w).map_or(Accepted::Nothing, Accepted::Go);
                 }
                 let open = steps
                     .steps

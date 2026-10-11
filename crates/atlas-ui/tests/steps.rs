@@ -290,3 +290,56 @@ fn the_evidence_keeps_to_the_step_and_a_call_site_opens_its_caller() {
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("summary: ").next().is_some());
 }
+
+/// ATL-61 (docs/ui/redesign.md 12.2, board StepVariants): ready is refused while the header would
+/// write less than the entry says, and the card says so beside the ready step: each argument the
+/// header leaves out, what it waits on, the line it would write, and the step that settles it as
+/// the fix, which goes there and marks nothing. The control is the same recording with the fact
+/// taken away: the card no longer names what the header leaves out.
+#[test]
+fn ready_names_each_part_the_header_would_leave_out_and_goes_to_its_fix() {
+    const SAID: &str = "Argument 1 (int32_t mode) is not in the header, so it says less than you \
+                        entered. The argument list is left out until the argument count is \
+                        settled.";
+    let mut h = harness("sceTinyTakesMode");
+    let before = h.state().atlas.revision();
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("Not ready yet")
+    ));
+    assert!(has(&h, SAID), "the card does not name what is left out");
+    assert!(
+        h.query_all_by_label_contains("int32_t sceTinyTakesMode();")
+            .next()
+            .is_some(),
+        "no line the header would write"
+    );
+    h.get_by_role_and_label(Role::Button, "Go to argument count")
+        .click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("How many arguments does it take?")
+    ));
+    assert_eq!(h.state().atlas.revision(), before, "the mark was sent");
+    // Control: without the fact, nothing names what the header leaves out.
+    let mut r = Fake::tiny().recording().clone();
+    for s in &mut r.steps {
+        for step in &mut s.steps {
+            if let atlas_api::Reason::NotReady { writes_less, .. } = &mut step.reason {
+                *writes_less = None;
+            }
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.show_tab(Tab::Evidence);
+    app.show_tab(Tab::Steps);
+    app.sel.function = Some(named("sceTinyTakesMode"));
+    let mut h = harness_sized(app, TALL);
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(!has(&h, SAID));
+}

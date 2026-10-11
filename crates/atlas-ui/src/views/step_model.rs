@@ -95,6 +95,55 @@ pub fn ready_blocked_by(steps: &Steps, skipped: &Skipped) -> Option<usize> {
         .position(|s| prototype(&s.kind) && open(s) && skipped_in(steps, skipped, s))
 }
 
+/// What refuses ready (ATL-61, docs/ui/redesign.md 12.2): what the header would write less of than
+/// the entry says, as the ready step's reason carries it.
+pub fn writes_less(steps: &Steps) -> Option<&atlas_api::WritesLess> {
+    steps.steps.iter().find_map(|s| match &s.reason {
+        atlas_api::Reason::NotReady {
+            writes_less: Some(w),
+            ..
+        } if s.kind == "ready" && open(s) => Some(w),
+        _ => None,
+    })
+}
+
+/// The step that settles what the header waits on, the fix beside a refused ready: the step of
+/// the first element the list waits on (the argument count, an argument's type, the name), else
+/// the first part of the prototype still open, else the first argument left out.
+pub fn settles(steps: &Steps, w: &atlas_api::WritesLess) -> Option<usize> {
+    use atlas_api::{Element, LeftOut};
+    let waits: &[Element] = match &w.left_out {
+        Some(LeftOut::Arguments { until }) => until,
+        Some(LeftOut::Undeclared { needs }) => needs,
+        _ => &[],
+    };
+    let at = |kind: &str, position: Option<usize>| {
+        steps
+            .steps
+            .iter()
+            .position(|s| s.kind == kind && s.position == position && open(s))
+    };
+    waits
+        .iter()
+        .find_map(|e| match e {
+            Element::MostArguments
+            | Element::ExactCount
+            | Element::MostFloat
+            | Element::MostStack
+            | Element::Variadic => at("arity", None),
+            Element::Argument { position, .. } => at("param", Some(*position)),
+            Element::Name => at("name", None),
+            _ => None,
+        })
+        .or_else(|| {
+            steps
+                .steps
+                .iter()
+                .position(|s| prototype(&s.kind) && open(s))
+        })
+        .or_else(|| w.arguments.iter().find_map(|(p, _)| at("param", Some(*p))))
+}
+
 /// The source kind an origin is drawn as.
 pub fn kind_of(o: Origin) -> SourceKind {
     match o {

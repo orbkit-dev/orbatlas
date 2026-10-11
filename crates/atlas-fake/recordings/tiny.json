@@ -54338,7 +54338,33 @@
                 "element": "declaration"
               }
             ],
-            "exhausted": false
+            "exhausted": false,
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
+            }
           },
           "kind": "ready",
           "position": null,
@@ -57256,7 +57282,33 @@
                 "element": "declaration"
               }
             ],
-            "exhausted": false
+            "exhausted": false,
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
+            }
           },
           "kind": "ready",
           "position": null,
@@ -60635,7 +60687,7 @@
         "Err": {
           "refused": {
             "field": null,
-            "why": "not marked ready: the header declares `int32_t sceTinyTakesMode();` with unspecified arguments, waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the entry says what it can; settle the list first (ready-but-unspecified)"
+            "why": "not marked ready: the header would write `int32_t sceTinyTakesMode();`, leaving out argument 1 (int32_t mode): waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the header says all the entry does; settle what it waits on first (ready-but-unspecified)"
           }
         }
       }
@@ -61120,7 +61172,7 @@
         "Err": {
           "refused": {
             "field": null,
-            "why": "not marked ready: the header declares `int32_t sceTinyErrnoWrapper();` with unspecified arguments, waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the entry says what it can; settle the list first (ready-but-unspecified)"
+            "why": "not marked ready: the header would write `int32_t sceTinyErrnoWrapper();`, leaving out argument 1 (int32_t x): waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the header says all the entry does; settle what it waits on first (ready-but-unspecified)"
           }
         }
       }
@@ -339438,7 +339490,7 @@
         "Err": {
           "refused": {
             "field": null,
-            "why": "not marked ready: the header declares `int32_t sceTinyTakesMode();` with unspecified arguments, waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the entry says what it can; settle the list first (ready-but-unspecified)"
+            "why": "not marked ready: the header would write `int32_t sceTinyTakesMode();`, leaving out argument 1 (int32_t mode): waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the header says all the entry does; settle what it waits on first (ready-but-unspecified)"
           }
         }
       }
@@ -339923,7 +339975,7 @@
         "Err": {
           "refused": {
             "field": null,
-            "why": "not marked ready: the header declares `int32_t sceTinyErrnoWrapper();` with unspecified arguments, waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the entry says what it can; settle the list first (ready-but-unspecified)"
+            "why": "not marked ready: the header would write `int32_t sceTinyErrnoWrapper();`, leaving out argument 1 (int32_t x): waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the header says all the entry does; settle what it waits on first (ready-but-unspecified)"
           }
         }
       }

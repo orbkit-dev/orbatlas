@@ -1311,8 +1311,8 @@ impl names::Readiness for Checklist<'_> {
         out
     }
 
-    /// The generator's own verdict ([`generate::carried_declaration`]), the one the header is
-    /// written by (ATL-54).
+    /// The generator's own verdict ([`generate::Carried::writes_less`]), the one the header is
+    /// written by and ready is refused by (ATL-54, ATL-61).
     fn unspecified(
         &self,
         facts: &names::ReadyFacts,
@@ -1325,7 +1325,8 @@ impl names::Readiness for Checklist<'_> {
         let nid = atlas_shared::nid(entry["function"].as_str()?);
         generate::carried_declaration(facts.measured, facts.names, &nid, None)
             .ok()?
-            .unspecified
+            .writes_less()
+            .map(|w| w.why)
     }
 }
 

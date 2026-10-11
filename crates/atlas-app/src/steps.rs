@@ -983,7 +983,23 @@ impl FunctionSteps<'_> {
             | Kind::SetKind
             | Kind::Values
             | Kind::Gaps => manual(kind, self.names_entry),
-            Kind::Ready => ready_state(self.entry, self.linked),
+            Kind::Ready => {
+                // ATL-61: what the header would write less of refuses the mark; read where the
+                // card is, not for a list's states.
+                let less = (self.full == Full::Yes && !self.linked && !self.entry.row.ready)
+                    .then(|| {
+                        let open = self
+                            .entry
+                            .row
+                            .progress
+                            .missing()
+                            .map(|x| element_of(&x.what))
+                            .collect();
+                        crate::api::result::writes_less(self.session, self.nid, open)
+                    })
+                    .flatten();
+                ready_state(self.entry, self.linked, less)
+            }
         }
     }
 }
@@ -993,7 +1009,7 @@ impl FunctionSteps<'_> {
 type Stood = (State, String, String, bool, atlas_api::Reason);
 
 /// The Ready step of a function: linked by libc, marked ready, or what is still open.
-fn ready_state(entry: &Entry, linked: bool) -> Stood {
+fn ready_state(entry: &Entry, linked: bool, writes_less: Option<atlas_api::WritesLess>) -> Stood {
     let progress = &entry.row.progress;
     let missing: Vec<&str> = progress.missing().map(|e| e.what.as_str()).collect();
     let open: Vec<atlas_api::Element> = missing.iter().map(|w| element_of(w)).collect();
@@ -1032,6 +1048,7 @@ fn ready_state(entry: &Entry, linked: bool) -> Stood {
             atlas_api::Reason::NotReady {
                 open,
                 exhausted: progress.exhausted(),
+                writes_less,
             },
         )
     }

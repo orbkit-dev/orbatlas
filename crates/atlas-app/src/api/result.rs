@@ -119,6 +119,63 @@ fn left_out(
     Some(LeftOut::Arguments { until })
 }
 
+/// What the header would write less of `nid` than its entry says (ATL-61), by the generator's own
+/// verdict ([`atlas_generate::generate::Carried::writes_less`], the one the result's "≠ header"
+/// line and check's `ready-but-unspecified` rest on): why ready is refused, each argument it
+/// leaves out by its position, and what the list waits on as the status line says it from `open`,
+/// what progress counts open of it. `None` where the header writes all the entry says.
+pub(crate) fn writes_less(
+    session: &crate::Session,
+    nid: &str,
+    open: Vec<atlas_api::Element>,
+) -> Option<atlas_api::WritesLess> {
+    let carried = session.carried(nid).ok()?;
+    let less = carried.writes_less()?;
+    let params: Vec<serde_json::Value> = session
+        .function_entry(nid)
+        .and_then(|i| {
+            session.names()["functions"][i]["params"]
+                .as_array()
+                .cloned()
+        })
+        .unwrap_or_default();
+    let sizes = atlas_choices::names::structure_sizes(session.names(), session.measured());
+    let positions = atlas_choices::names::integer_positions(&params, &sizes);
+    let in_header = super::function::in_header(&carried);
+    Some(atlas_api::WritesLess {
+        header: carried.header.text(),
+        arguments: less
+            .params
+            .into_iter()
+            .map(|(i, p)| {
+                let at = positions.get(i).copied().flatten();
+                (at.map_or(i, |at| at as usize), p)
+            })
+            .collect(),
+        left_out: left_out(session, nid, open, false, Some(&in_header)),
+    })
+}
+
+/// A refusal of ready in the precise words (ATL-61): the header's declaration, each argument it
+/// leaves out, and `why`, the generator's reason.
+pub(crate) fn writes_less_words(less: &atlas_api::WritesLess, why: &str) -> String {
+    let left: Vec<String> = less
+        .arguments
+        .iter()
+        .map(|(p, a)| format!("argument {} ({a})", p + 1))
+        .collect();
+    let what = match left.as_slice() {
+        [] => "the argument list".to_string(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    format!(
+        "not marked ready: the header would write `{}`, leaving out {what}: {why}. Ready says the \
+         header says all the entry does; settle what it waits on first (ready-but-unspecified)",
+        less.header
+    )
+}
+
 /// What the library's check at a revision says of what is written ([`crate::preview::Verdict`]).
 fn written(v: crate::preview::Verdict) -> Written {
     Written {
