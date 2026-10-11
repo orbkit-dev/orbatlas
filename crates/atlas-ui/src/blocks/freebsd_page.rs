@@ -51,8 +51,8 @@ pub struct PageRow<'a> {
     pub step: bool,
     /// The button that pulls it: `Pull into ERRORS`.
     pub button: Option<&'a str>,
-    /// Its text, read in place when it is opened.
-    pub text: &'a [&'a str],
+    /// Its text, read in place when it is opened, with the structure mandoc gives it.
+    pub text: &'a [crate::blocks::Prose],
 }
 
 /// What the panel shows.
@@ -284,14 +284,15 @@ impl<'a> FreebsdPage<'a> {
                             *action = Some(FreebsdAction::Pull(k));
                         }
                         if open == Some(k) {
-                            for l in r.text {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(*l).font(t.font(t.text.small)).color(c.soft),
-                                    )
-                                    .wrap(),
-                                );
-                            }
+                            crate::blocks::prose::show(
+                                ui,
+                                t,
+                                r.text,
+                                crate::blocks::prose::Look {
+                                    size: t.text.small,
+                                    lead: false,
+                                },
+                            );
                         }
                         head
                     })

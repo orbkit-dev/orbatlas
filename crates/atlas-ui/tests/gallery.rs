@@ -790,6 +790,7 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         // ATL-55.8: the manual page and FreeBSD's page on demand.
         "blocks/manual_page.rs",
         "blocks/freebsd_page.rs",
+        "blocks/prose.rs",
         "gallery/manual.rs",
         // ATL-55.9: the byte map, the field table, the evidence column, the answers as cards.
         "blocks/byte_map.rs",

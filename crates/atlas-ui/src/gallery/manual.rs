@@ -9,13 +9,19 @@ use crate::blocks::freebsd_page::{FreebsdPage, FreebsdState, PageRow};
 use crate::blocks::manual_page::{
     ManualPage, Own, Proposed, Pull, PullItem, Section as ManualSection, Stands,
 };
+use crate::blocks::Prose;
 use crate::theme::SourceKind;
+
+/// A paragraph of one line.
+fn para(line: &str) -> Prose {
+    Prose::Para(vec![line.to_string()])
+}
 
 fn section<'a>(
     title: &'a str,
     status: &'a str,
     stands: Stands,
-    body: &'a [&'a str],
+    body: &'a [Prose],
 ) -> ManualSection<'a> {
     ManualSection {
         title,
@@ -60,10 +66,10 @@ pub fn description(ui: &mut Ui) -> Option<String> {
             refused: None,
         },
     ];
-    let name = ["sceTinyTakesPath - not described yet"];
+    let name = [para("sceTinyTakesPath - not described yet")];
     let synopsis = [
-        "#include <orbis/libSceTiny.h>",
-        "int32_t sceTinyTakesPath(const char *path);",
+        para("#include <orbis/libSceTiny.h>"),
+        para("int32_t sceTinyTakesPath(const char *path);"),
     ];
     let mut sections = vec![
         section("NAME", "comes with the description", Stands::Later, &name),
@@ -165,7 +171,9 @@ pub fn errors(ui: &mut Ui) -> Option<String> {
 /// Board `Errors`: FreeBSD's page on demand, its section for the step to pull from; and none
 /// matching, with the two ways on.
 pub fn freebsd(ui: &mut Ui) -> Option<String> {
-    let text = ["The sceTinyErrnoWrapper() function returns x where it is not negative."];
+    let text = [para(
+        "The sceTinyErrnoWrapper() function returns x where it is not negative.",
+    )];
     let rows = [
         PageRow {
             title: "NAME",

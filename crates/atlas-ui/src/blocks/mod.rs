@@ -16,9 +16,9 @@
 //! project's dialogs, in the place of their column); ATL-55.11's [`CommandPalette`] (the one box
 //! that finds anything), [`ShortcutSheet`] (the keys, and where the old menus went),
 //! [`UnsavedList`] and [`AskCard`] (board `Saving`), [`CodeCompare`] and [`CompareList`] (board
-//! `Firmware`). Like the atoms they
-//! take plain data, draw from [`crate::theme::Tokens`] alone and return what the person did; none
-//! applies anything, and none names a type of atlas-api.
+//! `Firmware`); [`Prose`] (a manual page's text with the structure mandoc gives it). Like the
+//! atoms they take plain data, draw from [`crate::theme::Tokens`] alone and return what the person
+//! did; none applies anything, and none names a type of atlas-api.
 
 pub mod byte_map;
 pub mod check_list;
@@ -40,6 +40,7 @@ pub mod item_list;
 pub mod job_row;
 pub mod manual_page;
 pub mod palette;
+pub mod prose;
 pub mod queue;
 pub mod refused;
 pub mod result_panel;
@@ -71,6 +72,7 @@ pub use item_list::{ItemList, ListItem, ListSection};
 pub use job_row::{JobRow, RowLook, RowOutput};
 pub use manual_page::{ManualAction, ManualPage};
 pub use palette::{CommandPalette, PaletteOutput, PaletteRow, PaletteSection};
+pub use prose::Prose;
 pub use queue::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 pub use refused::Refused;
 pub use result_panel::{ResultPanel, Status};

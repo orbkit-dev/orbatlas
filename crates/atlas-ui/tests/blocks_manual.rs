@@ -71,7 +71,7 @@ fn page(now: bool) -> Harness<'static, Page> {
                     refused: None,
                 },
             ];
-            let body = ["Not described."];
+            let body = [atlas_ui::blocks::Prose::Para(vec!["Not described.".into()])];
             let sections = [Section {
                 title: "DESCRIPTION",
                 status: if s.now { "fill this now" } else { "not yet" },
@@ -157,7 +157,9 @@ fn panel(matched: bool, typed: &str) -> Harness<'static, Panel> {
             typed: typed.into(),
         },
         |ui, s| {
-            let text = ["The text of the section."];
+            let text = [atlas_ui::blocks::Prose::Para(vec![
+                "The text of the section.".into(),
+            ])];
             let rows = [
                 PageRow {
                     title: "DESCRIPTION",
@@ -248,4 +250,114 @@ fn where_no_page_matches_the_two_ways_on_are_offered() {
     use_it.click();
     h.run_steps(2);
     assert_eq!(h.state().did, vec![FreebsdAction::UseIt]);
+}
+
+/// The section drawn from `markdown` (mandoc's, under a heading), and the rects of its lines.
+fn drawn(markdown: &'static str) -> Harness<'static, ()> {
+    harness((520.0, 600.0), (), move |ui, _| {
+        let lines: Vec<&str> = markdown.lines().collect();
+        let body = atlas_ui::blocks::prose::of_markdown(&lines);
+        let sections = [Section {
+            title: "ERRORS",
+            status: "✓ filled",
+            stands: Stands::Done,
+            body: &body,
+            lead: false,
+            folded: None,
+            proposed: None,
+            pull: None,
+            own: None,
+            refusal: None,
+        }];
+        ManualPage::new(Id::new("page"), &sections).show(ui);
+    })
+}
+
+/// The owner's sceKernelUnlink (ATL-55.8 follow-up, "we lose the formatting"): a tagged list
+/// (`.Bl -tag`), as mandoc 1.14.6 writes it to Markdown, is drawn an entry at a time, each tag on
+/// its own line and its text set in under it, and the paragraph after the list is a paragraph of
+/// its own. The control: the same entries flattened into one paragraph are drawn as one line of
+/// text, no tag on a line of its own.
+#[test]
+fn a_tagged_list_is_drawn_entry_by_entry_its_text_set_in() {
+    const LIST: &str = "On failure it returns one of these\n(*orbis/kernel\\_error.h*):\n\n\
+                        `ORBIS_KERNEL_ERROR_ENOTDIR` (0x80020014)\n\n\
+                        > A component of the path prefix is not a directory.\n\n\
+                        `ORBIS_KERNEL_ERROR_EISDIR` (0x80020015)\n\n\
+                        > The named file is a directory.\n\n\
+                        The 2 entries above are FreeBSD's.\n";
+    let h = drawn(LIST);
+    let rect = |label: &str| {
+        h.query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("{label:?} is not drawn alone"))
+            .rect()
+    };
+    let lead = rect("On failure it returns one of these (orbis/kernel_error.h):");
+    let tag = rect("ORBIS_KERNEL_ERROR_ENOTDIR (0x80020014)");
+    let text = rect("A component of the path prefix is not a directory.");
+    let next = rect("ORBIS_KERNEL_ERROR_EISDIR (0x80020015)");
+    let after = rect("The 2 entries above are FreeBSD's.");
+    assert!(tag.top() > lead.bottom() && text.top() >= tag.bottom());
+    assert!(
+        text.left() > tag.left() + 10.0,
+        "the text is set in: {text:?} {tag:?}"
+    );
+    assert_eq!(tag.left(), next.left());
+    assert_eq!(
+        after.left(),
+        lead.left(),
+        "the paragraph after the list is not set in"
+    );
+    assert!(next.top() > text.bottom() && after.top() > next.bottom());
+    // Control: flattened, as the page was read before, it is one paragraph.
+    const FLAT: &str = "On failure it returns one of these\n\
+                        `ORBIS_KERNEL_ERROR_ENOTDIR` (0x80020014)\n\
+                        A component of the path prefix is not a directory.\n";
+    let h = drawn(FLAT);
+    assert!(!has(&h, "ORBIS_KERNEL_ERROR_ENOTDIR (0x80020014)"));
+    assert!(has(
+        &h,
+        "On failure it returns one of these ORBIS_KERNEL_ERROR_ENOTDIR (0x80020014) A component of \
+         the path prefix is not a directory."
+    ));
+}
+
+/// Two paragraphs (`.Pp`), a display (`.Bd -literal`) and SYNOPSIS (`.In` twice, `.Ft`, `.Fn`) as
+/// mandoc writes them: the paragraphs a space apart, the display's lines as written, the includes
+/// together with no space between them. The control: lines of one paragraph sit closer than two
+/// paragraphs do.
+#[test]
+fn paragraphs_a_display_and_a_synopsis_keep_mandoc_s_structure() {
+    const PAGE: &str = "**#include &lt;orbis/a.h>**  \n**#include &lt;orbis/b.h>**\n\n\
+                        *int*  \n**f**(*char \\*path*);\n\n\
+                        The first paragraph.\n\nThe second.\n\n\
+                        \tint x = 1;\n\t  f(x);\n";
+    let h = drawn(PAGE);
+    let rect = |label: &str| {
+        h.query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("{label:?} is not drawn alone"))
+            .rect()
+    };
+    let a = rect("#include <orbis/a.h>");
+    let b = rect("#include <orbis/b.h>");
+    let int = rect("int");
+    let f = rect("f(char *path);");
+    let one = rect("The first paragraph.");
+    let two = rect("The second.");
+    let x = rect("int x = 1;");
+    let fx = rect("  f(x);");
+    let within = b.top() - a.bottom();
+    let between = two.top() - one.bottom();
+    assert!(within < between, "{within} {between}");
+    assert!(
+        int.top() - b.bottom() > within,
+        "a space before the prototype"
+    );
+    assert!(f.top() >= int.bottom());
+    assert!(x.top() > two.bottom() && fx.top() >= x.bottom());
+    // Control: one paragraph's lines are not held apart.
+    let h = drawn("The first\nparagraph.\n");
+    assert!(has(&h, "The first paragraph."));
 }

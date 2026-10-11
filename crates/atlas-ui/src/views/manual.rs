@@ -91,34 +91,7 @@ pub fn plain_text(markdown: &str) -> String {
             l = rest.strip_prefix(' ').unwrap_or(rest).to_string();
         }
         let l = l.trim_start_matches('#').trim_start().to_string();
-        // [text](target) -> text
-        let mut s = String::new();
-        let mut rest = l.as_str();
-        while let Some(open) = rest.find('[') {
-            let Some(close) = rest[open..].find("](").map(|c| open + c) else {
-                break;
-            };
-            let Some(end) = rest[close..].find(')').map(|e| close + e) else {
-                break;
-            };
-            s.push_str(&rest[..open]);
-            s.push_str(&rest[open + 1..close]);
-            rest = &rest[end + 1..];
-        }
-        s.push_str(rest);
-        let s = s
-            .replace("**", "")
-            .replace('`', "")
-            .replace("\\*", "\u{0}")
-            .replace('*', "")
-            .replace('\u{0}', "*")
-            .replace("&#160;", " ")
-            .replace("&#45;", "-")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&")
-            .replace('\\', "");
-        out.push_str(&s);
+        out.push_str(&crate::blocks::prose::inline(&l));
         out.push('\n');
     }
     out

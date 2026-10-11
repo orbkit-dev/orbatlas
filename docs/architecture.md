@@ -247,7 +247,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `Atlas::code_comparison`). Board `Unnamed`: a name typed for an export is checked with
   `Atlas::nid_of` on every letter.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
-  egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
+  egui_commonmark in the Manual view. The material's page and FreeBSD's page on demand read that
+  Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)
+  and draw it with the structure mandoc gives it; the result and the after-preview, line by line,
+  set a tag's text and a display in as mandoc's terminal output does (`prose::shown_line`).
+  Flex or grid layout, where a form needs it, comes from egui_taffy.
 
 ## Tests
 

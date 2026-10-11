@@ -18,6 +18,7 @@ use crate::blocks::freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, Page
 use crate::blocks::manual_page::{
     self as mp, ManualAction, ManualPage, Own, Proposed, Pull, PullItem, Stands,
 };
+use crate::blocks::Prose;
 use crate::theme::{SourceKind, Theme};
 use crate::workspace::Aside;
 use crate::Selection;
@@ -194,41 +195,23 @@ pub fn pulling(c: &CarryView, kind: &str, ticks: Option<&Ticks>) -> Option<Pulli
     })
 }
 
-/// A rendered page's sections, by heading, each its lines as the page reads them (no markup), the
-/// empty ones between paragraphs kept once.
-pub fn page_sections(page: &[String]) -> Vec<(String, Vec<String>)> {
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    for raw in page.iter().flat_map(|l| l.lines()) {
+/// A rendered page's sections, by heading, each its text with the structure mandoc gives it
+/// ([`Prose`]: paragraphs, tagged entries, items, displays). The page is mandoc's Markdown, given
+/// line by line (the result's) or whole (a FreeBSD page's): an empty line is a line, so a
+/// paragraph ends where mandoc ends it.
+pub fn page_sections(page: &[String]) -> Vec<(String, Vec<Prose>)> {
+    let mut cut: Vec<(String, Vec<&str>)> = Vec::new();
+    for raw in page.iter().flat_map(|l| l.split('\n')) {
         if let Some(h) = raw.strip_prefix("# ") {
-            out.push((h.trim().to_string(), Vec::new()));
+            cut.push((h.trim().to_string(), Vec::new()));
             continue;
         }
-        let Some((_, lines)) = out.last_mut() else {
-            continue;
-        };
-        let text = model::page_line(raw);
-        if text.trim().is_empty() {
-            if lines.last().is_some_and(|l: &String| !l.is_empty()) {
-                lines.push(String::new());
-            }
-        } else {
-            lines.push(text.trim().to_string());
+        if let Some((_, lines)) = cut.last_mut() {
+            lines.push(raw);
         }
     }
-    for (_, lines) in &mut out {
-        while lines.last().is_some_and(String::is_empty) {
-            lines.pop();
-        }
-    }
-    out
-}
-
-/// The paragraphs of a section's lines, each joined into one.
-fn paragraphs(lines: &[String]) -> Vec<String> {
-    lines
-        .split(|l| l.is_empty())
-        .filter(|p| !p.is_empty())
-        .map(|p| p.join(" "))
+    cut.into_iter()
+        .map(|(h, lines)| (h, crate::blocks::prose::of_markdown(&lines)))
         .collect()
 }
 
@@ -251,7 +234,7 @@ type OwnedRow = (
     bool,
     bool,
     Option<String>,
-    Vec<String>,
+    Vec<Prose>,
 );
 
 /// The owned words of one section, borrowed into the block's view model.
@@ -260,7 +243,7 @@ struct Owned {
     title: String,
     status: String,
     stands: Option<Stands>,
-    body: Vec<String>,
+    body: Vec<Prose>,
     lead: bool,
     folded: Option<String>,
     proposed: Option<(String, SourceKind, String, Option<String>)>,
@@ -367,7 +350,7 @@ impl FunctionView {
             .as_ref()
             .map(|r| page_sections(&r.page))
             .unwrap_or_default();
-        let text = |name: &str| -> Vec<String> {
+        let text = |name: &str| -> Vec<Prose> {
             page.iter()
                 .find(|(h, _)| h == name)
                 .map(|(_, l)| l.clone())
@@ -400,7 +383,7 @@ impl FunctionView {
                     } else {
                         ("comes with the description".into(), Some(Stands::Later))
                     };
-                    o.body = paragraphs(&lines);
+                    o.body = lines;
                 }
                 ("SYNOPSIS", _) => {
                     let open = steps
@@ -414,23 +397,24 @@ impl FunctionView {
                             Some(Stands::Waits),
                         ),
                     };
-                    // The include, then the declaration on one line, as the header writes it
-                    // (mandoc puts the return type on a line of its own).
-                    let (includes, rest): (Vec<String>, Vec<String>) = lines
+                    // The includes together, then the declaration on one line, as the header
+                    // writes it (mandoc puts the return type on a line of its own).
+                    o.body = lines
                         .into_iter()
-                        .filter(|l| !l.is_empty())
-                        .partition(|l| l.starts_with("#include"));
-                    o.body = includes;
-                    if !rest.is_empty() {
-                        o.body.push(rest.join(" "));
-                    }
+                        .map(|b| match b {
+                            Prose::Para(l) if !l.iter().all(|l| l.starts_with("#include")) => {
+                                Prose::Para(vec![l.join(" ")])
+                            }
+                            b => b,
+                        })
+                        .collect();
                     o.lead = true;
                 }
                 (_, Some(k)) => {
                     let (status, stands) = stands_of(&steps, k, shown, &self.skipped);
                     o.status = status;
                     o.stands = Some(stands);
-                    let paras = paragraphs(&lines);
+                    let paras = lines;
                     if *title == "DESCRIPTION" && paras.len() > 1 && stands != Stands::Now {
                         let n = paras.len() - 1;
                         o.folded = Some(if n == 1 {
@@ -502,7 +486,7 @@ impl FunctionView {
                 rv.proposed = Some((
                     "Written from the code".into(),
                     SourceKind::Measured,
-                    rv.body.join(" "),
+                    crate::blocks::prose::words(&rv.body),
                     not_offered.then(|| {
                         "FreeBSD's RETURN VALUES is not offered here: Sony's function changes the value."
                             .to_string()
@@ -610,10 +594,6 @@ impl FunctionView {
                     .unwrap_or_default()
             })
             .collect();
-        let bodies: Vec<Vec<&str>> = owned
-            .iter()
-            .map(|o| o.body.iter().map(String::as_str).collect())
-            .collect();
         let fields: Vec<Vec<(&str, &str)>> = owned
             .iter()
             .map(|o| match &o.own {
@@ -630,7 +610,7 @@ impl FunctionView {
                 title: &o.title,
                 status: &o.status,
                 stands: o.stands.unwrap_or(Stands::Later),
-                body: &bodies[k],
+                body: &o.body,
                 lead: o.lead,
                 folded: o.folded.as_deref(),
                 proposed: o
@@ -987,7 +967,7 @@ impl FunctionView {
                 let owned: Vec<OwnedRow> = sections
                     .iter()
                     .map(|(h, lines)| {
-                        let text = paragraphs(lines);
+                        let text = lines.clone();
                         let s = section_of(h);
                         let step = !elsewhere
                             && matches!(
@@ -1058,11 +1038,11 @@ impl FunctionView {
                     .collect();
                 if never.len() > 1 {
                     let titles: Vec<String> = never.iter().map(|k| owned[*k].0.clone()).collect();
-                    let text: Vec<String> = never
+                    let text: Vec<Prose> = never
                         .iter()
                         .flat_map(|k| {
                             let o = &owned[*k];
-                            std::iter::once(o.0.clone()).chain(o.6.iter().cloned())
+                            std::iter::once(Prose::Heading(o.0.clone())).chain(o.6.iter().cloned())
                         })
                         .collect();
                     let first = never[0];
@@ -1072,21 +1052,16 @@ impl FunctionView {
                         owned.remove(*k);
                     }
                 }
-                let texts: Vec<Vec<&str>> = owned
-                    .iter()
-                    .map(|o| o.6.iter().map(String::as_str).collect())
-                    .collect();
                 let rows: Vec<PageRow> = owned
                     .iter()
-                    .enumerate()
-                    .map(|(k, o)| PageRow {
+                    .map(|o| PageRow {
                         title: &o.0,
                         aside: o.1.as_deref(),
                         status: &o.2,
                         pulled: o.3,
                         step: o.4,
                         button: o.5.as_deref(),
-                        text: &texts[k],
+                        text: &o.6,
                     })
                     .collect();
                 let name = format!("{}({})", pg.name, pg.section);
@@ -1253,15 +1228,30 @@ mod tests {
              one\nline\n\ntwo\n\n# ERRORS\n\n`ORBIS_KERNEL_ERROR_EINVAL` (0x80020016)\n\n> bad.\n"
                 .to_string(),
         ];
-        let s = page_sections(&page);
-        let titles: Vec<&str> = s.iter().map(|(h, _)| h.as_str()).collect();
-        assert_eq!(vec!["NAME", "DESCRIPTION", "ERRORS"], titles);
-        assert_eq!(vec!["one line", "two"], paragraphs(&s[1].1));
-        assert_eq!(vec!["f - does"], paragraphs(&s[0].1));
-        assert_eq!(
-            vec!["ORBIS_KERNEL_ERROR_EINVAL (0x80020016)", "bad."],
-            paragraphs(&s[2].1)
-        );
+        let para = |l: &str| Prose::Para(vec![l.to_string()]);
+        let expected = vec![
+            ("NAME".to_string(), vec![para("f - does")]),
+            (
+                "DESCRIPTION".to_string(),
+                vec![para("one line"), para("two")],
+            ),
+            (
+                "ERRORS".to_string(),
+                vec![Prose::Tag {
+                    tag: "ORBIS_KERNEL_ERROR_EINVAL (0x80020016)".into(),
+                    body: vec![para("bad.")],
+                }],
+            ),
+        ];
+        assert_eq!(expected, page_sections(&page));
+        // The result gives the page line by line (`FunctionResult::page`), its empty lines empty
+        // strings: read alike. The control: those empty lines dropped (as `str::lines` of an
+        // empty string drops them, the cause of the page read as one paragraph a section) is
+        // not the page.
+        let by_line: Vec<String> = page[0].lines().map(str::to_string).collect();
+        assert_eq!(expected, page_sections(&by_line));
+        let dropped: Vec<String> = by_line.iter().filter(|l| !l.is_empty()).cloned().collect();
+        assert_ne!(expected, page_sections(&dropped));
         // Control: a page with no heading has no section.
         assert!(page_sections(&["no heading here".to_string()]).is_empty());
     }

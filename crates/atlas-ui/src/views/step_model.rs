@@ -323,8 +323,9 @@ pub fn preview_lines(lines: &[DiffLine], limit: usize) -> (Vec<(Mark, String)>, 
 pub const PAGE_GONE: &str = "The manual page would not be written";
 
 /// A manual page's lines, rendered to Markdown by the pinned mandoc, as the Manual view shows
-/// their text ([`crate::views::manual::plain_text`]: no markup, links as their text): what the
-/// result and the after-preview draw of a page. A fold's words are the panel's own and stay.
+/// their text, set in as mandoc sets it in ([`crate::blocks::prose::shown_line`]: no markup, links
+/// as their text, a tag's text and a display set in, a list's mark): what the result and the
+/// after-preview draw of a page. A fold's words are the panel's own and stay.
 pub fn shown_as_page(lines: &mut [(Mark, String)]) {
     for (mark, text) in lines.iter_mut() {
         if *mark != Mark::Folded {
@@ -333,11 +334,9 @@ pub fn shown_as_page(lines: &mut [(Mark, String)]) {
     }
 }
 
-/// One line of a rendered page as the Manual view shows its text.
+/// One line of a rendered page as the page shown line by line shows it.
 pub fn page_line(markdown: &str) -> String {
-    crate::views::manual::plain_text(markdown)
-        .trim_end_matches('\n')
-        .to_string()
+    crate::blocks::prose::shown_line(markdown)
 }
 
 /// Whether a step's material is the manual page (docs/ui/redesign.md 11.4): the documentation

@@ -122,8 +122,8 @@ pub struct Section<'a> {
     pub title: &'a str,
     pub status: &'a str,
     pub stands: Stands,
-    /// Its text as the page reads it now, line by line (the first line bright where `lead`).
-    pub body: &'a [&'a str],
+    /// Its text as the page reads it now, with the structure mandoc gives it.
+    pub body: &'a [crate::blocks::Prose],
     /// The body's last line is the declaration: drawn bright, as the board draws it.
     pub lead: bool,
     /// A line under the body, muted and in italics: "3 more paragraphs folded on screen".
@@ -253,24 +253,20 @@ impl<'a> ManualPage<'a> {
                 );
             });
         });
-        let body = |ui: &mut Ui, lines: &[&str]| {
-            for (i, l) in lines.iter().enumerate() {
-                let colour = if s.lead && i + 1 == lines.len() {
-                    c.bright
-                } else {
-                    c.soft
-                };
-                ui.horizontal(|ui| {
-                    ui.add_space(2.0 * t.space.gap);
-                    ui.add(
-                        egui::Label::new(RichText::new(*l).font(t.font(t.text.code)).color(colour))
-                            .wrap(),
-                    );
+        if s.stands != Stands::Now || (s.pull.is_none() && s.proposed.is_none()) {
+            if !s.body.is_empty() {
+                crate::blocks::prose::set_in(ui, 2.0 * t.space.gap, |ui| {
+                    crate::blocks::prose::show(
+                        ui,
+                        t,
+                        s.body,
+                        crate::blocks::prose::Look {
+                            size: t.text.code,
+                            lead: s.lead,
+                        },
+                    )
                 });
             }
-        };
-        if s.stands != Stands::Now || (s.pull.is_none() && s.proposed.is_none()) {
-            body(ui, s.body);
             if let Some(f) = s.folded {
                 ui.horizontal(|ui| {
                     ui.add_space(2.0 * t.space.gap);
