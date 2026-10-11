@@ -980,7 +980,7 @@ impl ProjectView {
             };
             let platforms: Vec<&str> = v.platforms.iter().map(|c| c.text.as_str()).collect();
             let on = v.platforms.iter().position(|c| c.id == pick.platform);
-            if let Some(k) = dialog_card::choices(ui, "platform", 84.0, &platforms, on) {
+            if let Some(k) = dialog_card::select(ui, "platform", 84.0, &platforms, on) {
                 pick.platform = v.platforms[k].id.clone();
             }
             setup_row(ui, "firmware", &words::firmware_fixed(fixed));
@@ -993,7 +993,7 @@ impl ProjectView {
                 None => Some(0),
                 Some(c) => others.iter().position(|o| o.id == *c).map(|k| k + 1),
             };
-            match dialog_card::choices(ui, "compare to", 84.0, &compare, on) {
+            match dialog_card::select(ui, "compare to", 84.0, &compare, on) {
                 Some(0) => pick.compare = None,
                 Some(k) => pick.compare = Some(others[k - 1].id.clone()),
                 None => {}
@@ -1004,7 +1004,7 @@ impl ProjectView {
                 None => Some(0),
                 Some(a) => v.arms.iter().position(|x| x.id == *a).map(|k| k + 1),
             };
-            match dialog_card::choices(ui, "SDK level", 84.0, &arms, on) {
+            match dialog_card::select(ui, "SDK level", 84.0, &arms, on) {
                 Some(0) => pick.arm = None,
                 Some(k) => pick.arm = Some(v.arms[k - 1].id.clone()),
                 None => {}

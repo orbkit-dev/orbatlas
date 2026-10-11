@@ -9,7 +9,7 @@ use atlas_api::{Atlas, Command, Edit, Refusal, Unsaved};
 
 use crate::atoms::ButtonKind;
 use crate::blocks::{AskButton, AskCard, AskLine, AskLook};
-use crate::theme::{Ink, Theme};
+use crate::theme::{Ink, Tokens};
 
 /// What waits on the answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,7 +75,7 @@ impl Quit {
     pub fn ui(
         &mut self,
         ctx: &egui::Context,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         status: &mut Option<String>,
         edits: &[String],
@@ -147,7 +147,7 @@ impl Quit {
 
     /// The dialog (board `Saving`: quitting, or opening another project, with unsaved edits), and
     /// its answer where one was given this frame. Enter saves and goes on; Esc stays.
-    fn dialog(&mut self, ctx: &egui::Context, _t: &Theme, edits: &[String]) -> Option<Answer> {
+    fn dialog(&mut self, ctx: &egui::Context, _t: &Tokens, edits: &[String]) -> Option<Answer> {
         let unsaved = self.unsaved.clone()?;
         let open = matches!(self.leave, Some(Leave::Open { .. }));
         let (title, body) = match &unsaved {

@@ -27,7 +27,7 @@ use crate::blocks::{
     QueueRow, QueueScope, ResultPanel, RowMark, RowState, RowTone, Status, StepCardAction,
     StepList as StepListBlock, StepRow,
 };
-use crate::theme::{SourceKind, Theme, Tokens};
+use crate::theme::{SourceKind, Tokens};
 use crate::{LineAt, Selection};
 
 /// The queue's search, its scope's question and its groups' titles (board `Constants`).
@@ -446,7 +446,7 @@ impl ConstantsView {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         own: &mut Own,
@@ -455,7 +455,7 @@ impl ConstantsView {
     ) -> Option<egui::Rect> {
         let Some(library) = super::layouts::library(atlas, sel) else {
             column(ui, cols.material, |ui| {
-                ui.label(RichText::new("no library").color(t.dim));
+                crate::views::quiet(ui, "no library");
             });
             return None;
         };
@@ -510,10 +510,7 @@ impl ConstantsView {
             Some(Item::Family(name)) => self.family(ui, t, atlas, cols, strip, &library, &name),
             None => {
                 column(ui, cols.material, |ui| {
-                    ui.label(
-                        RichText::new("No argument of this library is passed plain numbers.")
-                            .color(t.dim),
-                    );
+                    crate::views::quiet(ui, "No argument of this library is passed plain numbers.");
                 });
             }
         }
@@ -1100,7 +1097,7 @@ impl ConstantsView {
     fn family(
         &mut self,
         ui: &mut Ui,
-        _t: &Theme,
+        _t: &Tokens,
         atlas: &mut dyn Atlas,
         cols: &Columns,
         strip: &mut dyn FnMut(&mut Ui),
@@ -1882,7 +1879,7 @@ fn first_item(l: &ConstantList, skipped: &BTreeSet<String>) -> Option<Item> {
 /// them. The item clicked, and whether a new family was asked for.
 fn queue(
     ui: &mut Ui,
-    _t: &Theme,
+    _t: &Tokens,
     library: &str,
     list: &Result<ConstantList, Refusal>,
     item: Option<&Item>,
@@ -2061,7 +2058,7 @@ impl ValuesRows {
     pub fn arg(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         (function, position): (&FunctionId, usize),
         _status: &mut Option<String>,
@@ -2076,40 +2073,52 @@ impl ValuesRows {
         }
     }
 
-    fn row(&mut self, ui: &mut Ui, t: &Theme, v: &ArgValues) {
+    /// ATL-55.13: one card (boards `Main`, `Constants`): what names the argument's values, or
+    /// that nothing does, and the one thing to do about it.
+    fn row(&mut self, ui: &mut Ui, _t: &Tokens, v: &ArgValues) {
+        use crate::atoms::ButtonKind;
+        use crate::blocks::{CardLook, CardPart, InfoCard};
+        use crate::theme::Ink;
         let passed = if v.passed.is_empty() {
             String::new()
         } else {
             format!(" · callers pass {}", v.passed.join(", "))
         };
-        ui.label(
-            RichText::new(format!("{} values", crate::words::argument(v.position))).color(t.muted),
-        );
+        let head = format!("{} values", crate::words::argument(v.position));
         if let Some(set) = &v.set {
             let via = if v.via.as_deref() == Some("type") {
                 "through its type"
             } else {
                 "its own"
             };
-            ui.label(
-                RichText::new(format!("{set} · {via} · {} names{passed}", v.names)).color(t.fg),
+            let named = format!("{set} · {via} · {} names{passed}", v.names);
+            let gaps = format!(
+                "not named: {} — each stays a number in the C",
+                v.gaps.join(", ")
             );
+            let open = format!("Open the family {set}");
+            let mut card = InfoCard::new(CardLook::Plain)
+                .head(&head, Ink::Muted)
+                .part(CardPart::Text(&named, Ink::Fg));
             if !v.gaps.is_empty() {
-                ui.label(
-                    RichText::new(format!(
-                        "not named: {} — each stays a number in the C",
-                        v.gaps.join(", ")
-                    ))
-                    .color(t.red),
-                );
+                card = card.part(CardPart::Small(&gaps, Ink::RedSoft));
             }
-            if ui.button(format!("Open the family {set}")).clicked() {
+            if card
+                .primary(&open, ButtonKind::Secondary, None)
+                .show(ui)
+                .primary
+            {
                 self.open = Some(set.clone());
             }
             return;
         }
-        ui.label(RichText::new(format!("none{passed}")).color(t.fg));
-        if ui.button(FAMILY_FOR_IT).clicked() {
+        let none = format!("none{passed}");
+        let out = InfoCard::new(CardLook::Plain)
+            .head(&head, Ink::Muted)
+            .part(CardPart::Text(&none, Ink::Fg))
+            .primary(FAMILY_FOR_IT, ButtonKind::Secondary, None)
+            .show(ui);
+        if out.primary {
             self.family_for = Some((v.function.clone(), v.position));
         }
     }

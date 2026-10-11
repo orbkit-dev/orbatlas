@@ -345,10 +345,10 @@ fn a_type_card_s_edit_structure_opens_it_in_module_state() {
     );
 }
 
-/// A field's name taken away from its menu is a gap, one edit and one undo step. The control: no
-/// gap before.
+/// A field's name taken away from its menu leaves its bytes untouched (docs/ui/redesign.md 12.5),
+/// one edit and one undo step. The control: no untouched bytes before.
 #[test]
-fn a_field_s_name_taken_away_is_a_gap_in_one_edit_and_one_undo_step() {
+fn a_field_s_name_taken_away_leaves_untouched_bytes_in_one_edit_and_one_undo_step() {
     let mut h = open(tiny(), Some(Item::Structure(PAIR.into())));
     let row = |h: &Harness<'_, AtlasUi>| {
         h.query_all_by_label("field +0x08")
@@ -357,13 +357,16 @@ fn a_field_s_name_taken_away_is_a_gap_in_one_edit_and_one_undo_step() {
             .unwrap_or_default()
     };
     let before = revision(&h);
-    assert!(!row(&h).contains("gap"), "control: no gap before");
+    assert!(
+        !row(&h).contains("untouched"),
+        "control: no untouched bytes before"
+    );
     right_click(&mut h, "field +0x08");
     button(&mut h, ms::TAKE_AWAY);
     assert_eq!(before + 1, revision(&h), "one edit");
     assert!(
-        row(&h).starts_with("8 · gap"),
-        "a gap where second was: {}",
+        row(&h).starts_with("8 · untouched bytes"),
+        "untouched bytes where second was: {}",
         row(&h)
     );
     h.state_mut()
@@ -815,25 +818,26 @@ fn bytes_no_code_touches_are_proposed_as_padding() {
     ));
     assert!(contains(&h, "the instance at 0x10050"));
     assert!(contains(&h, "The C does not change."));
-    assert!(has(&h, "for this proposal: the gap at +0x14"));
-    let row = atlas_ui::blocks::step_list::row_label("Gap at +0x14");
+    assert!(has(&h, "for this proposal: the 4 untouched bytes at +0x14"));
+    support::shot(&mut h, "untouched-bytes");
+    let row = atlas_ui::blocks::step_list::row_label("4 untouched bytes at +0x14");
     assert!(has(&h, &row));
     assert!(has(&h, ms::LEAVE_GAP));
     let before = revision(&h);
     button(&mut h, ms::MARK_PADDING);
     assert_eq!(before + 1, revision(&h));
-    // The control: a gap the code touches is asked as a field.
+    // The control: bytes the code touches are asked as a field.
     let h = open(laid(), Some(Item::Structure(STATE.into())));
     assert!(!has(&h, ms::MARK_PADDING));
     assert!(has(&h, "Accept field_0x4"));
 }
 
-/// Leave the gap is Mark as padding's equal: nothing changes and the gap is the viewer's own,
-/// listed as left as a gap. The control: before, it is listed open.
+/// Leave them untouched is Mark as padding's equal: nothing changes and the choice is the
+/// viewer's own, listed as left untouched. The control: before, it is listed open.
 #[test]
-fn a_gap_left_as_it_is_changes_nothing() {
+fn untouched_bytes_left_as_they_are_change_nothing() {
     let mut h = open(padded(), Some(Item::Structure(DEVICE.into())));
-    let row = atlas_ui::blocks::step_list::row_label("Gap at +0x14");
+    let row = atlas_ui::blocks::step_list::row_label("4 untouched bytes at +0x14");
     assert_eq!(
         Some("▸ · open".to_string()),
         row_value(&h, &row),
@@ -844,7 +848,7 @@ fn a_gap_left_as_it_is_changes_nothing() {
     assert_eq!(before, revision(&h), "nothing changes");
     assert_eq!(1, h.state().own.dismissed.len());
     assert!(
-        row_value(&h, &row).is_some_and(|v| v.contains("left as a gap")),
+        row_value(&h, &row).is_some_and(|v| v.contains("left untouched")),
         "{:?}",
         row_value(&h, &row)
     );

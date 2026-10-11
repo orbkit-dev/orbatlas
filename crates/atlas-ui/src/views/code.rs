@@ -29,7 +29,7 @@ use crate::blocks::{FindAction, FindBar};
 use crate::components::braces::{self, Matched};
 use crate::keys::KeyMap;
 use crate::shell::action_command;
-use crate::theme::{self, SourceKind, Theme, Tokens, Tone};
+use crate::theme::{self, SourceKind, Tokens, Tone};
 use crate::{LineAt, Selection};
 
 /// What closes the token menu. All are on; a test turns one off as its control.
@@ -1441,7 +1441,7 @@ impl CodeView {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
@@ -1559,7 +1559,7 @@ impl CodeView {
     fn draw(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        _t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
@@ -1567,7 +1567,7 @@ impl CodeView {
     ) {
         let tk = Tokens::of(ui.ctx());
         let Some(function) = self.displayed(sel) else {
-            ui.label(RichText::new("choose a function").color(t.dim));
+            crate::views::quiet(ui, "choose a function");
             return;
         };
         self.read(atlas, &function);
@@ -1759,7 +1759,7 @@ impl CodeView {
         // ATL-55.12b: what the token selected rests on, under the C (once the evidence column's).
         if self.followed.is_none() && self.view == View::C {
             if let Some(c) = self.shown().cloned() {
-                crate::views::evidence::token_said(ui, t, &c, sel);
+                crate::views::evidence::token_said(ui, &c, sel);
             }
         }
         let area = out.area;
@@ -2563,7 +2563,7 @@ impl CodeView {
         };
         // The key as it is pressed: egui names `[` OpenBracket where it is not ⌘'s.
         let key = keys
-            .words(ui.ctx(), "go.back")
+            .first_words(ui.ctx(), "go.back")
             .unwrap_or_default()
             .replace("OpenBracket", "[");
         if cv::CodeHead::new(&crumbs, &here)
@@ -3676,13 +3676,13 @@ impl CodeView {
     /// The panels the token menu opens (Rename or retype, Name only this value, Split, Name it,
     /// Name this function), drawn in `ui`, the evidence column's place (ATL-55.5): none is a modal
     /// window. The line selected in the code is what their source forms take.
-    pub fn panel(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, sel: &mut Selection) {
+    pub fn panel(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, sel: &mut Selection) {
         // Name this function scrolls in its own panel; an EditPanel longer than the column
         // scrolls in it.
         if self.label.is_some() {
             let line = self.line_at(sel);
             if let Some(label) = &mut self.label {
-                match label.ui(ui, t, atlas, line.as_ref()) {
+                match label.ui(ui, atlas, line.as_ref()) {
                     Outcome::Open | Outcome::SplitAll => {}
                     Outcome::Close | Outcome::Applied(_) => self.label = None,
                 }
@@ -3695,7 +3695,7 @@ impl CodeView {
             .show(ui, |ui| self.panels(ui, t, atlas, sel));
     }
 
-    fn panels(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, sel: &mut Selection) {
+    fn panels(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, sel: &mut Selection) {
         // ATL-59.10: every function that touches a global.
         if let Some(touching) = &self.touching {
             match touching.ui(ui, &*atlas) {
@@ -3765,7 +3765,7 @@ impl CodeView {
             sel.edit_image_structure(&name);
         }
         if let Some(label) = &mut self.label {
-            match label.ui(ui, t, atlas, line) {
+            match label.ui(ui, atlas, line) {
                 Outcome::Open | Outcome::SplitAll => {}
                 Outcome::Close => self.label = None,
                 Outcome::Applied(_) => self.label = None,
@@ -4359,7 +4359,11 @@ pub fn facts(s: &atlas_api::Summary) -> Option<String> {
         .filter_map(|sec| {
             let first = sec.entries.first()?;
             let more = sec.entries.len() - 1;
-            let mut words = format!("{} {}", crate::words::plain(&sec.title), first.text.trim());
+            let mut words = format!(
+                "{} {}",
+                crate::words::summary_section(sec.kind),
+                first.text.trim()
+            );
             if more > 0 {
                 words.push_str(&format!(" and {more} more"));
             }

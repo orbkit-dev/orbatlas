@@ -19,8 +19,9 @@ At the top:
   `your move 2 · later 64 · ready 0 · not yours 2`.
 - **Find a function or NID**: a search box. A search that finds nothing says so, with the close
   matches ([below](#when-the-queue-shows-nothing-to-do)).
-- **view**: `all`, `sce` (the functions with a known `sce` name), `named`, `no name yet`,
-  `conflicts`, or `not exported` (the functions the image does not export, below).
+- **view**, at the search box's right (`all ▾`): `all`, `sce` (the functions with a known `sce`
+  name), `named`, `no name yet`, `conflicts`, or `not exported` (the functions the image does not
+  export, below). A view other than `all` is drawn in teal, so a narrowed queue says so.
 
 Then come the groups, always in this order:
 

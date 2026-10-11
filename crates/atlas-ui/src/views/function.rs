@@ -22,7 +22,7 @@ use crate::blocks::step_card::{
 };
 use crate::blocks::{ResultPanel, Status, StepCard, StepCardAction, StepList, StepRow};
 use crate::components::{Ask, SourceChoice};
-use crate::theme::{SourceKind, Theme};
+use crate::theme::{SourceKind, Tokens};
 use crate::{LineAt, Selection};
 
 /// What is typed into the card of one step: each input's text (an error's code and text are two),
@@ -215,7 +215,7 @@ impl FunctionView {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
@@ -223,7 +223,7 @@ impl FunctionView {
         strip: &mut dyn FnMut(&mut Ui),
     ) {
         let Some(f) = sel.function.clone() else {
-            ui.label(RichText::new("choose a function").color(t.dim));
+            crate::views::quiet(ui, "choose a function");
             return;
         };
         if self.shown.as_ref() != Some(&f) {
@@ -252,7 +252,7 @@ impl FunctionView {
                         s
                     }
                     Err(Refusal::Loading) => {
-                        ui.label(RichText::new("Loading…").color(t.dim));
+                        crate::views::quiet(ui, "Loading…");
                         return;
                     }
                     Err(r) => {
@@ -447,7 +447,7 @@ impl FunctionView {
                             .map(|a| (a, card))
                     }
                     (Some(_), None) => {
-                        ui.label(RichText::new("Loading…").color(t.dim));
+                        crate::views::quiet(ui, "Loading…");
                         None
                     }
                     (None, _) => {
@@ -1103,7 +1103,11 @@ impl FunctionView {
             Some(Err(r)) => Some((
                 format!("After this step, {file} gets"),
                 Vec::new(),
-                Some(format!("no after-preview: {}", crate::words::refusal(r))),
+                Some(format!(
+                    "{}: {}",
+                    model::NOT_SHOWN,
+                    crate::words::refusal(r)
+                )),
             )),
             None => None,
         };
@@ -1461,7 +1465,7 @@ impl FunctionView {
     fn material(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         s: &Step,
         fill: &FillIn,
@@ -1524,34 +1528,56 @@ impl FunctionView {
     }
 
     /// The pages under SEE ALSO, each removable, and those proposed beyond the card's, each
-    /// added. A reference between pages, it takes no source.
+    /// added. A reference between pages, it takes no source. ATL-55.13: drawn with the atoms, the
+    /// pages as the manual page names them.
     fn see_also(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         function: &FunctionId,
         s: &SeeAlsoChoice,
         _status: &mut Option<String>,
     ) {
+        use crate::atoms::{Button, ButtonKind};
+        let c = &t.colour;
+        let small = |text: &str, colour| {
+            RichText::new(text.to_string())
+                .font(t.font(t.text.small))
+                .color(colour)
+        };
         let mut edit = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("SEE ALSO lists").size(t.small).color(t.muted));
+            ui.spacing_mut().item_spacing.x = t.space.gap;
+            ui.label(small("SEE ALSO lists", c.muted));
             if s.listed.is_empty() {
-                ui.label(RichText::new("no page yet").size(t.small).color(t.faint));
+                ui.label(small("no page yet", c.muted));
             }
             for page in &s.listed {
-                ui.label(RichText::new(page).font(t.mono(t.text)).color(t.bright));
-                if ui.small_button(format!("Remove {page}")).clicked() {
+                ui.label(
+                    RichText::new(page)
+                        .font(t.font(t.text.code))
+                        .color(c.bright),
+                );
+                let remove = format!("Remove {page}");
+                if ui
+                    .add(Button::new(&remove, ButtonKind::Secondary).small())
+                    .clicked()
+                {
                     edit = Some((page.clone(), false));
                 }
             }
         });
         if s.proposed.len() > 1 {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("also proposed").size(t.small).color(t.muted));
+                ui.spacing_mut().item_spacing.x = t.space.gap;
+                ui.label(small("also proposed", c.muted));
                 for page in s.proposed.iter().skip(1) {
-                    if ui.small_button(format!("Add {page}")).clicked() {
+                    let add = format!("Add {page}");
+                    if ui
+                        .add(Button::new(&add, ButtonKind::Proposal).small())
+                        .clicked()
+                    {
                         edit = Some((page.clone(), true));
                     }
                 }
@@ -1579,42 +1605,44 @@ impl FunctionView {
     }
 
     /// FreeBSD's sections the step may pull, paragraph by paragraph: the material of the
-    /// description and errors steps until the manual page is the material column's (stage 6).
+    /// description and errors steps while the code is the material (the manual page is the
+    /// material column's otherwise, stage 6). ATL-55.13: drawn with the atoms, each paragraph in
+    /// a sunken box as the board's page text.
     fn carry(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         c: &CarryView,
         fill: &FillIn,
     ) {
+        use crate::atoms::{Button, ButtonKind, Check};
+        let k = &t.colour;
+        let small = |text: &str, colour| {
+            RichText::new(text.to_string())
+                .font(t.font(t.text.small))
+                .color(colour)
+        };
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("FreeBSD's page").color(t.bright));
+            ui.spacing_mut().item_spacing.x = t.space.gap;
             ui.label(
-                RichText::new("a section pulled from it is marked FreeBSD's, under its licence")
-                    .size(t.small)
-                    .color(t.dim),
+                RichText::new("FreeBSD's page")
+                    .font(t.bold_in(ui.ctx(), t.text.body))
+                    .color(k.bright),
             );
+            ui.label(small(
+                "a section pulled from it is marked FreeBSD's, under its licence",
+                k.muted,
+            ));
         });
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    c.matched
-                        .as_deref()
-                        .map(crate::words::plain)
-                        .unwrap_or_else(|| "no page is matched".into()),
-                )
-                .size(t.small)
-                .color(t.soft),
-            )
-            .wrap(),
-        );
+        let matched = c
+            .matched
+            .as_deref()
+            .map(crate::words::plain)
+            .unwrap_or_else(|| "no page is matched".into());
+        ui.add(egui::Label::new(small(&matched, k.soft)).wrap());
         if let Some(m) = &c.missing {
-            ui.label(
-                RichText::new(crate::words::plain(m))
-                    .size(t.small)
-                    .color(t.red),
-            );
+            ui.add(egui::Label::new(small(&crate::words::plain(m), k.red_soft)).wrap());
         }
         let mut edits = Vec::new();
         for s in c
@@ -1623,19 +1651,29 @@ impl FunctionView {
             .filter(|s| fill.carry.contains(&s.section))
         {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("pull {}", s.title)).color(t.bright));
+                ui.spacing_mut().item_spacing.x = t.space.gap;
+                ui.label(
+                    RichText::new(format!("pull {}", s.title))
+                        .font(t.font(t.text.body))
+                        .color(k.bright),
+                );
                 let (words, colour) = if s.carried {
-                    ("pulled ✓", t.green)
+                    ("pulled", k.green)
                 } else {
-                    ("not pulled", t.muted)
+                    ("not pulled", k.muted)
                 };
-                ui.label(RichText::new(words).size(t.small).color(colour));
+                ui.label(small(words, colour));
                 let label = if s.carried {
                     format!("Drop {}", s.title)
                 } else {
                     format!("Pull {}", s.title)
                 };
-                if ui.button(&label).clicked() {
+                let kind = if s.carried {
+                    ButtonKind::Secondary
+                } else {
+                    ButtonKind::Proposal
+                };
+                if ui.add(Button::new(&label, kind).small()).clicked() {
                     edits.push((
                         s.title.clone(),
                         Edit::Carry {
@@ -1648,59 +1686,47 @@ impl FunctionView {
                 }
             });
             for r in &s.refused {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("× {}", crate::words::plain(r)))
-                            .size(t.small)
-                            .color(t.red),
-                    )
-                    .wrap(),
-                );
+                ui.add(egui::Label::new(small(&crate::words::plain(r), k.red_soft)).wrap());
             }
             if let Some(r) = self.carry_refused.get(&s.title) {
                 refused(ui, r);
             }
-            for (k, p) in s.paragraphs.iter().enumerate() {
+            for (n, p) in s.paragraphs.iter().enumerate() {
                 let key = format!("{}/{}", s.title, p.id);
-                ui.horizontal_top(|ui| {
-                    let mut ticked = p.ticked;
-                    let label = if p.default {
-                        format!("¶{} {} default", k + 1, s.title)
-                    } else {
-                        format!("¶{} {} names {}", k + 1, s.title, p.lacking.join(", "))
-                    };
-                    if ui.checkbox(&mut ticked, &label).changed() {
-                        edits.push((
-                            key.clone(),
-                            Edit::Paragraph {
-                                function: c.function.clone(),
-                                section: s.section,
-                                paragraph: p.id.clone(),
-                                ticked,
-                            },
-                        ));
-                    }
-                });
+                let mut ticked = p.ticked;
+                let label = if p.default {
+                    format!("¶{} {} default", n + 1, s.title)
+                } else {
+                    format!("¶{} {} names {}", n + 1, s.title, p.lacking.join(", "))
+                };
+                if ui.add(Check::new(&mut ticked, &label)).changed() {
+                    edits.push((
+                        key.clone(),
+                        Edit::Paragraph {
+                            function: c.function.clone(),
+                            section: s.section,
+                            paragraph: p.id.clone(),
+                            ticked,
+                        },
+                    ));
+                }
                 if let Some(r) = &p.refused {
-                    ui.label(
-                        RichText::new(format!("× {}", crate::words::plain(r)))
-                            .size(t.small)
-                            .color(t.red),
-                    );
+                    ui.add(egui::Label::new(small(&crate::words::plain(r), k.red_soft)).wrap());
                 }
                 if let Some(r) = self.carry_refused.get(&key) {
                     refused(ui, r);
                 }
                 egui::Frame::new()
-                    .fill(t.bg)
-                    .inner_margin(egui::Margin::symmetric(8, 4))
+                    .fill(k.sunken)
+                    .corner_radius(f32::from(t.radius.frame))
+                    .inner_margin(egui::Margin::symmetric(10, 6))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.add(
                             egui::Label::new(
                                 RichText::new(p.rendered.join("\n"))
-                                    .font(t.mono(t.small))
-                                    .color(if p.ticked { t.soft } else { t.dim }),
+                                    .font(t.font(t.text.small))
+                                    .color(if p.ticked { k.fg } else { k.muted }),
                             )
                             .wrap(),
                         );

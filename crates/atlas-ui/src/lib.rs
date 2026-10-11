@@ -23,7 +23,7 @@ use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, Projects, Refusal, Tok
 
 use keys::KeyMap;
 use shell::{command_action, plain_key, Palette};
-use theme::Theme;
+use theme::Tokens;
 use views::code::CodeView;
 use views::constants::{ConstantsView, ValuesRows};
 use views::function::FunctionView;
@@ -254,7 +254,7 @@ pub trait Previewer {
 pub struct AtlasUi {
     /// The project, reached through [`cache::Cached`] (ATL-13): every view asks it each frame.
     pub atlas: Box<dyn Atlas>,
-    pub theme: Theme,
+    pub theme: Tokens,
     /// The workspace of the top bar shown (ATL-55.5).
     pub workspace: Workspace,
     /// What Functions' material column shows.
@@ -459,7 +459,7 @@ impl AtlasUi {
             library_given: None,
             drawn: false,
             atlas,
-            theme: Theme::default(),
+            theme: Tokens::default(),
             workspace: Workspace::default(),
             material: Material::default(),
             material_choice: MaterialChoice::default(),
@@ -969,8 +969,16 @@ impl AtlasUi {
                 continue;
             };
             let plain = plain_key(s.logical_key) && s.modifiers.is_none();
-
-            if (plain && (typing || popup)) || (!plain && modal) || !self.enabled(c.id) {
+            // ATL-55.13: a navigation key with a modifier (Alt+← for Back, 12.8) is a field's
+            // while one takes text (a word to the left), and a bare arrow is not reached with
+            // Alt held.
+            let moves = plain_key(s.logical_key) && !s.modifiers.is_none();
+            let alt = ctx.input(|i| i.modifiers.alt);
+            if (plain && (typing || popup || alt))
+                || (moves && typing)
+                || (!plain && modal)
+                || !self.enabled(c.id)
+            {
                 continue;
             }
             // ⌘A in a field selects the field's text, and ⌘Z undoes what was typed there.
@@ -1133,7 +1141,7 @@ impl AtlasUi {
     /// What the context line opens (board `Firmware`): the firmware looked at and the one it is
     /// compared with, the viewer's; the platform and the SDK level are in Project. Closed by Esc or
     /// a press elsewhere.
-    fn versions_popover(&mut self, ctx: &egui::Context, t: &Theme, under: Rect) {
+    fn versions_popover(&mut self, ctx: &egui::Context, t: &Tokens, under: Rect) {
         if !self.versions_open {
             return;
         }
@@ -1398,7 +1406,7 @@ impl AtlasUi {
 
     pub fn ui(&mut self, ui: &mut Ui) {
         if !self.installed {
-            self.theme.install(ui.ctx());
+            theme::install(ui.ctx(), &self.theme);
             self.installed = true;
         }
         let t = self.theme.clone();
@@ -1914,7 +1922,7 @@ pub const MATERIAL_BOTH: &str = "Both";
 
 struct Viewer<'a> {
     atlas: &'a mut dyn Atlas,
-    theme: &'a Theme,
+    theme: &'a Tokens,
     sel: &'a mut Selection,
     code: &'a mut CodeView,
     functions: &'a mut FunctionsView,
@@ -2134,7 +2142,7 @@ impl Viewer<'_> {
             r
         });
         let mut rest = rect;
-        rest.min.y = head.bottom() + f32::from(t.pad).max(8.0);
+        rest.min.y = head.bottom() + t.space.card_gap.max(8.0);
         // ATL-55.11, board `Firmware`: another firmware compared: where the code differs, over it.
         if let (views::firmware::Looking::Comparing { own, other }, Material::Code, Some(f)) =
             (self.looking, *self.material, self.sel.function.clone())
@@ -2207,25 +2215,39 @@ impl Viewer<'_> {
             // A page an evidence entry leads to, read in place, its links followed in the view.
             Aside::Page => {
                 let head = blocks::shell::column(ui, rect, |ui| {
-                    ui.horizontal(|ui| {
-                        // ATL-55.11: the head in the boards' type, its way back a button of theirs.
-                        let tk = theme::Tokens::of(ui.ctx());
-                        ui.label(
-                            RichText::new(Tab::Freebsd.title())
-                                .font(tk.bold_in(ui.ctx(), tk.text.body))
-                                .color(tk.colour.bright),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let back =
-                                atoms::Button::new(BACK_TO_EVIDENCE, atoms::ButtonKind::Secondary)
-                                    .small();
-                            if ui.add(back).clicked() {
-                                *self.aside = Aside::Evidence;
-                            }
-                        });
-                    })
-                    .response
-                    .rect
+                    // ATL-55.11: the head in the boards' type, its way back a button of theirs;
+                    // ATL-55.13: the button under the title where the column has no room for both.
+                    let tk = theme::Tokens::of(ui.ctx());
+                    let font = tk.bold_in(ui.ctx(), tk.text.body);
+                    let title = RichText::new(Tab::Freebsd.title())
+                        .font(font.clone())
+                        .color(tk.colour.bright);
+                    let back =
+                        atoms::Button::new(BACK_TO_EVIDENCE, atoms::ButtonKind::Secondary).small();
+                    let need = ui.ctx().fonts_mut(|f| {
+                        f.layout_no_wrap(Tab::Freebsd.title().into(), font, tk.colour.bright)
+                            .size()
+                            .x
+                    }) + tk.space.gap
+                        + back.size(ui).x;
+                    let pressed = if need <= ui.available_width() {
+                        ui.horizontal(|ui| {
+                            ui.label(title);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.add(back).clicked()
+                            })
+                            .inner
+                        })
+                    } else {
+                        ui.vertical(|ui| {
+                            ui.label(title);
+                            ui.add(back).clicked()
+                        })
+                    };
+                    if pressed.inner {
+                        *self.aside = Aside::Evidence;
+                    }
+                    pressed.response.rect
                 });
                 let mut rest = rect;
                 rest.min.y = head.bottom() + 8.0;

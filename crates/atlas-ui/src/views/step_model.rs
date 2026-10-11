@@ -381,6 +381,9 @@ pub fn preview_lines(lines: &[DiffLine], limit: usize) -> (Vec<(Mark, String)>, 
 
 /// What the after-preview says where the edit would leave no manual page written, before why.
 pub const PAGE_GONE: &str = "The manual page would not be written";
+/// What the after-preview says where what a step changes cannot be worked out (ATL-55.13: the
+/// tool's word for it, "after-preview", is not the person's).
+pub const NOT_SHOWN: &str = "What this step changes cannot be shown";
 
 /// A block of a page as the result or the after-preview draws it, with its mark; a fold's words
 /// are a [`Prose::Para`] of one line, marked [`Mark::Folded`].

@@ -24,6 +24,7 @@ pub const STANDARD: &[&str] = &[
     "Cmd+C",
     "Cmd+A",
     "Cmd+OpenBracket",
+    "Alt+ArrowLeft",
     "Escape",
     "ArrowLeft",
     "ArrowRight",
@@ -33,6 +34,14 @@ pub const STANDARD: &[&str] = &[
     // ATL-39: Rename, as the platforms' file browsers and editors bind it.
     "F2",
 ];
+
+/// A command's keys in the map's text: one, or a list.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Keys {
+    One(String),
+    Many(Vec<String>),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyMap {
@@ -67,21 +76,30 @@ pub fn chord(text: &str) -> Result<KeyboardShortcut, String> {
 }
 
 impl KeyMap {
-    /// A key map's text: a RON map of a command's id to its key. An id no command has, a key
-    /// that is none, and one key for two commands are refused.
+    /// A key map's text: a RON map of a command's id to its key, or to a list of its keys
+    /// (ATL-55.13, docs/ui/redesign.md 12.8: Back is both `Cmd+OpenBracket` and `Alt+ArrowLeft`).
+    /// An id no command has, a key that is none, an empty list and one key for two commands are
+    /// refused.
     pub fn parse(text: &str) -> Result<KeyMap, String> {
-        let raw: BTreeMap<String, String> =
+        let raw: BTreeMap<String, Keys> =
             ron::from_str(text).map_err(|e| format!("the key map does not read: {e}"))?;
         let mut binds: Vec<(String, KeyboardShortcut)> = Vec::new();
-        for (id, key) in raw {
+        for (id, keys) in raw {
             if !COMMANDS.iter().any(|c| c.id == id) {
                 return Err(format!("{id:?} is no command"));
             }
-            let shortcut = chord(&key).map_err(|e| format!("{id}: {e}"))?;
-            if let Some((other, _)) = binds.iter().find(|(_, s)| *s == shortcut) {
-                return Err(format!("{key:?} is the key of {other} and of {id}"));
+            let keys = match keys {
+                Keys::One(k) => vec![k],
+                Keys::Many(k) if k.is_empty() => return Err(format!("{id}: no key")),
+                Keys::Many(k) => k,
+            };
+            for key in keys {
+                let shortcut = chord(&key).map_err(|e| format!("{id}: {e}"))?;
+                if let Some((other, _)) = binds.iter().find(|(_, s)| *s == shortcut) {
+                    return Err(format!("{key:?} is the key of {other} and of {id}"));
+                }
+                binds.push((id.clone(), shortcut));
             }
-            binds.push((id, shortcut));
         }
         Ok(KeyMap { binds })
     }
@@ -100,13 +118,26 @@ impl KeyMap {
         }
     }
 
-    /// The key of the command `id`, where it has one.
+    /// The key of the command `id`, where it has one: its first, where it has several.
     pub fn shortcut(&self, id: &str) -> Option<KeyboardShortcut> {
         self.binds.iter().find(|(c, _)| c == id).map(|(_, s)| *s)
     }
 
-    /// The key of `id` as the platform writes it (⌘S on a Mac).
+    /// The key of `id` as the platform writes it (⌘S on a Mac); its keys joined by "or" where it
+    /// has several.
     pub fn words(&self, ctx: &egui::Context, id: &str) -> Option<String> {
+        let keys: Vec<String> = self
+            .binds
+            .iter()
+            .filter(|(c, _)| c == id)
+            .map(|(_, s)| key_words(&ctx.format_shortcut(s)))
+            .collect();
+        (!keys.is_empty()).then(|| keys.join(" or "))
+    }
+
+    /// The first key of `id` as the platform writes it: what a hint beside a button shows, where
+    /// the shortcut sheet says every key.
+    pub fn first_words(&self, ctx: &egui::Context, id: &str) -> Option<String> {
         self.shortcut(id)
             .map(|s| key_words(&ctx.format_shortcut(&s)))
     }
@@ -127,15 +158,35 @@ impl Default for KeyMap {
 /// A key as the boards write it (ATL-55.11, board `Palette`): `Ctrl+[`, not egui's
 /// `Ctrl+OpenBracket`; `Esc`, not `Escape`.
 pub fn key_words(formatted: &str) -> String {
-    [
+    let words = [
         ("OpenBracket", "["),
         ("CloseBracket", "]"),
         ("Escape", "Esc"),
+        // egui's arrows on a Mac, which the face lacks: the arrows of the boards (12.8: Alt+←).
+        ("⏴", "←"),
+        ("⏵", "→"),
+        ("⏶", "↑"),
+        ("⏷", "↓"),
     ]
     .iter()
     .fold(formatted.to_string(), |w, (name, word)| {
         w.replace(name, word)
-    })
+    });
+    // An arrow with a modifier as the boards write it (Alt+←); a bare arrow keeps its name.
+    if !formatted.contains('+') {
+        return words;
+    }
+    words
+        .split('+')
+        .map(|part| match part {
+            "Left" => "←",
+            "Right" => "→",
+            "Up" => "↑",
+            "Down" => "↓",
+            other => other,
+        })
+        .collect::<Vec<_>>()
+        .join("+")
 }
 
 fn viewer_path() -> Option<PathBuf> {
@@ -186,6 +237,21 @@ mod tests {
         assert_eq!(
             chord("Enter"),
             Ok(KeyboardShortcut::new(Modifiers::NONE, Key::Enter))
+        );
+    }
+
+    /// ATL-55.13 (12.8): a command takes a list of keys; Back has two by default. The controls: an
+    /// empty list, and a key of the list another command has, are refused.
+    #[test]
+    fn a_command_takes_a_list_of_keys() {
+        let back = |m: &KeyMap| m.binds().iter().filter(|(c, _)| c == "go.back").count();
+        assert_eq!(back(&KeyMap::default()), 2);
+        let two = KeyMap::parse(r#"{"go.back": ["Cmd+OpenBracket", "Alt+ArrowLeft"]}"#);
+        assert_eq!(two.as_ref().map(back), Ok(2));
+        assert!(KeyMap::parse(r#"{"go.back": []}"#).is_err());
+        assert!(
+            KeyMap::parse(r#"{"go.back": ["Alt+ArrowLeft", "Cmd+S"], "file.save": "Cmd+S"}"#)
+                .is_err()
         );
     }
 

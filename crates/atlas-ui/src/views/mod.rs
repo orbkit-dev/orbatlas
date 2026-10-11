@@ -22,10 +22,8 @@ pub mod project;
 pub mod review;
 pub mod split;
 pub mod step_model;
-pub mod step_panel;
 pub mod structure_model;
 pub mod structures;
-pub mod summary;
 
 /// ATL-55.11, board `States`: what did not load, said where it would have been drawn, with the
 /// way on (no dead end); while it is still asked, Loading.
@@ -45,3 +43,14 @@ pub fn unread(ui: &mut egui::Ui, r: &atlas_api::Refusal) {
         .show(ui);
 }
 pub mod xref;
+
+/// What stands where nothing is shown yet ("choose a function", "Loading…", "no library"): muted,
+/// as the boards set a note (ATL-55.13: no faint text on the boards).
+pub fn quiet(ui: &mut egui::Ui, words: &str) {
+    let t = crate::theme::Tokens::of(ui.ctx());
+    ui.label(
+        egui::RichText::new(words)
+            .font(t.font(t.text.body))
+            .color(t.colour.muted),
+    );
+}

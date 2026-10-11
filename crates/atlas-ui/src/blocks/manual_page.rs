@@ -464,15 +464,8 @@ impl<'a> ManualPage<'a> {
             let mut ticked = item.ticked;
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = t.space.gap;
-                let r = ui.checkbox(&mut ticked, "");
-                r.widget_info(|| {
-                    WidgetInfo::selected(
-                        WidgetType::Checkbox,
-                        true,
-                        item.ticked,
-                        tick_label(section, item.label),
-                    )
-                });
+                let named = tick_label(section, item.label);
+                let r = ui.add(crate::atoms::Check::new(&mut ticked, "").named(&named));
                 if r.changed() {
                     *action = Some(ManualAction::Tick {
                         section: k,

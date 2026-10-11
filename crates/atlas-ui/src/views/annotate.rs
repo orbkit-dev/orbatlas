@@ -4,7 +4,7 @@
 //! source it is offered as one line, "change" opening the one source form for its subject
 //! (ATL-2.9), and keeps a refusal beside the field it is about.
 
-use egui::{Id, RichText, Ui};
+use egui::{Id, Ui};
 
 use atlas_api::{
     Atlas, Command, CustomizeForm, Edit, FormFor, FunctionId, Internal, InternalPrototype, LocalId,
@@ -12,38 +12,13 @@ use atlas_api::{
 };
 
 use super::customize::Outcome;
-use crate::components::{panel, source_words, SourceChoice};
-use crate::theme::Theme;
+use crate::components::{source_words, SourceChoice};
 use crate::LineAt;
 
-fn field(ui: &mut Ui, label: &str, text: &mut String, salt: &str) -> egui::Response {
-    let r = ui.add(
-        egui::TextEdit::singleline(text)
-            .desired_width(f32::INFINITY)
-            .id_salt(salt),
-    );
-    let l = label.to_string();
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, &l));
-    r
-}
-
-fn refused(ui: &mut Ui, t: &Theme, r: &Option<Refusal>, of: Option<&str>) {
-    let Some(r) = r else { return };
-    let why = match r {
-        Refusal::Refused { field, why } if field.as_deref() == of => why.clone(),
-        Refusal::Refused { field: Some(f), .. } if of.is_none() && f != "name" => {
-            crate::words::refusal(r)
-        }
-        Refusal::Refused { .. } => return,
-        other if of.is_none() => crate::words::refusal(other),
-        _ => return,
-    };
-    let _ = t;
-    crate::blocks::Refused::new(&crate::words::plain(&why))
-        .precise(&crate::words::precise(&why))
-        .note(crate::words::NOTHING_CHANGED)
-        .show(ui);
-}
+/// The panel's title, the line over the prototype, and the link that adds a parameter.
+pub const TITLE: &str = "Name this function";
+pub const PROTOTYPE: &str = "Its prototype, for reading only: never a header's.";
+pub const ADD_PARAMETER: &str = "+ parameter";
 
 fn run(atlas: &mut dyn Atlas, against: Revision, edit: Edit) -> Result<String, Refusal> {
     atlas.command(Command { against, edit }).map(|a| a.message)
@@ -328,13 +303,12 @@ impl LabelDialog {
         }
     }
 
-    pub fn ui(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        line: Option<&LineAt>,
-    ) -> Outcome {
+    /// The panel (ATL-55.13, board `Unnamed`'s label for reading only, drawn as the code's other
+    /// edit panels): the name, the names its code's facts propose (each taken with Take, saying
+    /// its fact), the prototype for reading only, the source, Apply and Cancel.
+    pub fn ui(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, line: Option<&LineAt>) -> Outcome {
+        use crate::atoms::Refusal as FieldRefusal;
+        use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
         // ATL-55.14: the source panel in the dialog's place while it is open.
         let ask = crate::components::Ask {
             subject: None,
@@ -351,117 +325,175 @@ impl LabelDialog {
         if let Ok(i) = &internal {
             self.fill(i);
         }
-        let about = format!("fn_{:x} · for reading only", self.address);
-        let r = panel(
-            ui,
-            t,
-            Id::new("name-this-function"),
-            "Name this function",
-            &about,
-            |ui| {
-                let callers = match &internal {
-                    Ok(i) => format!(", {} site(s) of the image call it", i.callers),
-                    Err(_) => String::new(),
-                };
-                ui.label(
-                    RichText::new(format!(
-                        "a start at {:#x} the image does not export{callers}",
-                        self.address
-                    ))
-                    .size(t.small)
-                    .color(t.soft),
-                );
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("name").color(t.muted));
-                    field(ui, "name", &mut self.name, "label-name");
-                });
-                refused(ui, t, &self.refusal, Some("name"));
-                let mut out = Outcome::Open;
-                // The names its code's facts propose, each taken in one edit.
-                if let Ok(i) = &internal {
-                    for n in &i.names {
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.button(format!("Take {}", n.name)).clicked() {
-                                out = self.take(atlas, n.edit.clone());
-                            }
-                            ui.label(
-                                RichText::new(crate::words::plain(&n.fact))
-                                    .size(t.small)
-                                    .color(t.dim),
-                            );
-                        });
-                    }
-                }
-                ui.separator();
-                ui.label(
-                    RichText::new("prototype · for reading only, never a header's")
-                        .size(t.small)
-                        .color(t.muted),
-                );
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("returns").color(t.muted));
-                    field(ui, "returns", &mut self.returns, "label-returns");
-                });
-                let mut remove = None;
-                // ATL-55.7: one under the other, in the evidence column's width.
-                for (k, (ty, name)) in self.params.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("parameter {}", k + 1)).color(t.muted));
-                        if ui.small_button("remove").clicked() {
-                            remove = Some(k);
-                        }
-                    });
-                    field(
-                        ui,
-                        &format!("parameter {} type", k + 1),
-                        ty,
-                        &format!("label-param-type-{k}"),
-                    );
-                    field(
-                        ui,
-                        &format!("parameter {} name", k + 1),
-                        name,
-                        &format!("label-param-name-{k}"),
-                    );
-                }
-                if let Some(k) = remove {
-                    self.params.remove(k);
-                }
-                let ceiling = internal.as_ref().ok().and_then(|i| i.ceiling);
-                let room = ceiling.is_none_or(|c| self.params.len() < c as usize);
-                if ui
-                    .add_enabled(room, egui::Button::new("+ parameter"))
-                    .clicked()
-                {
-                    self.params.push((String::new(), String::new()));
-                }
-                if let Ok(i) = &internal {
-                    ui.label(
-                        RichText::new(crate::words::plain(&i.measured))
-                            .size(t.small)
-                            .color(t.dim),
-                    );
-                }
-                refused(ui, t, &self.refusal, Some("prototype"));
-                self.source.ui(ui, t);
-                refused(ui, t, &self.refusal, None);
-                ui.horizontal_wrapped(|ui| {
-                    let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
-                        .fill(t.green);
-                    if ui.add(apply).clicked() {
-                        out = self.apply(atlas);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        out = Outcome::Close;
-                    }
-                });
-                out
-            },
+        let callers = match &internal {
+            Ok(i) if i.callers == 1 => ", called from 1 place in the image".to_string(),
+            Ok(i) => format!(", called from {} places in the image", i.callers),
+            Err(_) => String::new(),
+        };
+        let about = format!(
+            "A start at {:#x} the image does not export{callers}.",
+            self.address
         );
-        if r.should_close {
-            Outcome::Close
-        } else {
-            r.inner
+        let field_refused = |of: &str| match &self.refusal {
+            Some(Refusal::Refused {
+                field: Some(f),
+                why,
+            }) if f == of => Some(crate::words::plain(why)),
+            _ => None,
+        };
+        let name_refused = field_refused("name");
+        let prototype_refused = field_refused("prototype");
+        let general = match &self.refusal {
+            Some(Refusal::Refused { field: Some(f), .. }) if f == "name" || f == "prototype" => {
+                None
+            }
+            Some(r) => Some(crate::words::refusal(r)),
+            None => None,
+        };
+        let names: Vec<(String, String, Edit)> = match &internal {
+            Ok(i) => i
+                .names
+                .iter()
+                .enumerate()
+                .map(|(k, n)| (format!("take-{k}"), n.clone()))
+                .map(|(k, n)| (k, crate::words::plain(&n.fact), n.edit))
+                .collect(),
+            Err(_) => Vec::new(),
+        };
+        let proposed: Vec<String> = match &internal {
+            Ok(i) => i.names.iter().map(|n| n.name.clone()).collect(),
+            Err(_) => Vec::new(),
+        };
+        let measured = internal
+            .as_ref()
+            .ok()
+            .map(|i| crate::words::plain(&i.measured));
+        let ceiling = internal.as_ref().ok().and_then(|i| i.ceiling);
+        let room = ceiling.is_none_or(|c| self.params.len() < c as usize);
+        let keys: Vec<[String; 5]> = (0..self.params.len())
+            .map(|k| {
+                [
+                    format!("parameter {}", k + 1),
+                    format!("param-type-{k}"),
+                    format!("param-name-{k}"),
+                    format!("parameter {} type", k + 1),
+                    format!("parameter {} name", k + 1),
+                ]
+            })
+            .collect();
+        let removes: Vec<(String, String)> = (0..self.params.len())
+            .map(|k| (format!("remove-{k}"), format!("remove parameter {}", k + 1)))
+            .collect();
+        let mut parts = vec![PanelPart::Field(
+            PanelField::new("name", "name", &self.name)
+                .current(true)
+                .refusal(
+                    name_refused
+                        .as_deref()
+                        .map(|text| FieldRefusal { text, fixes: &[] }),
+                ),
+        )];
+        for ((key, why, _), name) in names.iter().zip(&proposed) {
+            parts.push(PanelPart::Offer { key, name, why });
+        }
+        parts.push(PanelPart::Text(PROTOTYPE));
+        parts.push(PanelPart::Field(PanelField::new(
+            "returns",
+            "returns",
+            &self.returns,
+        )));
+        for (k, (ty, name)) in self.params.iter().enumerate() {
+            let [title, ty_key, name_key, ty_label, name_label] = &keys[k];
+            parts.push(PanelPart::Group {
+                title,
+                tag: None,
+                text: "",
+                fields: vec![
+                    PanelField::new(ty_key, "type", ty).accessible(ty_label),
+                    PanelField::new(name_key, "name", name).accessible(name_label),
+                ],
+                marked: false,
+            });
+            parts.push(PanelPart::Link {
+                key: &removes[k].0,
+                text: &removes[k].1,
+            });
+        }
+        if room {
+            parts.push(PanelPart::Link {
+                key: "add",
+                text: ADD_PARAMETER,
+            });
+        }
+        if let Some(m) = &measured {
+            parts.push(PanelPart::Measured(m));
+        }
+        if let Some(p) = &prototype_refused {
+            parts.push(PanelPart::Refused(p));
+        }
+        if let Some(g) = &general {
+            parts.push(PanelPart::Refused(g));
+        }
+        let (kind, text, open) = source_words(&self.source);
+        let action = EditPanel::new(
+            Id::new(("name-this-function", &self.function, self.address)),
+            TITLE,
+            crate::theme::Destination::Reading,
+        )
+        .about(Some(&about))
+        .parts(parts)
+        .source(Some(SourceRow {
+            kind,
+            text: &text,
+            required: false,
+            open,
+        }))
+        .show(ui);
+        match action {
+            Some(PanelAction::Edited(key, text)) => {
+                match key.as_str() {
+                    "name" => self.name = text,
+                    "returns" => self.returns = text,
+                    k => {
+                        let at = |p: &str| k.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
+                        if let Some(p) = at("param-type-").and_then(|n| self.params.get_mut(n)) {
+                            p.0 = text;
+                        } else if let Some(p) =
+                            at("param-name-").and_then(|n| self.params.get_mut(n))
+                        {
+                            p.1 = text;
+                        }
+                    }
+                }
+                self.refusal = None;
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) if k == "add" => {
+                self.params.push((String::new(), String::new()));
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) => {
+                if let Some(n) = k
+                    .strip_prefix("remove-")
+                    .and_then(|n| n.parse::<usize>().ok())
+                {
+                    if n < self.params.len() {
+                        self.params.remove(n);
+                    }
+                    return Outcome::Open;
+                }
+                match names.into_iter().find(|(key, _, _)| *key == k) {
+                    Some((_, _, edit)) => self.take(atlas, edit),
+                    None => Outcome::Open,
+                }
+            }
+            Some(PanelAction::ChangeSource) => {
+                self.source.toggle();
+                Outcome::Open
+            }
+            Some(PanelAction::Apply) => self.apply(atlas),
+            Some(PanelAction::Cancel) => Outcome::Close,
+            _ => Outcome::Open,
         }
     }
 

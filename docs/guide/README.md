@@ -134,7 +134,7 @@ The keys are the platform's standard ones:
 | ⌘Q | quit |
 | ⌘C, ⌘A | copy, select everything (in the C) |
 | ⌘L | show or hide the list on the left |
-| ⌘[ | back to where you came from |
+| ⌘[ or Alt+← | back to where you came from |
 | arrows | move through the code, name by name |
 | Esc | close a menu, a card or a panel without applying it |
 | ? | the shortcut sheet |

@@ -158,6 +158,11 @@ pub const RETIRED: &[&str] = &[
     "ATL-#",
     "exhausted",
     "untouched",
+    // ATL-55.13: bytes no field claims are untouched bytes (12.5); a step's preview is what it
+    // changes.
+    "gap",
+    "gaps",
+    "after-preview",
     "contradicts",
     "floor",
     "ceiling",
@@ -197,13 +202,18 @@ pub fn retired(text: &str) -> Vec<&'static str> {
 
 /// `text` without the boards' own plain use of a retired word (ATL-55.12, board `Main`): an
 /// argument that goes to a callee "untouched" says what the code does with it, not the queue's
-/// retired group.
+/// retired group; so do bytes no field claims (ATL-55.13, docs/ui/redesign.md 12.5: "4 untouched
+/// bytes at +0x34", "Leave them untouched", "left untouched").
 fn handed_on(text: &str) -> String {
     let words: Vec<&str> = text.split(' ').collect();
     let mut out: Vec<&str> = Vec::new();
     for (i, w) in words.iter().enumerate() {
         let untouched = w.trim_end_matches(['.', ',', ';']) == "untouched";
-        if untouched && words[..i].iter().any(|w| *w == "goes" || *w == "hands") {
+        let bytes = words.get(i + 1).is_some_and(|n| n.starts_with("byte"))
+            || i.checked_sub(1)
+                .and_then(|k| words.get(k))
+                .is_some_and(|p| ["them", "left", "are", "is"].contains(p));
+        if untouched && (bytes || words[..i].iter().any(|w| *w == "goes" || *w == "hands")) {
             continue;
         }
         out.push(w);

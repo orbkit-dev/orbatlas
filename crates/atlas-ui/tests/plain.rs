@@ -413,6 +413,8 @@ fn the_matcher_finds_each_retired_word_and_only_it() {
         ("the listing", vec!["the listing"]),
         ("Bind to set…", vec!["Bind"]),
         ("3 untouched", vec!["untouched"]),
+        ("the gap at +0x34", vec!["gap"]),
+        ("no after-preview: refused", vec!["after-preview"]),
     ] {
         assert_eq!(retired(text), words, "{text:?}");
     }
@@ -427,6 +429,10 @@ fn the_matcher_finds_each_retired_word_and_only_it() {
         "argue 0",
         // Board Main's own words: an argument handed on as it is.
         "Argument 2 goes to rename untouched.",
+        // ATL-55.13 (12.5): bytes no field claims.
+        "4 untouched bytes at +0x34",
+        "Leave them untouched",
+        "a gapless run",
     ] {
         assert_eq!(retired(text), Vec::<&str>::new(), "{text:?}");
     }

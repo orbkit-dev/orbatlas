@@ -112,11 +112,11 @@ fn the_reader_follows_its_links_in_the_view_and_back() {
         .query_all_by_label_contains("a synthetic function of the fixtures")
         .next()
         .is_some());
-    click(&mut h, "← back");
+    click(&mut h, atlas_ui::views::manual::BACK);
     assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
     // Control: Back to the evidence puts the evidence back, and the reader is gone.
     click(&mut h, "Back to the evidence");
-    assert!(!has(&h, "← back"));
+    assert!(!has(&h, atlas_ui::views::manual::BACK));
     assert!(has(&h, "Evidence"));
 }
 
@@ -166,7 +166,7 @@ fn link_pixels(h: &mut Harness<'_, AtlasUi>, label: &str) -> usize {
     let rect = h.get_by_label(label).rect();
     let ppp = h.ctx.pixels_per_point();
     let image = h.render().expect("wgpu renders the page");
-    let link = h.state().theme.teal; // the boards' link colour (ATL-55.6)
+    let link = h.state().theme.colour.teal; // the boards' link colour (ATL-55.6)
     let near = |a: u8, b: u8| a.abs_diff(b) < 40;
     let mut n = 0;
     for y in (rect.top() * ppp) as u32..(rect.bottom() * ppp) as u32 {

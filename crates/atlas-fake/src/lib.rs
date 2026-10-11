@@ -1324,7 +1324,7 @@ impl Atlas for Fake {
                 .iter()
                 .find(|(e, _)| e == edit)
                 .map(|(_, p)| p),
-            || format!("the after-preview of a {} edit", edit.family()),
+            || format!("what an edit of the {} changes", edit.family()),
         )?
     }
 

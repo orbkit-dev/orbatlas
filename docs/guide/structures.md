@@ -52,8 +52,8 @@ uint32_t**), and nothing changes.
 
 **What kind is it?** asks one question with its answers as cards, each saying what it means and
 the line of the header it gives: a structure its callers see (its fields declared), or opaque
-(callers only pass a pointer to it, and the header names it and nothing more). **Mark it unsure**
-says the answer is not settled yet.
+(callers only pass a pointer to it, and the header names it and nothing more). **Mark it unsure**,
+in any field's menu, says the structure is not settled yet; **Not unsure any more** takes it back.
 
 ## Module state
 
@@ -88,7 +88,8 @@ dismissed stays dismissed, for you, until a new measurement. Bytes no field clai
 touches, through any instance, that only round where they begin up to a multiple of 8, 4 or 2
 (the next field's offset, or the structure's size) are proposed as padding: `uint8_t [N]` under
 the name the bytes get from their offset (`unmeasured52`), the measurement its source. **Mark as
-padding** takes it, **Leave the gap** leaves them as they are; the C does not change.
+padding** takes it, **Leave them untouched** leaves them as they are; the C does not change. A
+proposal of padding is listed by its bytes: `4 untouched bytes at +0x34`.
 
 **Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
 Name… ([Globals](globals.md)), opens Module state at the structure.

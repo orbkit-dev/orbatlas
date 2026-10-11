@@ -6,7 +6,9 @@ docs/ui/redesign.md sections 9 and 11, the coordinator's stage 7 and 8 reports, 
 (ATL-46, ATL-52, ATL-55.11, ATL-56.x, ATL-58).
 
 **Stage 9 (ATL-55.11) is not included yet**: it is still running. What earlier stages left to it is
-listed at the end, not counted.
+listed at the end, not counted. ATL-55.13 (the last sweep, docs/ui/redesign.md 12) marks what it
+closes under each item and lists, at the very end, what its walk over every screen still found
+different from the boards.
 
 | Group | Items |
 |---|---|
@@ -273,16 +275,23 @@ project, or both? Its backend follows from the answer (see B4, B7).
 **D4. "Mark it unsure" on a structure.** Board Structures. Board: no unsure mark. App: kept
 (`StructureUnsure`); ATL-55.1 listed it as having no place. Stage ATL-55.9. Covered: none.
 Question: keep the unsure mark, or drop it from the UI (and the API)?
+Closed by ATL-55.13 (12.4): kept, in every field's menu (Mark it unsure / Not unsure any more), off
+the kind's panel.
 
 **D5. "gap" for unclaimed bytes.** Structures, byte map. Board vocabulary (section 3) retires
 "gap" for the step kind; Structures also says "gap" for bytes no field claims. App: not reported
 as settled. Stage ATL-55.1 (vocabulary). Covered: none.
 Question: is the unclaimed-bytes sense renamed too, and to what?
+Closed by ATL-55.13 (12.5): "untouched bytes" in Module state (`4 untouched bytes at +0x34`, Leave
+them untouched, left untouched, a field row with no name and no access); "gap", "gaps" and
+"after-preview" are retired words held by tests/plain.rs.
 
 **D6. Choice chips or selects.** Project, "What you are looking at". Board: selects for compare,
 SDK, platform. App: choice chips. Stage ATL-55.10 reported it as egui's; egui has a combo box, so
 this is a choice, not a limit. Covered: none.
 Question: chips (all options visible) or a select, as drawn?
+Closed by ATL-55.13 (12.6): platform, compare to and SDK level are selects (atoms::Select, egui's
+ComboBox styled to the board); the firmware stays a fixed line (C8).
 
 ---
 
@@ -399,6 +408,8 @@ older: ATL-56.4.)
 
 **A1.** The "view" picker under the search (all, sce, named, no name yet, conflicts, not exported;
 ATL-39). Queue. ATL-55.6.
+Closed by ATL-55.13 (12.7): a filter inside the search field (`all ▾`, teal once it narrows), its
+menu drawn as the boards draw one.
 
 **A2.** "Split here" kept in the API and the palette (left the menu). ATL-55.7.
 
@@ -478,3 +489,44 @@ unprefixed.h and system-image headers is not stated.
 - Firmware compare UI (backend in B7).
 - Shortcut sheet (`?` refused by `chord()` today).
 - Menu items with no place: Copy the declaration, Next / Previous step, "hide the notes".
+- ATL-55.13: of this list, the menu bar, status and notes bars, the palette, close matches, the
+  check on every letter, Saving, the firmware compare UI and the shortcut sheet are ATL-55.11's
+  (done); Copy the declaration and Next / Previous step are in the palette.
+
+---
+
+## After ATL-55.13: the walk over every screen, board beside app
+
+ATL-55.13 brought what stage 9's sweep found still drawn the old way to the boards: no view,
+component or shell draws a default egui widget or writes a colour (tests/gallery.rs
+`no_view_draws_a_default_widget_or_a_colour_of_its_own`, with its controls); the old Theme is gone,
+every view draws from the tokens; Name this function is an EditPanel (board `Unnamed`'s reading
+label); the page reader's head, the material under a documentation step's card (SEE ALSO, FreeBSD's
+sections), an argument's values (an InfoCard), Split's refusal and the states' words ("choose a
+function", "Loading…") use the atoms and the muted note; the dead StepPanel, summary card, StepRow,
+Pill and modal panel are removed. Words: the facts' sections are worded by their kind ("in its
+image," for the backend's "reached by (this image)"); "no after-preview: …" is "What this step
+changes cannot be shown: …". 12.4 to 12.8 are done (D4, D5, D6, A1 above; Back on ⌘[ and Alt+←,
+the key map taking a list of keys, the sheet saying both).
+
+Every board was drawn (headless Chromium) beside the app's image of the same screen over tiny's
+recordings. What still differs, with its reason:
+
+| Where | What differs | Why |
+|---|---|---|
+| Every board | weight 500, CSS line-height, dashes, italics (E1-E3) | egui |
+| Project | the select's ▾ is egui's triangle, not the browser's chevron | egui (ComboBox) |
+| Local, Global | radio buttons in egui's style (E5) | egui |
+| Every input | the text field is egui's TextEdit in the board's box | egui |
+| The page reader (an evidence entry's page) | the page through egui_commonmark: its headings plain, not the sections of board `Errors` with what the function's page takes | open question for the owner: the reader follows `man:` links and selects across paragraphs, which Prose does not yet; FreeBSD's page on demand (FreebsdPage) is drawn as the board |
+| Errors, Main | Find over the whole library, ERRORS seen by a run, a run as a jump (B1-B3, B12) | backend: ATL-59.1 to 59.3, ATL-59.12 |
+| Unnamed | Places to look for candidates; a label on an exported NID (C6) | backend: ATL-59.5; decision 11.5 |
+| Project | Add a dump to another store, a set from an application, read a dump's platform (B25-B27) | backend: ATL-59.25 to 59.27 |
+| Review | several pull requests (B28) | backend: ATL-59.28 |
+| Main queue | a set across libraries (B6) | backend: ATL-59.6 |
+| Code view | the trial of a global, split or value (B8), scrollbar marks (E8) | backend: ATL-59.8; egui (E8) |
+| Constants | sign-off of ready, a value left a number (B22) | decision first: ATL-59.22 |
+| Global | an exported object as `extern` (B24) | decision: ATL-59.24 |
+| Structures, Module state | Move it to Structures (B20), padding names | ATL-59.20 (in progress) |
+| Firmware | only refusals on the real data (one firmware measured) | data: a second firmware |
+| Top bar | "all saved", not "all saved in names/<lib>.yaml" (C2) | board should change |

@@ -10,7 +10,7 @@ use atlas_api::{
     Atlas, CarrySection, CarryView, Command, Edit, FieldOf, FunctionId, FunctionResult, PageId,
     Step, StepAt, StepState, Steps,
 };
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use super::function::{CardRefused, FunctionView};
 use super::step_model::{self as model, StepKey};
@@ -19,7 +19,7 @@ use crate::blocks::manual_page::{
     self as mp, ManualAction, ManualPage, Own, Proposed, Pull, PullItem, Stands,
 };
 use crate::blocks::Prose;
-use crate::theme::{SourceKind, Theme};
+use crate::theme::{SourceKind, Tokens};
 use crate::workspace::Aside;
 use crate::Selection;
 
@@ -310,19 +310,19 @@ impl FunctionView {
     pub fn manual_material(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        _t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
     ) {
         let Some(f) = sel.function.clone() else {
-            ui.label(RichText::new("choose a function").color(t.dim));
+            crate::views::quiet(ui, "choose a function");
             return;
         };
         let rev = atlas.revision();
         let steps = match crate::cache::answered(rev, || atlas.steps(rev, &f)).0 {
             Ok(s) => s,
             Err(atlas_api::Refusal::Loading) => {
-                ui.label(RichText::new("Loading…").color(t.dim));
+                crate::views::quiet(ui, "Loading…");
                 return;
             }
             Err(r) => {
@@ -907,14 +907,14 @@ impl FunctionView {
     pub fn freebsd_panel(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        _t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         aside: &mut Aside,
         manual: &mut bool,
     ) {
         let Some(f) = sel.function.clone() else {
-            ui.label(RichText::new("choose a function").color(t.dim));
+            crate::views::quiet(ui, "choose a function");
             return;
         };
         let rev = atlas.revision();

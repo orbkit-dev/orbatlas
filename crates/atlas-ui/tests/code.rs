@@ -205,6 +205,45 @@ fn a_call_followed_leads_to_its_function_and_back_returns() {
     );
 }
 
+/// ATL-55.13 (docs/ui/redesign.md 12.8): Back is both ⌘[ and Alt+←, and the shortcut sheet says
+/// both. The control: Alt+← while a field takes text is the field's (a word to the left), and
+/// nothing goes back.
+#[test]
+fn back_is_both_cmd_bracket_and_alt_left() {
+    for (modifiers, key) in [
+        (Modifiers::COMMAND, Key::OpenBracket),
+        (Modifiers::ALT, Key::ArrowLeft),
+    ] {
+        let mut h = harness();
+        open_sdk_version_menu(&mut h);
+        button(&mut h, "Follow it");
+        assert_eq!(h.state().code.followed, Some(sdk_version()));
+        h.key_press_modifiers(modifiers, key);
+        h.run_steps(3);
+        assert_eq!(h.state().code.followed, None, "{modifiers:?} {key:?}");
+        assert!(h.state().code.back.is_empty());
+    }
+    // The control: typing in the queue's search, Alt+← moves in the field.
+    let mut h = harness();
+    let words = atlas_ui::keys::KeyMap::default()
+        .words(&h.ctx, "go.back")
+        .expect("Back has keys");
+    assert!(words.contains(" or "), "{words}");
+    open_sdk_version_menu(&mut h);
+    button(&mut h, "Follow it");
+    support::input(&h, atlas_ui::views::functions::SEARCH).click();
+    h.run_steps(1);
+    support::input(&h, atlas_ui::views::functions::SEARCH).type_text("sce");
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::ALT, Key::ArrowLeft);
+    h.run_steps(3);
+    assert_eq!(
+        h.state().code.followed,
+        Some(sdk_version()),
+        "Back from a field"
+    );
+}
+
 #[test]
 fn a_library_nothing_measures_is_read_only_under_its_banner() {
     let mut h = harness();

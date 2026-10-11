@@ -344,7 +344,9 @@ fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
         support::input(h, "name").type_text(text);
         h.run_steps(2);
         // ATL-55.14: "change" opens the source panel in the dialog's place; code read there.
-        h.get_by_role_and_label(Role::Button, "change: the source")
+        h.query_all_by_role_and_label(Role::Button, atlas_ui::blocks::edit_panel::CHANGE)
+            .next()
+            .expect("change: the source")
             .click();
         h.run_steps(3);
         h.get_by_role_and_label(

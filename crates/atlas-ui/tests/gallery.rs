@@ -844,7 +844,7 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         .flat_map(|(p, text)| forbidden(p, text))
         .collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
-    // ATL-55.6: the old Theme the views draw from takes every colour from the tokens.
+    // ATL-55.6, ATL-55.13: what installs the theme writes no colour; the tokens write them all.
     let theme = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/theme.rs");
     let text = std::fs::read_to_string(&theme).expect("src/theme.rs");
     let own: Vec<String> = forbidden(&theme, &text)
@@ -964,4 +964,172 @@ fn the_source_panel_returns_what_is_picked_and_use_only_when_it_may() {
     h.run_steps(2);
     assert!(h.state().is_empty(), "{:?}", h.state());
     assert!(has(&h, "pick a source first"));
+}
+
+// ---- ATL-55.13: no default widget and no colour of its own anywhere but the redesign's own.
+
+/// Every source of atlas-ui but the theme, the atoms and the blocks: the views, the components,
+/// the shell, the gallery.
+fn drawn_from_blocks() -> Vec<(PathBuf, String)> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .collect();
+        entries.sort();
+        for p in entries {
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&src, &mut files);
+    files
+        .into_iter()
+        .filter(|p| {
+            let rel = p.strip_prefix(&src).expect("under src");
+            !(rel.starts_with("atoms")
+                || rel.starts_with("blocks")
+                || rel.starts_with("theme")
+                || rel == Path::new("theme.rs"))
+        })
+        .map(|p| {
+            let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+            (p, text)
+        })
+        .collect()
+}
+
+/// egui's own widgets, which the atoms and the blocks draw to the boards in their place.
+const WIDGETS: &[&str] = &[
+    "Button",
+    "Checkbox",
+    "RadioButton",
+    "SelectableLabel",
+    "TextEdit",
+    "ComboBox",
+    "Slider",
+    "DragValue",
+    "Hyperlink",
+    "Link",
+    "CollapsingHeader",
+    "Window",
+    "ImageButton",
+    "MenuBar",
+];
+
+/// `ui`'s shortcuts to the same widgets.
+const SHORTCUTS: &[&str] = &[
+    "button",
+    "small_button",
+    "checkbox",
+    "radio",
+    "radio_value",
+    "selectable_label",
+    "selectable_value",
+    "toggle_value",
+    "text_edit_singleline",
+    "text_edit_multiline",
+    "link",
+    "hyperlink",
+    "hyperlink_to",
+    "menu_button",
+    "collapsing",
+    "color_edit_button_srgba",
+];
+
+/// What in `text` (outside a comment) is a default egui widget, or a colour written there and
+/// not taken from the tokens.
+fn default_widgets(path: &Path, text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let code = line.split("//").next().unwrap_or("");
+        let at = |what: &str| format!("{}:{}: {what}", path.display(), i + 1);
+        for w in WIDGETS {
+            let qualified = format!("egui::{w}");
+            let named = code.match_indices(&qualified).any(|(k, _)| {
+                !code[k + qualified.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            });
+            let imported = code.trim_start().starts_with("use egui::")
+                && code
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .any(|word| word == *w);
+            if named || imported {
+                found.push(at(&format!("egui's {w}")));
+            }
+        }
+        for s in SHORTCUTS {
+            if code.contains(&format!("ui.{s}(")) {
+                found.push(at(&format!("ui.{s}")));
+            }
+        }
+        let colour = code.contains("Color32::")
+            && code.split("Color32::").skip(1).any(|rest| {
+                rest.starts_with("from_") || rest.starts_with(|c: char| c.is_ascii_uppercase())
+            });
+        if colour || code.contains("hex(0x") || code.contains("from_rgba_unmultiplied") {
+            found.push(at("a colour of its own"));
+        }
+    }
+    found
+}
+
+/// ATL-55.13, docs/ui/redesign.md 8: the whole UI is drawn from the boards' atoms and blocks, so
+/// no view, component or shell draws a default egui widget or writes a colour; only the theme,
+/// the atoms and the blocks do. The controls: a button, a text field, a combo box imported and a
+/// colour planted in a view are each found, and the same line in an atom is not looked at.
+#[test]
+fn no_view_draws_a_default_widget_or_a_colour_of_its_own() {
+    let sources = drawn_from_blocks();
+    for held in [
+        "lib.rs",
+        "views/annotate.rs",
+        "views/split.rs",
+        "views/manual.rs",
+        "views/constants.rs",
+        "views/function.rs",
+        "views/structures.rs",
+        "views/project.rs",
+        "components/source.rs",
+        "gallery/mod.rs",
+    ] {
+        assert!(
+            sources.iter().any(|(p, _)| p.ends_with(held)),
+            "{held} is not held"
+        );
+    }
+    assert!(
+        !sources.iter().any(|(p, _)| p.ends_with("atoms/button.rs")),
+        "the atoms are the widgets"
+    );
+    let found: Vec<String> = sources
+        .iter()
+        .flat_map(|(p, text)| default_widgets(p, text))
+        .collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+
+    let view = Path::new("src/views/split.rs");
+    for planted in [
+        "if ui.button(\"Close\").clicked() {",
+        "ui.add(egui::TextEdit::singleline(&mut text));",
+        "use egui::{ComboBox, Ui};",
+        "let c = egui::Color32::WHITE;",
+        "fill(Color32::from_rgb(1, 2, 3))",
+        "ui.add(egui::Button::new(\"Apply\"));",
+    ] {
+        assert_eq!(default_widgets(view, planted).len(), 1, "{planted}");
+    }
+    // A comment, an atom's own Button and a block's builder are not egui's widgets.
+    for clean in [
+        "// ui.button(\"x\") is gone",
+        "ui.add(crate::atoms::Button::new(\"Close\", ButtonKind::Secondary));",
+        ".button(words::OPEN, ButtonKind::Secondary, None)",
+        "egui::ButtonKindOfMine",
+    ] {
+        assert!(default_widgets(view, clean).is_empty(), "{clean}");
+    }
 }

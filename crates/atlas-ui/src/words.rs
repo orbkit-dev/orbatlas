@@ -274,6 +274,22 @@ pub fn list_view(v: ListView) -> &'static str {
     }
 }
 
+/// A section of the facts of a function's code (its summary, ATL-30), worded by what it lists
+/// (ATL-55.13): atlas-api gives its kind; the backend's own title (`reached by (this image)`,
+/// `syscalls (measured/, ABI-5)`) is never shown.
+pub fn summary_section(kind: atlas_api::SummaryKind) -> &'static str {
+    use atlas_api::SummaryKind;
+    match kind {
+        SummaryKind::Writes => "writes",
+        SummaryKind::Reads => "reads",
+        SummaryKind::Syscalls => "system calls",
+        SummaryKind::Ioctls => "ioctls",
+        SummaryKind::Strings => "strings",
+        SummaryKind::NoReturn => "may not return: it calls",
+        SummaryKind::Reached => "in its image,",
+    }
+}
+
 /// An argument by its index, counted from 0 in atlas-api: `argument 1` for 0.
 pub fn argument(index: usize) -> String {
     format!("argument {}", index + 1)

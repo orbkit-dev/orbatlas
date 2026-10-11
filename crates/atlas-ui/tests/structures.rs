@@ -274,22 +274,34 @@ fn a_structure_is_judged_ready_in_its_step() {
     assert_eq!(support::confirmed(&h).as_deref(), Some("Marked ready"));
 }
 
-/// A doubt to come back to is marked from the structure's kind (ATL-8). The control: a layout no
-/// structure is bound to is refused beside the button, and nothing changes.
+/// A doubt to come back to is marked from a field's menu (ATL-8; ATL-55.13, docs/ui/redesign.md
+/// 12.4: not on the surface), and the menu says it back once marked. The controls: the kind's
+/// panel no longer offers it, and the edit refused changes nothing.
 #[test]
-fn a_structure_is_marked_unsure_and_a_layout_none_is_bound_to_is_refused() {
+fn a_structure_is_marked_unsure_from_a_field_s_menu() {
+    use atlas_ui::views::structures::{NOT_UNSURE, UNSURE};
     let mut h = open(tiny(), Some(TINY_OBJECT));
     button(&mut h, KIND_BUTTON);
+    assert!(!has(&h, UNSURE), "the kind's panel offers it");
+    let mut h = open(tiny(), Some(TINY_OBJECT));
+    right_click(&mut h, "field +0x00");
     let before = revision(&h);
-    button(&mut h, atlas_ui::views::structures::UNSURE);
+    button(&mut h, UNSURE);
     assert_eq!(before + 1, revision(&h));
     assert!(layout(&h, TINY_OBJECT).unsure);
-    let mut h = open(tiny(), Some(UNBOUND));
-    button(&mut h, KIND_BUTTON);
+    right_click(&mut h, "field +0x00");
+    assert!(has(&h, NOT_UNSURE), "marked, the menu offers it back");
+    support::shot(&mut h, "field-menu-unsure");
+    // The control: the edit refused (not recorded), nothing changes and the doubt is not marked.
+    let mut r = tiny();
+    r.commands
+        .retain(|(e, _)| !matches!(e, Edit::StructureUnsure { .. }));
+    let mut h = open(r, Some(TINY_OBJECT));
+    right_click(&mut h, "field +0x00");
     let before = revision(&h);
-    button(&mut h, atlas_ui::views::structures::UNSURE);
+    button(&mut h, UNSURE);
     assert_eq!(before, revision(&h), "control: nothing changes");
-    assert!(contains(&h, "name the structure first"));
+    assert!(!layout(&h, TINY_OBJECT).unsure);
 }
 
 /// A named field's name is taken away from its menu, one edit; a filler has none to take. The

@@ -29,7 +29,7 @@ use crate::blocks::{
     SourceRow, Status, StepCardAction, StepList as StepListBlock, StepRow, TableAction,
     TokenMenu as MenuBlock,
 };
-use crate::theme::{Destination, SourceKind, Theme, Tokens};
+use crate::theme::{Destination, SourceKind, Tokens};
 use crate::Selection;
 
 /// What the queue says above its groups (board `ModuleState`).
@@ -241,17 +241,28 @@ fn instances_said(s: &ImageStructure) -> String {
     }
 }
 
-/// The step list's label of a proposal: `Gap at +0x34` for padding, else its bytes.
+/// The step list's label of a proposal: `4 untouched bytes at +0x34` for padding (docs/ui/
+/// redesign.md 12.5), else its bytes.
 pub fn proposal_label(p: &FieldProposal) -> String {
     match p.padding {
-        Some(_) => format!("Gap at +{:#x}", p.offset),
+        Some(_) => untouched_at(p),
         None => format!("Bytes +{:#x} to +{:#x}", p.offset, p.offset + p.size),
     }
 }
 
-/// The card's buttons for a proposal: padding is marked, or its gap left as it is.
+/// Bytes no field claims (docs/ui/redesign.md 12.5: "untouched bytes", never "gap"): `4 untouched
+/// bytes at +0x34`.
+pub fn untouched_at(p: &FieldProposal) -> String {
+    let n = match p.size {
+        1 => "1 untouched byte".to_string(),
+        n => format!("{n} untouched bytes"),
+    };
+    format!("{n} at +{:#x}", p.offset)
+}
+
+/// The card's buttons for a proposal: padding is marked, or its bytes left untouched.
 pub const MARK_PADDING: &str = "Mark as padding";
-pub const LEAVE_GAP: &str = "Leave the gap";
+pub const LEAVE_GAP: &str = "Leave them untouched";
 
 impl ModuleStateView {
     /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
@@ -284,7 +295,7 @@ impl ModuleStateView {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         own: &mut Own,
@@ -293,7 +304,7 @@ impl ModuleStateView {
     ) -> Option<egui::Rect> {
         let Some(library) = super::layouts::library(atlas, sel) else {
             column(ui, cols.material, |ui| {
-                ui.label(RichText::new("no library").color(t.dim));
+                crate::views::quiet(ui, "no library");
             });
             return None;
         };
@@ -363,7 +374,7 @@ impl ModuleStateView {
                     },
                     _ => {
                         column(ui, cols.material, |ui| {
-                            ui.label(RichText::new("no such global").color(t.dim));
+                            crate::views::quiet(ui, "no such global");
                         });
                     }
                 }
@@ -379,10 +390,7 @@ impl ModuleStateView {
             }
             None => {
                 column(ui, cols.material, |ui| {
-                    ui.label(
-                        RichText::new("Nothing of this image's data is named or measured.")
-                            .color(t.dim),
-                    );
+                    crate::views::quiet(ui, "Nothing of this image's data is named or measured.");
                 });
             }
         }
@@ -398,7 +406,7 @@ impl ModuleStateView {
     fn structure(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         own: &mut Own,
@@ -644,7 +652,7 @@ impl ModuleStateView {
                 let items = shown.map(|p| proposal_evidence(&s, p)).unwrap_or_default();
                 let about = match shown {
                     Some(p) if p.padding.is_some() => {
-                        format!("for this proposal: the gap at +{:#x}", p.offset)
+                        format!("for this proposal: the {}", untouched_at(p))
                     }
                     Some(p) => format!(
                         "for this proposal: bytes +{:#x} to +{:#x}",
@@ -710,7 +718,11 @@ impl ModuleStateView {
             n => format!("{n} places"),
         };
         let shape = vec![
-            MenuItem::new(SPLIT).disabled(r.name.is_none().then_some("it is a gap: name it")),
+            MenuItem::new(SPLIT).disabled(
+                r.name
+                    .is_none()
+                    .then_some("its bytes are untouched: name them"),
+            ),
             MenuItem::new(JOIN).disabled(join_why),
         ];
         let name = vec![
@@ -816,7 +828,7 @@ impl ModuleStateView {
     /// Rename or retype a field (board `ModuleState`: click a field), in the evidence's place: its
     /// name, its type, its size from the type where the image can say it, a refusal beside the
     /// field it is about; the source the reading of the image at the field.
-    fn field_panel(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, s: &ImageStructure) {
+    fn field_panel(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, s: &ImageStructure) {
         let Some(p) = &mut self.panel else { return };
         if p.structure != s.at.name {
             self.panel = None;
@@ -959,7 +971,7 @@ impl ModuleStateView {
     }
 
     /// A global of one value: what it is (its own name, type and bytes).
-    fn scalar(&mut self, ui: &mut Ui, t: &Theme, cols: &Columns, g: &atlas_api::NamedGlobal) {
+    fn scalar(&mut self, ui: &mut Ui, t: &Tokens, cols: &Columns, g: &atlas_api::NamedGlobal) {
         column(ui, cols.material, |ui| {
             let tk = Tokens::of(ui.ctx());
             ui.horizontal_wrapped(|ui| {
@@ -1732,7 +1744,7 @@ fn proposal_list(
                 ("open".to_string(), RowState::Now)
             } else if own.dismissed.contains(&key) {
                 let left = if p.padding.is_some() {
-                    "left as a gap"
+                    "left untouched"
                 } else {
                     "dismissed"
                 };
@@ -2059,7 +2071,7 @@ fn structure_rows(
                 .collect();
             let (decl, dim) = match &r.name {
                 Some(n) => (model::declaration(r.ty.as_deref().unwrap_or(""), n), false),
-                None if r.accesses.is_empty() => ("gap".into(), true),
+                None if r.accesses.is_empty() => ("untouched bytes".into(), true),
                 None => ("no name yet".into(), true),
             };
             let note = if r.accesses.iter().any(|a| a.access == "address") {
@@ -2244,7 +2256,7 @@ fn first_item(s: Option<&ImageStructures>, ranges: &Result<Vec<Range>, Refusal>)
 /// its key.
 fn queue(
     ui: &mut Ui,
-    _t: &Theme,
+    _t: &Tokens,
     structures: Option<&Result<ImageStructures, Refusal>>,
     ranges: &Result<Vec<Range>, Refusal>,
     item: Option<&Item>,
@@ -2445,9 +2457,9 @@ mod tests {
         assert_eq!("field_0x4", proposal_value(&one));
     }
 
-    /// ATL-59.21: padding is asked as bytes never touched, said as padding, labelled as the gap,
-    /// and why says where its rounding ends: the structure's size, else the next field. The
-    /// control: the same bytes without `padding` are asked as an array.
+    /// ATL-59.21: padding is asked as bytes never touched, said as padding, labelled as untouched
+    /// bytes (ATL-55.13), and why says where its rounding ends: the structure's size, else the
+    /// next field. The control: the same bytes without `padding` are asked as an array.
     #[test]
     fn padding_is_asked_as_bytes_never_touched() {
         let mut pad = proposal(0x34, 4, "unmeasured52", Some("uint8_t [4]"), "");
@@ -2457,7 +2469,7 @@ mod tests {
             proposal_question(&pad)
         );
         assert_eq!("padding, uint8_t unmeasured52[4]", proposal_value(&pad));
-        assert_eq!("Gap at +0x34", proposal_label(&pad));
+        assert_eq!("4 untouched bytes at +0x34", proposal_label(&pad));
         let s = |size: u64, instances: usize| ImageStructure {
             at: StructureAt {
                 function: FunctionId {

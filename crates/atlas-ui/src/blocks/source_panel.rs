@@ -253,14 +253,9 @@ impl<'a> SourcePanel<'a> {
                                     ui.spacing_mut().item_spacing = egui::vec2(16.0, t.space.small);
                                     for (k, b) in self.backs.iter().enumerate() {
                                         let mut on = b.on;
-                                        let r = ui.add_enabled(
-                                            !b.fixed,
-                                            egui::Checkbox::new(
-                                                &mut on,
-                                                RichText::new(b.label)
-                                                    .font(t.font(t.text.body))
-                                                    .color(c.fg),
-                                            ),
+                                        let r = ui.add(
+                                            crate::atoms::Check::new(&mut on, b.label)
+                                                .enabled(!b.fixed),
                                         );
                                         if r.changed() {
                                             action = Some(SourceAction::Back(k, on));

@@ -541,12 +541,18 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     click_button(&mut h, atlas_ui::words::PLATFORM_IN_PROJECT);
     h.run_steps(2);
     assert_eq!(h.state().workspace, Workspace::Project);
-    // ATL-55.10, board Project: picked there as choices, the firmware the names are for fixed.
+    // ATL-55.13 (docs/ui/redesign.md 12.6), board Project: picked there in selects, the firmware
+    // the names are for fixed.
     for label in ["platform", "SDK level", "compare to"] {
-        assert!(has(&h, label), "no {label} in Project");
+        assert!(
+            h.query_by_role_and_label(Role::ComboBox, label).is_some(),
+            "no {label} select in Project"
+        );
     }
-    assert!(has(&h, atlas_ui::words::EVERY_SDK));
+    let sdk = h.get_by_role_and_label(Role::ComboBox, "SDK level");
+    assert_eq!(sdk.value().as_deref(), Some(atlas_ui::words::EVERY_SDK));
+    // Control: the firmware is no select: it is fixed when the project is made (11.7).
     assert!(h
-        .query_by_role_and_label(Role::ComboBox, "platform")
+        .query_by_role_and_label(Role::ComboBox, "firmware")
         .is_none());
 }

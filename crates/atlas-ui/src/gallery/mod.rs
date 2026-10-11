@@ -378,7 +378,7 @@ pub(crate) fn caption(ui: &mut Ui, text: &str) {
     ui.label(
         RichText::new(text)
             .font(t.font(t.text.small))
-            .color(t.colour.dim),
+            .color(t.colour.muted),
     );
 }
 

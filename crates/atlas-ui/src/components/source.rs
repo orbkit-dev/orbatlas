@@ -7,19 +7,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use atlas_api::{
     Atlas, CheckAsk, Checked, FormFor, Level, Origin, Pick, PickRefused, Refusal, Revision, Source,
     SourceForm, SourceLine,
 };
 
-use super::pill::{chip, Tone};
 use crate::blocks::source_panel::{
     BackBox, Record, SourceAction, SourceField, SourceLevel, SourceOption, SourcePanel,
     SourceRowItem,
 };
-use crate::theme::{SourceKind, Theme};
+use crate::theme::SourceKind;
 use crate::words::Opened;
 use crate::LineAt;
 
@@ -318,11 +317,6 @@ pub fn kind_of(kind: &str) -> SourceKind {
         Origin::Freebsd => SourceKind::Freebsd,
         Origin::Measured => SourceKind::Measured,
     }
-}
-
-/// A source that backs a field, as its chip: its label, its whole text on hover.
-pub fn source_chip(ui: &mut Ui, t: &Theme, cited: &atlas_api::Cited) -> egui::Response {
-    chip(ui, t, &cited.label, Tone::Green, Some(&cited.text))
 }
 
 /// The source panel open: what is picked in it, until Use this source keeps it or Cancel drops
@@ -627,26 +621,6 @@ impl SourceChoice {
         }
         self.panel = Some(draft);
         PanelShown::Open
-    }
-
-    /// The source as one line under what it is for (a function's name): who says so, what it
-    /// says, and "change", which opens the panel in the evidence column.
-    pub fn ui(&mut self, ui: &mut Ui, t: &Theme) {
-        let (kind, words, _) = source_words(self);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("source").color(t.muted));
-            if let Some(k) = kind {
-                ui.add(crate::atoms::Tag::source(k));
-            }
-            ui.label(RichText::new(words).color(t.soft));
-            let link = crate::blocks::edit_panel::CHANGE;
-            let r = ui.link(link);
-            let label = format!("{link}: the source");
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-            if r.clicked() {
-                self.toggle();
-            }
-        });
     }
 }
 

@@ -28,7 +28,7 @@ use crate::blocks::{
     StepList as StepListBlock, TableAction, TokenMenu as MenuBlock,
 };
 use crate::components::{source_words, SourceChoice};
-use crate::theme::{Destination, SourceKind, Theme, Tokens};
+use crate::theme::{Destination, SourceKind, Tokens};
 use crate::Selection;
 
 /// The queue's scope question (board `Structures`).
@@ -137,7 +137,7 @@ impl StructuresView {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         own: &mut Own,
@@ -146,7 +146,7 @@ impl StructuresView {
     ) -> Option<egui::Rect> {
         let Some(library) = library(atlas, sel) else {
             column(ui, cols.material, |ui| {
-                ui.label(RichText::new("no library").color(t.dim));
+                crate::views::quiet(ui, "no library");
             });
             return None;
         };
@@ -228,7 +228,7 @@ impl StructuresView {
                 .auto_shrink([false, false])
                 .show(ui, |ui| match &layout {
                     None => {
-                        ui.label(RichText::new("select a structure").color(t.dim));
+                        crate::views::quiet(ui, "select a structure");
                     }
                     Some(l) => {
                         let (m, k) = material(ui, l, span, &changed, before.is_some());
@@ -265,7 +265,7 @@ impl StructuresView {
                                 self.result(ui, atlas, own, l, list, k, shown, before, strip);
                             }
                             _ => {
-                                ui.label(RichText::new("select a structure").color(t.dim));
+                                crate::views::quiet(ui, "select a structure");
                             }
                         }
                     });
@@ -810,9 +810,14 @@ impl StructuresView {
                     .disabled(add_why),
             );
         }
+        // A doubt about the whole structure to come back to (ATL-8), the person's, kept for the
+        // header: in the field's menu, not on the surface (ATL-55.13, docs/ui/redesign.md 12.4).
+        let unsure = if l.unsure { NOT_UNSURE } else { UNSURE };
+        let unsure_about = format!("all of {structure}, a doubt to come back to");
         let name = vec![
             MenuItem::new(NAME_IT).hint(Some("F2")),
             MenuItem::new(TAKE_AWAY).disabled(f.filler.then_some("it has none")),
+            MenuItem::new(unsure).detail(&unsure_about),
         ];
         let go = vec![MenuItem::new(SHOW_CODE)
             .hint(Some(&places_words))
@@ -916,6 +921,10 @@ impl StructuresView {
             TAKE_AWAY => Some(Edit::RemoveField {
                 layout: l.key.clone(),
                 index,
+            }),
+            UNSURE | NOT_UNSURE => Some(Edit::StructureUnsure {
+                layout: l.key.clone(),
+                unsure: !l.unsure,
             }),
             SHOW_CODE => {
                 let at = l
@@ -1273,19 +1282,8 @@ impl StructuresView {
                     )
                     .wrap(),
                 );
-                // A doubt to come back to (ATL-8): the person's, kept in names/.
-                let unsure = if l.unsure { NOT_UNSURE } else { UNSURE };
-                let mut doubt = false;
+                // ATL-55.13 (docs/ui/redesign.md 12.4): the doubt is marked from a field's menu.
                 ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add(crate::atoms::Button::new(
-                            unsure,
-                            crate::atoms::ButtonKind::Secondary,
-                        ))
-                        .clicked()
-                    {
-                        doubt = true;
-                    }
                     if ui
                         .add(crate::atoms::Button::new(
                             "Back to the evidence",
@@ -1296,18 +1294,6 @@ impl StructuresView {
                         close = true;
                     }
                 });
-                if doubt {
-                    match send(
-                        atlas,
-                        Edit::StructureUnsure {
-                            layout: key.clone(),
-                            unsure: !l.unsure,
-                        },
-                    ) {
-                        Ok(()) => *refusal = None,
-                        Err(r) => *refusal = Some(crate::words::refusal(&r)),
-                    }
-                }
                 let edit = match picked {
                     Some(ChoiceAction::Picked(0)) => Some(Edit::Opaque {
                         layout: key.clone(),
@@ -1519,7 +1505,7 @@ fn material(
 /// left of it. The structure clicked, by its key.
 fn queue(
     ui: &mut Ui,
-    _t: &Theme,
+    _t: &Tokens,
     layouts: &Result<atlas_api::Layouts, Refusal>,
     selected: Option<&str>,
 ) -> Option<String> {

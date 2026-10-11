@@ -142,3 +142,38 @@ fn a_card_lists_only_what_its_code_does() {
     assert!(!drawn(&h), "the listing draws the facts");
     assert!(!has(&h, CARD));
 }
+
+/// ATL-55.13: each section of the facts is worded by its kind, by atlas-ui, never by the backend's
+/// title ("reached by (this image)", "syscalls (measured/, ABI-5)"). The control: the backend's
+/// titles are there in the answer, so a list that drew them would be found.
+#[test]
+fn the_facts_are_worded_by_their_kind_not_by_the_backend_s_title() {
+    let c = init();
+    let fake = Fake::tiny();
+    let card = fake
+        .summary(fake.revision(), &c.function)
+        .expect("its card");
+    let reached = card
+        .sections
+        .iter()
+        .find(|s| s.kind == SummaryKind::Reached)
+        .expect("who reaches it");
+    assert!(reached.title.contains("this image"), "{}", reached.title);
+    let mut h = open(&c);
+    button(&mut h, CARD);
+    for s in &card.sections {
+        let words = atlas_ui::words::summary_section(s.kind);
+        assert!(has(&h, words), "no {words:?}");
+        if s.title != words {
+            assert!(
+                !has(&h, &s.title),
+                "the backend's title {:?} is drawn",
+                s.title
+            );
+        }
+    }
+    assert_ne!(
+        reached.title,
+        atlas_ui::words::summary_section(reached.kind)
+    );
+}

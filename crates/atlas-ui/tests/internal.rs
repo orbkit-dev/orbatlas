@@ -157,6 +157,7 @@ fn f2_and_the_palette_rename_the_function_shown() {
     h.run_steps(3);
     assert!(dialog_open(&h), "F2 opened no dialog");
     assert!(has_button(&h, "Take device_size_init"));
+    support::shot(&mut h, "name-this-function");
     assert!(label_containing(&h, "no upper bound of its parameters"));
 
     let mut h = open(tiny(), &init_id(), vec![Tab::Code]);
@@ -215,7 +216,7 @@ fn a_prototype_is_typed_with_the_name_in_one_edit() {
         type_in(h, "parameter 1 type", typed::PROTOTYPE_PARAM.0);
         type_in(h, "parameter 1 name", typed::PROTOTYPE_PARAM.1);
         // ATL-55.14: the source panel in the dialog's place, the code read there.
-        button(h, "change: the source");
+        button(h, atlas_ui::blocks::edit_panel::CHANGE);
         h.get_by_role_and_label(
             Role::RadioButton,
             &atlas_ui::blocks::source_panel::option_label("The line selected in the code"),

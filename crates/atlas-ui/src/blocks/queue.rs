@@ -208,14 +208,10 @@ impl<'a> Queue<'a> {
                         }
                         if let (Some(items), true) = (menu, opens) {
                             // Its menu: another set, another library.
-                            egui::Popup::menu(&r).show(|ui| {
-                                for (j, item) in items.iter().enumerate() {
-                                    if ui.selectable_label(false, item).clicked() {
-                                        action =
-                                            Some(QueueAction::ScopeItem { choice: i, item: j });
-                                    }
-                                }
-                            });
+                            let items: Vec<&str> = items.iter().map(String::as_str).collect();
+                            if let Some(j) = menu_of(&r, &t, &items, None) {
+                                action = Some(QueueAction::ScopeItem { choice: i, item: j });
+                            }
                         }
                     }
                 });
@@ -250,14 +246,41 @@ impl<'a> Queue<'a> {
                         t.space.input.y as i8,
                     ))
                     .show(ui, |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut typed)
-                                .frame(egui::Frame::NONE)
-                                .font(t.font(t.text.body))
-                                .text_color(c.fg)
-                                .desired_width(f32::INFINITY)
-                                .id(id.with("search")),
-                        )
+                        // The row as high as its text, as the input alone was.
+                        ui.spacing_mut().interact_size.y = 0.0;
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = t.space.gap;
+                            // ATL-55.13 (docs/ui/redesign.md 12.7): the view picked is a filter
+                            // inside the search field, at its right.
+                            let filter = self.views.map(|(_, choices, chosen)| {
+                                filter_words(choices.get(chosen).map_or("", String::as_str))
+                            });
+                            let filter_w = filter.as_ref().map_or(0.0, |w| {
+                                ui.ctx().fonts_mut(|f| {
+                                    f.layout_no_wrap(w.clone(), t.font(t.text.small), c.muted)
+                                        .size()
+                                        .x
+                                }) + t.space.gap
+                            });
+                            let edit = ui.add(
+                                egui::TextEdit::singleline(&mut typed)
+                                    .frame(egui::Frame::NONE)
+                                    .font(t.font(t.text.body))
+                                    .text_color(c.fg)
+                                    .desired_width((ui.available_width() - filter_w).max(40.0))
+                                    .id(id.with("search")),
+                            );
+                            if let (Some((label, choices, chosen)), Some(words)) =
+                                (self.views, filter)
+                            {
+                                if let Some(k) = view_filter(ui, &t, label, &words, choices, chosen)
+                                {
+                                    action = Some(QueueAction::View(k));
+                                }
+                            }
+                            edit
+                        })
+                        .inner
                     })
                     .inner;
                 let words = label.to_string();
@@ -266,27 +289,14 @@ impl<'a> Queue<'a> {
                     action = Some(QueueAction::Search(typed));
                 }
             });
+        } else if let Some((label, choices, chosen)) = self.views {
+            // No search to sit in: the filter on its own line.
+            let words = filter_words(choices.get(chosen).map_or("", String::as_str));
+            if let Some(k) = view_filter(ui, &t, label, &words, choices, chosen) {
+                action = Some(QueueAction::View(k));
+            }
         }
-        if let Some((label, choices, chosen)) = self.views {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().combo_width = 140.0;
-                let mut picked = chosen;
-                egui::ComboBox::from_label(
-                    RichText::new(label)
-                        .font(t.font(t.text.small))
-                        .color(c.muted),
-                )
-                .selected_text(choices.get(chosen).map_or("", String::as_str))
-                .show_ui(ui, |ui| {
-                    for (i, choice) in choices.iter().enumerate() {
-                        ui.selectable_value(&mut picked, i, choice);
-                    }
-                });
-                if picked != chosen {
-                    action = Some(QueueAction::View(picked));
-                }
-            });
-        }
+
         if let Some(draw) = self.between {
             ui.vertical(|ui| draw(ui));
         }
@@ -553,4 +563,95 @@ fn row(ui: &mut Ui, t: &Tokens, r: &QueueRow, tone: RowTone) -> egui::Response {
         Some(h) => resp.on_hover_text(h),
         None => resp,
     }
+}
+
+/// The words of the view filter in the search field: the view shown and ▾.
+pub fn filter_words(view: &str) -> String {
+    format!("{view} ▾")
+}
+
+/// The view filter at the search field's right (ATL-55.13, 12.7): the view shown, muted while it
+/// is the first (every row), teal once another narrows the queue; a click lists the views in a
+/// menu as the boards draw one. The view picked.
+fn view_filter(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    words: &str,
+    choices: &[String],
+    chosen: usize,
+) -> Option<usize> {
+    let c = &t.colour;
+    let ink = if chosen == 0 { c.muted } else { c.teal };
+    let r = ui.add(
+        egui::Label::new(RichText::new(words).font(t.font(t.text.small)).color(ink))
+            .selectable(false)
+            .sense(Sense::click()),
+    );
+    let shown = choices.get(chosen).cloned().unwrap_or_default();
+    let named = label.to_string();
+    r.widget_info(|| {
+        let mut info = WidgetInfo::labeled(WidgetType::ComboBox, true, &named);
+        info.current_text_value = Some(shown.clone());
+        info
+    });
+    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let items: Vec<&str> = choices.iter().map(String::as_str).collect();
+    menu_of(&r, t, &items, Some(chosen))
+}
+
+/// The menu a click on `r` opens, as the boards draw a menu (a raised card, its rows, the one
+/// chosen in teal): the row picked, where one was.
+pub fn menu_of(
+    r: &egui::Response,
+    t: &Tokens,
+    items: &[&str],
+    chosen: Option<usize>,
+) -> Option<usize> {
+    let c = &t.colour;
+    let mut picked = None;
+    egui::Popup::menu(r)
+        .frame(
+            egui::Frame::new()
+                .fill(c.menu)
+                .stroke(egui::Stroke::new(1.0, c.line_strong))
+                .corner_radius(f32::from(t.radius.card))
+                .inner_margin(egui::Margin::symmetric(0, 4)),
+        )
+        .show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let width = items
+                .iter()
+                .map(|i| {
+                    ui.ctx().fonts_mut(|f| {
+                        f.layout_no_wrap(i.to_string(), t.font(t.text.body), c.fg)
+                            .size()
+                            .x
+                    })
+                })
+                .fold(120.0, f32::max)
+                + 2.0 * t.space.item.x;
+            for (k, item) in items.iter().enumerate() {
+                let on = chosen == Some(k);
+                let height = t.text.body + 2.0 * t.space.item.y + 2.0;
+                let (rect, row) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
+                if row.hovered() {
+                    ui.painter().rect_filled(rect, 0.0, c.raised);
+                }
+                ui.painter().text(
+                    egui::pos2(rect.left() + t.space.item.x, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    *item,
+                    t.font(t.text.body),
+                    if on { c.teal } else { c.fg },
+                );
+                let label = item.to_string();
+                row.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, &label));
+                if row.clicked() {
+                    picked = Some(k);
+                    ui.close();
+                }
+            }
+        });
+    picked.filter(|k| chosen != Some(*k))
 }

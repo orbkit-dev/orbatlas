@@ -83,6 +83,12 @@ pub enum PanelPart<'a> {
         name: &'a str,
         why: &'a str,
     },
+    /// A name offered with why, on green, taken with its own button (`Take <name>`), keyed.
+    Offer {
+        key: &'a str,
+        name: &'a str,
+        why: &'a str,
+    },
     /// Quick picks under the fields' labels, the one chosen in teal; `more` a dashed last pick
     /// ("a structure…").
     Picks {
@@ -342,7 +348,10 @@ impl<'a> EditPanel<'a> {
                     let under = after_field;
                     after_field = matches!(
                         part,
-                        PanelPart::Field(_) | PanelPart::Proposal { .. } | PanelPart::Picks { .. }
+                        PanelPart::Field(_)
+                            | PanelPart::Proposal { .. }
+                            | PanelPart::Offer { .. }
+                            | PanelPart::Picks { .. }
                     ) && (after_field || matches!(part, PanelPart::Field(_)));
                     let indent = if under { indent } else { 0.0 };
                     if let Some(a) = part_ui(ui, &t, self.id, part, indent, label) {
@@ -598,6 +607,24 @@ fn part_ui(
                     job.append(&format!(" {why}"), 0.0, fmt(c.soft));
                     job.wrap.max_width = ui.available_width();
                     ui.label(job);
+                });
+        }),
+        PanelPart::Offer { key, name, why } => indented(ui, &mut |ui| {
+            egui::Frame::new()
+                .fill(c.green_fill)
+                .corner_radius(f32::from(t.radius.control))
+                .inner_margin(egui::Margin::symmetric(8, 6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = t.space.small;
+                    let take = format!("Take {name}");
+                    if ui
+                        .add(Button::new(&take, ButtonKind::Proposal).small())
+                        .clicked()
+                    {
+                        action = Some(PanelAction::Link(key.to_string()));
+                    }
+                    ui.add(egui::Label::new(small(why, c.soft)).wrap());
                 });
         }),
         PanelPart::Picks {

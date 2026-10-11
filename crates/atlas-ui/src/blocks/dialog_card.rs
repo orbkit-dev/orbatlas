@@ -159,3 +159,36 @@ pub fn choices(
     });
     picked
 }
+
+/// A labelled select (board `Project`'s "What you are looking at", ATL-55.13 after
+/// docs/ui/redesign.md 12.6): its label in the labels' column, the choice made in a select that
+/// takes the rest of the row; the choice picked, by its index.
+pub fn select(
+    ui: &mut Ui,
+    label: &str,
+    label_width: f32,
+    picks: &[&str],
+    on: Option<usize>,
+) -> Option<usize> {
+    let t = Tokens::of(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = t.space.gap;
+        ui.allocate_ui_with_layout(
+            egui::vec2(label_width, t.text.body + 12.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(label_width);
+                ui.label(
+                    RichText::new(label)
+                        .font(t.font(t.text.body))
+                        .color(t.colour.muted),
+                );
+            },
+        );
+        let width = ui.available_width().max(120.0);
+        crate::atoms::Select::new(ui.id().with(("select", label)), label, picks, on)
+            .width(width)
+            .show(ui)
+    })
+    .inner
+}

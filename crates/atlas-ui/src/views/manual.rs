@@ -10,7 +10,12 @@ use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 
 use atlas_api::{Atlas, FunctionId, ManualPage, PageId, Refusal, Revision};
 
-use crate::theme::Theme;
+use crate::atoms::{Button, ButtonKind};
+use crate::blocks::freebsd_page::COPY;
+use crate::theme::Tokens;
+
+/// The way back to the page a link was followed from.
+pub const BACK: &str = crate::blocks::code_view::BACK;
 use crate::Selection;
 
 /// Which of a function's pages a view follows.
@@ -191,7 +196,7 @@ impl ManualView {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
+    pub fn ui(&mut self, ui: &mut Ui, t: &Tokens, atlas: &dyn Atlas, sel: &Selection) {
         self.follow(atlas, sel);
         let rev = atlas.revision();
         let fresh = matches!(&self.shown, Some((r, p, a)) if *r == rev && *p == self.page && !crate::cache::loading(a));
@@ -216,30 +221,45 @@ impl ManualView {
             self.shown = Some((at, self.page.clone(), answer));
         }
         let mut copy = false;
+        // ATL-55.13: the head as FreeBSD's page on demand draws it (board `Errors`): the way
+        // back, the page's name, Copy the page, where it is read from.
         ui.horizontal_wrapped(|ui| {
-            if !self.back.is_empty() && ui.button("← back").clicked() {
+            ui.spacing_mut().item_spacing.x = t.space.gap;
+            if !self.back.is_empty()
+                && ui
+                    .add(Button::new(BACK, ButtonKind::Secondary).small())
+                    .clicked()
+            {
                 if let Some(p) = self.back.pop() {
                     self.page = p;
                 }
             }
             ui.label(
-                RichText::new(format!("{}({})", self.page.name, self.page.section)).color(t.bright),
+                RichText::new(format!("{}({})", self.page.name, self.page.section))
+                    .font(t.bold_in(ui.ctx(), t.text.body))
+                    .color(t.colour.bright),
             );
             if let Some((_, _, Ok(p))) = &self.shown {
-                copy = ui.button("Copy the page").clicked();
+                copy = ui
+                    .add(Button::new(COPY, ButtonKind::Secondary).small())
+                    .clicked();
                 // Truncated: a row wider than the tab would widen the page under it.
                 ui.add(
                     egui::Label::new(
                         RichText::new(crate::words::plain(&p.from))
-                            .size(t.small)
-                            .color(t.dim),
+                            .font(t.font(t.text.small))
+                            .color(t.colour.muted),
                     )
                     .truncate(),
                 );
             }
         });
         if let Some(none) = &self.none {
-            ui.label(RichText::new(none).size(t.small).color(t.dim));
+            ui.label(
+                RichText::new(none)
+                    .font(t.font(t.text.small))
+                    .color(t.colour.muted),
+            );
         }
         ui.separator();
         if copy {
@@ -301,7 +321,7 @@ impl ManualView {
                             ui.painter().vline(
                                 r.left() + 4.0,
                                 r.y_range(),
-                                egui::Stroke::new(2.0, t.line_strong),
+                                egui::Stroke::new(2.0, t.colour.line_strong),
                             );
                         }
                     });

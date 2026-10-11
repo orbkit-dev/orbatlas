@@ -41,7 +41,7 @@ again. The window stays responsive the whole time.
   changed…** asks for a pull request to [review](review.md), and **Preview in browser** opens the
   site as it would be written now ([The header and the live preview](header.md#preview-in-browser)).
 - **What you are looking at.** The **platform**, the **firmware** your names are for, another
-  firmware to **compare to**, and the **SDK level**: yours, shown in the top bar's context line. The
+  firmware to **compare to**, and the **SDK level**, each picked in a select: yours, shown in the top bar's context line. The
   firmware is fixed when the project is made: another firmware is only compared with, never named
   in. The context line opens the same choice ([Another firmware](#another-firmware)).
 - **Where the files are.** The project's directory and its store, with what the store holds. A

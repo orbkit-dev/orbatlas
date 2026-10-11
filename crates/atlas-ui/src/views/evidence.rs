@@ -8,7 +8,7 @@ use egui::{RichText, Ui};
 use atlas_api::{Atlas, EvidenceEntry, StepAt, Where};
 
 use super::step_model;
-use crate::theme::{Theme, Tokens};
+use crate::theme::Tokens;
 use crate::Selection;
 
 /// The column's title, and what it is for.
@@ -25,10 +25,10 @@ pub const NOTHING: &str = "nothing bears on this step";
 /// (ATL-55.12b: moved out of the evidence column, which board `Main` keeps to the step).
 pub const FACTS: &str = "Facts of its code";
 
-pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) {
+pub fn evidence(ui: &mut Ui, _t: &Tokens, atlas: &dyn Atlas, sel: &mut Selection) {
     let tk = Tokens::of(ui.ctx());
     let Some(f) = sel.function.clone() else {
-        ui.label(RichText::new("choose a function").color(t.dim));
+        crate::views::quiet(ui, "choose a function");
         return;
     };
     let f = &f;
@@ -107,7 +107,7 @@ pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = tk.space.small;
                     ui.label(
-                        RichText::new(crate::words::plain(&section.title))
+                        RichText::new(crate::words::summary_section(section.kind))
                             .font(tk.font(tk.text.small))
                             .color(c.muted),
                     );
@@ -327,7 +327,7 @@ pub fn evidence_blocks(
 /// What the token selected in the C rests on, as the C marks it, one line under the C
 /// (ATL-55.12b: moved from the evidence column; the function's own is the C's prototype comment).
 /// Nothing where no token is selected, or it rests on nothing the C marks.
-pub fn token_said(ui: &mut Ui, t: &Theme, code: &atlas_api::FunctionC, sel: &Selection) {
+pub fn token_said(ui: &mut Ui, code: &atlas_api::FunctionC, sel: &Selection) {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
     let Some(tok) = sel
@@ -349,7 +349,7 @@ pub fn token_said(ui: &mut Ui, t: &Theme, code: &atlas_api::FunctionC, sel: &Sel
         ui.label(
             RichText::new(&s.mark)
                 .font(tk.font(tk.text.small))
-                .color(t.said(&s.kind)),
+                .color(said(c, &s.kind)),
         );
         ui.label(
             RichText::new(crate::words::plain(&s.words))
@@ -358,4 +358,15 @@ pub fn token_said(ui: &mut Ui, t: &Theme, code: &atlas_api::FunctionC, sel: &Sel
         )
         .on_hover_text(crate::words::precise(&s.words));
     });
+}
+
+/// A mark's colour by what it rests on (●, ◐, ◑, ◌, ○): a name of names/ green, libc's or a
+/// wrapper's teal, a measurement or a guess amber, anything else muted.
+fn said(c: &crate::theme::tokens::Colours, kind: &str) -> egui::Color32 {
+    match kind {
+        "names" => c.green,
+        "libc" | "wrapper" => c.teal,
+        "measured" | "libc_unchecked" | "guess" => c.amber,
+        _ => c.muted,
+    }
 }

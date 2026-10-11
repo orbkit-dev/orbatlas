@@ -12,7 +12,7 @@ use atlas_api::{
 };
 
 use crate::components::SourceChoice;
-use crate::theme::Theme;
+use crate::theme::Tokens;
 use crate::LineAt;
 
 /// One row of the panel the person names: a definition's key (several definitions decomp joins
@@ -122,7 +122,7 @@ impl SplitView {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
+        t: &Tokens,
         atlas: &mut dyn Atlas,
         rev: Revision,
         line: Option<&LineAt>,
@@ -133,14 +133,24 @@ impl SplitView {
         let p = match answer {
             Ok(p) => p,
             Err(Refusal::Loading) => {
-                ui.label(RichText::new("Loading…").color(t.dim));
+                ui.label(
+                    RichText::new("Loading…")
+                        .font(t.font(t.text.body))
+                        .color(t.colour.muted),
+                );
                 return Done::None;
             }
             Err(r) => {
                 crate::blocks::Refused::new(&crate::words::refusal(&r))
                     .precise(&crate::words::refusal_precise(&r))
                     .show(ui);
-                if ui.button("Close").clicked() {
+                if ui
+                    .add(crate::atoms::Button::new(
+                        "Close",
+                        crate::atoms::ButtonKind::Secondary,
+                    ))
+                    .clicked()
+                {
                     return Done::Closed;
                 }
                 return Done::None;

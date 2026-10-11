@@ -8,7 +8,7 @@ use egui::{RichText, Ui};
 use atlas_api::{Atlas, FunctionId, FunctionList, ListQuery, ListView, Refusal, Revision};
 
 use crate::blocks::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
-use crate::theme::Theme;
+use crate::theme::Tokens;
 use crate::Selection;
 
 /// The search's label (board `Main`), what tests find it by.
@@ -196,7 +196,7 @@ impl FunctionsView {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) {
+    pub fn ui(&mut self, ui: &mut Ui, _t: &Tokens, atlas: &dyn Atlas, sel: &mut Selection) {
         let launched = libraries_of(&atlas.functions());
         let Some(library) = sel
             .function
@@ -210,7 +210,7 @@ impl FunctionsView {
             } else {
                 "no library"
             };
-            ui.label(RichText::new(words).color(t.dim));
+            crate::views::quiet(ui, words);
             return;
         };
         // The list first (ATL-31): asked before the project, it never waits behind it.

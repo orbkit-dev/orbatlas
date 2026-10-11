@@ -167,7 +167,7 @@ step card and the evidence stay on the function you are naming, and a banner say
 a call. Your open step is still name of pl1SObUN+Jg*, with **Back to my step**. Under it the
 function read is said, its library, its group and what is left of it, with **Work on this one
 instead**, which makes it the function you name. The head of the code shows **← Back** (**Back to
-where you came from**, ⌘[) and the way you followed. A call that lands in a library nothing measures shows a
+where you came from**, ⌘[ or Alt+←) and the way you followed. A call that lands in a library nothing measures shows a
 neutral dashed banner, *Read only*, and why: reading there is a normal thing to do.
 
 ## A function passed by its address
