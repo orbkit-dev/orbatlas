@@ -567,7 +567,12 @@ impl Preview {
                 why: format!("no {header} is generated: nothing in {library} is declared"),
             },
             Ok(files) => {
-                match atlas_generate::compile::compile_alone(&g.pinned.bin, &files, &header) {
+                match atlas_generate::compile::compile_alone(
+                    &g.pinned.bin,
+                    &files,
+                    &header,
+                    g.pinned.trees.first(),
+                ) {
                     Ok(Ok(count)) => atlas_api::Asserts::Hold { count, by },
                     Ok(Err((count, error))) => atlas_api::Asserts::Fail { count, by, error },
                     Err(why) => atlas_api::Asserts::NotRun { why },

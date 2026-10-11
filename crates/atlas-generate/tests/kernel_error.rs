@@ -64,7 +64,7 @@ fn every_error_number_of_the_pinned_errno_h_is_a_constant_under_the_measured_mas
                 kernel_error::FILE
             ),
         );
-        compile_alone(&bin, &f, "libX.h")
+        compile_alone(&bin, &f, "libX.h", None)
     };
     assert_eq!(asserts(0x8002_0016), Ok(Ok(2)));
     // Control: a value asserted wrong fails to compile.

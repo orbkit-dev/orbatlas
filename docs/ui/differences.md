@@ -209,7 +209,9 @@ only. Stage ATL-55.1 #2; settled 11.2 ("a separate decision and task after stage
 Backend: generator work (order, section, provenance, clash check against FreeBSD's names) after a
 decision.
 Proposed: *Constants reach the headers: your names as #define, FreeBSD's by its header.*
-Covered: none (ATL-57 did only the kernel errors).
+Covered: ATL-59.23 (decision-19): the header writes a set's FreeBSD family as an `#include`, a
+person's names as `#define`s after the prototypes, and the result shows those lines; check refuses
+a name FreeBSD's pinned headers define (`freebsd-name`).
 
 **B24. Exported objects as `extern`.** Board Global (exported object state). Board: a header badge,
 `extern <type> <name>;`. App: objects reach no header (ATL-16's rule). Stage ATL-55.1 #3; settled

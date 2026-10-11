@@ -570,6 +570,14 @@ pub trait HeaderMembers {
     fn errnos(&self) -> Result<std::sync::Arc<atlas_external::errno::Errnos>, String> {
         Err("no pinned FreeBSD tree was given: its sys/sys/errno.h is not read".into())
     }
+
+    /// Where a pinned tree's headers `#define` `name` (`FreeBSD 11 sys/sys/time.h`), among the
+    /// headers each tree installs ([`atlas_external::constants::INSTALLED`]): a name of a person's
+    /// that is one of FreeBSD's is refused, since the header that writes it may include FreeBSD's
+    /// (decision-19). None where no pinned tree is given.
+    fn freebsd_define(&self, _name: &str) -> Option<String> {
+        None
+    }
 }
 
 /// A names check's [`HeaderMembers`] as the families a constant set reads (ps4-abi decision-41): the one

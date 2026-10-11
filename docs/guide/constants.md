@@ -20,7 +20,9 @@ family's.
 - In the material column is **what callers pass**: each value, how many call sites pass it, its
   name, and where the name comes from; the values the step names are outlined. Under it is how
   the values mix, where the names apply, and the rest of the family.
-- In the result column is the argument's line of **libSceTiny.h** as it will read, and **in the
+- In the result column is what **libSceTiny.h** writes for the argument: its declaration and, after
+  the declarations as the header has them, its family's lines: the `#include` of the FreeBSD header
+  its names come from, and each name of your own as a `#define` with its source. Then **in the
   code**, every call site as the C will read it. Under it is the **next step** and **All steps**:
   what the values are called, where the names apply (the type, every parameter of it, or this
   argument only), each value with no name, and ready.

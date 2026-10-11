@@ -20,6 +20,7 @@ pub struct PinnedHeaders {
     trees: Vec<Tree>,
     pages: OnceLock<Vec<Pages>>,
     errnos: OnceLock<Result<Arc<atlas_external::errno::Errnos>, String>>,
+    defines: OnceLock<Vec<(String, atlas_external::constants::Defines)>>,
 }
 
 impl PinnedHeaders {
@@ -29,6 +30,7 @@ impl PinnedHeaders {
             trees,
             pages: OnceLock::new(),
             errnos: OnceLock::new(),
+            defines: OnceLock::new(),
         }
     }
 
@@ -85,5 +87,17 @@ impl HeaderMembers for PinnedHeaders {
                 tree.errnos().map(Arc::new)
             })
             .clone()
+    }
+
+    fn freebsd_define(&self, name: &str) -> Option<String> {
+        let defines = self.defines.get_or_init(|| {
+            self.trees
+                .iter()
+                .map(|t| (t.label(), atlas_external::constants::Defines::installed(t)))
+                .collect()
+        });
+        defines
+            .iter()
+            .find_map(|(label, d)| Some(format!("{label} {}", d.header_of(name)?)))
     }
 }

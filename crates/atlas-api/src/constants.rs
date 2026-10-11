@@ -224,6 +224,13 @@ pub struct ConstantSet {
     /// Each call as the C reads it with the set.
     pub preview: Vec<String>,
     pub steps: StepList,
+    /// Its lines of the library's own header, by the generator's own code (decision-19): its
+    /// FreeBSD family's `#include`, each name of a person's as a `#define` with its sources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub header: Vec<String>,
+    /// The `#include` its FreeBSD family is reached by (`<sys/time.h>`), where it takes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include: Option<String>,
 }
 
 /// What a family yields: its members `(value, name, line)`, which of the values callers pass it
@@ -238,6 +245,9 @@ pub struct FamilyYield {
     /// The source a binding made from the family cites: its first `#define`'s line (ATL-15).
     #[serde(default)]
     pub source: Option<Source>,
+    /// The `#include` the family is reached by in the header (`<sys/time.h>`, decision-19).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include: Option<String>,
 }
 
 /// A header proposed for a parameter: it `#define`s names beginning with a word of its name.

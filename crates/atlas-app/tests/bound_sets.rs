@@ -175,10 +175,16 @@ fn a_binding_to_a_return_or_a_libc_parameter_that_does_not_exist_is_refused() {
         (f == "open").then(|| vec![Some("path".to_string()), Some("flags".to_string()), None])
     };
     let refused = |d: &serde_json::Map<String, serde_json::Value>| -> Vec<String> {
-        atlas_choices::constant_sets::check(d, &support::tools().families(), &|_| false, &page)
-            .into_iter()
-            .map(|(at, code, why)| format!("{at}: {code}: {why}"))
-            .collect()
+        atlas_choices::constant_sets::check(
+            d,
+            &support::tools().families(),
+            &|_| false,
+            &page,
+            &|_| None,
+        )
+        .into_iter()
+        .map(|(at, code, why)| format!("{at}: {code}: {why}"))
+        .collect()
     };
     let good = doc(json!([
         {"set": "oflags", "function": "open", "param": "flags", "sources": reading()},

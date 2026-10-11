@@ -3,7 +3,7 @@
 
 //! ps4-abi ABI-161, decision-41: constant sets as the generator and the progress view see them. The gap
 //! between what callers pass (ps4-abi ABI-160) and what a bound set names is shown by progress on the
-//! argument, and a set reaches no header. The sets' refusals and the gap itself are atlas-choices'
+//! argument, and a set reaches its header after the prototypes (decision-19). The sets' refusals and the gap itself are atlas-choices'
 //! (its tests/constant_sets.rs). The measurement is tiny.c built with `TINY_CONSTANT_CALLER` as
 //! ps4-abi ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at two sites), written here in
 //! measured/'s shape: the ingest is atlas-measure's (ATL-5.7).
@@ -108,11 +108,14 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
     assert!(element(&unbound).is_none());
 }
 
-/// AC5, ps4-abi decision-41: a set and its bindings reach no header. libSceIme's header from the test names
-/// document is the same byte for byte with a set bound to a type its parameters spell and one bound
-/// to a parameter. The control: a change that does reach the header, a field renamed, changes it.
+/// decision-19 (amending ps4-abi decision-41's AC5, where a set reached no header): libSceIme's
+/// header from the test names document gains a constants section after its prototypes, outside
+/// `extern "C"`: FreeBSD's CLOCK_* by including `<sys/time.h>`, not copied, and the person's
+/// MINE_ONE as a `#define` with its source. Everything before it is the same byte for byte, and the
+/// header compiles against the pinned tree with FreeBSD's names defined. The control: with no set
+/// the header has no constants section, includes no FreeBSD header and copies no CLOCK_ name.
 #[test]
-fn a_constant_set_changes_no_header() {
+fn a_constant_set_reaches_its_header_after_the_prototypes() {
     let root = support::root();
     let measured: Value = serde_json::from_str(
         &std::fs::read_to_string(root.join("measured/libSceIme.json")).expect("measured"),
@@ -148,7 +151,50 @@ fn a_constant_set_changes_no_header() {
                {"set": "mine", "function": "sceImeParamInit", "param": 0,
                 "sources": [source("binding")]}]),
     );
-    assert_eq!(plain, header(&with));
+    let text = header(&with);
+    let section = text.find("/* --- constants").expect("a constants section");
+    let closed = text
+        .find("#ifdef __cplusplus\n}\n#endif")
+        .expect("extern \"C\" closed");
+    assert!(
+        closed < section,
+        "after the prototypes, outside extern \"C\""
+    );
+    assert_eq!(plain[..closed], text[..closed], "nothing before it changes");
+    let lines: Vec<&str> = text[section..].lines().collect();
+    assert!(lines.contains(&"#include <sys/time.h>"), "{text}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("#define MINE_ONE 1 /* values[0] -- value: freebsd ")),
+        "{text}"
+    );
+    assert!(
+        !text.contains("#define CLOCK_"),
+        "FreeBSD's names are not copied"
+    );
+    let mut files = BTreeMap::new();
+    files.insert(
+        "types.h".to_string(),
+        atlas_generate::generate::TYPES_H.to_string(),
+    );
+    files.insert(
+        "libSceIme.h".to_string(),
+        format!("{text}_Static_assert(CLOCK_MONOTONIC == 4 && MINE_ONE == 1, \"named\");\n"),
+    );
+    let pinned = support::pinned();
+    assert!(matches!(
+        atlas_generate::compile::compile_alone(
+            &pinned.bin,
+            &files,
+            "libSceIme.h",
+            pinned.trees.first()
+        ),
+        Ok(Ok(_))
+    ));
+    // The control.
+    assert!(!plain.contains("--- constants"));
+    assert!(!plain.contains("#include <sys/"));
     let mut renamed = doc.clone();
     renamed["structures"][0]["fields"][0]["name"] = json!("renamed");
     assert_ne!(plain, header(&renamed));

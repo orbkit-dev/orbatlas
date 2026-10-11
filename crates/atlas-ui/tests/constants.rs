@@ -293,3 +293,28 @@ fn a_number_is_read_as_its_name_or_named_from_the_code() {
     assert!(h.query_all_by_label_contains(READ_AS).next().is_none());
     assert!(!has(&h, NAME_VALUE));
 }
+
+/// decision-19: the result is what the header writes. An argument a family names shows, after its
+/// declaration, the family's `#include` and the person's names as `#define`s, each with its
+/// source, as the generator writes them. The control: an argument no family names yet shows no
+/// `#include`, only what taking one would add.
+#[test]
+fn the_result_shows_what_the_header_writes() {
+    let mut h = open(tiny());
+    at(&mut h, MODE);
+    assert!(contains(&h, "#include <sys/time.h>"));
+    assert!(contains(
+        &h,
+        "#define SCE_CLOCK_EXAMPLE 16 /* values[0] -- value: reading libSceTiny.sprx 0x0 */"
+    ));
+    assert!(contains(
+        &h,
+        "which the header includes; they are not repeated"
+    ));
+    let h = open(tiny());
+    assert!(!contains(&h, "#include <sys/time.h>"), "control");
+    assert!(contains(
+        &h,
+        "which the header includes once the family is taken"
+    ));
+}

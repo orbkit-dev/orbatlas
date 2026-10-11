@@ -274,6 +274,7 @@ pub fn report_over(
         &FamiliesOf(headers),
         &|t| headers.declares_type(t),
         &|f| headers.libc_params(f),
+        &|n| headers.freebsd_define(n),
     ) {
         f.add(at, code, why);
     }

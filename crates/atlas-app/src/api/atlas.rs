@@ -482,7 +482,7 @@ impl Atlas for App {
     fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal> {
         self.at(at)?;
         let v = self.on(library, |wb| {
-            crate::constants::set_view(&wb.session, set).map_err(|r| missing(r.0))
+            crate::constants::set_view(&wb.session, library, set).map_err(|r| missing(r.0))
         })?;
         let mut sources = self.offered_for(FormFor::ConstantValue {
             library: library.into(),

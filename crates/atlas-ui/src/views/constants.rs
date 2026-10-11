@@ -308,15 +308,6 @@ pub fn row_ready(r: &ArgumentRow, skipped: &BTreeSet<String>) -> bool {
         })
 }
 
-/// A header's `#include` as a caller writes it: `sys/sys/time.h` is `<sys/time.h>`.
-pub fn include_of(header: &str) -> String {
-    let h = header
-        .strip_prefix("include/")
-        .or_else(|| header.strip_prefix("sys/"))
-        .unwrap_or(header);
-    format!("<{h}>")
-}
-
 /// An argument's label: `clock_gettime · argument 1`.
 pub fn label(row: &ArgumentRow) -> String {
     format!(
@@ -1554,8 +1545,16 @@ fn material(
     );
 }
 
-/// The result (board `Constants`): the header fragment, the person's names as `#define`s and the
-/// function's declaration; then every call site as the C reads, those the step names marked.
+/// Whether a line of a header is a comment alone, which the result leaves out as the function's
+/// own block does.
+fn comment_line(l: &str) -> bool {
+    let l = l.trim_start();
+    l.starts_with("/*") || l.starts_with('*')
+}
+
+/// The result (board `Constants`): the function's declaration and, after it as the header has
+/// them (decision-19), the set's lines of the header: its FreeBSD family's `#include` and the
+/// person's names as `#define`s; then every call site as the C reads, those the step names marked.
 #[allow(clippy::too_many_arguments)]
 fn result(
     ui: &mut Ui,
@@ -1571,26 +1570,13 @@ fn result(
     let c = &tk.colour;
     let a = &d.row.argument;
     let mut lines: Vec<(Mark, String)> = Vec::new();
-    if let Some(s) = set {
-        for v in s.values.iter().filter(|v| v.origin == "yours") {
-            let mark = if changed.contains(&v.words) {
-                Mark::Changed
-            } else {
-                Mark::Plain
-            };
-            lines.push((mark, format!("#define {} {}", v.name, v.words)));
-        }
-    }
-    if let (Some(Kind::Value(v, _)), false) = (step.map(|s| &s.kind), typed.trim().is_empty()) {
-        lines.push((Mark::WillChange, format!("#define {} {v}", typed.trim())));
-    }
     // The function's declaration as its header writes it; one libc declares, as libc does.
     let header: Vec<String> = atlas
         .result(atlas.revision(), &a.0)
         .map(|r| {
             r.header
                 .iter()
-                .filter(|l| !l.trim_start().starts_with("/*") && !l.trim_start().starts_with('*'))
+                .filter(|l| !comment_line(l))
                 .cloned()
                 .collect()
         })
@@ -1606,23 +1592,41 @@ fn result(
     } else {
         lines.extend(super::step_model::result_lines(&header, None, None, None));
     }
+    // The set's lines as the generator writes them, a value just named marked.
+    if let Some(s) = set {
+        for l in s.header.iter().filter(|l| !comment_line(l)) {
+            let just = s.values.iter().any(|v| {
+                v.origin == "yours"
+                    && changed.contains(&v.words)
+                    && l.starts_with(&format!("#define {} ", v.name))
+            });
+            let mark = if just { Mark::Changed } else { Mark::Plain };
+            lines.push((mark, l.clone()));
+        }
+    }
+    if let (Some(Kind::Value(v, _)), false) = (step.map(|s| &s.kind), typed.trim().is_empty()) {
+        lines.push((Mark::WillChange, format!("#define {} {v}", typed.trim())));
+    }
     let file = format!("{}.h, exactly what orbsdk gets", a.0.library);
     let drawn: Vec<(Mark, &str)> = lines.iter().map(|(m, s)| (*m, s.as_str())).collect();
     ResultPanel::new(&file, &drawn, Status::Silent).show(ui);
     let own = set.is_some_and(|s| s.values.iter().any(|v| v.origin == "yours"));
-    let header = set
-        .and_then(|s| s.from.as_ref())
-        .or(d.make.from.as_ref())
-        .map(|f| include_of(&f.header));
-    let note = match (header, own) {
+    let note = match (set.and_then(|s| s.include.as_ref()), own) {
         (Some(h), true) => format!(
-            "The #define is yours. FreeBSD's names come with {h} and are not repeated here."
+            "The #define is yours. FreeBSD's names come with {h}, which the header includes; \
+             they are not repeated."
         ),
         (Some(h), false) => format!(
-            "FreeBSD's names come with {h}, so nothing is added here. Only a name of your own \
+            "FreeBSD's names come with {h}, which the header includes. Only a name of your own \
              becomes a #define."
         ),
-        (None, _) => "Only a name of your own becomes a #define.".to_string(),
+        (None, _) => match yielded.and_then(|y| y.include.as_ref()) {
+            Some(h) if set.is_none() => format!(
+                "FreeBSD's names come with {h}, which the header includes once the family is \
+                 taken. Only a name of your own becomes a #define."
+            ),
+            _ => "Only a name of your own becomes a #define.".to_string(),
+        },
     };
     ui.add(egui::Label::new(RichText::new(note).font(tk.font(tk.text.small)).color(c.fg)).wrap());
     ui.horizontal_wrapped(|ui| {
@@ -2195,14 +2199,6 @@ mod tests {
         assert_eq!("names come from clockid", left_words(&all.row));
         assert!(row_ready(&all.row, &BTreeSet::new()));
         assert!(!row_ready(&b.row, &BTreeSet::new()), "control");
-    }
-
-    /// A header is included as a caller includes it. The control: a path of neither kind is kept.
-    #[test]
-    fn a_header_is_included_as_a_caller_includes_it() {
-        assert_eq!("<sys/time.h>", include_of("sys/sys/time.h"));
-        assert_eq!("<time.h>", include_of("include/time.h"));
-        assert_eq!("<x/y.h>", include_of("x/y.h"));
     }
 
     /// The backend's argument is counted from 1 as the UI counts. The control: other words stay.

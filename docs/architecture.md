@@ -207,7 +207,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   a new measurement. Constants is the arguments callers pass numbers to and the families of
   names, each argument's steps (its names, where they apply, each value with no name, ready)
   and its header fragment with its call sites as they will read; a new family is the
-  `FamilyPanel` in the evidence's place. A number of the C is read as its family's name, or
+  `FamilyPanel` in the evidence's place. Since ATL-59.23 (decision-19) the fragment is the
+  generator's own lines of the set (`ConstantSet::header`, `constants::set_block`): its family's
+  `#include` and the person's `#define`s, written after the prototypes. A number of the C is read as its family's name, or
   given one of one's own, from its menu; a global opens Module state on what it is part of.
 - **Stage 8** (ATL-55.10): Project, Header and Review. A long job runs in the row it belongs to,
   with Cancel beside it (`JobRow`; `views::jobs` reads its watch every frame and finishes it once):

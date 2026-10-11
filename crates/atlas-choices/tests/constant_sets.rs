@@ -149,6 +149,39 @@ fn check_refuses_what_a_constant_set_may_not_say() {
     assert!(refused(clock_set(), int).is_empty());
 }
 
+/// decision-19: a name of a person's is written as a `#define` beside FreeBSD's headers, so one a
+/// pinned FreeBSD header defines is refused, wherever the tree installs it and macro or constant
+/// alike: CLOCK_REALTIME (sys/time.h), PAGE_SIZE (machine/param.h), timespecclear (a function-like
+/// macro of sys/time.h). The control: a name of the person's own FreeBSD defines nowhere passes.
+#[test]
+fn check_refuses_a_name_of_one_s_own_that_freebsd_defines() {
+    let m = measured();
+    let own = |name: &str| {
+        names_with(
+            json!({"set": "clockid", "kind": "enum",
+                   "values": [{"value": 15, "name": name, "sources": [source("value")]}]}),
+            to_arg0("clockid"),
+        )
+    };
+    for name in ["CLOCK_REALTIME", "PAGE_SIZE", "timespecclear"] {
+        assert_eq!(
+            faults(&own(name), &m),
+            ["constants[0].values[0].name: freebsd-name"],
+            "{name}"
+        );
+    }
+    let why = names::check_all(&own("PAGE_SIZE"), Some(&m), None, &[], support::headers())
+        .into_iter()
+        .find(|f| f.code == "freebsd-name")
+        .expect("refused")
+        .message;
+    assert!(
+        why.starts_with("FreeBSD 11 @ 5ed7eb0d97ba sys/amd64/include/param.h #defines PAGE_SIZE"),
+        "{why}"
+    );
+    assert_eq!(faults(&own("SCE_TINY_CLOCK_15"), &m), Vec::<String>::new());
+}
+
 /// AC3: bound to the set FreeBSD's family gives, the 15 callers pass is named and nothing is a gap;
 /// bound to a person's set without it, 15 is the gap. (What the progress view shows of it is the
 /// workbench's, above this crate.)

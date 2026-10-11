@@ -655,10 +655,15 @@ pub struct SetView {
     /// value passed, a gap left a number.
     pub preview: Vec<String>,
     pub steps: Steps,
+    /// Its lines of `library`'s own header, as the generator writes them (decision-19).
+    pub header: Vec<String>,
+    /// The `#include` its FreeBSD family is reached by, where it takes one.
+    pub include: Option<String>,
 }
 
-/// The set named `name`, with its values, the gaps, where it is used and its steps.
-pub fn set_view(session: &Session, name: &str) -> Result<SetView, Refusal> {
+/// The set named `name` of `library`, with its values, the gaps, where it is used, its steps and
+/// its lines of the header.
+pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView, Refusal> {
     let Some((set, unread)) = sets::sets(session.names(), &session.tools().families())
         .into_iter()
         .find(|(s, _)| s.name == name)
@@ -803,6 +808,13 @@ pub fn set_view(session: &Session, name: &str) -> Result<SetView, Refusal> {
         used_by,
         preview,
         steps,
+        header: atlas_generate::generate::set_block(
+            session.names(),
+            &format!("names/{library}.yaml"),
+            &session.tools().families(),
+            name,
+        ),
+        include: atlas_generate::generate::family_include(&set),
     })
 }
 
@@ -1294,7 +1306,14 @@ impl Session {
             let (_, p) = atlas_choices::libc::libc_page(pages.iter().map(|(_, p)| p), f)?;
             Some(p.params.iter().map(|q| q.name.clone()).collect())
         };
-        sets::check(doc, &self.tools().families(), &declares, &libc_params)
+        let freebsd_define = |n: &str| headers.freebsd_define(n);
+        sets::check(
+            doc,
+            &self.tools().families(),
+            &declares,
+            &libc_params,
+            &freebsd_define,
+        )
     }
 }
 

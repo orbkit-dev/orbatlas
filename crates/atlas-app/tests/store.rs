@@ -3339,3 +3339,70 @@ fn scekernelrename_passes_rdx_along_and_it_is_no_argument() {
     let shown = select(&mut wb, rename);
     assert!(wb.passed_along(&shown).expect("read").is_empty());
 }
+
+/// ATL-59.23, decision-19, on the console's libkernel: its set clockid_t, FreeBSD's CLOCK_*, is
+/// written in libkernel.h after the prototypes by including `<sys/time.h>`, its names not copied,
+/// and the header's asserts still hold compiled against the pinned tree. The set's view shows the
+/// same line, by the generator's own code. Its cost is printed: the set's view and the header,
+/// first and again. The control: a library with no set, libSceRandom, has no constants section.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_constants_reach_its_header() {
+    use atlas_api::Atlas;
+    let open = |library: &str| {
+        let inputs = Inputs::new(root(), modules(), support::settings());
+        atlas_app::api::App::open(inputs, None, library, "reference")
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let app = open("libkernel");
+    let set = |app: &atlas_app::api::App| {
+        let start = Instant::now();
+        let s = app
+            .constant_set(app.revision(), "libkernel", "clockid_t")
+            .expect("libkernel's clockid_t");
+        (start.elapsed(), s)
+    };
+    let (cold, _) = set(&app);
+    let (warm, s) = set(&app);
+    assert_eq!(s.include.as_deref(), Some("<sys/time.h>"));
+    assert!(
+        s.header.iter().any(|l| l == "#include <sys/time.h>"),
+        "{:?}",
+        s.header
+    );
+    let header = |app: &atlas_app::api::App| {
+        let start = Instant::now();
+        let h = app
+            .header(app.revision(), "libkernel")
+            .expect("libkernel's header");
+        (start.elapsed(), h)
+    };
+    let (first, _) = header(&app);
+    let (again, h) = header(&app);
+    eprintln!(
+        "libkernel's clockid_t: its view {cold:?} first, {warm:?} again; the header {first:?} \
+         first, {again:?} again"
+    );
+    let text = &h
+        .files
+        .iter()
+        .find(|f| f.name == "libkernel.h")
+        .expect("libkernel.h")
+        .text;
+    let section = text.find("/* --- constants").expect("a constants section");
+    assert!(text[section..].contains("#include <sys/time.h>\n"));
+    assert!(!text.contains("#define CLOCK_"));
+    assert!(
+        matches!(h.asserts, atlas_api::Asserts::Hold { .. }),
+        "{:?}",
+        h.asserts
+    );
+    let random = open("libSceRandom");
+    let h = random
+        .header(random.revision(), "libSceRandom")
+        .expect("libSceRandom's header");
+    assert!(
+        h.files.iter().all(|f| !f.text.contains("--- constants")),
+        "control"
+    );
+}

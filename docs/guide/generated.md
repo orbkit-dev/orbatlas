@@ -56,6 +56,28 @@ The mask is measured. Sony's numbering is FreeBSD's only as far as nothing has c
 console run has returned one of these yet, and the header says so. Such a function's manual page
 lists its errors by these names, with their values ([Steps](steps.md)).
 
+### Constants
+
+A library's families of names ([Constants](constants.md)) are written after its declarations, in
+a section of their own outside `extern "C"`. A family whose names are FreeBSD's is reached by
+including FreeBSD's header, never copied; each name of your own is a `#define`, with the source
+names/ records for it:
+
+```c
+/* --- constants --------------------------------------------------------------- */
+
+/* clockid (names/libSceTiny.yaml constants[0]): its names CLOCK_* are FreeBSD's, 14 #define(s) of
+ * sys/sys/time.h of FreeBSD 11 @ 5ed7eb0d97ba (pins.toml), reached by including <sys/time.h> and not
+ * repeated here (decision-19).
+ */
+#include <sys/time.h>
+/* clockid (names/libSceTiny.yaml constants[0]): a person's names for its values, each with its source.
+ */
+#define SCE_CLOCK_EXAMPLE 16 /* values[0] -- value: reading libSceTiny.sprx 0x0 */
+```
+
+A name of your own that a pinned FreeBSD header already defines is refused (`freebsd-name`).
+
 ## The site
 
 `atlas-cli site` writes a static site:

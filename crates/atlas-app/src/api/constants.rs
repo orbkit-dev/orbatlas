@@ -319,6 +319,8 @@ pub fn set(
             .collect(),
         preview: v.preview.clone(),
         steps: super::layouts::step_list(&v.steps, &[], sources)?,
+        header: v.header.clone(),
+        include: v.include.clone(),
     })
 }
 
@@ -338,6 +340,7 @@ pub fn yields(y: &crate::constants::Yield) -> FamilyYield {
         misses: y.misses.clone(),
         none: y.none.clone(),
         source: first_source(&y.first),
+        include: atlas_generate::generate::include_of(&y.header),
     }
 }
 

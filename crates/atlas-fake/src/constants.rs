@@ -79,12 +79,14 @@ impl Fake {
             return;
         }
         let mut members: Vec<ConstantValue> = Vec::new();
+        let mut include = None;
         if let Some(f) = from {
             if let Some((_, y)) = r
                 .families
                 .iter()
                 .find(|((l, g, _), _)| l == library && g == f)
             {
+                include.clone_from(&y.include);
                 for (value, name, line) in &y.members {
                     members.push(ConstantValue {
                         value: *value,
@@ -186,10 +188,12 @@ impl Fake {
                 .map(|f| format!("FreeBSD {} {} {}*", f.tree, f.header, f.prefix))
                 .unwrap_or_default(),
             bindings,
+            header: header_lines(include.as_deref(), &members),
             values: members,
             gaps: vec![],
             used_by: vec![],
             preview: vec![],
+            include,
             steps: StepList {
                 name: set.into(),
                 group: "untouched".into(),
@@ -231,6 +235,7 @@ impl Fake {
                         passed_to: vec![],
                     });
                     s.values.sort_by_key(|v| v.value);
+                    s.header = header_lines(s.include.as_deref(), &s.values);
                 }
             }
             Edit::ConstantRemoveValue {
@@ -241,6 +246,7 @@ impl Fake {
                 if let Some(s) = self.set_mut(library, set) {
                     s.values
                         .retain(|v| !(v.value == *value && v.origin == "yours"));
+                    s.header = header_lines(s.include.as_deref(), &s.values);
                 }
             }
             Edit::ConstantKind { library, set, kind } => {
@@ -298,6 +304,8 @@ impl Fake {
                     gaps: vec![],
                     used_by: vec![],
                     preview: vec![],
+                    header: vec![],
+                    include: None,
                     steps: StepList {
                         name: set.clone(),
                         group: "untouched".into(),
@@ -379,4 +387,20 @@ fn via(bind: &Option<BindTarget>) -> String {
         Some(BindTarget::Type { .. }) => "type".into(),
         _ => "own".into(),
     }
+}
+
+/// A set's lines of its header as the fake mirrors them: its family's `#include`, then a
+/// `#define` per value of the person's, without the generator's comments (decision-19).
+fn header_lines(include: Option<&str>, values: &[ConstantValue]) -> Vec<String> {
+    let mut out: Vec<String> = include
+        .map(|i| format!("#include {i}"))
+        .into_iter()
+        .collect();
+    out.extend(
+        values
+            .iter()
+            .filter(|v| v.origin == "yours")
+            .map(|v| format!("#define {} {}", v.name, v.value)),
+    );
+    out
 }

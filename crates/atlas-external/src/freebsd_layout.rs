@@ -143,17 +143,19 @@ pub fn sysroot(tree: &Path, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The pinned clang and the tree's headers, ready to compile a probe against.
-pub(crate) struct Compiler<'t> {
-    clang: PathBuf,
-    resource: PathBuf,
-    tree: &'t Tree,
-    dir: PathBuf,
-    scratch: Scratch,
+/// The headers a program compiled for a pinned tree's FreeBSD sees, `-nostdinc`: the pinned clang's
+/// own, then `/usr/include` as the tree installs it ([`sysroot`], links in a scratch directory kept
+/// while this lives), then the rest of libc's from the tree's `include/`. What a probe of the tree
+/// and a generated header that includes one of FreeBSD's (decision-19) are compiled against.
+pub struct Includes {
+    /// The `-isystem` directories, in their order.
+    pub dirs: Vec<PathBuf>,
+    _scratch: Scratch,
 }
 
-impl<'t> Compiler<'t> {
-    pub(crate) fn new(tree: &'t Tree, bin: &Path) -> Result<Compiler<'t>, String> {
+impl Includes {
+    /// `tree`'s headers for the clang in `bin`.
+    pub fn of(tree: &Tree, bin: &Path) -> Result<Includes, String> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
         let clang = bin.join("clang");
@@ -177,12 +179,48 @@ impl<'t> Compiler<'t> {
         )));
         std::fs::remove_dir_all(&scratch.0).ok();
         sysroot(&dir, &scratch.0.join("usr/include"))?;
+        Ok(Includes {
+            dirs: vec![
+                resource.join("include"),
+                scratch.0.join("usr/include"),
+                dir.join("include"),
+            ],
+            _scratch: scratch,
+        })
+    }
+
+    /// The scratch directory, where a probe may be written.
+    fn scratch(&self) -> &Path {
+        &self._scratch.0
+    }
+
+    /// `-nostdinc` and each directory as `-isystem`, for clang's command line.
+    pub fn args(&self) -> Vec<std::ffi::OsString> {
+        let mut out = vec!["-nostdinc".into()];
+        for d in &self.dirs {
+            out.push("-isystem".into());
+            out.push(d.clone().into_os_string());
+        }
+        out
+    }
+}
+
+/// The pinned clang and the tree's headers, ready to compile a probe against.
+pub(crate) struct Compiler<'t> {
+    clang: PathBuf,
+    tree: &'t Tree,
+    dir: PathBuf,
+    includes: Includes,
+}
+
+impl<'t> Compiler<'t> {
+    pub(crate) fn new(tree: &'t Tree, bin: &Path) -> Result<Compiler<'t>, String> {
+        let includes = Includes::of(tree, bin)?;
         Ok(Compiler {
-            clang,
-            resource,
+            clang: bin.join("clang"),
             tree,
-            dir,
-            scratch,
+            dir: tree.checkout()?.to_path_buf(),
+            includes,
         })
     }
 
@@ -195,17 +233,12 @@ impl<'t> Compiler<'t> {
             text.push_str(">\n");
         }
         text.push_str(source);
-        let file = self.scratch.0.join("probe.c");
+        let file = self.includes.scratch().join("probe.c");
         std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
         let out = Command::new(&self.clang)
             .arg(format!("--target=x86_64-unknown-freebsd{}", self.tree.name))
-            .args(["-std=c11", "-fsyntax-only", "-nostdinc"])
-            .arg("-isystem")
-            .arg(self.resource.join("include"))
-            .arg("-isystem")
-            .arg(self.scratch.0.join("usr/include"))
-            .arg("-isystem")
-            .arg(self.dir.join("include"))
+            .args(["-std=c11", "-fsyntax-only"])
+            .args(self.includes.args())
             .args(args)
             .arg(&file)
             .output()

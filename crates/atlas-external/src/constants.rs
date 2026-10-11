@@ -19,6 +19,11 @@ pub const SUBDIR: &str = "constants";
 
 /// A `#define` of the family, read from the header's text: its name and line.
 fn defines(text: &str, prefix: &str) -> Vec<(String, usize)> {
+    defines_of(text, prefix, false)
+}
+
+/// As [`defines`], a function-like macro too where `function_like`.
+fn defines_of(text: &str, prefix: &str, function_like: bool) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let Some(rest) = line.trim_start().strip_prefix('#') else {
@@ -36,7 +41,10 @@ fn defines(text: &str, prefix: &str) -> Vec<(String, usize)> {
             .unwrap_or(rest.len());
         let name = &rest[..end];
         // A function-like macro is no constant.
-        if !name.starts_with(prefix) || name.len() == prefix.len() || rest[end..].starts_with('(') {
+        if !name.starts_with(prefix)
+            || name.len() == prefix.len()
+            || (!function_like && rest[end..].starts_with('('))
+        {
             continue;
         }
         if !out.iter().any(|(n, _)| n == name) {
@@ -133,11 +141,26 @@ pub struct Defines {
     headers: Vec<(String, Vec<String>)>,
 }
 
+/// The directories of a tree whose headers it installs, as [`include_name`] maps them: what a
+/// name of a person's is held clear of (decision-19).
+pub const INSTALLED: &[&str] = &["sys/sys", "sys/amd64/include", "sys/x86/include", "include"];
+
 impl Defines {
-    /// The `#define`s of `tree`'s headers, as text; a header that cannot be read is left out.
+    /// The `#define`s of `tree`'s `sys/sys/` and `include/` headers, as text; a header that cannot
+    /// be read is left out.
     pub fn of(tree: &Tree) -> Defines {
+        Defines::under(tree, &["sys/sys", "include"], false)
+    }
+
+    /// The `#define`s of every header the tree installs at the top of its directories
+    /// ([`INSTALLED`]), as text: a person's name that is one of them is refused (decision-19).
+    pub fn installed(tree: &Tree) -> Defines {
+        Defines::under(tree, INSTALLED, true)
+    }
+
+    fn under(tree: &Tree, subs: &[&str], function_like: bool) -> Defines {
         let mut headers = Vec::new();
-        for sub in ["sys/sys", "include"] {
+        for sub in subs {
             let Ok(entries) = std::fs::read_dir(tree.dir.join(sub)) else {
                 continue;
             };
@@ -150,7 +173,10 @@ impl Defines {
                 let Ok(text) = std::fs::read_to_string(path) else {
                     continue;
                 };
-                let names: Vec<String> = defines(&text, "").into_iter().map(|(n, _)| n).collect();
+                let names: Vec<String> = defines_of(&text, "", function_like)
+                    .into_iter()
+                    .map(|(n, _)| n)
+                    .collect();
                 if names.is_empty() {
                     continue;
                 }
@@ -161,6 +187,14 @@ impl Defines {
             }
         }
         Defines { headers }
+    }
+
+    /// The first header, in the order of their paths, that `#define`s `name`.
+    pub fn header_of(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(_, names)| names.iter().any(|n| n == name))
+            .map(|(h, _)| h.as_str())
     }
 
     /// Headers that `#define` names beginning with one of `prefixes`: `(header, prefix, how
@@ -359,7 +393,12 @@ mod tests {
     }
 
     fn written() -> (Written, Tree) {
-        let dir = std::env::temp_dir().join(format!("atlas-defines-{}", std::process::id()));
+        written_at("defines")
+    }
+
+    /// As [`written`], in a directory of its own named by `tag`, so tests run side by side.
+    fn written_at(tag: &str) -> (Written, Tree) {
+        let dir = std::env::temp_dir().join(format!("atlas-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("sys/sys")).expect("mkdir");
         std::fs::create_dir_all(dir.join("include")).expect("mkdir");
@@ -393,5 +432,25 @@ mod tests {
         assert_eq!(propose_headers(&tree, "clock_id"), d.propose(["CLOCK_"]));
         // Control: a prefix no header defines proposes none.
         assert!(d.propose(["TIMER_"]).is_empty());
+    }
+
+    /// decision-19: every name the tree's installed headers define is found, a function-like macro
+    /// and a machine header's included, by the first header to define it. The control: a name none
+    /// defines, and a function-like macro to the proposals, which take constants only.
+    #[test]
+    fn the_installed_headers_say_where_a_name_is_defined() {
+        let (_w, tree) = written_at("installed");
+        std::fs::create_dir_all(tree.dir.join("sys/amd64/include")).expect("mkdir");
+        std::fs::write(
+            tree.dir.join("sys/amd64/include/param.h"),
+            "#define PAGE_SIZE 4096\n",
+        )
+        .expect("write");
+        let d = Defines::installed(&tree);
+        assert_eq!(d.header_of("CLOCK_REALTIME"), Some("sys/sys/time.h"));
+        assert_eq!(d.header_of("CLOCK_MAC"), Some("sys/sys/time.h"));
+        assert_eq!(d.header_of("PAGE_SIZE"), Some("sys/amd64/include/param.h"));
+        assert_eq!(d.header_of("SCE_CLOCK_EXAMPLE"), None);
+        assert_eq!(Defines::of(&tree).header_of("CLOCK_MAC"), None);
     }
 }

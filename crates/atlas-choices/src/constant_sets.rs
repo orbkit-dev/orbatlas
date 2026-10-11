@@ -7,7 +7,9 @@
 //!
 //! A set is a choice and lives in names/; the values FreeBSD's header gives are transposed into
 //! external/freebsd-man/constants/ by `ps4-abi external-freebsd-man`, never hand-edited; what callers
-//! pass is measured (`call_constants`, ps4-abi ABI-160). Nothing here reaches a header (ps4-abi decision-41).
+//! pass is measured (`call_constants`, ps4-abi ABI-160). A set reaches its library's header as
+//! orbatlas decision-19 has it: a person's names as `#define`, FreeBSD's family by including its
+//! header (atlas-generate's `constants`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -482,16 +484,23 @@ pub type Found = (String, &'static str, String);
 /// set just made may have, until it is given its values.
 pub const EMPTY_SET: &str = "a set takes a FreeBSD family, values, or both";
 
+/// The code [`check`] refuses a person's name by that a pinned FreeBSD header `#define`s
+/// (decision-19).
+pub const FREEBSD_NAME: &str = "freebsd-name";
+
 /// What `ps4-abi check` refuses of `names`' constant sets and bindings (docs/names-schema.md,
 /// "Constant sets"): a key the schema lacks, a kind other than enum or flags, a set twice, a family
 /// of no pinned tree or matching nothing, a value or a name twice, a value without a source, a
 /// binding to no set, to a type no parameter, field or FreeBSD header has, to a function, parameter,
-/// structure or field the file does not have, a target bound twice, or a binding without a source.
+/// structure or field the file does not have, a target bound twice, or a binding without a source;
+/// and a person's name that a pinned FreeBSD header `#define`s, which `freebsd_define` says where
+/// (decision-19: the header that writes it as a `#define` may include FreeBSD's).
 pub fn check(
     names: &Map<String, Value>,
     families: &dyn Families,
     declares_type: &dyn Fn(&str) -> bool,
     libc_params: &dyn Fn(&str) -> Option<Vec<Option<String>>>,
+    freebsd_define: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Found> {
     let mut out: Vec<Found> = Vec::new();
     let mut add = |at: String, code: &'static str, why: String| out.push((at, code, why));
@@ -614,6 +623,15 @@ pub fn check(
                     format!("{vat}.name"),
                     "bad-set",
                     format!("{n:?} is no C identifier"),
+                );
+            } else if let Some(at) = freebsd_define(n) {
+                add(
+                    format!("{vat}.name"),
+                    FREEBSD_NAME,
+                    format!(
+                        "{at} #defines {n}: a name of your own is not one of FreeBSD's, since \
+                         the header writes it as a #define beside FreeBSD's headers"
+                    ),
                 );
             }
             for (code, why) in sourced(vo, &["value", "name"]) {

@@ -113,7 +113,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         measured_path,
         known,
         docs,
-        headers: _,
+        headers,
         stamp,
     } = *h;
 
@@ -224,6 +224,13 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     }
 
     out.extend(["#ifdef __cplusplus", "}", "#endif", ""].map(String::from));
+    // decision-19: the constants after the prototypes, outside `extern "C"`, which a FreeBSD header
+    // included there would be inside of.
+    out.extend(constants_section(
+        names_doc,
+        names_path,
+        &names::FamiliesOf(headers),
+    ));
     out.push(format!("#endif /* {guard} */"));
     Ok((
         with_char16(&crate::ascii::plain(&(out.join("\n") + "\n"))),

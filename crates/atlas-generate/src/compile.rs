@@ -4,7 +4,9 @@
 //! A generated header compiled alone for the console by the pinned clang, nothing written (ATL-17):
 //! whether its `_Static_assert`s hold. Its includes of `<orbis/…>` are taken from the files
 //! generated with it, the rest from the compiler's own freestanding headers (`<stdint.h>`,
-//! `<stddef.h>`, which are all `types.h` includes).
+//! `<stddef.h>`, which are all `types.h` includes) and, where a FreeBSD tree is given, that tree's
+//! headers as it installs them: what a header including a FreeBSD family's header (decision-19)
+//! needs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -55,26 +57,26 @@ pub fn inlined(files: &BTreeMap<String, String>, header: &str) -> Option<String>
 }
 
 /// `header` of `files` compiled alone for the console by the clang in `bin`, from its standard
-/// input: `Ok` with how many asserts it makes where it compiles, else that and the first error.
-/// `Err` of no count where it cannot be compiled at all.
+/// input, against `freebsd`'s headers where a tree is given: `Ok` with how many asserts it makes
+/// where it compiles, else that and the first error. `Err` of no count where it cannot be compiled
+/// at all.
 pub fn compile_alone(
     bin: &Path,
     files: &BTreeMap<String, String>,
     header: &str,
+    freebsd: Option<&atlas_external::Tree>,
 ) -> Result<Result<usize, (usize, String)>, String> {
     let source = inlined(files, header).ok_or_else(|| format!("no {header} is generated"))?;
     let count = asserts_in(&source);
     let clang = bin.join("clang");
+    let includes = freebsd
+        .map(|t| atlas_external::freebsd_layout::Includes::of(t, bin))
+        .transpose()?;
     let mut child = Command::new(&clang)
         .arg(format!("--target={TARGET}"))
-        .args([
-            "-std=c11",
-            "-ffreestanding",
-            "-fsyntax-only",
-            "-x",
-            "c",
-            "-",
-        ])
+        .args(["-std=c11", "-ffreestanding", "-fsyntax-only"])
+        .args(includes.iter().flat_map(|i| i.args()))
+        .args(["-x", "c", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

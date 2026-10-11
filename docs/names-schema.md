@@ -122,3 +122,17 @@ What `check` refuses:
 | `carry-error-gone` | an entry the matched page's ERRORS does not list |
 | `carry-unknown-parameter` | an entry naming with `.Fa` a parameter the entry lacks |
 | `errno-not-read` | an errno-wrapper lists an error, and no pinned tree's `sys/sys/errno.h` is read to hold it to |
+
+## Constant sets in the header (ATL-59.23, decision-19)
+
+ps4-abi decision-41's constant sets reach their library's header, in a section after the
+prototypes, outside `extern "C"`: a set's FreeBSD family (`from`) by an `#include` of the header
+it names as the tree installs it (`sys/sys/time.h` is `<sys/time.h>`), never copied; each of its
+`values` as a `#define` of its `name`, with the sources the value records. Nothing is added to the
+file. Because a name of one's own then stands beside FreeBSD's headers, check refuses one that a
+pinned tree's headers already define, a function-like macro included, among the headers each tree
+installs at the top of `sys/sys/`, `sys/amd64/include/`, `sys/x86/include/` and `include/`:
+
+| code | when |
+|---|---|
+| `freebsd-name` | a value's `name` that a pinned FreeBSD header `#define`s |

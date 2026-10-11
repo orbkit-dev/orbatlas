@@ -4,7 +4,9 @@
 //! Headers, manual pages and the site, from measured/, external/ and names/ (ps4-abi decision-14,
 //! -17, -33, -34).
 //!
-//! - [`generate`]: include/orbis, every declaration with its provenance and its asserts.
+//! - [`generate`]: include/orbis, every declaration with its provenance and its asserts, and a
+//!   library's constant sets after its prototypes (decision-19): FreeBSD's family by its header, a
+//!   person's names as `#define`.
 //! - [`kernel_error`]: include/orbis/kernel_error.h, Sony's kernel errors as FreeBSD's error numbers
 //!   (decision-17).
 //! - [`availability`]: include/orbis/availability.json, every export by firmware (ps4-abi decision-29).

@@ -31,13 +31,34 @@ fn a_header_s_asserts_are_held_compiled_alone_for_the_console() {
         "_Static_assert(sizeof(uint32_t) == 4, \"w\");\n\
          _Static_assert(sizeof(long double) == 16, \"the console's\");\n",
     );
-    assert_eq!(compile_alone(&bin, &holds, "libX.h"), Ok(Ok(2)));
+    assert_eq!(compile_alone(&bin, &holds, "libX.h", None), Ok(Ok(2)));
     // Control: an assert that does not hold fails, and says which.
     let fails = files("_Static_assert(sizeof(uint32_t) == 8, \"planted\");\n");
-    match compile_alone(&bin, &fails, "libX.h") {
+    match compile_alone(&bin, &fails, "libX.h", None) {
         Ok(Err((1, error))) => assert!(error.contains("planted"), "{error}"),
         other => panic!("{other:?}"),
     }
     // A header not generated is not compiled.
-    assert!(compile_alone(&bin, &holds, "libY.h").is_err());
+    assert!(compile_alone(&bin, &holds, "libY.h", None).is_err());
+}
+
+/// decision-19: a header that includes a FreeBSD family's header compiles against the pinned
+/// tree's headers, and its names are the tree's; the control, the same header with no tree given,
+/// does not compile.
+#[test]
+fn a_header_including_freebsd_s_compiles_against_the_pinned_tree() {
+    let pinned = support::pinned();
+    let tree = pinned.trees.first().expect("a pinned tree");
+    let with = files(
+        "#include <sys/time.h>\n\
+         _Static_assert(CLOCK_MONOTONIC == 4, \"FreeBSD's\");\n",
+    );
+    assert_eq!(
+        compile_alone(&pinned.bin, &with, "libX.h", Some(tree)),
+        Ok(Ok(1))
+    );
+    match compile_alone(&pinned.bin, &with, "libX.h", None) {
+        Ok(Err((1, error))) => assert!(error.contains("sys/time.h"), "{error}"),
+        other => panic!("{other:?}"),
+    }
 }
