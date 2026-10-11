@@ -18,7 +18,7 @@
     "lightbar": {"function": "scePadSetLightBar", "library": "libScePad", "module": "/system/common/lib/libScePad.sprx", "arg": 1, "method": "read-extent-search", "call": "scePadSetLightBar(handle, p), p placed so that N bytes are readable before a PROT_NONE page", "task": "ATL-67"}
   },
   "void": {
-    "lightbar": "After the first probe faulted, every rc is 0x8002000b (EDEADLK): a lock left held, so nothing here was read by the structure's own path"
+    "lightbar": "After the first probe faulted, every rc is 0x80cd0042 (EDEADLK): a lock left held, so nothing here was read by the structure's own path"
   },
   "context": ["usinit", "pad", "abi9", "fault"],
   "corroboration": [

@@ -55,4 +55,4 @@
 08:10:01.005 <118>sce.imeinit   fill 0x01: READ EXTENT FLOOR 72 bytes (faults at 71, returns at 72), and the post-control still answers 0x80aa0011   <- a floor on this path with these values, not the structure's size
 08:10:01.006 <118>sce.lightbar  fill 0x00 N=4096: returned rc 0x80aa0006   <- control: at the maximum a fault is not about the page boundary
 08:10:01.006 <118>sce.lightbar  fill 0x00 N=1: FAULTED rc 0x7fffffff
-08:10:01.006 <118>sce.lightbar  fill 0x00: ⚠ VOID — the post-control at N=4096 answered rc 0x8002000b
+08:10:01.006 <118>sce.lightbar  fill 0x00: ⚠ VOID — the post-control at N=4096 answered rc 0x80cd0042

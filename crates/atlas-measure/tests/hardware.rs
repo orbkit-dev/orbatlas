@@ -834,10 +834,10 @@ fn the_harness_s_own_void_keeps_no_number() {
 #[test]
 fn the_newer_line_forms_parse() {
     let lines = hardware::parse(
-        "16:18:10.714 <118>stamp    commit 5e9cebc   package p   title T\n\
-         16:18:12.918 <118>sce.imeinit   fill 0x01: READ EXTENT FLOOR 96 bytes (faults at 95, returns at 96), and the post-control still answers 0x80bc0011   <- prose\n\
-         16:18:12.914 <118>sce.lightbar  fill 0x00: ⚠ VOID — the post-control at N=4096 answered rc 0x8002000b\n\
-         16:18:12.914 <118>sce.vibrate   fill 0xff: no fault with 1 readable byte and the SAME rc 0x8002000b as the control\n",
+        "09:41:00.105 <118>stamp    commit 0c0ffee   package p   title T\n\
+         09:41:02.310 <118>sce.imeinit   fill 0x01: READ EXTENT FLOOR 96 bytes (faults at 95, returns at 96), and the post-control still answers 0x80ab00f1   <- prose\n\
+         09:41:02.306 <118>sce.lightbar  fill 0x00: ⚠ VOID — the post-control at N=4096 answered rc 0x80cd0042\n\
+         09:41:02.306 <118>sce.vibrate   fill 0xff: no fault with 1 readable byte and the SAME rc 0x80cd0042 as the control\n",
     )
     .expect("parses");
     assert_eq!(lines[0].tag, "stamp");
@@ -845,7 +845,7 @@ fn the_newer_line_forms_parse() {
         lines[1].entry,
         hardware::Entry::Floor {
             bytes: 96,
-            post_rc: Some(0x80bc_0011),
+            post_rc: Some(0x80ab_00f1),
             ..
         }
     ));
@@ -859,7 +859,7 @@ fn the_newer_line_forms_parse() {
     ));
     // A post-control clause this tool does not know is refused, not dropped.
     assert!(hardware::parse(
-        "16:18:12.918 <118>sce.imeinit   fill 0x01: READ EXTENT FLOOR 96 bytes (faults at 95, returns at 96), and something else\n"
+        "09:41:02.310 <118>sce.imeinit   fill 0x01: READ EXTENT FLOOR 96 bytes (faults at 95, returns at 96), and something else\n"
     )
     .is_err());
 }
@@ -925,7 +925,7 @@ fn the_sdk_shape_has_one_definition_that_the_runs_and_the_validator_share() {
     ];
     let mut accepted = 0;
     for v in values {
-        let line = format!("16:18:10.714 <118>stamp    sdk {v}, rc 0");
+        let line = format!("09:41:00.105 <118>stamp    sdk {v}, rc 0");
         let lines = hardware::parse(&line).expect("the line parses");
         let run = hardware::stamped_sdk(&lines);
         let schema = atlas_format::validate::is_sdk(v);

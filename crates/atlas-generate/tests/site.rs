@@ -389,7 +389,7 @@ const LISTING: &str = "149e0  push  rbp";
 const GHIDRA: &str = "undefined8 FUN_00101a20(long param_1) { uVar1 = 0; }";
 const BYTES: &str = "48 89 e5 41 57 41 56 53";
 const HOST: &str = "/Users/planted/ps4-abi-store/ps4/firmware/11.00/libSceIme.sprx";
-const KLOG: &str = "10:27:20.219 <118>run.begin hello 54457e6a32da688b";
+const KLOG: &str = "09:41:07.512 <118>run.begin hello abcdef0123456789";
 const HEADER_HOST: &str = "\n/* /home/planted/.cache/ps4-abi-modules/11.00 */\n";
 
 /// AC #2: every forbidden kind, planted in the inputs the generator reads — a names file's prose,
@@ -500,7 +500,7 @@ fn what_the_site_legitimately_says_is_no_leak() {
     let fine = "the errno-wrapper template: push rbp; mov rbp,rsp; test eax,eax; js to a call of \
                 the errno function, lea ecx,[rax-0x7ffe0000]. libSceHttp.sprx:fn_19e30:0x19e89 at \
                 0x149e0. sha256 b3e13917da66a8d0c3 /system/common/lib/libkernel.sprx ended at \
-                16:18:12.921 with done. FreeBSD's munmap(2), 1024 and 2048 bytes. undefined behaviour";
+                09:41:02.517 with done. FreeBSD's munmap(2), 1024 and 2048 bytes. undefined behaviour";
     let files: BTreeMap<String, Vec<u8>> =
         [("a.html".to_string(), fine.as_bytes().to_vec())].into();
     assert_eq!(Vec::<site::Leak>::new(), site::leaks(&files, &forbidden));
