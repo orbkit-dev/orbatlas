@@ -89,6 +89,17 @@ source = "https://github.com/idc/ps4libdoc"
 "9.00" = "a71315e7f36e312ae71e9e3a92982e9ffbfc725f"
 doc = "8bff4863ac2f788149bbbf13a7eddc1222aec08b"
 
+# zecoxao/sce_symbols, a second list of names (decision-20): only `files` are checked out, sparsely,
+# at the commit, into ~/.cache/ps4-abi-sce-symbols-<first 12 of the commit>; a checkout that is there
+# is never fetched again. ⚠ It carries no licence: its files are read at run time, never copied, nor
+# any excerpt of them, into this repository or orbabi. A name of it is proposed only where orbatlas's
+# own hash of it is a NID the image exports, and reaches orbdata only when a person takes it. The
+# pin is the owner's to bump.
+[sce-symbols]
+commit = "fe2cc2948e014f62c878a98c4dc7a53ecf4c6f75"
+source = "https://github.com/zecoxao/sce_symbols"
+files = ["ps4_names.txt", "ps5_names.txt", "aerolib.csv"]
+
 # What is held to the files that pin it: rust-toolchain.toml's channel, and the synthetic modules'
 # linker script (carried from orbsdk's sysroot/ldscripts/orbis.ld through ps4-abi).
 [rust]

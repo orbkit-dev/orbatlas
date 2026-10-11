@@ -90,6 +90,42 @@ pub const TINY_TREE: &str = "synthetic @ 000000000000";
 pub const FREEBSD_OLDER: &str = "../freebsd-older";
 pub const TINY_OLDER_TREE: &str = "synthetic older @ 111111111111";
 
+/// decision-20: a synthetic sce_symbols list, relative to the repository, at an invented commit: a
+/// name for [`TINY_LONE`], which no other list names, so its name step proposes it; one for
+/// [`TINY_FUNCTION`], which ps4libdoc names first; one for [`TINY_NAMED_LISTED`], which names/
+/// names, so nothing is proposed for it; and an aerolib.csv line listing [`TINY_LONE_MISLISTED`]'s
+/// NID beside a name that does not hash to it, which is never proposed.
+pub const SCE_SYMBOLS: &str = "../sce-symbols";
+pub const TINY_SCE_SYMBOLS_COMMIT: &str = "5ce5000000000000000000000000000000000000";
+pub const TINY_LONE: &str = "sceTinyLoneA";
+pub const TINY_LONE_MISLISTED: &str = "sceTinyLoneB";
+pub const TINY_NAMED_LISTED: &str = "sceTinyTakesMode";
+
+/// tiny's sce_symbols checkout under `dir`: its files, as [`SCE_SYMBOLS`] says.
+fn sce_symbols(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(io(dir.display()))?;
+    std::fs::write(
+        dir.join("ps4_names.txt"),
+        format!("{TINY_LONE}\n{TINY_FUNCTION}\n{TINY_NAMED_LISTED}\n"),
+    )
+    .map_err(io("sce_symbols"))?;
+    std::fs::write(
+        dir.join("aerolib.csv"),
+        format!("{} {TINY_LONE_MISLISTED}Typo\n", nid(TINY_LONE_MISLISTED)),
+    )
+    .map_err(io("sce_symbols"))
+}
+
+/// The checkout [`sce_symbols`] writes, as a session reads it: from the repository the working
+/// directory is.
+fn sce_symbols_at() -> atlas_external::sce_symbols::At {
+    atlas_external::sce_symbols::At {
+        dir: std::path::absolute(SCE_SYMBOLS).unwrap_or_else(|_| PathBuf::from(SCE_SYMBOLS)),
+        commit: TINY_SCE_SYMBOLS_COMMIT.into(),
+        files: vec!["ps4_names.txt".into(), "aerolib.csv".into()],
+    }
+}
+
 /// The modules the project is made of, built by the caller.
 #[derive(Debug, Clone)]
 pub struct Modules {
@@ -416,6 +452,8 @@ fn descriptions(settings: &Settings) -> String {
 /// the ones written here is read (the constant families and the check's headers are read from the
 /// pinned trees, as they are everywhere).
 pub fn inputs(settings: &Settings) -> Inputs {
+    let mut settings = settings.clone();
+    settings.sce_symbols = sce_symbols_at();
     Inputs {
         xrefs_cache: Some(PathBuf::from(XREFS)),
         freebsd_pages: vec![
@@ -424,7 +462,7 @@ pub fn inputs(settings: &Settings) -> Inputs {
         ],
         pinned_pages: false,
         review_cache: Some(PathBuf::from(REVIEW_CACHE)),
-        ..Inputs::new(".", format!("{STORE}/ps4/firmware"), settings.clone())
+        ..Inputs::new(".", format!("{STORE}/ps4/firmware"), settings)
     }
 }
 
@@ -476,6 +514,8 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         tiny_errno_page_older(),
     )
     .map_err(io("a page"))?;
+
+    sce_symbols(Path::new("sce-symbols"))?;
 
     std::fs::create_dir_all(REPO).map_err(io(REPO))?;
     std::env::set_current_dir(REPO).map_err(io(REPO))?;
@@ -670,7 +710,14 @@ pub fn stale(scratch: &Path) -> Result<PathBuf, String> {
     if to.exists() {
         std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
     }
-    for dir in [REPO, "store", "freebsd", "freebsd-older", "dump"] {
+    for dir in [
+        REPO,
+        "store",
+        "freebsd",
+        "freebsd-older",
+        "sce-symbols",
+        "dump",
+    ] {
         copy_tree(&scratch.join(dir), &to.join(dir))?;
     }
     let apps = to.join("apps");
@@ -964,7 +1011,7 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
     if to.exists() {
         std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
     }
-    for dir in [REPO, "store", "freebsd", "freebsd-older"] {
+    for dir in [REPO, "store", "freebsd", "freebsd-older", "sce-symbols"] {
         copy_tree(&scratch.join(dir), &to.join(dir))?;
     }
     let repo = to.join(REPO);

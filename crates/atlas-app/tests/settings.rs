@@ -62,3 +62,23 @@ fn the_tools_a_session_was_given_are_what_it_reads_and_none_say_so() {
     assert!(members.iter().any(|(n, _, _)| n == "CLOCK_REALTIME"));
     assert!(located.tree("11").is_some());
 }
+
+/// ATL-65: the sce_symbols checkout a front end locates is the pin's: its commit, which the name
+/// step's source shows, and its directory. The control: a pin moved to another commit is looked for
+/// at that commit's directory, and refused there, so the commit shown comes from the pin alone.
+#[test]
+fn the_sce_symbols_located_are_at_the_pins_commit() {
+    let pins = Pins::built().expect("pins.toml");
+    let cache = Cache::from_env().expect("HOME");
+    let s = Settings::from_pins(&pins, &cache).expect("located");
+    assert_eq!(s.sce_symbols.commit, pins.sce_symbols.commit);
+    assert_eq!(s.sce_symbols.dir, cache.sce_symbols(&pins.sce_symbols));
+    assert_eq!(s.sce_symbols.files, pins.sce_symbols.files);
+    let mut moved = pins.clone();
+    moved.sce_symbols.commit = "1".repeat(40);
+    let refused = Settings::from_pins(&moved, &cache).expect_err("not fetched at that commit");
+    assert!(
+        matches!(&refused, Unlocated::MissingTool(p) if p.ends_with("ps4-abi-sce-symbols-111111111111")),
+        "{refused:?}"
+    );
+}

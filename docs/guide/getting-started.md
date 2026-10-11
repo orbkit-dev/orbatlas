@@ -5,7 +5,8 @@
 1. [rustup](https://rustup.rs). `rust-toolchain.toml` pins the compiler, and rustup installs it on
    the first build. There is no binary release: you build orbatlas from source.
 2. The pinned inputs that are not Rust crates: LLVM, Ghidra's decompiler, mandoc, the FreeBSD
-   trees and ps4libdoc. One command fetches, builds and verifies them, under `~/.cache/ps4-abi-*`:
+   trees, ps4libdoc and sce_symbols. One command fetches, builds and verifies them, under
+   `~/.cache/ps4-abi-*`:
 
    ```sh
    cargo xtask bootstrap            # --verify checks them and fetches nothing

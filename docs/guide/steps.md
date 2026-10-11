@@ -55,6 +55,10 @@ did not pick stays in the evidence, marked *not chosen*.
 
 A function known only by its NID asks for its name first: a name is right when its hash equals the
 NID, so the hash is its proof and it takes no other source. Every other step waits for the name.
+Its name is proposed from a list of names where one hashes to the NID: ps4libdoc's first, then
+sce_symbols' (*sce_symbols at fe2cc2948e01, its hash is this NID*). A name only sce_symbols gives is
+not declared until you take it: the queue lists the function by its NID, *no name yet*, and finds it
+by the name proposed.
 Where nothing proposes one, a name typed is checked on every letter: one that hashes to another
 code says *Not this one: it hashes to a different code. Keep typing.*, and the button waits,
 *needs a name that matches*; one that hashes to the NID says so, and the button sets it.

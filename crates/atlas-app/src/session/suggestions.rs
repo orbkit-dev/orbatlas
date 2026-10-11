@@ -464,6 +464,33 @@ impl Session {
         Ok(whole.from)
     }
 
+    /// The name proposed for the export `nid` (decision-20, one path for every list of names):
+    /// ps4libdoc's, verified by its hash, else sce_symbols', whose NID is orbatlas's own hash of
+    /// it; none for a NID the image does not export. A person's name in names/ is above both: the
+    /// name step proposes nothing once its entry is written.
+    pub fn proposed_name(&self, nid: &str) -> Option<ProposedName> {
+        if let Some(k) = self.known_name(nid) {
+            return Some(ProposedName {
+                name: k.name.clone(),
+                list: NameList::Ps4libdoc {
+                    file: k.file.clone(),
+                    firmware: k.firmware.clone(),
+                },
+            });
+        }
+        // Only a NID the image exports.
+        self.lib.measured["functions"].get(nid)?;
+        let list = self.tools.sce_symbols().ok()?;
+        let named = list.name(nid)?;
+        Some(ProposedName {
+            name: named.name.clone(),
+            list: NameList::SceSymbols {
+                file: named.file.clone(),
+                commit: list.commit.clone(),
+            },
+        })
+    }
+
     /// The name ps4libdoc gives the function at `nid`, verified by its hash.
     pub fn known_name(&self, nid: &str) -> Option<&atlas_external::ps4libdoc::Known> {
         self.lib.known.get(nid)
@@ -809,4 +836,24 @@ impl Session {
         self.forget_beside(&written);
         self.lib.save_checked(false, faults).map_err(Refusal::from)
     }
+}
+
+/// A name proposed for an export with no names entry ([`Session::proposed_name`]): it hashes to the
+/// export's NID, and the list it is from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposedName {
+    pub name: String,
+    pub list: NameList,
+}
+
+/// Which list of names proposes a name, and where in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameList {
+    /// external/ps4libdoc's `file`, and the firmware branches listing the export, if a dump does.
+    Ps4libdoc {
+        file: String,
+        firmware: Option<String>,
+    },
+    /// zecoxao/sce_symbols' `file` at `commit` (decision-20).
+    SceSymbols { file: String, commit: String },
 }

@@ -29,6 +29,8 @@ pub struct Settings {
     pub decomp: Decomp,
     /// ps4libdoc's bare clone.
     pub ps4libdoc: PathBuf,
+    /// zecoxao/sce_symbols's checkout (decision-20), read once by the [`Tools`] holding it.
+    pub sce_symbols: atlas_external::sce_symbols::At,
 }
 
 /// Why the pinned tools are not located.
@@ -84,12 +86,21 @@ impl Settings {
                 return Err(Unlocated::MissingTool(tool.clone()));
             }
         }
+        let names = cache.sce_symbols(&pins.sce_symbols);
+        if !names.join(".git").exists() {
+            return Err(Unlocated::MissingTool(names));
+        }
         Ok(Settings {
             trees,
             bin,
             mandoc,
             decomp,
             ps4libdoc: cache.ps4libdoc(),
+            sce_symbols: atlas_external::sce_symbols::At {
+                dir: names,
+                commit: pins.sce_symbols.commit.clone(),
+                files: pins.sce_symbols.files.clone(),
+            },
         })
     }
 
@@ -125,6 +136,8 @@ struct Located {
     pinned: Pinned,
     /// Each tree's `#define`s, read once as text, by the tree's name (ATL-15).
     defines: std::sync::Mutex<std::collections::BTreeMap<String, Arc<Defines>>>,
+    /// sce_symbols read and hashed, once, when a proposal first asks (decision-20).
+    names: std::sync::OnceLock<Result<Arc<atlas_external::sce_symbols::List>, String>>,
 }
 
 impl fmt::Debug for Tools {
@@ -136,13 +149,22 @@ impl fmt::Debug for Tools {
 }
 
 impl Tools {
+    /// The tools `settings` locates. sce_symbols' names are read on a thread of their own from
+    /// now (decision-20, about 0.3 s), so the first proposal or search that needs them waits at
+    /// most for what is left of it.
     pub fn new(settings: Settings) -> Tools {
         let pinned = settings.pinned();
-        Tools(Some(Arc::new(Located {
+        let tools = Tools(Some(Arc::new(Located {
             settings,
             pinned,
             defines: Default::default(),
-        })))
+            names: Default::default(),
+        })));
+        let early = tools.clone();
+        std::thread::spawn(move || {
+            let _ = early.sce_symbols();
+        });
+        tools
     }
 
     /// No pinned tools: every lookup says [`NOT_GIVEN`].
@@ -184,6 +206,16 @@ impl Tools {
     /// The pinned tree named `name` (`11`).
     pub fn tree(&self, name: &str) -> Option<&Tree> {
         self.settings().ok()?.trees.iter().find(|t| t.name == name)
+    }
+
+    /// sce_symbols' names, read and hashed once and kept for every library sharing these tools;
+    /// why not, where the checkout cannot be read or there are no tools.
+    pub fn sce_symbols(&self) -> Result<Arc<atlas_external::sce_symbols::List>, String> {
+        let located = self.0.as_ref().ok_or_else(|| NOT_GIVEN.to_string())?;
+        located
+            .names
+            .get_or_init(|| located.settings.sce_symbols.read().map(Arc::new))
+            .clone()
     }
 
     /// The `#define`s of the pinned tree named `name`, read once for these tools.

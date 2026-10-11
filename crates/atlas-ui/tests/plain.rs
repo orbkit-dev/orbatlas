@@ -596,6 +596,7 @@ fn the_raw_matcher_finds_keys_counts_from_zero_and_tags() {
         "#ifdef __cplusplus",
         "param_2",
         "params. of a page",
+        "sce_symbols at 5ce500000000, its hash is this NID",
     ] {
         assert_eq!(raw(text), Vec::<String>::new(), "{text:?}");
     }

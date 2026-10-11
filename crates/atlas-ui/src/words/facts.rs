@@ -213,6 +213,11 @@ pub fn by(b: &By) -> String {
             }
             None => "a list of known names, checked against the code".into(),
         },
+        // decision-20: the list, at its commit, and the proof.
+        By::SceSymbols { commit } => format!(
+            "sce_symbols at {}, its hash is this NID",
+            commit.get(..12).unwrap_or(commit)
+        ),
         By::Shares { why: Some(why) } => super::see_also_why(why),
         By::Shares { why: None } => "proposed for SEE ALSO".into(),
         By::Judgement => "your judgement".into(),
@@ -936,6 +941,9 @@ fn proposed(s: &Step, t: &StepTake) -> String {
         Some(By::KnownName { .. }) => {
             "A list of known names gives it, and it hashes to the code".into()
         }
+        Some(By::SceSymbols { .. }) => {
+            "sce_symbols, a list of names, gives it, and it hashes to the code".into()
+        }
         Some(By::Shares { why: None }) => format!("The tool proposes {}", t.value),
         Some(By::Shares { why: Some(why) }) => format!(
             "The tool proposes {}: {}",
@@ -1185,6 +1193,27 @@ pub fn disagree(proposals: &[(&str, Option<&str>)]) -> String {
 mod tests {
     use super::*;
     use atlas_api::{Edit, FunctionId, Open, Origin};
+
+    /// ATL-65: sce_symbols' source says the commit it carries, its first twelve digits; the
+    /// control, another commit says another.
+    #[test]
+    fn sce_symbols_source_says_the_commit_it_carries() {
+        let pin = By::SceSymbols {
+            commit: "fe2cc2948e014f62c878a98c4dc7a53ecf4c6f75".into(),
+        };
+        assert_eq!(
+            by(&pin),
+            "sce_symbols at fe2cc2948e01, its hash is this NID"
+        );
+        assert_eq!(
+            name_by(&[pin]),
+            "sce_symbols at fe2cc2948e01, its hash is this NID"
+        );
+        let other = By::SceSymbols {
+            commit: "5ce5000000000000000000000000000000000000".into(),
+        };
+        assert!(by(&other).contains("5ce500000000"));
+    }
 
     fn step(kind: &str, position: Option<usize>, reason: Reason) -> Step {
         Step {

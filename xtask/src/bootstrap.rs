@@ -60,6 +60,7 @@ pub fn inputs(pins: &Pins, cache: &Cache, verify: bool) -> Vec<(String, Result<S
     out.push(("ghidra".into(), ghidra(pins, cache, verify)));
     out.push(("mandoc".into(), mandoc(pins, cache, verify)));
     out.push(("ps4libdoc".into(), ps4libdoc(pins, cache, verify)));
+    out.push(("sce_symbols".into(), sce_symbols(pins, cache, verify)));
     out
 }
 
@@ -159,9 +160,9 @@ pub const FREEBSD_PATHS: &[&str] = &[
     "sys/kern/syscalls.master",
 ];
 
-/// `None` when the tree at `dir` is at `commit` with every path checked out and no tracked file
-/// changed; else what is wrong. An untracked file is no fault.
-pub fn freebsd_fault(dir: &Path, commit: &str) -> Option<String> {
+/// `None` when the sparse checkout at `dir` is at `commit` with every one of `paths` the commit has
+/// checked out and no tracked file changed; else what is wrong. An untracked file is no fault.
+fn sparse_fault<S: AsRef<str>>(dir: &Path, commit: &str, paths: &[S]) -> Option<String> {
     let have = output(git(dir).args(["rev-parse", "HEAD"]))
         .map(|s| s.trim().to_string())
         .unwrap_or_default();
@@ -169,7 +170,7 @@ pub fn freebsd_fault(dir: &Path, commit: &str) -> Option<String> {
         let have = if have.is_empty() { "missing" } else { &have };
         return Some(format!("not at {commit} ({have})"));
     }
-    for p in FREEBSD_PATHS {
+    for p in paths.iter().map(AsRef::as_ref) {
         // A path the commit does not have (share/man/man2 in FreeBSD 11) is not wanted on disk.
         let in_commit = git(dir)
             .args(["rev-parse", "-q", "--verify", &format!("HEAD:{p}")])
@@ -194,8 +195,20 @@ pub fn freebsd_fault(dir: &Path, commit: &str) -> Option<String> {
 /// The tree `tree` at `dir`: fetched sparsely when `dir` is not there (unless `verify`), refused
 /// when it is there and wrong.
 pub fn freebsd(tree: &Tree, dir: &Path, verify: bool) -> Result<String, String> {
-    let Some(why) = freebsd_fault(dir, &tree.commit) else {
-        return Ok(format!("{} at {}", dir.display(), tree.commit));
+    sparse(&tree.source, &tree.commit, FREEBSD_PATHS, dir, verify)
+}
+
+/// `paths` of `source` at `commit`, checked out sparsely into `dir` when it is not there (unless
+/// `verify`), refused when it is there and wrong: a checkout that is there is never fetched again.
+fn sparse<S: AsRef<str>>(
+    source: &str,
+    commit: &str,
+    paths: &[S],
+    dir: &Path,
+    verify: bool,
+) -> Result<String, String> {
+    let Some(why) = sparse_fault(dir, commit, paths) else {
+        return Ok(format!("{} at {commit}", dir.display()));
     };
     if dir.exists() {
         return Err(format!(
@@ -211,11 +224,11 @@ pub fn freebsd(tree: &Tree, dir: &Path, verify: bool) -> Result<String, String> 
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     output(git(dir).args(["init", "-q"]))?;
-    output(git(dir).args(["remote", "add", "origin", &tree.source]))?;
+    output(git(dir).args(["remote", "add", "origin", source]))?;
     output(
         git(dir)
             .args(["sparse-checkout", "set", "--no-cone"])
-            .args(FREEBSD_PATHS),
+            .args(paths.iter().map(AsRef::as_ref)),
     )?;
     output(git(dir).args([
         "fetch",
@@ -224,11 +237,11 @@ pub fn freebsd(tree: &Tree, dir: &Path, verify: bool) -> Result<String, String> 
         "1",
         "--filter=blob:none",
         "origin",
-        &tree.commit,
+        commit,
     ]))?;
     output(git(dir).args(["checkout", "-q", "FETCH_HEAD"]))?;
-    match freebsd_fault(dir, &tree.commit) {
-        None => Ok(format!("fetched into {} at {}", dir.display(), tree.commit)),
+    match sparse_fault(dir, commit, paths) {
+        None => Ok(format!("fetched into {} at {commit}", dir.display())),
         Some(why) => Err(format!("fetched, but {} is {why}", dir.display())),
     }
 }
@@ -944,6 +957,21 @@ pub fn mandoc(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, String
     }
 }
 
+// --- sce_symbols ----------------------------------------------------------------------------------
+
+/// zecoxao/sce_symbols's pinned files at the pinned commit (decision-20), checked out sparsely as a
+/// FreeBSD tree is: never fetched over a checkout that is there.
+pub fn sce_symbols(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, String> {
+    let s = &pins.sce_symbols;
+    sparse(
+        &s.source,
+        &s.commit,
+        &s.files,
+        &cache.sce_symbols(s),
+        verify,
+    )
+}
+
 // --- ps4libdoc ------------------------------------------------------------------------------------
 
 /// ps4libdoc cloned bare, unless a clone is there (a fetch could move a branch off its pin), with
@@ -1018,7 +1046,7 @@ mod tests {
         let found = inputs(&pins, &Cache::at(&empty), true);
         let created: Vec<_> = std::fs::read_dir(&empty).expect("read").collect();
         std::fs::remove_dir_all(&empty).ok();
-        assert_eq!(found.len(), pins.freebsd.len() + 4);
+        assert_eq!(found.len(), pins.freebsd.len() + 5);
         for (what, r) in found {
             let why = r.expect_err(&what);
             assert!(why.contains("cargo xtask bootstrap"), "{what}: {why}");
@@ -1054,6 +1082,15 @@ mod tests {
         p.ps4libdoc.branches.insert("doc".into(), "0".repeat(40));
         let why = ps4libdoc(&p, &cache, true).expect_err("a fault");
         assert!(why.contains("branch doc"), "{why}");
+
+        // The checkout of sce_symbols held to another commit.
+        let dir = cache.sce_symbols(&pins.sce_symbols);
+        assert_eq!(
+            sparse_fault(&dir, &pins.sce_symbols.commit, &pins.sce_symbols.files),
+            None
+        );
+        let why = sparse_fault(&dir, &"1".repeat(40), &pins.sce_symbols.files).expect("a fault");
+        assert!(why.contains("not at"), "{why}");
     }
 
     #[test]

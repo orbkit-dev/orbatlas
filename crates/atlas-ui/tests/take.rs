@@ -225,3 +225,32 @@ fn a_press_on_a_row_shows_its_step_and_a_press_on_the_card_takes() {
     assert_eq!(h.state().atlas.revision().0, before + 1);
     assert!(!has_button(&h, TAKE));
 }
+
+/// ATL-65, decision-20: sceTinyLoneA, which only tiny's synthetic sce_symbols list names.
+fn lone() -> FunctionId {
+    f("InSuHaB0TEk")
+}
+
+#[test]
+fn a_name_only_sce_symbols_gives_is_proposed_with_its_commit_and_taken_in_one_click() {
+    let mut h = steps_of(lone());
+    // Board Unnamed: the name, why, and who says so: the list at its commit, and the hash.
+    assert!(has(&h, "sce_symbols at 5ce500000000, its hash is this NID"));
+    assert!(h
+        .query_all_by_label_contains(
+            "The console knows it only by a code, InSuHaB0TEk. sce_symbols, a list of names, gives \
+             it, and it hashes to the code."
+        )
+        .next()
+        .is_some());
+    let before = h.state().atlas.revision().0;
+    button(&mut h, "Accept sceTinyLoneA");
+    assert_eq!(h.state().atlas.revision().0, before + 1);
+    let s = steps(&h, &lone());
+    assert_eq!(s.name, "sceTinyLoneA");
+    assert_eq!(s.steps[0].state, StepState::Done);
+    // Control: a function no list names is drawn with no proposal and no list's words.
+    let other = steps_of(unknown());
+    assert!(!has(&other, "sce_symbols at"));
+    assert_eq!(other.query_all_by_label_contains("Accept").count(), 0);
+}

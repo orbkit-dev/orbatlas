@@ -33,6 +33,7 @@ pub mod layouts;
 pub mod marks;
 pub mod preview;
 mod session;
+pub use session::{NameList, ProposedName};
 pub mod sets;
 pub mod settings;
 pub mod source_form;

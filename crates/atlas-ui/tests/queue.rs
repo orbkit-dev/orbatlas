@@ -222,3 +222,23 @@ fn the_rail_counts_the_person_s_move_in_the_scope() {
     assert!(has(&h, &format!("set tiny · {n} your move")));
     assert!(!has(&h, "libSceTiny · 2 your move"));
 }
+
+/// ATL-65, board Unnamed: a function only sce_symbols names reads its NID in the queue until its
+/// name is taken, and the search finds it by the name proposed. The control: a function no list
+/// names is not found by it.
+#[test]
+fn a_function_sce_symbols_names_is_found_by_the_name_proposed() {
+    let mut h = queue(tiny());
+    type_into(&mut h, SEARCH, "LoneA");
+    let rows: Vec<String> = list(&h)
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .map(|r| r.function.function.clone())
+        .collect();
+    assert_eq!(rows, ["InSuHaB0TEk"]);
+    h.get_by_role_and_label(Role::Button, "Later").click();
+    h.run_steps(3);
+    assert!(has(&h, "InSuHaB0TEk · no name yet"));
+    assert!(!has(&h, "pl1SObUN+Jg · no name yet"), "the search kept it");
+}

@@ -19,7 +19,7 @@ preview, structures and module state, constants, globals, jobs, saving, and what
 - [rustup](https://rustup.rs). `rust-toolchain.toml` pins the compiler, and rustup installs it on
   the first build.
 - The pinned inputs that are not Rust crates (LLVM, Ghidra's decompiler, mandoc, the FreeBSD trees,
-  ps4libdoc), fetched, built and verified by
+  ps4libdoc, sce_symbols), fetched, built and verified by
 
   ```sh
   cargo xtask bootstrap            # --verify checks them and fetches nothing
@@ -117,6 +117,8 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   masked ([docs/klog-cut.md](docs/klog-cut.md)).
 - `resave`: every file a person wrote (names/, annotations/, sets/, the runs' records) written again
   under orbatlas's schema names; names/ and annotations/ through the desktop's save.
+- `names-report <firmware dir>`: every export of every image of one firmware of the store, counted
+  by the list that names it (names/, ps4libdoc, sce_symbols, none); counts only.
 - `validate`, `external-ps4libdoc`, `external-freebsd-man`, `hints` and `store`.
 
 `atlas-cli` with no arguments prints every command and its options.

@@ -11753,6 +11753,324 @@
     {
       "function": {
         "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      "name": "InSuHaB0TEk",
+      "address": 2320,
+      "said": {
+        "kind": "guess",
+        "mark": "○",
+        "words": "Ghidra's guess (not declared: no names entry, and no known name)"
+      },
+      "lines": [
+        {
+          "tokens": [
+            {
+              "text": "xunknown4",
+              "kind": "type",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (the prototype is Ghidra's guess)"
+              },
+              "subject": {
+                "type": {
+                  "name": "xunknown4"
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "InSuHaB0TEk",
+              "kind": "function",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (not declared: no names entry, and no known name)"
+              },
+              "subject": null
+            },
+            {
+              "text": "(",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "void",
+              "kind": "keyword",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": ")",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "{",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "                    ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "/* ",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "prototype:",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "Ghidra's",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "guess",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "(not",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "declared:",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "no",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "names",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "entry,",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "and",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "no",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "known",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "name)",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "                    ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "   ",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " */",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "  ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "return",
+              "kind": "keyword",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "xRam0000000000010040",
+              "kind": "global",
+              "said": null,
+              "subject": {
+                "global": {
+                  "address": 65600
+                }
+              }
+            },
+            {
+              "text": ";",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": [],
+          "addresses": [
+            2324,
+            2331
+          ]
+        },
+        {
+          "tokens": [
+            {
+              "text": "}",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        }
+      ],
+      "warnings": [],
+      "banner": null,
+      "values": []
+    },
+    {
+      "function": {
+        "library": "libSceTiny",
         "function": "daSK3+x2RDQ"
       },
       "name": "daSK3+x2RDQ",
@@ -38761,6 +39079,488 @@
       {
         "function": {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 0,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "xunknown4",
+          "items": [],
+          "title": "xunknown4"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 0,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "call",
+          "head": "InSuHaB0TEk · a call",
+          "items": [
+            {
+              "action": "card",
+              "label": "Show the declaration",
+              "detail": "the call card",
+              "group": "go"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "InSuHaB0TEk",
+              "group": "copy"
+            }
+          ],
+          "title": "InSuHaB0TEk"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 0,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "(",
+          "items": [],
+          "title": "("
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 0,
+        "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "void",
+          "items": [],
+          "title": "void"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 0,
+        "token": 5
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ")",
+          "items": [],
+          "title": ")"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 2,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "{",
+          "items": [],
+          "title": "{"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "/* ",
+          "items": [],
+          "title": "/* "
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "prototype:",
+          "items": [],
+          "title": "prototype:"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "Ghidra's",
+          "items": [],
+          "title": "Ghidra's"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 6
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "guess",
+          "items": [],
+          "title": "guess"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 8
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "(not",
+          "items": [],
+          "title": "(not"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 10
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "declared:",
+          "items": [],
+          "title": "declared:"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 12
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "no",
+          "items": [],
+          "title": "no"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 14
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "names",
+          "items": [],
+          "title": "names"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 16
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "entry,",
+          "items": [],
+          "title": "entry,"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 18
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "and",
+          "items": [],
+          "title": "and"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 20
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "no",
+          "items": [],
+          "title": "no"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 22
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "known",
+          "items": [],
+          "title": "known"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 3,
+        "token": 24
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "name)",
+          "items": [],
+          "title": "name)"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 4,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": " */",
+          "items": [],
+          "title": " */"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 5,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "return",
+          "items": [],
+          "title": "return"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 5,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "global",
+          "head": "xRam0000000000010040 · a global",
+          "items": [
+            {
+              "action": "global",
+              "label": "Name it…",
+              "detail": "a variable or a field of a structure, in annotations/ (this image                              only)",
+              "group": "name"
+            },
+            {
+              "action": "take",
+              "label": "Take fn_910",
+              "detail": "fn_910 returns it: its read at 0x914 reaches its return at 0x91b unchanged",
+              "edit": {
+                "edit": "global_scalar",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "InSuHaB0TEk"
+                },
+                "at": 65600,
+                "size": 4,
+                "part": "name",
+                "text": "fn_910",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0x914"
+                }
+              },
+              "group": "name"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "xRam0000000000010040",
+              "group": "copy"
+            }
+          ],
+          "title": "0x10040",
+          "destination": "reading",
+          "about": "A global of this library."
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 5,
+        "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ";",
+          "items": [],
+          "title": ";"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "line": 6,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "}",
+          "items": [],
+          "title": "}"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
           "function": "daSK3+x2RDQ"
         },
         "line": 0,
@@ -57365,6 +58165,286 @@
     {
       "function": {
         "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      "steps": [
+        {
+          "label": "name",
+          "text": "unnamed",
+          "state": "current",
+          "why": "no names entry: every other choice hangs on the name, written into names/ (it must hash to the NID)",
+          "reason": {
+            "reason": "no_entry"
+          },
+          "kind": "name",
+          "position": null,
+          "form": true,
+          "open": [
+            {
+              "what": "name",
+              "methods": "a person: a function name that hashes to its NID",
+              "person": false,
+              "element": {
+                "element": "name"
+              },
+              "ways": [
+                {
+                  "way": "you"
+                }
+              ]
+            }
+          ],
+          "notes": [],
+          "take": {
+            "value": "sceTinyLoneA",
+            "from": [
+              "sce_symbols at 5ce5000000000000000000000000000000000000: ps4_names.txt; its hash is this NID, InSuHaB0TEk"
+            ],
+            "edit": {
+              "edit": "function_name",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "name": "sceTinyLoneA"
+            },
+            "by": [
+              {
+                "by": "sce_symbols",
+                "commit": "5ce5000000000000000000000000000000000000"
+              }
+            ],
+            "origin": "measured"
+          }
+        },
+        {
+          "label": "returns",
+          "text": "not declared",
+          "state": "todo",
+          "why": "return type — a person: a return type, with its source",
+          "reason": {
+            "reason": "yours"
+          },
+          "kind": "returns",
+          "position": null,
+          "form": true,
+          "open": [
+            {
+              "what": "return type",
+              "methods": "a person: a return type, with its source",
+              "person": true,
+              "element": {
+                "element": "return_type"
+              },
+              "ways": [
+                {
+                  "way": "you"
+                }
+              ]
+            }
+          ],
+          "notes": []
+        },
+        {
+          "label": "arity",
+          "text": "measured no floor .. no ceiling: choose it",
+          "state": "todo",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+          "reason": {
+            "reason": "yours"
+          },
+          "kind": "arity",
+          "position": null,
+          "form": true,
+          "open": [
+            {
+              "what": "integer ceiling",
+              "methods": "no callers in any corpus: only from a console run or a new corpus",
+              "person": false,
+              "element": {
+                "element": "most_arguments"
+              },
+              "ways": [
+                {
+                  "way": "new_callers"
+                }
+              ]
+            },
+            {
+              "what": "exact integer arity",
+              "methods": "follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39)",
+              "person": true,
+              "element": {
+                "element": "exact_count"
+              },
+              "ways": [
+                {
+                  "way": "follows",
+                  "elements": [
+                    {
+                      "element": "most_arguments"
+                    }
+                  ]
+                },
+                {
+                  "way": "you"
+                }
+              ]
+            },
+            {
+              "what": "float ceiling",
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true,
+              "element": {
+                "element": "most_float"
+              },
+              "ways": [
+                {
+                  "way": "new_callers"
+                },
+                {
+                  "way": "you"
+                }
+              ]
+            },
+            {
+              "what": "stack ceiling",
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true,
+              "element": {
+                "element": "most_stack"
+              },
+              "ways": [
+                {
+                  "way": "new_callers"
+                },
+                {
+                  "way": "you"
+                }
+              ]
+            }
+          ],
+          "notes": []
+        },
+        {
+          "label": "doc",
+          "text": "what it does",
+          "state": "todo",
+          "why": "none written in names/ yet",
+          "reason": {
+            "reason": "not_written"
+          },
+          "kind": "doc",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "errors",
+          "text": "none listed",
+          "state": "todo",
+          "why": "none written in names/ yet",
+          "reason": {
+            "reason": "not_written"
+          },
+          "kind": "errors",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "see also",
+          "text": "none listed",
+          "state": "todo",
+          "why": "none written in names/ yet",
+          "reason": {
+            "reason": "not_written"
+          },
+          "kind": "see_also",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "ready",
+          "text": "when the rest is done",
+          "state": "todo",
+          "why": "still open: name, integer ceiling, exact integer arity, float ceiling, stack ceiling, return type, exact declaration",
+          "reason": {
+            "reason": "not_ready",
+            "open": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              },
+              {
+                "element": "return_type"
+              },
+              {
+                "element": "declaration"
+              }
+            ],
+            "exhausted": false
+          },
+          "kind": "ready",
+          "position": null,
+          "form": true,
+          "open": [
+            {
+              "what": "exact declaration",
+              "methods": "follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling",
+              "person": false,
+              "element": {
+                "element": "declaration"
+              },
+              "ways": [
+                {
+                  "way": "follows",
+                  "elements": [
+                    {
+                      "element": "most_arguments"
+                    },
+                    {
+                      "element": "exact_count"
+                    },
+                    {
+                      "element": "most_float"
+                    },
+                    {
+                      "element": "most_stack"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "done": 0,
+      "total": 7,
+      "name": "InSuHaB0TEk",
+      "group": "untouched",
+      "percent": 22,
+      "current": 0
+    },
+    {
+      "function": {
+        "library": "libSceTiny",
         "function": "daSK3+x2RDQ"
       },
       "steps": [
@@ -59189,6 +60269,37 @@
         "edit": "function_name",
         "function": {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "name": "sceTinyLoneA"
+      },
+      {
+        "Ok": "set"
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "name": "sceTinyLoneAWrong"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "name",
+            "why": "\"sceTinyLoneAWrong\" hashes to 2Fwo+5T1z34, not InSuHaB0TEk: that is not this function's name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
           "function": "uMei1W9uyNo"
         },
         "name": "exit"
@@ -59255,6 +60366,27 @@
       },
       {
         "Ok": "the name of the scalar at 0x10068 set · source: reading libSceTiny.sprx 0xcc7"
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "at": 65600,
+        "size": 4,
+        "part": "name",
+        "text": "fn_910",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x914"
+        }
+      },
+      {
+        "Ok": "the name of the scalar at 0x10040 set · source: reading libSceTiny.sprx 0x914"
       }
     ],
     [
@@ -60302,6 +61434,63 @@
         "edit": "carry",
         "function": {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "section": "description",
+        "carried": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by a person's freebsd_page: nothing can be carried (decision-40)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "section": "return-values",
+        "carried": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by a person's freebsd_page: nothing can be carried (decision-40)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "section": "errors",
+        "carried": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by a person's freebsd_page: nothing can be carried (decision-40)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
           "function": "daSK3+x2RDQ"
         },
         "section": "description",
@@ -61173,6 +62362,62 @@
           "refused": {
             "field": null,
             "why": "not marked ready: the header would write `int32_t sceTinyErrnoWrapper();`, leaving out argument 1 (int32_t x): waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the header says all the entry does; settle what it waits on first (ready-but-unspecified)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "page": "sceTinyErrnoWrapper(3)",
+        "listed": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "page",
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "page": "atlas_see_also(3)",
+        "listed": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "page",
+            "why": "bad-see-also: atlas_see_also(3) is neither a function the headers declare nor a page in a FreeBSD tree pins.toml pins (decision-33)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "ready": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
           }
         }
       }
@@ -67125,6 +68370,27 @@
         "edit": "function_name",
         "function": {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "name": "sceTinyLoneA"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions InSuHaB0TEk function"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
           "function": "uMei1W9uyNo"
         },
         "name": "exit"
@@ -67200,6 +68466,38 @@
               "annotations.globals 0x10068 name",
               "annotations.globals 0x10068 size",
               "annotations.globals 0x10068 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "at": 65600,
+        "size": 4,
+        "part": "name",
+        "text": "fn_910",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x914"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10040 at",
+              "annotations.globals 0x10040 name",
+              "annotations.globals 0x10040 size",
+              "annotations.globals 0x10040 sources"
             ]
           }
         ]
@@ -83879,6 +85177,136 @@
           "library": "libSceTiny",
           "view": "all",
           "set": null,
+          "search": "LoneA"
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 3 / 89 · mean 22.3% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  5
+                ],
+                [
+                  "untouched",
+                  81
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 223
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": []
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": []
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "InSuHaB0TEk"
+                    },
+                    "name": "InSuHaB0TEk",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": []
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
           "search": "Tkaes"
         },
         {
@@ -85401,6 +86829,56 @@
                 "text": "name and type: reading libSceTiny.sprx 0x0"
               }
             ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "parts": [
+              {
+                "text": "? ",
+                "mark": {
+                  "word": "unknown",
+                  "mark": "○"
+                }
+              },
+              {
+                "text": "InSuHaB0TEk",
+                "mark": {
+                  "word": "unknown",
+                  "mark": "○"
+                }
+              },
+              {
+                "text": "(",
+                "mark": null
+              },
+              {
+                "text": ");",
+                "mark": null
+              }
+            ],
+            "none": null,
+            "header": [
+              "○ the header carries no block for InSuHaB0TEk: not declared: no names entry, and no known name"
+            ],
+            "in_header": null,
+            "status": [
+              "libSceTiny",
+              "InSuHaB0TEk",
+              "0x910",
+              "unnamed"
+            ],
+            "sources": []
           }
         }
       ],
@@ -93011,6 +94489,403 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 0
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "no_page"
+              },
+              "origin": "freebsd"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 1
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "returns",
+                "bits": [
+                  32
+                ],
+                "by_call": false
+              },
+              "origin": "measured",
+              "at": [
+                {
+                  "at": "code",
+                  "module": "libSceTiny.sprx",
+                  "address": 2324
+                }
+              ],
+              "precise": "returns — rax last written by instruction 32 bits\nseen at 0x914\n\nrax last written by instruction at 0x914\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "no_page"
+              },
+              "origin": "freebsd"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 2
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "count",
+                "of": "integer",
+                "floor": null,
+                "ceiling": null,
+                "callers": 0
+              },
+              "origin": "measured",
+              "precise": "arity — not measured\nnothing in measured/ backs this line: it says what was not measured, or what a key would do"
+            },
+            {
+              "fact": {
+                "fact": "variadic",
+                "verdict": false
+              },
+              "origin": "measured",
+              "precise": "variadic — no (prologue)\n\nvariadic\n  assumes: (none recorded)\n  method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 5 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\n  task: ABI-6"
+            },
+            {
+              "fact": {
+                "fact": "unsettled",
+                "what": [
+                  "arity",
+                  "ceiling",
+                  "fields",
+                  "float_arguments",
+                  "float_ceiling",
+                  "import_return_modes",
+                  "int_registers_unseen",
+                  "note_registers",
+                  "stack_arity",
+                  "stack_ceiling",
+                  "variadic_fixed_count",
+                  "variadic_scope"
+                ]
+              },
+              "origin": "measured",
+              "precise": "unknown — arity, ceiling, fields, float_arguments, float_ceiling, import_return_modes, int_registers_unseen, note_registers, stack_arity, stack_ceiling, variadic_fixed_count, variadic_scope\n\nnot established — arity — the run returned without a use of any integer argument register, so nothing was established in either direction: arity unknown, which is a result, and not arity zero\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — ceiling — no call site in the caller corpus (test system): nothing bounds the arity from above\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — fields — an offset absent from accesses was not accessed on the path this run took; it may still exist\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — float_arguments — no vector argument register was read before being written on the path the run took. A path is not the function: a floor of nothing is no evidence that it takes no float argument, which only a ceiling from its callers can give\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — float_ceiling — no call site in the caller corpus (test system) was reached: nothing bounds the float arguments from above\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — import_return_modes — only import_call_returns=placeholder was run, so nothing here has been diffed across the other mode. A value that depends on which arm a call through an import returned is not distinguished from one that does not\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — int_registers_unseen — [\"rdi\",\"rsi\",\"rdx\",\"rcx\",\"r8\",\"r9\"]\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — note_registers — a register listed here was not seen in use on the path the run took; that is not evidence that it is not a parameter\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — stack_arity — no eightbyte above the return address was read before being written on the path the run took; a floor of nothing is not a finding that nothing is passed on the stack\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — stack_ceiling — no call site in the caller corpus (test system) was reached: nothing bounds the stack arguments from above\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — variadic_fixed_count — this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. ⚠ Nor is the callee-side arity floor the fixed count for a variadic function — the register save area stores the integer argument registers, so they are all 'used'\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)\n\nnot established — variadic_scope — this reads the prologue clang emitted for Sony's build, so it is a fact about that build rather than about the declared interface. A function variadic in a header that never touches its varargs could in principle compile without a save area; no instance was found and none was looked for\n  assumes: (none recorded)\n  method: (none recorded)\n  task: (none recorded)"
+            },
+            {
+              "fact": {
+                "fact": "call_sites",
+                "count": 0,
+                "corpora": []
+              },
+              "origin": "measured"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 3
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "global",
+                "start": 65600,
+                "end": 65604,
+                "accesses": 1,
+                "others": [],
+                "candidate": false,
+                "laid": null
+              },
+              "origin": "measured",
+              "at": [
+                {
+                  "at": "code",
+                  "module": "libSceTiny.sprx",
+                  "address": 2324
+                }
+              ],
+              "precise": "global — [0x10040, 0x10044) lone address · 1 access(es) · this function alone\nseen at 0x914\n\n0x10040: an address no candidate range holds\n  assumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\n  method: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\n  task: ABI-152\n\nread 4 byte(s) at 0x10040 (+0) by InSuHaB0TEk at 0x914\n  assumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\n  method: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\n  task: ABI-152"
+            },
+            {
+              "fact": {
+                "fact": "no_page"
+              },
+              "origin": "freebsd"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 4
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "no_page"
+              },
+              "origin": "freebsd"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 5
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "see_also",
+                "pages": [
+                  "sceTinyErrnoWrapper(3)",
+                  "sceTinyTakesBuffer(3)",
+                  "sceTinyTakesMode(3)",
+                  "sceTinyTakesPath(3)"
+                ],
+                "why": [
+                  {
+                    "page": "sceTinyErrnoWrapper(3)",
+                    "why": {
+                      "why": "name_start",
+                      "start": ""
+                    }
+                  },
+                  {
+                    "page": "sceTinyTakesBuffer(3)",
+                    "why": {
+                      "why": "name_start",
+                      "start": ""
+                    }
+                  },
+                  {
+                    "page": "sceTinyTakesMode(3)",
+                    "why": {
+                      "why": "name_start",
+                      "start": ""
+                    }
+                  },
+                  {
+                    "page": "sceTinyTakesPath(3)",
+                    "why": {
+                      "why": "name_start",
+                      "start": ""
+                    }
+                  }
+                ]
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
+                "fact": "no_page"
+              },
+              "origin": "freebsd"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 6
+        },
+        {
+          "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
+                "fact": "progress",
+                "established": 2,
+                "applicable": 9
+              },
+              "origin": "measured",
+              "precise": "next: integer ceiling — no callers in any corpus: only from a console run or a new corpus"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "name"
+                },
+                "ways": [
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "name — a person: a function name that hashes to its NID"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "return_type"
+                },
+                "ways": [
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "return type — a person: a return type, with its source"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "most_arguments"
+                },
+                "ways": [
+                  {
+                    "way": "new_callers"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "integer ceiling — no callers in any corpus: only from a console run or a new corpus"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "exact_count"
+                },
+                "ways": [
+                  {
+                    "way": "follows",
+                    "elements": [
+                      {
+                        "element": "most_arguments"
+                      }
+                    ]
+                  },
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39)"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "most_float"
+                },
+                "ways": [
+                  {
+                    "way": "new_callers"
+                  },
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "most_stack"
+                },
+                "ways": [
+                  {
+                    "way": "new_callers"
+                  },
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "declaration"
+                },
+                "ways": [
+                  {
+                    "way": "follows",
+                    "elements": [
+                      {
+                        "element": "most_arguments"
+                      },
+                      {
+                        "element": "exact_count"
+                      },
+                      {
+                        "element": "most_float"
+                      },
+                      {
+                        "element": "most_stack"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "daSK3+x2RDQ"
           },
           "step": 0
@@ -100113,6 +101988,369 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 0
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 0
+            },
+            "form": true,
+            "fields": [
+              {
+                "of": {
+                  "field": "name"
+                },
+                "label": "name",
+                "value": [],
+                "source": null,
+                "unsourced": false
+              }
+            ],
+            "locked": [],
+            "notes": [],
+            "arity": null,
+            "carry": [],
+            "see_also": null,
+            "ready": null,
+            "suggestions": [],
+            "flow": null,
+            "take": {
+              "value": "sceTinyLoneA",
+              "from": [
+                "sce_symbols at 5ce5000000000000000000000000000000000000: ps4_names.txt; its hash is this NID, InSuHaB0TEk"
+              ],
+              "edit": {
+                "edit": "function_name",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "InSuHaB0TEk"
+                },
+                "name": "sceTinyLoneA"
+              },
+              "by": [
+                {
+                  "by": "sce_symbols",
+                  "commit": "5ce5000000000000000000000000000000000000"
+                }
+              ],
+              "origin": "measured"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 1
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 1
+            },
+            "form": true,
+            "fields": [
+              {
+                "of": {
+                  "field": "returns"
+                },
+                "label": "returns",
+                "value": [],
+                "source": null,
+                "unsourced": false
+              }
+            ],
+            "locked": [],
+            "notes": [],
+            "arity": null,
+            "carry": [],
+            "see_also": null,
+            "ready": null,
+            "suggestions": [],
+            "flow": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 2
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 2
+            },
+            "form": true,
+            "fields": [
+              {
+                "of": {
+                  "field": "arity"
+                },
+                "label": "arity",
+                "value": [],
+                "source": null,
+                "unsourced": false
+              }
+            ],
+            "locked": [],
+            "notes": [],
+            "arity": {
+              "values": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "says": [
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                ""
+              ],
+              "bounds": "no floor .. no ceiling",
+              "floor": null,
+              "ceiling": null,
+              "exact": null,
+              "open": "no arity ceiling",
+              "chosen": null,
+              "source": null,
+              "settled": false
+            },
+            "carry": [],
+            "see_also": null,
+            "ready": null,
+            "suggestions": [],
+            "flow": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 3
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 3
+            },
+            "form": true,
+            "fields": [
+              {
+                "of": {
+                  "field": "doc",
+                  "param": null
+                },
+                "label": "doc",
+                "value": [],
+                "source": null,
+                "unsourced": false
+              }
+            ],
+            "locked": [],
+            "notes": [],
+            "arity": null,
+            "carry": [
+              "description"
+            ],
+            "see_also": null,
+            "ready": null,
+            "suggestions": [],
+            "flow": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 4
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 4
+            },
+            "form": true,
+            "fields": [
+              {
+                "of": {
+                  "field": "returns_doc"
+                },
+                "label": "return values",
+                "value": [],
+                "source": null,
+                "unsourced": false
+              },
+              {
+                "of": {
+                  "field": "error"
+                },
+                "label": "+ error",
+                "value": [],
+                "source": null,
+                "unsourced": false
+              }
+            ],
+            "locked": [
+              "The return value is 32 bits wide."
+            ],
+            "notes": [],
+            "arity": null,
+            "carry": [
+              "return-values",
+              "errors"
+            ],
+            "see_also": null,
+            "ready": null,
+            "suggestions": [],
+            "flow": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 5
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 5
+            },
+            "form": true,
+            "fields": [],
+            "locked": [],
+            "notes": [],
+            "arity": null,
+            "carry": [],
+            "see_also": {
+              "listed": [],
+              "proposed": [
+                "sceTinyErrnoWrapper(3)",
+                "sceTinyTakesBuffer(3)",
+                "sceTinyTakesMode(3)",
+                "sceTinyTakesPath(3)"
+              ],
+              "why": [
+                {
+                  "page": "sceTinyErrnoWrapper(3)",
+                  "why": {
+                    "why": "name_start",
+                    "start": ""
+                  }
+                },
+                {
+                  "page": "sceTinyTakesBuffer(3)",
+                  "why": {
+                    "why": "name_start",
+                    "start": ""
+                  }
+                },
+                {
+                  "page": "sceTinyTakesMode(3)",
+                  "why": {
+                    "why": "name_start",
+                    "start": ""
+                  }
+                },
+                {
+                  "page": "sceTinyTakesPath(3)",
+                  "why": {
+                    "why": "name_start",
+                    "start": ""
+                  }
+                }
+              ]
+            },
+            "ready": null,
+            "suggestions": [],
+            "flow": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "step": 6
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "step": 6
+            },
+            "form": true,
+            "fields": [],
+            "locked": [],
+            "notes": [],
+            "arity": null,
+            "carry": [],
+            "see_also": null,
+            "ready": false,
+            "suggestions": [],
+            "flow": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "daSK3+x2RDQ"
           },
           "step": 0
@@ -102152,6 +104390,60 @@
                 ],
                 "refused": [],
                 "by_entry": true
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "matched": null,
+            "missing": null,
+            "sections": [
+              {
+                "section": "description",
+                "title": "DESCRIPTION",
+                "carried": false,
+                "paragraphs": [],
+                "preview": [
+                  "name the function first"
+                ],
+                "refused": [
+                  "no-entry: name the function first: a carry is written in its names entry"
+                ]
+              },
+              {
+                "section": "return-values",
+                "title": "RETURN VALUES",
+                "carried": false,
+                "paragraphs": [],
+                "preview": [
+                  "name the function first"
+                ],
+                "refused": [
+                  "no-entry: name the function first: a carry is written in its names entry"
+                ]
+              },
+              {
+                "section": "errors",
+                "title": "ERRORS",
+                "carried": false,
+                "paragraphs": [],
+                "preview": [
+                  "name the function first"
+                ],
+                "refused": [
+                  "no-entry: name the function first: a carry is written in its names entry"
+                ]
               }
             ]
           }
@@ -132235,6 +134527,1349 @@
                 ]
               }
             ]
+          }
+        }
+      ],
+      [
+        {
+          "for": "global",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "at": 65600,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "global",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "at": 65600,
+              "part": "name"
+            },
+            "title": "the name of the global at 0x10040",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "name and type: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "pair",
+                  "TinyPair",
+                  "TinyPair.first",
+                  "TinyPair.second"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
+                      "detail": "0x10040, where this line is read",
+                      "set": {
+                        "at": "0x10040",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "global_field",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "at": 65600,
+          "offset": 0,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "global_field",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "at": 65600,
+              "offset": 0,
+              "part": "name"
+            },
+            "title": "the name of the field +0 at 0x10040",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "name and type: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "pair",
+                  "TinyPair",
+                  "TinyPair.first",
+                  "TinyPair.second"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
+                      "detail": "0x10040, where this line is read",
+                      "set": {
+                        "at": "0x10040",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "label",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "address": 2320
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "label",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "address": 2320
+            },
+            "title": "the name of fn_910",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "name and type: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "pair",
+                  "TinyPair",
+                  "TinyPair.first",
+                  "TinyPair.second"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
+                      "detail": "0x910, where this line is read",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "part",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "part": "freebsd_page"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "part",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "part": "freebsd_page"
+            },
+            "title": "the freebsd_page of InSuHaB0TEk",
+            "text": null,
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x910",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "part",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "part": "returns"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "part",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "part": "returns"
+            },
+            "title": "the returns of InSuHaB0TEk",
+            "text": null,
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x910",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              },
+              {
+                "kind": "measurement",
+                "label": "A measurement",
+                "says": "a measured fact, for a type",
+                "level": {
+                  "label": "fact",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "fact",
+                    "label": "the measured fact",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "part",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "part": "arity"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "part",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "part": "arity"
+            },
+            "title": "the arity of InSuHaB0TEk",
+            "text": null,
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x910",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "part",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "part": "doc"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "part",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "part": "doc"
+            },
+            "title": "the doc of InSuHaB0TEk",
+            "text": {
+              "label": "What does it do?",
+              "pair": null
+            },
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x910",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "part",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "part": "returns_doc"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "part",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "part": "returns_doc"
+            },
+            "title": "the returns_doc of InSuHaB0TEk",
+            "text": {
+              "label": "What does a success return?",
+              "pair": null
+            },
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x910",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "part",
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "part": "errors"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "part",
+              "function": {
+                "library": "libSceTiny",
+                "function": "InSuHaB0TEk"
+              },
+              "part": "errors"
+            },
+            "title": "the errors of InSuHaB0TEk",
+            "text": {
+              "label": "An error it returns",
+              "pair": [
+                "error code",
+                "when it is returned"
+              ]
+            },
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x910",
+                      "set": {
+                        "at": "0x910",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "InSuHaB0TEk references no string the hints read: atlas-cli hints reads them"
+                }
+              }
+            ],
+            "backs": []
           }
         }
       ],
@@ -188368,6 +192003,1611 @@
             "for": "global",
             "function": {
               "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x0",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "structure: reading libSceTiny.sprx 0x0"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10040",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10040",
+              "text": "structure: reading libSceTiny.sprx 0x10040"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10040\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "console-run",
+            "run": "2026-09-28-tiny"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "console-run",
+              "label": "console run 2026-09-28-tiny",
+              "text": "structure: console-run 2026-09-28-tiny"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"console-run\", \"run\": \"2026-09-28-tiny\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "part": "name"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x0",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "name: reading libSceTiny.sprx 0x0"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10040",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10040",
+              "text": "name: reading libSceTiny.sprx 0x10040"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10040\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "console-run",
+            "run": "2026-09-28-tiny"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "console-run",
+              "label": "console run 2026-09-28-tiny",
+              "text": "name: console-run 2026-09-28-tiny"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"console-run\", \"run\": \"2026-09-28-tiny\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "at": 65600,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "at": "0x0",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "name: reading libSceTiny.sprx 0x0"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "name: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "kind": "console-run",
+            "run": "2026-09-28-tiny"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "console-run",
+              "label": "console run 2026-09-28-tiny",
+              "text": "name: console-run 2026-09-28-tiny"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"console-run\", \"run\": \"2026-09-28-tiny\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "address": 2320
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "freebsd_page"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "freebsd_page"
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "freebsd_page: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"freebsd_page\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "freebsd_page"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "freebsd_page"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "freebsd_page"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "returns: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "kind": "measurement"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "fact",
+              "message": "pick fact"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "arity"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "arity"
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "arity: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"arity\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "arity"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "arity"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "doc"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "doc"
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "doc: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"doc\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "doc"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "doc"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "doc"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns_doc"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns_doc"
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "returns_doc: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"returns_doc\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns_doc"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns_doc"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "returns_doc"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "errors"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "errors"
+          },
+          "pick": {
+            "at": "0x910",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x910",
+              "text": "errors: reading libSceTiny.sprx 0x910"
+            },
+            "line": "{\"for\": [\"errors\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x910\"}",
+            "quote": "0x910  910  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "errors"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "errors"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "part",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "part": "errors"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
             "at": 65584,
@@ -214422,6 +219662,14 @@
     {
       "function": {
         "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      "manual": null,
+      "freebsd": null
+    },
+    {
+      "function": {
+        "library": "libSceTiny",
         "function": "daSK3+x2RDQ"
       },
       "manual": null,
@@ -223114,6 +228362,215 @@
                   "tokens": [
                     {
                       "text": "      32  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "ret",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              }
+            ],
+            "banner": null
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "lines": [
+              {
+                "address": null,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "InSuHaB0TEk:",
+                      "kind": "function",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 2320,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     910  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "push",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "   ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 2321,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     911  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "mov",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rsp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 2324,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     914  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "mov",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "eax",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", [",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "0x10040",
+                      "kind": "constant",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "]",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 2330,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     91a  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "pop",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 2331,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     91b  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -246429,6 +251886,373 @@
             "function": "Fy0Ob1yWhY8"
           },
           "line": 18,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "ret",
+            "items": [],
+            "title": "ret"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 0,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "InSuHaB0TEk:",
+            "items": [],
+            "title": "InSuHaB0TEk:"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 1,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     910  ",
+            "items": [],
+            "title": "     910  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 1,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "push",
+            "items": [],
+            "title": "push"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 1,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbp",
+            "items": [],
+            "title": "rbp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 2,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     911  ",
+            "items": [],
+            "title": "     911  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 2,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "mov",
+            "items": [],
+            "title": "mov"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 2,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbp",
+            "items": [],
+            "title": "rbp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 2,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", ",
+            "items": [],
+            "title": ", "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 2,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rsp",
+            "items": [],
+            "title": "rsp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 3,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     914  ",
+            "items": [],
+            "title": "     914  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 3,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "mov",
+            "items": [],
+            "title": "mov"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 3,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "eax",
+            "items": [],
+            "title": "eax"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 3,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", [",
+            "items": [],
+            "title": ", ["
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 3,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "constant",
+            "head": "0x10040 · a constant",
+            "items": [
+              {
+                "action": "copy",
+                "label": "Copy",
+                "detail": "0x10040",
+                "group": "copy"
+              }
+            ],
+            "title": "0x10040"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 3,
+          "token": 6
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "]",
+            "items": [],
+            "title": "]"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 4,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     91a  ",
+            "items": [],
+            "title": "     91a  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 4,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "pop",
+            "items": [],
+            "title": "pop"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 4,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbp",
+            "items": [],
+            "title": "rbp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 5,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     91b  ",
+            "items": [],
+            "title": "     91b  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 5,
           "token": 1
         },
         {
@@ -295888,6 +301712,80 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "line": 5,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "address": 65600,
+            "start": 65600,
+            "size": 4,
+            "from": "the address alone: no candidate range holds it",
+            "structure": null,
+            "offset": 0,
+            "width": 4,
+            "field": null,
+            "field_type": null,
+            "access_count": 1,
+            "accesses": [
+              {
+                "address": 65600,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "InSuHaB0TEk",
+                "at": 2324
+              }
+            ],
+            "source": {
+              "label": "reading libSceTiny.sprx 0x10040",
+              "pick": {
+                "kind": "reading",
+                "image": "libSceTiny.sprx",
+                "at": "0x10040"
+              }
+            },
+            "candidate": null,
+            "variable": null,
+            "object": null,
+            "names": [
+              {
+                "name": "fn_910",
+                "fact": "fn_910 returns it: its read at 0x914 reaches its return at 0x91b unchanged",
+                "edit": {
+                  "edit": "global_scalar",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "InSuHaB0TEk"
+                  },
+                  "at": 65600,
+                  "size": 4,
+                  "part": "name",
+                  "text": "fn_910",
+                  "source": {
+                    "kind": "reading",
+                    "image": "libSceTiny.sprx",
+                    "at": "0x914"
+                  }
+                }
+              }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "daSK3+x2RDQ"
           },
           "line": 5,
@@ -299085,6 +304983,28 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "name": "xunknown4"
+        },
+        {
+          "Ok": {
+            "name": "xunknown4",
+            "shape": "base",
+            "size": 4,
+            "fields": [],
+            "chain": [],
+            "base": null,
+            "values": [],
+            "from": "decomp's own type: nothing we told it, and nothing more is known",
+            "why": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "daSK3+x2RDQ"
           },
           "name": "xunknown8"
@@ -299889,6 +305809,38 @@
               "function": "Fy0Ob1yWhY8"
             },
             "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "sections": [
+              {
+                "kind": "reads",
+                "title": "globals read (measured/)",
+                "entries": [
+                  {
+                    "text": "xRam0000000000010040",
+                    "detail": "0x10040, read at 0x914",
+                    "line": 5,
+                    "function": null
+                  }
+                ]
+              }
+            ],
             "direct": {
               "calls": "not_called",
               "passed": 0
@@ -303703,6 +309655,42 @@
       [
         [
           "libSceTiny",
+          65600
+        ],
+        {
+          "Ok": {
+            "address": 65600,
+            "start": 65600,
+            "end": 65604,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "InSuHaB0TEk"
+                },
+                "name": "InSuHaB0TEk",
+                "touches": [
+                  {
+                    "at": 2324,
+                    "address": 65600,
+                    "width": 4,
+                    "kind": {
+                      "kind": "read"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
           65584
         ],
         {
@@ -306571,6 +312559,15 @@
       [
         {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        {
+          "Ok": "libSceTiny/index.html"
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
           "function": "daSK3+x2RDQ"
         },
         {
@@ -307774,6 +313771,52 @@
           "left_out": {
             "left_out": "arguments",
             "until": [
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "InSuHaB0TEk"
+          },
+          "file": "libSceTiny.h",
+          "header": [],
+          "none": "not declared: no names entry, and no known name",
+          "manual": [],
+          "manual_none": "InSuHaB0TEk: not declared: no names entry, and no known name",
+          "page": [],
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
               {
                 "element": "most_arguments"
               },
@@ -315014,6 +321057,553 @@
                   "element": "most_stack"
                 }
               ]
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "name": "sceTinyLoneA"
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "function_name",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "name": "sceTinyLoneA"
+          },
+          "header": [
+            {
+              "kind": "added",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyLoneA.html#evidence */"
+            },
+            {
+              "kind": "added",
+              "text": "#ifdef __cplusplus"
+            },
+            {
+              "kind": "added",
+              "text": " sceTinyLoneA(...);"
+            },
+            {
+              "kind": "added",
+              "text": "#else"
+            },
+            {
+              "kind": "added",
+              "text": " sceTinyLoneA();"
+            },
+            {
+              "kind": "added",
+              "text": "#endif"
+            }
+          ],
+          "manual": [
+            {
+              "kind": "added",
+              "text": "SCETINYLONEA(3) - Library Functions Manual"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# NAME"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "**sceTinyLoneA** - not described"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# LIBRARY"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "Library"
+            },
+            {
+              "kind": "added",
+              "text": "**libSceTiny**,"
+            },
+            {
+              "kind": "added",
+              "text": "module"
+            },
+            {
+              "kind": "added",
+              "text": "*/system/common/lib/libSceTiny.sprx*,"
+            },
+            {
+              "kind": "added",
+              "text": "NID"
+            },
+            {
+              "kind": "added",
+              "text": "**InSuHaB0TEk**."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# SYNOPSIS"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "**#include &lt;orbis/libSceTiny.h>**"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*&zwnj;*  "
+            },
+            {
+              "kind": "added",
+              "text": "**sceTinyLoneA**();"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# DESCRIPTION"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "Not described."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "The arguments are not known."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# RETURN VALUES"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "The return value is 32 bits wide."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# ERRORS"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "The errors are not known."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# SEE ALSO"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "No page is referenced."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# HISTORY"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "ps4libdoc's firmware dumps do not list the export."
+            },
+            {
+              "kind": "added",
+              "text": "This page describes firmware 11.00, the image measured."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "# EVIDENCE"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "How each fact above was learned: the image, the firmware, the method and the"
+            },
+            {
+              "kind": "added",
+              "text": "task."
+            },
+            {
+              "kind": "added",
+              "text": "The same list is on the function's page of the site,"
+            },
+            {
+              "kind": "added",
+              "text": "orbkit.dev/libSceTiny/sceTinyLoneA.html#evidence, which orbis/libSceTiny.h"
+            },
+            {
+              "kind": "added",
+              "text": "links."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\tsceTinyLoneA &#8212; NID InSuHaB0TEk."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\tvariadic: no."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`"
+            },
+            {
+              "kind": "added",
+              "text": "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within"
+            },
+            {
+              "kind": "added",
+              "text": "\tthe first 5 instruction(s) / 12 byte(s) of the function."
+            },
+            {
+              "kind": "added",
+              "text": "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and"
+            },
+            {
+              "kind": "added",
+              "text": "\tnanosleep variadic and is not this rule"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\treturn width held to: no caller read rax, and every ret the run reached follows"
+            },
+            {
+              "kind": "added",
+              "text": "\ta 32-bit write by the function's own code (ABI-18)."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\tnot established &#8212; arity: the run returned without a use of any integer"
+            },
+            {
+              "kind": "added",
+              "text": "\targument register, so nothing was established in either direction: arity"
+            },
+            {
+              "kind": "added",
+              "text": "\tunknown, which is a result, and not arity zero"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):"
+            },
+            {
+              "kind": "added",
+              "text": "\tnothing bounds the arity from above"
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\timage libSceTiny.sprx, firmware 11.00, sha256 5267c1723754.... ABI-6."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "*\tWarning: No parameter is declared, and that is deliberate: this prototype has"
+            },
+            {
+              "kind": "added",
+              "text": "\tUNSPECIFIED arguments and claims nothing about them."
+            },
+            {
+              "kind": "added",
+              "text": "\tIt is not (void), which would claim there are none."
+            },
+            {
+              "kind": "added",
+              "text": ""
+            },
+            {
+              "kind": "added",
+              "text": "PS4 - September 28, 2026"
+            }
+          ],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyLoneA.html#evidence */",
+              "#ifdef __cplusplus",
+              " sceTinyLoneA(...);",
+              "#else",
+              " sceTinyLoneA();",
+              "#endif"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/man3/sceTinyLoneA.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYLONEA 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyLoneA",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"InSuHaB0TEk\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"\"",
+              ".Fn sceTinyLoneA",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Pp",
+              "The arguments are not known.",
+              ".Sh RETURN VALUES",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyLoneA.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyLoneA \\(em NID InSuHaB0TEk.",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 5 instruction(s) / 12 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: no caller read rax, and every ret the run reached follows",
+              "a 32-bit write by the function's own code (ABI-18).",
+              ".It",
+              "not established \\(em arity: the run returned without a use of any integer",
+              "argument register, so nothing was established in either direction: arity",
+              "unknown, which is a result, and not arity zero",
+              ".It",
+              "not established \\(em ceiling: no call site in the caller corpus (test system):",
+              "nothing bounds the arity from above",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754.... ABI-6.",
+              ".It",
+              "Warning: No parameter is declared, and that is deliberate: this prototype has",
+              "UNSPECIFIED arguments and claims nothing about them.",
+              "It is not (void), which would claim there are none.",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYLONEA(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyLoneA** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**InSuHaB0TEk**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*&zwnj;*  ",
+              "**sceTinyLoneA**();",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "The arguments are not known.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyLoneA.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyLoneA &#8212; NID InSuHaB0TEk.",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 5 instruction(s) / 12 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: no caller read rax, and every ret the run reached follows",
+              "\ta 32-bit write by the function's own code (ABI-18).",
+              "",
+              "*\tnot established &#8212; arity: the run returned without a use of any integer",
+              "\targument register, so nothing was established in either direction: arity",
+              "\tunknown, which is a result, and not arity zero",
+              "",
+              "*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):",
+              "\tnothing bounds the arity from above",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 5267c1723754.... ABI-6.",
+              "",
+              "*\tWarning: No parameter is declared, and that is deliberate: this prototype has",
+              "\tUNSPECIFIED arguments and claims nothing about them.",
+              "\tIt is not (void), which would claim there are none.",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": " sceTinyLoneA();",
+              "cxx": " sceTinyLoneA(...);",
+              "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -333915,6 +340505,24 @@
         "edit": "function_name",
         "function": {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "name": "sceTinyLoneAWrong"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "name",
+            "why": "\"sceTinyLoneAWrong\" hashes to 2Fwo+5T1z34, not InSuHaB0TEk: that is not this function's name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
           "function": "uMei1W9uyNo"
         },
         "name": "exit"
@@ -339105,6 +345713,63 @@
         "edit": "carry",
         "function": {
           "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "section": "description",
+        "carried": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by a person's freebsd_page: nothing can be carried (decision-40)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "section": "return-values",
+        "carried": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by a person's freebsd_page: nothing can be carried (decision-40)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "section": "errors",
+        "carried": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by a person's freebsd_page: nothing can be carried (decision-40)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
           "function": "daSK3+x2RDQ"
         },
         "section": "description",
@@ -339976,6 +346641,62 @@
           "refused": {
             "field": null,
             "why": "not marked ready: the header would write `int32_t sceTinyErrnoWrapper();`, leaving out argument 1 (int32_t x): waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the header says all the entry does; settle what it waits on first (ready-but-unspecified)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "page": "sceTinyErrnoWrapper(3)",
+        "listed": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "page",
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "page": "atlas_see_also(3)",
+        "listed": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "page",
+            "why": "bad-see-also: atlas_see_also(3) is neither a function the headers declare nor a page in a FreeBSD tree pins.toml pins (decision-33)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "ready": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
           }
         }
       }

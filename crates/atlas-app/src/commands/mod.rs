@@ -4,8 +4,9 @@
 //! What the front ends run over the domain (ATL-5.11): atlas-cli's commands (`measure`, `check`,
 //! `generate`, `manuals`, `libc-report`, `site`, `store`, `validate`, and since ATL-7.9
 //! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog`, `hints`), carried from ps4-abi's
-//! probe-cli at f6c51e4, and the project the desktop opens ([`project`]). A front end reads its
-//! arguments into these types and prints nothing of its own; every line goes through [`Io`].
+//! probe-cli at f6c51e4, ATL-65's `names-report`, and the project the desktop opens
+//! ([`project`]). A front end reads its arguments into these types and prints nothing of its own;
+//! every line goes through [`Io`].
 
 pub mod check;
 pub mod external;
@@ -15,6 +16,7 @@ pub mod in_project;
 pub mod jobs;
 pub mod klog;
 pub mod measure;
+pub mod names_report;
 pub mod project;
 pub mod resave;
 pub mod review;

@@ -257,7 +257,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   columns (`views::firmware`: `CompareList` of `Atlas::firmware_comparison`), one compared marks
   the queue, the result (`ResultPanel::compared`) and the code (`CodeCompare` of
   `Atlas::code_comparison`). Board `Unnamed`: a name typed for an export is checked with
-  `Atlas::nid_of` on every letter.
+  `Atlas::nid_of` on every letter; the name step's one proposal is a list's name that hashes to the
+  NID (`Session::proposed_name`, decision-20): ps4libdoc's (external/), else zecoxao/sce_symbols',
+  read at run time from its pinned checkout and never kept but as a name a person takes into
+  names/ (`By::SceSymbols`, its commit). The queue lists such a function by its NID until then, and
+  its search finds it by the name proposed.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark in the Manual view. The material's page and FreeBSD's page on demand read that
   Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)

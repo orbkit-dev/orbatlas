@@ -83,6 +83,19 @@ fn control_an_incomplete_pin_is_refused() {
         .contains("[ghidra] has no tag"));
     let branch = t.replace(&p.ps4libdoc.branches["doc"], "8bff4863");
     assert!(Pins::parse(&branch).expect_err("refused").contains("doc"));
+    // ATL-65: sce_symbols' commit whole, and a file to read.
+    let names = t.replace(&p.sce_symbols.commit, &p.sce_symbols.commit[..12]);
+    assert!(Pins::parse(&names)
+        .expect_err("refused")
+        .contains("[sce-symbols] commit"));
+    let fileless = t.replace(
+        "files = [\"ps4_names.txt\", \"ps5_names.txt\", \"aerolib.csv\"]",
+        "files = []",
+    );
+    assert_ne!(fileless, t, "the plant took");
+    assert!(Pins::parse(&fileless)
+        .expect_err("refused")
+        .contains("[sce-symbols] names no files"));
     let reference = t.replace(&p.reference.commit, &p.reference.commit[..7]);
     assert!(Pins::parse(&reference)
         .expect_err("refused")

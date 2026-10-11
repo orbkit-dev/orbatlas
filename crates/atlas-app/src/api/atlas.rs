@@ -334,7 +334,13 @@ impl Atlas for App {
             }
             let admitted = marks.rows.iter().enumerate().filter(|(_, r)| {
                 view.admits(r)
-                    && (q.search.is_empty() || r.matches(&q.search))
+                    && (q.search.is_empty()
+                        || r.matches(&q.search)
+                        // decision-20: a row reads its NID until its name is taken (board
+                        // Unnamed), and is found by the name a list proposes for it.
+                        || wb.session.proposed_name(&r.nid).is_some_and(|p| {
+                            p.name.to_lowercase().contains(&q.search.to_lowercase())
+                        }))
                     && members.as_ref().is_none_or(|m| m.contains(&r.nid))
             });
             let order = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {

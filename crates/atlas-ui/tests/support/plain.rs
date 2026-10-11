@@ -250,10 +250,14 @@ pub fn offenders<S>(h: &egui_kittest::Harness<'_, S>, material: &Material) -> Ve
         .collect()
 }
 
+/// The pinned lists of names whose own name reads like a key, which the card says as it is.
+pub const LIST_NAMES: &[&str] = &["sce_symbols"];
+
 /// ATL-55.12: what the step card and the evidence never say, as they say what the backend
 /// measured: a field of measured/ or a key of names/ by its name (`float_ceiling`, `see_also`),
 /// an argument counted from 0 the backend's way (`#0`), a firmware's tag inside a sentence
-/// (`[ps4 11.00]`). A C type (`size_t`) and a function's label (`fn_6e0`) are no such key.
+/// (`[ps4 11.00]`). A C type (`size_t`), a function's label (`fn_6e0`)
+/// and a pinned list's name (`sce_symbols`) are no such key.
 pub fn raw(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let chars: Vec<char> = text.chars().collect();
@@ -284,7 +288,9 @@ pub fn raw(text: &str) -> Vec<String> {
             && parts
                 .iter()
                 .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase()))
-            && parts.last() != Some(&"t");
+            && parts.last() != Some(&"t")
+            // ATL-65: a pinned list's own name (decision-20) is a name, not a key.
+            && !LIST_NAMES.contains(&word);
         if key {
             out.push(word.to_string());
         }

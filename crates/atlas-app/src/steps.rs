@@ -811,27 +811,46 @@ impl FunctionSteps<'_> {
         }
     }
 
-    /// The best proposal of a step still to do (ATL-22): ps4libdoc's name for a function with no
-    /// names entry, which hashes to its NID ([`Session::known_name`] holds no other); the first
+    /// The best proposal of a step still to do (ATL-22): the name a list gives a function with no
+    /// names entry, which hashes to its NID ([`Session::proposed_name`]: ps4libdoc's, else
+    /// sce_symbols', decision-20); the first
     /// suggestion for a parameter the names entry does not name, held or added up to (ATL-37).
     fn take(&self, kind: Kind, position: Option<usize>) -> Option<Take> {
         match (kind, position) {
             (Kind::Name, _) if self.names_entry.is_none() && !self.linked => {
-                let k = self.session.known_name(self.nid)?;
-                let firmware = match &k.firmware {
-                    Some(f) => format!("firmware {f}"),
-                    None => "its list of known names; no firmware dump lists it".to_string(),
+                let p = self.session.proposed_name(self.nid)?;
+                let (from, by) = match &p.list {
+                    crate::NameList::Ps4libdoc { file, firmware } => {
+                        let at = match firmware {
+                            Some(f) => format!("firmware {f}"),
+                            None => "its list of known names; no firmware dump lists it".into(),
+                        };
+                        (
+                            format!(
+                                "ps4libdoc: external/ps4libdoc/{file}, {at}; it hashes to {}",
+                                self.nid
+                            ),
+                            atlas_api::By::KnownName {
+                                firmware: firmware.clone(),
+                            },
+                        )
+                    }
+                    crate::NameList::SceSymbols { file, commit } => (
+                        format!(
+                            "{} at {commit}: {file}; its hash is this NID, {}",
+                            atlas_external::sce_symbols::NAME,
+                            self.nid
+                        ),
+                        atlas_api::By::SceSymbols {
+                            commit: commit.clone(),
+                        },
+                    ),
                 };
                 Some(Take {
-                    value: k.name.clone(),
-                    from: vec![format!(
-                        "ps4libdoc: external/ps4libdoc/{}, {firmware}; it hashes to {}",
-                        k.file, self.nid
-                    )],
+                    value: p.name,
+                    from: vec![from],
                     taking: Taking::Name,
-                    by: vec![atlas_api::By::KnownName {
-                        firmware: k.firmware.clone(),
-                    }],
+                    by: vec![by],
                     // The hash is the proof: what the code exports checks it.
                     kind: "measurement".into(),
                 })

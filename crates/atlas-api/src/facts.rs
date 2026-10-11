@@ -199,6 +199,11 @@ pub enum By {
     KnownName {
         firmware: Option<String>,
     },
+    /// A name zecoxao/sce_symbols lists at `commit` (decision-20), which hashes, by orbatlas's own
+    /// hash, to the NID.
+    SceSymbols {
+        commit: String,
+    },
     /// A page proposed for SEE ALSO, for what it shares with the function (ATL-59.17); `None` in
     /// an answer recorded before it said what.
     Shares {

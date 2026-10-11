@@ -16,3 +16,5 @@ mod structure_edits;
 mod structure_names;
 mod suggestions;
 mod versions;
+
+pub use suggestions::{NameList, ProposedName};

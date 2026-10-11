@@ -63,6 +63,24 @@ pub struct Ps4libdoc {
     pub branches: BTreeMap<String, String>,
 }
 
+/// `[sce-symbols]`: zecoxao/sce_symbols, a second list of names (decision-20), checked out
+/// sparsely: only `files`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceSymbols {
+    /// A full 40-digit commit.
+    pub commit: String,
+    pub source: String,
+    /// The files of the repository read, as it names them.
+    pub files: Vec<String>,
+}
+
+impl SceSymbols {
+    /// The first twelve digits of the commit, which name the checkout.
+    pub fn short(&self) -> &str {
+        self.commit.get(..12).unwrap_or(&self.commit)
+    }
+}
+
 /// `[reference]`: the data repository whose committed files the tests hold the outputs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference {
@@ -84,6 +102,7 @@ pub struct Pins {
     pub ghidra: Ghidra,
     pub mandoc: Mandoc,
     pub ps4libdoc: Ps4libdoc,
+    pub sce_symbols: SceSymbols,
     /// `[rust] channel`, held to rust-toolchain.toml.
     pub rust_channel: String,
     /// `[sce-linker-script]`: the path from the workspace root, and its sha256.
@@ -195,6 +214,26 @@ impl Pins {
             branches,
         };
 
+        let s = table(&t, "sce-symbols")?;
+        let files: Vec<String> = s
+            .get("files")
+            .and_then(toml::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(toml::Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if files.is_empty() {
+            return Err("pins.toml: [sce-symbols] names no files".into());
+        }
+        let sce_symbols = SceSymbols {
+            commit: hex(s, "sce-symbols", "commit", 40)?,
+            source: string(s, "sce-symbols", "source")?,
+            files,
+        };
+
         let r = table(&t, "reference")?;
         let reference = Reference {
             repository: string(r, "reference", "repository")?,
@@ -216,6 +255,7 @@ impl Pins {
             ghidra,
             mandoc,
             ps4libdoc,
+            sce_symbols,
             rust_channel: string(table(&t, "rust")?, "rust", "channel")?,
             linker_script: (
                 string(s, "sce-linker-script", "path")?,
@@ -375,6 +415,12 @@ impl Cache {
         self.reference
             .clone()
             .unwrap_or_else(|| self.home.join(&reference.path))
+    }
+
+    /// `~/.cache/ps4-abi-sce-symbols-<short>`, a sparse checkout.
+    pub fn sce_symbols(&self, s: &SceSymbols) -> PathBuf {
+        self.dot_cache()
+            .join(format!("ps4-abi-sce-symbols-{}", s.short()))
     }
 
     /// `~/.cache/ps4-abi-ps4libdoc/repo.git`, a bare clone.

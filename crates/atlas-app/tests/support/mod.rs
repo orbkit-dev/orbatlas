@@ -21,7 +21,17 @@ pub fn settings() -> Settings {
 /// through them (the headers laid out, the constant families) is read once.
 pub fn tools() -> &'static Tools {
     static TOOLS: std::sync::OnceLock<Tools> = std::sync::OnceLock::new();
-    TOOLS.get_or_init(|| Tools::new(Settings::located().unwrap_or_else(|e| panic!("{e}"))))
+    TOOLS.get_or_init(|| {
+        let mut settings = Settings::located().unwrap_or_else(|e| panic!("{e}"));
+        settings.sce_symbols = sce_symbols();
+        Tools::new(settings)
+    })
+}
+
+/// atlas-testkit's synthetic sce_symbols list (decision-20): a test never reads the pinned one.
+pub fn sce_symbols() -> atlas_external::sce_symbols::At {
+    let (dir, commit, files) = atlas_testkit::sce_symbols::synthetic();
+    atlas_external::sce_symbols::At { dir, commit, files }
 }
 
 /// The reference data's directories, extracted once (atlas_testkit::reference::root). ⚠ Read

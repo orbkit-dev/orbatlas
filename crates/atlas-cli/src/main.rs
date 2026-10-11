@@ -61,6 +61,10 @@ const USAGE: &str = "usage:
   atlas-cli hints --library <name> --callers <dir>... [--out <file>] [--measured <dir>]
                 [--external <dir>]
                  into ~/.cache/ps4-abi-hints/<library>.json unless --out, where the desktop reads them
+  atlas-cli names-report <firmware dir of the store> [--root <dir>]
+                 every export of every image under it, counted by the list naming it: names/,
+                 external/ps4libdoc (in --root, else the working directory), the pinned
+                 sce_symbols, none; counts only, and a NID two lists name differently
   atlas-cli resave (in a project)
                  every names/, annotations/ and sets/ file and every run's record under hardware/
                  written again under orbatlas's schema names: names/ and annotations/ through the
@@ -158,6 +162,14 @@ const MANUALS: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const NAMES_REPORT: Spec = Spec {
+    name: "names-report",
+    switches: &[],
+    values: &["--root"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (1, 1),
+};
 const LIBC_REPORT: Spec = Spec {
     name: "libc-report",
     switches: &["--check"],
@@ -237,6 +249,7 @@ const SPECS: &[&Spec] = &[
     &CHECK,
     &GENERATE,
     &MANUALS,
+    &NAMES_REPORT,
     &LIBC_REPORT,
     &SITE,
     &EXTERNAL_PS4LIBDOC,
@@ -315,6 +328,21 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
         "manuals" => {
             let s = located!();
             atlas_app::commands::generate::manuals(&generate(&p), &s, io)
+        }
+        "names-report" => {
+            let s = located!();
+            let list = match s.sce_symbols.read() {
+                Ok(l) => l,
+                Err(e) => {
+                    io.err(&format!("FAILED  {e}"));
+                    return 1;
+                }
+            };
+            let r = atlas_app::commands::names_report::NamesReport {
+                firmware: PathBuf::from(&p.positional[0]),
+                root: path(&p, "--root").unwrap_or_else(|| PathBuf::from(".")),
+            };
+            atlas_app::commands::names_report::names_report(&r, &list, io)
         }
         "libc-report" => {
             let s = located!();

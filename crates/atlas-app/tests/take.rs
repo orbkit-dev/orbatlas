@@ -135,13 +135,15 @@ fn a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo() {
         fill.untakeable
     );
     assert!(fill.notes.is_empty(), "{:?}", fill.notes);
-    // Control: a function ps4libdoc does not know has no proposal anywhere.
+    // Control: a function no list names (ps4libdoc, nor tiny's sce_symbols, ATL-65) has no
+    // proposal anywhere.
     let unknown = app
         .functions()
         .into_iter()
         .map(|(f, _)| f)
         .find(|g| {
             g.library == tiny::TINY
+                && g.function != atlas_shared::nid(tiny::TINY_LONE)
                 && steps(&app, g)
                     .steps
                     .first()

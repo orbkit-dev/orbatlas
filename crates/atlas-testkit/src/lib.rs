@@ -24,6 +24,7 @@ pub mod pins;
 pub mod reference;
 pub mod rename;
 pub mod sce;
+pub mod sce_symbols;
 pub mod shared;
 
 // decision-3: the NID and sha256 are atlas-shared's, the one copy every layer uses.
