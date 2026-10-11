@@ -3540,7 +3540,7 @@ fn libkernel_s_constants_reach_its_header() {
 fn libkernel_s_get_module_info_list_hands_out_a_return_layout() {
     use atlas_app::workbench::Target;
     let s = Scratch::new("returned");
-    s.annotations("libkernel");
+    own_annotations(&s.0, serde_json::json!({}));
     let image = modules().join("11.00/system/common/lib/libkernel.sprx");
     let options = atlas_measure::ingest::Options {
         library: "libkernel".into(),
