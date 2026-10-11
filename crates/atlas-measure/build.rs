@@ -51,6 +51,7 @@ pub const MODULES: &[&str] = &[
     "atlas-measure/ingest/field_flow",
     "atlas-measure/ingest/flow",
     "atlas-measure/ingest/gates",
+    "atlas-measure/ingest/objects",
     "atlas-measure/ingest/ioctl",
     "atlas-measure/ingest/paths",
     "atlas-measure/ingest/record",

@@ -35,6 +35,7 @@ mod field_flow;
 mod flow;
 mod gates;
 mod ioctl;
+mod objects;
 mod paths;
 mod record;
 mod render;
@@ -720,6 +721,10 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     // ps4-abi ABI-152: the image's global state, read out of its instruction stream.
     if let Some(record) = crate::globals::record(&elf, &module, &image) {
         doc["globals"] = record;
+    }
+    // ATL-59.24: the data objects it exports, with their sizes.
+    if let Some(record) = objects::objects_record(&image, &options.library) {
+        doc["objects"] = record;
     }
     // decision-18: what an export hands out, laid out from the globals scan.
     returned::return_layouts(&mut doc);

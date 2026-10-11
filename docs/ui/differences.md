@@ -223,7 +223,8 @@ a name FreeBSD's pinned headers define (`freebsd-name`).
 Backend: decision amending ATL-16's rule, then an `extern` section held to the export's measured
 size.
 Proposed: *An exported object whose size is measured is declared extern in its header.*
-Covered: none.
+Covered: ATL-59.24, done: measured/ `objects` (st_size), the generator's objects section, the panel's
+header line.
 
 ### Project and Review
 

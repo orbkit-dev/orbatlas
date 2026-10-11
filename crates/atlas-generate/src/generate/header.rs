@@ -223,6 +223,8 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         out.splice(licence_at..licence_at, licence);
     }
 
+    // decision-19: the exported objects whose measured size is their type's, inside `extern "C"`.
+    out.extend(objects_section(names_doc, measured, names_path));
     out.extend(["#ifdef __cplusplus", "}", "#endif", ""].map(String::from));
     // decision-19: the constants after the prototypes, outside `extern "C"`, which a FreeBSD header
     // included there would be inside of.

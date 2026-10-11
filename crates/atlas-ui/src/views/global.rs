@@ -61,6 +61,9 @@ pub struct GlobalDialog {
 const TAKE_KEYS: &[&str] = &["take:0", "take:1", "take:2", "take:3", "take:4", "take:5"];
 
 /// The dialog's title (section 3: Name it is Name…).
+/// What an exported object's panel says of the header (board `Global`, decision-19).
+pub const IN_THE_HEADER: &str = "The header declares it:";
+pub const NOT_IN_THE_HEADER: &str = "The header does not declare it:";
 pub const NAME_TITLE: &str = "Name…";
 
 /// The words of the dialog's button that opens the Structures view at the structure laid there.
@@ -291,6 +294,25 @@ impl GlobalDialog {
             None
         };
         let mut parts: Vec<PanelPart<'_>> = Vec::new();
+        // decision-19: what the library's header declares of an exported object.
+        let header = p
+            .object
+            .as_ref()
+            .and_then(|o| o.header.as_ref())
+            .map(|h| match h {
+                atlas_api::ObjectHeader::Declared { line } => {
+                    format!(
+                        "{IN_THE_HEADER} {}",
+                        line.split(" /*").next().unwrap_or(line)
+                    )
+                }
+                atlas_api::ObjectHeader::Out { why } => {
+                    format!("{NOT_IN_THE_HEADER} {}", crate::words::plain(why))
+                }
+            });
+        if let Some(h) = &header {
+            parts.push(PanelPart::Text(h));
+        }
         if p.object.is_none() {
             parts.push(PanelPart::Choice {
                 key: "kind",

@@ -29,3 +29,14 @@ number by choice. The owner settled these, 2026-10-11 (docs/ui/differences.md B2
 
 - The generated headers change: outputs.sha256 is recorded again with this decision named.
 - ATL-59.22, 59.23 and 59.24 are unblocked.
+
+## Amendment (ATL-59.24, 2026-10-11)
+
+- **Where an object's size comes from.** measured/ records each data object the library exports
+  (`objects`, by NID): its address and, as its size, the `st_size` the image's dynamic symbol
+  table gives its symbol, with that method and its assumption (the linker's word for it; nothing
+  reads or runs the object). An `st_size` of 0 leaves the size not established, and the record
+  says so; no type is ever measured. The header declares an object `extern` where names/ types it
+  and that size is its type's; the generator says how many stay out. An imported object is its own
+  library's to declare. measured/'s schema grows that key; the measuring digest moves with
+  decision-18's change, once.

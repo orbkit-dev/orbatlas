@@ -1455,3 +1455,35 @@ fn what_a_function_hands_out_is_a_return_layout() {
         .count();
     assert_eq!(1, rets, "only sceTinyScales hands module state out");
 }
+
+/// ATL-59.24: every data object the library exports is recorded by its NID, with its address and
+/// the size the symbol table gives (tiny.c built exporting gTinyCounter, an int32_t), and the file
+/// validates. The controls: no function is listed among them, and the module that exports no
+/// object has no record.
+#[test]
+fn an_exported_object_is_recorded_with_its_size() {
+    let Some(f) = fixture() else { return };
+    assert!(
+        f.first.doc.get("objects").is_none(),
+        "control: tiny.c alone exports none"
+    );
+    let scratch = std::env::temp_dir().join(format!("ps4-abi-objects-{}", std::process::id()));
+    let module = atlas_testkit::sce::build_exporting(&scratch, &[], &["gTinyCounter"])
+        .expect("tiny.c exporting gTinyCounter");
+    let measured = run_ingest(&module);
+    std::fs::remove_dir_all(&scratch).ok();
+    let doc = &measured.doc;
+    let objects = doc["objects"].as_object().expect("an object is exported");
+    assert!(!objects.is_empty());
+    for (nid, o) in objects {
+        assert!(doc["functions"].get(nid).is_none(), "{nid} is a function");
+        assert!(o["address"].as_str().is_some_and(|a| a.starts_with("0x")));
+    }
+    let flags = &doc["objects"][atlas_shared::nid("gTinyCounter")];
+    assert_eq!(4, flags["size"]["bytes"], "{flags:#}");
+    assert!(
+        check_value(doc, true).is_empty(),
+        "{:?}",
+        check_value(doc, true)
+    );
+}

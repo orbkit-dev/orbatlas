@@ -144,9 +144,29 @@ pub struct Measured {
     /// The image's global data and the accesses to it (ps4-abi ABI-76).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub globals: Option<Globals>,
+    /// Each data object the library exports, by NID (ATL-59.24, decision-19): its address and,
+    /// where the image's symbol table gives one, its size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objects: Option<BTreeMap<String, ExportedObject>>,
     /// `reproduce`, `caller_relocations`.
     #[serde(flatten)]
     pub rest: Map<String, Value>,
+}
+
+/// A data object the library exports (ATL-59.24): where it is, and its size where it is
+/// established.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExportedObject {
+    pub address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<Extent>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// The size of the object `nid` exports in `measured`, where it is measured.
+pub fn object_size(measured: &Value, nid: &str) -> Option<u64> {
+    measured["objects"][nid]["size"]["bytes"].as_u64()
 }
 
 /// A tool that measured a file.

@@ -3571,6 +3571,17 @@ fn libkernel_s_get_module_info_list_hands_out_a_return_layout() {
         .expect("annotations/");
     let code = Code::open(&modules(), session.measured()).with_ghidra(ghidra());
     let mut wb = Workbench::new(session).with_code(code);
+    let started = Instant::now();
+    let ranges = wb.session.module_ranges();
+    let listed = started.elapsed();
+    let started = Instant::now();
+    let _ = wb.session.returned_of(0x581f0, 0x58238);
+    eprintln!(
+        "libkernel: {} ranges listed in {listed:?}, a range's move asked in {:?}",
+        ranges.len(),
+        started.elapsed()
+    );
+    assert!(ranges.iter().any(|r| r.start == 0x581f0 && r.api));
     let returned = wb
         .session
         .returned_of(0x581f0, 0x58238)

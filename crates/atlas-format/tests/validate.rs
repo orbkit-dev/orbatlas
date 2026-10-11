@@ -1656,3 +1656,32 @@ fn a_layout_is_keyed_by_what_it_is_of() {
     doc["structures"][STRUCT] = record;
     accept(&doc, false);
 }
+
+// --- ATL-59.24: the data objects a library exports ---------------------------------------------
+
+/// An exported object has its address and its size with how it was measured, or says why it has
+/// none. The control: a file with both kinds is accepted; each broken one is refused.
+#[test]
+fn an_exported_object_has_its_size_or_says_why_not() {
+    let mut doc = good();
+    doc["objects"] = json!({
+        "DDDDDDDDDDD": {"address": "0x10018",
+                        "size": {"bytes": 4, "method": "st_size", "assumes": "the linker's"},
+                        "not_established": {"type": "a size, not a type"}},
+        "EEEEEEEEEEE": {"address": "0x10020",
+                        "not_established": {"size": "st_size 0", "type": "a size, not a type"}},
+    });
+    accept(&doc, false);
+    let mut bad = doc.clone();
+    remove(
+        &mut bad["objects"]["EEEEEEEEEEE"]["not_established"],
+        "size",
+    );
+    reject(&bad, "object-size-unaccounted", "objects.EEEEEEEEEEE");
+    let mut bad = doc.clone();
+    bad["objects"]["DDDDDDDDDDD"]["size"]["bytes"] = json!(0);
+    reject(&bad, "bad-value", "objects.DDDDDDDDDDD.size.bytes");
+    let mut bad = doc;
+    remove(&mut bad["objects"]["DDDDDDDDDDD"]["size"], "method");
+    reject(&bad, "missing-method", "objects.DDDDDDDDDDD.size");
+}

@@ -287,6 +287,18 @@ pub struct DataObject {
     pub from: String,
     /// The address a reading of it cites.
     pub reading_at: u64,
+    /// What its library's header declares of it (decision-19); `None` for an import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<ObjectHeader>,
+}
+
+/// An exported object in its library's header (decision-19): declared `extern`, the line as the
+/// header writes it, or left out, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "header", rename_all = "snake_case")]
+pub enum ObjectHeader {
+    Declared { line: String },
+    Out { why: String },
 }
 
 /// A type the C of `function` names, by the name the decompiler prints it by (ATL-23).

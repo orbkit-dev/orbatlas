@@ -308,3 +308,36 @@ fn an_imported_object_is_named_in_the_importer() {
     let id = atlas_decomp::objects::identifier(&external);
     assert!(c.contains(&id), "{id} in {c}");
 }
+
+/// ATL-59.24, decision-19: gTinyCounter, an int32_t of 4 bytes by the symbol table, typed int32_t
+/// in names/, is declared `extern` by its library's header, as the generator writes it. The
+/// controls: typed int64_t, whose size is not the object's, or not named at all, it stays out
+/// and the reason says so.
+#[test]
+fn an_exported_object_typed_as_its_measured_size_is_declared_extern() {
+    let s = Scratch::new("extern");
+    let counter = nid(COUNTER);
+    let module = tiny(&s.0, true);
+    let typed = |ty: &str| {
+        names_with(
+            "libSceTiny",
+            &format!(
+                "- {{\"nid\": \"{counter}\", \"name\": \"gTinyCounter\", \"type\": \"{ty}\", \
+                 \"sources\": [{}]}}\n",
+                reading("0x10018").replace("[\"name\"]", "[\"name\", \"type\"]")
+            ),
+        )
+    };
+    let w = wb(&s.0, &module, "libSceTiny", Some(&typed("int32_t")), &[]);
+    assert_eq!(
+        Some(4),
+        atlas_format::measured::object_size(w.session.measured(), &counter)
+    );
+    let line = w.session.object_header(&counter).expect("declared");
+    assert!(line.starts_with("extern int32_t gTinyCounter;"), "{line}");
+    let w = wb(&s.0, &module, "libSceTiny", Some(&typed("int64_t")), &[]);
+    let why = w.session.object_header(&counter).expect_err("not its size");
+    assert!(why.contains("is 4 bytes and int64_t is 8"), "{why}");
+    let w = wb(&s.0, &module, "libSceTiny", None, &[]);
+    assert!(w.session.object_header(&counter).is_err());
+}

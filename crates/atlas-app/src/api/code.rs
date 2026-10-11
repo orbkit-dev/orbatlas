@@ -702,6 +702,10 @@ pub fn global(
             person: o.person,
             from: o.from.clone(),
             reading_at: o.reading_at,
+            header: o.header.clone().map(|h| match h {
+                Ok(line) => atlas_api::ObjectHeader::Declared { line },
+                Err(why) => atlas_api::ObjectHeader::Out { why },
+            }),
         }),
     }
 }

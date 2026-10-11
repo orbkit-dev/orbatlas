@@ -27,6 +27,7 @@ impl Checker {
                 "caller_relocations",
                 "other_images",
                 "globals",
+                "objects",
             ],
         );
         let swept = doc["pins"]
@@ -121,6 +122,9 @@ impl Checker {
         self.other_images(doc);
         if let Some(g) = doc.get("globals") {
             self.globals("globals", g);
+        }
+        if let Some(o) = doc.get("objects") {
+            self.objects("objects", o);
         }
     }
 
@@ -746,6 +750,43 @@ impl Checker {
         };
         for (key, record) in map {
             check(self, &join(at, key), key, record);
+        }
+    }
+}
+
+impl Checker {
+    /// ATL-59.24: each data object the library exports, by its NID: its address, and its size
+    /// with how it was measured, or why it is not established.
+    fn objects(&mut self, at: &str, value: &Value) {
+        let Some(map) = value.as_object() else {
+            self.fault(at, "bad-type", "expected an object of NIDs");
+            return;
+        };
+        for (nid, o) in map {
+            let here = join(at, nid);
+            let Some(o) = self.obj(&here, o, &["address", "not_established"], &["size"]) else {
+                continue;
+            };
+            self.string_if(&here, o, "address", Shape::Address);
+            match o.get("size") {
+                Some(size) => {
+                    let s_at = join(&here, "size");
+                    if let Some(s) =
+                        self.obj(&s_at, size, &["bytes", "method", "assumes"], &["task"])
+                    {
+                        self.integer(&join(&s_at, "bytes"), s.get("bytes"), 1);
+                        self.string_if(&s_at, s, "method", Shape::Any);
+                        self.string_if(&s_at, s, "assumes", Shape::Any);
+                    }
+                }
+                None if o["not_established"].get("size").is_none() => self.fault(
+                    &here,
+                    "object-size-unaccounted",
+                    "an object with no size says in not_established why it has none",
+                ),
+                None => {}
+            }
+            self.not_established(&join(&here, "not_established"), &o["not_established"]);
         }
     }
 }

@@ -9,7 +9,11 @@ checks and writes back as it did, and a reader that does not know it keeps it un
 
 A person's name for a **data object** an image exports, or imports from another library, keyed by
 its NID. The decompiler's C shows the object by this name (a person's name wins over ps4libdoc's,
-which wins over the bare NID), and says where the name came from. Objects reach no header.
+which wins over the bare NID), and says where the name came from. An object this library exports
+reaches its header as `extern <type> <name>;`, inside `extern "C"` after the functions, where its
+entry has a `type` and measured/ gives its size (`objects.<nid>.size`: the image's symbol table,
+`st_size`) and that size is the type's; any other stays out, the section counting it (decision-19,
+amending ATL-16's rule). An imported object is its own library's to declare.
 
 ```yaml
 objects:

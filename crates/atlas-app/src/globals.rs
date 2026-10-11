@@ -97,6 +97,9 @@ pub struct ObjectInfo {
     /// The address a reading of it cites: the export's, or the first data word an import's
     /// relocation fills.
     pub reading_at: u64,
+    /// What the library's header declares of it (decision-19): its `extern` line, or why it stays
+    /// out. `None` for an import, which its own library's header declares.
+    pub header: Option<Result<String, String>>,
 }
 
 impl ObjectInfo {
@@ -112,6 +115,7 @@ impl ObjectInfo {
             person: matches!(o.from, atlas_decomp::objects::NameFrom::Names(_)),
             from: o.said().words(),
             reading_at: o.words.first().copied().unwrap_or(o.address),
+            header: None,
         }
     }
 }
@@ -625,7 +629,14 @@ impl Session {
     /// width, the measured range around an export as [`Self::global_proposal`] gives it where the
     /// measurement records an access, and for an import, the accesses to the words its relocations
     /// fill, which is where the code reads it from.
-    pub fn object_proposal(&self, address: u64, object: ObjectInfo) -> Result<Proposal, Refusal> {
+    pub fn object_proposal(
+        &self,
+        address: u64,
+        mut object: ObjectInfo,
+    ) -> Result<Proposal, Refusal> {
+        if !object.imported {
+            object.header = Some(self.object_header(&object.nid));
+        }
         let width = object.size.unwrap_or(8);
         if !object.imported {
             if let Ok(mut p) = self.global_proposal(address) {
@@ -1007,5 +1018,26 @@ impl Session {
                 .min()
         });
         self.label_reading(first.unwrap_or(address))
+    }
+}
+
+impl Session {
+    /// What the library's header declares of the object `nid` it exports (decision-19), by the
+    /// generator's own code: its `extern` line, or why it stays out.
+    pub fn object_header(&self, nid: &str) -> Result<String, String> {
+        let names = self.names();
+        let found = names
+            .get("objects")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .find(|(_, e)| e["nid"].as_str() == Some(nid) && e.get("library").is_none());
+        let Some((i, entry)) = found else {
+            return Err("no name in names/ yet: a header declares an object by its name".into());
+        };
+        let path = format!("names/{}.yaml", self.library());
+        let sizes = atlas_choices::names::structure_sizes(names, self.measured());
+        atlas_generate::generate::object_line(entry, self.measured(), &sizes, &path, i)
     }
 }

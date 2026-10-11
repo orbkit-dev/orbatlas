@@ -312,3 +312,39 @@ fn a_global_opens_module_state_on_what_it_is_part_of() {
         atlas_ui::workspace::Workspace::ModuleState
     );
 }
+
+/// decision-19, board `Global`: an exported object's panel says what its library's header
+/// declares of it, the `extern` line where its measured size is its type's (planted by the test:
+/// tiny names no object), else why it stays out (as recorded).
+#[test]
+fn an_exported_object_says_what_the_header_declares_of_it() {
+    use atlas_ui::views::global::{IN_THE_HEADER, NOT_IN_THE_HEADER};
+    let mut h = harness(bumps());
+    name_it(&mut h, OBJECT);
+    assert!(
+        label_containing(&h, NOT_IN_THE_HEADER),
+        "control: as recorded"
+    );
+    let mut r = Fake::tiny().recording().clone();
+    for (_, p) in r.code_views.globals.iter_mut() {
+        if let Ok(o) = p.as_mut().map(|p| p.object.as_mut()) {
+            if let Some(o) = o.filter(|o| o.nid == OBJECT) {
+                o.header = Some(atlas_api::ObjectHeader::Declared {
+                    line: "extern int32_t gTinyCounter; /* planted */".into(),
+                });
+            }
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.sel.function = Some(bumps());
+    let mut h = harness_of(app);
+    name_it(&mut h, OBJECT);
+    assert!(label_containing(
+        &h,
+        &format!("{IN_THE_HEADER} extern int32_t gTinyCounter;")
+    ));
+    assert!(
+        !label_containing(&h, "planted"),
+        "the provenance stays in the header"
+    );
+}
