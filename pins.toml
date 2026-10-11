@@ -127,4 +127,4 @@ path = "src/orbkit-dev/orbdata"
 # measured/ names. A change to that code changes it:
 # regenerate measured/, and pin the new one here.
 [orbatlas]
-measuring_digest = "7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5"
+measuring_digest = "7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78"

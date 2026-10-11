@@ -538,7 +538,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -799,7 +799,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1016,7 +1016,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1223,7 +1223,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1379,11 +1379,11 @@
             "total": 2,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 2 file(s), made with measuring digest 7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5"
+              "message": "measured/ regenerated: 2 file(s), made with measuring digest 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 7ddefa978bc49c7c2d3912179a15f2ed11efe0bdb617b96565158ad48576cdf5"
+            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78"
           },
           "project": {
             "root": "tiny-stale",
