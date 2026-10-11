@@ -32,6 +32,9 @@ anything per orbdata commit makes no sense.
   generates is `atlas-cli generate --check` (and manuals, site) run when orbabi is regenerated, not a
   test of orbatlas.
 - **The spike** is recorded from HEAD when the spike tests need it and is never a reference.
+- **Reproduce checks of every kind live in store-tests** (`cargo xtask store-tests`), never in `cargo
+  xtask test`: measured/ at this code's digest, `measure --all --check`, and external/ and
+  measured/hardware/ being what the pinned inputs and hardware/ give (2026-10-11, ATL-67).
 - **What goes red, and is meant to:** a data change that breaks a rule (a bug in the data or the
   code); a change of the measuring code, until orbdata is regenerated at the new digest (main may be
   red on that store test until then, a regeneration being rare). An older orbatlas commit may fail

@@ -7,6 +7,7 @@ use std::process::Command;
 /// the workspace).
 pub const STORE_TESTS: &[&str] = &[
     "atlas-image",
+    "atlas-external",
     "atlas-measure",
     "atlas-decomp",
     "atlas-app",

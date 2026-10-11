@@ -26,9 +26,10 @@ depend on what, and the order of work.
   control, a planted broken copy. A test about one entry's content runs over synthetic data
   (`atlas_app::tiny`, the testkit's modules and fixtures). Recordings (atlas-fake's, atlas-app's
   `tiny-outputs.sha256`, the images) are of synthetic data only and change only with code. A test
-  red on the data is a bug, in the data or the code. That HEAD's measured/ is this code's measuring
-  digest is a store test (`cargo xtask store-tests`, beside `measure --all --check`): red after a
-  measuring-code change until orbdata is regenerated. orbabi's freshness is orbabi's: `atlas-cli
+  red on the data is a bug, in the data or the code. Every check that HEAD reproduces (measured/
+  at this code's digest, `measure --all --check`, external/ and measured/hardware/ from the pinned
+  inputs) is a store test (`cargo xtask store-tests`): red after a change of the code that writes
+  it until orbdata is regenerated. orbabi's freshness is orbabi's: `atlas-cli
   generate/manuals/libc-report/site --check` when orbabi is regenerated.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.

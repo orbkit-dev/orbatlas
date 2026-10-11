@@ -297,10 +297,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   gallery's images) are made from synthetic data only and change only when code changes. A data
   change that breaks a rule is a bug, in the data or in the code; an older orbatlas commit may
   fail on a newer orbdata.
-- **Store tests** (`cargo xtask store-tests`): `measure --all --check` from the owner's store gives
-  HEAD's measured/, and HEAD's measured/ is at this orbatlas's measuring digest. Both go red after a
-  change of the measuring code until orbdata is regenerated, which is why they are not in `cargo
-  xtask test`: main stays green meanwhile.
+- **Store tests** (`cargo xtask store-tests`): every check that HEAD reproduces from its inputs:
+  `measure --all --check` from the owner's store gives HEAD's measured/, HEAD's measured/ is at this
+  orbatlas's measuring digest, and external/ and measured/hardware/ are what the pinned inputs and
+  hardware/ give (atlas-external's and atlas-cli's tests/store.rs). Each goes red after a change of
+  the code that writes it until orbdata is regenerated, which is why none is in `cargo xtask test`:
+  main stays green meanwhile.
 - **orbabi's freshness is orbabi's**, not a test of orbatlas's: when orbabi is regenerated from
   orbdata's HEAD, `atlas-cli generate --check`, `manuals --check`, `libc-report --check` and
   `site --check`, each `--out` pointed at orbabi's tree (`site` with `--include`), say whether its
