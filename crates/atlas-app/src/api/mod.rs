@@ -666,7 +666,7 @@ impl App {
                     .as_ref()
                     .map(atlas_generate::reader::entry_view))
             }),
-            see_also: self.on_function(lib, nid, |wb| Ok(wb.session.see_also_proposals(nid))),
+            see_also: self.on_function(lib, nid, |wb| Ok(wb.session.see_also_why(nid))),
             freebsd: self.on_function(lib, nid, |wb| Ok(wb.freebsd_pages(nid, MAN_WIDTH))),
             arity: self.on_function(lib, nid, |wb| {
                 wb.session
@@ -981,26 +981,31 @@ impl App {
         Ok((mandoc, version))
     }
 
-    /// The FreeBSD page `page` of the trees the session reads, where one is: its tree's label,
-    /// its path in the tree, its mdoc.
-    fn freebsd_page(&self, page: &PageId) -> Option<(String, String, String)> {
+    /// The FreeBSD page `page` of every tree the session reads that has it, in pins.toml's order
+    /// (ATL-59.14): its tree's label, its path in the tree, its mdoc.
+    fn freebsd_trees(&self, page: &PageId) -> Vec<(String, String, String)> {
         let tail = format!("/{}.{}", page.name, page.section);
         let mut held = self.held.borrow_mut();
-        let wb = held.workbench(&self.library).ok()?;
+        let Ok(wb) = held.workbench(&self.library) else {
+            return Vec::new();
+        };
         let session = &wb.session;
+        let mut out = Vec::new();
         for (label, pages) in session.freebsd_pages() {
             let Some(root) = session.freebsd_root(label) else {
                 continue;
             };
-            for proto in pages.values().flatten() {
-                if proto.page.ends_with(&tail) {
-                    if let Ok(mdoc) = std::fs::read_to_string(root.join(&proto.page)) {
-                        return Some((label.clone(), proto.page.clone(), mdoc));
-                    }
-                }
-            }
+            let read = pages
+                .values()
+                .flatten()
+                .filter(|proto| proto.page.ends_with(&tail))
+                .find_map(|proto| {
+                    let mdoc = std::fs::read_to_string(root.join(&proto.page)).ok()?;
+                    Some((label.clone(), proto.page.clone(), mdoc))
+                });
+            out.extend(read);
         }
-        None
+        out
     }
 
     /// The library's edits now, where it is open.

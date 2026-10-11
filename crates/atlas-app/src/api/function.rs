@@ -351,18 +351,21 @@ pub fn take_of(
         }
         Kind::SeeAlso => {
             let (head, _) = r.parameters.as_ref().ok()?;
-            let page = r
+            let p = r
                 .see_also
                 .as_ref()
                 .ok()?
                 .iter()
-                .find(|p| !head.see_also.contains(p))?
+                .find(|p| !head.see_also.contains(&p.page))?
                 .clone();
+            let page = p.page.clone();
             Some(StepTake {
-                by: vec![atlas_api::By::Shares],
+                by: vec![atlas_api::By::Shares {
+                    why: Some(p.why.clone()),
+                }],
                 ..proposed(
                     page.clone(),
-                    "it shares a structure, a family of names or a caller with it".into(),
+                    see_also_said(&p.why),
                     Edit::SeeAlso {
                         function: function.clone(),
                         page,
@@ -452,7 +455,7 @@ pub struct Reads {
     pub findings: Result<Vec<crate::findings::Finding>, Refusal>,
     pub callers: Result<crate::xrefs::Sites, Refusal>,
     pub progress: Result<Option<atlas_generate::reader::EntryView>, Refusal>,
-    pub see_also: Result<Vec<String>, Refusal>,
+    pub see_also: Result<Vec<atlas_api::SeeAlsoProposal>, Refusal>,
     pub freebsd: Result<Vec<crate::workbench::FreeBsdPage>, Refusal>,
     pub arity: Result<crate::ArityChoice, Refusal>,
     pub carry: Result<crate::workbench::CarryView, Refusal>,
@@ -848,7 +851,10 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
             },
             Evidence::SeeAlso => out.push(match &r.see_also {
                 Ok(all) => measured(
-                    Fact::SeeAlso { pages: all.clone() },
+                    Fact::SeeAlso {
+                        pages: all.iter().map(|p| p.page.clone()).collect(),
+                        why: all.clone(),
+                    },
                     Vec::new(),
                     String::new(),
                 ),
@@ -1170,11 +1176,20 @@ pub fn fill_in(
         }
         Kind::SeeAlso => {
             let listed = head.see_also.clone();
-            let proposed = match &r.see_also {
-                Ok(v) => v.iter().filter(|p| !listed.contains(p)).cloned().collect(),
+            let why: Vec<atlas_api::SeeAlsoProposal> = match &r.see_also {
+                Ok(v) => v
+                    .iter()
+                    .filter(|p| !listed.contains(&p.page))
+                    .cloned()
+                    .collect(),
                 Err(_) => vec![],
             };
-            fill.see_also = Some(SeeAlsoChoice { listed, proposed });
+            let proposed = why.iter().map(|p| p.page.clone()).collect();
+            fill.see_also = Some(SeeAlsoChoice {
+                listed,
+                proposed,
+                why,
+            });
         }
         Kind::Ready => fill.ready = Some(head.ready),
         other => fill.notes.push(format!(
@@ -1447,4 +1462,23 @@ pub fn asks(form: &SourceForm) -> Vec<CheckAsk> {
     }
     out.dedup();
     out
+}
+
+/// Why a page is proposed for SEE ALSO, as the backend says it precisely (ATL-59.17).
+fn see_also_said(why: &atlas_api::SeeAlsoWhy) -> String {
+    match why {
+        atlas_api::SeeAlsoWhy::Matched {
+            tree,
+            by_person: false,
+        } => format!("the FreeBSD page matched to it, in {tree}"),
+        atlas_api::SeeAlsoWhy::Matched { tree, .. } => {
+            format!("the FreeBSD page a person pointed at for it, in {tree}")
+        }
+        atlas_api::SeeAlsoWhy::NameStart { start } if start.is_empty() => {
+            "a declared function, one of those whose names start most like its own".into()
+        }
+        atlas_api::SeeAlsoWhy::NameStart { start } => {
+            format!("a declared function whose name starts as its own does: {start}")
+        }
+    }
 }

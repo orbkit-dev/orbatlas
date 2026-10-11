@@ -20,6 +20,13 @@ pub enum View {
 pub struct ListingLine {
     pub address: Option<u64>,
     pub line: CodeLine,
+    /// ATL-59.16: the token of `line` its notes start at: before it the instruction, from it on
+    /// what the tool read of it (a comment line is all note); and each note's own text, for the
+    /// assembly's "what it does" column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_at: Option<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// The listing from the person's own image.
@@ -29,6 +36,27 @@ pub struct Listing {
     pub lines: Vec<ListingLine>,
     /// Why its code is read-only, for a library nothing measures.
     pub banner: Option<String>,
+    /// ATL-59.15: the argument registers passed along and no argument.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passed_along: Vec<PassedAlong>,
+}
+
+/// ATL-59.15: an argument register above the count a person settled that the function hands on
+/// untouched: the run saw its value reach a call or a syscall unmoved (the measurement's flows,
+/// ps4-abi ABI-53), saw no use of it in the function itself (its uses, ABI-46), and no measured
+/// floor counts it. Measured on the path the run took.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassedAlong {
+    /// Its register, `rdx`, and its position, from 0.
+    pub register: String,
+    pub position: u32,
+    /// The count of arguments the person settled.
+    pub settled: u32,
+    /// The instruction it reaches the callee at, the callee's name, and the callee's argument it
+    /// arrives as, from 0.
+    pub at: u64,
+    pub callee: String,
+    pub callee_position: u32,
 }
 
 /// Where a call or a branch leads: never gone to by the application; the front end goes.

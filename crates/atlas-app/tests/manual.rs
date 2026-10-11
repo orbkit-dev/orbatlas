@@ -162,6 +162,31 @@ fn each_manual_field_is_committed_and_saved() {
     // The matched FreeBSD page is proposed.
     let proposed = wb.session.see_also_proposals(&unlink());
     assert_eq!(Some("unlink(2)"), proposed.first().map(String::as_str));
+    // ATL-59.17: each says why: the page matched, in its tree; a declared name sharing the start
+    // of this one's, the start named. The control: the start is what the two names share, no more.
+    let why = wb.session.see_also_why(&unlink());
+    assert_eq!(
+        proposed,
+        why.iter().map(|p| p.page.clone()).collect::<Vec<_>>()
+    );
+    assert!(
+        matches!(&why[0].why, atlas_api::SeeAlsoWhy::Matched { tree, by_person: false }
+            if tree.starts_with("FreeBSD ")),
+        "{:?}",
+        why[0]
+    );
+    for p in &why[1..] {
+        let atlas_api::SeeAlsoWhy::NameStart { start } = &p.why else {
+            panic!("{p:?}");
+        };
+        let name = p.page.split('(').next().unwrap_or("");
+        assert!(
+            "sceKernelUnlink".starts_with(start.as_str()) && name.starts_with(start.as_str()),
+            "{p:?}"
+        );
+        let next = |s: &str| s.chars().nth(start.chars().count());
+        assert_ne!(next("sceKernelUnlink"), next(name).or(Some('\0')), "{p:?}");
+    }
     let added = wb
         .commit(On::Function(&unlink()), Target::SeeAlso, &proposed[0])
         .expect("added");

@@ -419,6 +419,9 @@ pub struct SeeAlsoChoice {
     /// `name(section)`, as the page lists it.
     pub listed: Vec<String>,
     pub proposed: Vec<String>,
+    /// Why each proposed page is (ATL-59.17), in the order of `proposed`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub why: Vec<crate::SeeAlsoProposal>,
 }
 
 /// The arity a person may choose within the measured bounds (ps4-abi decision-39).

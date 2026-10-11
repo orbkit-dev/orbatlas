@@ -78,6 +78,11 @@ pub struct Line {
     pub spans: Vec<Span>,
     pub jump: Option<Jump>,
     pub marks: Vec<Mark>,
+    /// ATL-59.16: the span the line's notes start at (what the tool read of the instruction, after
+    /// its own text), and each note's text without the `; ` that sets it off. A comment line is
+    /// one note from its first span.
+    pub note_at: Option<usize>,
+    pub notes: Vec<String>,
 }
 
 impl Line {
@@ -101,6 +106,20 @@ impl Line {
             spans,
             jump: None,
             marks: Vec::new(),
+            note_at: None,
+            notes: Vec::new(),
+        }
+    }
+
+    /// A line that is one note, set off by `lead`: the note's text is `text`.
+    fn note(lead: &str, text: String) -> Line {
+        Line {
+            note_at: Some(0),
+            notes: vec![text.clone()],
+            ..Line::plain(
+                None,
+                vec![span(SpanKind::Comment, lead), span(SpanKind::Comment, text)],
+            )
         }
     }
 }
@@ -507,10 +526,12 @@ fn list_to(
         }
         let mut output = Output(vec![span(SpanKind::Address, format!("{ip:>8x}  "))]);
         formatter.format(insn, &mut output);
-        let mut spans = output.0;
-        let comment = |spans: &mut Vec<Span>, text: String| {
-            spans.push(span(SpanKind::Comment, format!("  ; {text}")));
+        let mut noted = Noted {
+            spans: output.0,
+            note_at: None,
+            notes: Vec::new(),
         };
+        let said = |text: String| vec![span(SpanKind::Comment, text)];
 
         // A syscall, by its number and FreeBSD's name.
         if insn.mnemonic() == Mnemonic::Syscall {
@@ -520,7 +541,7 @@ fn list_to(
                     .map(|nr| (nr, " (read from the instruction stream)")),
             };
             if let Some((nr, how)) = nr {
-                syscall_comment(&mut spans, naming, nr, how);
+                noted.note(syscall_note(naming, nr, how));
             }
         }
         // A string in the module, by its text.
@@ -531,27 +552,28 @@ fn list_to(
                 || image.got().contains_key(&at)
                 || image.unexported(at).is_some();
             if let Some(text) = (!known).then(|| string_at(image, at)).flatten() {
-                spans.push(span(SpanKind::Comment, "  ; "));
-                spans.push(span(SpanKind::Name, format!("\"{text}\"")));
+                noted.note(vec![span(SpanKind::Name, format!("\"{text}\""))]);
             }
         }
         // An SDK gate's parts (ps4-abi ABI-112).
         if let Some(text) = gate_notes.get(&ip) {
-            comment(&mut spans, text.clone());
+            noted.note(said(text.clone()));
         }
         // The errno template's parts.
         if let Some(errno_function) = errno {
             for part in errno_parts(errno_function, index, failure_at) {
-                comment(&mut spans, part);
+                noted.note(said(part));
             }
         }
 
-        let jump = jump(image, insn, &locals, &mut |text| comment(&mut spans, text));
+        let jump = jump(image, insn, &locals, &mut |text| noted.note(said(text)));
         out.push(Line {
             address: Some(ip),
-            spans,
+            spans: noted.spans,
             jump,
             marks: marks.remove(&ip).into_iter().flatten().collect(),
+            note_at: noted.note_at,
+            notes: noted.notes,
         });
 
         // Where each argument went at this call (ps4-abi ABI-53).
@@ -665,33 +687,19 @@ fn heading(
         None,
         vec![span(SpanKind::Label, format!("{own}:"))],
     ));
-    let arity = record.arity.as_ref();
-    let positions = [
-        arity.and_then(|a| a.floor.as_ref()).map(|f| f.value),
-        arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value),
-        Some(naming.args.len() as u64),
-    ]
-    .into_iter()
-    .flatten()
-    .max()
-    .unwrap_or(0)
-    .min(INT_REGS.len() as u64) as usize;
+    let positions = positions(record, naming);
     if positions > 0 {
         let regs: Vec<String> = (0..positions)
             .map(|p| format!("{} = {}", INT_REGS[p], naming.arg(p)))
             .collect();
-        out.push(Line::plain(
-            None,
-            vec![span(SpanKind::Comment, format!("; {}", regs.join(" · ")))],
-        ));
+        out.push(Line::note("; ", regs.join(" · ")));
     }
     (out, positions)
 }
 
-/// A syscall's comment: its number, FreeBSD's name for it and its mark, and `how` it was read.
-fn syscall_comment(spans: &mut Vec<Span>, naming: &Naming, nr: u64, how: &str) {
-    spans.push(span(SpanKind::Comment, "  ; "));
-    spans.push(span(SpanKind::Immediate, nr.to_string()));
+/// A syscall's note: its number, FreeBSD's name for it and its mark, and `how` it was read.
+fn syscall_note(naming: &Naming, nr: u64, how: &str) -> Vec<Span> {
+    let mut spans = vec![span(SpanKind::Immediate, nr.to_string())];
     let (name, mark) = naming.syscall(nr);
     match name {
         Some(name) => {
@@ -708,6 +716,25 @@ fn syscall_comment(spans: &mut Vec<Span>, naming: &Naming, nr: u64, how: &str) {
     }
     if !how.is_empty() {
         spans.push(span(SpanKind::Comment, how));
+    }
+    spans
+}
+
+/// An instruction's line as it is made: its spans, and where its notes start and what each says
+/// (ATL-59.16), each set off by `  ; `.
+struct Noted {
+    spans: Vec<Span>,
+    note_at: Option<usize>,
+    notes: Vec<String>,
+}
+
+impl Noted {
+    fn note(&mut self, parts: Vec<Span>) {
+        self.note_at.get_or_insert(self.spans.len());
+        self.spans.push(span(SpanKind::Comment, "  ; "));
+        self.notes
+            .push(parts.iter().map(|s| s.text.as_str()).collect::<String>());
+        self.spans.extend(parts);
     }
 }
 
@@ -777,6 +804,109 @@ pub(crate) fn jump(
     }
 }
 
+/// How many argument positions a listing shows: the most of the measured floor, the callers'
+/// ceiling and the arguments named, at most the six registers.
+fn positions(record: &model::Function, naming: &Naming) -> usize {
+    let arity = record.arity.as_ref();
+    [
+        arity.and_then(|a| a.floor.as_ref()).map(|f| f.value),
+        arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value),
+        Some(naming.args.len() as u64),
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .unwrap_or(0)
+    .min(INT_REGS.len() as u64) as usize
+}
+
+/// What an edge reaches, named: a syscall by FreeBSD's name, an import, a function of the image.
+fn callee_name(e: &model::Edge, naming: &Naming) -> String {
+    match e.to.as_deref() {
+        Some("syscall") => {
+            let nr = e.nr.unwrap_or(0);
+            naming
+                .syscall(nr)
+                .0
+                .unwrap_or_else(|| format!("syscall {nr}"))
+        }
+        Some("import") => naming.function(e.nid.as_deref().unwrap_or("?")),
+        _ => e
+            .nids
+            .as_ref()
+            .and_then(|n| n.first())
+            .map(|n| naming.function(n))
+            .or_else(|| at(&e.target).and_then(|t| naming.labels.get(&t).cloned()))
+            .unwrap_or_else(|| e.target.as_deref().unwrap_or("an address").to_string()),
+    }
+}
+
+/// ATL-59.15: an argument register the function hands on untouched, above the arguments a person
+/// settled: its position, where and to what it went (the callee's name, its argument).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passed {
+    pub position: usize,
+    pub settled: usize,
+    pub at: u64,
+    pub callee: String,
+    pub callee_position: u64,
+}
+
+/// The argument registers of the function `nid` of `measured` that are passed along and no
+/// argument (ATL-59.15), above `settled`, the count a person settled, up to the positions its
+/// listing shows (the measured floor, the callers' ceiling): each one the run saw reach a call or
+/// a syscall unmoved (`flows`, ps4-abi ABI-53), with no use of its own (`uses`, ABI-46: read,
+/// written through, read as an operand, moved) and below no measured floor; where it reaches more
+/// than one, the first in the function's own code. Measured facts on the path the run took; never
+/// a guess at another.
+pub fn passed_along(
+    image: &Image,
+    measured: &Value,
+    nid: &str,
+    naming: &Naming,
+    settled: usize,
+) -> Vec<Passed> {
+    let record = measured["functions"][nid].function();
+    // The function's own instructions: where it hands a register on comes first, before where a
+    // callee the run followed into does.
+    let own_code: BTreeSet<u64> = at(&record.address)
+        .and_then(|a| image.decode(a, LIMIT).ok())
+        .map(|insns| insns.iter().map(Instruction::ip).collect())
+        .unwrap_or_default();
+    let floor = record
+        .arity
+        .as_ref()
+        .and_then(|a| a.floor.as_ref())
+        .map_or(0, |f| f.value as usize);
+    let own = |register: &str| {
+        record.uses.iter().flat_map(|u| &u.sites).any(|s| {
+            s.register.as_deref() == Some(register) && s.how.as_deref() != Some("reached a syscall")
+        })
+    };
+    (settled.max(floor)..positions(&record, naming))
+        .filter(|p| !own(INT_REGS[*p]))
+        .filter_map(|p| {
+            let e = record
+                .flows
+                .iter()
+                .flat_map(|f| &f.edges)
+                .filter(|e| {
+                    e.position == Some(p as u64)
+                        && e.moved == Some(false)
+                        && e.callee_position == Some(p as u64)
+                })
+                .min_by_key(|e| (!at(&e.at).is_some_and(|a| own_code.contains(&a)), at(&e.at)))?;
+            Some(Passed {
+                position: p,
+                settled,
+                at: at(&e.at)?,
+                callee: callee_name(e, naming),
+                callee_position: p as u64,
+            })
+        })
+        .collect()
+}
+
 /// The line under a call saying where each argument went (ps4-abi ABI-53), if any is shown. An
 /// unmoved value is shown only below the arity, `positions`: above it, a register the function
 /// never touched reaches every callee.
@@ -787,23 +917,7 @@ fn flow_line(edges: &[&model::Edge], naming: &Naming, positions: usize) -> Optio
         .map(|e| {
             let from = naming.arg(e.position.unwrap_or(0) as usize);
             let at_ = e.callee_position.unwrap_or(0);
-            let callee = match e.to.as_deref() {
-                Some("syscall") => {
-                    let nr = e.nr.unwrap_or(0);
-                    naming
-                        .syscall(nr)
-                        .0
-                        .unwrap_or_else(|| format!("syscall {nr}"))
-                }
-                Some("import") => naming.function(e.nid.as_deref().unwrap_or("?")),
-                _ => e
-                    .nids
-                    .as_ref()
-                    .and_then(|n| n.first())
-                    .map(|n| naming.function(n))
-                    .or_else(|| at(&e.target).and_then(|t| naming.labels.get(&t).cloned()))
-                    .unwrap_or_else(|| e.target.as_deref().unwrap_or("an address").to_string()),
-            };
+            let callee = callee_name(e, naming);
             let unmoved = if e.moved == Some(true) {
                 ""
             } else {
@@ -812,13 +926,5 @@ fn flow_line(edges: &[&model::Edge], naming: &Naming, positions: usize) -> Optio
             format!("{from} → {callee}#{at_}{unmoved}")
         })
         .collect();
-    (!parts.is_empty()).then(|| {
-        Line::plain(
-            None,
-            vec![span(
-                SpanKind::Comment,
-                format!("          ; {}", parts.join(" · ")),
-            )],
-        )
-    })
+    (!parts.is_empty()).then(|| Line::note("          ; ", parts.join(" · ")))
 }

@@ -5,8 +5,8 @@ use atlas_api::type_link;
 use atlas_api::{
     Access, Action, Call, CallCard, CodeLine, CustomizeForm, EnumValue, Followed, FunctionC,
     FunctionId, GlobalProposal, Listing, ListingLine, LocalId, MenuItem, MenuKind, MergedValue,
-    Param, Said, Signature, Source, SourceLine, Storage, Subject, Token, TokenKind, TokenMenu,
-    TypeCard, TypeField, TypeShape, TypeStep,
+    Param, PassedAlong, Said, Signature, Source, SourceLine, Storage, Subject, Token, TokenKind,
+    TokenMenu, TypeCard, TypeField, TypeShape, TypeStep,
 };
 use atlas_decomp::ghidra_facts::{Described, Shape};
 use atlas_decomp::listing::{Jump, SpanKind};
@@ -206,6 +206,7 @@ pub fn listing(
     f: &FunctionId,
     lines: &[atlas_decomp::listing::Line],
     banner: Option<String>,
+    passed: &[atlas_decomp::listing::Passed],
 ) -> Listing {
     let lines = lines
         .iter()
@@ -263,13 +264,27 @@ pub fn listing(
                     calls,
                     addresses: Vec::new(),
                 },
+                note_at: l.note_at,
+                notes: l.notes.clone(),
             }
+        })
+        .collect();
+    let passed_along = passed
+        .iter()
+        .map(|p| PassedAlong {
+            register: atlas_decomp::listing::INT_REGS[p.position].to_string(),
+            position: p.position as u32,
+            settled: p.settled as u32,
+            at: p.at,
+            callee: p.callee.clone(),
+            callee_position: p.callee_position as u32,
         })
         .collect();
     Listing {
         function: f.clone(),
         lines,
         banner,
+        passed_along,
     }
 }
 

@@ -247,7 +247,15 @@ impl Code {
 
     /// The listing of `nid`, or why there is none.
     pub fn lines(&self, session: &Session, nid: &str) -> Result<Vec<Line>, String> {
-        let args = session
+        let measured = session.shown_measured()?;
+        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
+            listing::list(image, nid, measured, naming)
+        })
+    }
+
+    /// The names of `nid`'s arguments, by position, as the listing shows them.
+    fn arg_names(session: &Session, nid: &str) -> Vec<Option<String>> {
+        session
             .function_entry_of(nid)
             .map(|e| {
                 e.params()
@@ -255,10 +263,28 @@ impl Code {
                     .map(|p| p.name.clone().filter(|n| !n.is_empty()))
                     .collect()
             })
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// The argument registers of `nid` passed along and no argument (ATL-59.15,
+    /// [`listing::passed_along`]), above the count a person settled; none where none is settled.
+    pub fn passed_along(
+        &self,
+        session: &Session,
+        nid: &str,
+    ) -> Result<Vec<listing::Passed>, String> {
+        let Some(settled) = session.settled_arity(nid) else {
+            return Ok(Vec::new());
+        };
         let measured = session.shown_measured()?;
-        self.with_image(session, args, |image, naming| {
-            listing::list(image, nid, measured, naming)
+        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
+            Ok(listing::passed_along(
+                image,
+                measured,
+                nid,
+                naming,
+                settled as usize,
+            ))
         })
     }
 

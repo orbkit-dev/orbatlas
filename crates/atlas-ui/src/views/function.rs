@@ -87,6 +87,9 @@ pub struct FunctionView {
     pub point_at: String,
     pub point_form: Option<crate::components::source_form::SourceChoice>,
     pub point_refused: Option<String>,
+    /// ATL-59.14: the tree FreeBSD's page is read in, for the function it was chosen for; the
+    /// matched tree until another is chosen.
+    pub freebsd_tree: Option<(atlas_api::FunctionId, String)>,
     /// The step whose section the manual page last scrolled to.
     pub manual_scrolled: Option<String>,
     /// The page's source form drawn under the panel ("change").

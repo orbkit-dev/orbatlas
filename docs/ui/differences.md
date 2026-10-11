@@ -142,26 +142,26 @@ Covered: none.
 9". App: the matched tree's page only. Stage ATL-55.8.
 Backend: the page read from every pinned tree that has it.
 Proposed: *FreeBSD's page on demand reads every pinned tree's page, one tab each.*
-Covered: none.
+Covered: ATL-59.14, done: `ManualPage::trees`, a tab per tree, pulls from the matched tree alone.
 
 **B15. "Passed along, not an argument".** Board Assembly (arguments strip). Board: a register that
 is passed through is marked so. App: names each register's argument only. Stage ATL-55.8.
 Backend: a fact per argument register: an argument, or passed along untouched.
 Proposed: *The assembly's argument strip says which registers are passed along, not arguments.*
-Covered: none.
+Covered: ATL-59.15, done: `Listing::passed_along`, from the flows (ABI-53) and uses (ABI-46), above the count settled and below the measured ceiling.
 
 **B16. "What it does" column.** Board Assembly. Board: a separate column per instruction. App: the
 listing's comments inline. Stage ATL-55.8.
 Backend: each listing line's note as its own field, not part of the line's text.
 Proposed: *Each instruction's note comes apart from its text, for the assembly's "what it does"
 column.*
-Covered: none.
+Covered: ATL-59.16, done: `ListingLine::note_at` and `notes`, the column beside the C.
 
 **B17. Why a SEE ALSO page is proposed.** Board Main (see also step). Board: the specific reason.
 App: only "shares a structure, a family of names or a caller". Stage ATL-55.8.
 Backend: the reason per proposed page as a fact naming what is shared.
 Proposed: *A proposed SEE ALSO page says what it shares, by name.*
-Covered: none.
+Covered: ATL-59.17, done: `SeeAlsoWhy`, the page matched or the start of the name shared; the tool proposes by name, not by caller, as the board says.
 
 ### Wording from facts
 

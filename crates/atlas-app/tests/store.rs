@@ -320,7 +320,13 @@ fn libkernel(s: &Scratch, g: Ghidra) -> Workbench {
 /// As [`libkernel`], with the pinned FreeBSD headers where `headers` is set, as the application
 /// opens it (launch.rs).
 fn libkernel_with(s: &Scratch, g: Ghidra, headers: bool) -> Workbench {
-    let path = NamesPath::new(s.names("libkernel")).expect("a names path");
+    s.names("libkernel");
+    libkernel_as_copied(s, g, headers)
+}
+
+/// As [`libkernel_with`], over the scratch copy of names/libkernel.yaml as it is.
+fn libkernel_as_copied(s: &Scratch, g: Ghidra, headers: bool) -> Workbench {
+    let path = NamesPath::new(s.0.join("names/libkernel.yaml")).expect("a names path");
     let mut session = Session::open(path, &root().join("measured/libkernel.json"))
         .expect("opens")
         .with_tools(support::tools().clone())
@@ -3302,4 +3308,34 @@ fn libkernel_s_cross_references() {
         "{}",
         applied.message
     );
+}
+
+/// ATL-59.15: sceKernelRename, settled at two arguments, hands rdx on to rename untouched at
+/// 0x162e4 (the measured flows), and its own code never uses it: rdx is passed along, not an
+/// argument. The control: with no count settled, no register is said to be no argument.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn scekernelrename_passes_rdx_along_and_it_is_no_argument() {
+    let rename = "52NcYU9+lEo";
+    let s = Scratch::new("passed-along");
+    s.annotations("libkernel");
+    let mut wb = libkernel(&s, ghidra());
+    let shown = select(&mut wb, rename);
+    let passed = wb.passed_along(&shown).expect("read");
+    assert_eq!(passed.len(), 1, "{passed:?}");
+    let p = &passed[0];
+    assert_eq!((p.position, p.settled, p.at), (2, 2, 0x162e4), "{p:?}");
+    // Control: its count not settled, as names/ without its arity says.
+    let names = s.0.join("names/libkernel.yaml");
+    let text = std::fs::read_to_string(&names).expect("names/");
+    let unsettled: String = text
+        .lines()
+        .filter(|l| !(l.starts_with("  arity:") && l.contains("\"at\": \"0x162e4\"")))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_ne!(text.len(), unsettled.len(), "the arity line is not there");
+    std::fs::write(&names, unsettled).expect("write");
+    let mut wb = libkernel_as_copied(&s, ghidra(), false);
+    let shown = select(&mut wb, rename);
+    assert!(wb.passed_along(&shown).expect("read").is_empty());
 }

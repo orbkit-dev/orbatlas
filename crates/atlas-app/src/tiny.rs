@@ -85,6 +85,10 @@ pub const REVIEW_CACHE: &str = "../cache/review";
 
 /// The label of the FreeBSD tree the pages are placed in.
 pub const TINY_TREE: &str = "synthetic @ 000000000000";
+/// ATL-59.14: a second tree, after it, that has the errno-wrapper's page alone and reads it
+/// otherwise ([`TINY_ERRNO_PAGE_OLDER`]), so FreeBSD's page on demand has a tab for each.
+pub const FREEBSD_OLDER: &str = "../freebsd-older";
+pub const TINY_OLDER_TREE: &str = "synthetic older @ 111111111111";
 
 /// The modules the project is made of, built by the caller.
 #[derive(Debug, Clone)]
@@ -291,6 +295,13 @@ argument points outside the process.
 .El
 "#;
 
+/// The errno-wrapper's page as the older tree reads it (ATL-59.14): the same page without its
+/// last error, as an older release lists fewer.
+pub fn tiny_errno_page_older() -> String {
+    let last = ".It Bq Er EFAULT\nThe\n.Fa y\nargument points outside the process.\n";
+    TINY_ERRNO_PAGE_TEXT.replace(last, "")
+}
+
 /// The FreeBSD page written for [`TINY_PAGE`]: ours, in mdoc, so no answer carries text of
 /// FreeBSD's. Its prototype agrees with what tiny.c's function is measured to be.
 pub const TINY_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-136.14); no text of FreeBSD's.
@@ -407,7 +418,10 @@ fn descriptions(settings: &Settings) -> String {
 pub fn inputs(settings: &Settings) -> Inputs {
     Inputs {
         xrefs_cache: Some(PathBuf::from(XREFS)),
-        freebsd_pages: vec![(PathBuf::from(FREEBSD), TINY_TREE.to_string())],
+        freebsd_pages: vec![
+            (PathBuf::from(FREEBSD), TINY_TREE.to_string()),
+            (PathBuf::from(FREEBSD_OLDER), TINY_OLDER_TREE.to_string()),
+        ],
         pinned_pages: false,
         review_cache: Some(PathBuf::from(REVIEW_CACHE)),
         ..Inputs::new(".", format!("{STORE}/ps4/firmware"), settings.clone())
@@ -453,6 +467,13 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     std::fs::write(
         pages.join(format!("{TINY_ERRNO_PAGE}.2")),
         TINY_ERRNO_PAGE_TEXT,
+    )
+    .map_err(io("a page"))?;
+    let older = Path::new("freebsd-older/lib/libc/sys");
+    std::fs::create_dir_all(older).map_err(io(older.display()))?;
+    std::fs::write(
+        older.join(format!("{TINY_ERRNO_PAGE}.2")),
+        tiny_errno_page_older(),
     )
     .map_err(io("a page"))?;
 
@@ -649,7 +670,7 @@ pub fn stale(scratch: &Path) -> Result<PathBuf, String> {
     if to.exists() {
         std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
     }
-    for dir in [REPO, "store", "freebsd", "dump"] {
+    for dir in [REPO, "store", "freebsd", "freebsd-older", "dump"] {
         copy_tree(&scratch.join(dir), &to.join(dir))?;
     }
     let apps = to.join("apps");
@@ -943,7 +964,7 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
     if to.exists() {
         std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
     }
-    for dir in [REPO, "store", "freebsd"] {
+    for dir in [REPO, "store", "freebsd", "freebsd-older"] {
         copy_tree(&scratch.join(dir), &to.join(dir))?;
     }
     let repo = to.join(REPO);

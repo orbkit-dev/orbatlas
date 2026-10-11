@@ -507,3 +507,120 @@ fn an_export_nothing_measures_is_listed_by_the_images_own_table() {
     let why = listing::list_export(&image(), "nothing", &naming()).expect_err("refused");
     assert!(why.contains("nothing"), "{why}");
 }
+
+/// ATL-59.16: each instruction's notes come apart from its text: `note_at` is the span they start
+/// at, before it the instruction alone, and each note's text is its own. The control: an
+/// instruction the tool says nothing of has no note, and a comment line is all note.
+#[test]
+fn an_instruction_s_notes_come_apart_from_its_text() {
+    let mut measured = measured(&image());
+    let image = image();
+    let call = image
+        .decode(address(&image, "sceTinyErrnoWrapper"), 64)
+        .expect("its instructions")
+        .iter()
+        .find(|i| i.is_call_near())
+        .map(|i| i.ip())
+        .expect("its call");
+    let record = &mut measured["functions"][nid("sceTinyErrnoWrapper")];
+    record["arity"] = json!({"floor": {"value": 1}});
+    record["flows"] = json!({"edges": [{"at": format!("{call:#x}"), "position": 0,
+        "callee_position": 0, "to": "import", "nid": nid("sceTinyTakesPath"), "moved": false}]});
+    let listed = lines_in(&measured, "sceTinyErrnoWrapper");
+    // Where an argument went at the call, the line under it: one note too.
+    let flow = listed
+        .iter()
+        .find(|l| l.text().contains("→ sceTinyTakesPath#0"))
+        .expect("the flow's line");
+    assert_eq!(flow.note_at, Some(0));
+    assert_eq!(
+        flow.notes,
+        vec!["arg0 → sceTinyTakesPath#0 (unmoved)".to_string()]
+    );
+    let lea = with_mnemonic(&listed, "lea")[0];
+    let at = lea.note_at.expect("the lea's note");
+    let before: String = lea.spans[..at].iter().map(|s| s.text.as_str()).collect();
+    assert!(!before.contains(';') && before.contains("lea"), "{before}");
+    assert_eq!(vec!["errno template: 0x80020000 | errno"], lea.notes);
+    // The text as it was: the instruction, then each note set off by `  ; `.
+    assert_eq!(lea.text(), format!("{before}  ; {}", lea.notes[0]));
+    // Control: `push rbp` has nothing said of it.
+    let push = with_mnemonic(&listed, "push")[0];
+    assert_eq!((push.note_at, push.notes.is_empty()), (None, true));
+    // A comment line, the argument registers under their names, is one note from its start.
+    let regs = listed
+        .iter()
+        .find(|l| l.address.is_none() && l.text().starts_with("; rdi"))
+        .expect("the registers' line");
+    assert_eq!(regs.note_at, Some(0));
+    assert_eq!(regs.notes, vec!["rdi = arg0 · rsi = arg1/path".to_string()]);
+}
+
+/// ATL-59.15: a register above the count a person settled, which the run saw reach a call
+/// unmoved and saw no use of in the function, is passed along, at the function's own call before
+/// a callee's instruction the run followed into. The controls: a register the function uses
+/// itself is not, nor one that reached the call moved, nor any at or below the count settled.
+#[test]
+fn a_register_handed_on_untouched_above_the_count_settled_is_passed_along() {
+    let image = image();
+    let wrapper = address(&image, "sceTinyErrnoWrapper");
+    let call = image
+        .decode(wrapper, 64)
+        .expect("its instructions")
+        .iter()
+        .find(|i| i.is_call_near())
+        .map(|i| i.ip())
+        .expect("its call");
+    let edge = |position: u64, at: u64, moved: bool| {
+        json!({"position": position, "callee_position": position, "at": format!("{at:#x}"),
+               "to": "import", "nid": nid("sceTinyTakesPath"), "moved": moved})
+    };
+    let measure = |edges: Vec<Value>| {
+        let mut measured = measured(&image);
+        let record = &mut measured["functions"][nid("sceTinyErrnoWrapper")];
+        record["arity"] = json!({"floor": {"value": 1}, "ceiling": {"value": 3}});
+        record["uses"] = json!({"sites": [
+            {"at": format!("{call:#x}"), "register": "rdi", "how": "reached a syscall"},
+            {"at": format!("{call:#x}"), "register": "rdx", "how": "read as an operand"}]});
+        record["flows"] = json!({ "edges": edges });
+        measured
+    };
+    let passed = |measured: &Value, settled: usize| {
+        listing::passed_along(
+            &image,
+            measured,
+            &nid("sceTinyErrnoWrapper"),
+            &naming(),
+            settled,
+        )
+    };
+    // rsi reaches the call unmoved, and first by address somewhere no instruction of the function
+    // starts (inside `mov rbp, rsp`), as a callee's instruction would be.
+    let measured = measure(vec![
+        edge(0, call, false),
+        edge(1, call - 2, false),
+        edge(1, call, false),
+        edge(2, call, false),
+    ]);
+    let found = passed(&measured, 1);
+    assert_eq!(
+        found,
+        vec![listing::Passed {
+            position: 1,
+            settled: 1,
+            at: call,
+            callee: "sceTinyTakesPath".into(),
+            callee_position: 1,
+        }],
+        "rsi passed along at the function's own call, rdx used by it"
+    );
+    // Controls: settled at the ceiling, nothing is above it; rsi moved on its way, it is no
+    // value handed on untouched.
+    assert!(passed(&measured, 3).is_empty());
+    assert!(passed(&measure(vec![edge(1, call, true)]), 1).is_empty());
+    // And without the use of its own, rdx is passed along too.
+    let mut no_use = measure(vec![edge(1, call, false), edge(2, call, false)]);
+    no_use["functions"][nid("sceTinyErrnoWrapper")]["uses"] = json!({"sites": []});
+    let positions: Vec<usize> = passed(&no_use, 1).iter().map(|p| p.position).collect();
+    assert_eq!(positions, vec![1, 2]);
+}

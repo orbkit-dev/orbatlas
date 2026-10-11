@@ -63,6 +63,11 @@ const CARD_ROOM: f32 = 300.0;
 pub const ASSEMBLY: &str = "Assembly";
 /// The assembly beside the C (board `Assembly`, ATL-55.8): its strip, its note and its menu.
 pub const ARRIVE: &str = "Arguments arrive in";
+/// The assembly's columns beside the C (board `Assembly`, ATL-59.16), and what the notes are.
+pub const ASM_INSTRUCTION: &str = "instruction";
+pub const ASM_WHAT: &str = "what it does, in the tool's reading";
+pub const ASM_MEASURED: &str = "the right-hand column is what the tool read from the code. An \
+                                instruction without a note is one it has nothing to say about.";
 pub const ASM_NOTE: &str =
     "Click a line on either side and the other side follows. Right click an \
                             instruction to cite it for the current step, the same as a line of C.";
@@ -1888,17 +1893,24 @@ impl CodeView {
                                 .font(tk.font(tk.text.small))
                                 .color(tk.colour.muted),
                         );
-                        for (reg, what) in &strip {
+                        for (reg, what, precise) in &strip {
                             ui.label(
                                 RichText::new(reg)
                                     .font(tk.font(tk.text.small))
                                     .color(tk.colour.bright),
                             );
-                            ui.label(
-                                RichText::new(what)
-                                    .font(tk.font(tk.text.small))
-                                    .color(tk.colour.soft),
-                            );
+                            // A register passed along is muted, what it rests on on hover.
+                            let r =
+                                ui.label(RichText::new(what).font(tk.font(tk.text.small)).color(
+                                    if precise.is_some() {
+                                        tk.colour.muted
+                                    } else {
+                                        tk.colour.soft
+                                    },
+                                ));
+                            if let Some(p) = precise {
+                                r.on_hover_text(p);
+                            }
                         }
                     });
                 });
@@ -1922,18 +1934,44 @@ impl CodeView {
             _ => Vec::new(),
         };
         let kinds = vec![RowKind::Line; listing.lines.len()];
-        let columns = listing
+        // ATL-59.16: each line's instruction, and its notes in a column of their own (board
+        // `Assembly`): what the tool read of it.
+        fn instruction(l: &atlas_api::ListingLine) -> &[atlas_api::Token] {
+            let end = l.note_at.unwrap_or(l.line.tokens.len());
+            &l.line.tokens[..end.min(l.line.tokens.len())]
+        }
+        // The spaces every instruction's address is padded by, left out beside the C.
+        let pad = listing
             .lines
             .iter()
-            .map(|l| {
-                l.line
-                    .tokens
+            .filter(|l| l.address.is_some())
+            .filter_map(|l| l.line.tokens.first())
+            .map(|t| t.text.len() - t.text.trim_start_matches(' ').len())
+            .min()
+            .unwrap_or(0);
+        let shown = |k: usize, j: usize, text: &str| -> usize {
+            if j == 0 && listing.lines[k].address.is_some() {
+                pad.min(text.len())
+            } else {
+                0
+            }
+        };
+        let widest = listing
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(k, l)| {
+                instruction(l)
                     .iter()
-                    .map(|t| t.text.chars().count())
+                    .enumerate()
+                    .map(|(j, t)| t.text.chars().count() - shown(k, j, &t.text))
                     .sum::<usize>()
             })
             .max()
             .unwrap_or(0);
+        let notes: Vec<String> = listing.lines.iter().map(|l| l.notes.join(" · ")).collect();
+        let note_at = widest + 3;
+        let columns = note_at + notes.iter().map(|n| n.chars().count()).max().unwrap_or(0);
         let read_only = self.read_only();
         let scroll = self.asm_pick.is_none().then(|| {
             listing
@@ -1943,6 +1981,11 @@ impl CodeView {
         });
         let id = Id::new(("assembly-beside", function));
         let out = cv::CodeView::new(id, &kinds, columns)
+            .notes(Some(cv::Notes {
+                at: note_at,
+                notes: &notes,
+                head: (ASM_INSTRUCTION, ASM_WHAT),
+            }))
             .max_height(Some(room))
             .scroll_to(
                 scroll
@@ -1964,12 +2007,11 @@ impl CodeView {
                     };
                 CodeRow::Line {
                     number: k + 1,
-                    tokens: line
-                        .line
-                        .tokens
+                    tokens: instruction(line)
                         .iter()
-                        .map(|tok| CodeToken {
-                            text: tok.text.as_str(),
+                        .enumerate()
+                        .map(|(j, tok)| CodeToken {
+                            text: &tok.text[shown(k, j, &tok.text)..],
                             ink: ink(tok, read_only),
                             look: Look::Plain,
                             link: false,
@@ -1979,6 +2021,20 @@ impl CodeView {
                     tag: None,
                 }
             });
+        // What the notes' column is (board `Assembly`): the measurement's reading.
+        let mut said = egui::text::LayoutJob::default();
+        let small = tk.font(tk.text.small);
+        said.append(
+            "measured",
+            0.0,
+            egui::TextFormat::simple(small.clone(), tk.colour.amber),
+        );
+        said.append(
+            &format!(" {ASM_MEASURED}"),
+            0.0,
+            egui::TextFormat::simple(small, tk.colour.muted),
+        );
+        ui.add(egui::Label::new(said).wrap());
         let note = ui.add(
             egui::Label::new(
                 RichText::new(ASM_NOTE)
@@ -4102,13 +4158,15 @@ impl CodeView {
 /// frame (`last`) would leave the window, and never moved again while it stays that size, so a
 /// press on an item meets the item it was aimed at.
 /// Where the arguments arrive (board `Assembly`): the registers of the count the steps hold, in
-/// the calling convention's order, each with its argument and its name in the C's first line.
+/// the calling convention's order, each with its argument and its name in the C's first line;
+/// then each register the listing says is passed along and no argument (ATL-59.15), with what
+/// that rests on.
 fn arrives(
-    _listing: &atlas_api::Listing,
+    listing: &atlas_api::Listing,
     c: Option<&FunctionC>,
     sel: &Selection,
     _atlas: &dyn Atlas,
-) -> Option<Vec<(String, String)>> {
+) -> Option<Vec<(String, String, Option<String>)>> {
     const REGISTERS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
     let c = c?;
     let _ = sel;
@@ -4139,8 +4197,15 @@ fn arrives(
                 } else {
                     format!("{}, {n}", crate::words::argument(k))
                 };
-                (REGISTERS[k].to_string(), what)
+                (REGISTERS[k].to_string(), what, None)
             })
+            .chain(listing.passed_along.iter().map(|p| {
+                (
+                    p.register.clone(),
+                    crate::words::passed_along(p),
+                    Some(crate::words::passed_along_precise(p)),
+                )
+            }))
             .collect(),
     )
 }

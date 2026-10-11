@@ -22,6 +22,19 @@ impl Workbench {
         }
     }
 
+    /// The argument registers of the function `shown` passed along and no argument (ATL-59.15):
+    /// an export's alone, the one function a person settles a count for.
+    pub fn passed_along(
+        &self,
+        shown: &Shown,
+    ) -> Result<Vec<atlas_decomp::listing::Passed>, String> {
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        match shown {
+            Shown::Export(nid) => code.passed_along(&self.session, nid),
+            Shown::Unmeasured(_) | Shown::Unexported { .. } => Ok(Vec::new()),
+        }
+    }
+
     /// The address of the function `shown`.
     pub fn shown_address(&self, shown: &Shown) -> Result<u64, String> {
         let nid = match shown {

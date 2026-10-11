@@ -55,7 +55,7 @@ pub use byte_map::{ByteAction, ByteCell, ByteMap, CellMark};
 pub use check_list::{CheckList, CheckRow};
 pub use choice_cards::{CardField, ChoiceAction, ChoiceCard, ChoiceCards};
 pub use code_compare::{CodeCompare, CompareLine};
-pub use code_view::{CodeOutput, CodeToken, CodeView, FindAction, FindBar, RowKind};
+pub use code_view::{CodeOutput, CodeToken, CodeView, FindAction, FindBar, Notes, RowKind};
 pub use compare_list::{CompareList, CompareRow};
 pub use confirmation::{Confirmation, ConfirmationTone};
 pub use dialog_card::DialogCard;

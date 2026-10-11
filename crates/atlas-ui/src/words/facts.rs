@@ -213,7 +213,8 @@ pub fn by(b: &By) -> String {
             }
             None => "a list of known names, checked against the code".into(),
         },
-        By::Shares => "it shares a structure, a family of names or a caller with it".into(),
+        By::Shares { why: Some(why) } => super::see_also_why(why),
+        By::Shares { why: None } => "proposed for SEE ALSO".into(),
         By::Judgement => "your judgement".into(),
     }
 }
@@ -542,15 +543,13 @@ pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
             None => format!("FreeBSD's {} has its shape.", page(p)),
         },
         Fact::NoPage => "No FreeBSD page has its shape.".into(),
-        Fact::SeeAlso { pages } => {
+        Fact::SeeAlso { pages, why } => {
             if pages.is_empty() {
                 "No page is proposed.".into()
+            } else if why.is_empty() {
+                format!("Proposed: {}.", pages.join(", "))
             } else {
-                format!(
-                    "Proposed: {}. Each shares a structure, a family of names or a caller with \
-                     it.",
-                    pages.join(", ")
-                )
+                super::see_also_evidence(why)
             }
         }
         Fact::Judgement => "Ready is a judgement, so the evidence is the checklist.".into(),
@@ -908,10 +907,11 @@ fn proposed(s: &Step, t: &StepTake) -> String {
         Some(By::KnownName { .. }) => {
             "A list of known names gives it, and it hashes to the code".into()
         }
-        Some(By::Shares) => format!(
-            "The tool proposes {} because it shares a structure, a family of names or a caller \
-             with it",
-            t.value
+        Some(By::Shares { why: None }) => format!("The tool proposes {}", t.value),
+        Some(By::Shares { why: Some(why) }) => format!(
+            "The tool proposes {}: {}",
+            t.value,
+            super::see_also_why(why)
         ),
         Some(By::Judgement) => {
             "Every part of the prototype is done, so whether it is ready is your judgement".into()

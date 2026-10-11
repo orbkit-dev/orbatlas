@@ -196,8 +196,12 @@ pub enum By {
     KnownName {
         firmware: Option<String>,
     },
-    /// It shares a structure, a family of names or a caller with the function.
-    Shares,
+    /// A page proposed for SEE ALSO, for what it shares with the function (ATL-59.17); `None` in
+    /// an answer recorded before it said what.
+    Shares {
+        #[serde(default)]
+        why: Option<SeeAlsoWhy>,
+    },
     /// The person's judgement.
     Judgement,
 }
@@ -249,6 +253,26 @@ pub enum UseKind {
     ReadAsOperand,
     /// A use this front end has no word for, as measured/ says it.
     Other(String),
+}
+
+/// ATL-59.17: why a page is proposed for SEE ALSO, naming what it shares with the function: the
+/// rule that proposes it (ps4-abi decision-33), as facts.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "snake_case")]
+pub enum SeeAlsoWhy {
+    /// The FreeBSD page matched to the function, in `tree` (`FreeBSD 11`); `by_person` where a
+    /// person pointed at it.
+    Matched { tree: String, by_person: bool },
+    /// A function the headers declare whose name starts as the function's does: the start they
+    /// share, empty where they share none.
+    NameStart { start: String },
+}
+
+/// ATL-59.17: a page proposed for SEE ALSO (`sceKernelRmdir(3)`) and why.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SeeAlsoProposal {
+    pub page: String,
+    pub why: SeeAlsoWhy,
 }
 
 /// One fact, as the evidence and the step card word it. Arguments are counted from 0.
@@ -339,8 +363,12 @@ pub enum Fact {
     },
     /// No FreeBSD page has its shape.
     NoPage,
-    /// The pages proposed for SEE ALSO.
-    SeeAlso { pages: Vec<String> },
+    /// The pages proposed for SEE ALSO, and why each is (ATL-59.17).
+    SeeAlso {
+        pages: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        why: Vec<SeeAlsoProposal>,
+    },
     /// A name proposed for an argument, `rank` 1 best, with its type and who proposes it.
     /// `chosen` says whether the argument holds it now, where it holds a name (ATL-55.12b: the one
     /// not picked stays in the evidence, marked so).

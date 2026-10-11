@@ -57,6 +57,7 @@ fn with_manual() -> Recording {
                    > [sceTinyTakesPath(2)](man:sceTinyTakesPath.2)\n\
                    > is FreeBSD's page for the function.\n"
             .into(),
+        trees: Vec::new(),
     });
     let i = paged(&r);
     r.function_pages[i].manual = Some(page("sceTinyTakesPath", "3"));

@@ -398,6 +398,13 @@ impl Session {
     /// FreeBSD page the header's doc block matches, then the declared functions whose names share
     /// the longest start with this one's; none already listed, and never the function itself.
     pub fn see_also_proposals(&self, nid: &str) -> Vec<String> {
+        self.see_also_why(nid).into_iter().map(|p| p.page).collect()
+    }
+
+    /// [`Self::see_also_proposals`], each page with why it is proposed (ATL-59.17): the FreeBSD
+    /// page matched, in its tree, or the start of the name it shares.
+    pub fn see_also_why(&self, nid: &str) -> Vec<atlas_api::SeeAlsoProposal> {
+        use atlas_api::{SeeAlsoProposal, SeeAlsoWhy};
         let entry = self
             .function_entry(nid)
             .map(|i| &self.lib.names["functions"][i]);
@@ -415,7 +422,13 @@ impl Session {
         let mut out = Vec::new();
         // ps4-abi decision-40: the page matched to the function, a person's match first.
         if let Some(m) = self.freebsd_match(nid) {
-            out.push(m.reference());
+            out.push(SeeAlsoProposal {
+                page: m.reference(),
+                why: SeeAlsoWhy::Matched {
+                    tree: m.label.split(" @ ").next().unwrap_or(&m.label).to_string(),
+                    by_person: m.by_person,
+                },
+            });
         }
         let common = |n: &str| {
             own.chars()
@@ -429,13 +442,14 @@ impl Session {
             .filter(|n| *n != own)
             .collect();
         declared.sort_by_key(|n| std::cmp::Reverse(common(n)));
-        out.extend(
-            declared
-                .into_iter()
-                .take(8)
-                .map(|n| format!("{n}({})", atlas_choices::see_also::SECTION)),
-        );
-        out.retain(|p| !listed.contains(&p.as_str()));
+        out.extend(declared.into_iter().take(8).map(|n| {
+            let start: String = own.chars().take(common(&n)).collect();
+            SeeAlsoProposal {
+                page: format!("{n}({})", atlas_choices::see_also::SECTION),
+                why: SeeAlsoWhy::NameStart { start },
+            }
+        }));
+        out.retain(|p| !listed.contains(&p.page.as_str()));
         out
     }
 
@@ -545,6 +559,16 @@ impl Session {
         entry.insert("arity".into(), json!({ "value": n }));
         self.lib.touch();
         Ok(true)
+    }
+
+    /// The count of arguments a person settled for `nid` with a source, within the measured
+    /// bounds (`names::settled_arity`, check's rule), where one is.
+    pub fn settled_arity(&self, nid: &str) -> Option<u64> {
+        let record = &self.lib.measured["functions"][nid];
+        let entry = self
+            .function_entry(nid)
+            .map(|i| &self.lib.names["functions"][i])?;
+        names::settled_arity(entry, record)
     }
 
     /// What the arity step offers for the function at `nid` (ps4-abi decision-39): the values within the

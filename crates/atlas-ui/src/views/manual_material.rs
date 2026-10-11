@@ -544,14 +544,13 @@ impl FunctionView {
                 p.ids.push(page.clone());
             }
             for page in see.proposed.iter().filter(|x| !see.listed.contains(x)) {
-                p.items.push((
-                    false,
-                    page.clone(),
-                    None,
-                    "shares a structure, a family of names or a caller".into(),
-                    None,
-                    None,
-                ));
+                // ATL-59.17: what it shares with the function, by name.
+                let why = see
+                    .why
+                    .iter()
+                    .find(|w| w.page == *page)
+                    .map_or_else(|| "proposed".into(), |w| crate::words::see_also_why(&w.why));
+                p.items.push((false, page.clone(), None, why, None, None));
                 p.ids.push(page.clone());
             }
             if let Some(r) = self.carry_refused.get("see_also") {
@@ -947,12 +946,31 @@ impl FunctionView {
         let action = match (&page, &matched) {
             (Some(pg), Some(m)) => {
                 let read = atlas.manual(rev, pg).ok();
-                let sections = read
-                    .as_ref()
-                    .map(|p| page_sections(std::slice::from_ref(&p.markdown)))
-                    .unwrap_or_default();
                 let label = m.rsplit(" · ").next().unwrap_or("").to_string();
                 let tree = label.split(" @ ").next().unwrap_or(&label).to_string();
+                // ATL-59.14: a tab for each tree that has the page, the one read the matched
+                // tree's until another is chosen; what the function's page takes comes from the
+                // matched tree alone.
+                let trees: Vec<String> = match read.as_ref().map(|p| &p.trees) {
+                    Some(t) if !t.is_empty() => t.iter().map(|t| t.tree.clone()).collect(),
+                    _ => vec![tree.clone()],
+                };
+                let shown_tree = self
+                    .freebsd_tree
+                    .as_ref()
+                    .filter(|(g, t)| *g == f && trees.contains(t))
+                    .map_or_else(|| tree.clone(), |(_, t)| t.clone());
+                let elsewhere = shown_tree != tree;
+                let markdown = read.as_ref().map(|p| {
+                    p.trees
+                        .iter()
+                        .find(|t| t.tree == shown_tree)
+                        .map_or_else(|| p.markdown.clone(), |t| t.markdown.clone())
+                });
+                let sections = markdown
+                    .as_ref()
+                    .map(|md| page_sections(std::slice::from_ref(md)))
+                    .unwrap_or_default();
                 let how = m
                     .split_once(", ")
                     .map(|(_, h)| h.rsplit_once(" · ").map_or(h, |(h, _)| h))
@@ -971,10 +989,11 @@ impl FunctionView {
                     .map(|(h, lines)| {
                         let text = paragraphs(lines);
                         let s = section_of(h);
-                        let step = matches!(
-                            (kind.as_str(), h.as_str()),
-                            ("doc", "DESCRIPTION") | ("errors", "ERRORS")
-                        );
+                        let step = !elsewhere
+                            && matches!(
+                                (kind.as_str(), h.as_str()),
+                                ("doc", "DESCRIPTION") | ("errors", "ERRORS")
+                            );
                         let (aside, status, pulled, button) = match (h.as_str(), s) {
                             ("NAME", _) => (
                                 None,
@@ -989,6 +1008,7 @@ impl FunctionView {
                                 None,
                             ),
                             ("SEE ALSO", _) => (None, "named under yours".to_string(), false, None),
+                            _ if elsewhere => (None, crate::words::pulls_from(&tree), false, None),
                             (_, Some(s))
                                 if !s.refused.is_empty()
                                     && !s.carried
@@ -1070,12 +1090,15 @@ impl FunctionView {
                     })
                     .collect();
                 let name = format!("{}({})", pg.name, pg.section);
-                let trees = [(tree.as_str(), true)];
+                let tabs: Vec<(&str, bool)> = trees
+                    .iter()
+                    .map(|t| (t.as_str(), *t == shown_tree))
+                    .collect();
                 let action = FreebsdPage::new(
                     id,
                     FreebsdState::Page {
                         name: &name,
-                        trees: &trees,
+                        trees: &tabs,
                         matches: matches.as_deref(),
                         rows: &rows,
                     },
@@ -1114,9 +1137,13 @@ impl FunctionView {
                     }
                 }
                 if let Some(FreebsdAction::Copy) = &action {
-                    if let Some(p) = &read {
-                        ui.ctx()
-                            .copy_text(crate::views::manual::plain_text(&p.markdown));
+                    if let Some(md) = &markdown {
+                        ui.ctx().copy_text(crate::views::manual::plain_text(md));
+                    }
+                }
+                if let Some(FreebsdAction::Tree(k)) = &action {
+                    if let Some(t) = trees.get(*k) {
+                        self.freebsd_tree = Some((f.clone(), t.clone()));
                     }
                 }
                 action

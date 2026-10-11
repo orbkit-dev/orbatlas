@@ -553,6 +553,20 @@ pub struct ManualPage {
     /// Where the page came from: the tree and the file.
     pub from: String,
     pub markdown: String,
+    /// ATL-59.14: a FreeBSD page as every pinned tree that has it reads it, in pins.toml's order;
+    /// the first is the page above. Empty for a page of ours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trees: Vec<TreePage>,
+}
+
+/// ATL-59.14: a FreeBSD page as one tree reads it: the tree (`FreeBSD 11`), its commit, where the
+/// page came from, the page rendered as [`ManualPage::markdown`] is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TreePage {
+    pub tree: String,
+    pub commit: String,
+    pub from: String,
+    pub markdown: String,
 }
 
 /// One choice of the version bar: what it is and how the bar says it.

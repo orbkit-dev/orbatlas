@@ -89,19 +89,35 @@ impl Atlas for App {
                         "atlas-cli manuals from names/ as it is now, mandoc {version} -T markdown"
                     ),
                         markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
+                        trees: Vec::new(),
                     })
                 }
                 Ok(None) => {}
                 Err(why) => return Err(refused(format!("atlas-cli manuals refuses: {why}"))),
             }
         }
-        let (label, path, mdoc) = self
-            .freebsd_page(page)
+        // ATL-59.14: as every tree that has it reads it; the first is the page.
+        let trees = self
+            .freebsd_trees(page)
+            .into_iter()
+            .map(|(label, path, mdoc)| {
+                let (tree, commit) = label.split_once(" @ ").unwrap_or((&label, ""));
+                Ok(atlas_api::TreePage {
+                    tree: tree.to_string(),
+                    commit: commit.to_string(),
+                    from: format!("{label} {path}, mandoc {version} -T markdown"),
+                    markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
+                })
+            })
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        let first = trees
+            .first()
             .ok_or_else(|| missing(format!("no page {}({})", page.name, page.section)))?;
         Ok(ManualPage {
             page: page.clone(),
-            from: format!("{label} {path}, mandoc {version} -T markdown"),
-            markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
+            from: first.from.clone(),
+            markdown: first.markdown.clone(),
+            trees,
         })
     }
 
@@ -703,10 +719,17 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
-        let lines = self.on_shown(&function.library, &function.function, |wb, shown| {
-            wb.code_lines(shown).map_err(refused)
-        })?;
-        Ok(code::listing(function, &lines, self.banner(function)))
+        let (lines, passed) =
+            self.on_shown(&function.library, &function.function, |wb, shown| {
+                let lines = wb.code_lines(shown).map_err(refused)?;
+                Ok((lines, wb.passed_along(shown).map_err(refused)?))
+            })?;
+        Ok(code::listing(
+            function,
+            &lines,
+            self.banner(function),
+            &passed,
+        ))
     }
 
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {

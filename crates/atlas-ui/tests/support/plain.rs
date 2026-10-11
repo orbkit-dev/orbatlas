@@ -49,6 +49,7 @@ const MATERIAL: &[&str] = &[
     ".in_header.c",
     ".in_header.cxx",
     ".lines[].text",
+    ".lines[].notes[]",
     ".lines[].bytes",
     ".lines[].instruction",
     ".lines[].operands",
@@ -89,6 +90,15 @@ impl Material {
                 if let Some(tokens) = o.get("tokens").and_then(|t| t.as_array()) {
                     let line: String = tokens.iter().filter_map(|t| t["text"].as_str()).collect();
                     self.whole.insert(normal(&line));
+                }
+                // ATL-59.16: a listing line's notes, drawn in their column as one text.
+                if let Some(notes) = o
+                    .get("notes")
+                    .filter(|_| o.contains_key("line"))
+                    .and_then(|t| t.as_array())
+                {
+                    let said: Vec<&str> = notes.iter().filter_map(|n| n.as_str()).collect();
+                    self.whole.insert(normal(&said.join(" · ")));
                 }
                 for (k, x) in o {
                     self.walk(x, &format!("{path}.{k}"));

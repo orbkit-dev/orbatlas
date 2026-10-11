@@ -170,6 +170,16 @@ pub struct CodeView<'a> {
     scroll_to: Option<usize>,
     max_height: Option<f32>,
     footer: Option<&'a str>,
+    notes: Option<Notes<'a>>,
+}
+
+/// A column of notes beside the lines (board `Assembly`, ATL-59.16): each row's note, drawn
+/// `at` characters from where the lines start, under a head naming both columns.
+#[derive(Clone, Copy, Debug)]
+pub struct Notes<'a> {
+    pub at: usize,
+    pub notes: &'a [String],
+    pub head: (&'a str, &'a str),
 }
 
 /// The gutter: its padding on the left, the number's width, the gap after it.
@@ -190,7 +200,14 @@ impl<'a> CodeView<'a> {
             scroll_to: None,
             max_height: None,
             footer: None,
+            notes: None,
         }
+    }
+
+    /// A column of notes beside the lines, its head over both (board `Assembly`).
+    pub fn notes(mut self, notes: Option<Notes<'a>>) -> CodeView<'a> {
+        self.notes = notes;
+        self
     }
 
     /// The row scrolled into the middle of the view this frame.
@@ -278,6 +295,33 @@ impl<'a> CodeView<'a> {
             .inner_margin(egui::Margin::symmetric(0, 8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                // The columns' head, over the lines and the notes.
+                if let Some(n) = &self.notes {
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), line_h),
+                        Sense::hover(),
+                    );
+                    let p = ui.painter().clone();
+                    for (k, (x, text)) in [
+                        (Self::text_x(), n.head.0),
+                        (Self::text_x() + n.at as f32 * char_width, n.head.1),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let at = p.text(
+                            rect.left_center() + egui::vec2(x, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            text,
+                            t.font(t.text.small),
+                            c.muted,
+                        );
+                        let r = ui.interact(at, self.id.with(("head", k)), Sense::hover());
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text)
+                        });
+                    }
+                }
                 let mut area = egui::ScrollArea::both()
                     .id_salt(self.id.with("scroll"))
                     .auto_shrink([false, true])
@@ -330,10 +374,13 @@ impl<'a> CodeView<'a> {
                                 tokens,
                                 mark,
                                 tag,
-                            } => self.line(
-                                ui, &t, &mut cache, &mut out, i, rect, number, &tokens, mark, tag,
-                                char_width,
-                            ),
+                            } => {
+                                self.line(
+                                    ui, &t, &mut cache, &mut out, i, rect, number, &tokens, mark,
+                                    tag, char_width,
+                                );
+                                self.note(ui, &t, i, rect, char_width);
+                            }
                             Row::Fold { label, folded } => {
                                 let at = Rect::from_min_size(
                                     rect.min + egui::vec2(Self::text_x() + 2.0, 3.0),
@@ -448,6 +495,28 @@ impl<'a> CodeView<'a> {
             .retain(|i, _| *i + 200 >= keep.start && *i <= keep.end + 200);
         ui.ctx().data_mut(|d| d.insert_temp(self.id, cache));
         out
+    }
+
+    /// Row `i`'s note, in the notes' column, found by its words.
+    fn note(&self, ui: &mut Ui, t: &Tokens, i: usize, rect: Rect, char_width: f32) {
+        let Some(n) = &self.notes else { return };
+        let Some(note) = n.notes.get(i).filter(|s| !s.is_empty()) else {
+            return;
+        };
+        let g = ui
+            .ctx()
+            .fonts_mut(|f| f.layout_no_wrap(note.clone(), t.font(t.text.code), t.colour.soft));
+        let at = egui::pos2(
+            rect.min.x + Self::text_x() + n.at as f32 * char_width,
+            rect.center().y - g.size().y / 2.0,
+        );
+        let r = ui.interact(
+            Rect::from_min_size(at, g.size()),
+            self.id.with(("note", i)),
+            Sense::hover(),
+        );
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, note));
+        ui.painter().galley(at, g, t.colour.soft);
     }
 
     #[allow(clippy::too_many_arguments)]
