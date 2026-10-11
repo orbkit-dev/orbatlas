@@ -35,6 +35,13 @@ other way: "Jeżeli coś sprawdzę na ps5 to powinienem móc to przyjąć też n
   takes it in one step, and it is recorded as taken from the other platform (decision-29's
   `from: "ps4"`, and its mirror from PS5 to PS4), its sources kept. A measurement on the platform
   that takes it that disagrees refuses it, as any measurement refuses a choice.
+- **One project, both platforms.** A project holds PS4 and PS5 side by side (one orbdata: measured/ps5/,
+  names/ps5/, annotations/ps5/). The top bar's context line switches the platform; a function opens on
+  the platform chosen, with its measurements, code and names/; where its NID is on the other
+  platform the step card shows that side and offers the take; the queue filters PS4 only, PS5 only,
+  both. Each platform's firmware is fixed when it joins the project (spec 11.7); another firmware of
+  a platform opens for reading only. The platform last chosen is the viewer's own state (spec 11.8).
+  Owner, 2026-10-11.
 - **FreeBSD 11 as the PS5 base is expected, not assumed.** Until the dump shows it (the syscall
   table, the kernel errors), PS5 carries no syscall table and no kernel error map.
 
