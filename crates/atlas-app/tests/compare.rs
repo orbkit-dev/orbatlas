@@ -377,3 +377,96 @@ fn two_arms_mark_the_gates_constant_in_the_one_c() {
     assert!(marked.iter().all(|t| t.contains("0x5000000")), "{marked:?}");
     assert!(all.iter().all(|r| r.b.is_none()));
 }
+
+// --- ATL-55.11, board `Firmware`: the comparison atlas-api answers -------------------------------
+
+/// An invented NID, of a NID's shape: no console exports it.
+const ONLY: &str = "AAAAAAAAAAA";
+
+/// The older build with one function taken away and one export only it has.
+fn older_changed() -> Build {
+    let (older, _) = builds();
+    let mut doc = older.doc.clone();
+    let functions = doc["functions"].as_object_mut().expect("its functions");
+    functions.remove(&nid("sceTinyPassesSecond"));
+    let grows = functions[&nid(GROWS)].clone();
+    functions.insert(ONLY.into(), grows);
+    Build {
+        module: older.module.clone(),
+        doc,
+    }
+}
+
+#[test]
+fn the_firmware_comparison_says_same_differs_absent_and_only_by_the_measured_facts() {
+    use atlas_api::Compared;
+    let scratch = Scratch::new("api");
+    let wb = open(&scratch, Some(&older_changed()), false);
+    let c = compare::firmware_comparison(&wb, "9.00").expect("compared");
+    assert_eq!((c.firmware.as_str(), c.other.as_str()), ("11.00", "9.00"));
+    let of = |n: &str| {
+        c.functions
+            .iter()
+            .find(|f| f.function.function == n)
+            .unwrap_or_else(|| panic!("no {n} in {:?}", c.functions))
+    };
+    let grows = of(&nid(GROWS));
+    assert_eq!(grows.compared, Compared::Differs);
+    assert!(
+        grows.facts.iter().any(|f| f.fact == "arity floor"
+            && f.here.as_deref() == Some("4")
+            && f.there.as_deref() == Some("3")),
+        "{:?}",
+        grows.facts
+    );
+    assert_eq!(of(&nid("sceTinyPassesSecond")).compared, Compared::Absent);
+    let only = of(ONLY);
+    assert_eq!(only.compared, Compared::Only);
+    // The project's functions first, those only at the other after.
+    assert_eq!(c.functions.last().map(|f| f.compared), Some(Compared::Only));
+    // The control: a function measured alike is the same, with no fact listed.
+    let same: Vec<_> = c
+        .functions
+        .iter()
+        .filter(|f| f.compared == Compared::Same)
+        .collect();
+    assert!(!same.is_empty(), "{:?}", c.functions);
+    assert!(same.iter().all(|f| f.facts.is_empty()));
+    assert!(c
+        .functions
+        .iter()
+        .filter(|f| f.compared != Compared::Differs)
+        .all(|f| f.facts.is_empty()));
+}
+
+#[test]
+fn a_firmware_not_measured_or_the_project_s_own_is_refused() {
+    let scratch = Scratch::new("apino");
+    let wb = open(&scratch, None, false);
+    let why = compare::firmware_comparison(&wb, "9.00").expect_err("one firmware measured");
+    assert!(why.contains("measured at 11.00 only"), "{why}");
+    let own = compare::firmware_comparison(&wb, "11.00").expect_err("its own firmware");
+    assert!(own.contains("the project's firmware"), "{own}");
+    let code = compare::code_comparison(&wb, &nid(GROWS), "9.00").expect_err("not measured");
+    assert!(code.contains("measured at 11.00 only"), "{code}");
+    // The control: with 9.00 measured both answer.
+    let scratch = Scratch::new("apiyes");
+    let wb = open(&scratch, Some(&builds().0), false);
+    assert!(compare::firmware_comparison(&wb, "9.00").is_ok());
+}
+
+#[test]
+fn the_code_comparison_aligns_the_two_cs_and_refuses_a_function_one_side_lacks() {
+    let scratch = Scratch::new("apic");
+    let wb = open(&scratch, Some(&older_changed()), true);
+    let c = compare::code_comparison(&wb, &nid(GROWS), "9.00").expect("both Cs");
+    assert!(c.lines.iter().any(|l| l.differs), "{:?}", c.lines);
+    assert!(c.lines.iter().any(|l| !l.differs), "{:?}", c.lines);
+    for l in &c.lines {
+        assert_eq!(l.differs, l.here.is_none() || l.there.is_none(), "{l:?}");
+    }
+    // The control: a function not exported at 9.00 has nothing to align.
+    let why = compare::code_comparison(&wb, &nid("sceTinyPassesSecond"), "9.00")
+        .expect_err("absent at 9.00");
+    assert!(why.contains("not exported at 9.00"), "{why}");
+}

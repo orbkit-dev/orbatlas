@@ -1078,6 +1078,30 @@ impl Atlas for App {
         }
         self.applied(message)
     }
+
+    fn firmware_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<atlas_api::FirmwareComparison, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            crate::compare::firmware_comparison(wb, other).map_err(refused)
+        })
+    }
+
+    fn code_comparison(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodeComparison, Refusal> {
+        self.at(at)?;
+        self.on_function(&function.library, &function.function, |wb| {
+            crate::compare::code_comparison(wb, &function.function, other).map_err(refused)
+        })
+    }
 }
 
 impl App {

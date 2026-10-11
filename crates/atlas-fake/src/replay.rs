@@ -78,6 +78,9 @@ pub struct Questions {
     pub edit_previews: Vec<Edit>,
     /// ATL-55.9: the edit trials.
     pub edit_trials: Vec<atlas_api::EditTrial>,
+    /// ATL-55.11: the firmware comparisons, by library and by function, with the other firmware.
+    pub firmware_comparisons: Vec<(String, String)>,
+    pub code_comparisons: Vec<(FunctionId, String)>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -163,6 +166,8 @@ impl Questions {
             results: keys(&r.results),
             edit_previews: keys(&r.edit_previews),
             edit_trials: keys(&r.edit_trials),
+            firmware_comparisons: keys(&r.firmware_comparisons),
+            code_comparisons: keys(&r.code_comparisons),
         }
     }
 }
@@ -503,6 +508,15 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.edit_trials {
         r.edit_trials.push((k.clone(), a.try_edits(at, k)));
+    }
+    for (l, fw) in &q.firmware_comparisons {
+        let answer = a.firmware_comparison(at, l, fw);
+        r.firmware_comparisons
+            .push(((l.clone(), fw.clone()), answer));
+    }
+    for (f, fw) in &q.code_comparisons {
+        let answer = a.code_comparison(at, f, fw);
+        r.code_comparisons.push(((f.clone(), fw.clone()), answer));
     }
     r
 }

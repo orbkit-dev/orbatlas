@@ -1212,4 +1212,29 @@ impl Atlas for Cached {
     fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal> {
         self.change(move |a| a.finish_job(id))
     }
+
+    // ATL-55.11: another firmware, for reading only, cached as every query is.
+    fn firmware_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<atlas_api::FirmwareComparison, Refusal> {
+        let (l, o) = (library.to_string(), other.to_string());
+        self.ask(key!("firmware_comparison", library, other), at, move |a| {
+            a.firmware_comparison(at, &l, &o)
+        })
+    }
+
+    fn code_comparison(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodeComparison, Refusal> {
+        let (f, o) = (function.clone(), other.to_string());
+        self.ask(key!("code_comparison", function, other), at, move |a| {
+            a.code_comparison(at, &f, &o)
+        })
+    }
 }

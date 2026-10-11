@@ -148,6 +148,8 @@ impl Atlas for Timed {
         module_state(l: &str) -> Result<Vec<Range>, Refusal>;
         range_steps(l: &str, s: u64, e: u64) -> Result<StepList, Refusal>;
         range_detail(l: &str, s: u64, e: u64) -> Result<atlas_api::RangeDetail, Refusal>;
+        firmware_comparison(l: &str, o: &str) -> Result<atlas_api::FirmwareComparison, Refusal>;
+        code_comparison(f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
         function_list(q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;

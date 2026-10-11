@@ -31,6 +31,8 @@ mod result;
 pub use result::*;
 mod facts;
 pub use facts::*;
+mod firmware;
+pub use firmware::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -1292,6 +1294,24 @@ pub trait Atlas: Send {
     /// message the answer; one that failed or was cancelled refused, nothing changed. A job still
     /// running is refused.
     fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal>;
+    // ATL-55.11, board `Firmware`: another firmware, for reading only (docs/ui/redesign.md 11.7).
+    /// `library` at the project's firmware beside `other`: every function of either, compared by
+    /// its measured facts. A firmware the library is not measured at, or the project's own, is
+    /// refused. Nothing changes: the revision stays.
+    fn firmware_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<FirmwareComparison, Refusal>;
+    /// `function`'s C at the project's firmware beside its C at `other`, line by line. Refused as
+    /// [`Atlas::firmware_comparison`] is, and where either side has no C.
+    fn code_comparison(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<CodeComparison, Refusal>;
 }
 
 #[cfg(test)]

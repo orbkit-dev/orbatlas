@@ -335207,5 +335207,40 @@
         }
       }
     ]
+  ],
+  "firmware_comparisons": [
+    [
+      [
+        "libSceTiny",
+        "9.00"
+      ],
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "libSceTiny is measured at 11.00 only, not at 9.00"
+          }
+        }
+      }
+    ]
+  ],
+  "code_comparisons": [
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "9.00"
+      ],
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "libSceTiny is measured at 11.00 only, not at 9.00"
+          }
+        }
+      }
+    ]
   ]
 }

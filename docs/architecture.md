@@ -83,6 +83,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   belongs to, ATL-55.10) and can cancel it, and then finished (`finish_job`): one that succeeded is applied and bumps the revision; one that failed
   or was cancelled changes nothing. atlas-fake replays recorded jobs line by line
   (docs/measure.md).
+- **Another firmware** (ATL-55.11, board `Firmware`) is read, never named: `firmware_comparison`
+  answers a library's functions at the project's firmware beside another's (the same, its facts
+  differ with each fact, not at the other, only at the other), and `code_comparison` a function's
+  C at both, aligned line by line; a firmware the library is not measured at is refused.
 - Every choice carries its source in the same command. A command that would leave a name
   unsourced does not exist.
 

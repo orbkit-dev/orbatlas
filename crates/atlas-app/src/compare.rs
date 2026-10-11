@@ -355,3 +355,161 @@ pub fn lines(session: &Session, c: &Compare, nid: Option<&str>) -> Vec<String> {
     }
     out
 }
+
+// ---- ATL-55.11, board `Firmware`: another firmware beside the project's, for reading only.
+
+/// The project's firmware (the declared one, whose names these are) beside `other`, or why they
+/// cannot be compared: `other` is the project's own, or the library is not measured at it.
+fn sides<'s>(session: &'s Session, other: &str) -> Result<(String, &'s Value, &'s Value), String> {
+    let here = session.declared();
+    if other == here {
+        return Err(format!(
+            "{other} is the project's firmware: another one is compared with it"
+        ));
+    }
+    let measured = session.firmwares();
+    let (Some(a), Some(b)) = (session.measured_at(&here), session.measured_at(other)) else {
+        return Err(format!(
+            "{} is measured at {} only, not at {other}",
+            session.library(),
+            measured.join(", ")
+        ));
+    };
+    Ok((here, a, b))
+}
+
+/// Every fact both sides measured and measured otherwise, by atlas-format's one rule
+/// (`facts::facts`, a fact one side did not measure never differs).
+fn facts_differ(a: &Value, b: &Value) -> Vec<atlas_api::FactDiffers> {
+    let (fa, fb) = (atlas_format::facts::facts(a), atlas_format::facts::facts(b));
+    fa.iter()
+        .filter_map(|(k, x)| {
+            fb.get(k)
+                .filter(|y| *y != x)
+                .map(|y| atlas_api::FactDiffers {
+                    fact: k.clone(),
+                    here: Some(x.clone()),
+                    there: Some(y.clone()),
+                })
+        })
+        .collect()
+}
+
+/// `library`'s functions at the project's firmware beside `other` (atlas-api's
+/// `firmware_comparison`): the function list's order, then those only at `other`, NID order.
+pub fn firmware_comparison(
+    wb: &crate::workbench::Workbench,
+    other: &str,
+) -> Result<atlas_api::FirmwareComparison, String> {
+    use atlas_api::{Compared, ComparedFunction, FunctionId};
+    let session = &wb.session;
+    let library = session.library().to_string();
+    let (here, a, b) = sides(session, other)?;
+    let marks = wb.marks();
+    let id = |nid: &str| FunctionId {
+        library: library.clone(),
+        function: nid.to_string(),
+    };
+    let mut functions: Vec<ComparedFunction> = marks
+        .rows
+        .iter()
+        .filter(|r| !a["functions"][&r.nid].is_null())
+        .map(|r| {
+            let (ra, rb) = (&a["functions"][&r.nid], &b["functions"][&r.nid]);
+            let (compared, facts) = if rb.is_null() {
+                (Compared::Absent, Vec::new())
+            } else {
+                let facts = facts_differ(ra, rb);
+                let c = if facts.is_empty() {
+                    Compared::Same
+                } else {
+                    Compared::Differs
+                };
+                (c, facts)
+            };
+            ComparedFunction {
+                function: id(&r.nid),
+                name: r.shown().to_string(),
+                named: r.name.is_some(),
+                compared,
+                facts,
+            }
+        })
+        .collect();
+    let only = b["functions"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(nid, _)| a["functions"][nid.as_str()].is_null());
+    for (nid, _) in only {
+        functions.push(ComparedFunction {
+            function: id(nid),
+            name: session
+                .known_name(nid)
+                .map_or_else(|| nid.clone(), |k| k.name.clone()),
+            named: false,
+            compared: Compared::Only,
+            facts: Vec::new(),
+        });
+    }
+    Ok(atlas_api::FirmwareComparison {
+        library,
+        firmware: here,
+        other: other.to_string(),
+        functions,
+    })
+}
+
+/// Function `nid`'s C at the project's firmware beside its C at `other`, aligned line by line
+/// ([`c_rows`]), each side decompiled once and kept with the code.
+pub fn code_comparison(
+    wb: &crate::workbench::Workbench,
+    nid: &str,
+    other: &str,
+) -> Result<atlas_api::CodeComparison, String> {
+    let session = &wb.session;
+    let (here, a, b) = sides(session, other)?;
+    for (doc, fw) in [(a, &here), (b, &other.to_string())] {
+        if doc["functions"].get(nid).is_none() {
+            return Err(format!("{nid} is not exported at {fw}"));
+        }
+    }
+    let code = wb
+        .code
+        .as_ref()
+        .ok_or_else(|| format!("no image of {} was found: no C", session.library()))?;
+    let now = session.selection().clone();
+    let c = Compare {
+        a: Selection {
+            firmware: here.clone(),
+            arm: None,
+            ..now.clone()
+        },
+        b: Selection {
+            firmware: other.to_string(),
+            arm: None,
+            ..now
+        },
+        functions: BTreeMap::new(),
+        layouts: BTreeMap::new(),
+        only_differing: false,
+    };
+    prepare_c(session, code, &c, nid);
+    let rows = c_rows(session, code, &c, nid)?;
+    Ok(atlas_api::CodeComparison {
+        function: atlas_api::FunctionId {
+            library: session.library().to_string(),
+            function: nid.to_string(),
+        },
+        firmware: here,
+        other: other.to_string(),
+        lines: rows
+            .into_iter()
+            .map(|r| atlas_api::ComparedLine {
+                here: r.a,
+                there: r.b,
+                differs: r.differs,
+            })
+            .collect(),
+    })
+}

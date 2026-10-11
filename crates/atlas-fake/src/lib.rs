@@ -216,6 +216,18 @@ pub struct Recording {
     /// structure's definition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edit_trials: Vec<(atlas_api::EditTrial, Result<atlas_api::Tried, Refusal>)>,
+    /// ATL-55.11, board `Firmware`: each library compared with another firmware, and each
+    /// function's C compared, as `(library or function, other firmware)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub firmware_comparisons: Vec<(
+        (String, String),
+        Result<atlas_api::FirmwareComparison, Refusal>,
+    )>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code_comparisons: Vec<(
+        (FunctionId, String),
+        Result<atlas_api::CodeComparison, Refusal>,
+    )>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -409,6 +421,24 @@ impl Fake {
                 if !r.edit_trials.iter().any(|(t, _)| *t == trial) {
                     gaps.push(format!("no trial of {key}'s proposal {}", p.value));
                 }
+            }
+        }
+        // ATL-55.11: each library with versions compared with another firmware (board
+        // `Firmware`), and the C of one of its functions.
+        for v in &r.versions {
+            if !r
+                .firmware_comparisons
+                .iter()
+                .any(|((l, _), _)| *l == v.library)
+            {
+                gaps.push(format!("no firmware comparison of {}", v.library));
+            }
+            if !r
+                .code_comparisons
+                .iter()
+                .any(|((f, _), _)| f.library == v.library)
+            {
+                gaps.push(format!("no code comparison in {}", v.library));
             }
         }
         // Undo and Redo are the fake's own, over its history: serve has none to record.
@@ -1332,6 +1362,45 @@ impl Atlas for Fake {
     fn finish_job(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {
         self.finish(id)
     }
+
+    fn firmware_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<atlas_api::FirmwareComparison, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .firmware_comparisons
+                .iter()
+                .find(|((l, fw), _)| l == library && fw == other)
+                .map(|(_, a)| a),
+            || format!("{library} compared with firmware {other}"),
+        )?
+    }
+
+    fn code_comparison(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodeComparison, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .code_comparisons
+                .iter()
+                .find(|((f, fw), _)| f == function && fw == other)
+                .map(|(_, a)| a),
+            || {
+                format!(
+                    "the C of {} compared with firmware {other}",
+                    function.function
+                )
+            },
+        )?
+    }
 }
 
 #[cfg(test)]
@@ -1483,6 +1552,14 @@ mod tests {
                 (Edit::Discard, Ok("discarded".into())),
             ],
             results: vec![(function(), Err(Refusal::NotFound { why: "none".into() }))],
+            firmware_comparisons: vec![(
+                ("libtiny".into(), "9.00".into()),
+                Err(Refusal::NotFound { why: "none".into() }),
+            )],
+            code_comparisons: vec![(
+                (function(), "9.00".into()),
+                Err(Refusal::NotFound { why: "none".into() }),
+            )],
             ..Recording::default()
         }
     }
@@ -1531,6 +1608,19 @@ mod tests {
         let mut r = one_local();
         r.results.clear();
         assert_eq!(query_gaps(r), vec!["no result of tiny".to_string()]);
+        // Control (ATL-55.11): the library's firmware comparison taken away is found, and the C's.
+        let mut r = one_local();
+        r.firmware_comparisons.clear();
+        assert_eq!(
+            query_gaps(r),
+            vec!["no firmware comparison of libtiny".to_string()]
+        );
+        let mut r = one_local();
+        r.code_comparisons.clear();
+        assert_eq!(
+            query_gaps(r),
+            vec!["no code comparison in libtiny".to_string()]
+        );
     }
 
     #[test]
@@ -1681,6 +1771,72 @@ mod tests {
         edit(&mut fake, returns);
         assert!(matches!(
             fake.unsaved(fake.revision()),
+            Err(Refusal::NotFound { .. })
+        ));
+    }
+}
+
+#[cfg(test)]
+mod firmware_tests {
+    use super::*;
+
+    fn id() -> FunctionId {
+        FunctionId {
+            library: "libtiny".into(),
+            function: "AAAAAAAAAAA".into(),
+        }
+    }
+
+    /// ATL-55.11: a comparison recorded is answered as recorded, revision kept; one not recorded
+    /// is refused, never guessed. The control: the same question of another firmware.
+    #[test]
+    fn a_firmware_comparison_is_answered_as_recorded_and_another_refused() {
+        let compared = atlas_api::FirmwareComparison {
+            library: "libtiny".into(),
+            firmware: "11.00".into(),
+            other: "9.00".into(),
+            functions: vec![atlas_api::ComparedFunction {
+                function: id(),
+                name: "tiny".into(),
+                named: true,
+                compared: atlas_api::Compared::Differs,
+                facts: vec![atlas_api::FactDiffers {
+                    fact: "arity floor".into(),
+                    here: Some("2".into()),
+                    there: Some("1".into()),
+                }],
+            }],
+        };
+        let code = atlas_api::CodeComparison {
+            function: id(),
+            firmware: "11.00".into(),
+            other: "9.00".into(),
+            lines: vec![atlas_api::ComparedLine {
+                here: Some("return 1;".into()),
+                there: None,
+                differs: true,
+            }],
+        };
+        let fake = Fake::new(Recording {
+            revision: Some(Revision(1)),
+            firmware_comparisons: vec![(("libtiny".into(), "9.00".into()), Ok(compared.clone()))],
+            code_comparisons: vec![((id(), "9.00".into()), Ok(code.clone()))],
+            ..Recording::default()
+        });
+        let at = fake.revision();
+        assert_eq!(
+            fake.firmware_comparison(at, "libtiny", "9.00"),
+            Ok(compared)
+        );
+        assert_eq!(fake.code_comparison(at, &id(), "9.00"), Ok(code));
+        assert_eq!(fake.revision(), at);
+        // Control: another firmware was not recorded.
+        assert!(matches!(
+            fake.firmware_comparison(at, "libtiny", "7.00"),
+            Err(Refusal::NotFound { .. })
+        ));
+        assert!(matches!(
+            fake.code_comparison(at, &id(), "7.00"),
             Err(Refusal::NotFound { .. })
         ));
     }

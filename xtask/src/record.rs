@@ -522,6 +522,23 @@ pub fn found(
             }
         }
     }
+    // ATL-55.11, board `Firmware`: the library beside each other firmware it is measured at, and
+    // beside 9.00 whatever it is measured at (tiny is measured at 11.00 only: its refusal), and
+    // the C of its first function beside the same.
+    let mut others: Vec<String> = a
+        .versions(at, &lib)
+        .map(|v| v.firmwares.into_iter().map(|c| c.id).collect())
+        .unwrap_or_default();
+    if !others.is_empty() {
+        others.remove(0);
+    }
+    once(&mut others, "9.00".to_string());
+    for fw in others {
+        once(&mut q.firmware_comparisons, (lib.clone(), fw.clone()));
+        if let Some(f) = plan.whole.first() {
+            once(&mut q.code_comparisons, (f.clone(), fw));
+        }
+    }
     q.module_state.push(lib.clone());
     if let Ok(ranges) = a.module_state(at, &lib) {
         for r in &ranges {
