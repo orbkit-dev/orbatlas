@@ -791,6 +791,7 @@ pub fn summary(
                     .collect(),
             })
             .collect(),
+        direct: s.direct,
     }
 }
 

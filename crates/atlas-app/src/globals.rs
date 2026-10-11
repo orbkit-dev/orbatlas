@@ -239,6 +239,96 @@ impl Session {
             .unwrap_or_else(|| format!("fn_{start:x}"))
     }
 
+    /// ATL-59.10: every function of `library` (the image shown) whose code touches the global at
+    /// `address`, each access with what it does, from measured/'s globals scan: the bytes of the
+    /// variable a person laid there, else those the widest access beginning at the address
+    /// covers, else the address alone. Each function is listed once, in the order of its first
+    /// access; an access kind measured/ does not name is kept unclassified.
+    pub fn touches(
+        &self,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::Touches, atlas_api::Refusal> {
+        let not = |why: String| atlas_api::Refusal::NotFound { why };
+        let measured = self.shown_measured().map_err(not)?;
+        let globals = &measured["globals"];
+        if !globals.is_object() {
+            return Err(not(format!(
+                "measured/{}.json records no global state: regenerate it (ABI-152)",
+                measured["library"].as_str().unwrap_or("?")
+            )));
+        }
+        let laid = self
+            .shown_file()
+            .and_then(|f| f.annotations().ok())
+            .and_then(|a| a.global_at(address).cloned());
+        let (start, end, extent) = match laid {
+            Some(g) => (
+                g.at,
+                g.at + g.size.max(1),
+                atlas_api::Extent::Laid { name: g.name },
+            ),
+            None => {
+                let widest = accesses_touching(globals, address, address + 1)
+                    .iter()
+                    .filter(|(a, _)| *a == address)
+                    .filter_map(|(_, x)| x["width"].as_u64())
+                    .max()
+                    .unwrap_or(1);
+                (address, address + widest, atlas_api::Extent::Accessed)
+            }
+        };
+        let mut found = self.accesses_in(measured, start, end);
+        found.sort_by_key(|a| a.at);
+        let mut functions: Vec<atlas_api::Toucher> = Vec::new();
+        let mut starts: Vec<u64> = Vec::new();
+        for a in &found {
+            let touch = atlas_api::Touch {
+                at: a.at,
+                address: a.address,
+                width: a.width,
+                kind: atlas_api::TouchKind::of_measured(&a.access),
+                role: a.role.clone(),
+            };
+            match starts.iter().position(|s| *s == a.function) {
+                Some(k) => functions[k].touches.push(touch),
+                None => {
+                    starts.push(a.function);
+                    functions.push(atlas_api::Toucher {
+                        function: atlas_api::FunctionId {
+                            library: library.to_string(),
+                            function: self.function_start_id(measured, a.function),
+                        },
+                        name: a.name.clone(),
+                        touches: vec![touch],
+                    });
+                }
+            }
+        }
+        // `0x1234 at 0x1240`: the function the scan stopped decoding, and where.
+        let undecoded = globals["not_established"]["undecoded"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|u| {
+                let f = u.as_str()?.split_whitespace().next()?;
+                Some(atlas_api::FunctionId {
+                    library: library.to_string(),
+                    function: self.function_start_id(measured, parse_address(f)?),
+                })
+            })
+            .collect();
+        Ok(atlas_api::Touches {
+            address,
+            start,
+            end,
+            extent,
+            functions,
+            image: measured["image"]["name"].as_str().unwrap_or("").to_string(),
+            undecoded,
+        })
+    }
+
     /// Every measured access touching `[start, end)` of the image `measured` was measured from.
     pub fn accesses_in(&self, measured: &Value, start: u64, end: u64) -> Vec<Access> {
         accesses_touching(&measured["globals"], start, end)

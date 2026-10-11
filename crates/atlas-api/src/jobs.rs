@@ -40,16 +40,22 @@ pub enum Job {
     /// commit of the project's repository, or another clone's path) fetched apart from the
     /// working tree, read and checked here, never run. Nothing of the project changes.
     Review { pr: String },
+    /// ATL-59.12: Find over the whole library: the C of every function of `library` searched for
+    /// `text` ([`crate::FindAsk`]), the C read already reused and the rest read by a decompiler of
+    /// its own. Nothing of the project changes, and finishing it keeps the revision: its matches
+    /// are then [`crate::Atlas::library_find`]'s answer. It runs beside any other job.
+    Find { library: String, text: String },
 }
 
 impl Job {
     /// Every kind of job, by [`Job::kind`]: what a recording answers one of each.
-    pub const KINDS: [&'static str; 5] = [
+    pub const KINDS: [&'static str; 6] = [
         "add_firmware",
         "add_title",
         "measure",
         "regenerate",
         "review",
+        "find",
     ];
 
     pub fn kind(&self) -> &'static str {
@@ -59,6 +65,7 @@ impl Job {
             Job::Measure { .. } => "measure",
             Job::Regenerate => "regenerate",
             Job::Review { .. } => "review",
+            Job::Find { .. } => "find",
         }
     }
 
@@ -79,6 +86,7 @@ impl Job {
             Job::Measure { library, .. } => format!("measuring {library}"),
             Job::Regenerate => "regenerating measured/".into(),
             Job::Review { pr } => format!("reviewing the pull request {pr}"),
+            Job::Find { library, text } => format!("finding {text:?} in the C of {library}"),
         }
     }
 }
@@ -181,6 +189,10 @@ mod tests {
             },
             Job::Regenerate,
             Job::Review { pr: "7".into() },
+            Job::Find {
+                library: "libSceTiny".into(),
+                text: "x".into(),
+            },
         ];
         for j in &jobs {
             let v = serde_json::to_value(j).expect("serialises");

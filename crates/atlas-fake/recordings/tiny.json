@@ -293436,7 +293436,11 @@
               "library": "libSceTiny",
               "function": "1ZoQ5gVVHjk"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293476,7 +293480,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "called",
+              "sites": 2
+            }
           }
         }
       ],
@@ -293504,7 +293512,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293519,7 +293531,11 @@
               "library": "libSceTiny",
               "function": "VBbg0Nvry6I"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293559,7 +293575,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "called",
+              "sites": 2
+            }
           }
         }
       ],
@@ -293599,7 +293619,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293614,7 +293638,11 @@
               "library": "libSceTiny",
               "function": "PrU+N+Xx37k"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293629,7 +293657,11 @@
               "library": "libSceTiny",
               "function": "0s75ZeJXMU0"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293644,7 +293676,11 @@
               "library": "libSceTiny",
               "function": "efz4QBEyqHc"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293659,7 +293695,11 @@
               "library": "libSceTiny",
               "function": "QL1emo7cbhc"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293693,7 +293733,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293708,7 +293752,11 @@
               "library": "libSceTiny",
               "function": "usD2xTR+XWw"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293723,7 +293771,11 @@
               "library": "libSceTiny",
               "function": "a3MmBF4kTMI"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293738,7 +293790,11 @@
               "library": "libSceTiny",
               "function": "Fy0Ob1yWhY8"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293772,7 +293828,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293812,7 +293872,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "called",
+              "sites": 2
+            }
           }
         }
       ],
@@ -293827,7 +293891,11 @@
               "library": "libSceTiny",
               "function": "fn_ac0"
             },
-            "sections": []
+            "sections": [],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -293927,7 +293995,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "not_called",
+              "passed": 1
+            }
           }
         }
       ],
@@ -293958,7 +294030,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "called",
+              "sites": 1
+            }
           }
         }
       ],
@@ -294004,7 +294080,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "not_called",
+              "passed": 0
+            }
           }
         }
       ],
@@ -294068,7 +294148,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "called",
+              "sites": 2
+            }
           }
         }
       ],
@@ -294111,7 +294195,11 @@
                   }
                 ]
               }
-            ]
+            ],
+            "direct": {
+              "calls": "called",
+              "sites": 1
+            }
           }
         }
       ]
@@ -297309,6 +297397,712 @@
           }
         }
       ]
+    ],
+    "touches": [
+      [
+        [
+          "libSceTiny",
+          65560
+        ],
+        {
+          "Ok": {
+            "address": 65560,
+            "start": 65560,
+            "end": 65564,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "-rgrC7sMLYM"
+                },
+                "name": "-rgrC7sMLYM",
+                "touches": [
+                  {
+                    "at": 916,
+                    "address": 65560,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  },
+                  {
+                    "at": 923,
+                    "address": 65560,
+                    "width": 4,
+                    "kind": {
+                      "kind": "read"
+                    }
+                  },
+                  {
+                    "at": 927,
+                    "address": 65560,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          73736
+        ],
+        {
+          "Ok": {
+            "address": 73736,
+            "start": 73736,
+            "end": 73737,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65656
+        ],
+        {
+          "Ok": {
+            "address": 65656,
+            "start": 65656,
+            "end": 65664,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "efz4QBEyqHc"
+                },
+                "name": "sceTinyCanary",
+                "touches": [
+                  {
+                    "at": 2697,
+                    "address": 65656,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  },
+                  {
+                    "at": 2713,
+                    "address": 65656,
+                    "width": 8,
+                    "kind": {
+                      "kind": "read"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65648
+        ],
+        {
+          "Ok": {
+            "address": 65648,
+            "start": 65648,
+            "end": 65649,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "m9DUHFBdE5c"
+                },
+                "name": "sceTinyDeviceSize",
+                "touches": [
+                  {
+                    "at": 3252,
+                    "address": 65648,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65640
+        ],
+        {
+          "Ok": {
+            "address": 65640,
+            "start": 65640,
+            "end": 65648,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "touches": [
+                  {
+                    "at": 3198,
+                    "address": 65640,
+                    "width": 8,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              },
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "m9DUHFBdE5c"
+                },
+                "name": "sceTinyDeviceSize",
+                "touches": [
+                  {
+                    "at": 3271,
+                    "address": 65640,
+                    "width": 8,
+                    "kind": {
+                      "kind": "read"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65584
+        ],
+        {
+          "Ok": {
+            "address": 65584,
+            "start": 65584,
+            "end": 65588,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "daSK3+x2RDQ"
+                },
+                "name": "daSK3+x2RDQ",
+                "touches": [
+                  {
+                    "at": 2260,
+                    "address": 65584,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              },
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "8IQEsfSk1oo"
+                },
+                "name": "8IQEsfSk1oo",
+                "touches": [
+                  {
+                    "at": 2298,
+                    "address": 65584,
+                    "width": 4,
+                    "kind": {
+                      "kind": "read"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65592
+        ],
+        {
+          "Ok": {
+            "address": 65592,
+            "start": 65592,
+            "end": 65600,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "daSK3+x2RDQ"
+                },
+                "name": "daSK3+x2RDQ",
+                "touches": [
+                  {
+                    "at": 2269,
+                    "address": 65592,
+                    "width": 8,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65620
+        ],
+        {
+          "Ok": {
+            "address": 65620,
+            "start": 65620,
+            "end": 65624,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "touches": [
+                  {
+                    "at": 2993,
+                    "address": 65620,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  },
+                  {
+                    "at": 3051,
+                    "address": 65620,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  },
+                  {
+                    "at": 3106,
+                    "address": 65620,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  },
+                  {
+                    "at": 3161,
+                    "address": 65620,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65624
+        ],
+        {
+          "Ok": {
+            "address": 65624,
+            "start": 65624,
+            "end": 65628,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "touches": [
+                  {
+                    "at": 3057,
+                    "address": 65624,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65628
+        ],
+        {
+          "Ok": {
+            "address": 65628,
+            "start": 65628,
+            "end": 65632,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "touches": [
+                  {
+                    "at": 3112,
+                    "address": 65628,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65632
+        ],
+        {
+          "Ok": {
+            "address": 65632,
+            "start": 65632,
+            "end": 65636,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "touches": [
+                  {
+                    "at": 3167,
+                    "address": 65632,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65616
+        ],
+        {
+          "Ok": {
+            "address": 65616,
+            "start": 65616,
+            "end": 65620,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "uMei1W9uyNo"
+                },
+                "name": "exit",
+                "touches": [
+                  {
+                    "at": 2916,
+                    "address": 65616,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              },
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "touches": [
+                  {
+                    "at": 3205,
+                    "address": 65616,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65572
+        ],
+        {
+          "Ok": {
+            "address": 65572,
+            "start": 65572,
+            "end": 65576,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fRXxGGDh09A"
+                },
+                "name": "fRXxGGDh09A",
+                "touches": [
+                  {
+                    "at": 1812,
+                    "address": 65572,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  },
+                  {
+                    "at": 1832,
+                    "address": 65572,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              },
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "ch1BiGvCRMk"
+                },
+                "name": "ch1BiGvCRMk",
+                "touches": [
+                  {
+                    "at": 1870,
+                    "address": 65572,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  },
+                  {
+                    "at": 1888,
+                    "address": 65572,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65576
+        ],
+        {
+          "Ok": {
+            "address": 65576,
+            "start": 65576,
+            "end": 65580,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fRXxGGDh09A"
+                },
+                "name": "fRXxGGDh09A",
+                "touches": [
+                  {
+                    "at": 1848,
+                    "address": 65576,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              },
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "ch1BiGvCRMk"
+                },
+                "name": "ch1BiGvCRMk",
+                "touches": [
+                  {
+                    "at": 1904,
+                    "address": 65576,
+                    "width": 4,
+                    "kind": {
+                      "kind": "write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          65608
+        ],
+        {
+          "Ok": {
+            "address": 65608,
+            "start": 65608,
+            "end": 65612,
+            "extent": {
+              "extent": "accessed"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_930"
+                },
+                "name": "fn_930",
+                "touches": [
+                  {
+                    "at": 2356,
+                    "address": 65608,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  },
+                  {
+                    "at": 2363,
+                    "address": 65608,
+                    "width": 4,
+                    "kind": {
+                      "kind": "read_write"
+                    }
+                  }
+                ]
+              },
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_940"
+                },
+                "name": "fn_940",
+                "touches": [
+                  {
+                    "at": 2384,
+                    "address": 65608,
+                    "width": null,
+                    "kind": {
+                      "kind": "address"
+                    }
+                  },
+                  {
+                    "at": 2391,
+                    "address": 65608,
+                    "width": 4,
+                    "kind": {
+                      "kind": "read_write"
+                    }
+                  }
+                ]
+              }
+            ],
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ]
     ]
   },
   "structures": {
@@ -299267,6 +300061,133 @@
                 "why": "regenerating measured/ failed: the run failed: measured/ and orbatlas.toml are kept as they were"
               }
             }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "find",
+        "library": "libSceTiny",
+        "text": "10054"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "find",
+              "library": "libSceTiny",
+              "text": "10054"
+            },
+            "lines": [
+              "fn_ba0: 4 line(s)"
+            ],
+            "done": 84,
+            "total": 84,
+            "state": {
+              "state": "succeeded",
+              "message": "4 match(es) of \"10054\" in 1 of the 84 function(s) of libSceTiny read"
+            }
+          },
+          "finished": {
+            "Ok": "4 match(es) of \"10054\" in 1 of the 84 function(s) of libSceTiny read; the C of 84 more function(s) kept"
+          },
+          "found": {
+            "ask": {
+              "library": "libSceTiny",
+              "text": "10054"
+            },
+            "functions": [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "name": "fn_ba0",
+                "lines": [
+                  {
+                    "line": 13,
+                    "text": "iRam0000000000010054 = -1;",
+                    "tokens": [
+                      1
+                    ]
+                  },
+                  {
+                    "line": 17,
+                    "text": "iRam0000000000010054 = iVar2;",
+                    "tokens": [
+                      1
+                    ]
+                  },
+                  {
+                    "line": 22,
+                    "text": "iRam0000000000010054 = iVar2;",
+                    "tokens": [
+                      1
+                    ]
+                  },
+                  {
+                    "line": 27,
+                    "text": "iRam0000000000010054 = iVar2;",
+                    "tokens": [
+                      1
+                    ]
+                  }
+                ]
+              }
+            ],
+            "searched": 84
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "find",
+        "library": "libSceTiny",
+        "text": "no_such_name_anywhere"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "find",
+              "library": "libSceTiny",
+              "text": "no_such_name_anywhere"
+            },
+            "lines": [],
+            "done": 84,
+            "total": 84,
+            "state": {
+              "state": "succeeded",
+              "message": "0 match(es) of \"no_such_name_anywhere\" in 0 of the 84 function(s) of libSceTiny read"
+            }
+          },
+          "finished": {
+            "Ok": "0 match(es) of \"no_such_name_anywhere\" in 0 of the 84 function(s) of libSceTiny read; the C of 84 more function(s) kept"
+          },
+          "found": {
+            "ask": {
+              "library": "libSceTiny",
+              "text": "no_such_name_anywhere"
+            },
+            "functions": [],
+            "searched": 84
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "find",
+        "library": "libSceTiny",
+        "text": ""
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "text",
+            "why": "what to find"
           }
         }
       }

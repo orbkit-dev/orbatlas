@@ -372,6 +372,14 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     // ATL-12: Regenerate, which fails here (no image of the store's system/common/lib exports
     // libSceTinyOuter) and leaves measured/ as it was.
     q.jobs = vec![atlas_api::Job::Regenerate];
+    // ATL-59.12: Find over the whole library: a text several functions' C holds, one none
+    // holds, and nothing typed, which is refused.
+    for text in ["10054", "no_such_name_anywhere", ""] {
+        q.jobs.push(atlas_api::Job::Find {
+            library: tiny::TINY.to_string(),
+            text: text.to_string(),
+        });
+    }
     Ok(q)
 }
 
@@ -672,8 +680,10 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                         storage: storage.clone(),
                     },
                 ),
-                Some(Subject::Global { .. }) => {
+                Some(Subject::Global { address }) => {
                     q.globals.push(token.clone());
+                    // ATL-59.10: the functions that touch it.
+                    once(&mut q.touches, (g.library.clone(), *address));
                     if let Ok(p) = a.global_proposal(at, &token) {
                         // ATL-16: an object's source cites its reading address.
                         if let Some(o) = &p.object {

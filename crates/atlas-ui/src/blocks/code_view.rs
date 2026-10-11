@@ -629,6 +629,8 @@ pub struct FindBar<'a> {
     current: Option<usize>,
     focus: bool,
     scopes: [(&'a str, Option<&'a str>); 2],
+    /// Where it looks: this function (0) or the whole library (1, ATL-59.12).
+    scope: usize,
 }
 
 /// What the person did in Find's bar.
@@ -638,6 +640,8 @@ pub enum FindAction {
     Next,
     Previous,
     Close,
+    /// Where it looks chosen: the whole library (`true`) or this function (ATL-59.12).
+    Library(bool),
 }
 
 /// The labels of Find's buttons.
@@ -656,7 +660,15 @@ impl<'a> FindBar<'a> {
             current,
             focus: false,
             scopes: [("this function", None), ("whole library", None)],
+            scope: 0,
         }
+    }
+
+    /// It looks in the whole library (ATL-59.12): its count is not drawn, the library's search
+    /// says what it found.
+    pub fn whole_library(mut self, on: bool) -> FindBar<'a> {
+        self.scope = usize::from(on);
+        self
     }
 
     /// Its field takes the keyboard this frame.
@@ -719,7 +731,7 @@ impl<'a> FindBar<'a> {
             if (r.has_focus() || r.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 action = Some(FindAction::Close);
             }
-            if !query.trim().is_empty() {
+            if !query.trim().is_empty() && self.scope == 0 {
                 let words = match (self.count, self.current) {
                     (0, _) => "none found".to_string(),
                     (n, Some(k)) => format!("{} of {n}", k + 1),
@@ -742,13 +754,16 @@ impl<'a> FindBar<'a> {
                 }
             }
             for (k, (scope, why)) in self.scopes.iter().enumerate() {
-                let on = k == 0;
+                let on = k == self.scope;
                 let kind = if on {
                     ButtonKind::Proposal
                 } else {
                     ButtonKind::Secondary
                 };
                 let b = ui.add(Button::new(scope, kind).small().enabled(why.is_none()));
+                if b.clicked() && !on {
+                    action = Some(FindAction::Library(k == 1));
+                }
                 if let Some(w) = why {
                     b.on_disabled_hover_text(*w);
                 }

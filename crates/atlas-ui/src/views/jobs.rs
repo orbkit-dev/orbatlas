@@ -86,7 +86,7 @@ impl Form {
                 id: id.unwrap_or_default(),
             },
             Job::Review { pr } => Form::Review { pr },
-            Job::Measure { .. } | Job::Regenerate => return None,
+            Job::Measure { .. } | Job::Regenerate | Job::Find { .. } => return None,
         })
     }
 }

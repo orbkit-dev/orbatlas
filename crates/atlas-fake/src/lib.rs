@@ -1120,6 +1120,36 @@ impl Atlas for Fake {
         self.recording.code_views.summary(function)
     }
 
+    fn touches(
+        &self,
+        at: Revision,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::Touches, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.touches(library, address)
+    }
+
+    fn library_find(
+        &self,
+        at: Revision,
+        ask: &atlas_api::FindAsk,
+    ) -> Result<atlas_api::LibraryFound, Refusal> {
+        self.at(at)?;
+        self.jobs
+            .found
+            .iter()
+            .find(|(r, f)| *r == at && f.ask == *ask)
+            .map(|(_, f)| f.clone())
+            .ok_or_else(|| Refusal::NotFound {
+                why: format!(
+                    "{:?} was not searched for in {} at this revision: Find over the whole \
+                     library runs it",
+                    ask.text, ask.library
+                ),
+            })
+    }
+
     fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
         self.at(at)?;
         self.recording.code_views.split_panel(local)

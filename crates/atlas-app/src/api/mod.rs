@@ -76,6 +76,9 @@ pub struct App {
     reads: RefCell<Option<(Revision, FunctionId, std::sync::Arc<function::Reads>)>>,
     /// The pull request under review, once a review job has finished (ATL-51).
     review: Option<Box<crate::commands::review::Held>>,
+    /// ATL-59.12: what each Find over a library found, by the revision it was found at, the last
+    /// few kept.
+    found: RefCell<Vec<(Revision, atlas_api::LibraryFound)>>,
 }
 
 /// What the query names does not exist.
@@ -398,6 +401,7 @@ impl App {
             preview: RefCell::default(),
             reads: RefCell::default(),
             review: None,
+            found: RefCell::default(),
         };
         // The transposition of what names/ carries started at once (ATL-53).
         app.with_preview(|_, _| ()).ok();

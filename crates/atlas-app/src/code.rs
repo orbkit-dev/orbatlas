@@ -57,6 +57,10 @@ pub struct Code {
 struct Opened {
     image: Image,
     objects: Vec<atlas_decomp::objects::Exported>,
+    /// ATL-59.11: how many direct calls and jumps of the image reach each export, counted as the
+    /// image counts its unexported starts' ([`Image::unexported`]); none where the image lists no
+    /// function.
+    exported_callers: BTreeMap<u64, usize>,
 }
 
 /// The image `measured` was measured from, from `cache` ([`atlas_measure::module_cache::find`]),
@@ -72,7 +76,36 @@ fn open_from(
     let elf = atlas_image::sce::unwrap_self(raw).map_err(at)?;
     let image = Image::read(elf.clone()).map_err(at)?;
     let objects = atlas_decomp::objects::exported(&elf, &image);
-    Ok(Opened { image, objects })
+    let exported_callers = exported_callers(&elf, &image);
+    Ok(Opened {
+        image,
+        objects,
+        exported_callers,
+    })
+}
+
+/// ATL-59.11: how many direct calls and jumps of `elf`'s code (decoded linearly, ps4-abi ABI-65)
+/// reach each export of `image`, as [`Image::read`] counts its unexported starts'; none where the
+/// image lists no function, whose sites the scan cannot place.
+fn exported_callers(elf: &[u8], image: &Image) -> BTreeMap<u64, usize> {
+    use atlas_image::callsites::Class;
+    let Ok(parsed) = atlas_image::callsites::Image::parse(elf) else {
+        return BTreeMap::new();
+    };
+    if image.unexported_starts().next().is_none() {
+        return BTreeMap::new();
+    }
+    let own: BTreeSet<u64> = image.exports().keys().copied().collect();
+    let mut out: BTreeMap<u64, usize> = own.iter().map(|a| (*a, 0)).collect();
+    let (_, direct) = parsed.sites_and_direct(&BTreeSet::new(), &own);
+    for d in direct {
+        if matches!(d.class, Class::Call | Class::Tail) {
+            if let Some(n) = out.get_mut(&d.target) {
+                *n += 1;
+            }
+        }
+    }
+    out
 }
 
 /// The image of a library nothing measures, as the store holds it, and ps4libdoc's names for what
@@ -394,6 +427,8 @@ type Key = Vec<(String, Option<u64>)>;
 /// One library's image as decomp holds it, and the C read from it so far.
 struct Open {
     sha256: String,
+    /// The image as decomp was given it, for a reader apart from the session (ATL-59.12).
+    written: BinaryImage,
     /// What decomp was told ([`told`]): an edit that leaves it keeps the image open and its C
     /// (ATL-38).
     told: u64,
@@ -656,13 +691,14 @@ impl Code {
                         // ps4-abi ABI-131: decomp recovers the parameters of each callee we give no prototype.
                         decompiler.open_annotated(
                             sha256,
-                            written,
+                            written.clone(),
                             facts.commands.clone(),
                             facts.recoverable.clone(),
                             a.decomp.clone(),
                         );
                         let open = Open {
                             sha256: sha256.to_string(),
+                            written,
                             told,
                             facts,
                             extern_base,
@@ -823,33 +859,219 @@ impl Code {
             return Err("the image is not open".into());
         };
         self.with_opened_of(session, measured, Vec::new(), |opened, _| {
-            let image = &opened.image;
-            let mut p =
-                atlas_decomp::c::c_of(&decompiled, &open.facts, measured, &open.given, |at| {
-                    ghidra_image::destination(image, extern_base, at)
-                });
-            let effects = atlas_decomp::effects::of(image, address).ok();
-            // ATL-48: an address printed as a number, taken by the line's instructions, is the
-            // global or the function there.
-            if let Some(effects) = &effects {
-                atlas_decomp::addresses::mark(&mut p, image, effects, &open.facts, |at| {
-                    ghidra_image::destination(image, extern_base, at)
-                });
-            }
-            // ATL-45: a person's split as the C shows it: shared names once, a slot's ranges, and
-            // a value decomp keeps in no register, each by the display.
-            atlas_decomp::split::show(&mut p, effects.as_ref(), &open.facts, &open.given);
-            // ATL-24: the stack protector, by its pattern in the instructions, folded in the C.
-            let guard = compiler::Guard::of(image, &opened.objects);
-            if let Some(sp) = compiler::stack_protector(image, address, &guard) {
-                p.folds.extend(compiler::fold(&p, &sp));
-            }
-            // ATL-28: what a global nothing writes points at, beside it.
-            atlas_decomp::cells::show(&mut p, image, measured, &open.facts);
-            Ok(Arc::new(p))
+            Ok(Arc::new(shaped(
+                &decompiled,
+                &open.facts,
+                measured,
+                &open.given,
+                opened,
+                extern_base,
+                address,
+            )))
         })
     }
 
+    /// ATL-59.12: what reads the C of the image `measured` names apart from the session, on a
+    /// thread of its own: decomp told what it is told here, now, and the C read already. The
+    /// image is opened in decomp first where it is not open for what the session says now.
+    pub fn apart(&self, session: &Session, measured: &serde_json::Value) -> Result<Apart, String> {
+        let library = image_key(measured);
+        let fresh = self
+            .reader
+            .borrow()
+            .open
+            .get(&library)
+            .is_some_and(|(key, open)| open.is_ok() && Self::is_current(session, measured, key));
+        if !fresh {
+            self.open_image(session, measured);
+        }
+        let ghidra = self.ghidra.clone().ok_or(NO_GHIDRA)?;
+        let starts = self.with_image_of(session, measured, Vec::new(), |image, _| {
+            let mut out: Vec<(u64, Vec<String>)> = image
+                .exports()
+                .iter()
+                .map(|(a, nids)| (*a, nids.clone()))
+                .chain(image.unexported_starts().map(|a| (a, Vec::new())))
+                .collect();
+            out.sort_by_key(|(a, _)| *a);
+            Ok(out)
+        })?;
+        let reader = self.reader.borrow();
+        let (key, open) = reader.open.get(&library).ok_or("the image is not open")?;
+        let open = open.as_ref().map_err(Clone::clone)?;
+        Ok(Apart {
+            ghidra,
+            timeout: self.timeout,
+            print_options: self.print_options,
+            cache: self.cache.clone(),
+            home: self.home.clone(),
+            measured: measured.clone(),
+            sha256: open.sha256.clone(),
+            written: open.written.clone(),
+            facts: open.facts.clone(),
+            given: open.given.clone(),
+            extern_base: open.extern_base,
+            key: key.clone(),
+            starts,
+            read: open
+                .c
+                .iter()
+                .filter_map(|(a, c)| c.as_ref().ok().map(|c| (*a, c.clone())))
+                .collect(),
+        })
+    }
+
+    /// ATL-59.12: the C an [`Apart`] read taken into what the session keeps, where what decomp
+    /// is told is still what it was told then (`key`, [`Apart::key`]); else nothing is kept,
+    /// and how many were kept.
+    pub fn adopt(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        key: &[(String, Option<u64>)],
+        read: BTreeMap<u64, Arc<Pseudo>>,
+    ) -> usize {
+        let library = image_key(measured);
+        if !Self::is_current(session, measured, &key.to_vec()) {
+            return 0;
+        }
+        let mut reader = self.reader.borrow_mut();
+        let Some((k, Ok(open))) = reader.open.get_mut(&library) else {
+            return 0;
+        };
+        if k.as_slice() != key {
+            return 0;
+        }
+        let mut kept = 0;
+        for (a, c) in read {
+            if let std::collections::btree_map::Entry::Vacant(e) = open.c.entry(a) {
+                e.insert(Ok(c));
+                kept += 1;
+            }
+        }
+        kept
+    }
+}
+
+/// decomp's answer for `address` as the C shows it: each name and type told what it rests on, an
+/// address taken named, a person's split, the stack protector folded, what a global points at.
+/// The one shaping of the C: the session's reader and an [`Apart`] one both shape it here.
+fn shaped(
+    decompiled: &atlas_decomp::decomp::Decompiled,
+    facts: &Facts,
+    measured: &serde_json::Value,
+    given: &atlas_decomp::c::Given,
+    opened: &Opened,
+    extern_base: u64,
+    address: u64,
+) -> Pseudo {
+    let image = &opened.image;
+    let mut p = atlas_decomp::c::c_of(decompiled, facts, measured, given, |at| {
+        ghidra_image::destination(image, extern_base, at)
+    });
+    let effects = atlas_decomp::effects::of(image, address).ok();
+    // ATL-48: an address printed as a number, taken by the line's instructions, is the global or
+    // the function there.
+    if let Some(effects) = &effects {
+        atlas_decomp::addresses::mark(&mut p, image, effects, facts, |at| {
+            ghidra_image::destination(image, extern_base, at)
+        });
+    }
+    // ATL-45: a person's split as the C shows it: shared names once, a slot's ranges, and a value
+    // decomp keeps in no register, each by the display.
+    atlas_decomp::split::show(&mut p, effects.as_ref(), facts, given);
+    // ATL-24: the stack protector, by its pattern in the instructions, folded in the C.
+    let guard = compiler::Guard::of(image, &opened.objects);
+    if let Some(sp) = compiler::stack_protector(image, address, &guard) {
+        p.folds.extend(compiler::fold(&p, &sp));
+    }
+    // ATL-28: what a global nothing writes points at, beside it.
+    atlas_decomp::cells::show(&mut p, image, measured, facts);
+    p
+}
+
+/// ATL-59.12: the C of one image read apart from the session (a library searched whole, on a
+/// thread of its own): what decomp is told there, the C the session had read already, and the
+/// image opened again from the module cache for its own decomp.
+pub struct Apart {
+    ghidra: Decomp,
+    timeout: std::time::Duration,
+    print_options: bool,
+    cache: PathBuf,
+    home: Option<PathBuf>,
+    measured: serde_json::Value,
+    sha256: String,
+    written: BinaryImage,
+    facts: Facts,
+    given: atlas_decomp::c::Given,
+    extern_base: u64,
+    /// What decomp was told rests on, at the time: [`Code::adopt`] keeps the C read only where it
+    /// still does.
+    pub key: Vec<(String, Option<u64>)>,
+    /// The function starts of its image: each export with its NIDs, and each start `.eh_frame`
+    /// lists that is no export (no NID), in address order.
+    pub starts: Vec<(u64, Vec<String>)>,
+    /// The C the session had read already, by address.
+    pub read: BTreeMap<u64, Arc<Pseudo>>,
+}
+
+/// An [`Apart`] opened: its image and its own decomp.
+pub struct ApartReader {
+    apart: Apart,
+    opened: Opened,
+    decompiler: Decompiler,
+}
+
+impl Apart {
+    /// Its image opened and decomp started on it; nothing is read until asked.
+    pub fn open(self) -> Result<ApartReader, String> {
+        let opened = open_from(&self.cache, self.home.as_deref(), &self.measured)?;
+        let mut decompiler = Decompiler::new(self.ghidra.clone());
+        decompiler.set_timeout(self.timeout);
+        decompiler.set_print_options(self.print_options);
+        decompiler.open_annotated(
+            &self.sha256,
+            self.written.clone(),
+            self.facts.commands.clone(),
+            self.facts.recoverable.clone(),
+            self.given.decomp.clone(),
+        );
+        Ok(ApartReader {
+            apart: self,
+            opened,
+            decompiler,
+        })
+    }
+}
+
+impl ApartReader {
+    /// The C of the function at `address`: the session's where it had read it, else read now and
+    /// shaped as the session shapes it ([`shaped`]); whether it was read now.
+    pub fn c(&mut self, address: u64) -> Result<(Arc<Pseudo>, bool), String> {
+        if let Some(c) = self.apart.read.get(&address) {
+            return Ok((c.clone(), false));
+        }
+        let a = &self.apart;
+        let decompiled = self
+            .decompiler
+            .decompile(&a.sha256, address)
+            .map_err(|e| e.to_string())?;
+        Ok((
+            Arc::new(shaped(
+                &decompiled,
+                &a.facts,
+                &a.measured,
+                &a.given,
+                &self.opened,
+                a.extern_base,
+                address,
+            )),
+            true,
+        ))
+    }
+}
+
+impl Code {
     /// The split panel of the local at `storage` of the function at `address` of the image
     /// `measured` names (ATL-45): its definitions and uses, or its ranges, from the instructions,
     /// the C read first. Refused where the C prints no use of it.
@@ -910,6 +1132,25 @@ impl Code {
 
     /// `f` over the image `measured` names and the names its code calls, for what its
     /// instructions alone say (ATL-29, ATL-30: [`atlas_decomp::effects`]). Nothing is decompiled.
+    /// ATL-59.11: how many direct calls and jumps of the image `measured` names reach the
+    /// function starting at `start`, an export or not; `None` where the image lists no function
+    /// starting there.
+    pub fn direct_callers(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        start: u64,
+    ) -> Option<usize> {
+        self.with_opened_of(session, measured, Vec::new(), |o, _| {
+            Ok(o.image
+                .unexported(start)
+                .map(|(_, n)| n)
+                .or_else(|| o.exported_callers.get(&start).copied()))
+        })
+        .ok()
+        .flatten()
+    }
+
     pub fn instructions<R>(
         &self,
         session: &Session,

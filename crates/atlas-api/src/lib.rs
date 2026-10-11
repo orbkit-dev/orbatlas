@@ -33,6 +33,8 @@ mod facts;
 pub use facts::*;
 mod firmware;
 pub use firmware::*;
+mod xref;
+pub use xref::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -1249,6 +1251,12 @@ pub trait Atlas: Send {
     fn type_card(&self, at: Revision, ty: &TypeAt) -> Result<TypeCard, Refusal>;
     /// A function's summary card, above its C (ATL-30).
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<Summary, Refusal>;
+    /// ATL-59.10: every function of `library` whose code touches the global at `address`, each
+    /// access with what it does, from measured/'s globals scan.
+    fn touches(&self, at: Revision, library: &str, address: u64) -> Result<Touches, Refusal>;
+    /// ATL-59.12: what a [`Job::Find`] for `ask` found, once it finished at this revision; refused
+    /// as not found before.
+    fn library_find(&self, at: Revision, ask: &FindAsk) -> Result<LibraryFound, Refusal>;
     /// An unexported function (`fn_<address>`) as its Name dialog shows it (ATL-39): its name and
     /// prototype, what measured/ says of its parameters, its callers, and the names proposed.
     fn internal(&self, at: Revision, function: &FunctionId) -> Result<Internal, Refusal>;

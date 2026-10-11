@@ -399,6 +399,10 @@ mod tests {
 pub struct Summary {
     pub function: FunctionId,
     pub sections: Vec<SummarySection>,
+    /// ATL-59.11: whether a call site of its image calls it directly; `None` where its image's
+    /// instructions could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct: Option<crate::DirectCalls>,
 }
 
 /// What a section of the card lists.

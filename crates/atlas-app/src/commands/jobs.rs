@@ -53,6 +53,104 @@ pub(crate) enum Staged {
     },
     /// A pull request reviewed (ATL-51): nothing of the project changes; the session keeps it.
     Review(Box<crate::commands::review::Made>),
+    /// A library's C searched (ATL-59.12): nothing of the project changes; the session keeps the
+    /// matches and the C read for them.
+    Found(Box<Found>),
+}
+
+/// What a Find over a library made (ATL-59.12): its matches, the revision it searched, and the C
+/// it read that the session had not, with what decomp was told then.
+pub(crate) struct Found {
+    pub found: atlas_api::LibraryFound,
+    pub at: atlas_api::Revision,
+    pub key: Vec<(String, Option<u64>)>,
+    pub read: BTreeMap<u64, Arc<crate::code::Pseudo>>,
+}
+
+/// ATL-59.12: `job`, a Find over a library, started on a thread of its own: every function of
+/// `apart`'s image (`ids` names each, by its start) read by its own decomp where the session had
+/// not read it, its C made as the code view's ([`crate::api::code::function_c`]) and searched
+/// as the code view's Find searches ([`atlas_api::LibraryFound::lines_of`]). A cancel is seen
+/// between two functions. It runs beside any job but another Find. `unshown` are the functions the
+/// code view cannot show, listed as not searched with why.
+pub(crate) fn start_find(
+    jobs: &mut Jobs,
+    job: &Job,
+    at: atlas_api::Revision,
+    apart: crate::code::Apart,
+    ids: Vec<(u64, atlas_api::FunctionId)>,
+    unshown: Vec<(atlas_api::FunctionId, String)>,
+) -> Result<Started, Refusal> {
+    let Job::Find { library, text } = job.clone() else {
+        return Err(refused(None, "not a find"));
+    };
+    if text.trim().is_empty() {
+        return Err(refused(Some("text"), "what to find"));
+    }
+    if let Some(running) = jobs.running_find() {
+        return Err(refused(
+            None,
+            format!("{}: one search at a time", running.words()),
+        ));
+    }
+    let total = ids.len();
+    let body: Body = Box::new(move |shared, _io| {
+        let key = apart.key.clone();
+        let mut reader = apart.open()?;
+        let mut found = atlas_api::LibraryFound {
+            ask: atlas_api::FindAsk {
+                library: library.clone(),
+                text: text.clone(),
+            },
+            functions: Vec::new(),
+            searched: 0,
+            unread: unshown,
+        };
+        let mut read = BTreeMap::new();
+        for (k, (address, id)) in ids.iter().enumerate() {
+            if shared.cancelled() {
+                return Err("cancelled".into());
+            }
+            let c = reader.c(*address).and_then(|(p, new)| {
+                if new {
+                    read.insert(*address, p.clone());
+                }
+                crate::api::code::function_c(id, &p)
+            });
+            match c {
+                Ok(c) => {
+                    found.searched += 1;
+                    let lines = atlas_api::LibraryFound::lines_of(&c, &text);
+                    if !lines.is_empty() {
+                        shared.line(format!("{}: {} line(s)", c.name, lines.len()));
+                        found.functions.push(atlas_api::FoundIn {
+                            function: id.clone(),
+                            name: c.name.clone(),
+                            lines,
+                        });
+                    }
+                }
+                Err(why) => found.unread.push((id.clone(), why)),
+            }
+            shared.counted(k + 1, total);
+        }
+        let message = format!(
+            "{} match(es) of {text:?} in {} of the {} function(s) of {library} read",
+            found.count(),
+            found.functions.len(),
+            found.searched
+        );
+        Ok((
+            Staged::Found(Box::new(Found {
+                found,
+                at,
+                key,
+                read,
+            })),
+            message,
+        ))
+    });
+    Ok(jobs.spawn(job.clone(), Some(total as u32), None, Vec::new(), body))
 }
 
 /// One job, as its thread and its watch share it.
@@ -242,11 +340,22 @@ pub(crate) struct Jobs {
 }
 
 impl Jobs {
-    /// The job running now, if one is: one runs at a time.
+    /// The job running now, if one is: one runs at a time, a Find beside it (ATL-59.12), which
+    /// writes nothing.
     pub fn running(&self) -> Option<Job> {
         self.jobs.values().find_map(|s| {
             let p = lock(&s.progress);
-            (p.state == JobState::Running).then(|| p.job.clone())
+            (p.state == JobState::Running && !matches!(p.job, Job::Find { .. }))
+                .then(|| p.job.clone())
+        })
+    }
+
+    /// The Find running now, if one is.
+    pub fn running_find(&self) -> Option<Job> {
+        self.jobs.values().find_map(|s| {
+            let p = lock(&s.progress);
+            (p.state == JobState::Running && matches!(p.job, Job::Find { .. }))
+                .then(|| p.job.clone())
         })
     }
 
@@ -537,6 +646,12 @@ fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<S
                 "a review is started by the project's session, with its inputs",
             ))
         }
+        Job::Find { .. } => {
+            return Err(refused(
+                None,
+                "a find is started by the project's session, over its C",
+            ))
+        }
         Job::Regenerate => {
             let mut ctx = place.context().map_err(|e| refused(None, e))?;
             let total = in_project::regenerated(&ctx) as u32;
@@ -673,7 +788,7 @@ pub(crate) fn apply(staged: &Staged, staging: Option<&Path>) -> Result<(), Strin
             measured,
             root,
         } => swap(made, measured, root),
-        Staged::Review(_) => Ok(()),
+        Staged::Review(_) | Staged::Found(_) => Ok(()),
     };
     if let Some(dir) = staging {
         let _ = std::fs::remove_dir_all(dir);

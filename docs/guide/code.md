@@ -24,7 +24,10 @@ Under the code a hint says what a right click does there.
 Over the C is one line of **facts** of its code: the globals it writes, the strings it loads, the
 calls after which it may not return, who reaches it (above, sceTinyDeviceSize passes fn_ba0 to
 `pthread_once`). Its hover holds all of it, and clicking it lists every fact under it: clicking one
-goes to the line it is seen on, or reads the function it names as a call followed is.
+goes to the line it is seen on, or reads the function it names as a call followed is. An internal
+function that no call or jump of its library names says so first: *No call site in this library
+calls it directly* (fn_ba0 above, which is only passed by its address). A call through a pointer is
+not seen there, so it says only that no direct one is.
 
 Under the code, once a token is selected, one line says what its name or value rests on, marked
 as in the declaration (● yours: goes to the header; ○ not named yet: the decompiler's guess), the
@@ -59,8 +62,18 @@ To work with the code:
 
 **⌘F** (**Find in the code…** in the palette) opens **Find** over the code. It says which match it is on, *1 of 2*,
 marks that one amber and the others dim; **Enter** goes to the next, **Enter** with **Shift** and **↑** to
-the previous. It finds in this function; finding in the whole library is not offered; to find a
-function by name or NID, type it in the palette. **Esc** closes it.
+the previous. It finds in this function; to find a function by name or NID, type it in the palette, and **Find in the whole library…** there opens it on the whole library. **Esc**
+closes it.
+
+![Find over the whole library: every line of every function whose C holds 10054](img/find-library.png)
+
+**whole library** searches the C of every function of the library. **Enter** starts it; it runs in
+Find's own row, *Finding "10054" in the C of libSceTiny*, with how many functions are read so far
+and **Cancel** beside it, and nothing else waits for it. Then the row says how many matches it found
+in how many functions, and lists every line holding one under the function it is in. A click on a
+line shows that function's C on the match, as a call followed is: your step does not move. The C
+read for the search is kept, so a second search, and a function opened after it, are quick. A
+function whose C could not be read is not searched, and the row says how many were not.
 
 ## The token menu
 
@@ -81,7 +94,8 @@ under it. A name proposed is the first item, on green, *proposed · Enter*: Ente
   use, Copy;
 - a **global**: Accept a name proposed for it, Name… (F2) ([Globals](globals.md)), Open it in
   Module state ([Module state](structures.md#module-state)), Show every function that touches it
-  (with how many do), Copy;
+  (with how many do: [Every function that touches a global](#every-function-that-touches-a-global)),
+  Copy;
 - a **number** passed to a function of this library: Read it as the name its family proposes,
   Give this value a name of your own…, Open this argument in [Constants](constants.md), Copy the
   value; its head says its value in decimal;
@@ -110,6 +124,18 @@ in its steps) is said in a red box under the token, in plain words, with *nothin
 saved*. A click anywhere or Esc puts it away. An edit made is said in a strip above the C, with
 **Undo** ([Saving](saving.md)).
 
+## Every function that touches a global
+
+![Every function that touches xRam0000000000010068: fn_ba0 writes it, sceTinyDeviceSize reads it](img/touching.png)
+
+A global's **Show every function that touches it** lists, in the evidence column's place, each
+function of the library whose code reads it, writes it, reads and writes it in one instruction, or
+takes its address, every access with its width and its instruction's address. The tool reads them
+from the code (*measured*); an access it cannot classify is said so, never given a kind. A click on
+a function shows its C at that access, as a call followed is. Under the list it says what the
+reading cannot see: an address the code computes, so a function not listed may still touch the
+global. **Close** or Esc puts the list away.
+
 ## The cards
 
 ![The call card of sceTinyTakesBuffer, after a rest on the call](img/call-card.png)
@@ -118,7 +144,8 @@ Rest the pointer on a call and its **card** opens: the callee's library and NID,
 right (*declared*, *declared by libc*, …), its declaration as it is named for the header, what it
 does, the arguments it is given **at this call**, and who says so. A click on the card follows the
 call. A function nothing names yet (`fn_ac0`) has a card of its own: *no name yet*, what is known
-of it (passed by its address, not exported), and that a name there is for reading only. Moving the
+of it (passed by its address, not exported, and, once its facts are read, that no call site of this
+library calls it directly), and that a name there is for reading only. Moving the
 pointer away closes the card.
 
 ![TinyPair's type card: its fields at their offsets, and where the layout comes from](img/type-card.png)

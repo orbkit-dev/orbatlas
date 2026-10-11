@@ -476,6 +476,29 @@ fn s_find() -> H {
     h
 }
 
+/// Board `CodePanel` (ATL-59.12): Find over the whole library, what it found listed.
+fn s_find_library() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyDeviceSize")));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::F);
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, "find")
+        .type_text("10054");
+    h.run_steps(3);
+    button(&mut h, atlas_ui::words::WHOLE_LIBRARY);
+    h.run_steps(12);
+    h
+}
+
+/// Board `Menus` (ATL-59.10): every function that touches xRam0000000000010068, in the evidence's
+/// place.
+fn s_touching() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyDeviceSize")));
+    support::right_click(&mut h, "xRam0000000000010068");
+    button(&mut h, atlas_ui::views::code::EVERY_TOUCH);
+    h.run_steps(4);
+    h
+}
+
 /// Board `Menus`: a line's menu, opened right of its last token.
 fn s_line_menu() -> H {
     let f = named("sceTinyTakesPath");
@@ -968,6 +991,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("local-preview", s_local_preview),
     ("split", s_split),
     ("find", s_find),
+    ("find-library", s_find_library),
+    ("touching", s_touching),
     ("line-menu", s_line_menu),
     ("canary-folded", s_canary_folded),
     ("canary-compiler", s_canary_compiler),

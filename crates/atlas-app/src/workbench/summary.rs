@@ -53,10 +53,12 @@ pub struct Section {
     pub entries: Vec<Entry>,
 }
 
-/// The card: its sections, an empty one left out.
+/// The card: its sections, an empty one left out, and whether a call site of its image calls it
+/// directly (ATL-59.11).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Summary {
     pub sections: Vec<Section>,
+    pub direct: Option<atlas_api::DirectCalls>,
 }
 
 impl Summary {
@@ -83,6 +85,27 @@ pub struct Reach {
 }
 
 impl Reach {
+    /// ATL-59.11: whether a call site of its image calls the function at `start` directly: one of
+    /// the `linear` direct calls and jumps the image's code decoded linearly holds
+    /// ([`crate::code::Code::direct_callers`]), or a call of a function it lists ([`Reach::by`]).
+    /// `None` where the image lists no function (`linear` none) and no call reaches it: nothing
+    /// then says it is not called.
+    pub fn direct(&self, start: u64, linear: Option<usize>) -> Option<atlas_api::DirectCalls> {
+        let by = self.by.get(&start).map(Vec::as_slice).unwrap_or(&[]);
+        let called: BTreeSet<u64> = by
+            .iter()
+            .filter(|r| r.passed.is_none())
+            .map(|r| r.at)
+            .collect();
+        let passed = by.iter().filter(|r| r.passed.is_some()).count();
+        let sites = called.len().max(linear.unwrap_or(0));
+        if sites > 0 {
+            Some(atlas_api::DirectCalls::Called { sites })
+        } else {
+            linear.map(|_| atlas_api::DirectCalls::NotCalled { passed })
+        }
+    }
+
     pub fn of(image: &Image) -> Reach {
         let starts: BTreeSet<u64> = image
             .exports()
@@ -281,7 +304,8 @@ impl Workbench {
         // What its instructions say: the syscalls, the strings, the calls that may not return,
         // and who reaches it.
         let image_key = crate::code::image_key(measured);
-        let (syscalls, strings, noreturn, reached) =
+        let linear = code.direct_callers(&self.session, measured, start);
+        let (syscalls, strings, noreturn, reached, direct) =
             code.instructions(&self.session, measured, |image, naming| {
                 let e: Effects = effects::of(image, start)?;
                 let mut syscalls = Vec::new();
@@ -345,6 +369,7 @@ impl Workbench {
                     })
                     .collect();
                 let reach = self.reach(&image_key, image);
+                let direct = reach.direct(start, linear);
                 let reached: Vec<Entry> = reach
                     .by
                     .get(&start)
@@ -375,7 +400,7 @@ impl Workbench {
                         }
                     })
                     .collect();
-                Ok((syscalls, strings, noreturn, reached))
+                Ok((syscalls, strings, noreturn, reached, direct))
             })?;
         section(
             Kind::Syscalls,
@@ -419,7 +444,7 @@ impl Workbench {
             reached,
             &mut sections,
         );
-        Ok(Summary { sections })
+        Ok(Summary { sections, direct })
     }
 
     /// Who reaches each function start of the image `key` names, read once per image.

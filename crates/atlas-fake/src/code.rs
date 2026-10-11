@@ -29,6 +29,9 @@ pub struct CodeViews {
     /// ATL-45: each recorded local's split panel.
     #[serde(default)]
     pub split_panels: Vec<(LocalId, Result<SplitPanel, Refusal>)>,
+    /// ATL-59.10: each recorded global's functions that touch it, by its library and address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub touches: Vec<((String, u64), Result<atlas_api::Touches, Refusal>)>,
 }
 
 /// ATL-45: the tokens of a function's C a split names, and the name.
@@ -106,6 +109,12 @@ impl CodeViews {
     pub fn summary(&self, f: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         find(&self.summaries, f, || {
             format!("the summary of {}", f.function)
+        })
+    }
+
+    pub fn touches(&self, library: &str, address: u64) -> Result<atlas_api::Touches, Refusal> {
+        find(&self.touches, &(library.to_string(), address), || {
+            format!("the functions that touch {address:#x} of {library}")
         })
     }
 

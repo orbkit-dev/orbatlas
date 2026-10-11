@@ -1095,6 +1095,29 @@ impl Atlas for Cached {
         self.ask(key!("type_card", ty), at, move |a| a.type_card(at, &t))
     }
 
+    fn touches(
+        &self,
+        at: Revision,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::Touches, Refusal> {
+        let l = library.to_string();
+        self.ask(key!("touches", library, address), at, move |a| {
+            a.touches(at, &l, address)
+        })
+    }
+
+    fn library_find(
+        &self,
+        at: Revision,
+        ask: &atlas_api::FindAsk,
+    ) -> Result<atlas_api::LibraryFound, Refusal> {
+        let k = ask.clone();
+        self.ask(key!("library_find", ask), at, move |a| {
+            a.library_find(at, &k)
+        })
+    }
+
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         let f = function.clone();
         self.ask(key!("summary", function), at, move |a| a.summary(at, &f))

@@ -44,3 +44,4 @@ pub fn unread(ui: &mut egui::Ui, r: &atlas_api::Refusal) {
         .note(crate::words::NOT_LOADED_NOTE)
         .show(ui);
 }
+pub mod xref;

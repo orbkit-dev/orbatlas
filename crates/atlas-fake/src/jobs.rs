@@ -30,6 +30,9 @@ pub struct JobRecord {
     /// A review job's review after it (ATL-51), and each of its changes opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewRecord>,
+    /// A Find's matches (ATL-59.12), which finishing it keeps for the revision it ran at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<atlas_api::LibraryFound>,
 }
 
 /// A pull request reviewed (ATL-51): the review, and what each change opened answers.
@@ -109,6 +112,8 @@ pub(crate) struct Jobs {
     started: BTreeMap<u64, Arc<Replay>>,
     /// How many reads of a watch each line of a job takes ([`Fake::paced`]).
     pace: usize,
+    /// What each Find finished found, by the revision it ran at (ATL-59.12).
+    pub(crate) found: Vec<(Revision, atlas_api::LibraryFound)>,
 }
 
 fn refused(why: impl Into<String>) -> Refusal {
@@ -137,12 +142,11 @@ impl Fake {
 
     pub(crate) fn start(&mut self, start: StartJob) -> Result<Started, Refusal> {
         self.at(start.against)?;
-        if let Some(r) = self
-            .jobs
-            .started
-            .values()
-            .find(|r| r.now().state == JobState::Running)
-        {
+        let finding = matches!(start.job, Job::Find { .. });
+        if let Some(r) = self.jobs.started.values().find(|r| {
+            r.now().state == JobState::Running
+                && matches!(r.record.progress.job, Job::Find { .. }) == finding
+        }) {
             return Err(refused(format!(
                 "{}: one job at a time",
                 r.record.progress.job.words()
@@ -197,6 +201,21 @@ impl Fake {
         }
         self.jobs.started.remove(&id.0);
         let message = replay.record.finished.clone()?;
+        // ATL-59.12: a Find changes nothing of the project; its matches are kept, the revision
+        // stays.
+        if let Job::Find { .. } = &now.job {
+            if let Some(found) = &replay.record.found {
+                let at = self.revision;
+                self.jobs
+                    .found
+                    .retain(|(r, f)| *r == at && f.ask != found.ask);
+                self.jobs.found.push((at, found.clone()));
+            }
+            return Ok(Applied {
+                revision: self.revision,
+                message,
+            });
+        }
         if let Some(p) = &replay.record.project {
             // What a job wrote is not undone, nor discarded.
             self.recording.project = Some(p.clone());

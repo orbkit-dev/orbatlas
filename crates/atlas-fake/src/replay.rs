@@ -58,6 +58,8 @@ pub struct Questions {
     pub types: Vec<atlas_api::TypeAt>,
     /// ATL-30: the functions whose summary card.
     pub summaries: Vec<FunctionId>,
+    /// ATL-59.10: the globals whose functions that touch them, by library and address.
+    pub touches: Vec<(String, u64)>,
     /// ATL-39: the unexported functions whose Name dialog.
     pub internals: Vec<FunctionId>,
     /// ATL-45: the locals whose split panel.
@@ -156,6 +158,7 @@ impl Questions {
             globals: keys(&c.globals),
             types: keys(&c.types),
             summaries: keys(&c.summaries),
+            touches: keys(&c.touches),
             internals: keys(&c.internals),
             split_panels: keys(&c.split_panels),
             image_structures: keys(&r.structures.lists),
@@ -247,7 +250,9 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
         let finished = b.finish_job(started.id).map(|a| a.message);
+        let finding = matches!(job, Job::Find { .. });
         let (project, project_progress) = match &finished {
+            Ok(_) if finding => (None, None),
             Ok(_) => (
                 b.project(b.revision()).ok(),
                 settled(b.as_ref(), b.revision()),
@@ -267,6 +272,19 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
             }),
             _ => None,
         };
+        // ATL-59.12: what a Find finished found.
+        let found = match (&finished, job) {
+            (Ok(_), Job::Find { library, text }) => b
+                .library_find(
+                    b.revision(),
+                    &atlas_api::FindAsk {
+                        library: library.clone(),
+                        text: text.clone(),
+                    },
+                )
+                .ok(),
+            _ => None,
+        };
         out.push((
             job.clone(),
             Ok(JobRecord {
@@ -275,6 +293,7 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                 project,
                 project_progress,
                 review,
+                found,
             }),
         ));
     }
@@ -471,6 +490,10 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.summaries {
         c.summaries.push((k.clone(), a.summary(at, k)));
+    }
+    for k @ (library, address) in &q.touches {
+        c.touches
+            .push((k.clone(), a.touches(at, library, *address)));
     }
     for k in &q.internals {
         c.internals.push((k.clone(), a.internal(at, k)));

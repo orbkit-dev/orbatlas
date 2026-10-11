@@ -78,7 +78,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the
-  generation and the C go through one path). A job is started against a revision (`start_job`), watched through its `JobWatch`
+  generation and the C go through one path), a library's C searched (ATL-59.12: Find over the
+  whole library; the job reads the C on its own thread with a decomp of its own, reusing the C the
+  session read, and the C it reads is kept by the session when it is finished; it runs beside any
+  other job, changes nothing, keeps the revision, and `library_find` answers it). A job is started against a revision (`start_job`), watched through its `JobWatch`
   without asking the project, so a front end reads its progress every frame (in the row the job
   belongs to, ATL-55.10) and can cancel it, and then finished (`finish_job`): one that succeeded is applied and bumps the revision; one that failed
   or was cancelled changes nothing. atlas-fake replays recorded jobs line by line
@@ -184,6 +187,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   draws the assembly beside the C (the material taking the evidence's width, `Shell::wide`), a
   line clicked on either side outlined with what it came from on the other (`CodeLine::addresses`),
   an instruction cited for the step from its menu.
+- **Cross-references** (ATL-59.10–59.12): a global's Show every function that touches it lists,
+  in the evidence's place, each function and its accesses (`Atlas::touches`, measured/'s globals
+  scan, a kind it does not classify said so); the facts line and a function's card say when no call
+  site of its library calls it directly (`Summary::direct`); Find over the whole library is a job
+  (`Job::Find`) in Find's own row, matched by the code view's own test (`atlas_api::finds`).
 - **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
   (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
   `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a

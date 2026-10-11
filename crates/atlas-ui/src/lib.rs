@@ -676,7 +676,7 @@ impl AtlasUi {
                         .displayed(&self.sel)
                         .is_some_and(|f| views::annotate::unexported(&f).is_some())
             }
-            "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
+            "edit.find" | "edit.find-library" | "go.left" | "go.right" | "go.up" | "go.down" => {
                 self.sel.function.is_some()
             }
             "edit.copy-declaration" | "view.header" => self
@@ -775,6 +775,12 @@ impl AtlasUi {
             "edit.find" => {
                 self.show_tab(Tab::Code);
                 self.code.open_find();
+            }
+            // ATL-59.12: Find over the whole library.
+            "edit.find-library" => {
+                self.show_tab(Tab::Code);
+                self.code.open_find();
+                self.code.find_library = true;
             }
             "view.palette" => self.palette.show(),
             "file.quit" => self.quit.ask(quit::Leave::Quit),

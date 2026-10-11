@@ -3137,3 +3137,169 @@ fn libkernel_s_sysctl_mib_cache_is_proposed_its_padding() {
         );
     }
 }
+
+/// libkernel, opened as the desktop opens it.
+fn kernel_app() -> atlas_app::api::App {
+    let store = modules()
+        .parent()
+        .and_then(std::path::Path::parent)
+        .map(std::path::Path::to_path_buf);
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    atlas_app::api::App::open(inputs, store, "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// A job run to its end, and how long it ran.
+fn run_job(
+    app: &mut atlas_app::api::App,
+    job: atlas_api::Job,
+) -> (atlas_api::JobId, atlas_api::JobState, Duration) {
+    use atlas_api::{Atlas, StartJob};
+    let against = app.revision();
+    let since = Instant::now();
+    let started = app
+        .start_job(StartJob { against, job })
+        .unwrap_or_else(|r| panic!("{r}"));
+    loop {
+        let p = started.watch.progress();
+        if p.state.ended() {
+            return (started.id, p.state, since.elapsed());
+        }
+        assert!(since.elapsed() < Duration::from_secs(1800), "still running");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// ATL-59.10–59.12 on libkernel, timed (reported, not held to a bound): the summary's facts
+/// with whether a call site calls each function directly; every function that touches each global
+/// of its module state, each access one Module state's range lists; Find over the whole library,
+/// cold (every function's C read by the job's own decomp) and warm (the C it read kept: none read
+/// again). The controls: a second search reads no C, and a function the search read is shown at
+/// once.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_cross_references() {
+    use atlas_api::{Atlas, FindAsk, Job, JobState};
+    let mut app = kernel_app();
+    let at = app.revision();
+    let functions: Vec<_> = app
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .filter(|f| f.library == "libkernel")
+        .collect();
+    // The summaries: the first answer builds the image's reach, the rest read it.
+    let (mut cold, mut warm, mut said) = (Vec::new(), Vec::new(), 0usize);
+    for f in functions.iter().take(12) {
+        let since = Instant::now();
+        let Ok(s) = app.summary(at, f) else { continue };
+        cold.push(since.elapsed());
+        let since = Instant::now();
+        app.summary(at, f).expect("again");
+        warm.push(since.elapsed());
+        if s.direct.is_some() {
+            said += 1;
+        }
+    }
+    assert!(
+        said > 0,
+        "no summary says whether its function is called directly"
+    );
+    eprintln!(
+        "summary: first {:.1} ms, then mean {:.1} ms cold, {:.2} ms warm, over {} functions",
+        cold[0].as_secs_f64() * 1e3,
+        cold[1..].iter().map(Duration::as_secs_f64).sum::<f64>() * 1e3 / (cold.len() - 1) as f64,
+        warm.iter().map(Duration::as_secs_f64).sum::<f64>() * 1e3 / warm.len() as f64,
+        cold.len()
+    );
+    // ATL-59.10: every global of its module state.
+    let ranges = app.module_state(at, "libkernel").expect("its module state");
+    let since = Instant::now();
+    let (mut listed, mut slowest) = (0usize, Duration::ZERO);
+    for r in &ranges {
+        let one = Instant::now();
+        let t = app
+            .touches(at, "libkernel", r.start)
+            .unwrap_or_else(|e| panic!("{e}"));
+        slowest = slowest.max(one.elapsed());
+        let d = app
+            .range_detail(at, "libkernel", t.start, t.end)
+            .expect("its range");
+        for x in t.functions.iter().flat_map(|f| &f.touches) {
+            assert!(d.accesses.iter().any(|a| a.at == x.at), "{x:?}");
+        }
+        listed += t.functions.len();
+    }
+    eprintln!(
+        "touches: {} globals in {:.1} ms, slowest {:.1} ms, {listed} functions listed",
+        ranges.len(),
+        since.elapsed().as_secs_f64() * 1e3,
+        slowest.as_secs_f64() * 1e3
+    );
+    // ATL-59.12: cold, then warm.
+    let ask = FindAsk {
+        library: "libkernel".into(),
+        text: "sceKernelGetCompiledSdkVersion".into(),
+    };
+    let (id, state, took) = run_job(
+        &mut app,
+        Job::Find {
+            library: ask.library.clone(),
+            text: ask.text.clone(),
+        },
+    );
+    assert!(matches!(state, JobState::Succeeded { .. }), "{state:?}");
+    let since = Instant::now();
+    let applied = app.finish_job(id).unwrap_or_else(|r| panic!("{r}"));
+    let finish = since.elapsed();
+    let found = app.library_find(at, &ask).unwrap_or_else(|r| panic!("{r}"));
+    eprintln!(
+        "find cold: {:.1} s ({} searched, {} unread, {} matches in {} functions), finished in \
+         {:.1} ms: {}",
+        took.as_secs_f64(),
+        found.searched,
+        found.unread.len(),
+        found.count(),
+        found.functions.len(),
+        finish.as_secs_f64() * 1e3,
+        applied.message
+    );
+    assert!(
+        !found.functions.is_empty(),
+        "nothing calls it in libkernel?"
+    );
+    // A function the search read and the session had not: shown at once.
+    let read_now = found
+        .functions
+        .iter()
+        .map(|f| f.function.clone())
+        .find(|f| !functions.iter().take(12).any(|g| g == f))
+        .expect("a function the search read");
+    let since = Instant::now();
+    app.function_c(at, &read_now).expect("its C");
+    let shown = since.elapsed();
+    eprintln!(
+        "its C after the search: {:.1} ms",
+        shown.as_secs_f64() * 1e3
+    );
+    let (id, _, took) = run_job(
+        &mut app,
+        Job::Find {
+            library: "libkernel".into(),
+            text: "__stack_chk_fail".into(),
+        },
+    );
+    let applied = app.finish_job(id).unwrap_or_else(|r| panic!("{r}"));
+    eprintln!(
+        "find warm: {:.2} s: {}",
+        took.as_secs_f64(),
+        applied.message
+    );
+    assert!(
+        applied
+            .message
+            .ends_with("the C of 0 more function(s) kept"),
+        "{}",
+        applied.message
+    );
+}

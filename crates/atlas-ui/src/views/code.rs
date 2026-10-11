@@ -13,9 +13,9 @@
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, CodeLine, Command, Destination, Fold, Followed, FunctionC,
-    FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal, Revision, StepState,
-    Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
+    Action, Atlas, CallAt, CallCard, CodeLine, Command, Destination, FindAsk, Fold, Followed,
+    FunctionC, FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal, Revision,
+    StepState, Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
@@ -50,10 +50,10 @@ impl Default for MenuClosing {
     }
 }
 
-/// Find finds a token whose text holds the query, whatever the case.
+/// Find finds a token whose text holds the query, whatever the case: the one test of a match,
+/// which the library's search asks too (ATL-59.12).
 fn finds(query: &str, text: &str) -> bool {
-    let q = query.trim().to_lowercase();
-    !q.is_empty() && text.to_lowercase().contains(&q)
+    atlas_api::finds(query, text)
 }
 
 /// The room a card needs under its call; with less, it opens over the call.
@@ -274,6 +274,8 @@ pub enum CodeAction {
     NameValue((FunctionId, usize), i64, bool),
     /// Module state opened on what a global is part of (ATL-55.9).
     InModuleState(super::module_state::Item),
+    /// ATL-59.10: every function that touches a global, in the evidence's place.
+    Touching(super::xref::Touching),
     /// Copy the line, the function, the text selected; select everything.
     CopyLine(Option<usize>),
     CopyFunction,
@@ -446,6 +448,13 @@ pub struct CodeView {
     pub find: Option<String>,
     find_at: Option<usize>,
     find_focus: bool,
+    /// ATL-59.12: Find looks in the whole library, and its search there.
+    pub find_library: bool,
+    pub library_find: super::xref::LibraryFind,
+    /// ATL-59.10: the panel of every function that touches a global.
+    pub touching: Option<super::xref::Touching>,
+    /// Where a cross-reference clicked goes, once that function's C is shown.
+    jump: Option<super::xref::Jump>,
     /// Where the selected token was drawn last: Enter opens its menu there.
     selected_rect: Option<Rect>,
     /// Seconds the pointer rests on a call before its card opens.
@@ -529,6 +538,10 @@ impl Default for CodeView {
             find: None,
             find_at: None,
             find_focus: false,
+            find_library: false,
+            library_find: Default::default(),
+            touching: None,
+            jump: None,
             selected_rect: None,
             hover_delay: 0.4,
             closing: MenuClosing::default(),
@@ -730,6 +743,7 @@ impl CodeView {
             || self.split.is_some()
             || self.global.is_some()
             || self.label.is_some()
+            || self.touching.is_some()
     }
 
     /// A popup or a panel of the view is open: the plain keys are theirs.
@@ -1650,6 +1664,18 @@ impl CodeView {
             }
         }
         self.find_bar(ui);
+        // ATL-59.12: Find over the whole library, its row and what it found under the bar.
+        self.library_find.poll(ui.ctx(), atlas);
+        if self.find.is_some() && self.find_library {
+            let list_room = (ui.available_height() * 0.3).max(80.0);
+            if let Some(j) = self.library_find.ui(ui, &*atlas, list_room) {
+                self.go(j, sel);
+            }
+        }
+        // A cross-reference clicked, once the C it goes to is shown.
+        if self.view == View::C {
+            self.land(&c, sel);
+        }
         // The code, its hint under it: room is kept for the hint.
         let hint_room = 3.0 * tk.text.small * 1.5
             + tk.space.card_gap
@@ -2288,7 +2314,11 @@ impl CodeView {
             }
         );
         // Find's keys, under the code while it is open (board `CodePanel`).
-        let footer = self.find.is_some().then_some(cv::FIND_NOTE);
+        let footer = self.find.is_some().then_some(if self.find_library {
+            crate::words::FIND_LIBRARY_NOTE
+        } else {
+            cv::FIND_NOTE
+        });
         let out = cv::CodeView::new(id, &kinds, columns)
             .scroll_to(scroll_row)
             .max_height(Some(room))
@@ -2538,17 +2568,94 @@ impl CodeView {
         let Some(q) = self.find.clone() else { return };
         let r = FindBar::new(Id::new("find-bar"), matches.len(), self.find_at)
             .focus(std::mem::take(&mut self.find_focus))
-            .library(Some(
-                "Finding across the library is not there yet: Ctrl+K finds a function by name.",
-            ))
+            .whole_library(self.find_library)
             .show(ui, &q);
         if let Some(a) = r {
             self.actions.push(CodeAction::Find(a));
         }
     }
 
+    /// ATL-59.10, ATL-59.12: a cross-reference clicked: its function's C shown, as a call
+    /// followed is (the step stays), and the place in it once it is drawn ([`Self::land`]).
+    fn go(&mut self, j: super::xref::Jump, sel: &mut Selection) {
+        if self.displayed(sel).as_ref() != Some(j.function()) {
+            sel.follow = Some(j.function().clone());
+        }
+        self.view = View::C;
+        self.jump = Some(j);
+    }
+
+    /// The place a cross-reference goes to, once `c`, its function's C, is shown: the line of
+    /// the access's instruction (else the first line after it), or the match, scrolled to.
+    fn land(&mut self, c: &FunctionC, sel: &mut Selection) {
+        let Some(j) = self.jump.as_ref().filter(|j| *j.function() == c.function) else {
+            return;
+        };
+        match j.clone() {
+            super::xref::Jump::Access { function, at } => {
+                let line = c
+                    .lines
+                    .iter()
+                    .position(|l| l.addresses.contains(&at))
+                    .or_else(|| {
+                        c.lines
+                            .iter()
+                            .enumerate()
+                            .flat_map(|(i, l)| l.addresses.iter().map(move |a| (*a, i)))
+                            .filter(|(a, _)| *a >= at)
+                            .min()
+                            .map(|(_, i)| i)
+                    });
+                if let Some(line) = line {
+                    self.scroll_to = Some(line);
+                    sel.token = Some(TokenAt {
+                        function,
+                        line,
+                        token: 0,
+                    });
+                }
+            }
+            super::xref::Jump::Match { line, token, .. } => {
+                self.scroll_to = Some(line);
+                self.find_at = self.matches().iter().position(|m| *m == (line, token));
+            }
+        }
+        self.jump = None;
+    }
+
     /// A Find's action applied: the query typed, the next or the previous match, closed.
-    fn find(&mut self, a: FindAction, sel: &mut Selection) {
+    fn find(&mut self, a: FindAction, sel: &mut Selection, atlas: &mut dyn Atlas) {
+        // ATL-59.12: in the whole library, Enter searches it, on a thread of the job's own.
+        let library = self.displayed(sel).map(|f| f.library);
+        let ask = |q: &Option<String>| -> Option<FindAsk> {
+            Some(FindAsk {
+                library: library.clone()?,
+                text: q
+                    .clone()
+                    .filter(|q| !q.trim().is_empty())?
+                    .trim()
+                    .to_string(),
+            })
+        };
+        match &a {
+            FindAction::Library(on) => {
+                self.find_library = *on;
+                if *on {
+                    if let Some(ask) = ask(&self.find) {
+                        self.library_find.start(atlas, ask);
+                    }
+                }
+                return;
+            }
+            FindAction::Next | FindAction::Previous if self.find_library => {
+                if let Some(ask) = ask(&self.find) {
+                    self.library_find.start(atlas, ask);
+                }
+                return;
+            }
+            FindAction::Close => self.library_find.cancel(),
+            _ => {}
+        }
         match a {
             FindAction::Typed(q) => {
                 self.find = Some(q);
@@ -2579,6 +2686,7 @@ impl CodeView {
                 self.find = None;
                 self.find_at = None;
             }
+            FindAction::Library(_) => {}
         }
     }
 
@@ -2700,6 +2808,10 @@ impl CodeView {
             CodeAction::InConstants(f, k) => self.open_constant = Some((f, k)),
             CodeAction::NameValue(a, v, bound) => self.name_value = Some((a, v, bound)),
             CodeAction::InModuleState(item) => self.open_state = Some(item),
+            CodeAction::Touching(t) => {
+                self.touching = Some(t);
+                self.menu = None;
+            }
             CodeAction::CopyLine(line) => {
                 let line = line.or(sel.token.as_ref().map(|t| t.line));
                 self.copy_extra(true, line, ctx, status);
@@ -2716,7 +2828,7 @@ impl CodeView {
                 sel.step = Some(i);
                 sel.show_steps = true;
             }
-            CodeAction::Find(f) => self.find(f, sel),
+            CodeAction::Find(f) => self.find(f, sel, atlas),
             CodeAction::ScrollTo(line) => self.scroll_to = Some(line),
         }
         // The assembly's line of an address, once it has answered.
@@ -3017,22 +3129,29 @@ impl CodeView {
                 false,
                 why,
             );
-            let functions = range.as_ref().map(|r| r.functions);
+            // ATL-59.10: the functions that touch it, listed in the evidence's place.
+            let touching = atlas.touches(rev, library, address);
+            let functions = touching.as_ref().ok().map(|t| t.functions.len());
+            let name = tok
+                .as_ref()
+                .map(|t| t.text.trim().to_string())
+                .unwrap_or_else(|| format!("{address:#x}"));
             push(
                 Group::Go,
-                Pick::Do(Box::new(CodeAction::InModuleState(
-                    range
-                        .as_ref()
-                        .map(|r| super::module_state::Item::Range(r.start, r.end))
-                        .unwrap_or(super::module_state::Item::Global(address)),
-                ))),
+                Pick::Do(Box::new(CodeAction::Touching(super::xref::Touching {
+                    library: library.clone(),
+                    address,
+                    name,
+                }))),
                 EVERY_TOUCH.into(),
                 String::new(),
-                functions.map(|n| n.to_string()),
+                functions.filter(|n| *n > 0).map(|n| n.to_string()),
                 false,
-                range
-                    .is_none()
-                    .then(|| "no function's access to it is measured".to_string()),
+                match &touching {
+                    Ok(t) if t.functions.is_empty() => Some(crate::words::NO_TOUCH.to_string()),
+                    Ok(_) | Err(Refusal::Loading) => None,
+                    Err(r) => Some(crate::words::refusal(r)),
+                },
             );
         }
         push(
@@ -3422,6 +3541,14 @@ impl CodeView {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
+        // ATL-59.11 (board `Menus`): what is known of a function with no name yet says whether
+        // a call site of its library calls it directly, from its facts once they are read.
+        let callee_direct = match self.card.as_ref().map(|c| &c.answer) {
+            Some(Answer::Call(Ok(c))) if unexported(&c.callee).is_some() => {
+                atlas.summary(rev, &c.callee).ok().and_then(|s| s.direct)
+            }
+            _ => None,
+        };
         if let Some(card) = &mut self.card {
             card.shown = card.pos;
             let mut action = None;
@@ -3437,7 +3564,7 @@ impl CodeView {
             .interactable(true)
             .show(ctx, |ui| match (&card.answer, &card.at) {
                 (Answer::Call(answer), Rest::Call(_)) => {
-                    action = call_card(ui, answer, &call_args, function);
+                    action = call_card(ui, answer, &call_args, function, callee_direct);
                 }
                 (Answer::Type(answer), Rest::Type { field, .. }) => {
                     action = type_card(ui, answer, field.as_ref(), &function.library);
@@ -3513,6 +3640,15 @@ impl CodeView {
     }
 
     fn panels(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, sel: &mut Selection) {
+        // ATL-59.10: every function that touches a global.
+        if let Some(touching) = &self.touching {
+            match touching.ui(ui, &*atlas) {
+                super::xref::TouchingOut::Open => {}
+                super::xref::TouchingOut::Close => self.touching = None,
+                super::xref::TouchingOut::Jump(j) => self.go(j, sel),
+            }
+            return;
+        }
         let line = self.line_at(sel);
         let line = line.as_ref();
         let changes = self.changes(atlas);
@@ -4165,6 +4301,15 @@ pub fn facts(s: &atlas_api::Summary) -> Option<String> {
             Some(words)
         })
         .collect();
+    // ATL-59.11 (board `Menus`): a function no export makes reachable from another library,
+    // which no call site of its own calls directly, says so.
+    // First: the line is cut where the column ends.
+    let mut parts = parts;
+    if unexported(&s.function).is_some() {
+        if let Some(words) = crate::words::direct_calls(s.direct.as_ref()) {
+            parts.insert(0, words.to_string());
+        }
+    }
     (!parts.is_empty()).then(|| format!("{}.", capital(&parts.join(" · "))))
 }
 
@@ -4260,6 +4405,7 @@ fn call_card(
     answer: &Result<CallCard, Refusal>,
     args: &[String],
     function: &FunctionId,
+    direct: Option<atlas_api::DirectCalls>,
 ) -> Option<HoverAction> {
     let card = match answer {
         Ok(c) => c,
@@ -4277,6 +4423,9 @@ fn call_card(
             known.push(PASSED.into());
         }
         known.push("Not exported: no other library can call it.".into());
+        if let Some(words) = crate::words::direct_calls(direct.as_ref()) {
+            known.push(format!("{words}."));
+        }
         let rows: Vec<CardRow<'_>> = known
             .iter()
             .map(|k| CardRow {

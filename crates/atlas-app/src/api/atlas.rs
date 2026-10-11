@@ -821,6 +821,36 @@ impl Atlas for App {
         })
     }
 
+    fn touches(
+        &self,
+        at: Revision,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::Touches, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| wb.session.touches(library, address))
+    }
+
+    fn library_find(
+        &self,
+        at: Revision,
+        ask: &atlas_api::FindAsk,
+    ) -> Result<atlas_api::LibraryFound, Refusal> {
+        self.at(at)?;
+        self.found
+            .borrow()
+            .iter()
+            .find(|(r, f)| *r == at && f.ask == *ask)
+            .map(|(_, f)| f.clone())
+            .ok_or_else(|| {
+                missing(format!(
+                    "{:?} was not searched for in {} at this revision: Find over the whole \
+                     library runs it",
+                    ask.text, ask.library
+                ))
+            })
+    }
+
     fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
         self.at(at)?;
         let f = &local.function;
@@ -1033,6 +1063,17 @@ impl Atlas for App {
             let ask = self.review_ask(pr)?;
             return jobs::start_review(&mut self.jobs, &start.job, ask);
         }
+        if let atlas_api::Job::Find { library, .. } = &start.job {
+            let (apart, ids, unshown) = self.find_inputs(library)?;
+            return jobs::start_find(
+                &mut self.jobs,
+                &start.job,
+                start.against,
+                apart,
+                ids,
+                unshown,
+            );
+        }
         let unsaved = !self.history.summary().undo.is_empty();
         let place = self.held.borrow().place();
         jobs::start(&mut self.jobs, &start.job, &place, unsaved)
@@ -1051,6 +1092,9 @@ impl Atlas for App {
             self.keep_review(*made);
             self.history.changed();
             return self.applied(message);
+        }
+        if let jobs::Staged::Found(made) = staged {
+            return self.keep_found(*made, message);
         }
         let mut held = self.held.borrow_mut();
         held.store_libraries = None;
@@ -1074,7 +1118,7 @@ impl Atlas for App {
                 }
                 self.history.discarded();
             }
-            jobs::Staged::Review(_) => {}
+            jobs::Staged::Review(_) | jobs::Staged::Found(_) => {}
         }
         self.applied(message)
     }
@@ -1109,7 +1153,87 @@ impl Atlas for App {
     }
 }
 
+/// How many finished Finds the session keeps the matches of (ATL-59.12).
+const FOUND_KEPT: usize = 8;
+
 impl App {
+    /// ATL-59.12: what a Find over `library` reads: its C apart from the session, and every
+    /// function of its image the code view shows, by identity, by its start: an export by the NID
+    /// its measurement knows it by, any other start as `fn_<address>`; and the exports it
+    /// measures by none of their NIDs, which the code view cannot show, with why.
+    #[allow(clippy::type_complexity)]
+    fn find_inputs(
+        &self,
+        library: &str,
+    ) -> Result<
+        (
+            crate::code::Apart,
+            Vec<(u64, FunctionId)>,
+            Vec<(FunctionId, String)>,
+        ),
+        Refusal,
+    > {
+        self.on(library, |wb| {
+            let code = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| refused(Workbench::NO_CODE))?;
+            let measured = wb.session.shown_measured().map_err(refused)?;
+            let apart = code.apart(&wb.session, measured).map_err(refused)?;
+            let known = &wb.session.measured()["functions"];
+            let id = |function: String| FunctionId {
+                library: library.to_string(),
+                function,
+            };
+            let (mut ids, mut unshown) = (Vec::new(), Vec::new());
+            for (address, nids) in &apart.starts {
+                if nids.is_empty() {
+                    ids.push((*address, id(format!("fn_{address:x}"))));
+                    continue;
+                }
+                match nids.iter().find(|n| known.get(n.as_str()).is_some()) {
+                    Some(nid) => ids.push((*address, id(nid.clone()))),
+                    None => unshown.push((
+                        id(nids[0].clone()),
+                        format!(
+                            "{library} measures none of the NIDs exported at {address:#x}, so its 
+                             code is not shown"
+                        ),
+                    )),
+                }
+            }
+            Ok((apart, ids, unshown))
+        })
+    }
+
+    /// ATL-59.12: a Find finished: its matches kept for [`Atlas::library_find`] at the revision
+    /// it searched, the C it read taken into the session's where decomp is still told what it
+    /// was. Nothing of the project changes, so the revision stays; a find of a revision the
+    /// project has left is refused, its C dropped.
+    fn keep_found(&mut self, made: jobs::Found, message: String) -> Result<Applied, Refusal> {
+        if made.at != self.history.revision() {
+            return Err(refused(format!(
+                "{message}: the project changed while it ran, so it is dropped: find again"
+            )));
+        }
+        let library = made.found.ask.library.clone();
+        let kept = self
+            .on(&library, |wb| {
+                let measured = wb.session.shown_measured().map_err(refused)?;
+                Ok(wb.code.as_ref().map_or(0, |code| {
+                    code.adopt(&wb.session, measured, &made.key, made.read)
+                }))
+            })
+            .unwrap_or(0);
+        let mut found = self.found.borrow_mut();
+        found.retain(|(r, f)| *r == made.at && f.ask != made.found.ask);
+        found.push((made.at, made.found));
+        let excess = found.len().saturating_sub(FOUND_KEPT);
+        found.drain(..excess);
+        drop(found);
+        self.applied(format!("{message}; the C of {kept} more function(s) kept"))
+    }
+
     /// [`Atlas::command`]'s edit applied.
     fn apply(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;

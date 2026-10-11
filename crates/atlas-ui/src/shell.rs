@@ -128,6 +128,11 @@ pub const COMMANDS: &[CommandDef] = &[
     def("go.up", "The line above", Group::Code),
     def("go.down", "The line below", Group::Code),
     def("edit.find", "Find in the code…", Group::Code),
+    def(
+        "edit.find-library",
+        "Find in the whole library…",
+        Group::Code,
+    ),
     def("edit.copy", "Copy", Group::Code),
     def("edit.select-all", "Select everything", Group::Code),
     def("edit.copy-declaration", "Copy the declaration", Group::Code),

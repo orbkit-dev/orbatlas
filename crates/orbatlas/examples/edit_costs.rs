@@ -175,6 +175,8 @@ impl Atlas for Timed {
         global_proposal(t: &TokenAt) -> Result<GlobalProposal, Refusal>;
         type_card(t: &TypeAt) -> Result<TypeCard, Refusal>;
         summary(f: &FunctionId) -> Result<Summary, Refusal>;
+        touches(l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
+        library_find(a: &atlas_api::FindAsk) -> Result<atlas_api::LibraryFound, Refusal>;
         internal(f: &FunctionId) -> Result<Internal, Refusal>;
         image_structures(f: &FunctionId) -> Result<ImageStructures, Refusal>;
         image_structure(s: &StructureAt) -> Result<ImageStructure, Refusal>;
