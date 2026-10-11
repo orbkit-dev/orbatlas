@@ -1096,12 +1096,17 @@ impl Edit {
 }
 
 /// The session's edits since the last save, as Undo and Redo see them: what each would take
-/// back or do again, the last first; `saved` where a save emptied it.
+/// back or do again, the last first; `saved` where a save wrote what it held. A save writes
+/// every file whose check passes (ATL-62): the edits of a file it refused stay, in their order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct History {
     pub undo: Vec<String>,
     pub redo: Vec<String>,
     pub saved: bool,
+    /// What the last save did, file by file, until the next edit, Undo, Redo or Discard
+    /// (ATL-62, board `Saving`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_save: Option<SaveReport>,
 }
 
 impl History {

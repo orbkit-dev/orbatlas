@@ -350,7 +350,8 @@ fn every_atom_is_found_by_its_words() {
                 "Undo Named sceTinyTakesPath",
                 "Discard 2 edits",
                 "3 edits are not saved",
-                "Not saved",
+                "2 of 3 edits saved",
+                "Undo that edit",
             ][..],
         ),
         (

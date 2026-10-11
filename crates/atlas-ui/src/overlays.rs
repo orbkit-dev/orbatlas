@@ -186,6 +186,10 @@ impl AtlasUi {
         cols: crate::blocks::Columns,
     ) -> Vec<&'static str> {
         let mut run = Vec::new();
+        self.saved_now(ctx);
+        if let (Some(part), Some(save)) = (self.saved_partly.clone(), cols.save) {
+            run.extend(self.saved_partly_ui(ctx, save, &part));
+        }
         if let (Some(why), Some(save)) = (self.save_refused.clone(), cols.save) {
             let rows = [vec![AskButton {
                 label: words::STAY,
@@ -355,6 +359,195 @@ impl AtlasUi {
             self.discard_open = false;
         }
         run
+    }
+}
+
+impl AtlasUi {
+    /// A save answered, its report read once it is (ATL-62): where it refused a file, the edits
+    /// of that file stay in the list in their order, and what it did is said under Save.
+    fn saved_now(&mut self, ctx: &egui::Context) {
+        let Some((at, before)) = self.save_pending.clone() else {
+            return;
+        };
+        let (answer, of) = crate::cache::answered(at, || self.atlas.history(at));
+        let history = match answer {
+            Ok(h) if of == at => h,
+            Ok(_) | Err(atlas_api::Refusal::Loading) => {
+                ctx.request_repaint();
+                return;
+            }
+            Err(_) => {
+                self.save_pending = None;
+                return;
+            }
+        };
+        self.save_pending = None;
+        let Some(report) = history.last_save.filter(|r| !r.refused.is_empty()) else {
+            return;
+        };
+        // The window's own words of each edit where it made all of them, else the project's.
+        let mine = before.len() == report.edits.len();
+        let edits: Vec<(String, bool)> = report
+            .edits
+            .iter()
+            .enumerate()
+            .map(|(k, e)| {
+                let words = match before.iter().rev().nth(k).filter(|_| mine) {
+                    Some(d) => match &d.library {
+                        Some(l) => format!("{} · {l}", d.words),
+                        None => d.words.clone(),
+                    },
+                    None => words::plain(&e.said),
+                };
+                (words, e.saved)
+            })
+            .collect();
+        if mine {
+            let kept: Vec<bool> = report.edits.iter().rev().map(|e| !e.saved).collect();
+            let mut keep = kept.iter();
+            self.done = before
+                .into_iter()
+                .filter(|_| *keep.next().unwrap_or(&false))
+                .collect();
+        }
+        self.confirmation = None;
+        self.saved_partly = Some(crate::PartSaved { report, edits });
+    }
+
+    /// The card a save that refused a file leaves under Save (board `Saving`): how many edits
+    /// were written, each edit marked, why the file was not written, Go to it (the cause, Enter)
+    /// and Undo that edit, or what Undo takes back first where that edit is not the last (Undo is
+    /// linear, docs/ui/redesign.md 11.6). Esc closes it; the commands it runs.
+    fn saved_partly_ui(
+        &mut self,
+        ctx: &egui::Context,
+        save: egui::Rect,
+        part: &crate::PartSaved,
+    ) -> Vec<&'static str> {
+        let mut run = Vec::new();
+        let report = &part.report;
+        let Some(first) = report.refused.first() else {
+            return run;
+        };
+        let title = words::saved_of(report.saved(), report.edits.len());
+        let lines: Vec<AskLine<'_>> = part
+            .edits
+            .iter()
+            .map(|(w, saved)| AskLine {
+                words: w,
+                ink: if *saved { Ink::GreenSoft } else { Ink::RedSoft },
+                mark: Some(if *saved { "✓" } else { "✗" }),
+            })
+            .collect();
+        let mut body: Vec<String> = report.refused.iter().map(words::not_written).collect();
+        body.push(words::SAVED_PARTLY_AFTER.to_string());
+        if let Some(k) = first.edit.filter(|k| *k > 0) {
+            if let Some(last) = self.done.last() {
+                body.push(words::undo_first(&last.words, k));
+            }
+        }
+        let body = body.join(" ");
+        let go = first.faults.iter().find(|f| f.function.is_some()).cloned();
+        // A file changed on disk since it was read: written over only when the person says so,
+        // by the save's own confirmation (`Save { confirmed }`).
+        let theirs: Vec<String> = report
+            .refused
+            .iter()
+            .filter(|r| r.changed_on_disk)
+            .map(|r| r.path.clone())
+            .collect();
+        let mut row = Vec::new();
+        if go.is_some() {
+            row.push(AskButton {
+                label: words::GO_TO_IT,
+                kind: ButtonKind::Primary,
+                hint: Some("Enter"),
+            });
+        }
+        if !theirs.is_empty() {
+            row.push(AskButton {
+                label: words::WRITE_MINE,
+                kind: if go.is_some() {
+                    ButtonKind::Secondary
+                } else {
+                    ButtonKind::Primary
+                },
+                hint: None,
+            });
+        }
+        let undo = match first.edit {
+            Some(0) => Some(words::UNDO_THAT_EDIT),
+            Some(_) => Some(words::UNDO_THE_LAST),
+            None => None,
+        };
+        if let Some(label) = undo {
+            row.push(AskButton {
+                label,
+                kind: ButtonKind::Secondary,
+                hint: None,
+            });
+        }
+        let rows = [row];
+        let width = UNSAVED_WIDTH.min(save.right() - 16.0);
+        let at = egui::pos2(save.right() - width, save.bottom() + 8.0);
+        let r = egui::Area::new(Id::new("saved-partly"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                backed(ui, |ui| {
+                    ui.set_width(width);
+                    AskCard::new(AskLook::Warn, &title)
+                        .lines(&lines)
+                        .after(Some(&body))
+                        .rows(&rows)
+                        .note(Some(words::SAVED_PARTLY_NOTE))
+                        .show(ui)
+                })
+            });
+        let (escape, enter) = ctx.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::NONE, Key::Escape),
+                go.is_some() && i.consume_key(Modifiers::NONE, Key::Enter),
+            )
+        });
+        let pressed = r.inner.button.map(|(_, k)| rows[0][k].label);
+        if enter || pressed == Some(words::GO_TO_IT) {
+            if let Some(f) = go.as_ref() {
+                self.go_to_fault(f);
+            }
+            self.saved_partly = None;
+        } else if pressed == Some(words::WRITE_MINE) {
+            let against = self.atlas.revision();
+            let _ = self.atlas.command(Command {
+                against,
+                edit: Edit::Save { confirmed: theirs },
+            });
+            self.saved_partly = None;
+        } else if pressed.is_some() {
+            run.push("edit.undo");
+            self.saved_partly = None;
+        } else if escape {
+            self.saved_partly = None;
+        }
+        run
+    }
+
+    /// The step a contradiction is fixed at, opened (ATL-62's Go to it): its function, and the
+    /// step of its kind and position where its steps are read.
+    fn go_to_fault(&mut self, f: &atlas_api::SaveFault) {
+        let Some(function) = f.function.clone() else {
+            return;
+        };
+        let steps = self.atlas.steps(self.atlas.revision(), &function).ok();
+        self.sel.step = steps.and_then(|s| {
+            s.steps.iter().position(|x| {
+                Some(x.kind.as_str()) == f.step.as_deref()
+                    && (f.position.is_none() || x.position == f.position)
+            })
+        });
+        self.sel.function = Some(function);
+        self.sel.show_steps = true;
+        self.workspace = Workspace::Functions;
     }
 }
 

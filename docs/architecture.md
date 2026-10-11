@@ -244,9 +244,15 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   confirmation is; what opening the project noticed is a strip leading to Project. Board `Saving`:
   `UnsavedList` under the top bar's unsaved edits (the window's own words of each edit, Undo on the
   last), `AskCard` for Discard all (asking twice), for leaving with edits (`quit`) and for a save
-  refused, said under Save. Board `States`: an `InfoCard` says why a screen is empty and the way on
-  (no project, nothing named, nothing of your move, a function that cannot be shown, a search that
-  finds nothing with its close matches), and `views::unread` says what did not load. Board
+  refused, said under Save. A save writes every file whose check passes (ATL-62): the history keeps
+  the edits of a file refused, in their order, laid over by what was written (`History::saved_but`),
+  and `History::last_save` says what it did (`SaveReport`: each edit written or not, each file
+  refused with why, its contradictions with the step each is fixed at, and the edit that last
+  changed it); the card under Save says it with Go to it and Undo that edit, or what Undo takes back
+  first where that edit is not the last; a file changed on disk is written over only by its
+  Write mine over it (`Save { confirmed }`). Board `States`: an `InfoCard` says why a screen is
+  empty and the way on (no project, nothing named, nothing of your move, a function that cannot
+  be shown, a search that finds nothing with its close matches), and `views::unread` says what did not load. Board
   `Firmware`: `FirmwarePick` under the context line; another firmware read takes Functions'
   columns (`views::firmware`: `CompareList` of `Atlas::firmware_comparison`), one compared marks
   the queue, the result (`ResultPanel::compared`) and the code (`CodeCompare` of

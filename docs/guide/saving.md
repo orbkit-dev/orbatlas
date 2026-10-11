@@ -18,8 +18,8 @@ nothing changed, nothing saved.*, and the strip still says the last edit that wa
 
 - **Save** (⌘S) writes every file that has edits: names/ (what goes to the header), the names for
   reading only, sets/, and external/freebsd-man/ for what the names pull from FreeBSD's pages. The
-  strip names the files written, and offers no Undo: a save is not undone. A save writes every edit
-  or none.
+  strip names the files written, and offers no Undo: a save is not undone. A save writes every
+  file whose check passes; a file it refuses keeps its edits, unsaved (below).
 - **Undo the last edit** (⌘Z) and **Redo** (⇧⌘Z), in the palette, step through the edits since the
   last save, as the strip's Undo does. Each edit is one undo step, a Take included.
 
@@ -41,12 +41,24 @@ twice: *Discard 1 unsaved edit?* says the files on disk stay as they are and lis
 are gone for good. **Discard 1 edit** puts the session back as it was on disk; **Keep them**, Enter
 and Esc all keep the edits.
 
-## A save that is refused
+## A save that cannot take everything
 
-A file that changed on disk since it was read is not overwritten: the save is refused, and
-nothing is written. When **Save** in the top bar was pressed, the refusal is said under it: *Not
-saved*, why, and *Your edits are still here, unsaved, waiting for you.* **Keep editing**, or Esc,
-puts it away.
+A save writes every file whose check passes, and names each file it refuses, under **Save**
+where it was pressed: how many edits were written (*1 of 2 edits saved*), each edit marked written
+(✓) or not (✗), and why the file was not written (*names/libSceTiny.yaml was not written: a return
+type is required.*). One refused file never holds the others back. The edits of the file refused
+stay in the unsaved list, in their order; the others are written and gone from it.
+
+- **Go to it** (Enter) opens the step its contradiction is fixed at.
+- **Undo that edit** takes back the edit the file was refused for, where it is the last one. Undo
+  takes edits back the last first, and never in another order: where that edit is not the last,
+  the card says what Undo takes back first, and offers **Undo the last edit**.
+- Esc puts it away.
+
+A file that changed on disk since it was read (another program wrote it, or a checkout) is not
+written over unasked: it is named the same way, and its edits stay. **Write mine over it** saves
+again, writing your version over that file alone; Esc leaves the other version on disk. A save that could not be asked at all is said under Save as *Not saved*, why, and
+*Your edits are still here, unsaved, waiting for you.*; **Keep editing**, or Esc, puts it away.
 
 ## Leaving with unsaved edits
 
@@ -58,8 +70,8 @@ button, ⌘Q, the palette's **Quit**, or open another project.
 The card says how many edits are not saved, and in which libraries (*In libSceTiny.*); **show
 them** lists what each did.
 
-- **Save and quit** saves, then goes on. Enter is this one. When the save is refused, the card
-  stays and says why, and that nothing was saved.
+- **Save and quit** saves, then goes on. Enter is this one. When the save leaves edits unsaved, the
+  card stays and lists them; when it is refused, the card says why, and that nothing was saved.
 - **Quit without saving** goes on and saves nothing.
 - **Stay**, or Esc, stays, and keeps the edits.
 

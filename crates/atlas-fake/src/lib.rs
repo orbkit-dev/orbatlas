@@ -141,6 +141,11 @@ pub struct Recording {
     /// save leave, merged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsaved: Vec<(Edit, atlas_api::Unsaved)>,
+    /// ATL-62: the files the recorded save refused, each with why and where it is fixed: the
+    /// fake's save keeps the edits that changed them, in their order, and writes the rest. Empty
+    /// where it wrote everything, as atlas-app's save over tiny does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub save_refused: Vec<atlas_api::FileRefused>,
     /// ATL-2.5: each library's API structures, each structure and its steps, what is proposed
     /// for its name (`None`) and each field, and each library's module state with each range's
     /// steps.
@@ -275,6 +280,8 @@ pub struct Fake {
     done: Vec<(Recording, Edit, String)>,
     undone: Vec<(Edit, String)>,
     saved: bool,
+    /// ATL-62: what the last save did, until the next change.
+    last_save: Option<atlas_api::SaveReport>,
     jobs: jobs::Jobs,
 }
 
@@ -288,6 +295,7 @@ impl Fake {
             done: Vec::new(),
             undone: Vec::new(),
             saved: false,
+            last_save: None,
             jobs: jobs::Jobs::default(),
         }
     }
@@ -547,6 +555,76 @@ impl Fake {
         }
         self.took(edit);
         self.result_after(edit);
+    }
+
+    /// A save applied (ATL-62): what is written is not undone. Where the recording says files were
+    /// refused, the edits that changed one (by what each leaves unsaved) stay in their order and
+    /// the rest are written; the report says each edit's outcome, and each file refused with the
+    /// edit that last changed it, by its place in Undo's list after the save. A file refused for a
+    /// change on disk that `confirmed` names is written over, as atlas-app's save does.
+    fn saved(&mut self, confirmed: &[String]) {
+        self.undone.clear();
+        self.saved = true;
+        let refused: Vec<atlas_api::FileRefused> = self
+            .recording
+            .save_refused
+            .iter()
+            .filter(|r| !(r.changed_on_disk && confirmed.contains(&r.path)))
+            .cloned()
+            .collect();
+        if refused.is_empty() {
+            self.done.clear();
+            self.last_save = None;
+            return;
+        }
+        let files = |edit: &Edit| -> Vec<(String, String)> {
+            self.recording
+                .unsaved
+                .iter()
+                .find(|(e, _)| e == edit)
+                .map(|(_, u)| {
+                    u.files
+                        .iter()
+                        .filter(|f| !f.parts.is_empty())
+                        .map(|f| (f.library.clone(), f.file.clone()))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let touches = |edit: &Edit, r: &atlas_api::FileRefused| {
+            files(edit)
+                .iter()
+                .any(|(l, f)| *l == r.library && *f == r.file)
+        };
+        let kept = |edit: &Edit| refused.iter().any(|r| touches(edit, r));
+        let edits = self
+            .done
+            .iter()
+            .rev()
+            .map(|(_, e, m)| atlas_api::SavedEdit {
+                said: m.clone(),
+                library: files(e).first().map(|(l, _)| l.clone()).unwrap_or_default(),
+                saved: !kept(e),
+            })
+            .collect();
+        let after: Vec<Edit> = self
+            .done
+            .iter()
+            .rev()
+            .filter(|(_, e, _)| kept(e))
+            .map(|(_, e, _)| e.clone())
+            .collect();
+        let refused: Vec<atlas_api::FileRefused> = refused
+            .iter()
+            .map(|r| atlas_api::FileRefused {
+                edit: r.edit.or_else(|| after.iter().position(|e| touches(e, r))),
+                ..r.clone()
+            })
+            .collect();
+        let keep: Vec<bool> = self.done.iter().map(|(_, e, _)| kept(e)).collect();
+        let mut at = keep.iter();
+        self.done.retain(|_| *at.next().unwrap_or(&false));
+        self.last_save = Some(atlas_api::SaveReport { edits, refused });
     }
 
     /// ATL-55.4: an edit applied leaves its function with the result its after-preview recorded.
@@ -1291,6 +1369,7 @@ impl Atlas for Fake {
             undo: self.done.iter().rev().map(|(_, _, m)| m.clone()).collect(),
             redo: self.undone.iter().rev().map(|(_, m)| m.clone()).collect(),
             saved: self.saved,
+            last_save: self.last_save.clone(),
         })
     }
 
@@ -1328,6 +1407,7 @@ impl Atlas for Fake {
                 };
                 self.recording = before;
                 self.undone.push((edit, message.clone()));
+                self.last_save = None;
                 self.revision = Revision(self.revision.0 + 1);
                 return Ok(Applied {
                     revision: self.revision,
@@ -1344,6 +1424,7 @@ impl Atlas for Fake {
                 let before = self.recording.clone();
                 self.apply(&edit);
                 self.done.push((before, edit, message.clone()));
+                self.last_save = None;
                 self.revision = Revision(self.revision.0 + 1);
                 return Ok(Applied {
                     revision: self.revision,
@@ -1366,19 +1447,17 @@ impl Atlas for Fake {
         self.apply(&command.edit);
         match &command.edit {
             // What is written is not undone; what is discarded has no history left.
-            Edit::Save { .. } => {
-                self.done.clear();
-                self.undone.clear();
-                self.saved = true;
-            }
+            Edit::Save { confirmed } => self.saved(confirmed),
             Edit::Discard => {
                 self.done.clear();
                 self.undone.clear();
+                self.last_save = None;
             }
             edit => {
                 self.done.push((before, edit.clone(), message.clone()));
                 self.undone.clear();
                 self.saved = false;
+                self.last_save = None;
             }
         }
         self.revision = Revision(self.revision.0 + 1);

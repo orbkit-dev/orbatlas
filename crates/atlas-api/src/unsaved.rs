@@ -78,6 +78,69 @@ impl Unsaved {
     }
 }
 
+/// What a save did (ATL-62, docs/ui/redesign.md 12.9, board `Saving`): it writes every file whose
+/// check passes, and names each file it refused with why and where that is fixed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveReport {
+    /// Each edit the save took up, the last first, as [`crate::History::undo`] listed them before
+    /// it: whether the files it changed were written.
+    pub edits: Vec<SavedEdit>,
+    /// Each file the save did not write.
+    pub refused: Vec<FileRefused>,
+}
+
+impl SaveReport {
+    /// The edits written.
+    pub fn saved(&self) -> usize {
+        self.edits.iter().filter(|e| e.saved).count()
+    }
+}
+
+/// An edit a save took up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedEdit {
+    /// What it did, as [`crate::History::undo`] says it.
+    pub said: String,
+    /// The library it changed.
+    pub library: String,
+    /// Whether every file it changed was written. One that was not is still unsaved, in the
+    /// history in its order.
+    pub saved: bool,
+}
+
+/// A file a save did not write, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileRefused {
+    pub library: String,
+    /// `names` or `annotations`, as [`UnsavedFile::file`].
+    pub file: String,
+    /// Where it is, as the save names it.
+    pub path: String,
+    /// The save's own words.
+    pub why: String,
+    /// Changed on disk since it was read: written only once the person confirms it.
+    pub changed_on_disk: bool,
+    /// Each contradiction check found in it, with where it is fixed.
+    pub faults: Vec<SaveFault>,
+    /// The edit that last changed what it was refused for, by its place in
+    /// [`crate::History::undo`] after the save (0: the one Undo takes back next); `None` where no
+    /// edit since the last save changed it.
+    pub edit: Option<usize>,
+}
+
+/// A contradiction a save was refused for, and the step it is fixed at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveFault {
+    /// The function whose entry holds it, where one does.
+    pub function: Option<crate::FunctionId>,
+    /// Its step's kind (`arity`, `param`) and an argument's position (from 0).
+    pub step: Option<String>,
+    pub position: Option<usize>,
+    /// check's code (`fewer-than-the-floor`) and its own words.
+    pub code: String,
+    pub message: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

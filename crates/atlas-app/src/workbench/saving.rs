@@ -81,6 +81,8 @@ impl Workbench {
                     .message
                     .strip_prefix("no source backs the ")
                     .and_then(|r| r.split(':').next())
+                    // ATL-62: else the part the fault is at (`functions.sceFoo.returns`).
+                    .or_else(|| f.at.rsplit('.').next())
                     .unwrap_or("");
                 let (step, position) = match (nid.as_deref(), param) {
                     (None, _) => (None, None),

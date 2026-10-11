@@ -142,7 +142,8 @@ pub fn shortcut_sheet(ui: &mut Ui) -> Option<String> {
     None
 }
 
-/// Board `Saving`: the unsaved edits, Discard all asking, leaving with edits, a save refused.
+/// Board `Saving`: the unsaved edits, Discard all asking, leaving with edits, a save that wrote
+/// what passed and refused a file (ATL-62).
 pub fn saving(ui: &mut Ui) -> Option<String> {
     columns(ui, 4, |ui, k| match k {
         0 => {
@@ -239,19 +240,45 @@ pub fn saving(ui: &mut Ui) -> Option<String> {
                 .map(|b| format!("pressed {b:?}"))
         }
         _ => {
-            caption(ui, "A save that is refused, said where Save was pressed");
-            let rows = [vec![AskButton {
-                label: crate::words::STAY,
-                kind: ButtonKind::Secondary,
-                hint: Some("Esc"),
-            }]];
-            AskCard::new(AskLook::Warn, crate::words::NOT_SAVED)
-                .body(Some(
-                    "names/libSceTiny.yaml changed on disk since it was read",
-                ))
-                .after(Some(crate::words::NOT_SAVED_AFTER))
+            caption(ui, "A save that cannot take everything");
+            let lines = [
+                AskLine {
+                    words: "Described sceTinyTakesPath · libSceTiny",
+                    ink: Ink::GreenSoft,
+                    mark: Some("✓"),
+                },
+                AskLine {
+                    words: "Argument 1 is const char *path · libSceTiny",
+                    ink: Ink::GreenSoft,
+                    mark: Some("✓"),
+                },
+                AskLine {
+                    words: "Named sceTinyPassesSecond · libSceTiny",
+                    ink: Ink::RedSoft,
+                    mark: Some("✗"),
+                },
+            ];
+            let after = format!(
+                "names/libSceTiny.yaml was not written: a return type is required. {}",
+                crate::words::SAVED_PARTLY_AFTER
+            );
+            let rows = [vec![
+                AskButton {
+                    label: crate::words::GO_TO_IT,
+                    kind: ButtonKind::Primary,
+                    hint: Some("Enter"),
+                },
+                AskButton {
+                    label: crate::words::UNDO_THAT_EDIT,
+                    kind: ButtonKind::Secondary,
+                    hint: None,
+                },
+            ]];
+            AskCard::new(AskLook::Warn, &crate::words::saved_of(2, 3))
+                .lines(&lines)
+                .after(Some(&after))
                 .rows(&rows)
-                .note(Some(crate::words::NOT_SAVED_NOTE))
+                .note(Some(crate::words::SAVED_PARTLY_NOTE))
                 .show(ui)
                 .button
                 .map(|b| format!("pressed {b:?}"))

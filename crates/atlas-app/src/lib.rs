@@ -346,6 +346,89 @@ impl Edits {
     pub fn library(&self) -> &str {
         &self.library
     }
+
+    /// Whether going from `self` to `after` changed this library's file `file` (ATL-62): its names
+    /// file, or the annotations file at that path; with `nid`, only where the function's entry
+    /// changed.
+    pub fn changed(&self, after: &Edits, file: &FileOf, nid: Option<&str>) -> bool {
+        match file {
+            FileOf::Names => match nid {
+                Some(n) => entry_of(&self.names, n) != entry_of(&after.names, n),
+                None => self.names != after.names,
+            },
+            FileOf::Annotations(path) => {
+                let doc = |e: &Edits| {
+                    e.annotations
+                        .iter()
+                        .find(|a| a.path.as_path() == path.as_path())
+                        .map(|a| a.doc.clone())
+                };
+                doc(self) != doc(after)
+            }
+        }
+    }
+
+    /// The files of this library a save wrote laid over from `now`, the library after the save
+    /// (ATL-62): what Undo puts back of a file written is what is on disk.
+    pub fn rebase(&mut self, now: &Edits, written: &[FileOf]) {
+        for file in written {
+            match file {
+                FileOf::Names => {
+                    self.names = now.names.clone();
+                    self.dirty = now.dirty;
+                }
+                FileOf::Annotations(path) => {
+                    let current = now
+                        .annotations
+                        .iter()
+                        .find(|a| a.path.as_path() == path.as_path());
+                    let at = self
+                        .annotations
+                        .iter()
+                        .position(|a| a.path.as_path() == path.as_path());
+                    match (at, current) {
+                        (Some(i), Some(c)) => self.annotations[i] = c.clone(),
+                        (Some(i), None) => {
+                            self.annotations.remove(i);
+                        }
+                        (None, Some(c)) => self.annotations.push(c.clone()),
+                        (None, None) => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One file of a library, as a save takes it up (ATL-62).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileOf {
+    Names,
+    Annotations(PathBuf),
+}
+
+impl FileOf {
+    /// As [`atlas_api::UnsavedFile::file`] says it.
+    pub fn word(&self) -> &'static str {
+        match self {
+            FileOf::Names => "names",
+            FileOf::Annotations(_) => "annotations",
+        }
+    }
+}
+
+/// The function entry of `nid` in a names document, as written.
+fn entry_of<'d>(names: &'d Map<String, Value>, nid: &str) -> Option<&'d Value> {
+    names
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        })
 }
 
 /// The document a names file that does not exist yet starts as.

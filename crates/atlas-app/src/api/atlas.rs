@@ -1280,17 +1280,25 @@ impl App {
                         .as_mut()
                         .ok_or_else(|| refused("no library is open: nothing to save"))?;
                     let mut saved = wb.save(&paths);
+                    let files: Vec<Option<(String, crate::FileOf)>> = saved
+                        .results
+                        .iter()
+                        .map(|(p, _)| wb.session.file_of(p))
+                        .collect();
+                    let current = wb.session.library().to_string();
                     let mut preview = self.preview.borrow_mut();
                     if let Some(note) = held.write_transposition(&mut preview.transpositions) {
                         saved.message = format!("{} · {note}", saved.message);
                     }
-                    saved
+                    (saved, files, current)
                 };
-                if !saved.changed_on_disk.is_empty() {
-                    // The files refused: what a front end offers to overwrite.
-                    return Err(refused(saved.message));
+                let (saved, files, current) = saved;
+                if saved.results.iter().all(|(_, r)| r.is_ok()) {
+                    self.history.saved();
+                    return self.applied(saved.message);
                 }
-                self.history.saved();
+                // ATL-62: every file whose check passes is written; the edits of one refused stay.
+                self.partly_saved(&saved, files, &current)?;
                 return self.applied(saved.message);
             }
             Edit::Discard => {

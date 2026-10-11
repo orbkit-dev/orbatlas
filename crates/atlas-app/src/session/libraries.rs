@@ -155,6 +155,26 @@ impl Session {
         self.save_all()
     }
 
+    /// The library a file a save names is of, and which of its files it is (ATL-62); `None` for a
+    /// path no library opened has.
+    pub fn file_of(&self, path: &Path) -> Option<(String, FileOf)> {
+        let of = |lib: &Library| {
+            if lib.path.as_path() == path {
+                return Some((lib.name().to_string(), FileOf::Names));
+            }
+            lib.annotations
+                .iter()
+                .find(|a| a.path.as_path() == path)
+                .map(|_| {
+                    (
+                        lib.name().to_string(),
+                        FileOf::Annotations(path.to_path_buf()),
+                    )
+                })
+        };
+        of(&self.lib).or_else(|| self.others.borrow().values().flatten().find_map(of))
+    }
+
     /// As [`Self::save_all`], overwriting the files in `confirmed` even where they changed on disk:
     /// the person saw the refusal and said to overwrite.
     pub fn save_all_overwriting(

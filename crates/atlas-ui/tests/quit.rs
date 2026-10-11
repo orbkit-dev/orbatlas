@@ -430,3 +430,42 @@ fn save_and_go(h: &mut Harness<'_, AtlasUi>) {
         .expect("the card's Save");
     button(h, label);
 }
+
+/// ATL-62: a save that writes what passes and refuses a file leaves edits unsaved, so Save and
+/// quit stays, saying so, the edits of the file refused still listed. The control is
+/// `save_saves_then_closes`: a save that writes everything closes the window.
+#[test]
+fn a_save_that_leaves_edits_unsaved_keeps_the_window_open() {
+    let mut r = tiny();
+    let returns = leaving("returns");
+    let files = r
+        .unsaved
+        .iter()
+        .find(|(e, _)| *e == returns)
+        .map(|(_, u)| u.files.clone())
+        .expect("what it leaves unsaved");
+    let f = files.first().expect("a file");
+    r.save_refused = vec![atlas_api::FileRefused {
+        library: f.library.clone(),
+        file: f.file.clone(),
+        path: format!("names/{}.yaml", f.library),
+        why: "not saved".into(),
+        changed_on_disk: false,
+        faults: vec![],
+        edit: None,
+    }];
+    let mut h = window(r);
+    edit(&mut h);
+    close(&mut h);
+    save_and_go(&mut h);
+    assert!(
+        !closing(&h),
+        "a save that left edits unsaved closed the window"
+    );
+    assert!(asking(&h));
+    assert!(has(
+        &h,
+        &format!("Not saved: {}", atlas_ui::quit::NOT_ALL_WRITTEN)
+    ));
+    assert!(!unsaved(&h).is_empty());
+}

@@ -362,10 +362,23 @@ pub struct AtlasUi {
     pub unsaved_open: bool,
     pub discard_open: bool,
     pub save_refused: Option<String>,
+    /// ATL-62: a save answered, its report not read yet: the revision it made, and the edits'
+    /// words before it, the last last.
+    save_pending: Option<(atlas_api::Revision, Vec<Done>)>,
+    /// ATL-62, board `Saving`: a save that refused a file, said under Save where it was pressed.
+    pub saved_partly: Option<PartSaved>,
     /// The palette's content as last made, so a row chosen runs what was drawn.
     palette_content: views::palette::Content,
     /// ATL-55.11, board `Firmware`: another firmware read or compared, the viewer's own.
     pub firmware_view: views::firmware::FirmwareView,
+}
+
+/// What a save that refused a file did (ATL-62, board `Saving`): its report, and each edit it took
+/// up in the window's own words, the last first, with whether it was written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartSaved {
+    pub report: atlas_api::SaveReport,
+    pub edits: Vec<(String, bool)>,
 }
 
 /// An edit done, as the unsaved list says it (board `Saving`): what it did, its library, when.
@@ -505,6 +518,8 @@ impl AtlasUi {
             unsaved_open: false,
             discard_open: false,
             save_refused: None,
+            save_pending: None,
+            saved_partly: None,
             palette_content: views::palette::Content::default(),
             firmware_view: views::firmware::FirmwareView::default(),
         }
@@ -574,6 +589,8 @@ impl AtlasUi {
                 }
             };
             self.refused = None;
+            // ATL-62: what a save refused stays said until the next change.
+            self.saved_partly = None;
             let said = words::applied(&e.edit, &applied.message);
             let (text, undo, neutral) = match e.edit {
                 Edit::Undo => match self.done.pop() {
@@ -595,7 +612,16 @@ impl AtlasUi {
                     }
                     None => (said, true, false),
                 },
-                Edit::Save { .. } | Edit::Discard => {
+                // ATL-62: a save writes every file whose check passes; what it refused is read
+                // from its report once it is answered (`overlays::saved_now`), the edits of a
+                // file refused kept in the list in their order.
+                Edit::Save { .. } => {
+                    self.save_pending = Some((applied.revision, std::mem::take(&mut self.done)));
+                    self.undone.clear();
+                    self.save_refused = None;
+                    (said, false, true)
+                }
+                Edit::Discard => {
                     self.done.clear();
                     self.undone.clear();
                     self.save_refused = None;

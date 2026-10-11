@@ -61,6 +61,58 @@ pub const NOT_SAVED_NOTE: &str =
     "This shows where Save was pressed, not in a status bar. Nothing was written.";
 pub const STAY: &str = "Keep editing";
 
+/// A save that wrote what passed and refused a file (ATL-62, board `Saving`).
+pub const GO_TO_IT: &str = "Go to it";
+pub const UNDO_THAT_EDIT: &str = "Undo that edit";
+pub const UNDO_THE_LAST: &str = "Undo the last edit";
+pub const WRITE_MINE: &str = "Write mine over it";
+pub const SAVED_PARTLY_AFTER: &str = "The edit is still here, unsaved, waiting for you.";
+pub const SAVED_PARTLY_NOTE: &str = "This shows where Save was pressed, not in a status bar. A \
+                                     file that is refused never holds the others back.";
+
+/// `2 of 3 edits saved`.
+pub fn saved_of(saved: usize, edits: usize) -> String {
+    let what = if edits == 1 { "edit" } else { "edits" };
+    format!("{saved} of {edits} {what} saved")
+}
+
+/// A file of a library as a person names it: `names/libSceTiny.yaml`, or the image's names for
+/// reading.
+pub fn file_named(library: &str, file: &str) -> String {
+    match file {
+        "names" => format!("names/{library}.yaml"),
+        _ => format!("{library}'s names for reading"),
+    }
+}
+
+/// Why a file was not written, in plain words: its first contradiction, a change on disk, or the
+/// save's own words.
+pub fn not_written(r: &atlas_api::FileRefused) -> String {
+    let file = file_named(&r.library, &r.file);
+    if r.changed_on_disk {
+        return format!(
+            "{file} changed on disk since it was read: what is there now is another version than \
+             the one your edits were made on, so it was not written over."
+        );
+    }
+    let why = match r.faults.first() {
+        Some(f) => super::plain(&f.message),
+        None => super::plain(r.why.strip_prefix("not saved ").unwrap_or(&r.why)),
+    };
+    let why = why.trim_end_matches('.');
+    format!("{file} was not written: {why}.")
+}
+
+/// What Undo takes back first where the edit a file was refused for is not the last (Undo is
+/// linear, docs/ui/redesign.md 11.6): `Undo takes back "Argument 2 is const char *to" first; that
+/// edit is 2 back.`
+pub fn undo_first(last: &str, back: usize) -> String {
+    format!(
+        "Undo takes back the last edit first, \u{201c}{last}\u{201d}; that edit is {} back.",
+        back + 1
+    )
+}
+
 /// `Discard 3 unsaved edits?`
 pub fn discard_question(n: usize) -> String {
     if n == 1 {

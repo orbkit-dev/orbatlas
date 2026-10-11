@@ -16,6 +16,8 @@ pub struct History<S> {
     undone: Vec<Entry<S>>,
     saved: bool,
     revision: Revision,
+    /// What the last save did, until the next change (ATL-62).
+    last_save: Option<atlas_api::SaveReport>,
 }
 
 impl<S: Clone> History<S> {
@@ -25,6 +27,7 @@ impl<S: Clone> History<S> {
             undone: Vec::new(),
             saved: false,
             revision,
+            last_save: None,
         }
     }
 
@@ -54,6 +57,7 @@ impl<S: Clone> History<S> {
         });
         self.undone.clear();
         self.saved = false;
+        self.last_save = None;
         self.bump()
     }
 
@@ -69,6 +73,7 @@ impl<S: Clone> History<S> {
                 why: "nothing to undo".into(),
             });
         };
+        self.last_save = None;
         let answer = (e.before.clone(), format!("undone: {}", e.message));
         self.undone.push(e);
         let rev = self.bump();
@@ -84,6 +89,7 @@ impl<S: Clone> History<S> {
                 why: "nothing to redo".into(),
             });
         };
+        self.last_save = None;
         let answer = (e.after.clone(), format!("redone: {}", e.message));
         self.done.push(e);
         let rev = self.bump();
@@ -95,13 +101,45 @@ impl<S: Clone> History<S> {
         self.done.clear();
         self.undone.clear();
         self.saved = true;
+        self.last_save = None;
         self.bump()
+    }
+
+    /// A save that wrote some files and refused others (ATL-62): the edits `keep` says changed a
+    /// file it refused stay, in their order, each laid over by `rebase` (a file written is, for
+    /// Undo, what is on disk now); the others are written and gone, nothing of them to undo.
+    /// Nothing is left to redo. `report` is what the save did.
+    pub fn saved_but(
+        &mut self,
+        keep: impl Fn(&S, &S) -> bool,
+        mut rebase: impl FnMut(&mut S),
+        report: atlas_api::SaveReport,
+    ) -> Revision {
+        self.done.retain(|e| keep(&e.before, &e.after));
+        for e in &mut self.done {
+            rebase(&mut e.before);
+            rebase(&mut e.after);
+        }
+        self.undone.clear();
+        self.saved = true;
+        self.last_save = Some(report);
+        self.bump()
+    }
+
+    /// Each edit since the last save, the last first: its state before and after, and what it
+    /// did.
+    pub fn entries(&self) -> impl Iterator<Item = (&S, &S, &str)> {
+        self.done
+            .iter()
+            .rev()
+            .map(|e| (&e.before, &e.after, e.message.as_str()))
     }
 
     /// A discard: every unsaved edit dropped, and its history with it.
     pub fn discarded(&mut self) -> Revision {
         self.done.clear();
         self.undone.clear();
+        self.last_save = None;
         self.bump()
     }
 
@@ -121,6 +159,7 @@ impl<S: Clone> History<S> {
                 .map(|e| e.message.clone())
                 .collect(),
             saved: self.saved,
+            last_save: self.last_save.clone(),
         }
     }
 }
@@ -198,5 +237,34 @@ mod tests {
         let mut g = two_edits();
         g.undo(Revision(3)).expect("undone");
         assert_eq!(g.summary().redo, vec!["c named".to_string()]);
+    }
+
+    /// ATL-62: a save that refused one file keeps the edits that changed it, in their order, laid
+    /// over by what was written, and drops the others; Undo then takes back the kept one, never
+    /// one written. The control: a save that wrote everything keeps nothing to undo.
+    #[test]
+    fn a_partial_save_keeps_the_edits_of_the_file_it_refused() {
+        let mut h: History<String> = History::new(Revision(1));
+        h.edited("x1 y1".into(), "x2 y1".into(), "x changed".into());
+        h.edited("x2 y1".into(), "x2 y2".into(), "y changed".into());
+        // x was refused; y was written, so what Undo puts back of y is y2.
+        let keep = |b: &String, a: &String| b[..2] != a[..2];
+        let report = atlas_api::SaveReport::default();
+        h.saved_but(keep, |s| *s = format!("{} y2", &s[..2]), report.clone());
+        let summary = h.summary();
+        assert_eq!(vec!["x changed".to_string()], summary.undo);
+        assert_eq!(Some(report), summary.last_save);
+        let (state, message, _) = h.undo(h.revision()).expect("undone");
+        assert_eq!(
+            ("x1 y2", "undone: x changed"),
+            (state.as_str(), message.as_str())
+        );
+        assert_eq!(None, h.summary().last_save, "the report outlives a change");
+        // Control: everything written, nothing is left to undo.
+        let mut all: History<String> = History::new(Revision(1));
+        all.edited("x1".into(), "x2".into(), "x changed".into());
+        all.saved_but(|_, _| false, |_| {}, atlas_api::SaveReport::default());
+        assert!(all.summary().undo.is_empty());
+        assert!(all.undo(all.revision()).is_err());
     }
 }

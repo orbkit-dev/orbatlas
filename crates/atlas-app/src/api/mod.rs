@@ -1026,6 +1026,125 @@ impl App {
             message,
         })
     }
+
+    /// A save that refused some files (ATL-62, docs/ui/redesign.md 12.9): the history keeps the
+    /// edits that changed a file it refused, in their order, laid over by what was written, and
+    /// drops the rest; the report says each edit's outcome and each file refused, with its
+    /// contradictions, where each is fixed, and the edit that last changed it. `files` is each
+    /// result's library and file, `current` the library open before the save, open again after.
+    fn partly_saved(
+        &mut self,
+        saved: &crate::workbench::Saved,
+        files: Vec<Option<(String, crate::FileOf)>>,
+        current: &str,
+    ) -> Result<(), Refusal> {
+        use std::collections::BTreeMap;
+        let mut written: BTreeMap<String, Vec<crate::FileOf>> = BTreeMap::new();
+        let mut refused_files: Vec<atlas_api::FileRefused> = Vec::new();
+        let mut of_refused: Vec<(String, crate::FileOf)> = Vec::new();
+        for ((path, r), file) in saved.results.iter().zip(files) {
+            let Some((library, file)) = file else {
+                continue;
+            };
+            match r {
+                Ok(()) => written.entry(library).or_default().push(file),
+                Err(why) => {
+                    let changed = saved.changed_on_disk.contains(path);
+                    // check's contradictions in a names file, each with where it is fixed.
+                    let faults = if file == crate::FileOf::Names && !changed {
+                        self.on(&library, |wb| Ok(wb.save_faults()))
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|f| atlas_api::SaveFault {
+                                function: f.nid.map(|n| FunctionId {
+                                    library: f.library.clone(),
+                                    function: n,
+                                }),
+                                step: f.step.and_then(|k| {
+                                    serde_json::to_value(k)
+                                        .ok()
+                                        .and_then(|v| v.as_str().map(str::to_string))
+                                }),
+                                position: f.position,
+                                code: f.code,
+                                message: f.message,
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    refused_files.push(atlas_api::FileRefused {
+                        library: library.clone(),
+                        file: file.word().into(),
+                        path: path.display().to_string(),
+                        why: why.clone(),
+                        changed_on_disk: changed,
+                        faults,
+                        edit: None,
+                    });
+                    of_refused.push((library, file));
+                }
+            }
+        }
+        // What each library holds now, for the files of it a save wrote.
+        let mut now: BTreeMap<String, Edits> = BTreeMap::new();
+        for library in written.keys() {
+            if of_refused.iter().any(|(l, _)| l == library) {
+                now.insert(library.clone(), self.edits_of(library)?);
+            }
+        }
+        self.on(current, |_| Ok(()))?;
+        let keep = |b: &Edits, a: &Edits| {
+            of_refused
+                .iter()
+                .any(|(l, f)| l == b.library() && b.changed(a, f, None))
+        };
+        let edits: Vec<atlas_api::SavedEdit> = self
+            .history
+            .entries()
+            .map(|(b, a, said)| atlas_api::SavedEdit {
+                said: said.to_string(),
+                library: b.library().to_string(),
+                saved: !keep(b, a),
+            })
+            .collect();
+        // The edit that last changed each file refused, by its place in Undo's list after the
+        // save: the one that changed the entry of its first contradiction, else any change of it.
+        let kept: Vec<(&Edits, &Edits)> = self
+            .history
+            .entries()
+            .filter(|(b, a, _)| keep(b, a))
+            .map(|(b, a, _)| (b, a))
+            .collect();
+        for (r, (library, file)) in refused_files.iter_mut().zip(&of_refused) {
+            let nid = r
+                .faults
+                .iter()
+                .find_map(|f| f.function.as_ref().map(|g| g.function.clone()));
+            let changed = |nid: Option<&str>| {
+                kept.iter()
+                    .position(|(b, a)| b.library() == library && b.changed(a, file, nid))
+            };
+            r.edit = nid
+                .as_deref()
+                .and_then(|n| changed(Some(n)))
+                .or_else(|| changed(None));
+        }
+        let report = atlas_api::SaveReport {
+            edits,
+            refused: refused_files,
+        };
+        self.history.saved_but(
+            keep,
+            |e| {
+                if let (Some(n), Some(w)) = (now.get(e.library()), written.get(e.library())) {
+                    e.rebase(n, w);
+                }
+            },
+            report,
+        );
+        Ok(())
+    }
 }
 
 impl App {

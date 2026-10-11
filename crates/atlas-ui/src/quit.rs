@@ -121,10 +121,20 @@ impl Quit {
                     edit: Edit::Save { confirmed: vec![] },
                 });
                 match saved {
-                    Ok(_) => {
-                        let leave = self.leave.take();
-                        self.clear();
-                        leave
+                    // ATL-62: a save writes every file whose check passes, and what it refused is
+                    // still unsaved: what is unsaved is asked again, and it goes on only once
+                    // nothing is.
+                    Ok(applied) => {
+                        let at = applied.revision;
+                        let (left, of) = crate::cache::answered(at, || atlas.unsaved(at));
+                        if of == at && left.as_ref().is_ok_and(Unsaved::is_empty) {
+                            let leave = self.leave.take();
+                            self.clear();
+                            return leave;
+                        }
+                        self.unsaved = None;
+                        self.error = Some(NOT_ALL_WRITTEN.into());
+                        None
                     }
                     Err(r) => {
                         self.error = Some(crate::words::refusal(&r));
@@ -236,6 +246,8 @@ impl Quit {
 }
 
 /// The dialog's words (board `Saving`).
+/// A save that left edits unsaved (ATL-62): the dialog stays.
+pub const NOT_ALL_WRITTEN: &str = "Not every file was written: the edits listed are still unsaved.";
 pub const SAVE_AND_QUIT: &str = "Save and quit";
 pub const QUIT_WITHOUT_SAVING: &str = "Quit without saving";
 pub const SAVE_AND_OPEN: &str = "Save and open";
