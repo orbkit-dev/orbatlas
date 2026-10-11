@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atlas_probe::Module;
 
 use crate::callsites::{self, Class};
-use crate::sce::{self, SceImage};
+use crate::sce::{self, Platform, SceImage};
 
 /// An import as the image names it: its NID (or plain name) and library.
 pub type Imported = (String, Option<String>);
@@ -47,6 +47,7 @@ pub enum Jump {
 
 /// A decrypted image, read once.
 pub struct Image {
+    platform: Platform,
     module: Module,
     /// Function exports of every library the image exports, by address.
     exports: BTreeMap<u64, Vec<String>>,
@@ -66,7 +67,7 @@ impl Image {
     pub fn read(raw: Vec<u8>) -> Result<Image, String> {
         let elf = sce::unwrap_self(raw)?;
         let sce_image = SceImage::parse(&elf).map_err(|e| e.to_string())?;
-        let module = Module::parse_with(&elf, &sce::load_spec()).map_err(|e| e.to_string())?;
+        let module = Module::parse_with(&elf, &sce_image.load_spec()).map_err(|e| e.to_string())?;
         let mut exports: BTreeMap<u64, Vec<String>> = BTreeMap::new();
         for e in sce_image.exports.iter().filter(|e| e.is_function) {
             exports.entry(e.address).or_default().push(e.nid.clone());
@@ -111,6 +112,7 @@ impl Image {
             }
         }
         Ok(Image {
+            platform: sce_image.platform,
             module,
             exports,
             plt,
@@ -119,6 +121,11 @@ impl Image {
             imports,
             defined,
         })
+    }
+
+    /// The loader the image is laid out for.
+    pub fn platform(&self) -> Platform {
+        self.platform
     }
 
     pub fn module(&self) -> &Module {

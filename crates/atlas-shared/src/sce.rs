@@ -42,3 +42,26 @@ pub const DT_SCE_SYMTAB: u64 = 0x6100_0039;
 pub const DT_SCE_SYMENT: u64 = 0x6100_003B;
 pub const DT_SCE_HASHSZ: u64 = 0x6100_003D;
 pub const DT_SCE_SYMTABSZ: u64 = 0x6100_003F;
+/// The attributes of an imported library, as many as there are import library tags, on PS4 and
+/// PS5 alike.
+pub const DT_SCE_IMPORT_LIB_ATTR: u64 = 0x6100_0019;
+
+// PS5 (ATL-66.1), read from the 7.00 dump, not from any description: no image of it has
+// PT_SCE_DYNLIBDATA, its string and symbol tables are the standard DT_STRTAB and DT_SYMTAB, and five
+// tags no PS4 image of the 11.00 store carries name what PS4's do. The file name is an offset into
+// DT_STRTAB; each other value is laid out as its PS4 counterpart's (an id in the top 16 bits, a
+// version, an offset into DT_STRTAB in the low 32), and each symbol's `#lib#mod` ids resolve to
+// them. DT_SCE_EXPORT_LIB_ATTR, DT_SCE_IMPORT_LIB_ATTR, DT_SCE_HASHSZ and DT_SCE_SYMTABSZ keep
+// PS4's numbers there. The program header types PS4 calls PT_SCE_MODULEPARAM and PT_SCE_PROCPARAM
+// are there too (libkernel's module param begins with PS4's size and magic).
+
+/// PS5's original file name, where PS4 has [`DT_SCE_ORIGINAL_FILENAME`].
+pub const DT_PS5_ORIGINAL_FILENAME: u64 = 0x6100_0041;
+/// PS5's module info: the image's own module, where PS4 has [`DT_SCE_MODULE_INFO`].
+pub const DT_PS5_MODULE_INFO: u64 = 0x6100_0043;
+/// PS5's needed module, where PS4 has [`DT_SCE_NEEDED_MODULE`].
+pub const DT_PS5_NEEDED_MODULE: u64 = 0x6100_0045;
+/// PS5's exported library, where PS4 has [`DT_SCE_EXPORT_LIB`].
+pub const DT_PS5_EXPORT_LIB: u64 = 0x6100_0047;
+/// PS5's imported library, where PS4 has [`DT_SCE_IMPORT_LIB`].
+pub const DT_PS5_IMPORT_LIB: u64 = 0x6100_0049;

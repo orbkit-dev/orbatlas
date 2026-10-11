@@ -1371,3 +1371,27 @@ fn the_recorded_measurements_are_what_this_ingest_gives() {
     assert!(cut(newer.0.clone(), &older.1) != older.1);
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+/// ATL-66.1: a PS5 module reads, but this ingest measures PS4's only (measuring PS5 is ATL-66.3),
+/// so it is refused, naming the platform, never measured as a PS4 one. The control is the same code
+/// laid out as a PS4 module, which `run_ingest` measures in every test above.
+#[test]
+fn a_ps5_image_is_refused_by_the_ps4_ingest() {
+    let dir = std::env::temp_dir().join(format!("atlas-measure-ps5-{}", std::process::id()));
+    let module = atlas_testkit::sce::build_ps5(&dir, &[]).unwrap_or_else(|e| panic!("{e}"));
+    let options = Options {
+        library: LIBRARY.into(),
+        firmware: Some("n/a".into()),
+        source_path: Some("tests/synthetic/tiny.c".into()),
+        ..Options::default()
+    };
+    let why = ingest(&module, &options).expect_err("refused").to_string();
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(
+        why.contains("a ps5 image, which this ingest does not measure"),
+        "{why}"
+    );
+    let ps4 = build_module(&dir.join("ps4"), &[]).unwrap_or_else(|e| panic!("{e}"));
+    assert!(ingest(&ps4, &options).is_ok());
+    std::fs::remove_dir_all(&dir).ok();
+}

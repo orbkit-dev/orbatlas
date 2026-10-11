@@ -172,8 +172,9 @@ impl Context {
         Ok(dir)
     }
 
-    /// Every image of `dir`, read once per firmware. An image that does not read as Sony's is not
-    /// one a library can be measured from, and is left out.
+    /// Every image of `dir`, read once per firmware. An image that does not read (a file of the
+    /// directory that is no Sony image among them) is refused, naming it and why: nothing in the
+    /// store's system modules is left out unsaid.
     fn images(&mut self, firmware: &str, dir: &Path) -> Result<&[Image], String> {
         if !self.images.contains_key(firmware) {
             let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -184,25 +185,33 @@ impl Context {
                 .collect();
             paths.sort();
             let mut images = Vec::new();
+            let mut unread = Vec::new();
             for path in paths {
-                let Ok(bytes) = std::fs::read(&path) else {
-                    continue;
-                };
-                let Ok(elf) = atlas_image::sce::unwrap_self(bytes) else {
-                    continue;
-                };
-                let Ok(sce) = atlas_image::sce::SceImage::parse(&elf) else {
-                    continue;
-                };
-                images.push(Image {
-                    name: path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned(),
-                    module: sce.module,
-                    libraries: sce.libraries,
-                });
+                let read = std::fs::read(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(atlas_image::sce::unwrap_self)
+                    .and_then(|elf| {
+                        atlas_image::sce::SceImage::parse(&elf).map_err(|e| e.to_string())
+                    });
+                match read {
+                    Ok(sce) => images.push(Image {
+                        name: path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                        module: sce.module,
+                        libraries: sce.libraries,
+                    }),
+                    Err(why) => unread.push(format!("{}: {why}", path.display())),
+                }
+            }
+            if !unread.is_empty() {
+                return Err(format!(
+                    "{} of the store's images of firmware {firmware} do not read: {}",
+                    unread.len(),
+                    unread.join("; ")
+                ));
             }
             self.images.insert(firmware.to_string(), images);
         }

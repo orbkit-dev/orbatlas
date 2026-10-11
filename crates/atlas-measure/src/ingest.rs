@@ -557,6 +557,15 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     let elf = atlas_image::sce::unwrap_self(bytes.clone())
         .or_else(|e| fail(format!("{}: {e}", path.display())))?;
     let image = SceImage::parse(&elf).or_else(|e| fail(format!("{}: {e}", path.display())))?;
+    // ATL-66.1: the reader reads a PS5 image, but measuring one is ATL-66.3's, by its own spec and into
+    // its own root (ps4-abi decision-29): until then it is refused, never measured as a PS4 one.
+    if image.platform != sce::Platform::Ps4 {
+        return fail(format!(
+            "{}: a {} image, which this ingest does not measure (it measures PS4's)",
+            path.display(),
+            image.platform.name()
+        ));
+    }
     let module_name = match (&options.module, &image.module) {
         (Some(m), _) | (None, Some(m)) => m.clone(),
         (None, None) => return fail(format!("{}: no DT_SCE_MODULE_INFO", path.display())),

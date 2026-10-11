@@ -19,11 +19,13 @@
 //!   external variable through the GOT.
 
 use atlas_shared::sce::{
-    DT_SCE_EXPORT_LIB, DT_SCE_EXPORT_LIB_ATTR, DT_SCE_FINGERPRINT, DT_SCE_HASH, DT_SCE_HASHSZ,
-    DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_ATTR, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE,
-    DT_SCE_ORIGINAL_FILENAME, DT_SCE_PLTGOT, DT_SCE_PLTREL, DT_SCE_PLTRELSZ, DT_SCE_RELA,
-    DT_SCE_RELAENT, DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMENT, DT_SCE_SYMTAB,
-    DT_SCE_SYMTABSZ, ET_SCE_DYNAMIC, PT_SCE_DYNLIBDATA, PT_SCE_MODULEPARAM, PT_SCE_RELRO,
+    DT_PS5_EXPORT_LIB, DT_PS5_IMPORT_LIB, DT_PS5_MODULE_INFO, DT_PS5_NEEDED_MODULE,
+    DT_PS5_ORIGINAL_FILENAME, DT_SCE_EXPORT_LIB, DT_SCE_EXPORT_LIB_ATTR, DT_SCE_FINGERPRINT,
+    DT_SCE_HASH, DT_SCE_HASHSZ, DT_SCE_IMPORT_LIB, DT_SCE_IMPORT_LIB_ATTR, DT_SCE_JMPREL,
+    DT_SCE_MODULE_ATTR, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE, DT_SCE_ORIGINAL_FILENAME,
+    DT_SCE_PLTGOT, DT_SCE_PLTREL, DT_SCE_PLTRELSZ, DT_SCE_RELA, DT_SCE_RELAENT, DT_SCE_RELASZ,
+    DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMENT, DT_SCE_SYMTAB, DT_SCE_SYMTABSZ, ET_SCE_DYNAMIC,
+    PT_SCE_DYNLIBDATA, PT_SCE_MODULEPARAM, PT_SCE_RELRO,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -754,6 +756,213 @@ fn make_oelf(elf: &Elf, exports: &[Sym], original: &str, spec: &Spec) -> Result<
     Ok(out)
 }
 
+// --- PS5 ------------------------------------------------------------------------------------------
+
+/// The ELF tags a PS5 module is given anew; every other tag lld wrote is kept as it is.
+const DT_NEEDED: u64 = 1;
+const DT_HASH: u64 = 4;
+const DT_STRTAB: u64 = 5;
+const DT_SYMTAB: u64 = 6;
+const DT_STRSZ: u64 = 10;
+const DT_SYMENT: u64 = 11;
+const DT_SONAME: u64 = 14;
+const DT_GNU_HASH: u64 = 0x6FFF_FEF5;
+
+/// The layout of a PS5 module (ATL-66.1), as the 7.00 dump's modules are laid out and as
+/// atlas-shared names their tags, and nothing of their bytes: lld's output with its own
+/// relocations, PLT and GOT where lld put them; a new string and symbol table, the symbols in
+/// lld's `.dynsym` order (so no relocation moves) and named `<nid>#<lib>#<mod>`; one-bucket
+/// `DT_HASH`; a new dynamic array with the standard tables by address and PS5's module and library
+/// tags, the whole in a `PT_LOAD` of no access at the end, as the dump's are; the module param as
+/// `PT_SCE_MODULEPARAM`; no `PT_SCE_DYNLIBDATA` and no section headers.
+///
+/// The ids, as the dump's: the module itself 0, the library it exports 1 (`<nid>#B#A`), and, when
+/// it imports, the library 0 of the needed module 1 (`<nid>#A#B`), distinct from those.
+fn make_ps5(elf: &Elf, exports: &[Sym], original: &str, spec: &Spec) -> Result<Vec<u8>, String> {
+    let exported: BTreeMap<&str, ()> = exports.iter().map(|s| (s.name.as_str(), ())).collect();
+    let mut st = Strtab::new();
+    let module = st.add(spec.module);
+    let soname = st.add(&format!("{}.prx", spec.module));
+    let file = st.add(original);
+    let from = spec
+        .imports_from
+        .map(|lib| (st.add(lib), st.add(&format!("{lib}.prx"))));
+    let mut syms: Vec<(u64, u8, u8, u16, u64, u64)> = Vec::new();
+    let mut named = BTreeMap::new();
+    for s in &elf.dynsym {
+        let name = if s.idx == 0 {
+            String::new()
+        } else if !s.defined() && matches!(s.bind(), 1 | 2) && spec.imports_from.is_some() {
+            format!("{}#{}#{}", crate::nid(&s.name), sce_id(0), sce_id(1))
+        } else if s.defined() && exported.contains_key(s.name.as_str()) {
+            named.insert(s.name.as_str(), ());
+            format!("{}#{}#{}", crate::nid(&s.name), sce_id(1), sce_id(0))
+        } else {
+            s.name.clone()
+        };
+        syms.push((st.add(&name), s.info, s.other, s.shndx, s.value, s.size));
+    }
+    // An export lld kept out of `.dynsym` goes after it, where no relocation names it.
+    for s in exports
+        .iter()
+        .filter(|s| !named.contains_key(s.name.as_str()))
+    {
+        let name = format!("{}#{}#{}", crate::nid(&s.name), sce_id(1), sce_id(0));
+        syms.push((st.add(&name), s.info, s.other, s.shndx, s.value, s.size));
+    }
+    let mut symtab = Vec::new();
+    for (name, info, other, shndx, value, size) in &syms {
+        symtab.extend((*name as u32).to_le_bytes());
+        symtab.push(*info);
+        symtab.push(*other);
+        symtab.extend(shndx.to_le_bytes());
+        symtab.extend(value.to_le_bytes());
+        symtab.extend(size.to_le_bytes());
+    }
+    let hash = sce_hash(syms.len() as u32);
+
+    let loads: Vec<&Phdr> = elf.phdrs.iter().filter(|p| p.kind == PT_LOAD).collect();
+    let end = loads
+        .iter()
+        .map(|p| p.vaddr + p.memsz)
+        .max()
+        .ok_or("no PT_LOAD")?;
+    let vaddr = align(end, PAGE);
+    let offset = align(elf.data.len() as u64, PAGE);
+    let mut blob = Vec::new();
+    let mut place = |payload: &[u8], al: u64| {
+        let at = align(blob.len() as u64, al);
+        blob.resize(at as usize, 0);
+        blob.extend(payload);
+        vaddr + at
+    };
+    let strtab_at = place(&st.buf, 1);
+    let symtab_at = place(&symtab, 8);
+    let hash_at = place(&hash, 8);
+
+    let mut t: Vec<(u64, u64)> = Vec::new();
+    if let Some((lib, needed)) = from {
+        t.push((DT_NEEDED, needed));
+        // Version 1.1 of module 1, version 1 of library 0, as the dump's needed modules are written.
+        t.push((
+            DT_PS5_NEEDED_MODULE,
+            (1 << 48) | (1 << 40) | (1 << 32) | lib,
+        ));
+        t.push((DT_PS5_IMPORT_LIB, (1 << 32) | lib));
+        t.push((DT_SCE_IMPORT_LIB_ATTR, 0x9));
+    }
+    t.push((DT_SONAME, soname));
+    t.push((DT_PS5_MODULE_INFO, (1 << 40) | (1 << 32) | module));
+    t.push((DT_PS5_ORIGINAL_FILENAME, file));
+    t.push((DT_PS5_EXPORT_LIB, (1 << 48) | (1 << 32) | module));
+    t.push((DT_SCE_EXPORT_LIB_ATTR, (1 << 48) | 0x1));
+    for &(tag, v) in &elf.dynamic {
+        if !matches!(
+            tag,
+            DT_NEEDED
+                | DT_HASH
+                | DT_STRTAB
+                | DT_SYMTAB
+                | DT_STRSZ
+                | DT_SYMENT
+                | DT_SONAME
+                | DT_GNU_HASH
+        ) {
+            t.push((tag, v));
+        }
+    }
+    t.push((DT_SYMTAB, symtab_at));
+    t.push((DT_SYMENT, 24));
+    t.push((DT_STRTAB, strtab_at));
+    t.push((DT_STRSZ, st.buf.len() as u64));
+    t.push((DT_HASH, hash_at));
+    t.push((DT_SCE_SYMTABSZ, symtab.len() as u64));
+    t.push((DT_SCE_HASHSZ, hash.len() as u64));
+    t.push((0, 0));
+    let dynamic: Vec<u8> = t
+        .iter()
+        .flat_map(|(a, b)| a.to_le_bytes().into_iter().chain(b.to_le_bytes()))
+        .collect();
+    let dynamic_at = place(&dynamic, 16);
+    let dynlen = dynamic.len() as u64;
+
+    let tables = Phdr {
+        kind: PT_LOAD,
+        flags: 0,
+        offset,
+        vaddr,
+        paddr: vaddr,
+        filesz: blob.len() as u64,
+        memsz: blob.len() as u64,
+        align: PAGE,
+    };
+    let out_dynamic = Phdr {
+        kind: PT_DYNAMIC,
+        flags: 0x6,
+        offset: offset + (dynamic_at - vaddr),
+        vaddr: dynamic_at,
+        paddr: dynamic_at,
+        filesz: dynlen,
+        memsz: dynlen,
+        align: 8,
+    };
+    let param = elf
+        .shdrs
+        .iter()
+        .find(|s| s.name == ".data.sce_module_param")
+        .ok_or("no .data.sce_module_param")?;
+    let param_size = u64_at(&elf.data, param.offset as usize);
+    if param_size < 0x18 || u32_at(&elf.data, param.offset as usize + 8) != MODULEPARAM_MAGIC {
+        return Err("no module parameter block in .data.sce_module_param".into());
+    }
+    let out_param = Phdr {
+        kind: PT_SCE_MODULEPARAM,
+        flags: 0x4,
+        offset: param.offset,
+        vaddr: param.addr,
+        paddr: param.addr,
+        filesz: param_size,
+        memsz: param_size,
+        align: 8,
+    };
+    let mut phdrs: Vec<Phdr> = elf
+        .phdrs
+        .iter()
+        .map(|p| {
+            if p.kind == PT_DYNAMIC {
+                out_dynamic
+            } else {
+                *p
+            }
+        })
+        .collect();
+    phdrs.push(out_param);
+    phdrs.push(tables);
+
+    let mut out = elf.data.clone();
+    out[7] = SCE_ABIVERSION;
+    out[16..18].copy_from_slice(&ET_SCE_DYNAMIC.to_le_bytes());
+    out[0x38..0x3a].copy_from_slice(&(phdrs.len() as u16).to_le_bytes());
+    // No section headers, as the dump's modules have none: nothing reads one.
+    out[0x28..0x30].copy_from_slice(&0u64.to_le_bytes());
+    out[0x3c..0x40].copy_from_slice(&[0; 4]);
+    let need = elf.phoff + phdrs.len() * elf.phentsize;
+    let first = loads.iter().map(|p| p.offset).min().unwrap_or(0);
+    if need as u64 > first {
+        return Err(format!(
+            "{} program headers do not fit before the first segment",
+            phdrs.len()
+        ));
+    }
+    for (i, p) in phdrs.iter().enumerate() {
+        let at = elf.phoff + i * elf.phentsize;
+        out[at..at + 56].copy_from_slice(&p.pack());
+    }
+    out.resize(offset as usize, 0);
+    out.extend(blob);
+    Ok(out)
+}
+
 /// The clang pins.toml pins. ⚠ Missing it is a failure, never a skip.
 fn clang() -> Result<PathBuf, String> {
     Ok(crate::pins::llvm_bin()?.join("clang"))
@@ -815,6 +1024,41 @@ pub fn build_exporting_as(
             exports: &exports,
             imports_from: None,
         },
+    )
+}
+
+/// tiny.c built as a PS5 module, `<out>/tiny.ps5.prx` (ATL-66.1): what [`build`] builds, laid out
+/// as the 7.00 dump's modules are (no `PT_SCE_DYNLIBDATA`, the standard tables, PS5's module and
+/// library tags; see `make_ps5`). `extra` goes to the compiler.
+pub fn build_ps5(out: &Path, extra: &[&str]) -> Result<PathBuf, String> {
+    build_laid_out(
+        out,
+        extra,
+        &Spec {
+            source: "tiny.c",
+            stem: "tiny",
+            module: MODULE,
+            exports: EXPORTS,
+            imports_from: None,
+        },
+        true,
+    )
+}
+
+/// tiny_caller.c built as a PS5 module, `<out>/tiny_caller.ps5.prx`: module libSceTinyCaller,
+/// importing tiny.c's exports from libSceTiny by NID, as [`build_caller`] does on PS4.
+pub fn build_caller_ps5(out: &Path) -> Result<PathBuf, String> {
+    build_laid_out(
+        out,
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &Spec {
+            source: "tiny_caller.c",
+            stem: "tiny_caller",
+            module: CALLER_MODULE,
+            exports: CALLER_EXPORTS,
+            imports_from: Some(MODULE),
+        },
+        true,
     )
 }
 
@@ -1066,6 +1310,12 @@ pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, Strin
 }
 
 fn build_spec(out: &Path, extra: &[&str], spec: &Spec) -> Result<PathBuf, String> {
+    build_laid_out(out, extra, spec, false)
+}
+
+/// `spec` built, laid out as a PS4 module (`<stem>.oelf`) or, with `ps5`, as a PS5 one
+/// (`<stem>.ps5.prx`, [`make_ps5`]).
+fn build_laid_out(out: &Path, extra: &[&str], spec: &Spec, ps5: bool) -> Result<PathBuf, String> {
     let here = synthetic_dir();
     // Its sha256 is pinned in pins.toml.
     let ldscript = here.join("sce.ld");
@@ -1102,8 +1352,18 @@ fn build_spec(out: &Path, extra: &[&str], spec: &Spec) -> Result<PathBuf, String
             .ok_or_else(|| format!("{original} defines no {name}"))?;
         exports.push(s.clone());
     }
-    let oelf = make_oelf(&elf, &exports, &original, spec)?;
-    let path = out.join(format!("{}.oelf", spec.stem));
-    std::fs::write(&path, oelf).map_err(|e| e.to_string())?;
+    let (image, name) = if ps5 {
+        (
+            make_ps5(&elf, &exports, &original, spec)?,
+            format!("{}.ps5.prx", spec.stem),
+        )
+    } else {
+        (
+            make_oelf(&elf, &exports, &original, spec)?,
+            format!("{}.oelf", spec.stem),
+        )
+    };
+    let path = out.join(name);
+    std::fs::write(&path, image).map_err(|e| e.to_string())?;
     Ok(path)
 }

@@ -295,6 +295,31 @@ fn what_the_project_or_the_store_does_not_hold_is_refused_naming_it() {
     assert_eq!(0, code, "{err}");
 }
 
+/// ATL-66.1: an image of the store's system modules that does not read is refused, naming it and
+/// why, never left out. The control is the same store without it, which measures.
+#[test]
+fn an_image_that_does_not_read_is_reported_never_dropped() {
+    let w = World::new("unread");
+    let broken = w.lib().join("libSceBroken.sprx");
+    std::fs::write(&broken, b"not an image").expect("written");
+    let (code, _, err) = w.run(w.library("libSceTiny"));
+    assert_eq!(1, code);
+    assert!(
+        err.contains(&format!("{}: neither an ELF nor a SELF", broken.display())),
+        "{err}"
+    );
+    let mut ctx = Context::open(&w.project, &w.locator(), w.cache(), None).expect("opens");
+    let why = ctx.libraries("11.00").expect_err("refused");
+    assert!(
+        why.contains("1 of the store's images of firmware 11.00 do not read"),
+        "{why}"
+    );
+
+    std::fs::remove_file(&broken).expect("removed");
+    let (code, _, err) = w.run(w.library("libSceTiny"));
+    assert_eq!(0, code, "{err}");
+}
+
 /// Every file below `dir`, relative, with its bytes.
 fn tree(dir: &Path) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();

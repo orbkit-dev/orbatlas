@@ -5,7 +5,8 @@
 //! (ATL-5.11; ps4-abi's abi-core/tests/probe_sce.rs, callsites.rs and ghidra_image.rs at f6c51e4):
 //! a shared prober on libSceIme, libkernel's listing against the pinned llvm-objdump, sceKernelStat
 //! run to its syscall, libSceSaveData's call sites, and libkernel written as Ghidra's XML and loaded
-//! by the pinned decomp in under 2 s. No console binary enters this repository: every image is read
+//! by the pinned decomp in under 2 s; and every lib* module of the first PS5 dump, 7.00, read by the
+//! PS5 variant (ATL-66.1). No console binary enters this repository: every image is read
 //! from the store, `$ORBATLAS_STORE`, read only.
 //!
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them with
@@ -25,13 +26,17 @@ use atlas_image::sce::{load_spec, nid, unwrap_self, SceImage};
 use atlas_probe::{disassemble, probe, Module, ProbeConfig, Prober, RelocKind};
 use support::ghidra::{chunks, decomp, decompile_all, exports, ghidra, scratch, word, write};
 
-/// `<store>/ps4/firmware/11.00/system/common/lib`, of `$ORBATLAS_STORE`.
-fn lib() -> PathBuf {
-    let store = std::env::var_os("ORBATLAS_STORE")
+/// `$ORBATLAS_STORE`.
+fn store() -> PathBuf {
+    std::env::var_os("ORBATLAS_STORE")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .expect("this test reads the store: set ORBATLAS_STORE (cargo xtask store-tests)");
-    store.join("ps4/firmware/11.00/system/common/lib")
+        .expect("this test reads the store: set ORBATLAS_STORE (cargo xtask store-tests)")
+}
+
+/// `<store>/ps4/firmware/11.00/system/common/lib`.
+fn lib() -> PathBuf {
+    store().join("ps4/firmware/11.00/system/common/lib")
 }
 
 /// A site as the test compares it: address, class, containing function.
@@ -228,4 +233,135 @@ fn libkernel_is_written_and_loaded_in_under_two_seconds() {
     let out = decomp(&g, &xml, "");
     assert!(!out.contains("successfully loaded"), "{out}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// `<store>/ps5/firmware/7.00`, of `$ORBATLAS_STORE` (ATL-66.1).
+fn ps5_dump() -> PathBuf {
+    store().join("ps5/firmware/7.00")
+}
+
+/// Every file under `dir` whose name begins with `lib`, sorted.
+fn lib_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    for entry in entries {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            lib_files(&path, out);
+        } else if path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("lib"))
+        {
+            out.push(path);
+        }
+    }
+    out.sort();
+}
+
+/// ATL-66.1 over the first PS5 dump: every lib* module of 7.00 reads as a PS5 image, its module
+/// named, its exports by NID under the libraries it names, each import's library and module named
+/// through PS5's tags, and its image and relocation tables read; a module that does not is named
+/// with why. The counts are the dump's, and its exported NIDs are the ones the owner's survey
+/// counted (40,772); every relocation is applied but DTPMOD64. Of the 1,136 NIDs the reference
+/// measured on PS4 libkernel (libkernel.sprx with libkernel_sys.sprx), PS5's libkernel.sprx exports
+/// 1,018 and its libkernel_sys.sprx 1,133. The controls are tests/ps5.rs's.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn every_lib_module_of_the_ps5_dump_reads_as_a_ps5_image() {
+    let mut files = Vec::new();
+    lib_files(&ps5_dump(), &mut files);
+    let mut unread = Vec::new();
+    let (mut exports, mut imports, mut libraries, mut relocations) = (0, 0, 0, 0);
+    let mut nids = BTreeSet::new();
+    let mut kernel = std::collections::BTreeMap::new();
+    let (mut gapped, mut tls) = (Vec::new(), 0);
+    for path in &files {
+        let why = |e: String| format!("{}: {e}", path.display());
+        let read = (|| {
+            let elf = unwrap_self(std::fs::read(path).map_err(|e| e.to_string())?)?;
+            let image = SceImage::parse(&elf).map_err(|e| e.to_string())?;
+            if image.platform != atlas_image::sce::Platform::Ps5 {
+                return Err(format!("read as {}", image.platform.name()));
+            }
+            if image.module.is_none() {
+                return Err("no module named".into());
+            }
+            let sites = atlas_image::callsites::Image::parse(&elf)?;
+            if let Some(i) = sites
+                .imports
+                .iter()
+                .find(|i| i.raw.contains('#') && (i.library.is_none() || i.module.is_none()))
+            {
+                return Err(format!("the import {} names no library or module", i.raw));
+            }
+            let module = Module::parse_with(&elf, &image.load_spec()).map_err(|e| e.to_string())?;
+            let gaps = atlas_image::sce::relocation_gaps(&module)?;
+            Image::read(elf)?;
+            Ok((image, module.relocations.len(), gaps))
+        })();
+        match read {
+            Ok((image, relocs, gaps)) => {
+                if gaps.nowhere > 0 || gaps.unsupported.keys().any(|t| *t != 16) {
+                    gapped.push(format!("{}: {gaps:?}", path.display()));
+                }
+                tls += usize::from(!gaps.complete());
+                exports += image.exports.len();
+                imports += image.imports.len();
+                libraries += image.libraries.len();
+                relocations += relocs;
+                nids.extend(image.exports.iter().map(|e| e.nid.clone()));
+                if let Some(name @ ("libkernel.sprx" | "libkernel_sys.sprx")) =
+                    path.file_name().and_then(|n| n.to_str())
+                {
+                    kernel.insert(name.to_string(), image);
+                }
+            }
+            Err(e) => unread.push(why(e)),
+        }
+    }
+    eprintln!(
+        "{} lib* modules: {exports} exports ({} distinct NIDs), {imports} imports, {libraries} \
+         libraries, {relocations} relocations",
+        files.len(),
+        nids.len()
+    );
+    assert!(unread.is_empty(), "{unread:#?}");
+    assert_eq!(files.len(), 340);
+    assert_eq!(nids.len(), 40_772);
+    assert_eq!(
+        (exports, imports, libraries, relocations),
+        (52_811, 29_700, 609, 779_080),
+        "the dump's counts"
+    );
+    // Every relocation applied where atlas-probe maps it, but R_X86_64_DTPMOD64 (16), which it does
+    // not apply, in eleven modules (as ten of 11.00's PS4 modules carry it).
+    assert!(gapped.is_empty(), "{gapped:#?}");
+    assert_eq!(tls, 11);
+
+    assert_eq!(
+        kernel["libkernel.sprx"].module.as_deref(),
+        Some("libkernel")
+    );
+    let measured = atlas_testkit::reference::json("measured/libkernel.json");
+    let ps4: BTreeSet<&str> = measured["functions"]
+        .as_object()
+        .expect("functions by NID")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let on_ps5 = |name: &str| -> usize {
+        let nids: BTreeSet<&str> = kernel[name]
+            .exports
+            .iter()
+            .map(|e| e.nid.as_str())
+            .collect();
+        ps4.intersection(&nids).count()
+    };
+    let seen = (
+        on_ps5("libkernel.sprx"),
+        on_ps5("libkernel_sys.sprx"),
+        ps4.len(),
+    );
+    eprintln!("of PS4 libkernel's NIDs, libkernel and libkernel_sys export {seen:?}");
+    assert_eq!(seen, (1018, 1133, 1136));
 }

@@ -8,23 +8,39 @@
 //! Written from the same public description of the SCE dynamic tags that orbsdk's
 //! `tools/nids/sceelf.py` is (orbsdk doc-18); the constants are that file's. Carried from ps4-abi's
 //! `abi-core/src/sce.rs` (ATL-5.5).
+//!
+//! PS5 (ATL-66.1) is a variant beside PS4 (ps4-abi decision-29 §6b), told apart by what the image
+//! carries ([`Platform`]): its images keep the standard string, symbol and relocation tables and name
+//! their module and libraries with tags of their own (`DT_PS5_*` in atlas-shared, read from the 7.00
+//! dump). Both are read by one path, [`tables`] then [`SceImage::parse`]; the call-site reader reads
+//! the same tables.
 
 use atlas_probe::sandbox::RelocSummary;
 use atlas_probe::{LoadSpec, Module, RelocKind, RelocTable, Sandbox, TableBase};
 use atlas_shared::sce::{
-    DT_SCE_EXPORT_LIB, DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_INFO, DT_SCE_PLTRELSZ,
-    DT_SCE_RELA, DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMTAB, DT_SCE_SYMTABSZ,
-    PT_SCE_DYNLIBDATA, PT_SCE_RELRO,
+    DT_PS5_EXPORT_LIB, DT_PS5_IMPORT_LIB, DT_PS5_MODULE_INFO, DT_PS5_NEEDED_MODULE,
+    DT_SCE_EXPORT_LIB, DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE,
+    DT_SCE_PLTRELSZ, DT_SCE_RELA, DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMTAB,
+    DT_SCE_SYMTABSZ, PT_SCE_DYNLIBDATA, PT_SCE_RELRO,
 };
 
+const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
+
+const DT_PLTRELSZ: u64 = 2;
+const DT_STRTAB: u64 = 5;
+const DT_SYMTAB: u64 = 6;
+const DT_RELA: u64 = 7;
+const DT_RELASZ: u64 = 8;
+const DT_STRSZ: u64 = 10;
+const DT_JMPREL: u64 = 23;
 
 const STT_FUNC: u8 = 2;
 
 /// Sony's base64 alphabet; the library and module ids in a symbol's `#lib#mod` suffix use it.
 use atlas_shared::SCE_ALPHABET as ALPHABET;
 
-/// The SCE loader's `LoadSpec`: also map `PT_SCE_RELRO`, and apply the relocation tables that
+/// The PS4 loader's `LoadSpec` ([`Platform::load_spec`] is either platform's): also map `PT_SCE_RELRO`, and apply the relocation tables that
 /// `DT_SCE_RELA` and `DT_SCE_JMPREL` name inside `PT_SCE_DYNLIBDATA`.
 pub fn load_spec() -> LoadSpec {
     let table = |addr_tag, size_tag| RelocTable {
@@ -104,6 +120,64 @@ pub fn relocation_gaps(module: &Module) -> Result<RelocGaps, String> {
     })
 }
 
+/// Which console's loader an image's tables are laid out for, read from what the image carries,
+/// never guessed (ps4-abi decision-29 §6b: a PS5 variant beside PS4's, no generic layer; ATL-66.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Platform {
+    /// `PT_SCE_DYNLIBDATA`, with the SCE string, symbol and relocation tables as offsets into it.
+    Ps4,
+    /// No `PT_SCE_DYNLIBDATA`: the standard `DT_STRTAB`, `DT_SYMTAB`, `DT_RELA` and `DT_JMPREL`, and
+    /// PS5's module and library tags (`DT_PS5_MODULE_INFO` among them).
+    Ps5,
+}
+
+/// The tags that name a platform's own module, the modules it needs and the libraries it exports
+/// and imports.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Tags {
+    pub module_info: u64,
+    pub needed_module: u64,
+    pub export_lib: u64,
+    pub import_lib: u64,
+}
+
+impl Platform {
+    /// Its name as the store and a measured file write it (`atlas_shared::platforms`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Platform::Ps4 => "ps4",
+            Platform::Ps5 => "ps5",
+        }
+    }
+
+    /// How atlas-probe maps and relocates an image of this platform: PS4's [`load_spec`], and on
+    /// PS5 the standard one, `PT_LOAD` and the relocation tables `DT_RELA` and `DT_JMPREL` name by
+    /// address, which is what its images carry.
+    pub fn load_spec(self) -> LoadSpec {
+        match self {
+            Platform::Ps4 => load_spec(),
+            Platform::Ps5 => LoadSpec::default(),
+        }
+    }
+
+    pub(crate) fn tags(self) -> Tags {
+        match self {
+            Platform::Ps4 => Tags {
+                module_info: DT_SCE_MODULE_INFO,
+                needed_module: DT_SCE_NEEDED_MODULE,
+                export_lib: DT_SCE_EXPORT_LIB,
+                import_lib: DT_SCE_IMPORT_LIB,
+            },
+            Platform::Ps5 => Tags {
+                module_info: DT_PS5_MODULE_INFO,
+                needed_module: DT_PS5_NEEDED_MODULE,
+                export_lib: DT_PS5_EXPORT_LIB,
+                import_lib: DT_PS5_IMPORT_LIB,
+            },
+        }
+    }
+}
+
 /// One entry of the SCE symbol table that the image itself defines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Export {
@@ -117,10 +191,15 @@ pub struct Export {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SceImage {
-    /// `DT_SCE_MODULE_INFO`'s name, when the image has one.
+    /// The loader the image's tables are laid out for.
+    pub platform: Platform,
+    /// The module info's name (`DT_SCE_MODULE_INFO`, PS5's `DT_PS5_MODULE_INFO`), when the image has
+    /// one.
     pub module: Option<String>,
     /// The names of the libraries it exports, sorted.
     pub libraries: Vec<String>,
+    /// The names of the modules it needs, sorted.
+    pub needed_modules: Vec<String>,
     /// Every defined, non-local symbol whose library the image names, in table order.
     pub exports: Vec<Export>,
     /// Every undefined symbol whose library the image names: what it calls into, as `(nid, library)`.
@@ -135,6 +214,10 @@ pub enum SceError {
     MissingSegment(&'static str),
     MissingTag(&'static str),
     OutOfBounds(&'static str),
+    /// An ELF with neither PS4's `PT_SCE_DYNLIBDATA` nor PS5's module info tag.
+    NotSce,
+    /// An ELF with both, which no loader's image of either console is.
+    BothPlatforms,
 }
 
 impl std::fmt::Display for SceError {
@@ -144,6 +227,16 @@ impl std::fmt::Display for SceError {
             SceError::MissingSegment(what) => write!(f, "no {what}; not a Sony image"),
             SceError::MissingTag(what) => write!(f, "no {what} in the dynamic section"),
             SceError::OutOfBounds(what) => write!(f, "{what} lies outside the file"),
+            SceError::NotSce => write!(
+                f,
+                "neither PT_SCE_DYNLIBDATA (PS4) nor the module info tag {DT_PS5_MODULE_INFO:#x} \
+                 (PS5); not a Sony image"
+            ),
+            SceError::BothPlatforms => write!(
+                f,
+                "both PT_SCE_DYNLIBDATA (PS4) and the module info tag {DT_PS5_MODULE_INFO:#x} (PS5): \
+                 the image is laid out for neither loader"
+            ),
         }
     }
 }
@@ -185,50 +278,144 @@ pub fn decode_id(s: &str) -> Option<u64> {
 /// A symbol's NID (decision-3: atlas-shared's, the one copy).
 pub use atlas_shared::nid;
 
+/// Where an image's string, symbol and relocation tables lie in the file, as `(offset, size)`, and
+/// its dynamic tags: what [`SceImage::parse`] and [`crate::callsites`] read an image by, one reading
+/// for both.
+#[derive(Debug, Clone)]
+pub(crate) struct Tables {
+    pub platform: Platform,
+    pub tags: Vec<(u64, u64)>,
+    pub strtab: (u64, u64),
+    pub symtab: (u64, u64),
+    /// `None` when the image names no such table.
+    pub jmprel: Option<(u64, u64)>,
+    pub rela: Option<(u64, u64)>,
+}
+
+impl Tables {
+    /// The value of the first `want` tag.
+    pub fn tag(&self, want: u64) -> Option<u64> {
+        self.tags.iter().find(|(t, _)| *t == want).map(|(_, v)| *v)
+    }
+
+    fn required(&self, want: u64, name: &'static str) -> Result<u64, SceError> {
+        self.tag(want).ok_or(SceError::MissingTag(name))
+    }
+}
+
+/// The tables of `d`, its platform read from what it carries: `PT_SCE_DYNLIBDATA` is PS4's, the
+/// module info tag `DT_PS5_MODULE_INFO` PS5's; neither is [`SceError::NotSce`], both
+/// [`SceError::BothPlatforms`].
+pub(crate) fn tables(d: &[u8]) -> Result<Tables, SceError> {
+    if d.get(..4) != Some(b"\x7fELF".as_slice()) {
+        return Err(SceError::NotElf);
+    }
+    let phoff = u64_at(d, 0x20, "the program header offset")?;
+    let phentsize = u64::from(u16_at(d, 0x36, "the program header size")?);
+    let phnum = u64::from(u16_at(d, 0x38, "the program header count")?);
+    let mut dynamic = None;
+    let mut dynlib = None;
+    // (vaddr, file offset, file size) of every PT_LOAD: where an address lies in the file.
+    let mut loads = Vec::new();
+    for i in 0..phnum {
+        let at = phoff + i * phentsize;
+        let kind = u32_at(d, at, "a program header")?;
+        let offset = u64_at(d, at + 8, "a program header")?;
+        let vaddr = u64_at(d, at + 16, "a program header")?;
+        let filesz = u64_at(d, at + 32, "a program header")?;
+        match kind {
+            PT_LOAD => loads.push((vaddr, offset, filesz)),
+            PT_DYNAMIC if dynamic.is_none() => dynamic = Some((offset, filesz)),
+            PT_SCE_DYNLIBDATA if dynlib.is_none() => dynlib = Some(offset),
+            _ => {}
+        }
+    }
+    let (dynoff, dynsz) = dynamic.ok_or(SceError::MissingSegment("PT_DYNAMIC"))?;
+    let mut tags = Vec::new();
+    for i in 0..dynsz / 16 {
+        let tag = u64_at(d, dynoff + i * 16, "the dynamic section")?;
+        if tag == 0 {
+            break;
+        }
+        tags.push((tag, u64_at(d, dynoff + i * 16 + 8, "the dynamic section")?));
+    }
+    let ps5 = tags.iter().any(|(t, _)| *t == DT_PS5_MODULE_INFO);
+    let platform = match (dynlib, ps5) {
+        (Some(_), false) => Platform::Ps4,
+        (None, true) => Platform::Ps5,
+        (Some(_), true) => return Err(SceError::BothPlatforms),
+        (None, false) => return Err(SceError::NotSce),
+    };
+    let mut t = Tables {
+        platform,
+        tags,
+        strtab: (0, 0),
+        symtab: (0, 0),
+        jmprel: None,
+        rela: None,
+    };
+    match (platform, dynlib) {
+        (Platform::Ps4, Some(base)) => {
+            let at = |v: u64| base.checked_add(v).ok_or(SceError::OutOfBounds("a table"));
+            t.strtab = (
+                at(t.required(DT_SCE_STRTAB, "DT_SCE_STRTAB")?)?,
+                t.required(DT_SCE_STRSZ, "DT_SCE_STRSZ")?,
+            );
+            t.symtab = (
+                at(t.required(DT_SCE_SYMTAB, "DT_SCE_SYMTAB")?)?,
+                t.required(DT_SCE_SYMTABSZ, "DT_SCE_SYMTABSZ")?,
+            );
+            t.jmprel = match t.tag(DT_SCE_JMPREL) {
+                Some(v) => Some((at(v)?, t.tag(DT_SCE_PLTRELSZ).unwrap_or(0))),
+                None => None,
+            };
+            t.rela = match t.tag(DT_SCE_RELA) {
+                Some(v) => Some((at(v)?, t.tag(DT_SCE_RELASZ).unwrap_or(0))),
+                None => None,
+            };
+        }
+        _ => {
+            // An address, as a standard ELF's tags give it, at its place in the file.
+            let file = |v: u64, what: &'static str| {
+                loads
+                    .iter()
+                    .find(|(vaddr, _, filesz)| *vaddr <= v && v - vaddr < *filesz)
+                    .map(|(vaddr, offset, _)| offset + (v - vaddr))
+                    .ok_or(SceError::OutOfBounds(what))
+            };
+            t.strtab = (
+                file(t.required(DT_STRTAB, "DT_STRTAB")?, "the string table")?,
+                t.required(DT_STRSZ, "DT_STRSZ")?,
+            );
+            // The standard tags give no symbol table size; PS5's images carry PS4's tag for it.
+            t.symtab = (
+                file(t.required(DT_SYMTAB, "DT_SYMTAB")?, "the symbol table")?,
+                t.required(DT_SCE_SYMTABSZ, "DT_SCE_SYMTABSZ")?,
+            );
+            t.jmprel = match t.tag(DT_JMPREL) {
+                Some(v) => Some((
+                    file(v, "the PLT relocations")?,
+                    t.tag(DT_PLTRELSZ).unwrap_or(0),
+                )),
+                None => None,
+            };
+            t.rela = match t.tag(DT_RELA) {
+                Some(v) => Some((file(v, "the relocations")?, t.tag(DT_RELASZ).unwrap_or(0))),
+                None => None,
+            };
+        }
+    }
+    Ok(t)
+}
+
 impl SceImage {
+    /// The image in `d`, a PS4 or a PS5 one, as [`tables`] tells them apart.
     pub fn parse(d: &[u8]) -> Result<SceImage, SceError> {
-        if d.get(..4) != Some(b"\x7fELF".as_slice()) {
-            return Err(SceError::NotElf);
-        }
-        let phoff = u64_at(d, 0x20, "the program header offset")?;
-        let phentsize = u64::from(u16_at(d, 0x36, "the program header size")?);
-        let phnum = u64::from(u16_at(d, 0x38, "the program header count")?);
-        // (type, file offset, file size) of the first header of each kind asked for.
-        let mut dynamic = None;
-        let mut dynlib = None;
-        for i in 0..phnum {
-            let at = phoff + i * phentsize;
-            let kind = u32_at(d, at, "a program header")?;
-            let offset = u64_at(d, at + 8, "a program header")?;
-            let filesz = u64_at(d, at + 32, "a program header")?;
-            match kind {
-                PT_DYNAMIC if dynamic.is_none() => dynamic = Some((offset, filesz)),
-                PT_SCE_DYNLIBDATA if dynlib.is_none() => dynlib = Some(offset),
-                _ => {}
-            }
-        }
-        let (dynoff, dynsz) = dynamic.ok_or(SceError::MissingSegment("PT_DYNAMIC"))?;
-        let base = dynlib.ok_or(SceError::MissingSegment("PT_SCE_DYNLIBDATA"))?;
-        let mut tags = Vec::new();
-        for i in 0..dynsz / 16 {
-            let tag = u64_at(d, dynoff + i * 16, "the dynamic section")?;
-            if tag == 0 {
-                break;
-            }
-            tags.push((tag, u64_at(d, dynoff + i * 16 + 8, "the dynamic section")?));
-        }
-        let first = |want: u64, name: &'static str| {
-            tags.iter()
-                .find(|(t, _)| *t == want)
-                .map(|(_, v)| *v)
-                .ok_or(SceError::MissingTag(name))
-        };
-        let stroff = base + first(DT_SCE_STRTAB, "DT_SCE_STRTAB")?;
-        let strsz = first(DT_SCE_STRSZ, "DT_SCE_STRSZ")?;
+        let t = tables(d)?;
         let strtab = slice(
             d,
-            stroff,
-            usize::try_from(strsz).map_err(|_| SceError::OutOfBounds("the string table"))?,
+            t.strtab.0,
+            usize::try_from(t.strtab.1).map_err(|_| SceError::OutOfBounds("the string table"))?,
             "the string table",
         )?;
         let string = |off: u64| -> Result<String, SceError> {
@@ -243,26 +430,27 @@ impl SceImage {
             Ok(String::from_utf8_lossy(&rest[..end]).into_owned())
         };
 
+        let tags = t.platform.tags();
         let mut module = None;
         let mut libraries = std::collections::BTreeMap::new();
         let mut import_libraries = std::collections::BTreeMap::new();
-        for &(tag, v) in &tags {
-            match tag {
-                DT_SCE_MODULE_INFO if module.is_none() => {
-                    module = Some(string(v & 0xffff_ffff)?);
+        let mut needed = std::collections::BTreeSet::new();
+        for &(tag, v) in &t.tags {
+            let name = || string(v & 0xffff_ffff);
+            if tag == tags.module_info {
+                if module.is_none() {
+                    module = Some(name()?);
                 }
-                DT_SCE_EXPORT_LIB => {
-                    libraries.insert(v >> 48, string(v & 0xffff_ffff)?);
-                }
-                DT_SCE_IMPORT_LIB => {
-                    import_libraries.insert(v >> 48, string(v & 0xffff_ffff)?);
-                }
-                _ => {}
+            } else if tag == tags.export_lib {
+                libraries.insert(v >> 48, name()?);
+            } else if tag == tags.import_lib {
+                import_libraries.insert(v >> 48, name()?);
+            } else if tag == tags.needed_module {
+                needed.insert(name()?);
             }
         }
 
-        let symoff = base + first(DT_SCE_SYMTAB, "DT_SCE_SYMTAB")?;
-        let symsz = first(DT_SCE_SYMTABSZ, "DT_SCE_SYMTABSZ")?;
+        let (symoff, symsz) = t.symtab;
         let mut exports = Vec::new();
         let mut imports = Vec::new();
         for i in 0..symsz / 24 {
@@ -301,11 +489,18 @@ impl SceImage {
         let mut names: Vec<String> = libraries.into_values().collect();
         names.sort();
         Ok(SceImage {
+            platform: t.platform,
             module,
             libraries: names,
+            needed_modules: needed.into_iter().collect(),
             exports,
             imports,
         })
+    }
+
+    /// How atlas-probe maps and relocates this image: its platform's [`Platform::load_spec`].
+    pub fn load_spec(&self) -> LoadSpec {
+        self.platform.load_spec()
     }
 }
 

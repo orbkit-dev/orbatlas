@@ -13,10 +13,7 @@
 //! titles a corpus may hold is the measurement's rule (ps4-abi decision-10, -13), not a fact of an image,
 //! and moves with the corpora (atlas-measure).
 
-use atlas_shared::sce::{
-    DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_NEEDED_MODULE, DT_SCE_PLTRELSZ, DT_SCE_RELA,
-    DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMTAB, DT_SCE_SYMTABSZ, PT_SCE_DYNLIBDATA,
-};
+use crate::sce::SceError;
 use std::collections::{BTreeMap, BTreeSet};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, OpKind};
@@ -31,7 +28,6 @@ const DT_STRTAB: u64 = 5;
 const DT_SYMTAB: u64 = 6;
 const DT_RELA: u64 = 7;
 const DT_RELASZ: u64 = 8;
-const DT_STRSZ: u64 = 10;
 const DT_JMPREL: u64 = 23;
 
 const R_X86_64_64: u32 = 1;
@@ -100,6 +96,19 @@ pub struct Direct {
     pub function: Option<(u64, u64)>,
 }
 
+/// Where an image's string, symbol and relocation tables lie in the file, and the tags that name
+/// its imported libraries and needed modules (none on a plain ELF).
+struct Tables {
+    stroff: usize,
+    symoff: usize,
+    symsz: usize,
+    jmprel: Option<usize>,
+    pltrelsz: usize,
+    rela: Option<usize>,
+    relasz: usize,
+    names: Option<(u64, u64)>,
+}
+
 struct Phdr {
     kind: u32,
     flags: u32,
@@ -108,7 +117,7 @@ struct Phdr {
     filesz: u64,
 }
 
-/// A decrypted PS4 image, or a plain ELF built here, read far enough to find its call sites.
+/// A decrypted PS4 or PS5 image, or a plain ELF built here, read far enough to find its call sites.
 pub struct Image<'a> {
     data: &'a [u8],
     phdrs: Vec<Phdr>,
@@ -176,40 +185,76 @@ impl<'a> Image<'a> {
             .iter()
             .find(|p| p.kind == PT_DYNAMIC)
             .ok_or("no PT_DYNAMIC, so it imports nothing")?;
-        let base = image
-            .phdrs
-            .iter()
-            .find(|p| p.kind == PT_SCE_DYNLIBDATA)
-            .map(|p| p.offset);
-        let mut tags = Vec::new();
-        for i in 0..(dynamic.filesz / 16) as usize {
-            let at = dynamic.offset as usize + i * 16;
-            let t = u64_at(data, at).ok_or_else(|| bad("dynamic"))?;
-            if t == 0 {
-                break;
+        // A console image's tables as sce.rs reads them, PS4's or PS5's (one reading for both); a
+        // plain ELF's from its standard tags, whose values are addresses.
+        let (tables, tags) = match crate::sce::tables(data) {
+            Ok(t) => {
+                let named = t.platform.tags();
+                let at = |v: u64| usize::try_from(v).map_err(|_| bad("a table"));
+                let table = |o: Option<(u64, u64)>| -> Result<(Option<usize>, usize), String> {
+                    match o {
+                        Some((off, size)) => Ok((Some(at(off)?), at(size)?)),
+                        None => Ok((None, 0)),
+                    }
+                };
+                let (jmprel, pltrelsz) = table(t.jmprel)?;
+                let (rela, relasz) = table(t.rela)?;
+                (
+                    Tables {
+                        stroff: at(t.strtab.0)?,
+                        symoff: at(t.symtab.0)?,
+                        symsz: at(t.symtab.1)?,
+                        jmprel,
+                        pltrelsz,
+                        rela,
+                        relasz,
+                        names: Some((named.import_lib, named.needed_module)),
+                    },
+                    t.tags,
+                )
             }
-            tags.push((t, u64_at(data, at + 8).ok_or_else(|| bad("dynamic"))?));
-        }
-        let tag = |want: u64| tags.iter().find(|(t, _)| *t == want).map(|(_, v)| *v);
-        // A table's file offset, whichever spelling names it: SCE tags are offsets into
-        // PT_SCE_DYNLIBDATA, a plain ELF's are addresses.
-        let table = |sce: u64, plain: u64| -> Option<usize> {
-            match (tag(sce), base) {
-                (Some(v), Some(b)) => Some((b + v) as usize),
-                _ => tag(plain).and_then(|v| image.offset(v)),
+            Err(SceError::NotSce) => {
+                let mut tags = Vec::new();
+                for i in 0..(dynamic.filesz / 16) as usize {
+                    let at = dynamic.offset as usize + i * 16;
+                    let t = u64_at(data, at).ok_or_else(|| bad("dynamic"))?;
+                    if t == 0 {
+                        break;
+                    }
+                    tags.push((t, u64_at(data, at + 8).ok_or_else(|| bad("dynamic"))?));
+                }
+                let tag = |want: u64| tags.iter().find(|(t, _)| *t == want).map(|(_, v)| *v);
+                let table = |want: u64| tag(want).and_then(|v| image.offset(v));
+                let stroff = table(DT_STRTAB).ok_or("no string table")?;
+                let symoff = table(DT_SYMTAB).ok_or("no symbol table")?;
+                (
+                    Tables {
+                        stroff,
+                        symoff,
+                        // A plain ELF has no symbol table size: it ends where the string table
+                        // begins.
+                        symsz: stroff.saturating_sub(symoff),
+                        jmprel: table(DT_JMPREL),
+                        pltrelsz: tag(DT_PLTRELSZ).unwrap_or(0) as usize,
+                        rela: table(DT_RELA),
+                        relasz: tag(DT_RELASZ).unwrap_or(0) as usize,
+                        names: None,
+                    },
+                    tags,
+                )
             }
+            Err(e) => return Err(bad(&e.to_string())),
         };
-        let stroff = table(DT_SCE_STRTAB, DT_STRTAB).ok_or("no string table")?;
-        let _strsz = tag(DT_SCE_STRSZ).or_else(|| tag(DT_STRSZ)).unwrap_or(0);
-        let symoff = table(DT_SCE_SYMTAB, DT_SYMTAB).ok_or("no symbol table")?;
-        // A plain ELF has no DT_SYMTABSZ: its symbol table ends where the string table begins.
-        let symsz = tag(DT_SCE_SYMTABSZ).map_or(stroff.saturating_sub(symoff), |v| v as usize);
-        let jmprel = table(DT_SCE_JMPREL, DT_JMPREL);
-        let pltrelsz = tag(DT_SCE_PLTRELSZ)
-            .or_else(|| tag(DT_PLTRELSZ))
-            .unwrap_or(0) as usize;
-        let rela = table(DT_SCE_RELA, DT_RELA);
-        let relasz = tag(DT_SCE_RELASZ).or_else(|| tag(DT_RELASZ)).unwrap_or(0) as usize;
+        let Tables {
+            stroff,
+            symoff,
+            symsz,
+            jmprel,
+            pltrelsz,
+            rela,
+            relasz,
+            names,
+        } = tables;
 
         let string = |off: u32| -> String {
             let start = stroff + off as usize;
@@ -217,22 +262,20 @@ impl<'a> Image<'a> {
             let end = rest.iter().position(|&b| b == 0).unwrap_or(0);
             String::from_utf8_lossy(&rest[..end]).into_owned()
         };
-        // ⚠ An import's `#lib#mod` ids name what the image imports: DT_SCE_IMPORT_LIB and
-        // DT_SCE_NEEDED_MODULE. The ids of what it exports and of itself are another numbering, so
-        // they are not read into these maps; an import naming only one of those resolves to none
-        // (ps4-abi ABI-91).
+        // ⚠ An import's `#lib#mod` ids name what the image imports: the import library and needed
+        // module tags (PS4's DT_SCE_IMPORT_LIB and DT_SCE_NEEDED_MODULE, PS5's own). The ids of what
+        // it exports and of itself are another numbering, so they are not read into these maps; an
+        // import naming only one of those resolves to none (ps4-abi ABI-91).
         let mut libs = BTreeMap::new();
         let mut mods = BTreeMap::new();
-        for &(t, v) in &tags {
-            let (name, id) = ((v & 0xffff_ffff) as u32, v >> 48);
-            match t {
-                DT_SCE_IMPORT_LIB => {
+        if let Some((import_lib, needed_module)) = names {
+            for &(t, v) in &tags {
+                let (name, id) = ((v & 0xffff_ffff) as u32, v >> 48);
+                if t == import_lib {
                     libs.insert(id, string(name));
-                }
-                DT_SCE_NEEDED_MODULE => {
+                } else if t == needed_module {
                     mods.insert(id, string(name));
                 }
-                _ => {}
             }
         }
 

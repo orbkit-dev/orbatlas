@@ -86,10 +86,7 @@ fn the_callers_imports_are_read_by_nid_and_library() {
 /// error, not a panic.
 #[test]
 fn an_image_that_is_not_sce_is_refused() {
-    assert_eq!(
-        SceImage::parse(&imports::standard()),
-        Err(SceError::MissingSegment("PT_SCE_DYNLIBDATA"))
-    );
+    assert_eq!(SceImage::parse(&imports::standard()), Err(SceError::NotSce));
     assert_eq!(SceImage::parse(b"MZ"), Err(SceError::NotElf));
     let cut = &tiny()[..0x30];
     assert!(matches!(
