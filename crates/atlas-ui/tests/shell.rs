@@ -499,7 +499,6 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     h.run_steps(2);
     let pick = h.state().version.clone().expect("a version picked");
     assert_eq!(pick.firmware, "9.00");
-    assert_eq!(pick.platform, "ps4");
     let reading = atlas_ui::words::for_reading("9.00");
     assert!(
         h.query_all_by_role(Role::Button).any(|n| n
@@ -542,8 +541,12 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     h.run_steps(2);
     assert_eq!(h.state().workspace, Workspace::Project);
     // ATL-55.13 (docs/ui/redesign.md 12.6), board Project: picked there in selects, the firmware
-    // the names are for fixed.
-    for label in ["platform", "SDK level", "compare to"] {
+    // the names are for fixed; the platform a select only where the project holds two (ATL-66.5,
+    // tests/platforms.rs), a line here.
+    assert!(h
+        .query_by_role_and_label(Role::ComboBox, "platform")
+        .is_none());
+    for label in ["SDK level", "compare to"] {
         assert!(
             h.query_by_role_and_label(Role::ComboBox, label).is_some(),
             "no {label} select in Project"

@@ -41,9 +41,12 @@ again. The window stays responsive the whole time.
   changed…** asks for a pull request to [review](review.md), and **Preview in browser** opens the
   site as it would be written now ([The header and the live preview](header.md#preview-in-browser)).
 - **What you are looking at.** The **platform**, the **firmware** your names are for, another
-  firmware to **compare to**, and the **SDK level**, each picked in a select: yours, shown in the top bar's context line. The
-  firmware is fixed when the project is made: another firmware is only compared with, never named
-  in. The context line opens the same choice ([Another firmware](#another-firmware)).
+  firmware to **compare to**, and the **SDK level**, each picked in a select, shown in the top bar's
+  context line. A project holds PS4 and PS5 side by side: the platform select puts every view on
+  the one picked (its measurements, code and `names/ps5/`), as the context line does, and the
+  platform you chose last comes back when the project opens. Each platform's firmware is fixed
+  when it joins the project: **Add PS5 7.00 to this project** joins a platform the store holds;
+  another firmware is only compared with, never named in ([Another firmware](#another-firmware)).
 - **Where the files are.** The project's directory and its store, with what the store holds. A
   firmware dump or a title being added runs in its row here, under the store
   ([Jobs](jobs.md)). **Open another project…**, **Add a firmware dump…**, **Point at another
@@ -85,7 +88,16 @@ looked at.
 
 ## Another firmware
 
-The top bar's context line (`libSceTiny · PS4 11.00`) opens the firmwares the store holds:
+The top bar's context line (`libSceTiny · PS4 11.00`) opens, where the project holds two
+platforms, the **Platform** to look at (`PS4 11.00`, `PS5 7.00`), and the firmwares the store
+holds. On a platform nothing of which is measured yet, Functions says *Nothing of PS5 7.00 is
+measured yet* and leads to Project. An edit not saved keeps you on your platform until it is
+saved. Where a function's NID is on the other platform too, its step card says how it stands
+there: *exported there too, not measured yet*, *measured there too, every fact the same*, or
+*measured there otherwise* with each fact that differs. The queue's search field narrows the
+queue by where a function is exported: *every platform*, *PS4 only*, *PS5 only*, *on both*.
+
+The firmwares:
 
 - under **Firmware**, the project's, *the one your names are for*, and each other, *in the store ·
   opens for reading*;

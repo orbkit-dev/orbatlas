@@ -117,6 +117,8 @@ struct Image {
     name: String,
     module: Option<String>,
     libraries: Vec<String>,
+    /// Each export as `(library, nid)`.
+    exports: Vec<(String, String)>,
 }
 
 /// A project over its store and the pinned inputs, with each firmware's images read once.
@@ -213,6 +215,11 @@ impl Context {
                             .into_owned(),
                         module: sce.module,
                         libraries: sce.libraries,
+                        exports: sce
+                            .exports
+                            .into_iter()
+                            .map(|e| (e.library, e.nid))
+                            .collect(),
                     }),
                     Err(why) => unread.push(format!("{}: {why}", path.display())),
                 }
@@ -250,6 +257,25 @@ impl Context {
             .iter()
             .flat_map(|i| i.libraries.iter().cloned())
             .collect())
+    }
+
+    /// The NIDs each library exports on `platform`'s `firmware`, by library, every image of its
+    /// system modules read once (ATL-66.5: where a function is on another platform the project
+    /// holds, before that platform is measured).
+    pub fn exports_on(
+        &mut self,
+        platform: &str,
+        firmware: &str,
+    ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+        let dir = self.system_lib(platform, firmware)?;
+        let group = format!("{platform}/firmware/{firmware}");
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for i in self.images(&group, &dir)? {
+            for (library, nid) in &i.exports {
+                out.entry(library.clone()).or_default().insert(nid.clone());
+            }
+        }
+        Ok(out)
     }
 
     /// FreeBSD 11's syscalls.master at the project's pin, and the commit it is recorded by.

@@ -87,6 +87,10 @@ pub struct Questions {
     pub code_comparisons: Vec<(FunctionId, String)>,
     /// ATL-55.11: the names whose NID is asked.
     pub nids: Vec<String>,
+    /// ATL-66.5: the functions whose side on the other platforms, and the questions asked of the
+    /// project with its session on each other platform, by platform.
+    pub other_sides: Vec<FunctionId>,
+    pub platforms: Vec<(String, Questions)>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -177,6 +181,12 @@ impl Questions {
             firmware_comparisons: keys(&r.firmware_comparisons),
             code_comparisons: keys(&r.code_comparisons),
             nids: keys(&r.nids),
+            other_sides: keys(&r.other_sides),
+            platforms: r
+                .platforms
+                .iter()
+                .map(|(p, s)| (p.clone(), Questions::of(s)))
+                .collect(),
         }
     }
 }
@@ -201,6 +211,22 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     drop(a);
     (r.commands, r.unsaved) = ask_commands(q, open)?;
     r.jobs = ask_jobs(q, open)?;
+    // ATL-66.5: the project on each other platform, selected on a fresh Atlas of `open`'s.
+    for (platform, sub) in &q.platforms {
+        let mut on = || -> Result<Box<dyn Atlas>, String> {
+            let mut a = open()?;
+            let against = a.revision();
+            a.select(atlas_api::Select {
+                against,
+                selection: atlas_api::Selection {
+                    platform: platform.clone(),
+                },
+            })
+            .map_err(|e| format!("{platform} not selected: {e}"))?;
+            Ok(a)
+        };
+        r.platforms.push((platform.clone(), ask(sub, &mut on)?));
+    }
     Ok(r)
 }
 
@@ -551,6 +577,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     for (f, fw) in &q.code_comparisons {
         let answer = a.code_comparison(at, f, fw);
         r.code_comparisons.push(((f.clone(), fw.clone()), answer));
+    }
+    for k in &q.other_sides {
+        r.other_sides.push((k.clone(), a.other_sides(at, k)));
     }
     for n in &q.nids {
         if let Ok(nid) = a.nid_of(at, n) {

@@ -151,6 +151,7 @@ impl Atlas for Timed {
         firmware_comparison(l: &str, o: &str) -> Result<atlas_api::FirmwareComparison, Refusal>;
         code_comparison(f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
         nid_of(n: &str) -> Result<String, Refusal>;
+        other_sides(f: &FunctionId) -> Result<Vec<atlas_api::OtherSide>, Refusal>;
         function_list(q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
@@ -210,6 +211,10 @@ impl Atlas for Timed {
 
     fn configure(&mut self, configure: Configure) -> Configured {
         self.app.configure(configure)
+    }
+
+    fn select(&mut self, select: atlas_api::Select) -> Result<Applied, Refusal> {
+        self.app.select(select)
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {

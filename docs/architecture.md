@@ -269,6 +269,21 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   at Project. A project that measures nothing opens with no library (`App::opened`); its session is
   on a platform (`Inputs::platform`, reading `measured/<platform>/` and `names/<platform>/`), and
   its unmeasured libraries are its store's of that platform's firmware.
+- **Both platforms in one project** (ATL-66.5, decision-20): `Project.platforms` lists every
+  platform the project holds with its firmware (its `store.needs` firmware groups, PS4 where it
+  measures PS4); `ProjectChange::Firmware` of a platform it does not hold joins it, written into
+  `store.needs`, its firmware fixed from then on. `Atlas::select` puts the session on another held
+  platform (refused while a file has unsaved edits) and bumps the revision, so every query answers
+  for it with no parameter of its own: the workbench reopens on `measured/<platform>/` and
+  `names/<platform>/`, the preview reads them (external/freebsd-man stays PS4's until ATL-66.6).
+  `ListQuery::on` narrows the queue by where a NID is exported among the platforms held, and
+  `Atlas::other_sides` answers a function on each other platform: its measurement there compared
+  fact by fact (compare.rs's `facts_differ`, the firmware comparison's), else whether the store's
+  images of that platform export it. atlas-fake keeps a recording of the project on each other
+  platform (`Recording::platforms`, recorded after `select`) and swaps to it. The top bar's context
+  line (`PlatformPick`) and Project's platform select both call `AtlasUi::select_platform`; the
+  platform chosen last is the viewer's (`reopen::Chosen`). A job takes its project's directory as it
+  was when the project opened, so a project entered later never receives what it writes.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown. Every page in the app
   is drawn through one path: the page reader (`views::manual`, an evidence entry's page), the
   material's page and FreeBSD's page on demand read that Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)

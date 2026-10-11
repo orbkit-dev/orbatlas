@@ -66,6 +66,7 @@ pub fn project(
         notes: Vec::new(),
         actions: Vec::new(),
         unmeasured: Vec::new(),
+        platforms: Vec::new(),
     }
 }
 

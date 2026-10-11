@@ -45,6 +45,13 @@ pub enum ProjectAction {
     Review,
     /// Preview in browser.
     Preview,
+    /// ATL-66.5: the session put on this platform.
+    Platform(String),
+    /// ATL-66.5: a platform joins the project at a firmware of the store.
+    Join {
+        platform: String,
+        firmware: String,
+    },
 }
 
 /// A dialog of the project, drawn in the result's place (board `ProjectDialogs`).
@@ -837,7 +844,9 @@ impl ProjectView {
             });
         });
         // ---- What you are looking at.
-        self.looking(ui, p, input.versions, input.version);
+        if let Some(a) = self.looking(ui, p, input.versions, input.version) {
+            action = Some(a);
+        }
         // ---- Where the files are.
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = t.space.gap;
@@ -957,8 +966,9 @@ impl ProjectView {
         p: &Project,
         versions: Option<&Versions>,
         version: &mut Option<VersionPick>,
-    ) {
+    ) -> Option<ProjectAction> {
         let t = Tokens::of(ui.ctx());
+        let mut action = None;
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = t.space.gap;
             let y = ui.cursor().top();
@@ -969,8 +979,48 @@ impl ProjectView {
             );
             heading(ui, words::LOOKING, words::LOOKING_NOTE);
             let fixed = p.firmware.as_deref().unwrap_or("");
-            let Some(v) = versions else {
+            // ATL-66.5 (decision-20): the platforms the project holds, the session on one of them;
+            // another picked here is selected as the top bar's context line selects it.
+            if p.platforms.len() > 1 {
+                let labels: Vec<String> = p
+                    .platforms
+                    .iter()
+                    .map(|h| words::held_platform(&h.platform, h.firmware.as_deref()))
+                    .collect();
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                let on = p.platforms.iter().position(|h| h.platform == p.platform);
+                if let Some(k) = dialog_card::select(ui, "platform", 84.0, &labels, on) {
+                    if p.platforms[k].platform != p.platform {
+                        action = Some(ProjectAction::Platform(p.platforms[k].platform.clone()));
+                    }
+                }
+            } else {
                 setup_row(ui, "platform", &words::platform_words(&p.platform));
+            }
+            // A platform of the store the project does not hold joins it at a firmware, fixed.
+            let joins: Vec<(String, String)> = p
+                .store
+                .as_ref()
+                .map(atlas_api::Store::firmwares)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(pl, _)| {
+                    *pl != p.platform && !p.platforms.iter().any(|h| h.platform == *pl)
+                })
+                .collect();
+            for (pl, fw) in joins {
+                let words = words::join_words(&pl, &fw);
+                if ui
+                    .add(crate::atoms::Button::new(&words, ButtonKind::Secondary).small())
+                    .clicked()
+                {
+                    action = Some(ProjectAction::Join {
+                        platform: pl,
+                        firmware: fw,
+                    });
+                }
+            }
+            let Some(v) = versions else {
                 setup_row(ui, "firmware", &words::firmware_fixed(fixed));
                 return;
             };
@@ -978,11 +1028,6 @@ impl ProjectView {
                 Some(pick) if pick.library == v.library => pick,
                 slot => slot.insert(VersionPick::first(v)),
             };
-            let platforms: Vec<&str> = v.platforms.iter().map(|c| c.text.as_str()).collect();
-            let on = v.platforms.iter().position(|c| c.id == pick.platform);
-            if let Some(k) = dialog_card::select(ui, "platform", 84.0, &platforms, on) {
-                pick.platform = v.platforms[k].id.clone();
-            }
             setup_row(ui, "firmware", &words::firmware_fixed(fixed));
             let others: Vec<&atlas_api::Choice> =
                 v.firmwares.iter().filter(|c| c.id != fixed).collect();
@@ -1010,6 +1055,7 @@ impl ProjectView {
                 None => {}
             }
         });
+        action
     }
 
     /// A dialog of the project, in the result's place (board `ProjectDialogs`).

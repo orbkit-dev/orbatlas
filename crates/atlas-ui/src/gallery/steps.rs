@@ -89,6 +89,13 @@ pub fn no_proposal(ui: &mut Ui) -> Option<String> {
         "No FreeBSD page matches this function, and no caller passes a value that has a name.",
     ))
     .notes(&["measured: the code uses 4 bytes of it, as a whole number"])
+    // ATL-66.5: the function on the other platform the project holds.
+    .sides(&[crate::blocks::Side {
+        platform: "PS5 7.00",
+        words: "measured there otherwise",
+        differs: true,
+        facts: &["the size of argument 2: 8 there, here 4".to_string()],
+    }])
     .source(Some(Source {
         kind: None,
         text: "pick the line selected in the code, a call site, a console run, a string in the image or a FreeBSD page",

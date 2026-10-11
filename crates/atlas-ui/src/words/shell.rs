@@ -238,7 +238,9 @@ pub const COMPARE_WITH: &str = "Compare with";
 pub const OWN_FIRMWARE: &str = "the one your names are for";
 pub const OTHER_FIRMWARE: &str = "in the store · opens for reading";
 pub const MARKS_DIFFERS: &str = "marks what differs";
-pub const PLATFORM_IN_PROJECT: &str = "Platform and SDK level are in Project. They change rarely.";
+pub const PLATFORM_IN_PROJECT: &str = "The SDK level is in Project. It changes rarely.";
+/// The platform pick's heading (ATL-66.5).
+pub const PLATFORM: &str = "Platform";
 pub const SAME_MEANS: &str = "\"The same\" means the measured facts agree: argument count, \
                               return, what it calls. The bytes may still differ.";
 pub const STOP_COMPARING: &str = "Stop comparing";
@@ -344,6 +346,34 @@ pub fn differs_at(other: &str, facts: &[atlas_api::FactDiffers]) -> String {
         "At {other} the code measures otherwise: {}.",
         said.join("; ")
     )
+}
+
+/// A function on another platform the project holds, as the step card says it (ATL-66.5): the
+/// platform and its firmware, how it stands there, whether that differs, and each fact that
+/// differs (`the least argument count: 2 there, here 1`).
+pub fn other_side(s: &atlas_api::OtherSide) -> (String, String, bool, Vec<String>) {
+    use atlas_api::OtherIs;
+    let label = crate::words::held_platform(&s.platform, s.firmware.as_deref());
+    let (words, differs) = match s.is {
+        OtherIs::Same => ("measured there too, every fact the same".to_string(), false),
+        OtherIs::Differs => ("measured there otherwise".to_string(), true),
+        OtherIs::NotMeasured => ("exported there too, not measured yet".to_string(), false),
+        OtherIs::Absent => ("not exported there".to_string(), false),
+    };
+    let v = |x: &Option<String>| x.clone().unwrap_or_else(|| "nothing".into());
+    let facts = s
+        .facts
+        .iter()
+        .map(|f| {
+            format!(
+                "{}: {} there, here {}",
+                fact_words(&f.fact),
+                v(&f.there),
+                v(&f.here)
+            )
+        })
+        .collect();
+    (label, words, differs, facts)
 }
 
 /// The C compared: `differs from 9.00 in 1 place`, or the same.

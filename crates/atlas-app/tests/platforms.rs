@@ -1,0 +1,354 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-66.5 (decision-20, one project, both platforms) over a store and a project of the test's
+//! own: PS4 11.00 holds tiny.c built with every export its flags add, PS5 7.00 tiny.c built as a
+//! PS5 module without them; the project needs both and measured libSceTiny on PS4. A selection
+//! puts the session on a platform and every query answers for it; the queue is narrowed by where
+//! a NID is exported; a function's side on the other platform is what its measurement there says,
+//! else what the store's images export; a platform joins the project at a firmware, fixed. Every
+//! check with its control.
+
+mod support;
+
+use std::path::PathBuf;
+
+use atlas_api::{
+    Atlas, Configure, FunctionId, ListQuery, OnPlatforms, OtherIs, ProjectChange, Refusal, Select,
+    Selection,
+};
+use atlas_app::api::App;
+use atlas_app::commands::in_project::{in_project, InProject, SYSTEM_LIB};
+use atlas_app::commands::{Cache, Io, Locator};
+use atlas_project::{Project, Store, Tool};
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+struct World {
+    s: Scratch,
+    store: PathBuf,
+    project: PathBuf,
+}
+
+impl World {
+    /// The store and the project; the project needs `needs`.
+    fn new(name: &str, needs: &[&str]) -> World {
+        let dir =
+            std::env::temp_dir().join(format!("atlas-app-platforms-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let s = Scratch(std::fs::canonicalize(&dir).expect("canonical"));
+        let build = s.0.join("build");
+        let (flags, also) = atlas_app::tiny::flags();
+        let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+        let tiny = atlas_testkit::sce::build_exporting(&build.join("tiny"), &flags, &also)
+            .expect("tiny.c builds");
+        let tiny5 = atlas_testkit::sce::build_ps5(&build.join("tiny5"), &flags).expect("PS5");
+        for (dump, image) in [("dump4", &tiny), ("dump5", &tiny5)] {
+            let lib = s.0.join(dump).join(SYSTEM_LIB);
+            std::fs::create_dir_all(&lib).expect("mkdir");
+            std::fs::copy(image, lib.join("libSceTiny.sprx")).expect("copy");
+        }
+        let store = s.0.join("store");
+        Store::init(&store)
+            .and_then(|st| {
+                let read = &atlas_app::commands::store::read_dump;
+                st.add_firmware(&s.0.join("dump4"), "ps4", "11.00", read)?;
+                st.add_firmware(&s.0.join("dump5"), "ps5", "7.00", read)
+            })
+            .expect("a store");
+        let project = s.0.join("project");
+        std::fs::create_dir_all(&project).expect("mkdir");
+        let mut p = Project::create(
+            &project,
+            Tool {
+                commit: "0".repeat(40),
+                measuring_digest: atlas_app::commands::project::running().measuring_digest,
+            },
+        )
+        .expect("a project");
+        p.file.store.needs = vec!["ps4/firmware/11.00".into()];
+        p.save().expect("saved");
+        let w = World { s, store, project };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = in_project(
+            &InProject {
+                root: w.project.clone(),
+                library: Some("libSceTiny".into()),
+                ..InProject::default()
+            },
+            &w.locator(),
+            Cache::at(&w.s.0.join("home")),
+            &mut Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+        let mut p = Project::open(&w.project).expect("open");
+        p.file.store.needs = needs.iter().map(|n| n.to_string()).collect();
+        p.save().expect("saved");
+        w
+    }
+
+    fn locator(&self) -> Locator {
+        Locator {
+            home: Some(self.s.0.join("home")),
+            store_var: Some(self.store.clone().into_os_string()),
+        }
+    }
+
+    fn open(&self) -> App {
+        atlas_app::commands::project::open(
+            &self.project,
+            None,
+            &self.locator(),
+            Ok(support::settings()),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .app
+    }
+
+    /// PS4's measurement of libSceTiny laid in as PS5 7.00's, `change` made to it.
+    fn measure_ps5(&self, change: impl FnOnce(&mut serde_json::Value)) {
+        let text = std::fs::read_to_string(self.project.join("measured/libSceTiny.json"))
+            .expect("measured");
+        let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+        doc["image"]["firmware"] = "7.00".into();
+        doc["image"]["platform"] = "ps5".into();
+        change(&mut doc);
+        let dir = self.project.join("measured/ps5");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(dir.join("libSceTiny.json"), doc.to_string()).expect("written");
+    }
+}
+
+const BOTH: &[&str] = &["ps4/firmware/11.00", "ps5/firmware/7.00"];
+
+fn select(a: &mut App, platform: &str) -> Result<atlas_api::Applied, Refusal> {
+    let against = a.revision();
+    a.select(Select {
+        against,
+        selection: Selection {
+            platform: platform.into(),
+        },
+    })
+}
+
+fn project(a: &App) -> atlas_api::Project {
+    a.project(a.revision()).unwrap_or_else(|r| panic!("{r}"))
+}
+
+fn listed(a: &App, on: Option<OnPlatforms>) -> Vec<String> {
+    let q = ListQuery {
+        on,
+        ..ListQuery::of("libSceTiny")
+    };
+    a.function_list(a.revision(), &q)
+        .unwrap_or_else(|r| panic!("{r}"))
+        .groups
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .map(|r| r.function.function)
+        .collect()
+}
+
+#[test]
+fn a_selection_puts_the_session_on_a_platform_and_every_query_follows() {
+    let w = World::new("select", BOTH);
+    let mut a = w.open();
+    let p = project(&a);
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps4", Some("11.00"))
+    );
+    assert_eq!(p.platforms.len(), 2, "{:?}", p.platforms);
+    let ps4 = a.functions();
+    assert!(!ps4.is_empty());
+    let before = a.revision();
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    assert!(a.revision().0 > before.0, "the revision did not move");
+    let p = project(&a);
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    assert!(
+        p.libraries.is_empty(),
+        "PS4's libraries on PS5: {:?}",
+        p.libraries
+    );
+    assert_eq!(p.unmeasured, vec!["libSceTiny".to_string()]);
+    assert!(a.functions().is_empty());
+    // PS5 measured: its functions, its steps, its result, from measured/ps5/ and names/ps5/.
+    w.measure_ps5(|_| {});
+    let mut a = w.open();
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    let fs = a.functions();
+    assert_eq!(fs.len(), ps4.len(), "measured/ps5/ was not read");
+    let f = fs[0].0.clone();
+    a.steps(a.revision(), &f).unwrap_or_else(|r| panic!("{r}"));
+    a.result(a.revision(), &f).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(project(&a).libraries.len(), 1);
+    // Back on PS4.
+    select(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(project(&a).platform, "ps4");
+    // Controls: a platform the project does not hold is refused at the platform, and nothing
+    // moves.
+    let w = World::new("select-one", &["ps4/firmware/11.00"]);
+    let mut a = w.open();
+    let at = a.revision();
+    match select(&mut a, "ps5") {
+        Err(Refusal::Refused { field, why }) => {
+            assert_eq!(field.as_deref(), Some("platform"));
+            assert!(why.contains("holds no ps5"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(a.revision(), at);
+    assert_eq!(project(&a).platforms.len(), 1);
+}
+
+#[test]
+fn the_queue_is_narrowed_by_where_each_nid_is_exported() {
+    let w = World::new("on", BOTH);
+    let a = w.open();
+    let every = listed(&a, None);
+    let both = listed(&a, Some(OnPlatforms::Both));
+    let ps4 = listed(
+        &a,
+        Some(OnPlatforms::Only {
+            platform: "ps4".into(),
+        }),
+    );
+    let ps5 = listed(
+        &a,
+        Some(OnPlatforms::Only {
+            platform: "ps5".into(),
+        }),
+    );
+    assert!(
+        !both.is_empty() && !ps4.is_empty(),
+        "both {both:?}, PS4 only {ps4:?}"
+    );
+    assert!(ps5.is_empty(), "a PS4 row on PS5 alone: {ps5:?}");
+    assert_eq!(both.len() + ps4.len(), every.len());
+    assert!(ps4.iter().all(|n| !both.contains(n)));
+    // Control: a project that holds PS4 alone has every row on PS4 alone, and on every platform
+    // it holds.
+    let w = World::new("on-one", &["ps4/firmware/11.00"]);
+    let a = w.open();
+    assert_eq!(
+        listed(&a, Some(OnPlatforms::Both)).len(),
+        listed(&a, None).len()
+    );
+}
+
+#[test]
+fn a_function_s_side_on_the_other_platform_is_its_measurement_else_the_store_s_exports() {
+    let w = World::new("sides", BOTH);
+    let a = w.open();
+    let both = listed(&a, Some(OnPlatforms::Both));
+    let ps4 = listed(
+        &a,
+        Some(OnPlatforms::Only {
+            platform: "ps4".into(),
+        }),
+    );
+    let id = |nid: &str| FunctionId {
+        library: "libSceTiny".into(),
+        function: nid.into(),
+    };
+    let side = |a: &App, nid: &str| {
+        let s = a
+            .other_sides(a.revision(), &id(nid))
+            .unwrap_or_else(|r| panic!("{r}"));
+        assert_eq!(s.len(), 1, "{s:?}");
+        s.into_iter().next().expect("one side")
+    };
+    // Nothing of PS5 measured: the store's PS5 image says.
+    assert_eq!(side(&a, &both[0]).is, OtherIs::NotMeasured);
+    assert_eq!(side(&a, &ps4[0]).is, OtherIs::Absent);
+    // Measured on PS5, one fact otherwise: the same, and differs with that fact.
+    let changed = both
+        .iter()
+        .find(|nid| {
+            let text = std::fs::read_to_string(w.project.join("measured/libSceTiny.json"))
+                .expect("measured");
+            let doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+            doc["functions"][nid.as_str()]["arity"]["floor"]["value"].is_u64()
+        })
+        .expect("a function with an arity floor")
+        .clone();
+    let same = both
+        .iter()
+        .find(|n| **n != changed)
+        .expect("another")
+        .clone();
+    w.measure_ps5(|doc| {
+        let v = &mut doc["functions"][changed.as_str()]["arity"]["floor"]["value"];
+        *v = (v.as_u64().unwrap_or(0) + 1).into();
+    });
+    let a = w.open();
+    let s = side(&a, &changed);
+    assert_eq!(s.is, OtherIs::Differs, "{s:?}");
+    assert_eq!(s.facts.len(), 1, "{:?}", s.facts);
+    assert_eq!(s.facts[0].fact, "arity floor");
+    assert_eq!(
+        (s.platform.as_str(), s.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    // Control: the function left as it was is the same.
+    assert_eq!(side(&a, &same).is, OtherIs::Same);
+}
+
+#[test]
+fn a_platform_joins_the_project_at_a_firmware_of_the_store_and_it_is_fixed() {
+    let w = World::new("join", &["ps4/firmware/11.00"]);
+    let mut a = w.open();
+    let change = |platform: &str, firmware: &str| Configure {
+        against: atlas_api::Revision(0),
+        change: ProjectChange::Firmware {
+            platform: platform.into(),
+            firmware: firmware.into(),
+        },
+    };
+    let configure = |a: &mut App, p: &str, f: &str| {
+        let mut c = change(p, f);
+        c.against = a.revision();
+        a.configure(c)
+    };
+    // Controls first: a firmware the store does not hold joins nothing.
+    match configure(&mut a, "ps5", "9.00") {
+        Err(Refusal::Refused { field, why }) => {
+            assert_eq!(field.as_deref(), Some("firmware"));
+            assert_eq!(why, "the store holds no ps5 9.00");
+        }
+        other => panic!("{other:?}"),
+    }
+    configure(&mut a, "ps5", "7.00").unwrap_or_else(|r| panic!("{r}"));
+    let needs = Project::open(&w.project).expect("open").file.store.needs;
+    assert!(
+        needs.contains(&"ps5/firmware/7.00".to_string()),
+        "{needs:?}"
+    );
+    assert!(project(&a)
+        .platforms
+        .iter()
+        .any(|h| h.platform == "ps5" && h.firmware.as_deref() == Some("7.00")));
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    // Fixed: another firmware of PS5 is refused (11.7).
+    match configure(&mut a, "ps5", "8.00") {
+        Err(Refusal::Refused { field, why }) => {
+            assert_eq!(field.as_deref(), Some("firmware"));
+            assert_eq!(why, atlas_api::firmware_fixed("ps5", "7.00"));
+        }
+        other => panic!("{other:?}"),
+    }
+}

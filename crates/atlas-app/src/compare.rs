@@ -380,7 +380,7 @@ fn sides<'s>(session: &'s Session, other: &str) -> Result<(String, &'s Value, &'
 
 /// Every fact both sides measured and measured otherwise, by atlas-format's one rule
 /// (`facts::facts`, a fact one side did not measure never differs).
-fn facts_differ(a: &Value, b: &Value) -> Vec<atlas_api::FactDiffers> {
+pub(crate) fn facts_differ(a: &Value, b: &Value) -> Vec<atlas_api::FactDiffers> {
     let (fa, fb) = (atlas_format::facts::facts(a), atlas_format::facts::facts(b));
     fa.iter()
         .filter_map(|(k, x)| {

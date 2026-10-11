@@ -86312,6 +86312,3405 @@
             ]
           }
         }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
+          "search": "",
+          "on": {
+            "on": "only",
+            "platform": "ps4"
+          }
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 4 / 90 · mean 22.4% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  4
+                ],
+                [
+                  "in_progress",
+                  5
+                ],
+                [
+                  "untouched",
+                  81
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 90,
+              "permille": 224
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": []
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": []
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Ou3iL1abvng"
+                    },
+                    "name": "Ou3iL1abvng",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    },
+                    "name": "VBbg0Nvry6I",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "efz4QBEyqHc"
+                    },
+                    "name": "sceTinyCanary",
+                    "named": false,
+                    "tag": null,
+                    "permille": 333,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "QL1emo7cbhc"
+                    },
+                    "name": "sceTinyPassesFunction",
+                    "named": false,
+                    "tag": null,
+                    "permille": 313,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "wuCroIGjt2g"
+                    },
+                    "name": "open",
+                    "named": false,
+                    "tag": null,
+                    "permille": 368,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "eLdDw6l0-bU"
+                    },
+                    "name": "snprintf",
+                    "named": false,
+                    "tag": null,
+                    "permille": 233,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "PfccT7qURYE"
+                    },
+                    "name": "ioctl",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "uMei1W9uyNo"
+                    },
+                    "name": "exit",
+                    "named": false,
+                    "tag": null,
+                    "permille": 308,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Z4QosVuAsA0"
+                    },
+                    "name": "pthread_once",
+                    "named": false,
+                    "tag": null,
+                    "permille": 400,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "m9DUHFBdE5c"
+                    },
+                    "name": "sceTinyDeviceSize",
+                    "named": false,
+                    "tag": null,
+                    "permille": 333,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "usD2xTR+XWw"
+                    },
+                    "name": "usD2xTR+XWw",
+                    "named": false,
+                    "tag": null,
+                    "permille": 308,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "a3MmBF4kTMI"
+                    },
+                    "name": "a3MmBF4kTMI",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "lLMT9vJAck0"
+                    },
+                    "name": "clock_gettime",
+                    "named": false,
+                    "tag": "[FreeBSD]",
+                    "permille": 533,
+                    "contradiction": false
+                  }
+                ]
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
+          "search": "",
+          "on": {
+            "on": "only",
+            "platform": "ps5"
+          }
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 4 / 90 · mean 22.4% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  4
+                ],
+                [
+                  "in_progress",
+                  5
+                ],
+                [
+                  "untouched",
+                  81
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 90,
+              "permille": 224
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": []
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": []
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": []
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": []
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
+          "search": "",
+          "on": {
+            "on": "both"
+          }
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 4 / 90 · mean 22.4% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  4
+                ],
+                [
+                  "in_progress",
+                  5
+                ],
+                [
+                  "untouched",
+                  81
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 90,
+              "permille": 224
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "QvUA3xYh1PI"
+                    },
+                    "name": "QvUA3xYh1PI",
+                    "named": false,
+                    "tag": null,
+                    "permille": 91,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 4,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 5,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    },
+                    "name": "sceTinyTakesPath",
+                    "named": true,
+                    "tag": "[F sceTinyTakesPath (lib/libc/sys/sceTinyTakesPath.2)]",
+                    "permille": 1000,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "doc",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "y8KQ-PJxzxI"
+                    },
+                    "name": "sceTinyTakesBuffer",
+                    "named": true,
+                    "tag": null,
+                    "permille": 533,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Fy0Ob1yWhY8"
+                    },
+                    "name": "sceTinyErrnoWrapper",
+                    "named": true,
+                    "tag": "[F sceTinyErrnoWrapper (lib/libc/sys/sceTinyErrnoWrapper.2)]",
+                    "permille": 462,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "waiting",
+                        "console": true
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Zvyo9tPRsR8"
+                    },
+                    "name": "sceTinyTakesMode",
+                    "named": true,
+                    "tag": null,
+                    "permille": 429,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "pl1SObUN+Jg"
+                    },
+                    "name": "pl1SObUN+Jg",
+                    "named": false,
+                    "tag": null,
+                    "permille": 333,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "gV8jh3eD1Zc"
+                    },
+                    "name": "gV8jh3eD1Zc",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "ioQkKnMURgo"
+                    },
+                    "name": "ioQkKnMURgo",
+                    "named": false,
+                    "tag": null,
+                    "permille": 48,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "NHwl+Alc8ng"
+                    },
+                    "name": "NHwl+Alc8ng",
+                    "named": false,
+                    "tag": null,
+                    "permille": 48,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "WYdwP6ksrn0"
+                    },
+                    "name": "WYdwP6ksrn0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "WB66evu8bsU"
+                    },
+                    "name": "WB66evu8bsU",
+                    "named": false,
+                    "tag": null,
+                    "permille": 313,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "E3Rp6g2v5Mw"
+                    },
+                    "name": "E3Rp6g2v5Mw",
+                    "named": false,
+                    "tag": null,
+                    "permille": 143,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "gQkZ4joSvXk"
+                    },
+                    "name": "gQkZ4joSvXk",
+                    "named": false,
+                    "tag": null,
+                    "permille": 143,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "--W0hmlwKvk"
+                    },
+                    "name": "--W0hmlwKvk",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "PRTApTB7ZDA"
+                    },
+                    "name": "PRTApTB7ZDA",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "HT-9CWIJCDE"
+                    },
+                    "name": "HT-9CWIJCDE",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "lk0q4r+hjVM"
+                    },
+                    "name": "lk0q4r+hjVM",
+                    "named": false,
+                    "tag": null,
+                    "permille": 143,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "N9l1zhDrtjs"
+                    },
+                    "name": "N9l1zhDrtjs",
+                    "named": false,
+                    "tag": null,
+                    "permille": 150,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "kdQEGUT7pfk"
+                    },
+                    "name": "kdQEGUT7pfk",
+                    "named": false,
+                    "tag": null,
+                    "permille": 77,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Rq1xxsMuDjE"
+                    },
+                    "name": "Rq1xxsMuDjE",
+                    "named": false,
+                    "tag": null,
+                    "permille": 273,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "A8cHHZjjV1k"
+                    },
+                    "name": "A8cHHZjjV1k",
+                    "named": false,
+                    "tag": null,
+                    "permille": 278,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "6RLHf-iTGKM"
+                    },
+                    "name": "6RLHf-iTGKM",
+                    "named": false,
+                    "tag": null,
+                    "permille": 292,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "A0cpItARoDw"
+                    },
+                    "name": "A0cpItARoDw",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "-rgrC7sMLYM"
+                    },
+                    "name": "-rgrC7sMLYM",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "PrU+N+Xx37k"
+                    },
+                    "name": "PrU+N+Xx37k",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "lostWKnVOd0"
+                    },
+                    "name": "lostWKnVOd0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 235,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "sEpKCG269lY"
+                    },
+                    "name": "sEpKCG269lY",
+                    "named": false,
+                    "tag": null,
+                    "permille": 353,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "kAasipRXjIc"
+                    },
+                    "name": "kAasipRXjIc",
+                    "named": false,
+                    "tag": null,
+                    "permille": 190,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "TfhEONtxobc"
+                    },
+                    "name": "TfhEONtxobc",
+                    "named": false,
+                    "tag": null,
+                    "permille": 350,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "6omtaPcmRII"
+                    },
+                    "name": "6omtaPcmRII",
+                    "named": false,
+                    "tag": null,
+                    "permille": 208,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "zuAzpFFZhr8"
+                    },
+                    "name": "zuAzpFFZhr8",
+                    "named": false,
+                    "tag": null,
+                    "permille": 61,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 4,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 5,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VmpZCMZVuEA"
+                    },
+                    "name": "VmpZCMZVuEA",
+                    "named": false,
+                    "tag": null,
+                    "permille": 61,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 4,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 5,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "1ZoQ5gVVHjk"
+                    },
+                    "name": "sceTinyPassesSecond",
+                    "named": false,
+                    "tag": null,
+                    "permille": 474,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "JC2T1OVVGgc"
+                    },
+                    "name": "JC2T1OVVGgc",
+                    "named": false,
+                    "tag": null,
+                    "permille": 176,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "QHb0dComj3M"
+                    },
+                    "name": "QHb0dComj3M",
+                    "named": false,
+                    "tag": null,
+                    "permille": 308,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Affj1gsWKws"
+                    },
+                    "name": "Affj1gsWKws",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "1VW3SlNoMFo"
+                    },
+                    "name": "1VW3SlNoMFo",
+                    "named": false,
+                    "tag": null,
+                    "permille": 176,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fRXxGGDh09A"
+                    },
+                    "name": "fRXxGGDh09A",
+                    "named": false,
+                    "tag": null,
+                    "permille": 313,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "ch1BiGvCRMk"
+                    },
+                    "name": "ch1BiGvCRMk",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "9uNm2j+b8xg"
+                    },
+                    "name": "9uNm2j+b8xg",
+                    "named": false,
+                    "tag": null,
+                    "permille": 308,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "nHh3N+W1C0Q"
+                    },
+                    "name": "nHh3N+W1C0Q",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Sz2uzBwbJ3M"
+                    },
+                    "name": "Sz2uzBwbJ3M",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "NQu40oVObbY"
+                    },
+                    "name": "NQu40oVObbY",
+                    "named": false,
+                    "tag": null,
+                    "permille": 235,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "daSK3+x2RDQ"
+                    },
+                    "name": "daSK3+x2RDQ",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "8IQEsfSk1oo"
+                    },
+                    "name": "8IQEsfSk1oo",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "InSuHaB0TEk"
+                    },
+                    "name": "InSuHaB0TEk",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "4Bw8Q5-glr8"
+                    },
+                    "name": "4Bw8Q5-glr8",
+                    "named": false,
+                    "tag": null,
+                    "permille": 222,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VGUlPSE6xJA"
+                    },
+                    "name": "VGUlPSE6xJA",
+                    "named": false,
+                    "tag": null,
+                    "permille": 250,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "LbMJYKtd3G4"
+                    },
+                    "name": "LbMJYKtd3G4",
+                    "named": false,
+                    "tag": null,
+                    "permille": 235,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "p4JK3wsKnQE"
+                    },
+                    "name": "p4JK3wsKnQE",
+                    "named": false,
+                    "tag": null,
+                    "permille": 59,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "t+UTkaNne-k"
+                    },
+                    "name": "t+UTkaNne-k",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "p+6sGA-BYaY"
+                    },
+                    "name": "p+6sGA-BYaY",
+                    "named": false,
+                    "tag": null,
+                    "permille": 111,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "KusDFYx375Q"
+                    },
+                    "name": "KusDFYx375Q",
+                    "named": false,
+                    "tag": null,
+                    "permille": 118,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "0s75ZeJXMU0"
+                    },
+                    "name": "0s75ZeJXMU0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 118,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "9BcDykPmo1I"
+                    },
+                    "name": "__error",
+                    "named": false,
+                    "tag": null,
+                    "permille": 429,
+                    "contradiction": false
+                  }
+                ]
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
       ]
     ],
     "declarations": [
@@ -220065,6 +223464,11 @@
           "group": "ps4/firmware/11.00",
           "files": 4,
           "bytes": 353520
+        },
+        {
+          "group": "ps5/firmware/7.00",
+          "files": 1,
+          "bytes": 102512
         }
       ]
     },
@@ -220092,6 +223496,16 @@
     ],
     "sets": [
       "tiny"
+    ],
+    "platforms": [
+      {
+        "platform": "ps4",
+        "firmware": "11.00"
+      },
+      {
+        "platform": "ps5",
+        "firmware": "7.00"
+      }
     ]
   },
   "progress": {
@@ -220263,6 +223677,11 @@
           "group": "ps4/firmware/11.00",
           "files": 4,
           "bytes": 353520
+        },
+        {
+          "group": "ps5/firmware/7.00",
+          "files": 1,
+          "bytes": 102512
         }
       ]
     }
@@ -350066,6 +353485,389 @@
     [
       "sceTinyGetObj",
       "N5ZJ8TUOWBc"
+    ]
+  ],
+  "other_sides": [
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1ZoQ5gVVHjk"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "MJ0kZzetO8g"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "pl1SObUN+Jg"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VBbg0Nvry6I"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "absent"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Zvyo9tPRsR8"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "-rgrC7sMLYM"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PrU+N+Xx37k"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "0s75ZeJXMU0"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "efz4QBEyqHc"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "absent"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QL1emo7cbhc"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "absent"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "m9DUHFBdE5c"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "absent"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "usD2xTR+XWw"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "absent"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "a3MmBF4kTMI"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "absent"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Fy0Ob1yWhY8"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "daSK3+x2RDQ"
+      },
+      {
+        "Ok": [
+          {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "is": "not_measured"
+          }
+        ]
+      }
+    ]
+  ],
+  "platforms": [
+    [
+      "ps5",
+      {
+        "recorded_from": "atlas-app over the synthetic project of atlas_app::tiny, built from tiny.c by atlas-testkit (`cargo xtask record`)",
+        "revision": 2,
+        "functions": [],
+        "c": [],
+        "cards": [],
+        "menus": [],
+        "forms": [],
+        "steps": [],
+        "pages": [],
+        "versions": [],
+        "commands": [],
+        "layouts": [],
+        "layout": [],
+        "layout_steps": [],
+        "proposals": [],
+        "module_state": [],
+        "range_steps": [],
+        "function_views": {
+          "lists": [
+            [
+              {
+                "library": "libSceTiny",
+                "view": "all",
+                "set": null,
+                "search": ""
+              },
+              {
+                "Err": {
+                  "not_found": {
+                    "why": "no library libSceTiny is measured"
+                  }
+                }
+              }
+            ]
+          ],
+          "declarations": [],
+          "evidence": [],
+          "fill_ins": [],
+          "carries": [],
+          "source_forms": [],
+          "checks": []
+        },
+        "constants": [],
+        "constant_sets": [],
+        "families": [],
+        "headers": [],
+        "arg_values": [],
+        "constant_arguments": [],
+        "project": {
+          "root": "tiny",
+          "store": {
+            "root": "../store",
+            "groups": [
+              {
+                "group": "ps4/firmware/11.00",
+                "files": 4,
+                "bytes": 353520
+              },
+              {
+                "group": "ps5/firmware/7.00",
+                "files": 1,
+                "bytes": 102512
+              }
+            ]
+          },
+          "platform": "ps5",
+          "firmware": "7.00",
+          "firmwares": [
+            {
+              "id": "7.00",
+              "text": "7.00"
+            }
+          ],
+          "libraries": [],
+          "sets": [
+            "tiny"
+          ],
+          "unmeasured": [
+            "libSceTiny"
+          ],
+          "platforms": [
+            {
+              "platform": "ps4",
+              "firmware": "11.00"
+            },
+            {
+              "platform": "ps5",
+              "firmware": "7.00"
+            }
+          ]
+        },
+        "progress": {
+          "libraries": []
+        },
+        "stores": [
+          {
+            "root": "../store",
+            "groups": [
+              {
+                "group": "ps4/firmware/11.00",
+                "files": 4,
+                "bytes": 353520
+              },
+              {
+                "group": "ps5/firmware/7.00",
+                "files": 1,
+                "bytes": 102512
+              }
+            ]
+          }
+        ],
+        "function_pages": [],
+        "code_views": {
+          "listings": [],
+          "listing_cards": [],
+          "listing_menus": [],
+          "follows": [],
+          "trials": [],
+          "globals": [],
+          "types": [],
+          "summaries": [],
+          "internals": [],
+          "split_panels": []
+        },
+        "structures": {
+          "lists": [],
+          "tables": [],
+          "sizes": []
+        },
+        "previews": {
+          "headers": [],
+          "pages": [],
+          "urls": []
+        }
+      }
     ]
   ]
 }

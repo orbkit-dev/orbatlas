@@ -92,9 +92,9 @@ by another orbatlas, a library of the store not measured) is a strip too, *Openi
 noticed: …*, with **Open Project**, whose card offers what sets it right ([Jobs](jobs.md)).
 
 The context line opens what you are looking at: the **firmware**, and another to **compare with**,
-for the selected function's library ([Another firmware](project.md#another-firmware)); the
-**platform** and the **SDK** level (every SDK, or one) are at the top of [Project](project.md).
-They are what you look at, never the project's settings.
+for the selected function's library ([Another firmware](project.md#another-firmware)); and, where the project
+holds PS4 and PS5, the **platform** every view shows; the **SDK** level (every SDK, or one) is at
+the top of [Project](project.md). They are what you look at, never the project's settings.
 
 ## The palette, the keys and the shortcut sheet
 

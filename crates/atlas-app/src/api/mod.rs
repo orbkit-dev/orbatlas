@@ -18,6 +18,7 @@ mod run;
 pub mod structures;
 
 use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
@@ -45,11 +46,21 @@ pub const MAN_WIDTH: usize = 78;
 /// opens it).
 struct Held {
     inputs: Inputs,
+    /// The project's directory, absolute as it was when the project opened: where its jobs run,
+    /// whatever the working directory is by then (ATL-66.5: a window that opens another project
+    /// enters it while a job of this one may still run).
+    at: PathBuf,
+    /// The working directory then, which a relative store is resolved against for a job.
+    opened_in: PathBuf,
     store: Option<PathBuf>,
     workbench: Option<Workbench>,
     /// The libraries the store's images export at the reference firmware, read once and again
     /// after a job changed the store or measured/ (ATL-12).
     store_libraries: Option<Vec<String>>,
+    /// ATL-66.5: a library's measurement on another platform, by (platform, library), and each
+    /// other platform's store exports by library, read once each until a job or a selection.
+    others: std::collections::HashMap<(String, String), Option<std::sync::Arc<Value>>>,
+    other_exports: std::collections::HashMap<String, Option<BTreeMap<String, BTreeSet<String>>>>,
 }
 
 /// The application: one project's session behind the Atlas trait.
@@ -80,6 +91,33 @@ pub struct App {
     /// ATL-59.12: what each Find over a library found, by the revision it was found at, the last
     /// few kept.
     found: RefCell<Vec<(Revision, atlas_api::LibraryFound)>>,
+}
+
+/// Where a library's NIDs are exported among the platforms a project holds (ATL-66.5).
+pub(crate) struct OnWhere {
+    current: String,
+    held: Vec<String>,
+    nids: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl OnWhere {
+    /// The platforms `nid` is exported on: the session's, and each other that exports it.
+    fn of(&self, nid: &str) -> Vec<&str> {
+        self.held
+            .iter()
+            .filter(|p| **p == self.current || self.nids.get(*p).is_some_and(|n| n.contains(nid)))
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// Whether `nid` is where `on` asks: on that platform alone, or on every one held.
+    pub(crate) fn admits(&self, on: &atlas_api::OnPlatforms, nid: &str) -> bool {
+        let at = self.of(nid);
+        match on {
+            atlas_api::OnPlatforms::Only { platform } => at == [platform.as_str()],
+            atlas_api::OnPlatforms::Both => at.len() == self.held.len(),
+        }
+    }
 }
 
 /// What the query names does not exist.
@@ -272,9 +310,10 @@ impl Held {
     /// Where a job runs (ATL-12).
     fn place(&self) -> jobs::Place {
         let home = self.inputs.home.as_deref();
+        let store = self.store.as_ref().map(|s| self.opened_in.join(s));
         jobs::Place::new(
-            &self.inputs.root,
-            self.store.as_deref(),
+            &self.at,
+            store.as_deref(),
             home,
             self.inputs.sweep_cache.as_deref(),
         )
@@ -307,6 +346,11 @@ impl Held {
         &self,
         transpositions: &mut crate::transposition::Transpositions,
     ) -> Option<String> {
+        // external/freebsd-man is carried from PS4's names alone until the generator makes a tree
+        // per platform (ATL-66.6).
+        if self.inputs.platform() != atlas_format::conventions::DEFAULT_PLATFORM {
+            return None;
+        }
         let paths = atlas_generate::reader::Paths {
             measured: self.path("measured"),
             names: self.path("names"),
@@ -331,6 +375,63 @@ impl Held {
         let platform = self.inputs.platform();
         let file = crate::launch::of_platform("measured", platform, &format!("{library}.json"));
         crate::launch::under(&self.inputs.root, file)
+    }
+
+    /// What was read of other platforms, forgotten: the store or measured/ changed, or the
+    /// session moved to another platform.
+    fn forget_others(&mut self) {
+        self.store_libraries = None;
+        self.others.clear();
+        self.other_exports.clear();
+    }
+
+    /// `library`'s measurement on `platform`, as the generator reads it, read once (ATL-66.5);
+    /// none where that platform's measured/ has no file of it.
+    fn measured_on(&mut self, platform: &str, library: &str) -> Option<std::sync::Arc<Value>> {
+        let dir = crate::launch::under(
+            &self.inputs.root,
+            crate::launch::of_platform("measured", platform, ""),
+        );
+        self.others
+            .entry((platform.to_string(), library.to_string()))
+            .or_insert_with(|| {
+                if !dir.join(format!("{library}.json")).is_file() {
+                    return None;
+                }
+                atlas_generate::generate::measured_for(&dir, library)
+                    .ok()
+                    .map(std::sync::Arc::new)
+            })
+            .clone()
+    }
+
+    /// The NIDs `library` exports on `platform` and whether they are measured there: its
+    /// measured/ file's, else the store's images of `firmware`'s (ATL-66.5); none where neither
+    /// says.
+    fn nids_on(
+        &mut self,
+        platform: &str,
+        firmware: Option<&str>,
+        library: &str,
+    ) -> Option<(BTreeSet<String>, bool)> {
+        if let Some(doc) = self.measured_on(platform, library) {
+            let nids = doc["functions"]
+                .as_object()
+                .map(|m| m.keys().cloned().collect())
+                .unwrap_or_default();
+            return Some((nids, true));
+        }
+        if !self.other_exports.contains_key(platform) {
+            let read = firmware.and_then(|fw| {
+                self.place()
+                    .context()
+                    .and_then(|mut ctx| ctx.exports_on(platform, fw))
+                    .ok()
+            });
+            self.other_exports.insert(platform.to_string(), read);
+        }
+        let exports = self.other_exports.get(platform)?.as_ref()?;
+        Some((exports.get(library).cloned().unwrap_or_default(), false))
     }
 
     /// `relative` in the project.
@@ -399,11 +500,17 @@ impl App {
         library: Option<&str>,
         root: &str,
     ) -> Result<App, String> {
+        let at = std::fs::canonicalize(&inputs.root).unwrap_or_else(|_| inputs.root.clone());
+        let opened_in = std::env::current_dir().unwrap_or_default();
         let mut held = Held {
+            at,
+            opened_in,
             inputs,
             store,
             workbench: None,
             store_libraries: None,
+            others: Default::default(),
+            other_exports: Default::default(),
         };
         if let Some(library) = library {
             held.workbench(library).map_err(|r| match r {
@@ -540,6 +647,35 @@ impl App {
             let shown = show(wb, lib, function)?;
             f(wb, &shown)
         })
+    }
+
+    /// Where a library's NIDs are exported among the platforms the project holds (ATL-66.5): the
+    /// session's platform exports every row; each other's, what [`Held::nids_on`] reads. Read only
+    /// where `needed`.
+    pub(crate) fn platforms_of(&self, library: &str, needed: bool) -> OnWhere {
+        let mut held = self.held.borrow_mut();
+        let current = held.inputs.platform().to_string();
+        let mut on = OnWhere {
+            current: current.clone(),
+            held: vec![current.clone()],
+            nids: BTreeMap::new(),
+        };
+        if !needed {
+            return on;
+        }
+        let root = held.inputs.root.clone();
+        for (platform, firmware) in crate::commands::project::held_platforms(&root) {
+            if platform == current {
+                continue;
+            }
+            let nids = held
+                .nids_on(&platform, firmware.as_deref(), library)
+                .map(|(n, _)| n)
+                .unwrap_or_default();
+            on.held.push(platform.clone());
+            on.nids.insert(platform, nids);
+        }
+        on
     }
 
     fn root_path(&self) -> PathBuf {
@@ -913,9 +1049,18 @@ impl App {
         f: impl FnOnce(&mut crate::preview::Preview, &crate::preview::Given) -> T,
     ) -> Result<T, Refusal> {
         let mut held = self.held.borrow_mut();
+        // ATL-66.5: the platform the session is on's measured/ and names/; the one NID list and
+        // FreeBSD's descriptions are both platforms'.
+        let platform = held.inputs.platform().to_string();
+        let on = |dir: &str| {
+            crate::launch::under(
+                &held.inputs.root,
+                crate::launch::of_platform(dir, &platform, ""),
+            )
+        };
         let paths = atlas_generate::reader::Paths {
-            measured: held.path("measured"),
-            names: held.path("names"),
+            measured: on("measured"),
+            names: on("names"),
             external: held.path("external/ps4libdoc"),
             freebsd_man: held.path(atlas_external::freebsd_doc::DIR),
             include: held.path("include"),
@@ -942,9 +1087,12 @@ impl App {
         // The first query, or the first since measured/ changed, starts the transposition of
         // what names/ carries on a thread of its own (ATL-53): a save after edits that do not
         // move what it reads finds it made.
-        preview
-            .transpositions
-            .prepare((&paths.names, &edited), &paths, tools);
+        // external/freebsd-man is PS4's names' alone until ATL-66.6.
+        if platform == atlas_format::conventions::DEFAULT_PLATFORM {
+            preview
+                .transpositions
+                .prepare((&paths.names, &edited), &paths, tools);
+        }
         Ok(f(&mut preview, &given))
     }
 
@@ -1086,7 +1234,6 @@ impl App {
         files: Vec<Option<(String, crate::FileOf)>>,
         current: &str,
     ) -> Result<(), Refusal> {
-        use std::collections::BTreeMap;
         let mut written: BTreeMap<String, Vec<crate::FileOf>> = BTreeMap::new();
         let mut refused_files: Vec<atlas_api::FileRefused> = Vec::new();
         let mut of_refused: Vec<(String, crate::FileOf)> = Vec::new();

@@ -213,6 +213,48 @@ pub fn platform_words(platform: &str) -> String {
     platform.to_uppercase()
 }
 
+/// A platform the project holds, with the firmware its names are for there: `PS5 7.00`.
+pub fn held_platform(platform: &str, firmware: Option<&str>) -> String {
+    match firmware {
+        Some(f) => format!("{} {f}", platform_words(platform)),
+        None => platform_words(platform),
+    }
+}
+
+/// A platform the project holds that nothing is measured of yet (ATL-66.5, board `States`).
+pub fn nothing_measured_on(platform: &str, firmware: Option<&str>) -> String {
+    format!(
+        "Nothing of {} is measured yet",
+        held_platform(platform, firmware)
+    )
+}
+
+/// What it says under it.
+pub const NOTHING_MEASURED_BODY: &str =
+    "Its libraries are in the store. A library is named once it is \
+     measured: Project lists them, each with Measure.";
+
+/// The session moved to another platform (ATL-66.5).
+pub fn on_platform(platform: &str) -> String {
+    format!("Now on {}: every view shows it", platform_words(platform))
+}
+
+/// A platform of the store offered to join the project (ATL-66.5).
+pub fn join_words(platform: &str, firmware: &str) -> String {
+    format!(
+        "Add {} {firmware} to this project",
+        platform_words(platform)
+    )
+}
+
+/// A platform joined the project.
+pub fn joined(platform: &str, firmware: &str) -> String {
+    format!(
+        "{} {firmware} is in the project: your names for it are for {firmware}",
+        platform_words(platform)
+    )
+}
+
 /// A dump being added, in its row: `Adding PS4 9.00`.
 pub fn adding(platform: &str, firmware: &str) -> String {
     format!("Adding {} {firmware}", platform_words(platform))

@@ -230,12 +230,11 @@ impl Tab {
 }
 
 /// The version a viewer looks at (board `Firmware`): the firmware and the comparison from the
-/// context line's popover, the platform and the SDK level in Project. The viewer's, never the
-/// project's.
+/// context line's popover, the SDK level in Project. The viewer's, never the project's; the
+/// platform is the session's (ATL-66.5, [`AtlasUi::select_platform`]).
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct VersionPick {
     pub library: String,
-    pub platform: String,
     pub firmware: String,
     pub arm: Option<String>,
     pub compare: Option<String>,
@@ -246,11 +245,6 @@ impl VersionPick {
     pub fn first(v: &Versions) -> VersionPick {
         VersionPick {
             library: v.library.clone(),
-            platform: v
-                .platforms
-                .first()
-                .map(|c| c.id.clone())
-                .unwrap_or_default(),
             firmware: v
                 .firmwares
                 .first()
@@ -349,6 +343,8 @@ pub struct AtlasUi {
     pub notes_hidden: bool,
     /// Where the viewer left each project, by root, saved with the app's settings (ATL-41).
     pub places: reopen::Places,
+    /// The platform chosen last in each project, by root (ATL-66.5): the viewer's.
+    pub chosen: reopen::Chosen,
     /// How far the place saved for this project is restored.
     pub reopen: reopen::Reopen,
     /// The project's root, once it has answered: what its place is saved under.
@@ -474,6 +470,7 @@ impl AtlasUi {
             note_actions: Vec::new(),
             notes_hidden: false,
             places: reopen::Places::default(),
+            chosen: reopen::Chosen::default(),
             reopen: reopen::Reopen::default(),
             root: None,
             opened_at: function.clone(),
@@ -1123,8 +1120,20 @@ impl AtlasUi {
             }
         }
         let set = self.functions.set.clone();
+        // ATL-66.5: the platform the session is on, and its firmware, said even where nothing of
+        // it is measured yet, so the line still opens the platforms.
+        let on = self.atlas.project(self.atlas.revision()).ok().map(|p| {
+            (
+                words::platform_words(&p.platform),
+                p.firmware.unwrap_or_default(),
+                p.platforms.len() > 1,
+            )
+        });
         let Some(library) = self.library() else {
-            return String::new();
+            return match on {
+                Some((platform, firmware, true)) => format!("{platform} {firmware}"),
+                _ => String::new(),
+            };
         };
         let scope = match set {
             Some(s) => format!("set {s} › {library}"),
@@ -1132,13 +1141,14 @@ impl AtlasUi {
         };
         let looked = match self.versions() {
             Some(Ok((v, pick))) => {
-                let text = |choices: &[atlas_api::Choice], id: &str| {
-                    choices
-                        .iter()
-                        .find(|c| c.id == id)
-                        .map_or_else(|| id.to_string(), |c| c.text.clone())
-                };
-                let platform = text(&v.platforms, &pick.platform);
+                let platform = on.as_ref().map_or_else(
+                    || {
+                        v.platforms
+                            .first()
+                            .map_or_else(String::new, |c| c.text.clone())
+                    },
+                    |(p, _, _)| p.clone(),
+                );
                 // ATL-55.11, board `Firmware`: another firmware read says so.
                 let mut out = if Some(&pick.firmware) == v.firmwares.first().map(|c| &c.id) {
                     format!("{platform} {}", pick.firmware)
@@ -1167,17 +1177,42 @@ impl AtlasUi {
             return;
         }
         let mut open_project = false;
-        let _ = t;
         // ATL-55.11, board `Firmware`: the project's firmware, another for reading, or compared.
         let own = match self.versions() {
             Some(Ok((v, _))) => views::firmware::own(self.atlas.as_ref(), &v),
             _ => None,
         };
+        // ATL-66.5: the platforms the project holds, each with its firmware, and the one the
+        // session is on.
+        let held: Option<(Vec<String>, Vec<String>, usize)> =
+            match self.atlas.project(self.atlas.revision()) {
+                Ok(p) if p.platforms.len() > 1 => {
+                    let ids: Vec<String> = p.platforms.iter().map(|h| h.platform.clone()).collect();
+                    let labels = p
+                        .platforms
+                        .iter()
+                        .map(|h| words::held_platform(&h.platform, h.firmware.as_deref()))
+                        .collect();
+                    let on = ids.iter().position(|i| *i == p.platform).unwrap_or(0);
+                    Some((ids, labels, on))
+                }
+                _ => None,
+            };
+        let mut platform_picked: Option<String> = None;
         let r = egui::Area::new(egui::Id::new("versions-popover"))
             .order(egui::Order::Foreground)
             .fixed_pos(under.left_bottom() + egui::vec2(0.0, 6.0))
             .show(ctx, |ui| {
                 ui.set_width(overlays::PICK_WIDTH);
+                if let Some((ids, labels, on)) = &held {
+                    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                    if let Some(k) =
+                        blocks::PlatformPick::new(&labels, *on, words::PLATFORM).show(ui)
+                    {
+                        platform_picked = ids.get(k).cloned();
+                    }
+                    ui.add_space(t.space.small);
+                }
                 let (versions, pick) = match self.versions() {
                     Some(Ok(v)) => v,
                     Some(Err(r)) => {
@@ -1223,7 +1258,11 @@ impl AtlasUi {
         if open_project {
             self.show_tab(Tab::Project);
         }
-        if escape || elsewhere || open_project {
+        let switched = platform_picked.is_some();
+        if let Some(p) = platform_picked {
+            self.select_platform(&p);
+        }
+        if escape || elsewhere || open_project || switched {
             self.versions_open = false;
         }
     }
@@ -1680,7 +1719,12 @@ impl AtlasUi {
                 self.show_tab(Tab::Review);
             }
             Some(ProjectAction::Preview) => run.push("view.preview"),
+            Some(ProjectAction::Platform(p)) => self.select_platform(&p),
+            Some(ProjectAction::Join { platform, firmware }) => self.join(&platform, &firmware),
             None => {}
+        }
+        if std::mem::take(&mut self.functions.to_project) {
+            self.show_tab(Tab::Project);
         }
         if let Some(library) = self.functions.open.take() {
             self.opening = Some(library);
@@ -1901,6 +1945,7 @@ impl AtlasUi {
         self.remember();
         let mut next = AtlasUi::asking(atlas, self.asking.clone());
         next.places = std::mem::take(&mut self.places);
+        next.chosen = std::mem::take(&mut self.chosen);
         next.keys = self.keys.clone();
         next.theme = self.theme.clone();
         next.installed = self.installed;
@@ -1921,6 +1966,73 @@ impl AtlasUi {
         ));
         *self = next;
         self.show_tab(Tab::Project);
+    }
+
+    /// ATL-66.5 (decision-20): the session put on `platform`, a platform the project holds, so
+    /// every view asks again and answers for it; what was selected on the other platform is let
+    /// go, and the platform kept as the viewer's choice for the project. A refusal (an edit not
+    /// saved, a platform the project does not hold) is said where the confirmation is.
+    pub fn select_platform(&mut self, platform: &str) {
+        let against = self.atlas.revision();
+        let asked = atlas_api::Select {
+            against,
+            selection: atlas_api::Selection {
+                platform: platform.to_string(),
+            },
+        };
+        match self.atlas.select(asked) {
+            Ok(_) => {
+                self.version = None;
+                self.sel = Selection::default();
+                self.opened_at = None;
+                self.pick_first = true;
+                self.functions.on = None;
+                self.refused = None;
+                self.status = Some(words::on_platform(platform));
+                if let Some(root) = &self.root {
+                    self.chosen.put(root, platform);
+                }
+            }
+            Err(r) => {
+                let tab = self.strip_tab();
+                self.refused = Some(Confirmed {
+                    tab,
+                    text: format!("{} {}", words::refusal(&r), words::NOTHING_CHANGED),
+                    undo: false,
+                    neutral: false,
+                    lead: None,
+                });
+            }
+        }
+    }
+
+    /// ATL-66.5: `platform` joins the project at `firmware`, which its names are for there from
+    /// then on (docs/ui/redesign.md 11.7); said, or refused, where the confirmation is.
+    pub fn join(&mut self, platform: &str, firmware: &str) {
+        let against = self.atlas.revision();
+        let change = atlas_api::ProjectChange::Firmware {
+            platform: platform.to_string(),
+            firmware: firmware.to_string(),
+        };
+        match self
+            .atlas
+            .configure(atlas_api::Configure { against, change })
+        {
+            Ok(_) => {
+                self.refused = None;
+                self.status = Some(words::joined(platform, firmware));
+            }
+            Err(r) => {
+                let tab = self.strip_tab();
+                self.refused = Some(Confirmed {
+                    tab,
+                    text: format!("{} {}", words::refusal(&r), words::NOTHING_CHANGED),
+                    undo: false,
+                    neutral: false,
+                    lead: None,
+                });
+            }
+        }
     }
 
     /// The recent projects as saved: RON, as eframe keeps its own state.
@@ -2555,6 +2667,7 @@ impl AtlasUi {
         self.remember();
         storage.set_string(RECENT_KEY, self.recent_text());
         storage.set_string(reopen::PLACES_KEY, self.places.text());
+        storage.set_string(reopen::PLATFORM_KEY, self.chosen.text());
         storage.set_string(SKIPPED_KEY, self.function.skipped_text());
         storage.set_string(views::own::OWN_KEY, self.own.text());
     }
@@ -2575,6 +2688,11 @@ impl AtlasUi {
         if let Some(saved) = storage.get_string(reopen::PLACES_KEY) {
             if let Ok(places) = reopen::Places::read(&saved) {
                 self.places = places;
+            }
+        }
+        if let Some(saved) = storage.get_string(reopen::PLATFORM_KEY) {
+            if let Ok(chosen) = reopen::Chosen::read(&saved) {
+                self.chosen = chosen;
             }
         }
     }
@@ -2628,14 +2746,26 @@ impl AtlasUi {
         match &self.reopen {
             reopen::Reopen::Done => {}
             reopen::Reopen::Waiting => {
-                let root = match self.atlas.project(rev) {
+                let p = match self.atlas.project(rev) {
                     Err(Refusal::Loading) => return,
                     Err(_) => {
                         self.reopen = reopen::Reopen::Done;
                         return;
                     }
-                    Ok(p) => p.root,
+                    Ok(p) => p,
                 };
+                let root = p.root.clone();
+                // ATL-66.5: the platform the viewer chose last in this project, first; the place
+                // is restored on it once the project answers on it.
+                if let Some(chosen) = self.chosen.get(&root).map(str::to_string) {
+                    let held = p.platforms.iter().any(|h| h.platform == chosen);
+                    if held && chosen != p.platform {
+                        self.select_platform(&chosen);
+                        // The place restores the function; with none, the first is shown.
+                        self.pick_first = self.places.get(&root).is_none();
+                        return;
+                    }
+                }
                 self.reopen = match self.places.get(&root) {
                     Some(left)
                         if self

@@ -128,6 +128,9 @@ pub(crate) struct Card {
     pub(crate) proposal: CardProposal,
     pub(crate) reason: String,
     pub(crate) notes: Vec<String>,
+    /// ATL-66.5: the function on each other platform: its label, words, whether it differs, and
+    /// each fact that differs.
+    pub(crate) sides: Vec<(String, String, bool, Vec<String>)>,
     pub(crate) source: Option<(Option<SourceKind>, String, bool, bool)>,
     pub(crate) input_title: String,
     pub(crate) inputs: Vec<(String, String, Option<String>)>,
@@ -153,6 +156,7 @@ impl Card {
             proposal: CardProposal::No,
             reason,
             notes: Vec::new(),
+            sides: Vec::new(),
             source: None,
             input_title: String::new(),
             inputs: Vec::new(),
@@ -168,6 +172,15 @@ impl Card {
             tone: Tone::Next,
         }
     }
+}
+
+/// ATL-66.5: `f` on each other platform the project holds, as the card draws it; nothing while it
+/// is asked or where it is refused.
+fn sides_of(atlas: &dyn Atlas, f: &FunctionId) -> Vec<(String, String, bool, Vec<String>)> {
+    atlas
+        .other_sides(atlas.revision(), f)
+        .map(|sides| sides.iter().map(crate::words::other_side).collect())
+        .unwrap_or_default()
 }
 
 /// What the card's after-preview shows: its title, its lines, a note.
@@ -401,7 +414,7 @@ impl FunctionView {
                 };
                 let action = match (step, &fill) {
                     (Some(s), Some(fill)) => {
-                        let card = self.card(
+                        let mut card = self.card(
                             &steps,
                             shown.unwrap_or(0),
                             s,
@@ -412,6 +425,7 @@ impl FunctionView {
                             &evidence,
                             pull.as_ref().filter(|_| !typed_one),
                         );
+                        card.sides = sides_of(atlas, &f);
                         // ATL-55.11: what the palette offers of the card, and what it asked.
                         self.offered = crate::views::palette::Here {
                             function: Some(steps.name.clone()),
@@ -456,7 +470,8 @@ impl FunctionView {
                             ..Default::default()
                         };
                         self.asked = None;
-                        let card = self.done_card(&steps);
+                        let mut card = self.done_card(&steps);
+                        card.sides = sides_of(atlas, &f);
                         draw(ui, &card, egui::Id::new(("step-card", &f, "done")));
                         None
                     }
@@ -806,6 +821,7 @@ impl FunctionView {
             proposal: CardProposal::No,
             reason: crate::words::reason(s, &steps.function.function, fill.take.as_ref(), evidence),
             notes: Vec::new(),
+            sides: Vec::new(),
             source: None,
             input_title: "or type your own".into(),
             inputs: Vec::new(),
@@ -1291,6 +1307,7 @@ impl FunctionView {
             proposal: CardProposal::No,
             reason,
             notes: Vec::new(),
+            sides: Vec::new(),
             source: None,
             input_title: String::new(),
             inputs: Vec::new(),
@@ -1931,8 +1948,19 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
             enabled: *enabled,
         })
         .collect();
+    let sides: Vec<crate::blocks::Side> = c
+        .sides
+        .iter()
+        .map(|(platform, words, differs, facts)| crate::blocks::Side {
+            platform,
+            words,
+            differs: *differs,
+            facts,
+        })
+        .collect();
     let mut card = StepCard::new(&c.kicker, &c.question, &c.reason)
         .notes(&notes)
+        .sides(&sides)
         .source(
             c.source
                 .as_ref()

@@ -55,6 +55,10 @@ pub struct ListQuery {
     pub set: Option<String>,
     /// What a function's name or NID holds, ignoring case; empty for every function.
     pub search: String,
+    /// ATL-66.5: only the functions exported where this says, among the platforms the project
+    /// holds; every function where none is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<crate::OnPlatforms>,
 }
 
 impl ListQuery {

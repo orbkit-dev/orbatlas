@@ -1271,4 +1271,19 @@ impl Atlas for Cached {
         let n = name.to_string();
         self.ask(key!("nid_of", name), at, move |a| a.nid_of(at, &n))
     }
+
+    fn select(&mut self, select: atlas_api::Select) -> Result<atlas_api::Applied, Refusal> {
+        self.change(move |a| a.select(select))
+    }
+
+    fn other_sides(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<Vec<atlas_api::OtherSide>, Refusal> {
+        let f = function.clone();
+        self.ask(key!("other_sides", function), at, move |a| {
+            a.other_sides(at, &f)
+        })
+    }
 }

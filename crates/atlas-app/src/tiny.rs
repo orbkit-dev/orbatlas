@@ -136,6 +136,9 @@ pub struct Modules {
     /// tiny.c as [`TINY_UNMEASURED`], and tiny_caller.c as [`TINY_OUTER`] importing from it.
     pub unmeasured: PathBuf,
     pub outer: PathBuf,
+    /// tiny.c built as a PS5 module (ATL-66.5): where given, the store holds it as PS5 7.00 and
+    /// the project holds PS5 beside PS4, nothing of it measured.
+    pub ps5: Option<PathBuf>,
 }
 
 /// The flags tiny.c is built with, and the exports it adds ([`Modules::tiny`]).
@@ -502,6 +505,20 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             &crate::commands::store::read_dump,
         )
         .map_err(|e| e.to_string())?;
+    // ATL-66.5: PS5 7.00 beside it, tiny.c's PS5 module, which nothing measures.
+    if let Some(ps5) = &modules.ps5 {
+        let dump5 = Path::new("dump5/system/common/lib");
+        std::fs::create_dir_all(dump5).map_err(io(dump5.display()))?;
+        std::fs::copy(ps5, dump5.join("libSceTiny.sprx")).map_err(io("the PS5 dump"))?;
+        store
+            .add_firmware(
+                Path::new("dump5"),
+                "ps5",
+                "7.00",
+                &crate::commands::store::read_dump,
+            )
+            .map_err(|e| e.to_string())?;
+    }
     let pages = Path::new("freebsd/lib/libc/sys");
     std::fs::create_dir_all(pages).map_err(io(pages.display()))?;
     std::fs::write(pages.join("sceTinyTakesPath.2"), TINY_PAGE_TEXT).map_err(io("a page"))?;
@@ -668,18 +685,25 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     // ATL-12: a project file, so the jobs find the store and the firmware it measures at.
     write(
         atlas_project::PROJECT_FILE,
-        &project_file(&crate::commands::project::running().measuring_digest)?,
+        &project_file(
+            &crate::commands::project::running().measuring_digest,
+            modules.ps5.is_some(),
+        )?,
     )?;
     constants(scratch, settings)
 }
 
-/// tiny's orbatlas.toml: made with `digest`, needing firmware 11.00 of the store.
-fn project_file(digest: &str) -> Result<String, String> {
+/// tiny's orbatlas.toml: made with `digest`, needing firmware 11.00 of the store, and PS5 7.00
+/// where the store holds it (ATL-66.5).
+fn project_file(digest: &str, ps5: bool) -> Result<String, String> {
     let mut file = atlas_project::ProjectFile::new(atlas_project::Tool {
         commit: "0".repeat(40),
         measuring_digest: digest.into(),
     });
     file.store.needs = vec!["ps4/firmware/11.00".into()];
+    if ps5 {
+        file.store.needs.push("ps5/firmware/7.00".into());
+    }
     file.to_toml().map_err(|e| e.to_string())
 }
 
@@ -742,7 +766,7 @@ pub fn stale(scratch: &Path) -> Result<PathBuf, String> {
     std::fs::remove_dir_all(&hardware).map_err(io(hardware.display()))?;
     std::fs::create_dir_all(&hardware).map_err(io(hardware.display()))?;
     let file = repo.join(atlas_project::PROJECT_FILE);
-    std::fs::write(&file, project_file(&"0".repeat(64))?).map_err(io(file.display()))?;
+    std::fs::write(&file, project_file(&"0".repeat(64), false)?).map_err(io(file.display()))?;
     Ok(to)
 }
 

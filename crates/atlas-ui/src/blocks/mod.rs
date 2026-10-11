@@ -66,7 +66,7 @@ pub use edit_panel::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
 pub use evidence::{EvidenceColumn, EvidenceItem};
 pub use field_table::{FieldRow, FieldTable, RowMark, TableAction};
 pub use file_view::{FileLine, FileView};
-pub use firmware_pick::{FirmwarePick, PickAction};
+pub use firmware_pick::{FirmwarePick, PickAction, PlatformPick};
 pub use freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, PageRow};
 pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
 pub use info_card::{CardLook, CardOutput, CardPart, InfoCard};
@@ -87,7 +87,7 @@ pub use source_panel::{
     BackBox, Record, SourceAction, SourceField, SourceLevel, SourceOption, SourcePanel,
     SourceRowItem,
 };
-pub use step_card::{StepCard, StepCardAction};
+pub use step_card::{Side, StepCard, StepCardAction};
 pub use step_list::{RowState, StepList, StepRow};
 pub use tally_table::{CountRow, TallyTable};
 pub use token_menu::{Chosen, MenuAside, MenuGroup, TokenMenu};

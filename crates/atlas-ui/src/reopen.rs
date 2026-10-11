@@ -69,6 +69,40 @@ impl Places {
     }
 }
 
+/// The key the platform chosen last in each project is saved under (ATL-66.5, decision-20: the
+/// viewer's own state, docs/ui/redesign.md 11.8).
+pub const PLATFORM_KEY: &str = "atlas-platform";
+
+/// The platform chosen last in each project, by root, the latest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chosen(pub Vec<(String, String)>);
+
+impl Chosen {
+    pub fn get(&self, root: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(r, _)| r == root)
+            .map(|(_, p)| p.as_str())
+    }
+
+    /// `platform` kept as the one chosen in `root`, first.
+    pub fn put(&mut self, root: &str, platform: &str) {
+        self.0.retain(|(r, _)| r != root);
+        self.0.insert(0, (root.to_string(), platform.to_string()));
+        self.0.truncate(PLACES);
+    }
+
+    pub fn text(&self) -> String {
+        ron::to_string(self).unwrap_or_default()
+    }
+
+    pub fn read(saved: &str) -> Result<Chosen, String> {
+        let mut c: Chosen = ron::from_str(saved).map_err(|e| e.to_string())?;
+        c.0.truncate(PLACES);
+        Ok(c)
+    }
+}
+
 /// How far the window is in putting the viewer back where they left the project.
 #[derive(Clone, Debug, Default)]
 pub enum Reopen {

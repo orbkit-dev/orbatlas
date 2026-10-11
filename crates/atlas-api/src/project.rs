@@ -116,9 +116,15 @@ pub struct Project {
     /// measured/ file yet: each can be measured (ATL-12).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmeasured: Vec<String>,
+    /// ATL-66.5: every platform the project holds, its firmware fixed; `platform` and `firmware`
+    /// above are the one the session is on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platforms: Vec<crate::HeldPlatform>,
 }
 
-/// A change of the project's settings: where its store is, which firmware it reads.
+/// A change of the project's settings: where its store is, which firmware it reads. `Firmware` of a
+/// platform the project does not hold yet joins it (ATL-66.5): the platform is held from then on
+/// with that firmware, fixed; of one it holds, any other firmware is refused (11.7).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case")]
 pub enum ProjectChange {

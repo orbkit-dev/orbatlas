@@ -53,23 +53,49 @@ impl Fake {
                 Ok(format!("the store at {path}: {n} firmware(s)"))
             }
             ProjectChange::Firmware { platform, firmware } => {
-                // docs/ui/redesign.md 11.7: fixed once the project has one.
-                if let Some(fixed) = project.firmware.as_ref().filter(|f| *f != firmware) {
+                // docs/ui/redesign.md 11.7: fixed on a platform once it joins the project.
+                let held = project
+                    .platforms
+                    .iter()
+                    .position(|h| h.platform == *platform);
+                let fixed = match held {
+                    Some(i) => project.platforms[i].firmware.clone(),
+                    None if *platform == project.platform => project.firmware.clone(),
+                    None => None,
+                };
+                if let Some(fixed) = fixed.filter(|f| f != firmware) {
                     return Err(Refusal::Refused {
                         field: Some("firmware".into()),
-                        why: atlas_api::firmware_fixed(&project.platform, fixed),
+                        why: atlas_api::firmware_fixed(platform, &fixed),
                     });
                 }
-                if *platform != project.platform
-                    || !project.firmwares.iter().any(|f| f.id == *firmware)
-                {
+                let holds = project.store.as_ref().is_some_and(|s| {
+                    s.firmwares()
+                        .contains(&(platform.clone(), firmware.clone()))
+                });
+                if !holds {
                     return Err(Refusal::Refused {
                         field: Some("firmware".into()),
                         why: format!("the store holds no {platform} {firmware}"),
                     });
                 }
-                project.firmware = Some(firmware.clone());
-                Ok(format!("reading {platform} {firmware}"))
+                if *platform == project.platform {
+                    project.firmware = Some(firmware.clone());
+                }
+                // ATL-66.5: a platform not held joins the project with it.
+                match held {
+                    Some(i) => {
+                        project.platforms[i].firmware = Some(firmware.clone());
+                        Ok(format!("reading {platform} {firmware}"))
+                    }
+                    None => {
+                        project.platforms.push(atlas_api::HeldPlatform {
+                            platform: platform.clone(),
+                            firmware: Some(firmware.clone()),
+                        });
+                        Ok(format!("{platform} {firmware} joins the project"))
+                    }
+                }
             }
         }
     }
@@ -155,14 +181,18 @@ impl Projects for FakeProjects {
             project: Some(Project {
                 root: root.into(),
                 store,
-                platform,
-                firmware,
+                platform: platform.clone(),
+                firmware: firmware.clone(),
                 firmwares: offered,
                 libraries: vec![],
                 sets: vec![],
                 notes: vec![],
                 actions: vec![],
                 unmeasured: vec![],
+                platforms: vec![atlas_api::HeldPlatform {
+                    platform: platform.clone(),
+                    firmware: firmware.clone(),
+                }],
             }),
             progress: Some(atlas_api::ProjectProgress::default()),
             stores: self.stores.clone(),

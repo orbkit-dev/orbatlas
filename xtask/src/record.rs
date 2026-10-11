@@ -92,6 +92,7 @@ pub fn modules(out: &Path) -> Result<tiny::Modules, String> {
         tiny: sce::build_exporting(out, &flags, &also)?,
         caller: sce::build_caller(out)?,
         unmeasured: sce::build_exporting_as(&apart, &[], &[], tiny::TINY_UNMEASURED)?,
+        ps5: Some(sce::build_ps5(&out.join("ps5"), &flags)?),
         outer: sce::build_caller_as(&apart, tiny::TINY_OUTER, tiny::TINY_UNMEASURED)?,
     })
 }
@@ -303,6 +304,23 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 view: ListView::Internal,
                 ..ListQuery::of(&lib)
             },
+            // ATL-66.5: narrowed by where each NID is exported, PS4 alone, PS5 alone, both.
+            ListQuery {
+                on: Some(atlas_api::OnPlatforms::Only {
+                    platform: "ps4".into(),
+                }),
+                ..ListQuery::of(&lib)
+            },
+            ListQuery {
+                on: Some(atlas_api::OnPlatforms::Only {
+                    platform: "ps5".into(),
+                }),
+                ..ListQuery::of(&lib)
+            },
+            ListQuery {
+                on: Some(atlas_api::OnPlatforms::Both),
+                ..ListQuery::of(&lib)
+            },
         ],
     };
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
@@ -370,6 +388,20 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             }
         }
     }
+    // ATL-66.5: each function recorded whole, on the other platform; and the project with its
+    // session on PS5, where tiny measures nothing.
+    q.other_sides = whole();
+    q.platforms = vec![(
+        "ps5".to_string(),
+        Questions {
+            recorded_from: q.recorded_from.clone(),
+            project: true,
+            progress: true,
+            lists: vec![ListQuery::of(&lib)],
+            versions: vec![lib.clone()],
+            ..Questions::default()
+        },
+    )];
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
     // ATL-55.4: and of each command of a function's entry, as a person types it.

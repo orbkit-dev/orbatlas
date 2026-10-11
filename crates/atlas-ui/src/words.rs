@@ -277,6 +277,17 @@ pub fn list_view(v: ListView) -> &'static str {
     }
 }
 
+/// The queue's platform filter, as its picker says it (ATL-66.5).
+pub fn on_words(on: Option<&atlas_api::OnPlatforms>) -> String {
+    match on {
+        None => "every platform".into(),
+        Some(atlas_api::OnPlatforms::Only { platform }) => {
+            format!("{} only", platform_words(platform))
+        }
+        Some(atlas_api::OnPlatforms::Both) => "on both".into(),
+    }
+}
+
 /// A section of the facts of a function's code (its summary, ATL-30), worded by what it lists
 /// (ATL-55.13): atlas-api gives its kind; the backend's own title (`reached by (this image)`,
 /// `syscalls (measured/, ABI-5)`) is never shown.

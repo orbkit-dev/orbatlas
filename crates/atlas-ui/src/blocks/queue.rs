@@ -29,6 +29,8 @@ pub enum QueueAction {
     Search(String),
     /// The view of this index picked (ATL-39's views: no place on the boards yet).
     View(usize),
+    /// The platform filter of this index picked (ATL-66.5).
+    Platforms(usize),
 }
 
 /// How a group's head is drawn: conflicts red, the person's move bright and bold, ready green,
@@ -102,6 +104,8 @@ pub struct Queue<'a> {
     scope: Option<&'a QueueScope>,
     search: Option<(&'a str, &'a str)>,
     views: Option<(&'a str, &'a [String], usize)>,
+    /// ATL-66.5: a second filter beside the view's, where a function is exported.
+    platforms: Option<(&'a str, &'a [String], usize)>,
     empty: Option<&'a str>,
     /// What the caller draws between the search and the groups (board `States`: a card that says
     /// why the queue is empty, and the way on).
@@ -145,6 +149,7 @@ impl<'a> Queue<'a> {
             scope: None,
             search: None,
             views: None,
+            platforms: None,
             empty: None,
             between: None,
         }
@@ -153,6 +158,13 @@ impl<'a> Queue<'a> {
     /// A picker of views under the search: its label, its choices and the one chosen.
     pub fn views(mut self, label: &'a str, choices: &'a [String], chosen: usize) -> Queue<'a> {
         self.views = Some((label, choices, chosen));
+        self
+    }
+
+    /// ATL-66.5: a filter by where a function is exported, beside the view's: its label, its
+    /// choices (the first every row) and the one chosen.
+    pub fn platforms(mut self, label: &'a str, choices: &'a [String], chosen: usize) -> Queue<'a> {
+        self.platforms = Some((label, choices, chosen));
         self
     }
 
@@ -255,13 +267,18 @@ impl<'a> Queue<'a> {
                             let filter = self.views.map(|(_, choices, chosen)| {
                                 filter_words(choices.get(chosen).map_or("", String::as_str))
                             });
-                            let filter_w = filter.as_ref().map_or(0.0, |w| {
+                            let platform_filter = self.platforms.map(|(_, choices, chosen)| {
+                                filter_words(choices.get(chosen).map_or("", String::as_str))
+                            });
+                            let width_of = |w: &String| {
                                 ui.ctx().fonts_mut(|f| {
                                     f.layout_no_wrap(w.clone(), t.font(t.text.small), c.muted)
                                         .size()
                                         .x
                                 }) + t.space.gap
-                            });
+                            };
+                            let filter_w = filter.as_ref().map_or(0.0, width_of)
+                                + platform_filter.as_ref().map_or(0.0, width_of);
                             let edit = ui.add(
                                 egui::TextEdit::singleline(&mut typed)
                                     .frame(egui::Frame::NONE)
@@ -276,6 +293,14 @@ impl<'a> Queue<'a> {
                                 if let Some(k) = view_filter(ui, &t, label, &words, choices, chosen)
                                 {
                                     action = Some(QueueAction::View(k));
+                                }
+                            }
+                            if let (Some((label, choices, chosen)), Some(words)) =
+                                (self.platforms, platform_filter)
+                            {
+                                if let Some(k) = view_filter(ui, &t, label, &words, choices, chosen)
+                                {
+                                    action = Some(QueueAction::Platforms(k));
                                 }
                             }
                             edit

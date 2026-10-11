@@ -598,7 +598,13 @@ fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
         "the names file, the hints file, syscalls.master, a FreeBSD page and a pinned tree's file \
          a source cites, and the manual view's FreeBSD page, nothing else"
     );
-    assert_eq!(1, count("generate::measured_for("), "the measurement");
+    // ATL-66.5: and a library's measurement on another platform the project holds, read the
+    // same way.
+    assert_eq!(
+        2,
+        count("generate::measured_for("),
+        "the measurement, and another platform's"
+    );
 }
 
 // --- ps4-abi decision-8: a function's name from ps4libdoc ------------------------------------------------

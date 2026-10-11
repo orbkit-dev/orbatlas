@@ -364,9 +364,16 @@ pub fn firmware(ui: &mut Ui) -> Option<String> {
                 crate::words::MARKS_DIFFERS,
                 crate::words::PLATFORM_IN_PROJECT,
             ];
+            // ATL-66.5: above it, the platforms the project holds.
+            let platforms = ["PS4 11.00", "PS5 7.00"];
+            let platform = crate::blocks::PlatformPick::new(&platforms, 0, crate::words::PLATFORM)
+                .show(ui)
+                .map(|i| format!("platform {i}"));
+            ui.add_space(6.0);
             FirmwarePick::new(&firmwares, 0, 0, None, words)
                 .show(ui)
                 .map(|a| format!("{a:?}"))
+                .or(platform)
         }
         1 => {
             caption(ui, "Looking at another firmware: its functions, marked");

@@ -23,6 +23,10 @@ pub struct FunctionsView {
     pub view: ListView,
     pub set: Option<String>,
     pub search: String,
+    /// ATL-66.5: only the functions exported where this says, among the platforms held.
+    pub on: Option<atlas_api::OnPlatforms>,
+    /// ATL-66.5: Project asked for from the queue (a platform nothing of which is measured yet).
+    pub to_project: bool,
     /// A library picked in the list's own picker, for the shell to open (ATL-14), as the project
     /// view's Open does.
     pub open: Option<String>,
@@ -42,6 +46,8 @@ impl Default for FunctionsView {
             view: ListView::All,
             set: None,
             search: String::new(),
+            on: None,
+            to_project: false,
             open: None,
             refused: None,
             marks: Vec::new(),
@@ -178,6 +184,7 @@ impl FunctionsView {
             view: self.view,
             set: self.set.clone(),
             search: self.search.trim().to_string(),
+            on: self.on.clone(),
         }
     }
 
@@ -205,7 +212,29 @@ impl FunctionsView {
             .or_else(|| launched.first().cloned())
         else {
             // The project still asked: no library is known yet.
-            let words = if crate::cache::loading(&atlas.project(atlas.revision())) {
+            let project = atlas.project(atlas.revision());
+            // ATL-66.5, board `States`: a platform the project holds that nothing is measured of
+            // yet says so, and leads to Project, where its libraries of the store are.
+            if let Some(p) = project.as_ref().ok().filter(|p| p.libraries.is_empty()) {
+                use crate::blocks::{CardLook, CardPart, InfoCard};
+                let title = crate::words::nothing_measured_on(&p.platform, p.firmware.as_deref());
+                let body = crate::words::NOTHING_MEASURED_BODY;
+                let out = InfoCard::new(CardLook::Plain)
+                    .title(&title, false)
+                    .part(CardPart::Text(body, crate::theme::Ink::Soft))
+                    .primary(
+                        crate::words::OPEN_PROJECT,
+                        crate::atoms::ButtonKind::Primary,
+                        None,
+                    )
+                    .label(&title)
+                    .show(ui);
+                if out.primary {
+                    self.to_project = true;
+                }
+                return;
+            }
+            let words = if crate::cache::loading(&project) {
                 "Loading…"
             } else {
                 "no library"
@@ -220,7 +249,13 @@ impl FunctionsView {
         }
         let sets = self.sets.clone();
         // Every library the project measures, and those the functions listed name.
-        let mut libraries: Vec<String> = match atlas.project(atlas.revision()) {
+        let project = atlas.project(atlas.revision());
+        // ATL-66.5: the platforms the project holds, which the queue may be narrowed by.
+        let held: Vec<String> = match &project {
+            Ok(p) => p.platforms.iter().map(|h| h.platform.clone()).collect(),
+            Err(_) => Vec::new(),
+        };
+        let mut libraries: Vec<String> = match project {
             Ok(p) => p.libraries.into_iter().map(|l| l.library).collect(),
             Err(_) => Vec::new(),
         };
@@ -306,6 +341,12 @@ impl FunctionsView {
             .iter()
             .position(|v| *v == self.view)
             .unwrap_or_default();
+        let ons = on_choices(&held);
+        let platform_words: Vec<String> = ons
+            .iter()
+            .map(|o| crate::words::on_words(o.as_ref()))
+            .collect();
+        let chosen_on = ons.iter().position(|o| *o == self.on).unwrap_or_default();
         // ATL-55.11, board `States`: a queue that is empty says why and what to do next.
         let state = match &list {
             Ok(l) => self.state(atlas, l, &groups, &library),
@@ -337,6 +378,9 @@ impl FunctionsView {
                     .search(SEARCH, &search)
                     .views(VIEW, &views, chosen_view)
                     .empty(empty.as_deref());
+                if ons.len() > 1 {
+                    queue = queue.platforms(PLATFORMS, &platform_words, chosen_on);
+                }
                 if let Some(s) = &state {
                     let asked = &mut asked;
                     let set = self.set.as_deref();
@@ -381,6 +425,11 @@ impl FunctionsView {
             }
             Some(QueueAction::Search(text)) => self.search = text,
             Some(QueueAction::View(i)) => self.view = ListView::ALL[i],
+            Some(QueueAction::Platforms(i)) => {
+                if let Some(o) = ons.get(i) {
+                    self.on = o.clone();
+                }
+            }
             Some(QueueAction::Scope(i)) => {
                 self.set = if i + 1 == scope.choices.len() {
                     None
@@ -402,6 +451,26 @@ impl FunctionsView {
             None => {}
         }
     }
+}
+
+/// The platform filter's label (ATL-66.5).
+pub const PLATFORMS: &str = "platforms";
+
+/// What the queue may be narrowed to by where a function is exported, among the platforms the
+/// project holds: every row first, each platform alone, then on every one; nothing to narrow
+/// where it holds one.
+fn on_choices(held: &[String]) -> Vec<Option<atlas_api::OnPlatforms>> {
+    if held.len() < 2 {
+        return vec![None];
+    }
+    let mut out = vec![None];
+    out.extend(held.iter().map(|p| {
+        Some(atlas_api::OnPlatforms::Only {
+            platform: p.clone(),
+        })
+    }));
+    out.push(Some(atlas_api::OnPlatforms::Both));
+    out
 }
 
 /// The libraries `functions` name, in their order, once each.

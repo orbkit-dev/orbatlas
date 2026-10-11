@@ -3701,3 +3701,146 @@ fn a_new_ps5_project_lists_the_store_s_ps5_libraries_as_not_measured_yet() {
     assert_ne!(four.unmeasured, five.unmeasured, "PS5's are PS4's");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// ATL-66.5 on the owner's store (read only) and a scratch copy of the reference: one project
+/// holds PS4 11.00 and, joined, PS5 7.00. The session switches to PS5 and back; on PS5 the store's
+/// PS5 libraries are listed, libkernel among them, nothing measured; on PS4 a libkernel function's
+/// side on PS5 is the store's PS5 images' (exported there, not measured yet), and the queue is
+/// narrowed by where each NID is exported. The control: before PS5 joins, there is no PS5 to
+/// select and every function is on PS4 alone.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn one_project_holds_ps4_and_ps5_and_switches_between_them() {
+    use atlas_api::{
+        Atlas, Configure, ListQuery, OnPlatforms, OtherIs, ProjectChange, Select, Selection,
+    };
+    let store = modules();
+    let dir = std::env::temp_dir().join(format!("atlas-app-store-both-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let project = dir.join("project");
+    std::fs::create_dir_all(&project).expect("mkdir");
+    for d in [
+        "annotations",
+        "external",
+        "hardware",
+        "measured",
+        "names",
+        "sets",
+    ] {
+        let status = std::process::Command::new("cp")
+            .arg("-R")
+            .arg(root().join(d))
+            .arg(&project)
+            .status()
+            .expect("cp");
+        assert!(status.success(), "{d} not copied");
+    }
+    let mut p = atlas_project::Project::create(
+        &project,
+        atlas_project::Tool {
+            commit: "0".repeat(40),
+            measuring_digest: atlas_app::commands::project::running().measuring_digest,
+        },
+    )
+    .expect("a project");
+    p.file.store.needs = vec!["ps4/firmware/11.00".into()];
+    p.save().expect("saved");
+    let locator = atlas_app::commands::Locator {
+        home: Some(dir.join("home")),
+        store_var: Some(store.into_os_string()),
+    };
+    let mut a = atlas_app::commands::project::open(
+        &project,
+        Some("libkernel"),
+        &locator,
+        Ok(support::settings()),
+    )
+    .unwrap_or_else(|e| panic!("{e}"))
+    .app;
+    let select = |a: &mut atlas_app::api::App, platform: &str| {
+        let against = a.revision();
+        let t = Instant::now();
+        let r = a.select(Select {
+            against,
+            selection: Selection {
+                platform: platform.into(),
+            },
+        });
+        println!("select {platform}: {:?}", t.elapsed());
+        r
+    };
+    let list = |a: &atlas_app::api::App, on: Option<OnPlatforms>| {
+        let t = Instant::now();
+        let q = ListQuery {
+            on: on.clone(),
+            ..ListQuery::of("libkernel")
+        };
+        let n: usize = a
+            .function_list(a.revision(), &q)
+            .unwrap_or_else(|r| panic!("{r}"))
+            .groups
+            .iter()
+            .map(|g| g.rows.len())
+            .sum();
+        println!("function_list {on:?}: {n} rows in {:?}", t.elapsed());
+        n
+    };
+    // Control: PS5 not joined yet.
+    assert!(select(&mut a, "ps5").is_err());
+    let every = list(&a, None);
+    assert_eq!(list(&a, Some(OnPlatforms::Both)), every);
+    // PS5 7.00 joins.
+    let against = a.revision();
+    a.configure(Configure {
+        against,
+        change: ProjectChange::Firmware {
+            platform: "ps5".into(),
+            firmware: "7.00".into(),
+        },
+    })
+    .unwrap_or_else(|r| panic!("{r}"));
+    let t = Instant::now();
+    let p = a.project(a.revision()).expect("project");
+    println!("project: {:?}", t.elapsed());
+    assert_eq!(p.platforms.len(), 2, "{:?}", p.platforms);
+    // Where each libkernel NID is: PS4's cold, then warm.
+    let both = list(&a, Some(OnPlatforms::Both));
+    let alone = list(
+        &a,
+        Some(OnPlatforms::Only {
+            platform: "ps4".into(),
+        }),
+    );
+    list(&a, Some(OnPlatforms::Both));
+    assert!(both > 1000, "{both} of libkernel's functions on both");
+    assert_eq!(both + alone, every);
+    let f = a
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .find(|f| {
+            a.other_sides(a.revision(), f)
+                .is_ok_and(|s| s.iter().any(|x| x.is == OtherIs::NotMeasured))
+        })
+        .expect("a libkernel function exported on PS5");
+    let t = Instant::now();
+    a.other_sides(a.revision(), &f).expect("sides");
+    println!("other_sides warm: {:?}", t.elapsed());
+    // On PS5: its libraries of the store, nothing measured.
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    let t = Instant::now();
+    let p = a.project(a.revision()).expect("project");
+    println!("project on PS5 cold: {:?}", t.elapsed());
+    assert_eq!(
+        (p.platform.as_str(), p.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    assert!(p.libraries.is_empty());
+    assert!(p.unmeasured.contains(&"libkernel".to_string()));
+    assert!(a.functions().is_empty());
+    // And back.
+    select(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
+    assert!(!a.functions().is_empty(), "PS4's functions are not back");
+    assert_eq!(a.project(a.revision()).expect("project").platform, "ps4");
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -239,6 +239,13 @@ pub struct Recording {
     /// ATL-55.11, board `Unnamed`: the NID each name asked hashes to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nids: Vec<(String, String)>,
+    /// ATL-66.5: each function's side on the other platforms the project holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_sides: Vec<(FunctionId, Result<Vec<atlas_api::OtherSide>, Refusal>)>,
+    /// ATL-66.5: the same project with its session on each other platform it holds, recorded
+    /// after `select`: what the fake answers once that platform is selected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platforms: Vec<(String, Recording)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -1527,6 +1534,83 @@ impl Atlas for Fake {
                     function.function
                 )
             },
+        )?
+    }
+
+    fn select(&mut self, s: atlas_api::Select) -> Result<Applied, Refusal> {
+        self.at(s.against)?;
+        let platform = s.selection.platform;
+        let project = self
+            .recording
+            .project
+            .as_ref()
+            .ok_or_else(|| Refusal::NotFound {
+                why: "no project was recorded".into(),
+            })?;
+        if !project.platforms.iter().any(|h| h.platform == platform) {
+            return Err(Refusal::Refused {
+                field: Some("platform".into()),
+                why: format!(
+                    "the project holds no {platform}: a firmware of it joins it in Project"
+                ),
+            });
+        }
+        let current = project.platform.clone();
+        if current == platform {
+            return Ok(Applied {
+                revision: self.revision,
+                message: format!("already on {platform}"),
+            });
+        }
+        if !self.done.is_empty() {
+            return Err(Refusal::Refused {
+                field: None,
+                why: "save first: another platform opens another names file".into(),
+            });
+        }
+        let Some(i) = self
+            .recording
+            .platforms
+            .iter()
+            .position(|(p, _)| *p == platform)
+        else {
+            return Err(Refusal::NotFound {
+                why: format!("no recording of the project on {platform} was made"),
+            });
+        };
+        let (_, mut next) = self.recording.platforms.remove(i);
+        let mut was = std::mem::take(&mut self.recording);
+        next.platforms = std::mem::take(&mut was.platforms);
+        next.platforms.push((current, was));
+        let fw = next
+            .project
+            .as_ref()
+            .and_then(|p| p.firmware.clone())
+            .map(|f| format!(" {f}"))
+            .unwrap_or_default();
+        self.recording = next;
+        self.base = self.recording.clone();
+        self.undone.clear();
+        self.revision = Revision(self.revision.0 + 1);
+        Ok(Applied {
+            revision: self.revision,
+            message: format!("on {platform}{fw}"),
+        })
+    }
+
+    fn other_sides(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<Vec<atlas_api::OtherSide>, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .other_sides
+                .iter()
+                .find(|(f, _)| f == function)
+                .map(|(_, a)| a),
+            || format!("{}'s side on the other platforms", function.function),
         )?
     }
 

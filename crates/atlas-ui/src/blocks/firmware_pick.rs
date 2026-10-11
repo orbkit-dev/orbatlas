@@ -161,3 +161,47 @@ fn radio(ui: &mut Ui, t: &Tokens, on: bool, words: &str, note: &str) -> bool {
     r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, &label));
     r.clicked()
 }
+
+/// PlatformPick (ATL-66.5, decision-20): what the context line opens above the firmwares where
+/// the project holds more than one platform: each with the firmware its names are for, the one the
+/// session is on marked. It takes plain data and returns the platform picked, by its index.
+pub struct PlatformPick<'a> {
+    platforms: &'a [&'a str],
+    on: usize,
+    heading: &'a str,
+}
+
+impl<'a> PlatformPick<'a> {
+    pub fn new(platforms: &'a [&'a str], on: usize, heading: &'a str) -> PlatformPick<'a> {
+        PlatformPick {
+            platforms,
+            on,
+            heading,
+        }
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        let mut out = None;
+        let r = egui::Frame::new()
+            .fill(c.raised)
+            .stroke(egui::Stroke::new(1.0, c.line_strong))
+            .corner_radius(f32::from(t.radius.card))
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = t.space.small;
+                heading(ui, &t, self.heading, false);
+                for (i, p) in self.platforms.iter().enumerate() {
+                    if radio(ui, &t, i == self.on, p, "") && i != self.on {
+                        out = Some(i);
+                    }
+                }
+            })
+            .response;
+        let words = self.heading.to_string();
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, &words));
+        out
+    }
+}

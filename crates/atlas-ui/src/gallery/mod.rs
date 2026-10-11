@@ -961,6 +961,7 @@ fn queue(ui: &mut Ui) -> Option<String> {
                             }
                             QueueAction::Search(s) => format!("searched {s}"),
                             QueueAction::View(v) => format!("view {v}"),
+                            QueueAction::Platforms(p) => format!("platforms {p}"),
                         });
                     }
                 });

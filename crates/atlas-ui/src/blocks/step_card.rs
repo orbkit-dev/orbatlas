@@ -119,6 +119,17 @@ pub enum StepCardAction {
     Way(usize),
 }
 
+/// ATL-66.5 (decision-20): the function on another platform the project holds, as the card shows
+/// it: the platform and its firmware, how it stands there in words, the ink that says whether it
+/// differs, and each fact that differs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Side<'a> {
+    pub platform: &'a str,
+    pub words: &'a str,
+    pub differs: bool,
+    pub facts: &'a [String],
+}
+
 /// The card's tone: the next step, a step that cannot go on yet, or nothing left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
@@ -134,6 +145,8 @@ pub struct StepCard<'a> {
     proposal: Option<Proposal<'a>>,
     reason: &'a str,
     notes: &'a [&'a str],
+    /// ATL-66.5: the function's side on each other platform the project holds.
+    sides: &'a [Side<'a>],
     source: Option<Source<'a>>,
     inputs: &'a [Input<'a>],
     input_title: &'a str,
@@ -160,6 +173,7 @@ impl<'a> StepCard<'a> {
             proposal: None,
             reason,
             notes: &[],
+            sides: &[],
             source: None,
             inputs: &[],
             input_title: "or type your own",
@@ -184,6 +198,12 @@ impl<'a> StepCard<'a> {
     /// Lines of what is measured or known, under why ("measured: the code uses 4 bytes of it").
     pub fn notes(mut self, notes: &'a [&'a str]) -> StepCard<'a> {
         self.notes = notes;
+        self
+    }
+
+    /// ATL-66.5: the function on the other platforms, under the notes.
+    pub fn sides(mut self, sides: &'a [Side<'a>]) -> StepCard<'a> {
+        self.sides = sides;
         self
     }
 
@@ -339,6 +359,28 @@ impl<'a> StepCard<'a> {
                                 .wrap(),
                             );
                         }
+                    }
+                }
+                for s in self.sides {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = t.space.small;
+                        ui.label(
+                            RichText::new(s.platform)
+                                .font(t.bold_in(ui.ctx(), t.text.small))
+                                .color(c.blue),
+                        );
+                        let ink = if s.differs { c.amber } else { c.muted };
+                        ui.label(RichText::new(s.words).font(t.font(t.text.small)).color(ink));
+                    });
+                    for f in s.facts {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("  {f}"))
+                                    .font(t.font(t.text.small))
+                                    .color(c.amber),
+                            )
+                            .wrap(),
+                        );
                     }
                 }
                 if let Some(s) = self.source {

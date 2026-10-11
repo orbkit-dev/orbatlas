@@ -289,3 +289,40 @@ pub fn open_on(
         findings,
     })
 }
+
+/// Every platform the project holds (ATL-66.5, decision-20), each with the firmware its names are
+/// for there: those its `store.needs` names a firmware of, in the order of the platforms, and PS4
+/// with none where it measures PS4 and needs none of it. A project file that does not read holds
+/// none.
+pub fn held_platforms(root: &Path) -> Vec<(String, Option<String>)> {
+    let Ok(project) = Project::open(root) else {
+        return Vec::new();
+    };
+    let needs = firmware_needs(&project);
+    let ps4 = atlas_format::conventions::DEFAULT_PLATFORM;
+    let measures_ps4 = !atlas_generate::generate::measured_libraries(&crate::launch::under(
+        root,
+        crate::launch::of_platform("measured", ps4, ""),
+    ))
+    .is_empty();
+    atlas_shared::platforms::PLATFORMS
+        .iter()
+        .filter_map(|p| match needs.iter().find(|(q, _)| q == p) {
+            Some((_, f)) => Some((p.to_string(), Some(f.clone()))),
+            None if *p == ps4 && measures_ps4 => Some((p.to_string(), None)),
+            None => None,
+        })
+        .collect()
+}
+
+/// `<platform>/firmware/<firmware>` written into the project's `store.needs` (ATL-66.5: a platform
+/// joins the project with that firmware), unless it is there; the file validated as it is saved.
+pub fn join(root: &Path, platform: &str, firmware: &str) -> Result<(), String> {
+    let mut project = Project::open(root).map_err(|e| e.to_string())?;
+    let group = format!("{platform}/firmware/{firmware}");
+    if !project.file.store.needs.contains(&group) {
+        project.file.store.needs.push(group);
+        project.save().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

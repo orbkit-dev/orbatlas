@@ -324,6 +324,9 @@ impl Atlas for App {
                     .collect(),
             ),
         };
+        // ATL-66.5: where each NID is exported, among the platforms the project holds, where the
+        // list is narrowed by it.
+        let on = self.platforms_of(lib, q.on.is_some());
         let (marks, shown) = self.on(lib, |wb| {
             let marks = wb.marks();
             let lefts = wb.lefts();
@@ -346,6 +349,7 @@ impl Atlas for App {
                             p.name.to_lowercase().contains(&q.search.to_lowercase())
                         }))
                     && members.as_ref().is_none_or(|m| m.contains(&r.nid))
+                    && q.on.as_ref().is_none_or(|o| on.admits(o, &r.nid))
             });
             let order = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {
                 (marks.rows[i].group, marks.rows[i].permille)
@@ -616,6 +620,27 @@ impl Atlas for App {
             .clone()
             .unwrap_or_else(|| atlas_format::conventions::REFERENCE.to_string());
         p.unmeasured = self.held.borrow_mut().unmeasured(&p.platform, &firmware);
+        // ATL-66.5: every platform it holds, the one the session is on with its firmware.
+        p.platforms = crate::commands::project::held_platforms(&root)
+            .into_iter()
+            .map(|(platform, firmware)| atlas_api::HeldPlatform {
+                firmware: if platform == p.platform {
+                    p.firmware.clone().or(firmware)
+                } else {
+                    firmware
+                },
+                platform,
+            })
+            .collect();
+        if !p.platforms.iter().any(|h| h.platform == p.platform) {
+            p.platforms.insert(
+                0,
+                atlas_api::HeldPlatform {
+                    platform: p.platform.clone(),
+                    firmware: p.firmware.clone(),
+                },
+            );
+        }
         Ok(p)
     }
 
@@ -650,29 +675,52 @@ impl Atlas for App {
                     })?;
                 let n = store.groups.len();
                 let mut held = self.held.borrow_mut();
-                held.store = Some(PathBuf::from(path));
-                held.store_libraries = None;
+                held.store =
+                    Some(std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path)));
+                held.forget_others();
                 drop(held);
                 format!("the store at {path}: {n} group(s)")
             }
             ProjectChange::Firmware { platform, firmware } => {
                 let p = self.project(c.against)?;
-                // docs/ui/redesign.md 11.7: the firmware the names are for is fixed when the
-                // project is made; another is only compared with.
-                if let Some(fixed) = p.firmware.as_ref().filter(|f| *f != firmware) {
+                // docs/ui/redesign.md 11.7: the firmware the names are for on a platform is fixed
+                // when the platform joins the project; another is only compared with.
+                let held = p.platforms.iter().find(|h| h.platform == *platform);
+                if let Some(fixed) = held
+                    .and_then(|h| h.firmware.as_ref())
+                    .filter(|f| *f != firmware)
+                {
                     return Err(Refusal::Refused {
                         field: Some("firmware".into()),
-                        why: atlas_api::firmware_fixed(&p.platform, fixed),
+                        why: atlas_api::firmware_fixed(platform, fixed),
                     });
                 }
-                if *platform != p.platform || !p.firmwares.iter().any(|f| f.id == *firmware) {
+                let holds = p.store.as_ref().is_some_and(|s| {
+                    s.firmwares()
+                        .contains(&(platform.clone(), firmware.clone()))
+                });
+                if !holds {
                     return Err(Refusal::Refused {
                         field: Some("firmware".into()),
                         why: format!("the store holds no {platform} {firmware}"),
                     });
                 }
-                self.firmware = Some(firmware.clone());
-                format!("reading {platform} {firmware}")
+                // ATL-66.5: the platform joins with it, written into store.needs.
+                crate::commands::project::join(&self.root_path(), platform, firmware).map_err(
+                    |why| Refusal::Refused {
+                        field: Some("firmware".into()),
+                        why,
+                    },
+                )?;
+                if *platform == p.platform {
+                    self.firmware = Some(firmware.clone());
+                }
+                self.held.borrow_mut().forget_others();
+                if held.is_none() {
+                    format!("{platform} {firmware} joins the project")
+                } else {
+                    format!("reading {platform} {firmware}")
+                }
             }
         };
         match self.library.clone() {
@@ -1177,7 +1225,7 @@ impl Atlas for App {
             return self.keep_found(*made, message);
         }
         let mut held = self.held.borrow_mut();
-        held.store_libraries = None;
+        held.forget_others();
         match staged {
             jobs::Staged::Store => {
                 drop(held);
@@ -1237,6 +1285,96 @@ impl Atlas for App {
     fn nid_of(&self, at: Revision, name: &str) -> Result<String, Refusal> {
         self.at(at)?;
         Ok(atlas_shared::nid(name))
+    }
+
+    fn select(&mut self, s: atlas_api::Select) -> Result<Applied, Refusal> {
+        self.at(s.against)?;
+        let platform = s.selection.platform;
+        let root = self.root_path();
+        let held = crate::commands::project::held_platforms(&root);
+        let Some((_, firmware)) = held.iter().find(|(p, _)| *p == platform).cloned() else {
+            return Err(Refusal::Refused {
+                field: Some("platform".into()),
+                why: format!(
+                    "the project holds no {platform}: a firmware of it joins it in Project"
+                ),
+            });
+        };
+        if self.held.borrow().inputs.platform() == platform {
+            return self.applied(format!("already on {platform}"));
+        }
+        let unsaved = self
+            .unsaved(self.history.revision())
+            .map(|u| u.edits())
+            .unwrap_or(0);
+        if unsaved > 0 {
+            return Err(refused(
+                "save first: another platform opens another names file",
+            ));
+        }
+        {
+            let mut held = self.held.borrow_mut();
+            held.inputs.platform = Some(platform.clone());
+            held.workbench = None;
+            held.forget_others();
+        }
+        // What was read on the other platform is read again on this one.
+        *self.preview.borrow_mut() = crate::preview::Preview::default();
+        *self.reads.borrow_mut() = None;
+        self.found.borrow_mut().clear();
+        self.firmware = firmware.clone();
+        self.library = crate::commands::project::first_library(&root, &platform);
+        // Nothing is unsaved: what Undo held was of the other platform's session.
+        self.history.discarded();
+        let fw = firmware.map(|f| format!(" {f}")).unwrap_or_default();
+        self.applied(format!("on {platform}{fw}"))
+    }
+
+    fn other_sides(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<Vec<atlas_api::OtherSide>, Refusal> {
+        self.at(at)?;
+        let (lib, nid) = (function.library.as_str(), function.function.as_str());
+        let here = self.on(lib, |wb| Ok(wb.session.record(nid).clone()))?;
+        let root = self.root_path();
+        let mut held = self.held.borrow_mut();
+        let current = held.inputs.platform().to_string();
+        let mut out = Vec::new();
+        for (platform, firmware) in crate::commands::project::held_platforms(&root) {
+            if platform == current {
+                continue;
+            }
+            let (is, facts) = match held.measured_on(&platform, lib) {
+                Some(doc) => {
+                    let there = &doc["functions"][nid];
+                    if there.is_null() {
+                        (atlas_api::OtherIs::Absent, Vec::new())
+                    } else {
+                        let facts = crate::compare::facts_differ(&here, there);
+                        if facts.is_empty() {
+                            (atlas_api::OtherIs::Same, facts)
+                        } else {
+                            (atlas_api::OtherIs::Differs, facts)
+                        }
+                    }
+                }
+                None => match held.nids_on(&platform, firmware.as_deref(), lib) {
+                    Some((nids, _)) if nids.contains(nid) => {
+                        (atlas_api::OtherIs::NotMeasured, Vec::new())
+                    }
+                    _ => (atlas_api::OtherIs::Absent, Vec::new()),
+                },
+            };
+            out.push(atlas_api::OtherSide {
+                platform,
+                firmware,
+                is,
+                facts,
+            });
+        }
+        Ok(out)
     }
 }
 

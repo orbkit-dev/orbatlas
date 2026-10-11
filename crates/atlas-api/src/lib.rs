@@ -35,6 +35,8 @@ mod firmware;
 pub use firmware::*;
 mod xref;
 pub use xref::*;
+mod platform;
+pub use platform::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -1355,6 +1357,13 @@ pub trait Atlas: Send {
     /// checked on every letter (an export's name must hash to its NID, docs/ui/redesign.md 11.5).
     /// Nothing changes: the revision stays.
     fn nid_of(&self, at: Revision, name: &str) -> Result<String, Refusal>;
+    /// ATL-66.5: the session put on another platform the project holds, its names for that
+    /// platform's firmware; refused while an edit is not saved (another names file opens) and for
+    /// a platform the project does not hold. Applied, it bumps the revision.
+    fn select(&mut self, select: Select) -> Result<Applied, Refusal>;
+    /// ATL-66.5: `function`'s side on each other platform the project holds, by its NID. Nothing
+    /// changes: the revision stays.
+    fn other_sides(&self, at: Revision, function: &FunctionId) -> Result<Vec<OtherSide>, Refusal>;
 }
 
 #[cfg(test)]

@@ -223,6 +223,18 @@ impl Atlas for Closed {
         Ok(atlas_shared::nid(name))
     }
 
+    fn select(&mut self, _select: Select) -> Result<Applied, Refusal> {
+        none()
+    }
+
+    fn other_sides(
+        &self,
+        _at: Revision,
+        _function: &FunctionId,
+    ) -> Result<Vec<OtherSide>, Refusal> {
+        none()
+    }
+
     fn function_c(&self, _at: Revision, _function: &FunctionId) -> Result<FunctionC, Refusal> {
         none()
     }
