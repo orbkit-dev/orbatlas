@@ -5,8 +5,8 @@
 //! generated from the reference data (orbdata at the commit pins.toml pins: measured/, names/,
 //! external/, hardware/) are, file for file, the sha256 recorded in tests/recorded/outputs.sha256.
 //! A data repository holds no outputs: they are orbabi's. The recording is made by this generator
-//! from orbdata at a3975d9 (the same 502 paths as orbabi's committed include/, man/ and site/ at
-//! 5f05a32, generated from it). A header there names the orbdata and orbatlas commits it was
+//! from orbdata at b5ca97f (the same 502 paths as orbabi's committed include/, man/ and site/ at
+//! 8b926dc, generated from it). A header there names the orbdata and orbatlas commits it was
 //! generated from, where the reference read here is at no commit, so the headers, and the site's
 //! copy and archive of them, differ from orbabi's in that line, and libkernel.h, man/ and the site
 //! in sceKernelRename, declared since ATL-54 by its chosen arity and typed list (decision-15); the
