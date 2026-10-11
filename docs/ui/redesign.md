@@ -430,3 +430,33 @@ ATL-55.1 checked section 9 against the code. The owner settled each open point:
 9. The blocks are modules inside atlas-ui; no new crate.
 10. Stage 1: atlas-api carries ids, and atlas-ui words them, so the vocabulary lives in one place.
 11. "Preview in browser" stays, in Project.
+
+## 12. Settled after the stages (owner, 2026-10-11)
+
+docs/ui/differences.md listed where the app differs from the boards. The owner settled each open
+point:
+
+1. The source panel ("How do you know?") is rebuilt as the Source board draws it, in the evidence
+   column; the old source form goes.
+2. Ready is refused whenever the header would write less than the entry says, with what is missing
+   named next to the refusal.
+3. A library for reading only is either another firmware's or a store module outside the project;
+   both open in the same read-only mode.
+4. "Mark it unsure" on a structure stays, in the field's menu, not on the surface.
+5. Bytes no field claims are "untouched bytes" ("4 untouched bytes at +0x34", "Leave them
+   untouched"); "gap" leaves the user's text.
+6. Project's platform, compare-to and SDK level are selects, as drawn.
+7. The queue's view picker (all, sce, named, no name yet, conflicts, not exported) stays, as a
+   filter in the search field, drawn to the boards.
+8. Back is both ⌘[ and Alt+←.
+9. Saving is per file: the files that pass check are saved, a file that fails is named with
+   "Go to it" and "Undo that edit".
+10. SEE ALSO also proposes the functions that share a caller.
+11. A name-start SEE ALSO proposal needs a start longer than the prefix the whole library shares,
+    up to a word boundary (sceKernelUnlink and sceKernelUnlinkat, not every sceKernel function).
+12. ATL-55 closes after ATL-55.13, which brings what stage 9's sweep found still drawn the old way
+    to the boards.
+
+Data decisions settled the same day: decision-18 (a measured return layout, `pad_<offset>`),
+decision-19 (constants and exported objects in the headers), decision-20 (PS5 beside PS4),
+decision-21 (a set from a title's imports).
