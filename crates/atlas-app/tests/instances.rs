@@ -327,3 +327,142 @@ fn two_globals_are_instances_of_one_structure_each_with_its_own_name() {
     let report = atlas_choices::annotations::check(&doc, Some(&measured));
     assert!(report.faults.is_empty(), "{:?}", report.faults);
 }
+
+/// ATL-59.21: Module state proposes padding for the bytes no field claims and no code touches.
+/// MibCache laid over the first cache with its MIB as `int32_t [10]` (libkernel's SysctlMibCache
+/// is so) leaves +0x34 to +0x38, which no access through either instance touches and which round
+/// +0x34 up to the structure's 56 bytes, a multiple of 8: proposed as `uint8_t [4]` under its
+/// mechanical name, its source the measurement; taken in one edit, saved, and the check accepts
+/// it, filler beginning where no access began (decision-21). The controls: the gaps the code
+/// touches propose no padding, and a named `int32_t` there is refused by the check.
+#[test]
+fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
+    use atlas_app::workbench::structures::Change;
+    let dir = std::env::temp_dir().join(format!("atlas-app-padding-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let measured = placed(&dir);
+    let (total, avail) = caches(&measured);
+    let mut wb = workbench(&dir, &measured);
+    let shown = wb
+        .shown("libSceInstances", &nid("sceInstancesInit"))
+        .expect("listed");
+    named(
+        &mut wb,
+        &shown,
+        Target::Global {
+            at: total,
+            size: SIZE,
+        },
+        "MibCache",
+    );
+    for (offset, size, name) in [(0, 8, "name"), (8, 4, "count"), (0xc, 40, "mib")] {
+        let field = Target::GlobalField {
+            at: total,
+            offset,
+            size,
+            part: Part::Name,
+        };
+        named(&mut wb, &shown, field, name);
+    }
+    wb.place_instance(
+        &shown,
+        avail,
+        "MibCache",
+        "budget_avail",
+        1,
+        &reading(avail),
+    )
+    .expect("placed");
+    let view = wb.image_structure(&shown, "MibCache").expect("its table");
+    let padding: Vec<_> = view
+        .rows
+        .iter()
+        .flat_map(|r| &r.proposals)
+        .filter(|p| p.padding.is_some())
+        .collect();
+    assert_eq!(1, padding.len(), "{:#?}", view.rows);
+    let p = padding[0].clone();
+    assert_eq!(
+        (0x34, 4, "unmeasured52", Some("uint8_t [4]"), Some(8)),
+        (
+            p.offset,
+            p.size,
+            p.name.as_str(),
+            p.ty.as_deref(),
+            p.padding
+        )
+    );
+    // The control: every gap the code touches proposes fields, never padding.
+    assert!(view
+        .rows
+        .iter()
+        .filter(|r| r.name.is_none() && !r.accesses.is_empty())
+        .all(|r| r.proposals.iter().all(|p| p.padding.is_none())));
+
+    // The control of the check: a named int32_t where no access began is refused.
+    let at = |name: &str, ty: &str, pick: serde_json::Value| Change::Field {
+        offset: 0x34,
+        size: 4,
+        name: name.into(),
+        ty: Some(ty.into()),
+        pick: pick.as_object().expect("a pick").clone(),
+    };
+    let refused = wb
+        .restructure(
+            &shown,
+            "MibCache",
+            at(
+                "spare",
+                "int32_t",
+                json!({"kind": "reading", "image": IMAGE, "at": format!("{:#x}", total + 0x34)}),
+            ),
+        )
+        .expect_err("no access began there");
+    assert_eq!(Some("+0x34"), refused.field.as_deref());
+    assert!(
+        refused.message.contains("field-not-at-an-access-start"),
+        "{}",
+        refused.message
+    );
+
+    // The control of the source: a measurement backs no name of a person's choosing.
+    let chosen = wb
+        .restructure(
+            &shown,
+            "MibCache",
+            at(
+                "pad",
+                "uint8_t [4]",
+                json!({"kind": "measurement", "fact": p.fact}),
+            ),
+        )
+        .expect_err("a measurement names nothing");
+    assert_eq!(Some("kind"), chosen.field.as_deref(), "{}", chosen.message);
+
+    // Taken as proposed: one edit, its source the measurement.
+    wb.restructure(
+        &shown,
+        "MibCache",
+        at(
+            &p.name,
+            "uint8_t [4]",
+            json!({"kind": "measurement", "fact": p.fact}),
+        ),
+    )
+    .expect("padding taken");
+    let taken = wb.image_structure(&shown, "MibCache").expect("its table");
+    assert!(taken.faults.is_empty(), "{:?}", taken.faults);
+    assert!(taken
+        .rows
+        .iter()
+        .all(|r| r.proposals.iter().all(|p| p.padding.is_none())));
+    let saved = wb.save(&[]);
+    let file = dir.join("annotations/ps4/1.00/libSceInstances.yaml");
+    let written =
+        std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{e}: {}", saved.message));
+    assert!(written.contains("\"name\":\"unmeasured52\""), "{written}");
+    let doc = atlas_choices::annotations::read(&written).expect("reads");
+    let report = atlas_choices::annotations::check(&doc, Some(&measured));
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+}

@@ -84,7 +84,11 @@ edit is recorded as your reading of the code unless you change the source. A fie
 away**.
 
 What the tool proposes here is optional: **Accept** and **Dismiss** are equal, and a proposal
-dismissed stays dismissed, for you, until a new measurement.
+dismissed stays dismissed, for you, until a new measurement. Bytes no field claims and no code
+touches, through any instance, that only round where they begin up to a multiple of 8, 4 or 2
+(the next field's offset, or the structure's size) are proposed as padding: `uint8_t [N]` under
+the name the bytes get from their offset (`unmeasured52`), the measurement its source. **Mark as
+padding** takes it, **Leave the gap** leaves them as they are; the C does not change.
 
 **Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
 Name… ([Globals](globals.md)), opens Module state at the structure.

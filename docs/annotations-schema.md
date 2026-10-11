@@ -69,7 +69,7 @@ Besides ps4-abi's codes, as they apply to the new form:
 | `bad-entry` | a global with `fields` of its own; a scalar with a `count`; an inline entry that could not be read |
 | `bad-size` | a scalar's `size`, or an instance's `count`, not above 0 |
 | `overlap` | two globals' ranges overlap (an instance's range is its structure's size times its count) |
-| `field-not-at-an-access-start` | a structure's field where no measured access to any instance of it began (decision-21); said at `structures[i].fields[j]` |
+| `field-not-at-an-access-start` | a structure's field where no measured access to any instance of it began (decision-21); said at `structures[i].fields[j]`. Filler, a field typed `uint8_t [N]`, may begin anywhere, as in names/ (ATL-59.21) |
 | `access-across-fields` | a measured access to an instance crosses a boundary of its structure's field |
 | `access-across-the-range` | a measured access runs across an edge of an instance (of an element of an array) |
 | `no-access-in-range` | no measured access touches an instance's range |

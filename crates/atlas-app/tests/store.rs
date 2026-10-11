@@ -3065,3 +3065,75 @@ fn libkernel_s_pending_local_names_are_tried_for_the_preview() {
     );
     assert!(mean(&again) < mean(&first), "the same value is tried again");
 }
+
+// --- ATL-59.21 ------------------------------------------------------------------------------------
+
+/// ATL-59.21: on the console's own libkernel, Module state proposes padding for the bytes of
+/// SysctlMibCache no field claims: its MIB is `int32_t [10]`, so +0x34 to +0x38 is a gap no
+/// access through either instance touches, which rounds the structure up to its 56 bytes; the
+/// proposal is `uint8_t [4]` under its mechanical name, its source the measurement. What the
+/// table costs is said. The control: no gap the code touches is proposed padding.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_sysctl_mib_cache_is_proposed_its_padding() {
+    use atlas_api::{Atlas, Edit, Source, StructureAt, StructureChange};
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    let app = atlas_app::api::App::open(inputs, None, "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let at = app.revision();
+    let function = app
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .find(|f| f.library == "libkernel")
+        .expect("a function of libkernel");
+    let of = StructureAt {
+        function,
+        name: "SysctlMibCache".into(),
+    };
+    let start = Instant::now();
+    let s = app.image_structure(at, &of).expect("SysctlMibCache");
+    let cold = start.elapsed();
+    let start = Instant::now();
+    app.image_structure(at, &of).expect("again");
+    eprintln!(
+        "libkernel's SysctlMibCache: its table {cold:?} first, {:?} again",
+        start.elapsed()
+    );
+    assert_eq!(56, s.size);
+    let padding: Vec<_> = s
+        .rows
+        .iter()
+        .flat_map(|r| &r.proposals)
+        .filter(|p| p.padding.is_some())
+        .collect();
+    assert_eq!(1, padding.len(), "{:#?}", s.rows);
+    let p = padding[0];
+    assert_eq!(
+        (0x34, 4, "unmeasured52", Some("uint8_t [4]"), Some(8)),
+        (
+            p.offset,
+            p.size,
+            p.name.as_str(),
+            p.ty.as_deref(),
+            p.padding
+        )
+    );
+    assert!(matches!(
+        &p.edit,
+        Edit::Restructure {
+            change: StructureChange::Field {
+                source: Source::Measurement { .. },
+                ..
+            },
+            ..
+        }
+    ));
+    for r in s.rows.iter().filter(|r| !r.accesses.is_empty()) {
+        assert!(
+            r.proposals.iter().all(|p| p.padding.is_none()),
+            "+{:#x}",
+            r.offset
+        );
+    }
+}

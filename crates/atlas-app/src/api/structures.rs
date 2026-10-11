@@ -68,7 +68,7 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
                         size: p.size,
                         name: p.name.clone(),
                         ty: p.ty.clone(),
-                        fact: p.fact,
+                        fact: p.fact.clone(),
                         edit: Edit::Restructure {
                             function: function.clone(),
                             structure: v.name.clone(),
@@ -77,12 +77,17 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
                                 size: p.size,
                                 name: p.name,
                                 ty: p.ty,
-                                source: Source::Reading {
-                                    image: p.image,
-                                    at: format!("{:#x}", p.at),
+                                // ATL-59.21: padding rests on what no access touches, measured.
+                                source: match p.padding {
+                                    Some(_) => Source::Measurement { fact: p.fact },
+                                    None => Source::Reading {
+                                        image: p.image,
+                                        at: format!("{:#x}", p.at),
+                                    },
                                 },
                             },
                         },
+                        padding: p.padding,
                     })
                     .collect(),
             })

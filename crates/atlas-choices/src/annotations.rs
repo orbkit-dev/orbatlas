@@ -1507,7 +1507,9 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
             f.1.extend(held.pending);
         }
     }
-    // A field of a structure begins where an access to one of its instances began (decision-21).
+    // A field of a structure begins where an access to one of its instances began (decision-21);
+    // filler (`uint8_t [N]`) may begin anywhere, as decision-21 has it for names/ (ATL-59.21: the
+    // padding Module state proposes for bytes no access touches).
     if accesses.is_none() {
         f.0.extend(held_faults);
         return;
@@ -1523,7 +1525,7 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
             let Some(offset) = field["offset"].as_u64() else {
                 continue;
             };
-            if !began.contains(&offset) {
+            if !began.contains(&offset) && !field["type"].as_str().is_some_and(names::is_filler) {
                 let name = field["name"].as_str().unwrap_or("?");
                 f.add(
                     format!("structures[{i}].fields[{j}] ({name})"),

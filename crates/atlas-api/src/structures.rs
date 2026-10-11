@@ -144,7 +144,7 @@ pub struct FieldAccess {
 }
 
 /// A field a gap's accesses propose: where, how wide, its name and type, the fact it rests on and
-/// the edit that takes it.
+/// the edit that takes it; or padding, for a gap no access touches (ATL-59.21).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldProposal {
     pub offset: u64,
@@ -153,6 +153,11 @@ pub struct FieldProposal {
     pub ty: Option<String>,
     pub fact: String,
     pub edit: Edit,
+    /// Padding (ATL-59.21): the gap is no access's, through any instance, and it only rounds
+    /// where it begins up to a multiple of this many bytes, where the next field begins or the
+    /// structure ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<u64>,
 }
 
 /// A contradiction of a structure, by the field it is about.

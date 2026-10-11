@@ -133,6 +133,7 @@ fn proposed(image: &FunctionId, offset: u64, size: u64, fact: &str, at: u64) -> 
                 },
             },
         },
+        padding: None,
     }
 }
 
@@ -645,4 +646,206 @@ fn a_range_s_source_is_the_one_source_form() {
     button(&mut h, "keep this line: the source");
     assert!(has(&h, "change: the source"), "closed again");
     assert!(!has(&h, "How do you know?"), "control");
+}
+
+/// The structure the padding tests lay over tiny_device's range (0x10050), as tiny.c lays its
+/// globals out: the mode, the fd, the three fds, then 4 bytes no code touches before the 8-byte
+/// size at +0x18.
+const DEVICE: &str = "TinyDevice";
+const DEVICE_AT: u64 = 0x10050;
+
+/// tiny with TinyDevice laid over tiny_device's range (planted by the test, as a person would lay
+/// it in annotations/), its fields where tiny.c's accesses are and its gap at +0x14 with the
+/// padding atlas-app proposes there (ATL-59.21): `uint8_t [4]` under its mechanical name, its
+/// source the measurement; the trial of it on fn_ba0's C, which does not change, and the answer
+/// to taking it.
+fn padded() -> Recording {
+    let mut r = tiny();
+    let img = image(&r);
+    let init = "fn_ba0";
+    let fact = "no measured access touches +0x14 to +0x18 through tiny_device at 0x10050: the 4 \
+                bytes round +0x14 up to +0x18, a multiple of 8";
+    let pad = FieldProposal {
+        offset: 0x14,
+        size: 4,
+        name: "unmeasured20".into(),
+        ty: Some("uint8_t [4]".into()),
+        fact: fact.into(),
+        edit: Edit::Restructure {
+            function: img.clone(),
+            structure: DEVICE.into(),
+            change: StructureChange::Field {
+                offset: 0x14,
+                size: 4,
+                name: "unmeasured20".into(),
+                ty: Some("uint8_t [4]".into()),
+                source: Source::Measurement { fact: fact.into() },
+            },
+        },
+        padding: Some(8),
+    };
+    let field =
+        |offset: u64, size: u64, name: &str, ty: &str, accesses: Vec<FieldAccess>| FieldRow {
+            offset,
+            size,
+            name: Some(name.into()),
+            ty: Some(ty.into()),
+            sourced: true,
+            accesses: accesses
+                .into_iter()
+                .map(|a| FieldAccess {
+                    instance: "tiny_device".into(),
+                    ..a
+                })
+                .collect(),
+            proposals: vec![],
+        };
+    let table = ImageStructure {
+        at: StructureAt {
+            function: img.clone(),
+            name: DEVICE.into(),
+        },
+        size: 32,
+        path: "annotations/ps4/11.00/libSceTiny.yaml".into(),
+        image: "libSceTiny.sprx".into(),
+        rows: vec![
+            field(
+                0,
+                4,
+                "mode",
+                "int32_t",
+                vec![access(0, 4, "write", init, 0xc85)],
+            ),
+            field(
+                4,
+                4,
+                "fd",
+                "int32_t",
+                vec![access(4, 4, "write", init, 0xbb1)],
+            ),
+            field(
+                8,
+                12,
+                "fds",
+                "int32_t [3]",
+                vec![access(8, 4, "write", init, 0xbf1)],
+            ),
+            FieldRow {
+                offset: 0x14,
+                size: 4,
+                name: None,
+                ty: None,
+                sourced: true,
+                accesses: vec![],
+                proposals: vec![pad.clone()],
+            },
+            field(
+                0x18,
+                8,
+                "size",
+                "uint64_t",
+                vec![access(0x18, 8, "write", init, 0xc7e)],
+            ),
+        ],
+        instances: vec![Instance {
+            name: "tiny_device".into(),
+            at: DEVICE_AT,
+            count: 1,
+        }],
+        faults: vec![],
+        users: vec![f(init)],
+    };
+    for (_, l) in &mut r.structures.lists {
+        let Ok(l) = l else { continue };
+        l.structures.push(ImageStructureRow {
+            name: DEVICE.into(),
+            size: 32,
+            fields: 4,
+            instances: 1,
+        });
+    }
+    r.structures.tables.push((table.at.clone(), Ok(table)));
+    let c =
+        r.c.iter()
+            .find(|c| c.function == f(init))
+            .expect("fn_ba0's C is recorded");
+    let text: Vec<String> = c
+        .lines
+        .iter()
+        .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect())
+        .collect();
+    r.edit_trials.push((
+        EditTrial {
+            of: TrialOf::Code { function: f(init) },
+            edits: vec![pad.edit.clone()],
+        },
+        Ok(Tried {
+            lines: text_same(&text),
+        }),
+    ));
+    r.commands.push((
+        pad.edit.clone(),
+        Ok("the field unmeasured20 of TinyDevice set (planted by the test)".into()),
+    ));
+    r
+}
+
+/// ATL-59.21 (board `ModuleState`): bytes no field claims and no code touches are proposed as
+/// padding: the card says they are never touched and why they are padding, its source the
+/// measurement over the instance, the C unchanged; Mark as padding takes it in one edit. The
+/// control: a proposal of bytes the code touches is asked as a field, with Accept.
+#[test]
+fn bytes_no_code_touches_are_proposed_as_padding() {
+    let mut h = open(padded(), Some(Item::Structure(DEVICE.into())));
+    assert!(has(
+        &h,
+        &step_card::label("4 bytes at +0x14 are never touched")
+    ));
+    assert!(has(&h, "proposed: padding, uint8_t unmeasured20[4]"));
+    assert!(contains(
+        &h,
+        "No code touches them through tiny_device. They only round +0x14 up to +0x18, where the \
+         next field begins, a multiple of 8."
+    ));
+    assert!(contains(&h, "the instance at 0x10050"));
+    assert!(contains(&h, "The C does not change."));
+    assert!(has(&h, "for this proposal: the gap at +0x14"));
+    let row = atlas_ui::blocks::step_list::row_label("Gap at +0x14");
+    assert!(has(&h, &row));
+    assert!(has(&h, ms::LEAVE_GAP));
+    let before = revision(&h);
+    button(&mut h, ms::MARK_PADDING);
+    assert_eq!(before + 1, revision(&h));
+    // The control: a gap the code touches is asked as a field.
+    let h = open(laid(), Some(Item::Structure(STATE.into())));
+    assert!(!has(&h, ms::MARK_PADDING));
+    assert!(has(&h, "Accept field_0x4"));
+}
+
+/// Leave the gap is Mark as padding's equal: nothing changes and the gap is the viewer's own,
+/// listed as left as a gap. The control: before, it is listed open.
+#[test]
+fn a_gap_left_as_it_is_changes_nothing() {
+    let mut h = open(padded(), Some(Item::Structure(DEVICE.into())));
+    let row = atlas_ui::blocks::step_list::row_label("Gap at +0x14");
+    assert_eq!(
+        Some("▸ · open".to_string()),
+        row_value(&h, &row),
+        "control: open"
+    );
+    let before = revision(&h);
+    button(&mut h, ms::LEAVE_GAP);
+    assert_eq!(before, revision(&h), "nothing changes");
+    assert_eq!(1, h.state().own.dismissed.len());
+    assert!(
+        row_value(&h, &row).is_some_and(|v| v.contains("left as a gap")),
+        "{:?}",
+        row_value(&h, &row)
+    );
+    assert!(has(&h, "No open proposals"));
+}
+
+/// What a row of a step list says: its glyph and its value.
+fn row_value(h: &Harness<'_, AtlasUi>, label: &str) -> Option<String> {
+    h.query_all_by_label(label).next().and_then(|n| n.value())
 }

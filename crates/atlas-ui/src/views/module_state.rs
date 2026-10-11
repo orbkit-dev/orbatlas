@@ -171,8 +171,17 @@ pub fn proposals(s: &ImageStructure) -> Vec<&FieldProposal> {
     out
 }
 
-/// A proposal in the card's words: the bytes, and what they look like.
+/// A proposal in the card's words: the bytes, and what they look like; padding's, that nothing
+/// touches them (ATL-59.21).
 pub fn proposal_question(p: &FieldProposal) -> String {
+    if p.padding.is_some() {
+        return format!(
+            "{} at +{:#x} {} never touched",
+            bytes_words(p.size),
+            p.offset,
+            if p.size == 1 { "is" } else { "are" }
+        );
+    }
     let span = format!("Bytes +{:#x} to +{:#x}", p.offset, p.offset + p.size);
     match &p.ty {
         Some(t) if t.contains('[') => format!("{span} look like an array"),
@@ -181,13 +190,68 @@ pub fn proposal_question(p: &FieldProposal) -> String {
     }
 }
 
-/// What a proposal proposes, as the card shows it: `int32_t mib[10]`, `field_0x4`.
+/// What a proposal proposes, as the card shows it: `int32_t mib[10]`, `field_0x4`, `padding,
+/// uint8_t unmeasured52[4]`.
 pub fn proposal_value(p: &FieldProposal) -> String {
-    match &p.ty {
+    let declared = match &p.ty {
         Some(t) => model::declaration(&t.replace(" [", "["), &p.name),
         None => p.name.clone(),
+    };
+    match p.padding {
+        Some(_) => format!("padding, {declared}"),
+        None => declared,
     }
 }
+
+/// `4 bytes`, `1 byte`.
+fn bytes_words(n: u64) -> String {
+    match n {
+        1 => "1 byte".into(),
+        n => format!("{n} bytes"),
+    }
+}
+
+/// Why padding is proposed (ATL-59.21), from what the backend says of it: no code touches the
+/// bytes through any instance, and they only round where they begin up to the next multiple, the
+/// structure's end or where its next field begins.
+pub fn padding_why(s: &ImageStructure, p: &FieldProposal, align: u64) -> String {
+    let end = p.offset + p.size;
+    let through = match s.instances.len() {
+        1 => format!("through {}", s.instances[0].name),
+        n => format!("through any of its {n} instances"),
+    };
+    let to = if end == s.size {
+        format!("the structure's {} bytes", s.size)
+    } else {
+        format!("+{end:#x}, where the next field begins")
+    };
+    format!(
+        "No code touches them {through}. They only round +{:#x} up to {to}, a multiple of {align}.",
+        p.offset
+    )
+}
+
+/// Where padding's measurement was made: `instances at 0x58040 and 0x58078`.
+fn instances_said(s: &ImageStructure) -> String {
+    let at: Vec<String> = s.instances.iter().map(|i| format!("{:#x}", i.at)).collect();
+    match at.as_slice() {
+        [one] => format!("the instance at {one}"),
+        [rest @ .., last] => format!("instances at {} and {last}", rest.join(", ")),
+        [] => "no instance".into(),
+    }
+}
+
+/// The step list's label of a proposal: `Gap at +0x34` for padding, else its bytes.
+pub fn proposal_label(p: &FieldProposal) -> String {
+    match p.padding {
+        Some(_) => format!("Gap at +{:#x}", p.offset),
+        None => format!("Bytes +{:#x} to +{:#x}", p.offset, p.offset + p.size),
+    }
+}
+
+/// The card's buttons for a proposal: padding is marked, or its gap left as it is.
+pub const MARK_PADDING: &str = "Mark as padding";
+pub const LEAVE_GAP: &str = "Leave the gap";
 
 impl ModuleStateView {
     /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
@@ -574,6 +638,9 @@ impl ModuleStateView {
             } else {
                 let items = shown.map(|p| proposal_evidence(&s, p)).unwrap_or_default();
                 let about = match shown {
+                    Some(p) if p.padding.is_some() => {
+                        format!("for this proposal: the gap at +{:#x}", p.offset)
+                    }
                     Some(p) => format!(
                         "for this proposal: bytes +{:#x} to +{:#x}",
                         p.offset,
@@ -1574,11 +1641,11 @@ fn proposal_card(
         draw(ui, &card, Id::new(("module-card", &s.at.name, "none")));
         return None;
     };
-    let mut card = Card::of(
-        "Proposal · optional".into(),
-        proposal_question(p),
-        crate::words::plain(&p.fact),
-    );
+    let why = match p.padding {
+        Some(align) => padding_why(s, p, align),
+        None => crate::words::plain(&p.fact),
+    };
+    let mut card = Card::of("Proposal · optional".into(), proposal_question(p), why);
     card.proposal = CardProposal::One(proposal_value(p));
     let src = match &p.edit {
         Edit::Restructure {
@@ -1588,9 +1655,14 @@ fn proposal_card(
         _ => None,
     };
     card.source = src.map(|src| {
+        // Padding's measurement, said by what it was measured over: the instances.
+        let said = match p.padding {
+            Some(_) => instances_said(s),
+            None => crate::words::source_said(&src),
+        };
         (
             Some(crate::components::source_kind_of(&src)),
-            crate::words::source_said(&src),
+            said,
             false,
             false,
         )
@@ -1614,8 +1686,13 @@ fn proposal_card(
         }
         _ => None,
     };
-    card.primary = Some((format!("Accept {}", proposal_value(p)), None));
-    card.secondary = Some("Dismiss".into());
+    if p.padding.is_some() {
+        card.primary = Some((MARK_PADDING.into(), None));
+        card.secondary = Some(LEAVE_GAP.into());
+    } else {
+        card.primary = Some((format!("Accept {}", proposal_value(p)), None));
+        card.secondary = Some("Dismiss".into());
+    }
     draw(ui, &card, Id::new(("module-card", &s.at.name, p.offset)))
 }
 
@@ -1636,11 +1713,16 @@ fn proposal_list(
         .iter()
         .map(|p| {
             let key = dismissed_key(&s.image, &s.at.name, p);
-            let label = format!("Bytes +{:#x} to +{:#x}", p.offset, p.offset + p.size);
+            let label = proposal_label(p);
             let (value, state) = if shown.is_some_and(|x| std::ptr::eq(x, *p)) {
                 ("open".to_string(), RowState::Now)
             } else if own.dismissed.contains(&key) {
-                ("dismissed".to_string(), RowState::Skipped)
+                let left = if p.padding.is_some() {
+                    "left as a gap"
+                } else {
+                    "dismissed"
+                };
+                (left.to_string(), RowState::Skipped)
             } else {
                 ("next".to_string(), RowState::Todo)
             };
@@ -1705,6 +1787,26 @@ fn proposal_evidence(s: &ImageStructure, p: &FieldProposal) -> Vec<EvidenceItem>
         jump: false,
         hover: Some(crate::words::precise(&p.fact)),
     });
+    // ATL-59.21: padding's instances, each where it begins after the one before.
+    if p.padding.is_some() {
+        let mut at: Vec<&atlas_api::Instance> = s.instances.iter().collect();
+        at.sort_by_key(|i| i.at);
+        for w in at.windows(2) {
+            out.push(EvidenceItem {
+                kind: Some(SourceKind::Measured),
+                text: format!(
+                    "{} starts at {:#x}, {} bytes after {}.",
+                    w[1].name,
+                    w[1].at,
+                    w[1].at - w[0].at,
+                    w[0].name
+                ),
+                place: String::new(),
+                jump: false,
+                hover: None,
+            });
+        }
+    }
     out
 }
 
@@ -2292,6 +2394,7 @@ mod tests {
             ty: ty.map(str::to_string),
             fact: fact.into(),
             edit: Edit::Undo,
+            padding: None,
         }
     }
 
@@ -2326,6 +2429,71 @@ mod tests {
         let one = proposal(4, 4, "field_0x4", None, "");
         assert_eq!("Bytes +0x4 to +0x8 are one field", proposal_question(&one));
         assert_eq!("field_0x4", proposal_value(&one));
+    }
+
+    /// ATL-59.21: padding is asked as bytes never touched, said as padding, labelled as the gap,
+    /// and why says where its rounding ends: the structure's size, else the next field. The
+    /// control: the same bytes without `padding` are asked as an array.
+    #[test]
+    fn padding_is_asked_as_bytes_never_touched() {
+        let mut pad = proposal(0x34, 4, "unmeasured52", Some("uint8_t [4]"), "");
+        pad.padding = Some(8);
+        assert_eq!(
+            "4 bytes at +0x34 are never touched",
+            proposal_question(&pad)
+        );
+        assert_eq!("padding, uint8_t unmeasured52[4]", proposal_value(&pad));
+        assert_eq!("Gap at +0x34", proposal_label(&pad));
+        let s = |size: u64, instances: usize| ImageStructure {
+            at: StructureAt {
+                function: FunctionId {
+                    library: "libkernel".into(),
+                    function: "f".into(),
+                },
+                name: "SysctlMibCache".into(),
+            },
+            size,
+            path: String::new(),
+            image: String::new(),
+            rows: vec![],
+            instances: (0..instances)
+                .map(|i| atlas_api::Instance {
+                    name: format!("g{i}"),
+                    at: 0x58040 + 0x38 * i as u64,
+                    count: 1,
+                })
+                .collect(),
+            faults: vec![],
+            users: vec![],
+        };
+        assert_eq!(
+            "No code touches them through any of its 2 instances. They only round +0x34 up to \
+             the structure's 56 bytes, a multiple of 8.",
+            padding_why(&s(56, 2), &pad, 8)
+        );
+        assert_eq!(
+            "instances at 0x58040 and 0x58078",
+            instances_said(&s(56, 2))
+        );
+        let stride = |p: &FieldProposal| {
+            proposal_evidence(&s(56, 2), p)
+                .iter()
+                .any(|e| e.text == "g1 starts at 0x58078, 56 bytes after g0.")
+        };
+        assert!(stride(&pad));
+        assert!(padding_why(&s(64, 1), &pad, 8).contains(
+            "through g0. They only round +0x34 up to +0x38, where the next field begins"
+        ));
+        pad.padding = None;
+        assert!(
+            !stride(&pad),
+            "control: no stride said of a field's proposal"
+        );
+        assert_eq!(
+            "Bytes +0x34 to +0x38 look like an array",
+            proposal_question(&pad)
+        );
+        assert_eq!("Bytes +0x34 to +0x38", proposal_label(&pad));
     }
 
     /// The groups are the board's, in its order, every one drawn; a range a structure is laid

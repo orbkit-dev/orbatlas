@@ -55,6 +55,9 @@ pub struct FieldProposal {
     pub fact: String,
     pub image: String,
     pub at: u64,
+    /// Padding (ATL-59.21): the multiple of bytes the gap rounds its start up to; its source is
+    /// then the measurement, not a reading at `at`.
+    pub padding: Option<u64>,
 }
 
 /// One structure of the image shown, as its field table shows it.
@@ -267,8 +270,17 @@ impl Workbench {
         gap(&mut rows, cursor, s.size);
         let image = measured["image"]["name"].as_str().unwrap_or("").to_string();
         let calls = self.passed_to(shown, &measured, &accesses);
+        let instances: Vec<(String, u64, u64)> = a
+            .globals
+            .iter()
+            .filter(|g| !g.scalar && g.structure == s.name)
+            .map(|g| (g.name.clone(), g.at, g.count))
+            .collect();
+        let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
         for row in rows.iter_mut().filter(|r| r.name.is_none()) {
             row.proposals = proposals(row, &calls, &image);
+            row.proposals
+                .extend(padding(row, &instances, &names, &image));
         }
         let faults = file
             .faults()
@@ -296,12 +308,7 @@ impl Workbench {
             path,
             image,
             rows,
-            instances: a
-                .globals
-                .iter()
-                .filter(|g| !g.scalar && g.structure == s.name)
-                .map(|g| (g.name.clone(), g.at, g.count))
-                .collect(),
+            instances,
             faults,
         })
     }
@@ -437,12 +444,24 @@ impl Workbench {
                     .filter(|t| !t.trim().is_empty())
                     .map(|_| vec!["type".to_string()])
                     .unwrap_or_default();
+                // ATL-59.21: the measurement backs a field's mechanical name (`unmeasured52`),
+                // as check has it, and its type: the padding Module state proposes.
+                let measured = pick.get("kind").and_then(|k| k.as_str()) == Some("measurement")
+                    && atlas_choices::names::is_mechanical_name(&name, offset);
+                let source = match pick.get("fact").and_then(|f| f.as_str()) {
+                    Some(fact) if measured && !fact.trim().is_empty() => {
+                        let mut parts = vec![serde_json::json!("name")];
+                        parts.extend(also.iter().map(|a| serde_json::json!(a)));
+                        serde_json::json!({"for": parts, "kind": "measurement", "fact": fact})
+                    }
+                    _ => source("name", &also, &pick)?,
+                };
                 Reshape::Field {
                     offset,
                     size,
                     name,
                     ty,
-                    source: Some(source("name", &also, &pick)?),
+                    source: Some(source),
                 }
             }
             Change::Remove { offset } => Reshape::Remove { offset },
@@ -576,6 +595,7 @@ fn proposals(row: &Row, calls: &Passed, image: &str) -> Vec<FieldProposal> {
                     fact,
                     image: image.to_string(),
                     at: *call,
+                    padding: None,
                 });
             }
         }
@@ -612,9 +632,66 @@ fn proposals(row: &Row, calls: &Passed, image: &str) -> Vec<FieldProposal> {
             ),
             image: image.to_string(),
             at: widest.at,
+            padding: None,
         });
     }
     out
+}
+
+/// The multiple of bytes the gap `[offset, end)` rounds `offset` up to, where that is all it does:
+/// the largest of 8, 4 and 2 that `end` is a multiple of and `offset` is not, `end` the next one
+/// up from `offset`. `None` for a gap that begins on such a boundary, or is wider than it rounds.
+pub fn rounds_to(offset: u64, end: u64) -> Option<u64> {
+    [8, 4, 2].into_iter().find(|a| {
+        end.is_multiple_of(*a) && !offset.is_multiple_of(*a) && offset.div_ceil(*a) * a == end
+    })
+}
+
+/// Padding for a gap (ATL-59.21): where no measured access to any instance of the structure
+/// touches its bytes and they only round its start up to a multiple of 8, 4 or 2 ([`rounds_to`]),
+/// the bytes as `uint8_t [n]` under the name a field gets from its offset alone
+/// (`unmeasured52`), the one name a measurement may back (`names::is_mechanical_name`). None for a gap the
+/// code touches, for a structure with no instance (a local's type is held to no access, so its
+/// bytes are not known to be untouched), or where the name is taken.
+fn padding(
+    row: &Row,
+    instances: &[(String, u64, u64)],
+    names: &[String],
+    image: &str,
+) -> Option<FieldProposal> {
+    if !row.accesses.is_empty() || instances.is_empty() {
+        return None;
+    }
+    let end = row.offset + row.size;
+    let align = rounds_to(row.offset, end)?;
+    let name = format!("unmeasured{}", row.offset);
+    if names.contains(&name) {
+        return None;
+    }
+    let through: Vec<String> = instances
+        .iter()
+        .map(|(n, at, count)| match count {
+            1 => format!("{n} at {at:#x}"),
+            c => format!("{n} at {at:#x}, {c} of them"),
+        })
+        .collect();
+    Some(FieldProposal {
+        offset: row.offset,
+        size: row.size,
+        name,
+        ty: Some(format!("uint8_t [{}]", row.size)),
+        fact: format!(
+            "no measured access touches +{:#x} to +{end:#x} through {}: the {} bytes round +{:#x} \
+             up to +{end:#x}, a multiple of {align}",
+            row.offset,
+            through.join(", "),
+            row.size,
+            row.offset
+        ),
+        image: image.to_string(),
+        at: instances[0].1 + row.offset,
+        padding: Some(align),
+    })
 }
 
 #[cfg(test)]
@@ -700,5 +777,66 @@ mod tests {
             ..row
         };
         assert!(proposals(&empty, &calls, "x").is_empty());
+    }
+
+    /// ATL-59.21: a gap no access touches, which only rounds its start up to a multiple of 8, 4 or
+    /// 2, is proposed as padding: `uint8_t [n]` under its mechanical name, the multiple said. The
+    /// controls: a gap beginning on a boundary, one wider than it rounds, a gap the code touches,
+    /// a structure with no instance and a name already taken propose none.
+    #[test]
+    fn an_untouched_gap_that_rounds_up_is_proposed_as_padding() {
+        assert_eq!(Some(8), rounds_to(52, 56));
+        assert_eq!(Some(4), rounds_to(1, 4));
+        assert_eq!(Some(2), rounds_to(5, 6));
+        assert_eq!(Some(4), rounds_to(3, 4));
+        assert_eq!(None, rounds_to(48, 56), "begins on a boundary");
+        assert_eq!(None, rounds_to(52, 64), "wider than it rounds");
+        assert_eq!(None, rounds_to(0, 4));
+        let gap = Row {
+            offset: 52,
+            size: 4,
+            name: None,
+            ty: None,
+            sourced: true,
+            accesses: Vec::new(),
+            proposals: Vec::new(),
+        };
+        let instances = vec![
+            ("total".to_string(), 0x58040, 1),
+            ("avail".to_string(), 0x58078, 1),
+        ];
+        let p = padding(&gap, &instances, &[], "libkernel.sprx").expect("padding");
+        assert_eq!(
+            (52, 4, "unmeasured52", Some("uint8_t [4]"), Some(8)),
+            (
+                p.offset,
+                p.size,
+                p.name.as_str(),
+                p.ty.as_deref(),
+                p.padding
+            )
+        );
+        assert!(
+            p.fact.contains("total at 0x58040, avail at 0x58078"),
+            "{}",
+            p.fact
+        );
+        assert_eq!(0x58040 + 52, p.at);
+        let touched = Row {
+            accesses: vec![access(52, Some(4), "read")],
+            ..gap.clone()
+        };
+        assert_eq!(None, padding(&touched, &instances, &[], "x"));
+        assert_eq!(None, padding(&gap, &[], &[], "x"), "a local's type");
+        assert_eq!(
+            None,
+            padding(&gap, &instances, &["unmeasured52".to_string()], "x")
+        );
+        let wide = Row {
+            offset: 48,
+            size: 8,
+            ..gap
+        };
+        assert_eq!(None, padding(&wide, &instances, &[], "x"));
     }
 }
