@@ -652,3 +652,33 @@ fn the_header_s_declarations_are_its_own_lines() {
     assert!(refused.refused.is_some());
     assert!(refused.declarations.is_empty());
 }
+
+/// A page whose `.Os` is empty is footed FreeBSD, never the host's system; a page that names its
+/// system keeps it (the control).
+#[test]
+fn a_page_with_no_os_is_footed_freebsd_not_the_host() {
+    let page = |os: &str| {
+        format!(
+            ".Dd July 28, 2015\n.Dt UNLINK 2\n.Os{os}\n.Sh NAME\n.Nm unlink\n.Nd remove a link\n"
+        )
+    };
+    let bare = markdown_of(&page(""));
+    assert!(bare.contains("FreeBSD"), "{bare}");
+    let host = String::from_utf8(
+        std::process::Command::new("uname")
+            .arg("-s")
+            .output()
+            .expect("uname")
+            .stdout,
+    )
+    .expect("utf8");
+    let host = host.trim();
+    if host != "FreeBSD" {
+        assert!(!bare.contains(host), "{bare}");
+    }
+    let named = markdown_of(&page(" PS4"));
+    assert!(
+        named.contains("PS4") && !named.contains("FreeBSD"),
+        "{named}"
+    );
+}

@@ -153,7 +153,8 @@ pub fn progress(
 
 /// An mdoc page as the pinned mandoc renders it to Markdown. mandoc's Markdown draws `.Xr` as
 /// plain text, so each `.Xr name section` is given to it as `.Lk man:name.section name(section)`,
-/// which it renders as a link the manual view follows.
+/// which it renders as a link the manual view follows. A page whose `.Os` names no system (FreeBSD's
+/// own) is footed `FreeBSD`, not the system the app runs on (`-I os=FreeBSD`).
 pub fn markdown_of(mandoc: &Path, mdoc: &str) -> Result<String, String> {
     use std::io::Write;
     let linked: String = mdoc
@@ -176,7 +177,7 @@ pub fn markdown_of(mandoc: &Path, mdoc: &str) -> Result<String, String> {
         })
         .collect();
     let mut child = std::process::Command::new(mandoc)
-        .args(["-T", "markdown"])
+        .args(["-T", "markdown", "-I", "os=FreeBSD"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()
