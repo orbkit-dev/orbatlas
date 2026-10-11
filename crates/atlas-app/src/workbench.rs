@@ -957,6 +957,9 @@ pub struct ParagraphPreview {
     #[serde(flatten)]
     pub paragraph: crate::carry::CarryParagraph,
     pub rendered: Result<Vec<String>, String>,
+    /// Its Markdown, as the pinned mandoc writes it (`-T markdown`): what the material's page reads
+    /// back into the structure mandoc gives it.
+    pub markdown: Result<Vec<String>, String>,
 }
 
 /// Section `name` of a page mandoc rendered: its heading and every line up to the next heading.
@@ -982,6 +985,22 @@ impl Workbench {
     /// each section as the Sony page would carry it, `width` columns wide, beside what check refuses.
     pub fn carry(&self, nid: &str, width: usize) -> CarryView {
         let c = self.session.carry(nid);
+        // An entry of an errno-wrapper's ERRORS: its text, its error shown beside it as the value
+        // returned (decision-17).
+        let body = |p: &crate::carry::CarryParagraph| -> Vec<String> {
+            match p.error {
+                Some(_) => p.lines.get(1..).unwrap_or_default().to_vec(),
+                None => p.lines.clone(),
+            }
+        };
+        // Every paragraph's Markdown, which the material's page reads back into its structure
+        // (ATL-55.8 follow-up), in one run of mandoc.
+        let bodies: Vec<Vec<String>> = c
+            .sections
+            .iter()
+            .flat_map(|s| s.paragraphs.iter().map(body))
+            .collect();
+        let mut markdown = self.paragraphs_markdown(&bodies).into_iter();
         CarryView {
             chosen: c.chosen,
             matched: c.matched,
@@ -998,12 +1017,7 @@ impl Workbench {
                         .paragraphs
                         .into_iter()
                         .map(|p| {
-                            // An entry of an errno-wrapper's ERRORS: its text, its error shown
-                            // beside it as the value returned (decision-17).
-                            let lines = match p.error {
-                                Some(_) => p.lines.get(1..).unwrap_or_default(),
-                                None => &p.lines[..],
-                            };
+                            let lines = body(&p);
                             let page = format!(
                                 ".Dd {}\n.Dt P 3\n.Os {}\n.Sh PARAGRAPH\n{}\n",
                                 atlas_generate::manuals::DATE,
@@ -1020,6 +1034,9 @@ impl Workbench {
                             ParagraphPreview {
                                 paragraph: p,
                                 rendered,
+                                markdown: markdown.next().unwrap_or_else(|| {
+                                    Err("mandoc wrote fewer paragraphs than it was given".into())
+                                }),
                             }
                         })
                         .collect();

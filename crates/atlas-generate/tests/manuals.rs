@@ -363,7 +363,7 @@ fn no_freebsd_sentence_reaches_a_page_and_a_names_doc_does() {
         );
         assert!(
             page.contains(&format!(
-                ".Xr \"{}\" {}",
+                ".Xr {} {}",
                 f.description.name, f.description.section
             )),
             "{name}: no .Xr to {}",
@@ -434,7 +434,7 @@ fn an_undescribed_function_says_so_and_a_described_one_carries_its_text() {
     assert!(section(&page, "ERRORS").contains(".It Bq Er \"EINVAL\"\nThe time is out of range."));
     let see = section(&page, "SEE ALSO");
     assert!(
-        see.contains(".Xr \"nanosleep\" 2 ,\n.Xr \"sceKernelNanosleep\" 3 ,\n.Xr \"usleep\" 3\n"),
+        see.contains(".Xr nanosleep 2 ,\n.Xr sceKernelNanosleep 3 ,\n.Xr usleep 3\n"),
         "{see}"
     );
 }
@@ -601,10 +601,7 @@ fn every_page_passes_the_pinned_mandoc_lint_and_a_planted_fault_fails() {
     let mut dangling = BTreeMap::new();
     dangling.insert(
         name.clone(),
-        page.replace(
-            ".Xr \"usleep\" 3\n",
-            ".Xr \"usleep\" 3 ,\n.Xr \"nosuchpage\" 3\n",
-        ),
+        page.replace(".Xr usleep 3\n", ".Xr usleep 3 ,\n.Xr nosuchpage 3\n"),
     );
     let messages = manuals::lint(&mandoc(), &dangling, &known).expect("mandoc runs");
     assert!(

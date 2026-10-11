@@ -747,6 +747,7 @@ impl FunctionSteps<'_> {
                         .filter(|p| *p != atlas_external::freebsd_carry::NONE)
                         .map(str::to_string),
                     paragraphs: c.chosen(),
+                    by_entry: !c.errors.is_empty(),
                 })
         };
         let listed = |key: &str, field: Option<&str>| {

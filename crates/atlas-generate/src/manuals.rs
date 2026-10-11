@@ -55,6 +55,25 @@ fn arg(s: &str) -> String {
     format!("\"{}\"", crate::ascii::mdoc(&s))
 }
 
+/// A page's name as `.Xr` takes it: bare where mdoc reads it as the one word it is (a name of
+/// letters, digits and `_ . - +`, starting lowercase, a digit or `_`, so never a macro's name nor
+/// a delimiter), as [`arg`] quotes it otherwise. A quoted name is not the page's name to every
+/// reader of the mdoc: mandoc's Markdown of `.Lk` keeps the quotes (`man:"unlink".2`).
+fn page_name(s: &str) -> String {
+    let bare = s
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b'+'))
+        && !s.ends_with('.');
+    if bare {
+        s.to_string()
+    } else {
+        arg(s)
+    }
+}
+
 /// Where mandoc reads a new sentence in the middle of a text line (mdoc.c, `MANDOCERR_EOS`): a `.`
 /// after two alphanumerics (not `nc` or `vs`), one or two spaces, then a capital. The byte offsets at
 /// which each following sentence begins.
@@ -795,11 +814,11 @@ fn see_also_section(
     }
     for (i, (section, target)) in refs.iter().enumerate() {
         let comma = if i + 1 < refs.len() { " ," } else { "" };
-        out.push(format!(".Xr {} {section}{comma}", arg(target)));
+        out.push(format!(".Xr {} {section}{comma}", page_name(target)));
     }
     if let Some(m) = freebsd_page(lib, nid, entry) {
         out.push(".Pp".into());
-        out.push(format!(".Xr {} {}", arg(&m.name), m.section));
+        out.push(format!(".Xr {} {}", page_name(&m.name), m.section));
         out.extend(text_lines(if carried {
             "is FreeBSD's page for the function. It describes FreeBSD's function, not Sony's; only \
              the sections marked as its are carried from it."
@@ -1626,5 +1645,19 @@ mod tests {
     fn an_argument_is_quoted_and_escaped() {
         assert_eq!("\"char *path\"", arg("char *path"));
         assert_eq!("\"a\\(dqb\\ec\"", arg("a\"b\\c"));
+    }
+
+    /// `.Xr` names a page bare, as mdoc writes it (`.Xr unlink 2`): a quoted name reached
+    /// mandoc's Markdown with its quotes, `[unlink (2)](man:"unlink".2)`. The control: a name mdoc
+    /// would read as a macro, or as more than one word, is quoted.
+    #[test]
+    fn a_page_s_name_is_bare_where_mdoc_needs_no_quotes() {
+        assert_eq!("unlink", page_name("unlink"));
+        assert_eq!("sceKernelUnlink", page_name("sceKernelUnlink"));
+        assert_eq!("_exit", page_name("_exit"));
+        assert_eq!("\"Xr\"", page_name("Xr"));
+        assert_eq!("\"a b\"", page_name("a b"));
+        assert_eq!("\"\"", page_name(""));
+        assert_eq!("\",\"", page_name(","));
     }
 }

@@ -457,11 +457,14 @@ pub enum Held {
     },
     /// A text the entry writes: its description.
     Text { text: String },
-    /// A section of FreeBSD's page pulled, with how many of its paragraphs.
+    /// A section of FreeBSD's page pulled, with how many of its paragraphs: of its entries, where
+    /// it is carried entry by entry (an errno-wrapper's ERRORS, orbatlas decision-17).
     Pulled {
         section: CarrySection,
         page: Option<String>,
         paragraphs: usize,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_entry: bool,
     },
     /// Items the entry lists: its errors' codes, its SEE ALSO pages.
     Listed { items: Vec<String> },

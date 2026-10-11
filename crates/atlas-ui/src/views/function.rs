@@ -134,6 +134,8 @@ pub(crate) struct Card {
     pub(crate) input_title: String,
     pub(crate) inputs: Vec<(String, String, Option<String>)>,
     pub(crate) preview: Option<CardPreview>,
+    /// The after-preview of a manual page, block by block: drawn in the place of its lines.
+    pub(crate) preview_page: Vec<model::PageRow>,
     pub(crate) refusal: Option<(String, String, Vec<String>)>,
     pub(crate) ways: Vec<(String, Option<SourceKind>, String, String, bool)>,
     pub(crate) primary: Option<(String, Option<String>)>,
@@ -157,6 +159,7 @@ impl Card {
             input_title: String::new(),
             inputs: Vec::new(),
             preview: None,
+            preview_page: Vec::new(),
             refusal: None,
             ways: Vec::new(),
             primary: None,
@@ -523,12 +526,22 @@ impl FunctionView {
             )
         };
         let focus = (manual && self.shows == Shows::ByStep).then_some(sections);
-        let mut marked = model::result_lines(&lines, before, will.map(Vec::as_slice), focus);
-        if manual {
-            model::shown_as_page(&mut marked);
-        }
+        // A manual page block by block, as mandoc lays it out; the header line by line.
+        let page = if manual {
+            model::page_rows(&lines, before, will.map(Vec::as_slice), focus)
+        } else {
+            Vec::new()
+        };
+        let marked = if manual {
+            Vec::new()
+        } else {
+            model::result_lines(&lines, before, will.map(Vec::as_slice), focus)
+        };
+        let page_rows: Vec<(Mark, &crate::blocks::Prose)> =
+            page.iter().map(|(m, b)| (*m, b)).collect();
+        let none = marked.is_empty() && page.is_empty();
         let none_why;
-        let lines: Vec<(Mark, &str)> = if marked.is_empty() {
+        let lines: Vec<(Mark, &str)> = if none {
             none_why = if manual {
                 r.manual_none.clone().unwrap_or_default()
             } else {
@@ -548,7 +561,7 @@ impl FunctionView {
         // ATL-55.12b: why the header writes less, as boards Main and NoMeasurement word it, where
         // the backend says it as a fact; the header's own pages say the rest.
         let said = r.left_out.as_ref().map(crate::words::left_out);
-        let status = match (&said, &left_out, marked.is_empty()) {
+        let status = match (&said, &left_out, none) {
             (Some(w), _, true) if !manual => Status::Said(w),
             (Some(w), Some(_), false) if !manual => Status::Said(w),
             (_, _, true) => Status::Nothing(&none_plain),
@@ -565,6 +578,7 @@ impl FunctionView {
         .map(crate::words::plain);
         let when_applied = matches!(preview, Some(Ok(p)) if p.after.written.when_applied);
         ResultPanel::new(&title, &lines, status)
+            .page(&page_rows)
             .not_written(not_written.as_deref())
             .when_applied(when_applied)
             .compared(
@@ -747,6 +761,7 @@ impl FunctionView {
             input_title: "or type your own".into(),
             inputs: Vec::new(),
             preview: None,
+            preview_page: Vec::new(),
             refusal: None,
             ways: Vec::new(),
             primary: None,
@@ -993,8 +1008,14 @@ impl FunctionView {
             Some(Ok(p)) => {
                 let doc = model::documentation(&s.kind)
                     || !p.header.iter().any(|l| l.kind != atlas_api::DiffKind::Same);
-                let (mut lines, folded) =
-                    model::preview_lines(if doc { &p.manual } else { &p.header }, 8);
+                // A page block by block, as mandoc lays it out; the header line by line.
+                let (lines, folded) = if doc {
+                    let (rows, folded) = model::preview_page(&p.manual, 8);
+                    card.preview_page = rows;
+                    (Vec::new(), folded)
+                } else {
+                    model::preview_lines(&p.header, 8)
+                };
                 // The page would not be written at all: said, not every line of it removed.
                 let gone = (doc && p.after.page.is_empty())
                     .then_some(p.after.manual_none.as_deref())
@@ -1004,29 +1025,29 @@ impl FunctionView {
                             .iter()
                             .any(|l| l.kind == atlas_api::DiffKind::Removed)
                     });
-                if doc {
-                    model::shown_as_page(&mut lines);
-                }
                 let title = if doc {
                     "After this step, the manual page gets".to_string()
                 } else {
                     format!("After this step, {file} gets")
                 };
-                let note = (lines.is_empty())
+                let note = (lines.is_empty() && card.preview_page.is_empty())
                     .then(|| "Nothing in the header or the manual page changes.".to_string());
                 match gone {
-                    Some(why) => Some((
-                        title,
-                        Vec::new(),
-                        Some(format!(
-                            "{}: {}",
-                            model::PAGE_GONE,
-                            crate::words::plain(
-                                why.strip_prefix(&format!("{}: ", p.after.function.function))
-                                    .unwrap_or(why)
-                            )
-                        )),
-                    )),
+                    Some(why) => {
+                        card.preview_page.clear();
+                        Some((
+                            title,
+                            Vec::new(),
+                            Some(format!(
+                                "{}: {}",
+                                model::PAGE_GONE,
+                                crate::words::plain(
+                                    why.strip_prefix(&format!("{}: ", p.after.function.function))
+                                        .unwrap_or(why),
+                                ),
+                            )),
+                        ))
+                    }
                     None => Some((title, lines, folded.or(note))),
                 }
             }
@@ -1226,6 +1247,7 @@ impl FunctionView {
             input_title: String::new(),
             inputs: Vec::new(),
             preview: None,
+            preview_page: Vec::new(),
             refusal: None,
             ways: Vec::new(),
             primary: None,
@@ -1835,6 +1857,8 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
         .as_ref()
         .map(|(_, l, _)| l.iter().map(|(m, t)| (*m, t.as_str())).collect())
         .unwrap_or_default();
+    let page: Vec<(Mark, &crate::blocks::Prose)> =
+        c.preview_page.iter().map(|(m, b)| (*m, b)).collect();
     let said = [
         "What you typed stays in the field.",
         "The result is unchanged.",
@@ -1872,6 +1896,7 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
         .preview(c.preview.as_ref().map(|(title, _, note)| Preview {
             title,
             lines: &lines,
+            page: &page,
             note: note.as_deref(),
         }))
         .refusal(c.refusal.as_ref().map(|(why, title, _)| CardRefusal {

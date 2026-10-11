@@ -478,7 +478,7 @@ fn a_documentation_step_s_result_draws_the_rendered_page() {
     let name = result.page[at + 1..]
         .iter()
         .find(|l| !l.trim().is_empty())
-        .map(|l| atlas_ui::views::step_model::page_line(l))
+        .map(|l| atlas_ui::blocks::prose::inline(l.trim()))
         .expect("NAME's line");
     for shown in ["NAME", name.as_str()] {
         assert!(
@@ -492,12 +492,11 @@ fn a_documentation_step_s_result_draws_the_rendered_page() {
         .find(|l| l.starts_with(".\\\"") && !retired(l).is_empty())
         .expect("an mdoc comment saying an id");
     assert!(!m.holds(comment), "the mdoc comment is material: {comment}");
-    let shown = result
-        .page
+    let shown = atlas_ui::blocks::prose::page_blocks(&result.page)
         .iter()
-        .map(|l| atlas_ui::views::step_model::page_line(l))
+        .map(|b| b.prose.words())
         .find(|l| !retired(l).is_empty())
-        .expect("a page line saying an id");
+        .expect("a block of the page saying an id");
     assert!(m.holds(&shown), "{shown}");
 }
 

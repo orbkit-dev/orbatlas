@@ -1265,6 +1265,7 @@ pub fn carry_view(f: &FunctionId, c: &crate::workbench::CarryView) -> CarryView 
                             Ok(lines) => lines.clone(),
                             Err(_) => p.paragraph.lines.clone(),
                         },
+                        markdown: p.markdown.clone().unwrap_or_default(),
                         ticked: p.paragraph.ticked,
                         default: p.paragraph.default,
                         lacking: p.paragraph.lacking.clone(),

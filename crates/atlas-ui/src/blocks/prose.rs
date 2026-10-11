@@ -4,11 +4,13 @@
 //! `.Fn` of SYNOPSIS), displays (`.Bd -literal`, `.Dl`, `.Bl -column`: lines set in by a tab),
 //! list items (`.Bl -bullet`, `-dash`, `-enum`) and tagged entries (`.Bl -tag`: the tag's line,
 //! then its text set in, as a blockquote). The tag is drawn bright, as the boards draw a name, its
-//! text set in under it; nothing is joined into the paragraph before it. It takes plain data and
-//! returns nothing.
+//! text set in under it; nothing is joined into the paragraph before it. A whole page is read as
+//! its blocks in order ([`page_blocks`]), which the result and the after-preview draw each with
+//! its mark ([`marked`]). It takes plain data and returns nothing.
 
 use egui::{RichText, Ui};
 
+use crate::atoms::{DiffLine, Mark};
 use crate::theme::Tokens;
 
 /// One block of a page's text.
@@ -78,30 +80,6 @@ pub fn inline(line: &str) -> String {
         .replace("&gt;", ">")
         .replace("&amp;", "&")
         .replace('\\', "")
-}
-
-/// One line of mandoc's Markdown as a line of the page shown line by line (the result, the
-/// after-preview): its text, set in as mandoc's terminal output sets it in. A quote (a tag's text,
-/// a display set in) and a display's tab are four spaces each, a list's mark is drawn as mandoc
-/// draws it, a heading is its words.
-pub fn shown_line(markdown: &str) -> String {
-    let mut l = markdown.trim_end();
-    let mut set_in = 0;
-    while quoted(l) {
-        l = unquote(l);
-        set_in += 1;
-    }
-    if let Some(h) = heading(l) {
-        return h;
-    }
-    let (lead, text) = match item(l) {
-        Some((depth, mark, text)) => (depth, format!("{mark:<4}{text}")),
-        None => {
-            let tabs = l.len() - l.trim_start_matches('\t').len();
-            (tabs, l[tabs..].to_string())
-        }
-    };
-    format!("{}{}", "    ".repeat(set_in + lead), inline(&text))
 }
 
 /// A heading's words (`# NAME`, `## Subsection`).
@@ -273,12 +251,119 @@ pub fn of_markdown(lines: &[&str]) -> Vec<Prose> {
     out
 }
 
+/// mandoc's Markdown of a whole page, given whole or line by line (an empty line a line, so a
+/// paragraph ends where mandoc ends it), cut at its `# ` headings: each section's title (`None`
+/// for what comes before the first, the page's title line) and its lines.
+pub fn cut(page: &[String]) -> Vec<(Option<String>, Vec<&str>)> {
+    let mut out: Vec<(Option<String>, Vec<&str>)> = vec![(None, Vec::new())];
+    for raw in page.iter().flat_map(|l| l.split('\n')) {
+        match raw.strip_prefix("# ") {
+            Some(h) => out.push((Some(h.trim().to_string()), Vec::new())),
+            None => {
+                if let Some((_, lines)) = out.last_mut() {
+                    lines.push(raw);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// One block of a whole page: the section it is in (`None` before the first heading) and the
+/// block, a section's title being a [`Prose::Heading`] of its own section.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub section: Option<String>,
+    pub prose: Prose,
+}
+
+/// A whole page as its blocks, in order, as mandoc lays it out: each section's title, then its
+/// paragraphs, entries and items, a display line by line (each line a block: what a difference
+/// marks of a display). What the result and the after-preview draw of a page.
+pub fn page_blocks(page: &[String]) -> Vec<Block> {
+    let mut out = Vec::new();
+    for (section, lines) in cut(page) {
+        if let Some(h) = &section {
+            out.push(Block {
+                section: section.clone(),
+                prose: Prose::Heading(h.clone()),
+            });
+        }
+        for b in of_markdown(&lines) {
+            match b {
+                Prose::Pre(lines) => out.extend(lines.into_iter().map(|l| Block {
+                    section: section.clone(),
+                    prose: Prose::Pre(vec![l]),
+                })),
+                b => out.push(Block {
+                    section: section.clone(),
+                    prose: b,
+                }),
+            }
+        }
+    }
+    out
+}
+
+/// Draws a page's blocks each with its mark, as a result or a difference draws its lines: a
+/// block filled as its mark is, its sign (`- `, `+ `) before it, a removed or an added one in its
+/// ink; a fold's words (`Mark::Folded`) muted, in italics. The lines of a display follow one
+/// another with no space between them.
+pub fn marked(ui: &mut Ui, t: &Tokens, rows: &[(Mark, &Prose)], size: f32) {
+    let pad = t.space.line;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (k, (mark, b)) in rows.iter().enumerate() {
+            if *mark == Mark::Folded {
+                ui.add(DiffLine::new(*mark, &b.words()));
+                continue;
+            }
+            let display = matches!(b, Prose::Pre(_))
+                && k > 0
+                && matches!(rows[k - 1], (m, Prose::Pre(_)) if m != Mark::Folded);
+            if k > 0 && !display {
+                ui.add_space(t.space.small);
+            }
+            let (fill, ink) = mark.colours(t);
+            let ink = matches!(mark, Mark::Removed | Mark::Added).then_some(ink);
+            egui::Frame::new()
+                .fill(fill.unwrap_or(egui::Color32::TRANSPARENT))
+                .inner_margin(egui::Margin::symmetric(pad.x as i8, pad.y as i8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        let sign = mark.sign();
+                        if !sign.is_empty() {
+                            line(ui, t, sign, size, ink.unwrap_or(t.colour.soft), false);
+                        }
+                        ui.vertical(|ui| {
+                            ui.set_width(ui.available_width());
+                            show(
+                                ui,
+                                t,
+                                std::slice::from_ref(*b),
+                                Look {
+                                    size,
+                                    lead: false,
+                                    ink,
+                                },
+                            )
+                        });
+                    });
+                });
+        }
+    });
+}
+
 /// How a text is drawn: the size of its letters, and whether its last line is the declaration
 /// (bright, as board `Main` draws SYNOPSIS).
 #[derive(Clone, Copy, Debug)]
 pub struct Look {
     pub size: f32,
     pub lead: bool,
+    /// One ink for every line, where a mark gives it (a block removed red, one added green).
+    pub ink: Option<egui::Color32>,
 }
 
 /// Draws `blocks`: a paragraph's lines one under another, a space between blocks, a tag bright
@@ -330,19 +415,19 @@ fn block(ui: &mut Ui, t: &Tokens, b: &Prose, look: Look) {
                     t,
                     l,
                     look.size,
-                    if bright { c.bright } else { c.soft },
+                    look.ink.unwrap_or(if bright { c.bright } else { c.soft }),
                     true,
                 );
             }
         }
         Prose::Pre(lines) => {
             for l in lines {
-                line(ui, t, l, look.size, c.soft, false);
+                line(ui, t, l, look.size, look.ink.unwrap_or(c.soft), false);
             }
         }
-        Prose::Heading(h) => line(ui, t, h, look.size, c.bright, true),
+        Prose::Heading(h) => line(ui, t, h, look.size, look.ink.unwrap_or(c.bright), true),
         Prose::Tag { tag, body } => {
-            line(ui, t, tag, look.size, c.bright, true);
+            line(ui, t, tag, look.size, look.ink.unwrap_or(c.bright), true);
             set_in(ui, tag_in, |ui| {
                 show(
                     ui,
@@ -386,7 +471,7 @@ fn block(ui: &mut Ui, t: &Tokens, b: &Prose, look: Look) {
                 egui::Align2::LEFT_TOP,
                 mark,
                 t.font(look.size),
-                c.soft,
+                look.ink.unwrap_or(c.soft),
             );
         }
     }
@@ -495,20 +580,5 @@ mod tests {
             vec![para(&["EINVAL bad. EAGAIN busy."])]
         );
         assert_ne!(of_markdown(&md), of_markdown(&flat));
-    }
-
-    /// The page shown line by line sets a tag's text, a display and an item in as mandoc's
-    /// terminal output does. The control: a line of running text is not set in.
-    #[test]
-    fn a_line_shown_alone_keeps_where_it_is_set_in() {
-        assert_eq!(shown_line("`EINVAL` (0x80020016)"), "EINVAL (0x80020016)");
-        assert_eq!(shown_line("> The x argument."), "    The x argument.");
-        assert_eq!(shown_line("> > inner."), "        inner.");
-        assert_eq!(shown_line("\tint x = 1;"), "    int x = 1;");
-        assert_eq!(shown_line("*\tone"), "•   one");
-        assert_eq!(shown_line("\t1.\tinner"), "    1.  inner");
-        assert_eq!(shown_line("# ERRORS"), "ERRORS");
-        assert_eq!(shown_line("## Subsection"), "Subsection");
-        assert_eq!(shown_line("Running *text*."), "Running text.");
     }
 }

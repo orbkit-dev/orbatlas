@@ -591,6 +591,7 @@ fn card(state: Card) -> Harness<'static, (Card, Vec<StepCardAction>)> {
             .preview(Some(Preview {
                 title: "After this step, libSceTiny.h gets",
                 lines: &lines,
+                page: &[],
                 note: None,
             }))
             .inputs("or type your own", &inputs)

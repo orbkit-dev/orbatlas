@@ -42,6 +42,7 @@ pub fn proposed(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "After this step, libSceTiny.h gets",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .inputs(
@@ -112,6 +113,7 @@ pub fn no_proposal(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "After this step, libSceTiny.h gets",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .primary(Primary {
@@ -150,6 +152,7 @@ pub fn disagree(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "After this step, libSceTiny.h gets, as the first argument of sceTinyTakesPath",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .primary(Primary {
@@ -179,6 +182,7 @@ pub fn skipped(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "libSceTiny.h now says",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .primary(Primary {
@@ -238,6 +242,7 @@ pub fn no_measurement(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "After this step, libSceTiny.h gets",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .primary(Primary {
@@ -289,6 +294,7 @@ pub fn refused(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "With 2 arguments, libSceTiny.h gets",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .show(ui, Id::new("gallery.card.refused")))
@@ -314,6 +320,7 @@ pub fn unnamed(ui: &mut Ui) -> Option<String> {
     .preview(Some(Preview {
         title: "After this step, libSceTiny.h gets",
         lines: &lines,
+        page: &[],
         note: None,
     }))
     .primary(Primary {

@@ -58,7 +58,9 @@ fn page(now: bool) -> Harness<'static, Page> {
                     ticked: true,
                     label: "1.",
                     value: None,
-                    text: "The first paragraph.",
+                    text: &[atlas_ui::blocks::Prose::Para(vec![
+                        "The first paragraph.".into()
+                    ])],
                     note: None,
                     refused: None,
                 },
@@ -66,7 +68,7 @@ fn page(now: bool) -> Harness<'static, Page> {
                     ticked: false,
                     label: "2.",
                     value: None,
-                    text: "About fd.",
+                    text: &[atlas_ui::blocks::Prose::Para(vec!["About fd.".into()])],
                     note: Some("Left out: it names fd, which this function lacks."),
                     refused: None,
                 },
@@ -360,4 +362,72 @@ fn paragraphs_a_display_and_a_synopsis_keep_mandoc_s_structure() {
     // Control: one paragraph's lines are not held apart.
     let h = drawn("The first\nparagraph.\n");
     assert!(has(&h, "The first paragraph."));
+}
+
+/// The owner's unlink(2) (ATL-55.8 follow-up): a paragraph offered for pulling that holds a list
+/// (`.Bl -tag` with AT_REMOVEDIR), as mandoc writes it to Markdown, is drawn beside its checkbox
+/// with the structure mandoc gives it: the tag on a line of its own, its text set in under it.
+/// The control: the paragraph's lines joined, as the checkbox's text was before, draw no tag
+/// alone.
+#[test]
+fn a_paragraph_offered_for_pulling_keeps_its_list() {
+    const PARA: &str = "The\n*flag*\nargument may include:\n\n\
+                        `AT_REMOVEDIR`\n\n\
+                        > Remove the directory entry instead.\n";
+    let lines: Vec<&str> = PARA.lines().collect();
+    let structured = atlas_ui::blocks::prose::of_markdown(&lines);
+    let flat = vec![atlas_ui::blocks::Prose::Para(vec![
+        "The flag argument may include: AT_REMOVEDIR Remove the directory entry instead.".into(),
+    ])];
+    let offered = |text: Vec<atlas_ui::blocks::Prose>| {
+        harness((520.0, 500.0), text, |ui, text| {
+            let items = [PullItem {
+                ticked: true,
+                label: "3.",
+                value: None,
+                text,
+                note: None,
+                refused: None,
+            }];
+            let sections = [Section {
+                title: "DESCRIPTION",
+                status: "fill this now",
+                stands: Stands::Now,
+                body: &[],
+                lead: false,
+                folded: None,
+                proposed: None,
+                pull: Some(Pull {
+                    title: Some("Pull from FreeBSD's x(2)"),
+                    aside: None,
+                    note: None,
+                    columns: false,
+                    items: &items,
+                    more: None,
+                    warning: None,
+                    refused: &[],
+                }),
+                own: None,
+                refusal: None,
+            }];
+            ManualPage::new(Id::new("page"), &sections).show(ui);
+        })
+    };
+    let h = offered(structured);
+    let rect = |label: &str| {
+        h.query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("{label:?} is not drawn alone"))
+            .rect()
+    };
+    let lead = rect("The flag argument may include:");
+    let tag = rect("AT_REMOVEDIR");
+    let text = rect("Remove the directory entry instead.");
+    let label = rect("3.");
+    assert!(tag.top() > lead.bottom() && text.top() >= tag.bottom());
+    assert!(text.left() > tag.left() + 10.0, "set in: {text:?} {tag:?}");
+    assert!(lead.left() > label.right(), "beside its label");
+    // Control: joined, no tag is drawn alone.
+    let h = offered(flat);
+    assert!(!has(&h, "AT_REMOVEDIR"));
 }

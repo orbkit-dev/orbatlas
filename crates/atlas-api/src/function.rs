@@ -453,6 +453,11 @@ pub struct Paragraph {
     pub id: String,
     /// As the pinned mandoc renders it alone.
     pub rendered: Vec<String>,
+    /// As the pinned mandoc writes it alone to Markdown (`-T markdown`), line by line: what a
+    /// front end reads back into the structure mandoc gives it (a list in the paragraph, a
+    /// display). Empty where mandoc could not write it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markdown: Vec<String>,
     pub ticked: bool,
     /// It names no parameter the entry lacks, so it is chosen by default.
     pub default: bool,

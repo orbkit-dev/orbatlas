@@ -69,8 +69,8 @@ const MATERIAL: &[&str] = &[
     ".after.page[]",
 ];
 
-/// The material that is a rendered page's Markdown, drawn as the Manual view shows its text
-/// ([`atlas_ui::views::step_model::page_line`]): that text is material too.
+/// The material that is a rendered page's Markdown, drawn block by block as mandoc lays it out
+/// ([`page_words`]): that text is material too.
 const MARKDOWN: &[&str] = &[".Ok.page[]", ".after.page[]", ".manual[].text"];
 
 impl Material {
@@ -112,11 +112,8 @@ impl Material {
                     if lines.len() > 1 {
                         self.long.push(normal(&lines.join("\n")));
                         if MARKDOWN.iter().any(|m| inner.ends_with(m)) {
-                            let shown: Vec<String> = lines
-                                .iter()
-                                .map(|l| atlas_ui::views::step_model::page_line(l))
-                                .collect();
-                            self.long.push(normal(&shown.join("\n")));
+                            let owned: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+                            self.long.push(normal(&page_words(&owned)));
                         }
                     }
                 }
@@ -127,7 +124,7 @@ impl Material {
             serde_json::Value::String(s) if MATERIAL.iter().any(|m| path.ends_with(m)) => {
                 let mut texts = vec![normal(s)];
                 if MARKDOWN.iter().any(|m| path.ends_with(m)) {
-                    texts.push(normal(&atlas_ui::views::step_model::page_line(s)));
+                    texts.push(normal(&page_words(std::slice::from_ref(s))));
                 }
                 for n in texts {
                     if n.len() > 200 {
@@ -312,4 +309,14 @@ pub fn raw_offenders<S>(h: &egui_kittest::Harness<'_, S>, material: &Material) -
             (!r.is_empty()).then(|| format!("{r:?} in {t:?}"))
         })
         .collect()
+}
+
+/// A page's Markdown as the result and the after-preview draw it, block by block
+/// (`prose::page_blocks`): each block's words, one block a line.
+pub fn page_words(page: &[String]) -> String {
+    atlas_ui::blocks::prose::page_blocks(page)
+        .iter()
+        .map(|b| b.prose.words())
+        .collect::<Vec<_>>()
+        .join("\n")
 }

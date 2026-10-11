@@ -717,9 +717,14 @@ pub fn held(kind: &str, h: &Held) -> String {
         Held::Pulled {
             page: p,
             paragraphs,
+            by_entry,
             ..
         } => {
-            let n = count(*paragraphs as u64, "paragraph", "paragraphs");
+            let n = if *by_entry {
+                count(*paragraphs as u64, "entry", "entries")
+            } else {
+                count(*paragraphs as u64, "paragraph", "paragraphs")
+            };
             match p {
                 Some(p) => format!("{}, {n}", page(p)),
                 None => format!("FreeBSD's page, {n}"),
@@ -1510,6 +1515,19 @@ mod tests {
             ty: Some("int".into()),
         };
         assert_eq!(held("param", &typed), "int, no name yet");
+        // An errno-wrapper's ERRORS pulled entry by entry says entries; the control: a section
+        // pulled paragraph by paragraph says paragraphs.
+        let pulled = |by_entry| Held::Pulled {
+            section: atlas_api::CarrySection::Errors,
+            page: None,
+            paragraphs: 15,
+            by_entry,
+        };
+        assert_eq!(held("errors", &pulled(true)), "FreeBSD's page, 15 entries");
+        assert_eq!(
+            held("errors", &pulled(false)),
+            "FreeBSD's page, 15 paragraphs"
+        );
     }
 
     /// Boards Main and NoMeasurement: the status line says what the list waits for. The control:

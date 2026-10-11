@@ -162,11 +162,76 @@ impl Workbench {
     /// An mdoc page as the pinned mandoc renders it, `width` columns wide: the one renderer of the
     /// manual preview and FreeBSD's pages.
     pub fn render_mdoc(&self, page: &str, width: usize) -> Result<Vec<String>, String> {
-        let mandoc = match &self.mandoc {
+        atlas_generate::manuals::render(&self.mandoc_path()?, page, width)
+    }
+
+    fn mandoc_path(&self) -> Result<std::path::PathBuf, String> {
+        Ok(match &self.mandoc {
             Some(m) => m.clone(),
             None => self.session.tools().settings()?.mandoc.clone(),
+        })
+    }
+
+    /// Paragraphs' mdoc, each as the pinned mandoc writes it to Markdown (the manual view's own
+    /// [`crate::api::project::markdown_of`]), in one run of mandoc: each paragraph its own section
+    /// of one page, cut apart again at those sections' headings, the page's footer left out.
+    pub fn paragraphs_markdown(&self, bodies: &[Vec<String>]) -> Vec<Result<Vec<String>, String>> {
+        if bodies.is_empty() {
+            return Vec::new();
+        }
+        let mut page = format!(
+            ".Dd {}\n.Dt P 3\n.Os {}\n",
+            atlas_generate::manuals::DATE,
+            atlas_generate::manuals::OS
+        );
+        for (k, b) in bodies.iter().enumerate() {
+            page.push_str(&format!(".Sh P{k}\n"));
+            for l in b {
+                page.push_str(l);
+                page.push('\n');
+            }
+        }
+        let markdown = self
+            .mandoc_path()
+            .and_then(|m| crate::api::project::markdown_of(&m, &page));
+        let text = match markdown {
+            Ok(t) => t,
+            Err(why) => return vec![Err(why); bodies.len()],
         };
-        atlas_generate::manuals::render(&mandoc, page, width)
+        let mut lines: Vec<&str> = text.lines().collect();
+        // The footer: the page's last line.
+        while lines.last().is_some_and(|l| l.trim().is_empty()) {
+            lines.pop();
+        }
+        lines.pop();
+        let starts: Vec<Option<usize>> = (0..bodies.len())
+            .map(|k| {
+                let h = format!("# P{k}");
+                lines.iter().position(|l| l.trim_end() == h)
+            })
+            .collect();
+        (0..bodies.len())
+            .map(|k| {
+                let start = starts[k].ok_or_else(|| format!("mandoc wrote no paragraph {k}"))?;
+                let end = starts[k + 1..]
+                    .iter()
+                    .flatten()
+                    .next()
+                    .copied()
+                    .unwrap_or(lines.len());
+                let mut out: Vec<String> = lines[start + 1..end]
+                    .iter()
+                    .map(|l| l.to_string())
+                    .collect();
+                while out.first().is_some_and(|l| l.trim().is_empty()) {
+                    out.remove(0);
+                }
+                while out.last().is_some_and(|l| l.trim().is_empty()) {
+                    out.pop();
+                }
+                Ok(out)
+            })
+            .collect()
     }
 
     /// FreeBSD's pages for `nid` ([`abi_session::Session::freebsd_manuals`]), each with its render by

@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use atlas_api::{DiffKind, DiffLine, FunctionId, Origin, Step, StepState, Steps};
 
 use crate::atoms::Mark;
-use crate::blocks::RowState;
+use crate::blocks::prose::{page_blocks, Block};
+use crate::blocks::{Prose, RowState};
 use crate::theme::SourceKind;
 
 /// A step of a function by what it settles, as the viewer's own state keeps it (a skip): its kind
@@ -214,9 +215,9 @@ pub fn row_value(s: &Step, state: RowState) -> String {
 /// the C declaration; what is folded says how many lines and that all of them are in the file.
 const CXX: &str = "#ifdef __cplusplus";
 
-/// Which lines of `now` are not in `before`: the longest common subsequence of the two, the rest
-/// of `now` marked.
-fn added(before: &[String], now: &[String]) -> Vec<bool> {
+/// Which of `before` and of `now` are in the longest common subsequence of the two: the pairs
+/// kept, by their places, in order.
+fn common<T: PartialEq>(before: &[T], now: &[T]) -> Vec<(usize, usize)> {
     let (n, m) = (before.len(), now.len());
     let w = m + 1;
     let mut lcs = vec![0u32; (n + 1) * w];
@@ -229,11 +230,11 @@ fn added(before: &[String], now: &[String]) -> Vec<bool> {
             };
         }
     }
-    let mut out = vec![true; m];
+    let mut out = Vec::new();
     let (mut i, mut j) = (0, 0);
     while i < n && j < m {
         if before[i] == now[j] {
-            out[j] = false;
+            out.push((i, j));
             i += 1;
             j += 1;
         } else if lcs[(i + 1) * w + j] >= lcs[i * w + j + 1] {
@@ -241,6 +242,16 @@ fn added(before: &[String], now: &[String]) -> Vec<bool> {
         } else {
             j += 1;
         }
+    }
+    out
+}
+
+/// Which lines of `now` are not in `before`: the longest common subsequence of the two, the rest
+/// of `now` marked.
+fn added(before: &[String], now: &[String]) -> Vec<bool> {
+    let mut out = vec![true; now.len()];
+    for (_, j) in common(before, now) {
+        out[j] = false;
     }
     out
 }
@@ -371,21 +382,172 @@ pub fn preview_lines(lines: &[DiffLine], limit: usize) -> (Vec<(Mark, String)>, 
 /// What the after-preview says where the edit would leave no manual page written, before why.
 pub const PAGE_GONE: &str = "The manual page would not be written";
 
-/// A manual page's lines, rendered to Markdown by the pinned mandoc, as the Manual view shows
-/// their text, set in as mandoc sets it in ([`crate::blocks::prose::shown_line`]: no markup, links
-/// as their text, a tag's text and a display set in, a list's mark): what the result and the
-/// after-preview draw of a page. A fold's words are the panel's own and stay.
-pub fn shown_as_page(lines: &mut [(Mark, String)]) {
-    for (mark, text) in lines.iter_mut() {
-        if *mark != Mark::Folded {
-            *text = page_line(text);
-        }
-    }
+/// A block of a page as the result or the after-preview draws it, with its mark; a fold's words
+/// are a [`Prose::Para`] of one line, marked [`Mark::Folded`].
+pub type PageRow = (Mark, Prose);
+
+/// What a difference of two pages' blocks makes of each: kept, taken away, put in, or changed
+/// in place (a block of the same kind at the same place whose text changed), by their places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlockOp {
+    Same(usize, usize),
+    Removed(usize),
+    Added(usize),
+    Changed(usize, usize),
 }
 
-/// One line of a rendered page as the page shown line by line shows it.
-pub fn page_line(markdown: &str) -> String {
-    crate::blocks::prose::shown_line(markdown)
+/// Whether `a` changed into `b` is one block changed rather than one taken away and another put
+/// in: the same section, the same kind, and an entry the same tag or mark.
+fn same_kind(a: &Block, b: &Block) -> bool {
+    a.section == b.section
+        && match (&a.prose, &b.prose) {
+            (Prose::Tag { tag: x, .. }, Prose::Tag { tag: y, .. }) => x == y,
+            (Prose::Item { mark: x, .. }, Prose::Item { mark: y, .. }) => x == y,
+            (x, y) => std::mem::discriminant(x) == std::mem::discriminant(y),
+        }
+}
+
+/// The difference of two pages' blocks, block by block: the longest common subsequence kept, and
+/// between two kept blocks, each block put in paired, in order, with a block taken away of the
+/// same kind, as one block changed.
+fn block_diff(before: &[Block], after: &[Block]) -> Vec<BlockOp> {
+    let mut out = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    let mut kept = common(before, after);
+    kept.push((before.len(), after.len()));
+    for (ki, kj) in kept {
+        let gone: Vec<usize> = (i..ki).collect();
+        let mut paired = vec![false; gone.len()];
+        let mut from = 0;
+        let mut put: Vec<BlockOp> = Vec::new();
+        for (y, b) in after.iter().enumerate().take(kj).skip(j) {
+            match (from..gone.len()).find(|&g| same_kind(&before[gone[g]], b)) {
+                Some(g) => {
+                    paired[g] = true;
+                    from = g + 1;
+                    put.push(BlockOp::Changed(gone[g], y));
+                }
+                None => put.push(BlockOp::Added(y)),
+            }
+        }
+        out.extend(
+            gone.iter()
+                .zip(&paired)
+                .filter(|(_, p)| !**p)
+                .map(|(x, _)| BlockOp::Removed(*x)),
+        );
+        out.extend(put);
+        if ki < before.len() {
+            out.push(BlockOp::Same(ki, kj));
+        }
+        (i, j) = (ki + 1, kj + 1);
+    }
+    out
+}
+
+/// How many of each kind `blocks` are, as a fold says them: headings, paragraphs, entries (a
+/// tagged entry, a list's item) and display lines.
+fn tally<'a>(blocks: impl Iterator<Item = &'a Prose>) -> [usize; 4] {
+    let mut n = [0; 4];
+    for b in blocks {
+        n[match b {
+            Prose::Heading(_) => 0,
+            Prose::Para(_) | Prose::Indent(_) => 1,
+            Prose::Tag { .. } | Prose::Item { .. } => 2,
+            Prose::Pre(_) => 3,
+        }] += 1;
+    }
+    n
+}
+
+fn fold(words: String) -> PageRow {
+    (Mark::Folded, Prose::Para(vec![words]))
+}
+
+/// The page's blocks as the result shows them, as mandoc lays the page out ([`page_blocks`]),
+/// marked block by block: one the last step put in or changed is changed (the page `before` it
+/// lacks it), one the step now asked takes away or changes will change. Where `focus` names
+/// sections (`NAME`), the blocks outside them are folded, those marked kept, each fold saying how
+/// many of each kind and that all of them are in the page.
+pub fn page_rows(
+    page: &[String],
+    before: Option<&[String]>,
+    preview: Option<&[DiffLine]>,
+    focus: Option<&[&str]>,
+) -> Vec<PageRow> {
+    let now = page_blocks(page);
+    let mut changed = vec![before.is_some(); now.len()];
+    if let Some(b) = before {
+        for (_, j) in common(&page_blocks(b), &now) {
+            changed[j] = false;
+        }
+    }
+    let mut will = vec![false; now.len()];
+    if let Some(p) = preview.filter(|p| !p.is_empty()) {
+        let after = page_blocks(&preview_side(p, DiffKind::Added));
+        for op in block_diff(&now, &after) {
+            if let BlockOp::Removed(i) | BlockOp::Changed(i, _) = op {
+                will[i] = true;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut folded: Vec<&Prose> = Vec::new();
+    let flush = |out: &mut Vec<PageRow>, folded: &mut Vec<&Prose>| {
+        if !folded.is_empty() {
+            out.push(fold(crate::words::page_folded(tally(folded.drain(..)))));
+        }
+    };
+    for (k, b) in now.iter().enumerate() {
+        let mark = if will[k] {
+            Mark::WillChange
+        } else if changed[k] {
+            Mark::Changed
+        } else {
+            Mark::Plain
+        };
+        let inside = focus.is_none_or(|f| b.section.as_deref().is_some_and(|s| f.contains(&s)));
+        if !inside && mark == Mark::Plain {
+            folded.push(&b.prose);
+            continue;
+        }
+        flush(&mut out, &mut folded);
+        out.push((mark, b.prose.clone()));
+    }
+    flush(&mut out, &mut folded);
+    out
+}
+
+/// One side of a difference of every line: before (the same and the removed) or after (the same
+/// and the added).
+fn preview_side(lines: &[DiffLine], side: DiffKind) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|l| l.kind == DiffKind::Same || l.kind == side)
+        .map(|l| l.text.clone())
+        .collect()
+}
+
+/// An after-preview of a page as the card shows it, block by block: a block taken away, put in,
+/// or changed (shown as it would read), the blocks kept left out, at most `limit`, the rest said
+/// as folded, how many of each kind.
+pub fn preview_page(lines: &[DiffLine], limit: usize) -> (Vec<PageRow>, Option<String>) {
+    let before = page_blocks(&preview_side(lines, DiffKind::Removed));
+    let after = page_blocks(&preview_side(lines, DiffKind::Added));
+    let rows: Vec<PageRow> = block_diff(&before, &after)
+        .into_iter()
+        .filter_map(|op| match op {
+            BlockOp::Same(..) => None,
+            BlockOp::Removed(i) => Some((Mark::Removed, before[i].prose.clone())),
+            BlockOp::Added(j) => Some((Mark::Added, after[j].prose.clone())),
+            BlockOp::Changed(_, j) => Some((Mark::Changed, after[j].prose.clone())),
+        })
+        .collect();
+    if rows.len() <= limit {
+        return (rows, None);
+    }
+    let more = crate::words::page_more(tally(rows[limit..].iter().map(|(_, b)| b)));
+    (rows.into_iter().take(limit).collect(), Some(more))
 }
 
 /// Whether a step's material is the manual page (docs/ui/redesign.md 11.4): the documentation
@@ -567,39 +729,190 @@ mod tests {
         assert_eq!(result_lines(&page, None, None, None).len(), page.len());
     }
 
-    /// A rendered page's lines are drawn as the Manual view shows their text: the heading's words,
-    /// no Markdown, a link as its text; a fold's words stay. The control: the Markdown itself is
-    /// not what is drawn.
+    fn md(text: &str) -> Vec<String> {
+        text.lines().map(str::to_string).collect()
+    }
+
+    /// A difference of every line, as atlas-app sends the after-preview's (`EditPreview::manual`):
+    /// the lines common to both the same, the rest removed or added.
+    fn line_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
+        let l = |kind, text: &String| DiffLine {
+            kind,
+            text: text.clone(),
+        };
+        let mut out = Vec::new();
+        let (mut i, mut j) = (0, 0);
+        let mut kept = common(before, after);
+        kept.push((before.len(), after.len()));
+        for (ki, kj) in kept {
+            out.extend(before[i..ki].iter().map(|t| l(DiffKind::Removed, t)));
+            out.extend(after[j..kj].iter().map(|t| l(DiffKind::Added, t)));
+            if ki < before.len() {
+                out.push(l(DiffKind::Same, &before[ki]));
+            }
+            (i, j) = (ki + 1, kj + 1);
+        }
+        out
+    }
+
+    /// mandoc's Markdown of a page as the result gets it, line by line: each mdoc line a line.
+    const PAGE: &str = "SCETINYERRNOWRAPPER(3) - Library Functions Manual\n\n# NAME\n\n\
+        **sceTinyErrnoWrapper** - not described\n\n# DESCRIPTION\n\nThe\n**sceTinyErrnoWrapper**()\n\
+        system call\nremoves the link named by\n*path*\nfrom its directory.\n\n\
+        The paragraph above is FreeBSD's.\n\n# ERRORS\n\n\
+        `ORBIS_KERNEL_ERROR_ENOENT` (0x80020002)\n\n> The named file does not exist.\n\n\
+        `ORBIS_KERNEL_ERROR_EPERM` (0x80020001)\n\n> The named file is a directory.\n\n\
+        # SEE ALSO\n\n[unlink(2)](man:unlink.2)\n\nPS4 - September 28, 2026\n";
+
+    fn para(l: &str) -> Prose {
+        Prose::Para(vec![l.to_string()])
+    }
+
+    /// The result shows a page as mandoc lays it out: a paragraph of several mdoc lines one block,
+    /// its words joined, an ERRORS entry its tag above its text. The control: the page flattened
+    /// back to its mdoc lines (each line a paragraph of its own) is no longer that paragraph, and
+    /// the lines as the result drew them before were the paragraph cut in pieces.
     #[test]
-    fn a_page_s_lines_are_drawn_as_the_manual_view_shows_them() {
-        let mut lines = vec![
-            (Mark::Plain, "# NAME".to_string()),
-            (
-                Mark::Changed,
-                "**sceTinyTakesPath** - not described".to_string(),
-            ),
-            (Mark::Plain, "[open(2)](man:open.2)".to_string()),
-            (Mark::Plain, "*int32\\_t*  ".to_string()),
-            (
-                Mark::Folded,
-                "4 line(s) folded, all of them in the page".to_string(),
-            ),
-        ];
-        let markdown = lines.clone();
-        shown_as_page(&mut lines);
-        let text: Vec<&str> = lines.iter().map(|(_, t)| t.as_str()).collect();
+    fn the_result_shows_a_page_reflowed_into_its_blocks() {
+        let page = md(PAGE);
+        let rows = page_rows(&page, None, None, None);
+        let whole = para(
+            "The sceTinyErrnoWrapper() system call removes the link named by path from its \
+             directory.",
+        );
+        assert!(rows.contains(&(Mark::Plain, whole.clone())), "{rows:#?}");
+        assert!(rows.contains(&(
+            Mark::Plain,
+            Prose::Tag {
+                tag: "ORBIS_KERNEL_ERROR_ENOENT (0x80020002)".into(),
+                body: vec![para("The named file does not exist.")],
+            }
+        )));
+        assert!(rows.contains(&(Mark::Plain, Prose::Heading("DESCRIPTION".into()))));
+        // Control: flattened to its mdoc lines, the paragraph is gone.
+        let flat: Vec<String> = page
+            .iter()
+            .flat_map(|l| [l.clone(), String::new()])
+            .collect();
+        let flat_rows = page_rows(&flat, None, None, None);
+        assert!(!flat_rows.contains(&(Mark::Plain, whole)));
+        assert!(flat_rows.contains(&(Mark::Plain, para("system call"))));
+        assert!(flat_rows.len() > rows.len());
+        // Control: line by line, as the result drew a page before, the paragraph is six lines.
+        assert!(result_lines(&page, None, None, None).len() > rows.len() + 6);
+    }
+
+    /// A paragraph whose text changed is one block changed, in the after-preview and in the
+    /// result after the step; an entry put in is added, one taken away removed. The control: the
+    /// same change line by line is several lines, and a paragraph unchanged is not marked.
+    #[test]
+    fn a_changed_paragraph_is_marked_as_one_block() {
+        let before = md(PAGE);
+        let after = md(&PAGE
+            .replace("from its directory.", "from its directory, and frees it.")
+            .replace(
+                "`ORBIS_KERNEL_ERROR_EPERM` (0x80020001)\n\n> The named file is a directory.\n\n",
+                "`ORBIS_KERNEL_ERROR_EACCES` (0x8002000d)\n\n> Search permission is denied.\n\n",
+            ));
+        let diff = line_diff(&before, &after);
+        let (rows, folded) = preview_page(&diff, 8);
+        assert_eq!(folded, None);
         assert_eq!(
-            text,
-            [
-                "NAME",
-                "sceTinyTakesPath - not described",
-                "open(2)",
-                "int32_t",
-                "4 line(s) folded, all of them in the page"
+            rows,
+            vec![
+                (
+                    Mark::Changed,
+                    para(
+                        "The sceTinyErrnoWrapper() system call removes the link named by path \
+                         from its directory, and frees it."
+                    )
+                ),
+                (
+                    Mark::Removed,
+                    Prose::Tag {
+                        tag: "ORBIS_KERNEL_ERROR_EPERM (0x80020001)".into(),
+                        body: vec![para("The named file is a directory.")],
+                    }
+                ),
+                (
+                    Mark::Added,
+                    Prose::Tag {
+                        tag: "ORBIS_KERNEL_ERROR_EACCES (0x8002000d)".into(),
+                        body: vec![para("Search permission is denied.")],
+                    }
+                ),
             ]
         );
-        assert_eq!(lines[1].0, Mark::Changed, "the marks stay");
-        assert_ne!(lines, markdown);
+        // Control: line by line the same change is more lines than blocks.
+        let (lines, _) = preview_lines(&diff, 100);
+        assert!(lines.len() > rows.len(), "{lines:?}");
+        // The result: what the step now asked changes will change; once made, it is changed.
+        let now = page_rows(&before, None, Some(&diff), None);
+        let will: Vec<&Prose> = now
+            .iter()
+            .filter(|(m, _)| *m == Mark::WillChange)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(will.len(), 2, "{will:?}");
+        let made = page_rows(&after, Some(&before), None, None);
+        let changed: Vec<&Prose> = made
+            .iter()
+            .filter(|(m, _)| *m == Mark::Changed)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(changed.len(), 2, "{changed:?}");
+        assert!(made.contains(&(Mark::Plain, para("The paragraph above is FreeBSD's."))));
+    }
+
+    /// A page focused on a step's sections folds the rest block by block, saying how many of each
+    /// kind; a block marked outside them is kept. The control: unfocused, nothing is folded.
+    #[test]
+    fn a_manual_page_folds_by_block_what_the_step_does_not_write() {
+        let page = md(PAGE);
+        let rows = page_rows(&page, None, None, Some(sections_of("doc")));
+        let folds: Vec<String> = rows
+            .iter()
+            .filter(|(m, _)| *m == Mark::Folded)
+            .map(|(_, b)| b.words())
+            .collect();
+        assert_eq!(
+            folds,
+            [
+                "1 paragraph folded, all of them in the page",
+                "2 headings, 2 paragraphs and 2 entries folded, all of them in the page"
+            ]
+        );
+        let mut before = page.clone();
+        let at = page.iter().position(|l| l.starts_with("[unlink")).unwrap();
+        before[at] = "No page is referenced.".into();
+        let marked = page_rows(&page, Some(&before), None, Some(sections_of("doc")));
+        assert!(marked.contains(&(Mark::Changed, para("unlink(2)"))));
+        assert!(page_rows(&page, None, None, None)
+            .iter()
+            .all(|(m, _)| *m != Mark::Folded));
+    }
+
+    /// The after-preview shows at most its limit of blocks, the rest said as folded by kind. The
+    /// control: within the limit nothing is folded.
+    #[test]
+    fn a_page_preview_folds_by_block_beyond_its_limit() {
+        let before = md(PAGE);
+        let entries: String = (0..10)
+            .map(|k| format!("`E{k}` (0x8002000{k})\n\n> Error {k}.\n\n"))
+            .collect();
+        let after = md(&PAGE.replace("# SEE ALSO", &format!("{entries}# SEE ALSO")));
+        let diff = line_diff(&before, &after);
+        let (rows, folded) = preview_page(&diff, 8);
+        assert_eq!(rows.len(), 8);
+        assert_eq!(
+            folded.as_deref(),
+            Some("2 more entries folded here, all of them in the result")
+        );
+        assert_eq!(preview_page(&diff, 10).1, None);
+        assert_eq!(
+            crate::words::page_more([0, 1, 7, 0]),
+            "8 more folded here, 1 paragraph and 7 entries, all of them in the result"
+        );
     }
 
     /// The card shows what a preview removes and adds, no line around them, at most its limit and

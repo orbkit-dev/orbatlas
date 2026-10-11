@@ -156,6 +156,19 @@ fn an_errno_wrappers_errors_are_proposed_as_the_values_it_returns() {
         "{:?}",
         s.paragraphs[0].rendered
     );
+    // ATL-55.8 follow-up: each entry's Markdown too, cut apart from the one run of mandoc that
+    // wrote them all: its own text, no heading of the run's page, no footer. The control: the
+    // next entry's Markdown is not this one's.
+    let md = |k: usize| s.paragraphs[k].markdown.join("\n");
+    assert!(md(0).contains("argument is negative"), "{}", md(0));
+    for k in 0..s.paragraphs.len() {
+        assert!(
+            !md(k).is_empty() && !md(k).contains("# P") && !md(k).contains(" - September"),
+            "{}",
+            md(k)
+        );
+    }
+    assert!(!md(1).contains("argument is negative"), "{}", md(1));
     assert!(!errors_page(&a, &w).1, "not carried yet");
 
     // Accepted whole: the entries chosen by default, each the value returned.
@@ -207,6 +220,20 @@ fn an_errno_wrappers_errors_are_proposed_as_the_values_it_returns() {
         .find(|s| s.kind == "errors")
         .expect("errors");
     assert_eq!(errors.origin, Some(Origin::Freebsd));
+    // Its row counts entries (ATL-55.8 follow-up): what it holds says it is carried entry by entry
+    // (the words, and their control, are atlas-ui's `a_row_says_the_value_held`).
+    assert!(
+        matches!(
+            errors.held,
+            Some(atlas_api::Held::Pulled {
+                by_entry: true,
+                paragraphs: 1,
+                ..
+            })
+        ),
+        "{:?}",
+        errors.held
+    );
 
     // A function that is no errno-wrapper, matched to the same page by a person, is proposed
     // the page's ERRORS as FreeBSD writes it, paragraph by paragraph, never as the values it

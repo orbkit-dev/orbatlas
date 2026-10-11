@@ -772,3 +772,54 @@ pub fn nothing_to_fix(sources: &[String]) -> String {
 pub fn reviewing(pr: &str) -> String {
     format!("Reviewing {pr}…")
 }
+
+/// A page's blocks counted by kind (headings, paragraphs, entries, display lines), as a fold of
+/// the page says them: `1 heading, 3 paragraphs and 15 entries`; nothing for none.
+fn page_kinds(n: [usize; 4]) -> Vec<String> {
+    const KINDS: [(&str, &str); 4] = [
+        ("heading", "headings"),
+        ("paragraph", "paragraphs"),
+        ("entry", "entries"),
+        ("display line", "display lines"),
+    ];
+    n.iter()
+        .zip(KINDS)
+        .filter(|(k, _)| **k > 0)
+        .map(|(k, (one, many))| format!("{k} {}", if *k == 1 { one } else { many }))
+        .collect()
+}
+
+fn and_list(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// What a fold of a manual page says, block by block (docs/ui/redesign.md 6: folded text is
+/// honest): `1 heading and 3 paragraphs folded, all of them in the page`.
+pub fn page_folded(n: [usize; 4]) -> String {
+    format!(
+        "{} folded, all of them in the page",
+        and_list(&page_kinds(n))
+    )
+}
+
+/// What the after-preview says of the blocks it leaves out: `7 more entries folded here, all of
+/// them in the result`, or with several kinds `8 more folded here, 7 entries and 1 paragraph, all
+/// of them in the result`.
+pub fn page_more(n: [usize; 4]) -> String {
+    let parts = page_kinds(n);
+    match parts.as_slice() {
+        [one] => {
+            let (k, what) = one.split_once(' ').unwrap_or((one, ""));
+            format!("{k} more {what} folded here, all of them in the result")
+        }
+        _ => format!(
+            "{} more folded here, {}, all of them in the result",
+            n.iter().sum::<usize>(),
+            and_list(&parts)
+        ),
+    }
+}

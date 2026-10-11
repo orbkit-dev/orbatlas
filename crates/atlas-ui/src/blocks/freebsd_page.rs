@@ -291,6 +291,7 @@ impl<'a> FreebsdPage<'a> {
                                 crate::blocks::prose::Look {
                                     size: t.text.small,
                                     lead: false,
+                                    ink: None,
                                 },
                             );
                         }

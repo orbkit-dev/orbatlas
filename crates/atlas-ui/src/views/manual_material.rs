@@ -200,19 +200,19 @@ pub fn pulling(c: &CarryView, kind: &str, ticks: Option<&Ticks>) -> Option<Pulli
 /// line by line (the result's) or whole (a FreeBSD page's): an empty line is a line, so a
 /// paragraph ends where mandoc ends it.
 pub fn page_sections(page: &[String]) -> Vec<(String, Vec<Prose>)> {
-    let mut cut: Vec<(String, Vec<&str>)> = Vec::new();
-    for raw in page.iter().flat_map(|l| l.split('\n')) {
-        if let Some(h) = raw.strip_prefix("# ") {
-            cut.push((h.trim().to_string(), Vec::new()));
-            continue;
-        }
-        if let Some((_, lines)) = cut.last_mut() {
-            lines.push(raw);
-        }
-    }
-    cut.into_iter()
-        .map(|(h, lines)| (h, crate::blocks::prose::of_markdown(&lines)))
+    crate::blocks::prose::cut(page)
+        .into_iter()
+        .filter_map(|(h, lines)| Some((h?, crate::blocks::prose::of_markdown(&lines))))
         .collect()
+}
+
+/// Words said as one paragraph of a page's text: an item's note (`listed`), nothing for none.
+fn words_of(words: &str) -> Vec<Prose> {
+    if words.is_empty() {
+        Vec::new()
+    } else {
+        vec![Prose::Para(vec![words.to_string()])]
+    }
 }
 
 /// The sections the page shows, in its order, and the step that fills each.
@@ -257,7 +257,7 @@ type OwnedItem = (
     bool,
     String,
     Option<String>,
-    String,
+    Vec<Prose>,
     Option<String>,
     Option<String>,
 );
@@ -524,7 +524,7 @@ impl FunctionView {
             let mut p = OwnedPull::default();
             for page in see.listed.iter() {
                 p.items
-                    .push((true, page.clone(), None, "listed".into(), None, None));
+                    .push((true, page.clone(), None, words_of("listed"), None, None));
                 p.ids.push(page.clone());
             }
             for page in see.proposed.iter().filter(|x| !see.listed.contains(x)) {
@@ -534,7 +534,8 @@ impl FunctionView {
                     .iter()
                     .find(|w| w.page == *page)
                     .map_or_else(|| "proposed".into(), |w| crate::words::see_also_why(&w.why));
-                p.items.push((false, page.clone(), None, why, None, None));
+                p.items
+                    .push((false, page.clone(), None, words_of(&why), None, None));
                 p.ids.push(page.clone());
             }
             if let Some(r) = self.carry_refused.get("see_also") {
@@ -806,13 +807,20 @@ impl FunctionView {
         let Some(s) = s else { return out };
         for (k, para) in s.paragraphs.iter().enumerate() {
             let ticked = p.ticked.contains(&para.id);
-            let text = para
-                .rendered
-                .iter()
-                .map(|l| l.trim())
-                .filter(|l| !l.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
+            // Its Markdown read back into the structure mandoc gives it (a list in the paragraph
+            // set in); its lines as rendered where mandoc wrote no Markdown.
+            let text = if para.markdown.is_empty() {
+                let lines: Vec<&str> = para
+                    .rendered
+                    .iter()
+                    .map(|l| l.trim())
+                    .filter(|l| !l.is_empty())
+                    .collect();
+                words_of(&lines.join(" "))
+            } else {
+                let lines: Vec<&str> = para.markdown.iter().map(String::as_str).collect();
+                crate::blocks::prose::of_markdown(&lines)
+            };
             let note = (!para.default).then(|| {
                 if para.lacking.is_empty() {
                     "Left out by default.".to_string()
@@ -1336,6 +1344,7 @@ mod tests {
         let paragraph = |id: &str| atlas_api::Paragraph {
             id: id.into(),
             rendered: vec![format!("{id} text")],
+            markdown: vec![],
             ticked: true,
             default: true,
             lacking: vec![],

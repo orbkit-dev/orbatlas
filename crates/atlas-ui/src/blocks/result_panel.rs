@@ -9,6 +9,7 @@
 use egui::{RichText, Ui, WidgetInfo, WidgetType};
 
 use super::super::atoms::{DiffLine, Mark};
+use super::prose::{self, Prose};
 use crate::theme::{Ink, Tokens};
 
 /// The label the panel is found by: `result: <title>`.
@@ -47,6 +48,8 @@ pub enum Status<'a> {
 pub struct ResultPanel<'a> {
     title: &'a str,
     lines: &'a [(Mark, &'a str)],
+    /// A manual page, block by block, as mandoc lays it out: drawn in the lines' place.
+    page: &'a [(Mark, &'a Prose)],
     status: Status<'a>,
     written: Option<&'a str>,
     when_applied: bool,
@@ -64,11 +67,19 @@ impl<'a> ResultPanel<'a> {
         ResultPanel {
             title,
             lines,
+            page: &[],
             status,
             written: None,
             when_applied: false,
             compared: None,
         }
+    }
+
+    /// A manual page shown block by block, as mandoc lays it out, each block with its mark (a
+    /// paragraph, an entry, a display line): drawn in the place of the lines.
+    pub fn page(mut self, page: &'a [(Mark, &'a Prose)]) -> ResultPanel<'a> {
+        self.page = page;
+        self
     }
 
     /// Why its library is not written now (rule 2, ATL-56.1): said under the status line.
@@ -123,7 +134,15 @@ impl<'a> ResultPanel<'a> {
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         // A long result (a manual page) scrolls in its place, so the step under it
-                        // stays on screen.
+                        // stays on screen; a page's paragraphs wrap to its width.
+                        if !self.page.is_empty() {
+                            egui::ScrollArea::vertical()
+                                .id_salt(("result-panel", self.title))
+                                .max_height(MAX_HEIGHT)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| prose::marked(ui, &t, self.page, t.text.code));
+                            return;
+                        }
                         egui::ScrollArea::both()
                             .id_salt(("result-panel", self.title))
                             .max_height(MAX_HEIGHT)

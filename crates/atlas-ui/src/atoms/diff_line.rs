@@ -63,11 +63,11 @@ impl<'a> DiffLine<'a> {
     }
 }
 
-impl Widget for DiffLine<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let t = Tokens::of(ui.ctx());
+impl Mark {
+    /// What a line or a block so marked is filled with, if anything, and the ink of its text.
+    pub fn colours(self, t: &Tokens) -> (Option<egui::Color32>, egui::Color32) {
         let c = &t.colour;
-        let (fill, colour) = match self.mark {
+        match self {
             Mark::Plain => (None, c.bright),
             Mark::Changed => (Some(c.mark_changed), c.bright),
             Mark::WillChange => (Some(c.mark_will_change), c.bright),
@@ -76,7 +76,14 @@ impl Widget for DiffLine<'_> {
             Mark::Context => (None, c.soft),
             Mark::Hunk => (None, c.muted),
             Mark::Folded => (None, c.muted),
-        };
+        }
+    }
+}
+
+impl Widget for DiffLine<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let t = Tokens::of(ui.ctx());
+        let (fill, colour) = self.mark.colours(&t);
         let line = format!("{}{}", self.mark.sign(), self.text);
         let mut rich = egui::RichText::new(&line).font(t.font(t.text.code));
         if self.mark == Mark::Folded {

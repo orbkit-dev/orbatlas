@@ -103583,6 +103583,12 @@
                       "     The sceTinyTakesPath() function of the synthetic test module reads the",
                       "     first byte of path."
                     ],
+                    "markdown": [
+                      "The",
+                      "**sceTinyTakesPath**()",
+                      "function of the synthetic test module reads the first byte of",
+                      "*path*."
+                    ],
                     "ticked": true,
                     "default": true,
                     "lacking": [],
@@ -103610,6 +103616,9 @@
                     "id": "32f367f4",
                     "rendered": [
                       "     It returns that byte plus five."
+                    ],
+                    "markdown": [
+                      "It returns that byte plus five."
                     ],
                     "ticked": true,
                     "default": true,
@@ -104265,6 +104274,13 @@
                       "     The sceTinyErrnoWrapper() function of the synthetic test module returns x",
                       "     where it is not negative."
                     ],
+                    "markdown": [
+                      "The",
+                      "**sceTinyErrnoWrapper**()",
+                      "function of the synthetic test module returns",
+                      "*x*",
+                      "where it is not negative."
+                    ],
                     "ticked": true,
                     "default": true,
                     "lacking": [],
@@ -104296,6 +104312,9 @@
                       "     The sceTinyErrnoWrapper() function returns the value 0 if successful;",
                       "     otherwise the value -1 is returned and the global variable errno is set",
                       "     to indicate the error."
+                    ],
+                    "markdown": [
+                      "The **sceTinyErrnoWrapper**() function returns the value&#160;0 if successful; otherwise the value&#160;&#45;1 is returned and the global variable *errno* is set to indicate the error."
                     ],
                     "ticked": true,
                     "default": true,
@@ -104331,6 +104350,11 @@
                     "rendered": [
                       "     The x argument is negative."
                     ],
+                    "markdown": [
+                      "The",
+                      "*x*",
+                      "argument is negative."
+                    ],
                     "ticked": true,
                     "default": true,
                     "lacking": [],
@@ -104346,6 +104370,9 @@
                     "rendered": [
                       "     The synthetic module is busy."
                     ],
+                    "markdown": [
+                      "The synthetic module is busy."
+                    ],
                     "ticked": true,
                     "default": true,
                     "lacking": [],
@@ -104360,6 +104387,11 @@
                     "id": "EFAULT",
                     "rendered": [
                       "     The y argument points outside the process."
+                    ],
+                    "markdown": [
+                      "The",
+                      "*y*",
+                      "argument points outside the process."
                     ],
                     "ticked": false,
                     "default": false,
@@ -315319,7 +315351,7 @@
             },
             {
               "kind": "added",
-              "text": "[sceTinyTakesPath (2)](man:\"sceTinyTakesPath\".2)"
+              "text": "[sceTinyTakesPath(2)](man:sceTinyTakesPath.2)"
             },
             {
               "kind": "same",
@@ -315612,7 +315644,7 @@
               ".Sh ERRORS",
               "The errors are not known.",
               ".Sh SEE ALSO",
-              ".Xr \"sceTinyTakesPath\" 2",
+              ".Xr sceTinyTakesPath 2",
               ".Sh HISTORY",
               "ps4libdoc's firmware dumps do not list the export.",
               "This page describes firmware 11.00, the image measured.",
@@ -315711,7 +315743,7 @@
               "",
               "# SEE ALSO",
               "",
-              "[sceTinyTakesPath (2)](man:\"sceTinyTakesPath\".2)",
+              "[sceTinyTakesPath(2)](man:sceTinyTakesPath.2)",
               "",
               "# HISTORY",
               "",
@@ -316633,7 +316665,7 @@
             },
             {
               "kind": "added",
-              "text": "[sceTinyTakesBuffer (3)](man:\"sceTinyTakesBuffer\".3)"
+              "text": "[sceTinyTakesBuffer(3)](man:sceTinyTakesBuffer.3)"
             },
             {
               "kind": "same",
@@ -316920,7 +316952,7 @@
               ".Sh ERRORS",
               "The errors are not known.",
               ".Sh SEE ALSO",
-              ".Xr \"sceTinyTakesBuffer\" 3",
+              ".Xr sceTinyTakesBuffer 3",
               ".Sh HISTORY",
               "ps4libdoc's firmware dumps do not list the export.",
               "This page describes firmware 11.00, the image measured.",
@@ -317018,7 +317050,7 @@
               "",
               "# SEE ALSO",
               "",
-              "[sceTinyTakesBuffer (3)](man:\"sceTinyTakesBuffer\".3)",
+              "[sceTinyTakesBuffer(3)](man:sceTinyTakesBuffer.3)",
               "",
               "# HISTORY",
               "",
@@ -320612,7 +320644,7 @@
             },
             {
               "kind": "added",
-              "text": "[sceTinyErrnoWrapper (2)](man:\"sceTinyErrnoWrapper\".2)"
+              "text": "[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)"
             },
             {
               "kind": "same",
@@ -320880,7 +320912,7 @@
               ".Sh ERRORS",
               "The errors are not known.",
               ".Sh SEE ALSO",
-              ".Xr \"sceTinyErrnoWrapper\" 2",
+              ".Xr sceTinyErrnoWrapper 2",
               ".Sh HISTORY",
               "ps4libdoc's firmware dumps do not list the export.",
               "This page describes firmware 11.00, the image measured.",
@@ -320974,7 +321006,7 @@
               "",
               "# SEE ALSO",
               "",
-              "[sceTinyErrnoWrapper (2)](man:\"sceTinyErrnoWrapper\".2)",
+              "[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)",
               "",
               "# HISTORY",
               "",
@@ -340778,7 +340810,7 @@
             },
             {
               "kind": "added",
-              "text": "[exit (3)](man:\"exit\".3)"
+              "text": "[exit(3)](man:exit.3)"
             },
             {
               "kind": "added",
@@ -341056,7 +341088,7 @@
               ".Sh SEE ALSO",
               "No page is referenced.",
               ".Pp",
-              ".Xr \"exit\" 3",
+              ".Xr exit 3",
               "is Free\\&BSD's page for the function.",
               "It describes Free\\&BSD's function, not Sony's, and nothing of it is copied here.",
               ".Sh HISTORY",
@@ -341150,7 +341182,7 @@
               "",
               "No page is referenced.",
               "",
-              "[exit (3)](man:\"exit\".3)",
+              "[exit(3)](man:exit.3)",
               "is FreeBSD's page for the function.",
               "It describes FreeBSD's function, not Sony's, and nothing of it is copied here.",
               "",

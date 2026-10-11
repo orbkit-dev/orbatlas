@@ -60,8 +60,8 @@ pub struct PullItem<'a> {
     pub label: &'a str,
     /// A value beside it, purple: `0x80020016`.
     pub value: Option<&'a str>,
-    /// Its text, as the page reads it.
-    pub text: &'a str,
+    /// Its text, as the page reads it, with the structure mandoc gives it.
+    pub text: &'a [crate::blocks::Prose],
     /// Why it is not ticked by default, amber: "Left out: names y, which this function lacks."
     pub note: Option<&'a str>,
     /// What check refuses of it, ticked.
@@ -263,6 +263,7 @@ impl<'a> ManualPage<'a> {
                         crate::blocks::prose::Look {
                             size: t.text.code,
                             lead: s.lead,
+                            ink: None,
                         },
                     )
                 });
@@ -505,35 +506,52 @@ impl<'a> ManualPage<'a> {
                         );
                     }
                 } else {
-                    let mut job = egui::text::LayoutJob::default();
-                    let mut push = |s: &str, colour| {
-                        job.append(
-                            s,
-                            0.0,
-                            egui::TextFormat::simple(t.font(t.text.code), colour),
-                        )
-                    };
-                    push(item.label, ink);
-                    push(" ", ink);
-                    push(item.text, ink);
-                    if let Some(n) = item.note {
-                        push(" ", ink);
-                        push(n, c.amber);
-                    }
-                    ui.add(egui::Label::new(job).wrap());
+                    // Its label, its text beside it with the structure mandoc gives it (a list
+                    // in the paragraph set in under its line), then why it is left out.
+                    ui.label(
+                        RichText::new(item.label)
+                            .font(t.font(t.text.code))
+                            .color(ink),
+                    );
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        crate::blocks::prose::show(
+                            ui,
+                            t,
+                            item.text,
+                            crate::blocks::prose::Look {
+                                size: t.text.code,
+                                lead: false,
+                                ink: (!item.ticked).then_some(c.muted),
+                            },
+                        );
+                        if let Some(n) = item.note {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(n).font(t.font(t.text.code)).color(c.amber),
+                                )
+                                .wrap(),
+                            );
+                        }
+                    });
                 }
             });
             if p.columns && !item.text.is_empty() {
-                ui.horizontal(|ui| {
+                ui.horizontal_top(|ui| {
                     ui.add_space(26.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(item.text)
-                                .font(t.font(t.text.small))
-                                .color(if item.ticked { c.soft } else { c.muted }),
-                        )
-                        .wrap(),
-                    );
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        crate::blocks::prose::show(
+                            ui,
+                            t,
+                            item.text,
+                            crate::blocks::prose::Look {
+                                size: t.text.small,
+                                lead: false,
+                                ink: (!item.ticked).then_some(c.muted),
+                            },
+                        );
+                    });
                 });
             }
             if let Some(r) = item.refused {

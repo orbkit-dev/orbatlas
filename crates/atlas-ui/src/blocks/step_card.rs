@@ -59,6 +59,9 @@ pub struct Source<'a> {
 pub struct Preview<'a> {
     pub title: &'a str,
     pub lines: &'a [(Mark, &'a str)],
+    /// A manual page's blocks taken away, put in or changed, as mandoc lays them out: drawn in
+    /// the place of the lines.
+    pub page: &'a [(Mark, &'a super::Prose)],
     pub note: Option<&'a str>,
 }
 
@@ -594,6 +597,14 @@ fn preview(ui: &mut Ui, t: &Tokens, p: Preview<'_>) {
         .inner_margin(egui::Margin::symmetric(0, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // A page's blocks wrap to the card's width.
+            if !p.page.is_empty() {
+                super::prose::marked(ui, t, p.page, t.text.code);
+                if let Some(n) = p.note {
+                    ui.add(DiffLine::new(Mark::Folded, n));
+                }
+                return;
+            }
             // A long line scrolls in its place rather than widen the card.
             egui::ScrollArea::horizontal()
                 .id_salt(("step-card-preview", p.title))
