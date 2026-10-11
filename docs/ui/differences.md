@@ -26,6 +26,8 @@ none. "Stage" is the task that reported it.
 
 ## 1. Needs backend work
 
+Each item Bn is task ATL-59.n (parent ATL-59).
+
 Each item: what the board shows, what the app does, what the backend would need, a proposed task
 title.
 
