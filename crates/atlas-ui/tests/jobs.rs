@@ -107,17 +107,26 @@ fn a_firmware_dump_from_the_menu_runs_in_its_row_and_a_refusal_shows_at_its_fiel
         !has(&h, atlas_ui::words::FILES),
         "the panel is not in the result's place"
     );
+    // ATL-59.26: nothing is read before a dump is named, and no platform or firmware is asked.
+    assert!(!has(&h, atlas_ui::words::READ_FROM_DUMP));
+    assert!(h.query_by_label("platform").is_none() && h.query_by_label("firmware").is_none());
+    // A dump nobody recorded is refused under its field, nothing read of it.
+    type_into(&mut h, "dump directory", "../nowhere");
+    assert!(has(&h, "no dump was recorded at ../nowhere"));
+    assert!(!has(&h, atlas_ui::words::READ_FROM_DUMP));
+    // Read as it is typed: its platform, and its firmware where the firmware table states one for
+    // what it carries; tiny's carries what no row states, so the firmware is asked.
     type_into(&mut h, "dump directory", "../dump");
+    assert!(has(&h, atlas_ui::words::READ_FROM_DUMP));
+    assert!(has(&h, &atlas_ui::words::dump_read("ps4", None, 4, 353520)));
+    assert!(has(&h, atlas_ui::words::FIRMWARE_NOT_READ));
+    shot(&mut h, "job-read-dump");
     type_into(&mut h, "firmware", "11.00");
     button(&mut h, atlas_ui::words::COPY_INTO_STORE);
     // Control: a firmware the store holds is refused at its field, and nothing starts.
     assert!(has(&h, "ps4/firmware/11.00 is in the store already"));
     assert!(h.state().jobs.progress().is_none(), "a refused job started");
     type_into(&mut h, "firmware", "9.00");
-    type_into(&mut h, "platform", "ps3");
-    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
-    assert!(has(&h, "\"ps3\" is not a platform: ps4 or ps5"));
-    type_into(&mut h, "platform", "ps4");
     let at = h.state().atlas.revision();
     button(&mut h, atlas_ui::words::COPY_INTO_STORE);
     // In its row under where the files are, with Cancel beside it.
@@ -326,4 +335,38 @@ fn a_job_started_from_the_notes_strip_shows_its_row_in_project() {
     app.show_tab(Tab::Code);
     let h = harness_of(app);
     assert!(!h.state().shown(Tab::Project));
+}
+
+/// ATL-59.26 (board `ProjectDialogs`, "Read from the dump"): a dump whose firmware the firmware
+/// table states is read whole, platform and firmware, and Copy asks for the job with them, no field
+/// typed but the folder. The dump's answer is the test's own (tiny's dump carries what no row
+/// states); the job is the recording's. The control is the test above: a firmware not read is
+/// asked.
+#[test]
+fn a_dump_read_whole_is_copied_with_what_it_says() {
+    let mut r = Fake::stale().recording().clone();
+    let read = r
+        .dumps
+        .iter_mut()
+        .find(|d| d.dump == "../dump")
+        .expect("the recording reads ../dump");
+    read.firmware = Some("9.00".into());
+    read.notes.clear();
+    let mut h = over(Fake::new(r).paced(30));
+    support::command(&mut h, "Add a firmware dump to the store…");
+    type_into(&mut h, "dump directory", "../dump");
+    assert!(has(
+        &h,
+        &atlas_ui::words::dump_read("ps4", Some("9.00"), 4, 353520)
+    ));
+    assert!(!has(&h, atlas_ui::words::FIRMWARE_NOT_READ));
+    assert!(
+        h.query_by_label("firmware").is_none(),
+        "the firmware is asked"
+    );
+    shot(&mut h, "job-read-dump-whole");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
+    assert!(has(&h, &atlas_ui::words::adding("ps4", "9.00")), "no row");
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(groups(&h).contains(&"ps4/firmware/9.00".to_string()));
 }

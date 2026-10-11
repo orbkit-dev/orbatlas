@@ -546,7 +546,13 @@ fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<S
                     !shared.cancelled()
                 };
                 let added = store
-                    .add_firmware_watched(Path::new(&dump), &platform, &firmware, &watch)
+                    .add_firmware_watched(
+                        Path::new(&dump),
+                        &platform,
+                        &firmware,
+                        &super::store::read_dump,
+                        &watch,
+                    )
                     .map_err(|e| e.to_string())?;
                 super::store::report(&added, io);
                 Ok((

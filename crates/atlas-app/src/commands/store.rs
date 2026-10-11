@@ -60,7 +60,7 @@ pub fn store(command: &StoreCommand, locator: &Locator, io: &mut Io<'_>) -> i32 
             dump,
             platform,
             firmware,
-        } => s.add_firmware(dump, platform, firmware),
+        } => s.add_firmware(dump, platform, firmware, &read_dump),
         StoreCommand::AddCallers { dir, id, platform } => {
             s.add_callers(dir, id.as_deref(), platform.as_deref())
         }
@@ -120,6 +120,9 @@ pub fn report(a: &Added, io: &mut Io<'_>) {
         a.dest.display(),
         a.copied.len()
     ));
+    for note in &a.notes {
+        io.out(note);
+    }
     if !a.skipped.is_empty() {
         let total: u64 = a.skipped.iter().map(|(_, n)| n).sum();
         io.out(&format!(
@@ -174,4 +177,167 @@ fn init(dir: &Path, locator: &Locator, io: &mut Io<'_>) -> i32 {
             1
         }
     }
+}
+
+/// What `dump` says of itself (ATL-66.2, ATL-59.26), read from `keep`, the images below it
+/// [`Store::select`] keeps, against the stated firmware table: what `store add-firmware` and the
+/// add-firmware job hold a dump to before it is copied, and what the dialog shows of it.
+pub fn read_dump(dump: &Path, keep: &[PathBuf]) -> Result<atlas_project::Dumped, String> {
+    read_dump_in(atlas_format::firmware::ROWS, dump, keep)
+}
+
+/// [`read_dump`] against `rows`.
+///
+/// - The platform is the one every image that reads is laid out for (atlas-image's
+///   [`atlas_image::sce::platform`]); a dump with images of both is refused, and so is one with no
+///   image that reads, since nothing then says its platform.
+/// - The firmware is the row of that platform whose `carried` words are the ones its images' param
+///   blocks carry most ([`atlas_format::firmware::row_of_dump`]); where no row states them it is not
+///   read, the firmware given stands, and a note says what the images carry.
+/// - An image that does not read is copied all the same, and named in a note with why.
+pub fn read_dump_in(
+    rows: &[atlas_format::firmware::Row],
+    dump: &Path,
+    keep: &[PathBuf],
+) -> Result<atlas_project::Dumped, String> {
+    use atlas_image::sce;
+    use std::collections::BTreeMap;
+    let mut platforms: BTreeMap<&'static str, (usize, String)> = BTreeMap::new();
+    // How many images of each platform carry each set of param words.
+    type Words = (&'static str, Vec<(u32, u32)>);
+    let mut carried: BTreeMap<Words, usize> = BTreeMap::new();
+    let mut unread: Vec<(String, String)> = Vec::new();
+    for rel in keep {
+        let path = dump.join(rel);
+        let shown = rel.display().to_string();
+        let raw = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let read = sce::unwrap_self(raw)
+            .and_then(|elf| Ok((sce::platform(&elf).map_err(|e| e.to_string())?, elf)));
+        let (platform, elf) = match read {
+            Ok(r) => r,
+            Err(why) => {
+                unread.push((shown, why));
+                continue;
+            }
+        };
+        let seen = platforms.entry(platform.name()).or_insert((0, shown));
+        seen.0 += 1;
+        if let Some(param) = sce::param(&elf) {
+            *carried.entry((platform.name(), param.words)).or_default() += 1;
+        }
+    }
+    let mut notes = Vec::new();
+    let say_unread = |n: usize| {
+        unread
+            .iter()
+            .take(n)
+            .map(|(p, why)| format!("{p} ({why})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    // The platform most of its images are laid out for: a PS5 firmware carries a PS4 image or two
+    // (the 7.00 dump's store.prx), which are copied and named, and refused where they would be
+    // measured as the other platform's (ps4-abi decision-31).
+    let mut by_count: Vec<(&&'static str, &(usize, String))> = platforms.iter().collect();
+    by_count.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
+    let platform = match by_count.as_slice() {
+        [] => {
+            return Err(format!(
+                "no image of it reads, so nothing says its platform: {}",
+                say_unread(3)
+            ))
+        }
+        [(p, _)] => **p,
+        [(p, (n, _)), (q, (m, _)), ..] if n == m => {
+            return Err(format!(
+                "as many of its images are laid out for {p} as for {q} ({n}), so nothing says \
+                 which console it is of"
+            ))
+        }
+        [(p, _), others @ ..] => {
+            for (q, (m, first)) in others {
+                notes.push(format!(
+                    "{m} of its image(s) are laid out for {q}, not {p} ({first} among them): they are \
+                     copied, and refused where they would be measured as {p}'s"
+                ));
+            }
+            **p
+        }
+    };
+    let images = platforms[platform].0;
+    if !unread.is_empty() {
+        notes.push(format!(
+            "{} image(s) do not read and are copied unread: {}{}",
+            unread.len(),
+            say_unread(5),
+            if unread.len() > 5 { ", …" } else { "" }
+        ));
+    }
+    // The words most of its images carry; of two as many, the first in order, so the reading
+    // does not depend on the order the files were walked in.
+    let most = carried
+        .iter()
+        .filter(|((p, _), _)| *p == platform)
+        .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)));
+    let firmware = match most {
+        None => {
+            notes.push(format!(
+                "none of its {images} image(s) holds a module or process param, so its firmware \
+                 is not read: the firmware given stands"
+            ));
+            None
+        }
+        Some(((_, words), n)) => {
+            let row = atlas_format::firmware::row_of_dump(rows, platform, words);
+            if row.is_none() {
+                let shown: Vec<String> = words
+                    .iter()
+                    .map(|(at, w)| format!("0x{w:08x} at +0x{at:x}"))
+                    .collect();
+                notes.push(format!(
+                    "{n} of its {images} image(s) hold {} in their param, which no row of the \
+                     firmware table states for {platform}: the firmware given stands",
+                    shown.join(" and ")
+                ));
+            }
+            row.map(|r| r.firmware.to_string())
+        }
+    };
+    Ok(atlas_project::Dumped {
+        platform: platform.to_string(),
+        firmware,
+        notes,
+    })
+}
+
+/// The firmware dump at `dump` read and nothing copied (ATL-59.26, board `ProjectDialogs`, "Read
+/// from the dump"): what [`Store::select`] would copy of it and [`read_dump`] reads of that, the
+/// same reading the add-firmware job holds the dump to before it copies.
+pub fn dump_at(dump: &Path) -> Result<atlas_api::DumpRead, String> {
+    if !dump.join("system").is_dir() {
+        return Err(format!(
+            "{}: no system/ directory; the dump is laid out as on the console",
+            dump.display()
+        ));
+    }
+    let (keep, _) = Store::select(dump, false).map_err(|e| e.to_string())?;
+    if keep.is_empty() {
+        return Err(format!("{}: no ELF or SELF in it", dump.display()));
+    }
+    let mut bytes = 0;
+    for rel in &keep {
+        let path = dump.join(rel);
+        bytes += std::fs::metadata(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .len();
+    }
+    let read = read_dump(dump, &keep)?;
+    Ok(atlas_api::DumpRead {
+        dump: dump.display().to_string(),
+        platform: read.platform,
+        firmware: read.firmware,
+        files: keep.len() as u64,
+        bytes,
+        notes: read.notes,
+    })
 }

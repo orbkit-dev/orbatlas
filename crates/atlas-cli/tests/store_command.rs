@@ -77,6 +77,29 @@ fn elf_file(len: usize) -> Vec<u8> {
     b
 }
 
+/// The least of a PS4 module that reads as one (ATL-66.2: `add-firmware` reads a dump's platform
+/// from its images before it copies them), `len` bytes long: an ELF header, a `PT_DYNAMIC` of one
+/// `DT_NULL` and an empty `PT_SCE_DYNLIBDATA`, which is what tells a PS4 image; no code of anyone's.
+fn ps4_module(len: usize) -> Vec<u8> {
+    let mut b = vec![0u8; len.max(0x120)];
+    b[..8].copy_from_slice(b"ELF	");
+    b[0x10..0x12].copy_from_slice(&0xfe18u16.to_le_bytes());
+    b[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+    b[0x20..0x28].copy_from_slice(&64u64.to_le_bytes());
+    b[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+    b[0x38..0x3a].copy_from_slice(&2u16.to_le_bytes());
+    for (i, (kind, offset, size)) in [(2u32, 0x100u64, 16u64), (0x6100_0000, 0x110, 0)]
+        .into_iter()
+        .enumerate()
+    {
+        let at = 64 + i * 56;
+        b[at..at + 4].copy_from_slice(&kind.to_le_bytes());
+        b[at + 8..at + 16].copy_from_slice(&offset.to_le_bytes());
+        b[at + 32..at + 40].copy_from_slice(&size.to_le_bytes());
+    }
+    b
+}
+
 /// A file that starts with a SELF's magic, `len` bytes long.
 fn self_file(len: usize) -> Vec<u8> {
     let mut b = vec![0x4f, 0x15, 0x3d, 0x1d];
@@ -193,7 +216,7 @@ fn add_firmware_copies_every_elf_and_self_by_magic_and_the_controls_are_refused(
     s.init();
     let dump = s.0.join("dump");
     let lib = dump.join("system/common/lib");
-    let elf = elf_file(200);
+    let elf = ps4_module(400);
     write(&lib.join("libSceTiny.sprx"), &elf);
     write(
         &dump.join("system/priv/lib/libSceSelf.sprx"),
@@ -236,10 +259,24 @@ fn add_firmware_copies_every_elf_and_self_by_magic_and_the_controls_are_refused(
     let said = text(&out);
     assert!(said.contains("skipped 2 file(s)"), "{said}");
     assert!(said.contains("system/priv/lib/libFake.sprx"), "{said}");
+    // The SELF does not read (it is only a magic), and is copied all the same, and said.
+    assert!(
+        said.contains(
+            "1 image(s) do not read and are copied unread: system/priv/lib/libSceSelf.sprx"
+        ),
+        "{said}"
+    );
     // What the store holds is what verify accepts.
     assert_eq!(Some(0), s.run(&["store", "verify"], None).status.code());
-    // Controls: the same firmware again, an unknown platform, a firmware that is not a version, and
-    // a dump not laid out as on the console.
+    // Controls: the same firmware again, an unknown platform, a firmware that is not a version, a
+    // platform its images are not laid out for (ATL-66.2), and a dump not laid out as on the console.
+    let other = run(args("5.00", "ps5"));
+    assert_eq!(Some(1), other.status.code(), "{}", text(&other));
+    assert!(
+        text(&other).contains("its images are laid out for ps4, and the platform given is ps5"),
+        "{}",
+        text(&other)
+    );
     for bad in [args("1.00", "ps4"), args("2.00", "ps3"), args("1", "ps4")] {
         let out = run(bad.clone());
         assert_eq!(Some(1), out.status.code(), "{bad:?}: {}", text(&out));

@@ -45,7 +45,7 @@ fn build() -> Result<Fixture, String> {
     std::fs::copy(&tiny, lib.join("libSceTiny.sprx")).map_err(|e| e.to_string())?;
     std::fs::copy(&caller, lib.join("libSceTinyCaller.sprx")).map_err(|e| e.to_string())?;
     // The same caller as an application of a corpus: a site names its image by the path below it.
-    let app = dir.join("corpora/npxs/NPXS99999");
+    let app = dir.join("ps4/callers/npxs/NPXS99999");
     std::fs::create_dir_all(&app).map_err(|e| e.to_string())?;
     std::fs::copy(&caller, app.join("eboot.bin")).map_err(|e| e.to_string())?;
 
@@ -88,9 +88,10 @@ fn fixture() -> &'static Fixture {
 fn index(cache: &Path) -> Index {
     let f = fixture();
     let sources = xrefs::sources(
-        &f.dir.join("ps4/firmware"),
+        &f.dir,
+        atlas_image::sce::Platform::Ps4,
         FIRMWARE,
-        Some(&f.dir.join("corpora")),
+        Some(&f.dir),
     )
     .expect("sources");
     Index::build(&sources, Some(cache))

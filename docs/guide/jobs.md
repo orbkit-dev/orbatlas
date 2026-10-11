@@ -8,8 +8,8 @@ atlas-cli command. You pick a job's inputs; you never type a number. One job run
 measuring job is refused while the session has unsaved edits, so save first.
 
 A refused job says why at the field it is about, or in its row, and nothing starts. For example: a
-firmware the store already holds, a platform that is not `ps4` or `ps5`, or a corpus id that is not
-a title id.
+firmware the store already holds, a dump whose images are another platform's, or a corpus id that
+is not a title id.
 
 ## Adding a firmware dump or a title
 
@@ -19,9 +19,12 @@ a title id.
 in the result column's place:
 
 - **Add a firmware dump** (`atlas-cli store add-firmware`) takes a dump laid out as on the console
-  (it holds `system/`), its platform, and its firmware (`digits.digits`): the dump is not read
-  before it is copied, so say which firmware it is. It copies every executable at the path it has
-  on the console.
+  (it holds `system/`). The dump is read as you name it, before anything is copied: **Read from the
+  dump** says the platform its images are laid out for, the firmware, how many files it copies and
+  their size. The firmware is the one the firmware table states for what its images carry in their
+  param; where the table states none, you say which it is (`digits.digits`). The add is refused
+  where the dump says another platform or firmware than the one it is added as. It copies every
+  executable at the path it has on the console, and names an image that does not read.
 - **Add a title…** (also **Add a title to the store…** in the palette, `atlas-cli store add-callers`) takes a title's
   directory, and a corpus id where the title's `param.sfo` gives none.
 

@@ -239,7 +239,7 @@ Covered: none.
 dump". App: the dump is copied unread; platform and firmware are typed. Stage ATL-55.10.
 Backend: firmware and platform detection from a dump before it is copied.
 Proposed: *A firmware dump's platform and firmware are read from it before it is added.*
-Covered: none.
+Covered: ATL-59.26, done with ATL-66.2: `Atlas::dump_at` (`DumpRead`), read as the folder is typed, the job asked with what it read; the firmware asked only where the firmware table states none for what the dump carries.
 
 **B27. Add a dump to another store.** Board Project. Board: "Add an 11.00 dump to it…". App:
 disabled; jobs add only to the project's own store. Stage ATL-55.10.

@@ -55,6 +55,10 @@ pub struct Corpus {
     /// resumes where it stopped. Keyed by everything that decides the result (see `cache_key`), so
     /// a stale entry cannot be read; `None` computes everything.
     pub cache: Option<PathBuf>,
+    /// The platform its images are of, as the store files the corpus (`<store>/<platform>/callers`,
+    /// `<platform>/firmware`): an image laid out for the other is refused, not mapped with this
+    /// one's loader (ps4-abi decision-31, ATL-66.2). [`Corpus::scan`] makes it PS4's.
+    pub platform: sce::Platform,
 }
 
 impl Corpus {
@@ -83,6 +87,7 @@ impl Corpus {
             name: name.to_string(),
             progress: false,
             cache: None,
+            platform: sce::Platform::Ps4,
         };
         images.sort_by_key(|p| corpus.label(p));
         corpus.images = images;

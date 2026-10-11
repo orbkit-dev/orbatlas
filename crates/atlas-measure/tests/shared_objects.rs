@@ -73,6 +73,7 @@ fn corpus() -> Corpus {
         name: "tiny's own callers".into(),
         progress: false,
         cache: None,
+        platform: atlas_image::sce::Platform::Ps4,
     }
 }
 

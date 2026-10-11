@@ -105,7 +105,7 @@ fn tiny(dir: &Path, page: &str) -> Workbench {
         .with_freebsd(&pages, &label)
         .expect("the page")
         .with_freebsd_headers(trees, support::settings().bin);
-    let code = Code::open(&cache, session.measured()).with_ghidra(support::settings().decomp);
+    let code = Code::open(dir, session.measured()).with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)
 }
 

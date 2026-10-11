@@ -50,9 +50,9 @@ const STAMPED: &str = "2026-01-11-synth-b";
 const NINE: Row = Row {
     platform: "ps4",
     firmware: "9.00",
-    stamp: "9.008.001",
-    value: 0x0900_8001,
+    stamp: Some(("9.008.001", 0x0900_8001)),
     sdk: None,
+    carried: &[],
 };
 
 /// The stamped flat run, copied, its stamp and its record moved to `stamp`/`record_fw`.
@@ -127,7 +127,30 @@ fn a_stamp_no_row_states_or_another_rows_record_is_refused() {
         e.contains("the stamp says firmware 9.008.001, the row of 9.00, and the record names the row of 11.00"),
         "{e}"
     );
-    // The stated table is the reference row alone, unchanged.
-    assert_eq!(1, firmware::ROWS.len());
+    // The stated table: the reference row, unchanged, and PS5 7.00 (ATL-66.2), which no run stamped.
+    assert_eq!(
+        vec![("ps4", "11.00"), ("ps5", "7.00")],
+        firmware::ROWS
+            .iter()
+            .map(|r| (r.platform, r.firmware))
+            .collect::<Vec<_>>()
+    );
     assert_eq!(("11.008.001", 0x1100_8001), firmware::REFERENCE_STAMP);
+}
+
+/// ATL-66.2: a row no console run has stamped (PS5 7.00, read from a dump) is no run's row: a record
+/// naming its firmware is refused. The control: the same row with a stamp is the record's.
+#[test]
+fn a_row_no_run_stamped_is_no_records_row() {
+    let e = firmware::row_of_record(firmware::ROWS, Some("7.00")).expect_err("no stamp");
+    assert!(e.contains("the record says firmware 7.00"), "{e}");
+    assert!(e.contains("ps5 7.00 (no run stamped it)"), "{e}");
+    let stamped = Row {
+        stamp: Some(("7.000.044", 0x0700_0044)),
+        ..firmware::ROWS[1]
+    };
+    assert_eq!(
+        Ok(&stamped),
+        firmware::row_of_record(&[firmware::ROWS[0], stamped], Some("7.00"))
+    );
 }

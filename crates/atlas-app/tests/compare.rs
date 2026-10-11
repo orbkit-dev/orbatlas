@@ -119,7 +119,7 @@ fn open(scratch: &Scratch, older: Option<&Build>, ghidra: bool) -> Workbench {
     let session = Session::open(path, &scratch.join(&format!("measured/{LIBRARY}.json")))
         .expect("opens")
         .with_tools(support::tools().clone());
-    let mut code = Code::open(&cache, session.measured());
+    let mut code = Code::open(&scratch.0, session.measured());
     if ghidra {
         let g = support::settings().decomp;
         assert!(

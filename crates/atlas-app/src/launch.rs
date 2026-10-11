@@ -91,10 +91,11 @@ pub fn set(root: &Path, sets: &Path, name: &str) -> Result<Set, String> {
 pub struct Inputs {
     /// The repository: external/ps4libdoc, FreeBSD's descriptions.
     pub root: PathBuf,
-    /// The modules, `<store>/ps4/firmware` (ps4-abi decision-32).
+    /// The store the modules are read from, `<store>/<platform>/firmware/<firmware>` (ps4-abi
+    /// decision-32, ATL-66.2).
     pub modules: PathBuf,
-    /// The caller corpora and the cross-reference cache; `None` indexes the system modules alone
-    /// and keeps nothing.
+    /// The store whose caller corpora (`<store>/<platform>/callers`) are indexed, and the
+    /// cross-reference cache; `None` indexes the system modules alone and keeps nothing.
     pub corpora: Option<PathBuf>,
     pub xrefs_cache: Option<PathBuf>,
     /// Where `ps4-abi hints` writes each library's name hints (ps4-abi ABI-42), when it has.

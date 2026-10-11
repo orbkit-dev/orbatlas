@@ -538,7 +538,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is c20e1903f4eddc225b5125dd67afc3f4765e01f801d6175c41ab12b11a8def5e: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -648,6 +648,17 @@
       ]
     }
   ],
+  "dumps": [
+    {
+      "dump": "../dump",
+      "platform": "ps4",
+      "files": 4,
+      "bytes": 353520,
+      "notes": [
+        "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
+      ]
+    }
+  ],
   "function_pages": [],
   "code_views": {
     "listings": [],
@@ -748,7 +759,8 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 353520 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/firmware/9.00: 4 file(s), 353520 bytes copied and recorded in MANIFEST.tsv",
+              "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "done": 4,
             "total": 4,
@@ -799,7 +811,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is c20e1903f4eddc225b5125dd67afc3f4765e01f801d6175c41ab12b11a8def5e: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1016,7 +1028,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is c20e1903f4eddc225b5125dd67afc3f4765e01f801d6175c41ab12b11a8def5e: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1223,7 +1235,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is c20e1903f4eddc225b5125dd67afc3f4765e01f801d6175c41ab12b11a8def5e: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1379,11 +1391,11 @@
             "total": 2,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 2 file(s), made with measuring digest 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78"
+              "message": "measured/ regenerated: 2 file(s), made with measuring digest c20e1903f4eddc225b5125dd67afc3f4765e01f801d6175c41ab12b11a8def5e"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 7e1a92a5e8599a979783f0c6da83b0b695291e9a4168cc8b0f382047944bac78"
+            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest c20e1903f4eddc225b5125dd67afc3f4765e01f801d6175c41ab12b11a8def5e"
           },
           "project": {
             "root": "tiny-stale",

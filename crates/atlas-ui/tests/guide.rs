@@ -46,6 +46,7 @@ fn stale() -> Fake {
     r.recorded_from = s.recorded_from;
     r.project = s.project;
     r.progress = s.progress;
+    r.dumps = s.dumps;
     r.jobs = s.jobs;
     Fake::new(r)
 }

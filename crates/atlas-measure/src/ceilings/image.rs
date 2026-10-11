@@ -14,14 +14,28 @@ pub(super) fn sweep_image(
     library: &str,
     targets: &BTreeSet<String>,
     base: &ProbeConfig,
+    platform: sce::Platform,
     name: &str,
     bytes: &[u8],
 ) -> Result<ImageSweep, String> {
     let sha = atlas_shared::sha256(bytes);
     let elf = sce::unwrap_self(bytes.to_vec())?;
     let bytes = elf.as_slice();
+    // ps4-abi decision-31: an image is mapped only with the loader of the platform its corpus is of; one
+    // laid out for the other platform (a PS5 title among PS4 callers, a PS4 image in a PS5 firmware)
+    // is refused, never run under the other's spec.
+    let laid_out = sce::platform(bytes).map_err(|e| e.to_string())?;
+    if laid_out != platform {
+        return Err(format!(
+            "laid out for {}, in a corpus of {} images: not mapped with {}'s loader \
+             (ps4-abi decision-31)",
+            laid_out.name(),
+            platform.name(),
+            platform.name()
+        ));
+    }
     let image = callsites::Image::parse(bytes)?;
-    let module = Module::parse_with(bytes, &sce::load_spec()).map_err(|e| e.to_string())?;
+    let module = Module::parse_with(bytes, &platform.load_spec()).map_err(|e| e.to_string())?;
     // ps4-abi ABI-95: an image with a relocation applied nowhere is not run; one whose relocations of a
     // type probe-core does not apply are incomplete is run, and a site is left out only where a run
     // that reached it read such a word.

@@ -41,6 +41,9 @@ pub struct Added {
     pub skipped: Skipped,
     /// The directory the files went to.
     pub dest: PathBuf,
+    /// What reading the files before they were copied found worth saying (ATL-66.2): images that
+    /// do not read, words no row of the firmware table states.
+    pub notes: Vec<String>,
 }
 
 /// One firmware (`ps4/firmware/11.00`), corpus (`ps4/callers/npxs`) or the captures (`hardware`):
@@ -206,6 +209,20 @@ fn firmware(fw: &str) -> Result<&str> {
     }
 }
 
+/// What a firmware dump says of itself, read from its images before it is copied (ATL-66.2): the
+/// platform they are laid out for, the firmware where a row of the firmware table states what they
+/// carry (`None`: no row does, and the firmware given stands), and what is worth saying of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Dumped {
+    pub platform: String,
+    pub firmware: Option<String>,
+    pub notes: Vec<String>,
+}
+
+/// Reads a dump (its directory, and the files below it [`Store::select`] keeps) for
+/// [`Store::add_firmware`]: atlas-app's, which holds the images' reader and the firmware table.
+pub type ReadDump<'a> = &'a dyn Fn(&Path, &[PathBuf]) -> std::result::Result<Dumped, String>;
+
 /// What an add is told before each file it copies, `(copied, of)`; false cancels it (ATL-12).
 pub type Watch<'a> = &'a dyn Fn(usize, usize) -> bool;
 
@@ -298,12 +315,24 @@ impl Store {
 
     /// `<store>/<platform>/firmware/<fw>`: that firmware's modules, laid out as on the console.
     pub fn firmware(&self, platform: &str, fw: &str) -> PathBuf {
-        self.root.join(platform).join("firmware").join(fw)
+        self.modules(platform).join(fw)
     }
 
     /// `<store>/<platform>/callers/<id>`: one caller corpus.
     pub fn callers(&self, platform: &str, id: &str) -> PathBuf {
-        self.root.join(platform).join("callers").join(id)
+        self.corpora(platform).join(id)
+    }
+
+    /// `<store>/<platform>/firmware`: every firmware of a platform, the module cache its measured
+    /// files' images are looked up in (ATL-66.2).
+    pub fn modules(&self, platform: &str) -> PathBuf {
+        self.root.join(platform).join("firmware")
+    }
+
+    /// `<store>/<platform>/callers`: every caller corpus of a platform (ATL-66.2; ps4-abi
+    /// decision-31: a PS5 title is a caller of PS5 modules only).
+    pub fn corpora(&self, platform: &str) -> PathBuf {
+        self.root.join(platform).join("callers")
     }
 
     /// `<store>/hardware`: the raw captures of the console's log.
@@ -436,7 +465,7 @@ impl Store {
 
     /// Split the files below `dir` into what the tool reads (an ELF or a SELF, by magic; and
     /// `sce_sys/param.sfo` when `sfo`) and what it does not, largest first.
-    fn select(dir: &Path, sfo: bool) -> Result<(Vec<PathBuf>, Skipped)> {
+    pub fn select(dir: &Path, sfo: bool) -> Result<(Vec<PathBuf>, Skipped)> {
         let (files, links) = walk(dir)?;
         let (mut keep, mut skipped) = (Vec::new(), Vec::new());
         for rel in files {
@@ -459,9 +488,18 @@ impl Store {
     }
 
     /// `add-firmware`: a dump of a console's modules, laid out as on the console (it holds
-    /// `system/`), into `<platform>/firmware/<fw>/`: every ELF and SELF in it, by magic.
-    pub fn add_firmware(&self, dump: &Path, platform_: &str, fw: &str) -> Result<Added> {
-        self.add_firmware_watched(dump, platform_, fw, &|_, _| true)
+    /// `system/`), into `<platform>/firmware/<fw>/`: every ELF and SELF in it, by magic. Before
+    /// anything is copied the dump is read (`read`, ATL-66.2): the platform its images are laid out
+    /// for, and the firmware a row of the firmware table states for what they carry, must be the
+    /// ones given, or the add is refused naming both.
+    pub fn add_firmware(
+        &self,
+        dump: &Path,
+        platform_: &str,
+        fw: &str,
+        read: ReadDump<'_>,
+    ) -> Result<Added> {
+        self.add_firmware_watched(dump, platform_, fw, read, &|_, _| true)
     }
 
     /// [`Self::add_firmware`], `watch` told how far the copy is and asked whether to go on.
@@ -470,6 +508,7 @@ impl Store {
         dump: &Path,
         platform_: &str,
         fw: &str,
+        read: ReadDump<'_>,
         watch: Watch<'_>,
     ) -> Result<Added> {
         let (platform_, fw) = (platform(platform_)?, firmware(fw)?);
@@ -487,11 +526,27 @@ impl Store {
         if keep.is_empty() {
             return Err(Error(format!("{}: no ELF or SELF in it", dump.display())));
         }
+        let read = read(dump, &keep).map_err(|e| Error(format!("{}: {e}", dump.display())))?;
+        if read.platform != platform_ {
+            return Err(Error(format!(
+                "{}: its images are laid out for {}, and the platform given is {platform_}",
+                dump.display(),
+                read.platform
+            )));
+        }
+        if let Some(found) = read.firmware.as_deref().filter(|f| *f != fw) {
+            return Err(Error(format!(
+                "{}: its images hold what the firmware table states of {platform_} {found}, and \
+                 the firmware given is {fw}",
+                dump.display()
+            )));
+        }
         let copied = self.copy_in(dump, &keep, &dest, watch)?;
         Ok(Added {
             copied,
             skipped,
             dest: self.root.join(dest),
+            notes: read.notes,
         })
     }
 
@@ -559,6 +614,7 @@ impl Store {
             copied,
             skipped,
             dest: self.root.join(dest),
+            notes: Vec::new(),
         })
     }
 
@@ -590,6 +646,7 @@ impl Store {
             copied,
             skipped: Vec::new(),
             dest: self.hardware(),
+            notes: Vec::new(),
         })
     }
 
@@ -682,7 +739,12 @@ mod tests {
 
     #[test]
     fn a_group_is_a_firmware_a_corpus_or_the_captures() {
-        for g in ["ps4/firmware/11.00", "ps5/callers/ppsa-01234", "hardware"] {
+        for g in [
+            "ps4/firmware/11.00",
+            "ps5/firmware/7.00",
+            "ps5/callers/ppsa-01234",
+            "hardware",
+        ] {
             assert!(is_group(g), "{g}");
         }
         // Controls: an unknown platform, a firmware that is not a version, a file below a group.

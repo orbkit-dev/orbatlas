@@ -20,7 +20,7 @@ const FIRMWARE: &str = "1.00";
 const CONSOLE_PATH: &str = "/system/common/lib/libSceTiny.sprx";
 
 struct Fixture {
-    /// A module cache holding tiny's module where the measurement says it lies.
+    /// A store holding tiny's module where the measurement says it lies.
     cache: PathBuf,
     raw: Vec<u8>,
     measured: Value,
@@ -29,10 +29,8 @@ struct Fixture {
 fn build() -> Result<Fixture, String> {
     let dir = std::env::temp_dir().join(format!("atlas-app-module-cache-{}", std::process::id()));
     let module = support::sce_module::build(&dir.join("build"), &[])?;
-    let cache = dir.join("ps4/firmware");
-    let placed = cache
-        .join(FIRMWARE)
-        .join(CONSOLE_PATH.trim_start_matches('/'));
+    let cache = dir.clone();
+    let placed = placed(&cache);
     std::fs::create_dir_all(placed.parent().ok_or("a parent")?).map_err(|e| e.to_string())?;
     std::fs::copy(&module, &placed).map_err(|e| e.to_string())?;
     let options = atlas_measure::ingest::Options {
@@ -71,7 +69,7 @@ fn show(lines: &[Line]) -> String {
 
 fn copy_cache(name: &str) -> PathBuf {
     let f = fixture();
-    let cache = f.cache.with_file_name(name).join("ps4/firmware");
+    let cache = f.cache.join("copies").join(name);
     let placed = placed(&cache);
     std::fs::create_dir_all(placed.parent().expect("a parent")).expect("mkdir");
     std::fs::write(&placed, &f.raw).expect("written");
@@ -80,6 +78,7 @@ fn copy_cache(name: &str) -> PathBuf {
 
 fn placed(cache: &Path) -> PathBuf {
     cache
+        .join("ps4/firmware")
         .join(FIRMWARE)
         .join(CONSOLE_PATH.trim_start_matches('/'))
 }
@@ -197,4 +196,34 @@ fn a_self_container_is_read_through_unwrap_self() {
         .err()
         .expect("refused");
     assert!(why.contains("decrypt"), "{why}");
+}
+
+/// ATL-66.2: the image is looked for under the platform the measured file's image names: a PS5
+/// file at `<store>/ps5/firmware/<firmware>/…`, and the advice names `--platform ps5`. The control:
+/// the same file with no platform (PS4) is found where tiny's PS4 module lies, and the PS5 one is
+/// not found there.
+#[test]
+fn the_image_is_looked_for_under_the_platform_its_file_names() {
+    let f = fixture();
+    let mut ps5 = f.measured.clone();
+    ps5["image"]["platform"] = Value::String("ps5".into());
+    let why = module_cache::find(&f.cache, None, &ps5).expect_err("not under ps5");
+    assert!(
+        why.contains("ps5/firmware/1.00/system/common/lib/"),
+        "{why}"
+    );
+    assert!(why.contains("--platform ps5 --firmware 1.00"), "{why}");
+    let store = copy_cache("ps5");
+    let under = store.join("ps5/firmware/1.00/system/common/lib/libSceTiny.sprx");
+    std::fs::create_dir_all(under.parent().expect("a parent")).expect("mkdir");
+    std::fs::rename(placed(&store), &under).expect("moved");
+    assert_eq!(
+        f.raw,
+        module_cache::find(&store, None, &ps5).expect("found")
+    );
+    assert!(module_cache::find(&store, None, &f.measured).is_err());
+    assert_eq!(
+        f.raw,
+        module_cache::find(&f.cache, None, &f.measured).expect("found")
+    );
 }

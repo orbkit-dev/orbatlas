@@ -48,7 +48,8 @@ Rules. Opening a project refuses a file that breaks any of them, and says which:
 - Every `data` role is given, as a relative path inside the project (no `..`, no leading `/`), and no
   two roles name the same directory.
 - Each of `store.needs` is a store group: `<platform>/firmware/<fw>`, `<platform>/callers/<id>` or
-  `hardware`, where the platform is `ps4` or `ps5`. None is given twice.
+  `hardware`, where the platform is `ps4` or `ps5`. None is given twice. A PS5 firmware is named as
+  a PS4 one is, `ps5/firmware/7.00` (ATL-66.2), and a PS5 title's corpus `ps5/callers/ppsa-<id>`.
 - A pin's name is lower-case letters, digits and `-`. It has a `source` and at least one of `commit`
   (40 hex), `sha256` (64 hex, of `file` when a file is named) or `commits` (a file inside the project
   that records several, such as ps4libdoc's one per firmware). `version`, `file` and `note` are free
@@ -101,6 +102,14 @@ a store ps4-abi filled opens unchanged, and only the configuration names it anew
 <store>/MANIFEST.tsv              path, sha256, bytes, where it was copied from
 ```
 
+Each platform's firmwares are its module cache: a measured file's image is looked for at
+`<store>/<platform>/firmware/<fw>/<its console path>`, the platform its `image.platform` names
+(absent: PS4), and the cross-references and the callers sweep read `<store>/<platform>/callers` of
+that platform alone. A PS5 title (`PPSA`) is a caller of PS5 modules only, a PS4 retail title
+(`CUSA`) of PS4 modules only (ps4-abi decision-31); Sony's applications (`NPXS`) are either's. An
+image laid out for the other platform is refused where the sweep would map it, not run under this
+platform's loader (a PS5 firmware carries a PS4 image or two, the 7.00 dump's `store.prx`).
+
 `MANIFEST.tsv` starts with the line `path\tsha256\tbytes\tfrom`, then one row per file,
 written as soon as the file is copied, so a copy that stops halfway leaves no unlisted file.
 
@@ -113,7 +122,21 @@ The commands, each a function of `Store`:
   into `<platform>/firmware/<fw>/`. Every ELF and SELF in it, recognised by its first four bytes, is
   copied at the path it has on the console; everything else is returned as skipped, largest first.
   A firmware already there, a platform other than `ps4`/`ps5`, a firmware not `digits.digits`, a dump
-  without `system/` and one without an executable are refused.
+  without `system/` and one without an executable are refused. Before anything is copied the dump is
+  read (ATL-66.2, atlas-app's `read_dump`, the same reading the desktop's job and its *Read from the
+  dump* make):
+  - its **platform** is the one its images are laid out for (atlas-image's `Platform`:
+    `PT_SCE_DYNLIBDATA` is PS4's, the module info tag `0x61000043` PS5's), the one most of them are
+    where a few are the other's, which are named; a dump with as many of each, or with no image that
+    reads, is refused;
+  - its **firmware** is the row of the firmware table (`crates/atlas-format/src/firmware.rs`) of that
+    platform whose stated words are the ones most of its images carry in their param block (the
+    module param `PT_SCE_MODULEPARAM` maps, else the process param of `PT_SCE_PROCPARAM`, at +0x10
+    and +0x14): PS4 11.00 carries 0x11008001 at +0x10, PS5 7.00 0x10590001 at +0x10 and 0x07000044
+    at +0x14. Where no row states what they carry, the firmware is not read and the one given
+    stands, and a line says what they carry;
+  - the platform and the firmware given must be the ones read, or the add is refused naming both. An
+    image that does not read is copied all the same, and named with why.
 - **add-callers** `<dir> [id] [platform]`: a caller corpus into `<platform>/callers/<id>/`, its ELF
   and SELF files and `sce_sys/param.sfo`. The id is the param.sfo's `TITLE_ID` (`CUSA03173` becomes
   `cusa-03173`); a directory with no param.sfo, such as Sony's applications, needs one given (`npxs`),

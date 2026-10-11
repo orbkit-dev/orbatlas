@@ -162,6 +162,7 @@ pub fn stale_questions() -> Questions {
             .into(),
         project: true,
         progress: true,
+        dumps: vec!["../dump".into()],
         jobs: tiny::stale_jobs(),
         ..Questions::default()
     }

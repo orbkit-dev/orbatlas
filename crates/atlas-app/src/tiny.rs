@@ -462,7 +462,7 @@ pub fn inputs(settings: &Settings) -> Inputs {
         ],
         pinned_pages: false,
         review_cache: Some(PathBuf::from(REVIEW_CACHE)),
-        ..Inputs::new(".", format!("{STORE}/ps4/firmware"), settings)
+        ..Inputs::new(".", STORE, settings)
     }
 }
 
@@ -495,7 +495,12 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         .map_err(io("the dump"))?;
     let store = atlas_project::Store::init(Path::new("store")).map_err(|e| e.to_string())?;
     store
-        .add_firmware(Path::new("dump"), "ps4", "11.00")
+        .add_firmware(
+            Path::new("dump"),
+            "ps4",
+            "11.00",
+            &crate::commands::store::read_dump,
+        )
         .map_err(|e| e.to_string())?;
     let pages = Path::new("freebsd/lib/libc/sys");
     std::fs::create_dir_all(pages).map_err(io(pages.display()))?;

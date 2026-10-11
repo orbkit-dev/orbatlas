@@ -25,7 +25,7 @@ fn wb(dir: &Path) -> Workbench {
     std::fs::create_dir_all(&lib).expect("mkdir");
     std::fs::copy(&tiny, lib.join("libSceTiny.sprx")).expect("placed");
     std::fs::copy(&caller, lib.join("libSceTinyCaller.sprx")).expect("placed");
-    let app_dir = dir.join("corpora/npxs/NPXS99999");
+    let app_dir = dir.join("ps4/callers/npxs/NPXS99999");
     std::fs::create_dir_all(&app_dir).expect("mkdir");
     std::fs::copy(&caller, app_dir.join("eboot.bin")).expect("placed");
     let options = atlas_measure::ingest::Options {
@@ -41,8 +41,8 @@ fn wb(dir: &Path) -> Workbench {
         .expect("opens")
         .with_tools(support::tools().clone());
     Workbench::new(session).with_xrefs(Xrefs::new(Config {
-        modules,
-        corpora: Some(dir.join("corpora")),
+        modules: dir.to_path_buf(),
+        corpora: Some(dir.to_path_buf()),
         cache: Some(dir.join("ps4-abi-xrefs")),
         measured_dir: None,
     }))

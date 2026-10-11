@@ -265,7 +265,7 @@ fn tiny(dir: &Path) -> Workbench {
     let session = Session::from_parts(path, measured, None)
         .expect("opens")
         .with_tools(support::tools().clone());
-    let code = Code::open(&cache, session.measured());
+    let code = Code::open(dir, session.measured());
     Workbench::new(session).with_code(code)
 }
 

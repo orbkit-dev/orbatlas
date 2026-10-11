@@ -50,7 +50,7 @@ fn wb(dir: &Path, from: &str, name: &str) -> Workbench {
         .expect("the page")
         .with_freebsd_headers(trees, support::settings().bin);
     let names = BTreeMap::from([(nid("memcpy"), name.to_string())]);
-    let code = Code::open(&cache, session.measured())
+    let code = Code::open(dir, session.measured())
         .with_names(names)
         .with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)

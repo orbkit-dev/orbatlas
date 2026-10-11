@@ -96,7 +96,7 @@ fn tiny(dir: &Path, g: Ghidra) -> Workbench {
     let session = Session::from_parts(path, measured, Some(&text))
         .expect("opens")
         .with_tools(support::tools().clone());
-    let code = Code::open(&cache, session.measured()).with_ghidra(g);
+    let code = Code::open(dir, session.measured()).with_ghidra(g);
     Workbench::new(session).with_code(code)
 }
 

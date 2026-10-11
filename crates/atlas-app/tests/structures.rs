@@ -60,7 +60,7 @@ fn workbench(dir: &Path, measured: &serde_json::Value) -> Workbench {
         .iter()
         .map(|n| (nid(n), n.to_string()))
         .collect();
-    let code = Code::open(&dir.join("ps4/firmware"), session.measured())
+    let code = Code::open(dir, session.measured())
         .with_names(known)
         .with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)

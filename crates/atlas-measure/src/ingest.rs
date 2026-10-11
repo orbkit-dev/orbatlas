@@ -1648,6 +1648,7 @@ mod tests {
             name: "a test corpus".into(),
             progress: false,
             cache: None,
+            platform: atlas_image::sce::Platform::Ps4,
         }
     }
 

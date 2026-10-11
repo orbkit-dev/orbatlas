@@ -212,3 +212,21 @@ mod tests {
         assert!(JobState::Failed { why: "x".into() }.ended());
     }
 }
+
+/// ATL-59.26, ATL-66.2 (board `ProjectDialogs`, "Read from the dump"): what a firmware dump says of
+/// itself, read before anything is copied, as the add-firmware job reads it: the platform its
+/// images are laid out for, the firmware a row of the firmware table states for what they carry
+/// (`None`: no row does, and the person says which), how many files of it would be copied and their
+/// bytes, and what is worth saying of it (images that do not read, words no row states).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpRead {
+    /// The dump's directory, as asked.
+    pub dump: String,
+    pub platform: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firmware: Option<String>,
+    pub files: u64,
+    pub bytes: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}

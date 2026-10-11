@@ -34,7 +34,8 @@ fn root() -> PathBuf {
     support::root().to_path_buf()
 }
 
-/// The console's modules in the owner's store, `$ORBATLAS_STORE/ps4/firmware`.
+/// The owner's store, `$ORBATLAS_STORE`, which must hold the console's PS4 modules at
+/// `ps4/firmware`: the module cache is the store (ATL-66.2).
 fn modules() -> PathBuf {
     let store = std::env::var_os("ORBATLAS_STORE")
         .filter(|s| !s.is_empty())
@@ -46,7 +47,7 @@ fn modules() -> PathBuf {
         "{}: no console modules in the store",
         modules.display()
     );
-    modules
+    store
 }
 
 fn ghidra() -> Ghidra {
@@ -916,10 +917,7 @@ fn the_references_progress_is_computed_from_the_session_without_include() {
         !root().join("include").exists(),
         "the reference holds include/: this test no longer shows what it should"
     );
-    let store = modules()
-        .parent()
-        .and_then(std::path::Path::parent)
-        .map(std::path::Path::to_path_buf);
+    let store = Some(modules());
     let inputs = Inputs::new(root(), modules(), support::settings());
     let mut app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"));
@@ -1099,7 +1097,7 @@ fn decomp_run(
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernels_flexible_memory_size_is_declared_from_the_measurement_alone() {
     use atlas_decomp::ghidra_facts::{facts, From, Library, Prototype};
-    let raw = std::fs::read(modules().join("11.00/system/common/lib/libkernel.sprx"))
+    let raw = std::fs::read(modules().join("ps4/firmware/11.00/system/common/lib/libkernel.sprx"))
         .expect("libkernel of 11.00 in the store");
     // As the generator reads it: the image's measurement with the corpora's ceilings beside it.
     let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
@@ -2997,10 +2995,7 @@ fn dmem_init_s_merged_local_and_its_slot_are_split() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_after_previews_are_the_results_their_edits_make() {
     use atlas_api::{Atlas, Command, DiffKind, Edit};
-    let store = modules()
-        .parent()
-        .and_then(std::path::Path::parent)
-        .map(std::path::Path::to_path_buf);
+    let store = Some(modules());
     let own = Scratch::new("libkernel_s_after_previews_are_the_results_their_edits_make");
     let inputs = Inputs::new(own.project(), modules(), support::settings());
     let mut app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
@@ -3085,10 +3080,7 @@ fn libkernel_s_after_previews_are_the_results_their_edits_make() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_pending_local_names_are_tried_for_the_preview() {
     use atlas_api::{Atlas, Subject, TrialAsk};
-    let store = modules()
-        .parent()
-        .and_then(std::path::Path::parent)
-        .map(std::path::Path::to_path_buf);
+    let store = Some(modules());
     let own = Scratch::new("libkernel_s_pending_local_names_are_tried_for_the_preview");
     let inputs = Inputs::new(own.project(), modules(), support::settings());
     let app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
@@ -3260,10 +3252,7 @@ fn libkernel_s_sysctl_mib_cache_is_proposed_its_padding() {
 
 /// libkernel, opened as the desktop opens it.
 fn kernel_app(own: &Scratch) -> atlas_app::api::App {
-    let store = modules()
-        .parent()
-        .and_then(std::path::Path::parent)
-        .map(std::path::Path::to_path_buf);
+    let store = Some(modules());
     let inputs = Inputs::new(own.project(), modules(), support::settings());
     atlas_app::api::App::open(inputs, store, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"))
@@ -3541,7 +3530,7 @@ fn libkernel_s_get_module_info_list_hands_out_a_return_layout() {
     use atlas_app::workbench::Target;
     let s = Scratch::new("returned");
     own_annotations(&s.0, serde_json::json!({}));
-    let image = modules().join("11.00/system/common/lib/libkernel.sprx");
+    let image = modules().join("ps4/firmware/11.00/system/common/lib/libkernel.sprx");
     let options = atlas_measure::ingest::Options {
         library: "libkernel".into(),
         firmware: Some("11.00".into()),
@@ -3626,4 +3615,33 @@ fn libkernel_s_get_module_info_list_hands_out_a_return_layout() {
         Some(&json!(true)),
         wb.session.names()["structures"][i].get("opaque")
     );
+}
+
+/// ATL-66.2: each dump of the store, read as `store add-firmware` reads a dump before it copies it,
+/// says the platform and the firmware it is filed under: PS4 11.00 and PS5 7.00 by the rows of the
+/// firmware table. The control: against a table without those rows the platform is still read, the
+/// firmware is not, and a note says what the images carry.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn each_dump_of_the_store_reads_as_the_platform_and_firmware_it_is_filed_under() {
+    use atlas_app::commands::store::{read_dump, read_dump_in};
+    let store = modules();
+    for (platform, firmware) in [("ps4", "11.00"), ("ps5", "7.00")] {
+        let dump = store.join(platform).join("firmware").join(firmware);
+        assert!(dump.is_dir(), "{}: not in the store", dump.display());
+        let (keep, _) = atlas_project::Store::select(&dump, false).expect("selected");
+        let read = read_dump(&dump, &keep).expect("read");
+        eprintln!("{platform} {firmware}: {:?}", read.notes);
+        assert_eq!(platform, read.platform, "{}", dump.display());
+        assert_eq!(Some(firmware), read.firmware.as_deref(), "{:?}", read.notes);
+        let bare = read_dump_in(&[], &dump, &keep).expect("read");
+        assert_eq!((platform, None), (bare.platform.as_str(), bare.firmware));
+        assert!(
+            bare.notes
+                .iter()
+                .any(|n| n.contains("which no row of the firmware table")),
+            "{:?}",
+            bare.notes
+        );
+    }
 }

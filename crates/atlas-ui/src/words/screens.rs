@@ -249,7 +249,30 @@ pub const STORE_NOTE: &str = "The project keeps its old store until a new one pa
 pub const USE_STORE: &str = "Use this store";
 pub const DUMP_CAPTION: &str = "Add a firmware dump: it runs in its own row";
 pub const DUMP_TITLE: &str = "Add a firmware dump";
-pub const DUMP_SAY: &str = "Say which firmware it is: the dump is not read before it is copied.";
+/// The box of what a dump says of itself (ATL-59.26).
+pub const READ_FROM_DUMP: &str = "Read from the dump";
+/// A dump or a store being read, nothing shown of it yet.
+pub const READING_IT: &str = "Reading it…";
+/// A dump whose firmware is no row of the firmware table: the person says which.
+pub const FIRMWARE_NOT_READ: &str =
+    "Its firmware is not one the firmware table states: say which it is.";
+
+/// What a dump says of itself, in the box: `PS4 · firmware 9.00 · 4 files · 353520 bytes`.
+pub fn dump_read(platform: &str, firmware: Option<&str>, files: u64, bytes: u64) -> String {
+    let firmware = firmware.map_or_else(
+        || "firmware not read".to_string(),
+        |f| format!("firmware {f}"),
+    );
+    let files = if files == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{files} files")
+    };
+    format!(
+        "{} · {firmware} · {files} · {bytes} bytes",
+        platform_words(platform)
+    )
+}
 pub const COPY_INTO_STORE: &str = "Copy it into the store";
 pub const DUMP_NOTE: &str =
     "Then, in Project, under \"Where the files are\", its row says how far it is.";

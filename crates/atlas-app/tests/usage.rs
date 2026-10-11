@@ -54,7 +54,7 @@ fn wb(dir: &Path, reversed: bool) -> Workbench {
         .expect("opens")
         .with_tools(support::tools().clone());
     Workbench::new(session).with_xrefs(Xrefs::new(Config {
-        modules,
+        modules: dir.to_path_buf(),
         corpora: None,
         cache: Some(dir.join("ps4-abi-xrefs")),
         measured_dir: None,

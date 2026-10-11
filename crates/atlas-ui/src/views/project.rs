@@ -1232,7 +1232,7 @@ impl ProjectView {
                 match atlas.store_at(atlas.revision(), &path) {
                     Err(Refusal::Loading) => {
                         ui.label(
-                            RichText::new("Reading it…")
+                            RichText::new(words::READING_IT)
                                 .font(t.font(t.text.small))
                                 .color(t.colour.muted),
                         );
@@ -1348,22 +1348,29 @@ impl ProjectView {
             return;
         };
         let (caption, title, say) = match panel {
-            Panel::Title => (words::TITLE_CAPTION, words::TITLE_TITLE, words::TITLE_SAY),
-            _ => (words::DUMP_CAPTION, words::DUMP_TITLE, words::DUMP_SAY),
+            Panel::Title => (
+                words::TITLE_CAPTION,
+                words::TITLE_TITLE,
+                Some(words::TITLE_SAY),
+            ),
+            // Board `ProjectDialogs`: the dump's folder alone, what is read of it below it.
+            _ => (words::DUMP_CAPTION, words::DUMP_TITLE, None),
         };
         let mut start = false;
         let mut close = false;
         DialogCard::new(caption, title)
             .note(words::DUMP_NOTE)
             .show(ui, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(say)
-                            .font(t.font(t.text.small))
-                            .color(t.colour.soft),
-                    )
-                    .wrap(),
-                );
+                if let Some(say) = say {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(say)
+                                .font(t.font(t.text.small))
+                                .color(t.colour.soft),
+                        )
+                        .wrap(),
+                    );
+                }
                 let refused = |key: &str| jobs.refusal_of(Some(key));
                 match &mut form {
                     Form::AddFirmware {
@@ -1380,24 +1387,73 @@ impl ProjectView {
                             refused("dump").as_deref(),
                             focus.is_some(),
                         );
-                        start |= field(
-                            ui,
-                            "platform",
-                            "platform",
-                            "platform",
-                            platform,
-                            refused("platform").as_deref(),
-                            false,
-                        );
-                        start |= field(
-                            ui,
-                            "firmware",
-                            "firmware",
-                            "firmware",
-                            firmware,
-                            refused("firmware").as_deref(),
-                            false,
-                        );
+                        // ATL-59.26: read as it is typed, nothing copied; the job is asked with
+                        // the platform and the firmware read, the firmware typed where the
+                        // firmware table states none for what the dump carries.
+                        let typed = dump.trim().to_string();
+                        let read =
+                            (!typed.is_empty()).then(|| atlas.dump_at(atlas.revision(), &typed));
+                        match read {
+                            None => {}
+                            Some(Err(Refusal::Loading)) => {
+                                ui.label(
+                                    RichText::new(words::READING_IT)
+                                        .font(t.font(t.text.small))
+                                        .color(t.colour.muted),
+                                );
+                            }
+                            Some(Err(r)) if refused("dump").is_none() => {
+                                let why = match &r {
+                                    Refusal::Refused { why, .. } => words::plain(why),
+                                    other => words::refusal(other),
+                                };
+                                crate::blocks::Refused::new(&why).show(ui);
+                            }
+                            Some(Err(_)) => {}
+                            Some(Ok(read)) => {
+                                platform.clone_from(&read.platform);
+                                if let Some(f) = &read.firmware {
+                                    firmware.clone_from(f);
+                                }
+                                let mut lines = vec![(
+                                    words::dump_read(
+                                        &read.platform,
+                                        read.firmware.as_deref(),
+                                        read.files,
+                                        read.bytes,
+                                    ),
+                                    Ink::Fg,
+                                )];
+                                lines.extend(
+                                    read.notes.iter().map(|n| (words::plain(n), Ink::Muted)),
+                                );
+                                dialog_card::found(ui, words::READ_FROM_DUMP, &lines);
+                                if read.firmware.is_none() {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(words::FIRMWARE_NOT_READ)
+                                                .font(t.font(t.text.small))
+                                                .color(t.colour.soft),
+                                        )
+                                        .wrap(),
+                                    );
+                                    start |= field(
+                                        ui,
+                                        "firmware",
+                                        "firmware",
+                                        "firmware",
+                                        firmware,
+                                        refused("firmware").as_deref(),
+                                        false,
+                                    );
+                                } else if let Some(why) = refused("firmware") {
+                                    crate::blocks::Refused::new(&why).show(ui);
+                                }
+                                if let Some(why) = refused("platform") {
+                                    crate::blocks::Refused::new(&why).show(ui);
+                                }
+                            }
+                        }
                     }
                     Form::AddTitle { dir, id } => {
                         start |= field(

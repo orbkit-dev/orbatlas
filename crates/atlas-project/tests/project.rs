@@ -7,7 +7,7 @@ use std::path::Path;
 
 use atlas_project::project::{Needs, FORMAT};
 use atlas_project::{Finding, Pin, Project, ProjectFile, Store, Tool, PROJECT_FILE};
-use support::{elf, write, Scratch};
+use support::{elf, says, write, Scratch};
 
 fn tool(digest: char) -> Tool {
     Tool {
@@ -33,7 +33,7 @@ sets = "sets"
 hardware = "hardware"
 
 [store]
-needs = ["ps4/firmware/1.00", "ps4/callers/npxs", "hardware"]
+needs = ["ps4/firmware/1.00", "ps5/firmware/7.00", "ps4/callers/npxs", "hardware"]
 
 [pins.freebsd-11]
 source = "https://github.com/freebsd/freebsd-src"
@@ -102,7 +102,7 @@ fn create_writes_the_file_and_the_directories_and_open_reads_back_the_same() {
 #[test]
 fn a_full_file_parses_and_saves_to_text_that_parses_to_the_same() {
     let file = parse(FULL).expect("parses");
-    assert_eq!(3, file.store.needs.len());
+    assert_eq!(4, file.store.needs.len());
     assert_eq!(
         Some("external/ps4libdoc/source.json"),
         file.pins["ps4libdoc"].commits.as_deref()
@@ -192,7 +192,7 @@ fn checked(s: &Scratch) -> (Project, Store) {
         &elf(b"tiny"),
     );
     store
-        .add_firmware(&s.0.join("dump"), "ps4", "1.00")
+        .add_firmware(&s.0.join("dump"), "ps4", "1.00", &says("ps4", None))
         .expect("added");
     (Project::open(&root).expect("opened"), store)
 }

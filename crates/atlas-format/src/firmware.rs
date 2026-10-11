@@ -2,53 +2,84 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The firmware table (ps4-abi decision-29 §6): every firmware this repository measures, as the stated way a
-//! console run names it (ps4-abi ABI-90). The reference row is ps4-abi decision-23's. `ingest-klog` holds every run
-//! to a row and routes its facts by it; docs/hardware-schema.md, "The firmware table". In
-//! atlas-format (decision-8) because atlas-measure routes a run by it and atlas-generate reads it.
+//! console run names it (ps4-abi ABI-90) and the words a dump of it carries (ATL-66.2). The reference row is
+//! ps4-abi decision-23's. `ingest-klog` holds every run to a row and routes its facts by it; `store
+//! add-firmware` holds a dump to one where a row states what the dump carries; docs/hardware-schema.md, "The
+//! firmware table". In atlas-format (decision-8) because atlas-measure routes a run by it and atlas-generate
+//! reads it.
 
 use serde_json::{json, Value};
 
 use crate::conventions::REFERENCE;
 
-/// One firmware, as a person stated it from the first stamp its console printed. ⚠ A stated row, not
-/// a derivation: no rule from the stamp's string to the firmware's name is claimed, so a stamp that
-/// is no row's names no firmware this repository describes.
+/// One firmware, as a person stated it from the first stamp its console printed or the first dump of
+/// it. ⚠ A stated row, not a derivation: no rule from the stamp's string, or from a word a dump
+/// carries, to the firmware's name is claimed, so a stamp or a dump that is no row's names no
+/// firmware this repository describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Row {
     /// `ps4` or `ps5` ([`atlas_shared::platforms::PLATFORMS`]).
     pub platform: &'static str,
-    /// As `measured/` and the module cache name it, e.g. `11.00`.
+    /// As `measured/` and the store name it, e.g. `11.00`.
     pub firmware: &'static str,
     /// What `sceKernelGetSystemSwVersion` gave, as a run's stamp prints it: the string and the value.
-    pub stamp: &'static str,
-    pub value: u32,
+    /// `None`: no console run of this firmware has printed one, so no run is held to the row.
+    pub stamp: Option<(&'static str, u32)>,
     /// The SDK a process built for this firmware carries (ps4-abi decision-29 §4, `sdk_since`), observed on
     /// its console. `None`: not yet stated.
     pub sdk: Option<u32>,
+    /// What the firmware's own images carry in their param block (the module param a module's
+    /// `PT_SCE_MODULEPARAM` maps, the process param an executable's `PT_SCE_PROCPARAM` maps), read
+    /// from a dump of it: `(offset in the block, the u32 there)`, as the most images of the dump carry
+    /// them (ATL-66.2). A dump whose images carry these words most is a dump of this firmware. What
+    /// the words mean is not claimed. Empty: no dump of it was read.
+    pub carried: &'static [(u32, u32)],
 }
 
-/// Every stated row. A person adds one in a tool commit, from the first stamp a new console prints.
+/// Every stated row. A person adds one in a tool commit, from the first stamp a new console prints
+/// or the first dump of a firmware.
+///
 /// The reference row's `sdk` is not stated: the one value seen (0x11008001, run 2026-09-26-modlist)
 /// is GoldHEN's payloader's, printed before the stamp recorded it (ps4-abi ABI-114), and a row states what a
-/// process built for the firmware carries.
-pub const ROWS: &[Row] = &[Row {
-    platform: "ps4",
-    firmware: REFERENCE,
-    stamp: "11.008.001",
-    value: 0x1100_8001,
-    sdk: None,
-}];
+/// process built for the firmware carries. Its `carried` word was read from the store's 11.00 dump
+/// (2026-10-11): 387 of its 413 module params carry 0x11008001 at +0x10, the others older words.
+///
+/// PS5 7.00 (ATL-66.2) is read from the first PS5 dump (owner, 2026-10-11) and from nothing else: no
+/// console run has printed a stamp for it, so it has none, and no `sdk` is stated. 521 of its 537
+/// images carry a module param (version 3 at +0xc): 0x10590001 at +0x10 in every one, 0x07000044 at
+/// +0x14 in 505 of them (the others 0x07000002 to 0x07000038). 14 carry a process param (version 5),
+/// the same two words in 13 of them; 2 carry neither. libkernel names the sysctls
+/// `kern.sdk_version` and `kern.ps4_sdk_version`; which word is which is not read.
+pub const ROWS: &[Row] = &[
+    Row {
+        platform: "ps4",
+        firmware: REFERENCE,
+        stamp: Some(("11.008.001", 0x1100_8001)),
+        sdk: None,
+        carried: &[(0x10, 0x1100_8001)],
+    },
+    Row {
+        platform: "ps5",
+        firmware: "7.00",
+        stamp: None,
+        sdk: None,
+        carried: &[(0x10, 0x1059_0001), (0x14, 0x0700_0044)],
+    },
+];
 
 /// The reference row's stamp, as ps4-abi ABI-90 stated it.
-pub const REFERENCE_STAMP: (&str, u32) = (ROWS[0].stamp, ROWS[0].value);
+pub const REFERENCE_STAMP: (&str, u32) = match ROWS[0].stamp {
+    Some(s) => s,
+    None => panic!("the reference row has a stamp"),
+};
 
 /// The row whose stamp is `firmware <string> (0x<hex>)`, in `rows`. Both fields must be the row's:
-/// the string alone, or the value alone, is not enough.
+/// the string alone, or the value alone, is not enough. A row with no stamp is no run's.
 pub fn row_of_stamp<'r>(rows: &'r [Row], string: &str, hex: &str) -> Result<&'r Row, String> {
     let value = u32::from_str_radix(hex, 16)
         .map_err(|_| format!("the stamp's firmware value 0x{hex} is not a 32-bit number"))?;
     rows.iter()
-        .find(|r| (r.stamp, r.value) == (string, value))
+        .find(|r| r.stamp == Some((string, value)))
         .ok_or_else(|| {
             format!(
                 "the stamp says firmware {string} (0x{value:08x}), which is not the reference \
@@ -60,12 +91,14 @@ pub fn row_of_stamp<'r>(rows: &'r [Row], string: &str, hex: &str) -> Result<&'r 
 }
 
 /// The row a run record's `firmware` names in `rows`: the row's firmware as a person wrote it in a
-/// flat record, or its stamp's string, which `ps4-abi record` copies into a directory record.
+/// flat record, or its stamp's string, which `ps4-abi record` copies into a directory record. Only a
+/// row with a stamp is a run's: a firmware no console run has stamped names no run's row.
 pub fn row_of_record<'r>(rows: &'r [Row], firmware: Option<&str>) -> Result<&'r Row, String> {
     match firmware {
         Some(f) => rows
             .iter()
-            .find(|r| f == r.firmware || f == r.stamp)
+            .filter(|r| r.stamp.is_some())
+            .find(|r| f == r.firmware || r.stamp.is_some_and(|(s, _)| s == f))
             .ok_or_else(|| {
                 format!(
                     "the record says firmware {f}, which is not the reference firmware {REFERENCE} \
@@ -80,14 +113,22 @@ pub fn row_of_record<'r>(rows: &'r [Row], firmware: Option<&str>) -> Result<&'r 
     }
 }
 
+/// The row of `platform` in `rows` whose `carried` words are all among `words`, the `(offset, u32)`
+/// of the param block the most images of a dump carry (ATL-66.2); `None` where no row states them.
+pub fn row_of_dump<'r>(rows: &'r [Row], platform: &str, words: &[(u32, u32)]) -> Option<&'r Row> {
+    rows.iter().find(|r| {
+        r.platform == platform
+            && !r.carried.is_empty()
+            && r.carried.iter().all(|w| words.contains(w))
+    })
+}
+
 /// The rows, as a refusal lists them.
 fn stated(rows: &[Row]) -> String {
     rows.iter()
-        .map(|r| {
-            format!(
-                "{} {} stamped {} (0x{:08x})",
-                r.platform, r.firmware, r.stamp, r.value
-            )
+        .map(|r| match r.stamp {
+            Some((s, v)) => format!("{} {} stamped {s} (0x{v:08x})", r.platform, r.firmware),
+            None => format!("{} {} (no run stamped it)", r.platform, r.firmware),
         })
         .collect::<Vec<_>>()
         .join(", ")

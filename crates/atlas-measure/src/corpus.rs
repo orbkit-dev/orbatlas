@@ -15,28 +15,36 @@ use atlas_probe::ProbeConfig;
 use serde_json::{json, Map, Value};
 
 use crate::ceilings::Corpus;
+use atlas_image::sce::Platform;
 
 // The callers schema, a corpus id's spelling and the retail decision (decision-8), and whether a
 // corpus is a retail title's.
 use atlas_format::conventions::is_retail;
 use atlas_format::schema::{valid_corpus_id, CALLERS, RETAIL_DECISION};
 
-/// Refuse a title by its path when it is neither Sony's application (`NPXS`) nor a PS4 retail
-/// title (`CUSA`, ps4-abi decision-13): a component that is a title id with any other prefix, alone or
-/// followed by a dash (`PPSA01341-app0`). Carried from ps4-abi's `callsites::check_scope`: which
-/// titles a corpus may hold is the measurement's rule, not a fact of an image.
-pub fn check_scope(path: &std::path::Path) -> Result<(), String> {
+/// Refuse a title by its path when it is not one a corpus of `platform` may hold: Sony's
+/// application (`NPXS`) on either; a PS4 retail title (`CUSA`, ps4-abi decision-13) among PS4's
+/// callers, a PS5 title (`PPSA`, ps4-abi decision-31: a caller of PS5 modules only) among PS5's. A
+/// component is a title id with any prefix, alone or followed by a dash (`PPSA01341-app0`).
+/// Carried from ps4-abi's `callsites::check_scope`: which titles a corpus may hold is the
+/// measurement's rule, not a fact of an image.
+pub fn check_scope(path: &std::path::Path, platform: Platform) -> Result<(), String> {
+    let (retail, rule) = match platform {
+        Platform::Ps4 => ("CUSA", "a PS4 retail title (CUSA, decision-13)"),
+        Platform::Ps5 => ("PPSA", "a PS5 title (PPSA, decision-31)"),
+    };
     for part in path.components() {
         let p = part.as_os_str().to_string_lossy();
         let b = p.as_bytes();
         let title = (b.len() == 9 || b.get(9) == Some(&b'-'))
             && b[..4].iter().all(u8::is_ascii_uppercase)
             && b[4..9].iter().all(u8::is_ascii_digit);
-        if title && !matches!(&p[..4], "NPXS" | "CUSA") {
+        if title && !matches!(&p[..4], "NPXS") && &p[..4] != retail {
             return Err(format!(
-                "{}: {p} is neither Sony's application (NPXS) nor a PS4 retail title (CUSA, \
-                 decision-13); PS5 titles wait on ABI-36",
-                path.display()
+                "{}: {p} is neither Sony's application (NPXS) nor {rule}, so it is no caller of \
+                 {} modules",
+                path.display(),
+                platform.name()
             ));
         }
     }

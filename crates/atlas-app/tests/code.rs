@@ -61,7 +61,7 @@ fn wb_with(dir: &Path, flags: &[&str]) -> Workbench {
         .with_tools(support::tools().clone())
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
-    let code = Code::open(&cache, session.measured());
+    let code = Code::open(dir, session.measured());
     Workbench::new(session).with_code(code)
 }
 
@@ -150,7 +150,7 @@ fn a_missing_image_says_what_to_copy_in_place_of_the_code() {
     let passes_shown = export(&mut wb, &passes);
     std::fs::remove_file(dir.join("ps4/firmware/1.00/system/common/lib/libSceTiny.sprx"))
         .expect("removed");
-    wb.code = Some(Code::open(&dir.join("ps4/firmware"), wb.session.measured()));
+    wb.code = Some(Code::open(&dir, wb.session.measured()));
     std::fs::remove_dir_all(&dir).ok();
     let shown = code_text(&wb, &passes_shown).join("\n");
     assert!(

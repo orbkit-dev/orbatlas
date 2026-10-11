@@ -76,7 +76,7 @@ fn c_of(dir: &Path, measured: &serde_json::Value, function: &str, options: bool)
     let g = support::settings().decomp;
     assert!(g.binary.is_file(), "no decomp: run `cargo xtask bootstrap`");
     let names = BTreeMap::from([(nid("memcpy"), "memcpy".to_string())]);
-    let mut code = Code::open(&dir.join("ps4/firmware"), session.measured())
+    let mut code = Code::open(dir, session.measured())
         .with_names(names)
         .with_ghidra(g);
     if !options {

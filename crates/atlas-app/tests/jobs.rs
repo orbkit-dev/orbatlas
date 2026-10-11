@@ -52,7 +52,14 @@ impl World {
         std::fs::copy(&caller, apps.join("app.sprx")).expect("copy");
         let store = s.0.join("store");
         Store::init(&store)
-            .and_then(|st| st.add_firmware(&s.0.join("dump"), "ps4", "11.00"))
+            .and_then(|st| {
+                st.add_firmware(
+                    &s.0.join("dump"),
+                    "ps4",
+                    "11.00",
+                    &atlas_app::commands::store::read_dump,
+                )
+            })
             .expect("a store");
         let project = s.0.join("project");
         std::fs::create_dir_all(&project).expect("mkdir");
@@ -388,6 +395,15 @@ fn the_store_s_adds_add_and_each_refusal_names_its_field() {
             .map(|g| g.group)
             .collect()
     };
+    assert_eq!(groups(&app), vec!["ps4/firmware/11.00".to_string()]);
+    // ATL-66.2: the job reads the dump as `store add-firmware` does, and a platform its images are
+    // not laid out for fails it, nothing added; the control is the add below.
+    let (id, p) = run(&mut app, firmware(&dump, "ps5", "9.00")).expect("started");
+    assert!(
+        matches!(&p.state, JobState::Failed { why } if why.contains("its images are laid out for ps4, and the platform given is ps5")),
+        "{p:?}"
+    );
+    assert!(app.finish_job(id).is_err(), "a failed job applies nothing");
     assert_eq!(groups(&app), vec!["ps4/firmware/11.00".to_string()]);
     for job in [
         firmware(&dump, "ps4", "9.00"),

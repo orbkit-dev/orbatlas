@@ -183,13 +183,13 @@ pub fn open(
     let home = locator.home.as_deref();
     let hints = home.map(|h| h.join(super::hints::CACHE));
     let inputs = Inputs {
-        corpora: Some(store.root.join("ps4").join("callers")),
+        corpora: Some(store.root.clone()),
         xrefs_cache: home.map(atlas_measure::xrefs::cache_dir),
         hints: hints.filter(|h| h.is_dir()),
         home: home.map(Path::to_path_buf),
         sweep_cache: Some(super::measure::sweep_cache(None, home)),
         review_cache: home.map(|h| h.join(crate::commands::review::CACHE)),
-        ..Inputs::new(root, store.root.join("ps4").join("firmware"), settings)
+        ..Inputs::new(root, store.root.clone(), settings)
     };
     let shown = canonical.display().to_string();
     let app = App::open(inputs, Some(store.root.clone()), &library, &shown)?

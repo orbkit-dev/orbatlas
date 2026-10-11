@@ -4,7 +4,7 @@
 mod support;
 
 use atlas_project::store::{hash_file, Store};
-use support::{elf, listed, param_sfo, self_file, write, Scratch};
+use support::{elf, listed, param_sfo, says, self_file, write, Scratch};
 
 #[test]
 fn init_makes_an_empty_store_and_the_controls_refuse_a_second_and_a_full_directory() {
@@ -88,7 +88,9 @@ fn add_firmware_copies_every_elf_and_self_by_magic_and_the_controls_are_refused(
         &dump.join("system/priv/lib/libFake.sprx"),
         b"a .sprx without the magic",
     );
-    let added = store.add_firmware(&dump, "ps4", "1.00").expect("added");
+    let added = store
+        .add_firmware(&dump, "ps4", "1.00", &says("ps4", None))
+        .expect("added");
     assert_eq!(
         vec![
             "ps4/firmware/1.00/system/common/lib/libSceTiny.sprx",
@@ -121,21 +123,25 @@ fn add_firmware_copies_every_elf_and_self_by_magic_and_the_controls_are_refused(
     // Controls: the same firmware again, an unknown platform, a firmware that is not a version,
     // and a dump not laid out as on the console. None records anything.
     assert!(store
-        .add_firmware(&dump, "ps4", "1.00")
+        .add_firmware(&dump, "ps4", "1.00", &says("ps4", None))
         .expect_err("again")
         .0
         .contains("in the store already"));
-    assert!(store.add_firmware(&dump, "ps3", "2.00").is_err());
-    assert!(store.add_firmware(&dump, "ps4", "1").is_err());
     assert!(store
-        .add_firmware(&lib, "ps4", "3.00")
+        .add_firmware(&dump, "ps3", "2.00", &says("ps4", None))
+        .is_err());
+    assert!(store
+        .add_firmware(&dump, "ps4", "1", &says("ps4", None))
+        .is_err());
+    assert!(store
+        .add_firmware(&lib, "ps4", "3.00", &says("ps4", None))
         .expect_err("flat")
         .0
         .contains("no system/"));
     // A dump with no executable in it.
     write(&s.0.join("empty/system/readme"), b"x");
     assert!(store
-        .add_firmware(&s.0.join("empty"), "ps4", "4.00")
+        .add_firmware(&s.0.join("empty"), "ps4", "4.00", &says("ps4", None))
         .is_err());
     assert_eq!(
         2,
@@ -176,7 +182,7 @@ fn a_cancelled_add_takes_back_every_file_it_copied_and_the_manifest_is_as_it_was
         }
     };
     let e = store
-        .add_firmware_watched(&dump, "ps4", "1.00", &stop_at(2))
+        .add_firmware_watched(&dump, "ps4", "1.00", &says("ps4", None), &stop_at(2))
         .expect_err("cancelled");
     assert!(e.0.contains("cancelled after 2 of 3"), "{}", e.0);
     assert_eq!(
@@ -197,13 +203,21 @@ fn a_cancelled_add_takes_back_every_file_it_copied_and_the_manifest_is_as_it_was
     assert_eq!(Ok((1, vec![])), store.verify());
     // Control: watched to the end, both are added and recorded, and can be no more added again.
     store
-        .add_firmware_watched(&dump, "ps4", "1.00", &stop_at(usize::MAX))
+        .add_firmware_watched(
+            &dump,
+            "ps4",
+            "1.00",
+            &says("ps4", None),
+            &stop_at(usize::MAX),
+        )
         .expect("added");
     store
         .add_callers_watched(&title, Some("tinyapps"), None, &stop_at(usize::MAX))
         .expect("added");
     assert_eq!(Ok((6, vec![])), store.verify());
-    assert!(store.add_firmware(&dump, "ps4", "1.00").is_err());
+    assert!(store
+        .add_firmware(&dump, "ps4", "1.00", &says("ps4", None))
+        .is_err());
 }
 
 #[test]
@@ -397,4 +411,77 @@ fn a_project_is_configured_beside_the_store_and_the_controls_refuse_what_is_not_
     assert!(atlas_project::Locator::default()
         .configured_project()
         .is_err());
+}
+
+/// ATL-66.2: the dump is read before anything is copied, and what it says of itself is held to what
+/// was given: another platform, or a firmware a row states other than the one given, is refused
+/// naming both, and a reader that fails refuses the add; none records anything. The reader is told
+/// the files that would be copied. The controls: the same platform and firmware are added, and so
+/// is a dump whose firmware no row states, the firmware given standing, its notes kept.
+#[test]
+fn add_firmware_holds_what_the_dump_says_to_what_was_given() {
+    use std::path::{Path, PathBuf};
+    let s = Scratch::new("read-first");
+    let store = Store::init(&s.store()).expect("made");
+    let dump = s.0.join("dump");
+    write(
+        &dump.join("system/common/lib/libSceTiny.sprx"),
+        &elf(b"tiny"),
+    );
+    write(&dump.join("system/common/lib/notes.txt"), b"not read");
+    let e = store
+        .add_firmware(&dump, "ps4", "7.00", &says("ps5", Some("7.00")))
+        .expect_err("another platform");
+    assert!(
+        e.0.contains("its images are laid out for ps5, and the platform given is ps4"),
+        "{e}"
+    );
+    let e = store
+        .add_firmware(&dump, "ps4", "9.00", &says("ps4", Some("11.00")))
+        .expect_err("another firmware");
+    assert!(
+        e.0.contains("states of ps4 11.00, and the firmware given is 9.00"),
+        "{e}"
+    );
+    let fails = |_: &Path, _: &[PathBuf]| -> Result<atlas_project::Dumped, String> {
+        Err("no image of it reads".into())
+    };
+    let e = store
+        .add_firmware(&dump, "ps4", "9.00", &fails)
+        .expect_err("unread");
+    assert!(e.0.contains("no image of it reads"), "{e}");
+    assert!(
+        listed(&s.store()).is_empty(),
+        "a refused add recorded something"
+    );
+    // The controls.
+    let told = std::sync::Mutex::new(Vec::new());
+    let read = |_: &Path, keep: &[PathBuf]| {
+        told.lock().expect("lock").extend(keep.iter().cloned());
+        Ok(atlas_project::Dumped {
+            platform: "ps4".into(),
+            firmware: None,
+            notes: vec!["no row states what it carries".into()],
+        })
+    };
+    let added = store
+        .add_firmware(&dump, "ps4", "9.00", &read)
+        .expect("added");
+    assert_eq!(
+        vec![PathBuf::from("system/common/lib/libSceTiny.sprx")],
+        *told.lock().expect("lock")
+    );
+    assert_eq!(
+        vec!["no row states what it carries".to_string()],
+        added.notes
+    );
+    let other = s.0.join("other");
+    write(
+        &other.join("system/common/lib/libSceTiny.sprx"),
+        &elf(b"tiny2"),
+    );
+    store
+        .add_firmware(&other, "ps4", "11.00", &says("ps4", Some("11.00")))
+        .expect("added");
+    assert_eq!(2, listed(&s.store()).len());
 }

@@ -24,7 +24,7 @@ use atlas_image::ghidra_image::{self, BinaryImage};
 use atlas_image::image::Image;
 
 pub struct Code {
-    /// The module cache the images are looked up in.
+    /// The store the images are looked up in, each at `<platform>/firmware/<firmware>`.
     cache: PathBuf,
     /// The home directory, where an image the cache lacks is shown as `~/…`.
     home: Option<PathBuf>,
@@ -43,10 +43,10 @@ pub struct Code {
     asked: Cell<usize>,
     /// Whether decomp's print options are sent (ps4-abi ABI-166): always, but for a test's control.
     print_options: bool,
-    /// Per library nothing measures and firmware, the image the store holds of it
+    /// Per platform, library nothing measures and firmware, the image the store holds of it
     /// ([`atlas_measure::module_cache::unmeasured`]) and ps4libdoc's names for its exports, or why
     /// there is none (ps4-abi ABI-136.22).
-    unmeasured: RefCell<BTreeMap<(String, String), Result<Unmeasured, String>>>,
+    unmeasured: RefCell<BTreeMap<UnmeasuredKey, Result<Unmeasured, String>>>,
     /// Per image, the facts decomp would be told, made for a call's card when the image is not
     /// open in decomp (ps4-abi ABI-136.23), with what they rest on.
     facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
@@ -108,6 +108,9 @@ fn exported_callers(elf: &[u8], image: &Image) -> BTreeMap<u64, usize> {
     out
 }
 
+/// (platform, library, firmware) of an unmeasured image.
+type UnmeasuredKey = (String, String, String);
+
 /// The image of a library nothing measures, as the store holds it, and ps4libdoc's names for what
 /// it exports, each hashed to its NID (ps4-abi decision-8).
 #[derive(Debug, Clone)]
@@ -117,8 +120,8 @@ struct Unmeasured {
 }
 
 impl Code {
-    /// The image `measured` was measured from, looked up in `cache`
-    /// (`<store>/ps4/firmware`, ps4-abi decision-32).
+    /// The image `measured` was measured from, looked up in the store at `cache`
+    /// (`<store>/<platform>/firmware/<firmware>`, ps4-abi decision-32, ATL-66.2).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
         let image = open_from(cache, None, measured);
         Code {
@@ -137,7 +140,8 @@ impl Code {
         }
     }
 
-    /// Which image of `library`, which nothing measures, the store holds for `firmware`, in the
+    /// Which image of `library`, which nothing measures, the store holds for the session's platform
+    /// at `firmware`, in the
     /// shape the code reads a measured file's (ps4-abi ABI-136.22); or why the store holds none. Looked for
     /// once per library and firmware.
     pub fn unmeasured(
@@ -146,12 +150,14 @@ impl Code {
         library: &str,
         firmware: &str,
     ) -> Result<serde_json::Value, String> {
-        let key = (library.to_string(), firmware.to_string());
+        let platform = session.selection().platform.clone();
+        let key = (platform.clone(), library.to_string(), firmware.to_string());
         let mut all = self.unmeasured.borrow_mut();
         let found = all.entry(key).or_insert_with(|| {
             let image = atlas_measure::module_cache::unmeasured(
                 &self.cache,
                 self.home.as_deref(),
+                &platform,
                 library,
                 firmware,
             )?;
@@ -176,6 +182,10 @@ impl Code {
             return BTreeMap::new();
         }
         let key = (
+            measured["image"]["platform"]
+                .as_str()
+                .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+                .to_string(),
             measured["library"].as_str().unwrap_or("").to_string(),
             measured["image"]["firmware"]
                 .as_str()

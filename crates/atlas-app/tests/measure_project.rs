@@ -72,7 +72,13 @@ impl World {
 
         let store = s.0.join("store");
         let st = Store::init(&store).expect("a store");
-        st.add_firmware(&dump, "ps4", "11.00").expect("added");
+        st.add_firmware(
+            &dump,
+            "ps4",
+            "11.00",
+            &atlas_app::commands::store::read_dump,
+        )
+        .expect("added");
         st.add_callers(&s.0.join("apps"), Some("tinyapps"), None)
             .expect("added");
 

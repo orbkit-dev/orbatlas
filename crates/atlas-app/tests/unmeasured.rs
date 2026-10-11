@@ -47,8 +47,7 @@ fn wb(dir: &Path, measured: serde_json::Value, external: bool) -> Workbench {
     let mut session = Session::from_parts(path, measured, None)
         .expect("opens")
         .with_tools(support::tools().clone());
-    let cache = dir.join("ps4/firmware");
-    let mut code = Code::open(&cache, session.measured());
+    let mut code = Code::open(dir, session.measured());
     if external {
         let ext = dir.join("external");
         std::fs::create_dir_all(&ext).expect("mkdir");

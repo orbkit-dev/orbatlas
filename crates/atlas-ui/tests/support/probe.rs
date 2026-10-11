@@ -124,6 +124,7 @@ impl Atlas for Probe {
         arg_values(at: Revision, f: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
         project(at: Revision) -> Result<Project, Refusal>;
         store_at(at: Revision, p: &str) -> Result<atlas_api::Store, Refusal>;
+        dump_at(at: Revision, p: &str) -> Result<atlas_api::DumpRead, Refusal>;
         pages_of(at: Revision, f: &FunctionId) -> Result<FunctionPages, Refusal>;
         history(at: Revision) -> Result<History, Refusal>;
         unsaved(at: Revision) -> Result<Unsaved, Refusal>;

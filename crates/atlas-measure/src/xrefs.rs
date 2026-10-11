@@ -56,17 +56,20 @@ pub struct Source {
     pub corpus: Corpus,
 }
 
-/// The system modules of `firmware` in the module cache (`<modules>/<firmware>/system/common/lib`,
-/// and `system/priv/lib` where it exists), then every directory of `corpora`, by name. A missing
+/// The system modules of `platform` at `firmware` in the store at `store`
+/// (`<store>/<platform>/firmware/<firmware>/system/common/lib`, and `system/priv/lib` where it
+/// exists), then every directory of `<corpora>/<platform>/callers` (`corpora` a store too), by
+/// name: a platform's callers only (ps4-abi decision-31, ATL-66.2). A missing
 /// corpora directory is no corpus; a missing module directory is an error, since without it the
 /// callers in the system are unknown.
 pub fn sources(
-    modules: &Path,
+    store: &Path,
+    platform: atlas_image::sce::Platform,
     firmware: &str,
     corpora: Option<&Path>,
 ) -> Result<Vec<Source>, String> {
     let mut out = Vec::new();
-    let system = modules.join(firmware).join("system");
+    let system = crate::module_cache::firmware_dir(store, platform.name(), firmware).join("system");
     let mut any = false;
     for dir in ["common/lib", "priv/lib"] {
         let root = system.join(dir);
@@ -74,10 +77,13 @@ pub fn sources(
             any = true;
             out.push(Source {
                 id: SYSTEM.into(),
-                corpus: Corpus::scan(
-                    &root,
-                    &format!("system modules, /system/{dir}, firmware {firmware}"),
-                )?,
+                corpus: Corpus {
+                    platform,
+                    ..Corpus::scan(
+                        &root,
+                        &format!("system modules, /system/{dir}, firmware {firmware}"),
+                    )?
+                },
             });
         }
     }
@@ -87,16 +93,20 @@ pub fn sources(
             system.join("common/lib").display()
         ));
     }
-    if let Some(corpora) = corpora.filter(|c| c.is_dir()) {
-        let mut ids: Vec<(String, PathBuf)> = std::fs::read_dir(corpora)
-            .map_err(|e| format!("{}: {e}", corpora.display()))?
+    let callers = corpora.map(|c| c.join(platform.name()).join("callers"));
+    if let Some(callers) = callers.filter(|c| c.is_dir()) {
+        let mut ids: Vec<(String, PathBuf)> = std::fs::read_dir(&callers)
+            .map_err(|e| format!("{}: {e}", callers.display()))?
             .flatten()
             .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
             .filter(|(_, p)| p.is_dir())
             .collect();
         ids.sort_by_key(|(id, _)| atlas_format::conventions::rank(id));
         for (id, root) in ids {
-            let corpus = Corpus::scan(&root, &id)?;
+            let corpus = Corpus {
+                platform,
+                ..Corpus::scan(&root, &id)?
+            };
             out.push(Source { id, corpus });
         }
     }
@@ -255,13 +265,17 @@ impl Index {
     /// added to the index as soon as it is done, from its text, so an image's sites are never held
     /// twice as objects.
     pub fn build(sources: &[Source], cache: Option<&Path>) -> Index {
-        let jobs: Vec<(String, String, PathBuf)> = sources
+        let jobs: Vec<(String, String, PathBuf, atlas_image::sce::Platform)> = sources
             .iter()
             .flat_map(|s| {
-                s.corpus
-                    .images
-                    .iter()
-                    .map(|p| (s.id.clone(), s.corpus.label(p), p.clone()))
+                s.corpus.images.iter().map(|p| {
+                    (
+                        s.id.clone(),
+                        s.corpus.label(p),
+                        p.clone(),
+                        s.corpus.platform,
+                    )
+                })
             })
             .collect();
         let digest = code_digest();
@@ -270,7 +284,7 @@ impl Index {
         let index = std::sync::Mutex::new(Index {
             images: jobs
                 .iter()
-                .map(|(corpus, label, path)| Image {
+                .map(|(corpus, label, path, _)| Image {
                     corpus: corpus.clone(),
                     label: label.clone(),
                     path: path.clone(),
@@ -283,10 +297,10 @@ impl Index {
             for _ in 0..workers {
                 scope.spawn(|| loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some((corpus, label, path)) = jobs.get(i) else {
+                    let Some((corpus, label, path, platform)) = jobs.get(i) else {
                         break;
                     };
-                    let entry = entry(corpus, label, path, cache, &digest);
+                    let entry = entry(corpus, label, path, *platform, cache, &digest);
                     let Ok(mut index) = index.lock() else {
                         break;
                     };
@@ -327,13 +341,20 @@ fn key(digest: &str, corpus: &str, label: &str, sha: &str) -> String {
 
 /// One image's sites, from the cache or read. A failure to read the file is not kept; a failure to
 /// parse it is, since the same bytes fail the same way.
-fn entry(corpus: &str, label: &str, path: &Path, cache: Option<&Path>, digest: &str) -> Entry {
+fn entry(
+    corpus: &str,
+    label: &str,
+    path: &Path,
+    platform: atlas_image::sce::Platform,
+    cache: Option<&Path>,
+    digest: &str,
+) -> Entry {
     let failed = |e: String| Entry {
         sha256: String::new(),
         text: Err(e),
         cached: false,
     };
-    if let Err(e) = crate::corpus::check_scope(path) {
+    if let Err(e) = crate::corpus::check_scope(path, platform) {
         return failed(e);
     }
     // Hashed as it is read, so an image whose entry is cached is never held whole.

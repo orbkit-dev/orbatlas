@@ -219,7 +219,14 @@ pub(super) fn cached_image(
     // before — is that image's reported failure, never a lost worker and a hung sweep.
     let measure = || {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            sweep_image(library, targets, base, &corpus.label(path), &bytes)
+            sweep_image(
+                library,
+                targets,
+                base,
+                corpus.platform,
+                &corpus.label(path),
+                &bytes,
+            )
         }))
         .unwrap_or_else(|p| {
             let why = p

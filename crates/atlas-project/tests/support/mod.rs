@@ -121,3 +121,18 @@ pub fn listed(store: &Path) -> Vec<String> {
         .map(|l| l.split('\t').next().unwrap_or("").to_string())
         .collect()
 }
+
+/// A dump's reader that says what it is told and reads nothing (atlas-app holds the real one, over
+/// the images): `platform`, and `firmware` where given.
+pub fn says(
+    platform: &'static str,
+    firmware: Option<&'static str>,
+) -> impl Fn(&Path, &[PathBuf]) -> Result<atlas_project::Dumped, String> {
+    move |_, _| {
+        Ok(atlas_project::Dumped {
+            platform: platform.into(),
+            firmware: firmware.map(Into::into),
+            notes: Vec::new(),
+        })
+    }
+}

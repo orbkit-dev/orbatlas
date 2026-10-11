@@ -41,9 +41,11 @@ pub fn caller_listing(
 /// Where the index and the runs are read from.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// The modules, `<store>/ps4/firmware` (ps4-abi decision-32).
+    /// The store whose modules are indexed, `<store>/<platform>/firmware/<firmware>` (ps4-abi
+    /// decision-32, ATL-66.2).
     pub modules: PathBuf,
-    /// The corpora, `<store>/ps4/callers`; `None` indexes the system modules alone.
+    /// The store whose corpora are indexed with them, `<store>/<platform>/callers` (a platform's
+    /// callers only, ps4-abi decision-31); `None` indexes the system modules alone.
     pub corpora: Option<PathBuf>,
     /// Where each image's sites are kept, `~/.cache/ps4-abi-xrefs`; `None` keeps nothing.
     pub cache: Option<PathBuf>,
@@ -157,7 +159,7 @@ type Context = (Runs, String, BTreeMap<u64, String>);
 pub struct Xrefs {
     config: Config,
     /// The index and the firmware it was built for, once built.
-    index: Option<(String, Result<Index, String>)>,
+    index: Option<((String, String), Result<Index, String>)>,
     /// The run files of the library they were read for, by its image's sha256 (ATL-38): read once,
     /// not for every site listed; measured/ changed under the session opens another workbench.
     runs: Option<((String, String), Runs)>,
@@ -172,19 +174,27 @@ impl Xrefs {
         }
     }
 
-    /// The index for `firmware`, built on first use, and how long building took when it was built.
-    fn index(&mut self, firmware: &str) -> Result<(&Index, Option<f64>), String> {
+    /// The index for `platform` at `firmware`, built on first use, and how long building took when
+    /// it was built. The system modules are the store's `modules`; the corpora, `corpora`'s, are
+    /// the same platform's.
+    fn index(&mut self, platform: &str, firmware: &str) -> Result<(&Index, Option<f64>), String> {
         let mut took = None;
-        if self.index.as_ref().is_none_or(|(fw, _)| fw != firmware) {
+        let key = (platform.to_string(), firmware.to_string());
+        if self.index.as_ref().is_none_or(|(k, _)| *k != key) {
             let started = std::time::Instant::now();
-            let built = xrefs::sources(
-                &self.config.modules,
-                firmware,
-                self.config.corpora.as_deref(),
-            )
-            .map(|s| Index::build(&s, self.config.cache.as_deref()));
+            let built = atlas_image::sce::Platform::named(platform)
+                .ok_or_else(|| format!("{platform:?} is not a platform"))
+                .and_then(|p| {
+                    xrefs::sources(
+                        &self.config.modules,
+                        p,
+                        firmware,
+                        self.config.corpora.as_deref(),
+                    )
+                })
+                .map(|s| Index::build(&s, self.config.cache.as_deref()));
             took = Some(started.elapsed().as_secs_f64());
-            self.index = Some((firmware.to_string(), built));
+            self.index = Some((key, built));
         }
         match &self.index {
             Some((_, Ok(index))) => Ok((index, took)),
@@ -220,12 +230,14 @@ impl Xrefs {
     /// Every site of `nid` of `session`'s current library, or why there is none.
     pub fn sites(&mut self, session: &Session, nid: &str) -> Result<Sites, String> {
         let library = session.library().to_string();
-        let firmware = session.measured()["image"]["firmware"]
+        let image = &session.measured()["image"];
+        let firmware = image["firmware"].as_str().unwrap_or("").to_string();
+        let platform = image["platform"]
             .as_str()
-            .unwrap_or("")
+            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
             .to_string();
         let (files, own_image, labels) = self.context(session)?;
-        let (index, took) = self.index(&firmware)?;
+        let (index, took) = self.index(&platform, &firmware)?;
         let shown = session
             .functions()
             .into_iter()

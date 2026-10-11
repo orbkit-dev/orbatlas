@@ -670,6 +670,14 @@ impl Atlas for App {
         })
     }
 
+    fn dump_at(&self, at: Revision, path: &str) -> Result<atlas_api::DumpRead, Refusal> {
+        self.at(at)?;
+        crate::commands::store::dump_at(Path::new(path)).map_err(|why| Refusal::Refused {
+            field: Some("dump".into()),
+            why,
+        })
+    }
+
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal> {
         self.at(at)?;
         // Its page is written under the name it is shown by, in whichever library it is: names/'s,

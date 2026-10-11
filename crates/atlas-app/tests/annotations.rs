@@ -52,7 +52,7 @@ fn workbench(dir: &Path, measured: &serde_json::Value) -> Workbench {
         .expect("annotations/");
     let g = support::settings().decomp;
     assert!(g.binary.is_file(), "no decomp: run `cargo xtask bootstrap`");
-    let code = Code::open(&dir.join("ps4/firmware"), session.measured()).with_ghidra(g);
+    let code = Code::open(dir, session.measured()).with_ghidra(g);
     Workbench::new(session).with_code(code)
 }
 

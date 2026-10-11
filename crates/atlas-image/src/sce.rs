@@ -21,7 +21,7 @@ use atlas_shared::sce::{
     DT_PS5_EXPORT_LIB, DT_PS5_IMPORT_LIB, DT_PS5_MODULE_INFO, DT_PS5_NEEDED_MODULE,
     DT_SCE_EXPORT_LIB, DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE,
     DT_SCE_PLTRELSZ, DT_SCE_RELA, DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMTAB,
-    DT_SCE_SYMTABSZ, PT_SCE_DYNLIBDATA, PT_SCE_RELRO,
+    DT_SCE_SYMTABSZ, PT_SCE_DYNLIBDATA, PT_SCE_MODULEPARAM, PT_SCE_PROCPARAM, PT_SCE_RELRO,
 };
 
 const PT_LOAD: u32 = 1;
@@ -148,6 +148,13 @@ impl Platform {
             Platform::Ps4 => "ps4",
             Platform::Ps5 => "ps5",
         }
+    }
+
+    /// The platform the store and a measured file name `name`, if any.
+    pub fn named(name: &str) -> Option<Platform> {
+        [Platform::Ps4, Platform::Ps5]
+            .into_iter()
+            .find(|p| p.name() == name)
     }
 
     /// How atlas-probe maps and relocates an image of this platform: PS4's [`load_spec`], and on
@@ -303,10 +310,17 @@ impl Tables {
     }
 }
 
-/// The tables of `d`, its platform read from what it carries: `PT_SCE_DYNLIBDATA` is PS4's, the
-/// module info tag `DT_PS5_MODULE_INFO` PS5's; neither is [`SceError::NotSce`], both
-/// [`SceError::BothPlatforms`].
-pub(crate) fn tables(d: &[u8]) -> Result<Tables, SceError> {
+/// What the program headers and the dynamic section of `d` say, read once: by [`tables`] for the
+/// tables, by [`platform`] alone for a dump read before it is copied (ATL-66.2).
+struct Layout {
+    platform: Platform,
+    tags: Vec<(u64, u64)>,
+    dynlib: Option<u64>,
+    /// (vaddr, file offset, file size) of every PT_LOAD: where an address lies in the file.
+    loads: Vec<(u64, u64, u64)>,
+}
+
+fn layout(d: &[u8]) -> Result<Layout, SceError> {
     if d.get(..4) != Some(b"\x7fELF".as_slice()) {
         return Err(SceError::NotElf);
     }
@@ -315,7 +329,6 @@ pub(crate) fn tables(d: &[u8]) -> Result<Tables, SceError> {
     let phnum = u64::from(u16_at(d, 0x38, "the program header count")?);
     let mut dynamic = None;
     let mut dynlib = None;
-    // (vaddr, file offset, file size) of every PT_LOAD: where an address lies in the file.
     let mut loads = Vec::new();
     for i in 0..phnum {
         let at = phoff + i * phentsize;
@@ -346,6 +359,88 @@ pub(crate) fn tables(d: &[u8]) -> Result<Tables, SceError> {
         (Some(_), true) => return Err(SceError::BothPlatforms),
         (None, false) => return Err(SceError::NotSce),
     };
+    Ok(Layout {
+        platform,
+        tags,
+        dynlib,
+        loads,
+    })
+}
+
+/// The platform of the image in `d`, read from what it carries as [`tables`] reads it, and nothing
+/// more of the image: `PT_SCE_DYNLIBDATA` is PS4's, the module info tag `DT_PS5_MODULE_INFO` PS5's.
+pub fn platform(d: &[u8]) -> Result<Platform, SceError> {
+    layout(d).map(|l| l.platform)
+}
+
+/// The magic a module param carries at +8.
+pub const MODULE_PARAM_MAGIC: u32 = 0x3C13_F4BF;
+/// The magic a process param carries at +8, `ORBI`.
+pub const PROCESS_PARAM_MAGIC: u32 = 0x4942_524F;
+
+/// The param block an image carries, read as far as a dump is told apart by it (ATL-66.2): a
+/// module's module param (`PT_SCE_MODULEPARAM`, [`MODULE_PARAM_MAGIC`] at +8) or an executable's
+/// process param (`PT_SCE_PROCPARAM`, [`PROCESS_PARAM_MAGIC`] at +8), a u64 size at +0. What the
+/// words mean is not claimed here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Param {
+    /// A process param rather than a module param.
+    pub process: bool,
+    /// The u32 at +0xc.
+    pub version: u32,
+    /// `(offset, u32)` at +0x10 and +0x14, each where the block's size reaches past it.
+    pub words: Vec<(u32, u32)>,
+}
+
+/// The param block of the image in `d` ([`Param`]): its module param, else its process param;
+/// `None` for an image with neither, or a block that lies outside the file, is shorter than 0x14
+/// bytes or lacks its magic.
+pub fn param(d: &[u8]) -> Option<Param> {
+    if d.get(..4) != Some(b"\x7fELF".as_slice()) {
+        return None;
+    }
+    let phoff = u64_at(d, 0x20, "").ok()?;
+    let phentsize = u64::from(u16_at(d, 0x36, "").ok()?);
+    let phnum = u64::from(u16_at(d, 0x38, "").ok()?);
+    let block = |want: u32| {
+        (0..phnum).find_map(|i| {
+            let at = phoff + i * phentsize;
+            (u32_at(d, at, "").ok()? == want)
+                .then(|| Some((u64_at(d, at + 8, "").ok()?, u64_at(d, at + 32, "").ok()?)))?
+        })
+    };
+    let read = |(offset, filesz): (u64, u64), magic: u32, process: bool| -> Option<Param> {
+        let size = u64_at(d, offset, "").ok()?.min(filesz);
+        if size < 0x14 || u32_at(d, offset + 8, "").ok()? != magic {
+            return None;
+        }
+        let words = [0x10u32, 0x14]
+            .into_iter()
+            .filter(|w| u64::from(*w) + 4 <= size)
+            .map(|w| Some((w, u32_at(d, offset + u64::from(w), "").ok()?)))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Param {
+            process,
+            version: u32_at(d, offset + 0xc, "").ok()?,
+            words,
+        })
+    };
+    match block(PT_SCE_MODULEPARAM) {
+        Some(b) => read(b, MODULE_PARAM_MAGIC, false),
+        None => read(block(PT_SCE_PROCPARAM)?, PROCESS_PARAM_MAGIC, true),
+    }
+}
+
+/// The tables of `d`, its platform read from what it carries: `PT_SCE_DYNLIBDATA` is PS4's, the
+/// module info tag `DT_PS5_MODULE_INFO` PS5's; neither is [`SceError::NotSce`], both
+/// [`SceError::BothPlatforms`].
+pub(crate) fn tables(d: &[u8]) -> Result<Tables, SceError> {
+    let Layout {
+        platform,
+        tags,
+        dynlib,
+        loads,
+    } = layout(d)?;
     let mut t = Tables {
         platform,
         tags,

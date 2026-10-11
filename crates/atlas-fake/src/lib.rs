@@ -191,6 +191,9 @@ pub struct Recording {
     pub progress: Option<atlas_api::ProjectProgress>,
     #[serde(default)]
     pub stores: Vec<atlas_api::Store>,
+    /// ATL-59.26: each firmware dump read before it is added, by its directory.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dumps: Vec<atlas_api::DumpRead>,
     #[serde(default)]
     pub function_pages: Vec<atlas_api::FunctionPages>,
     /// The code view's answers (ATL-2.4).
@@ -1137,6 +1140,19 @@ impl Atlas for Fake {
     fn store_at(&self, at: Revision, path: &str) -> Result<atlas_api::Store, Refusal> {
         self.at(at)?;
         project::store_of(&self.recording.stores, path)
+    }
+
+    fn dump_at(&self, at: Revision, path: &str) -> Result<atlas_api::DumpRead, Refusal> {
+        self.at(at)?;
+        self.recording
+            .dumps
+            .iter()
+            .find(|d| d.dump == path)
+            .cloned()
+            .ok_or_else(|| Refusal::Refused {
+                field: Some("dump".into()),
+                why: format!("no dump was recorded at {path}"),
+            })
     }
 
     fn pages_of(

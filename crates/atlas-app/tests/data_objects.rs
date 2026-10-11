@@ -72,7 +72,7 @@ fn wb(
         .iter()
         .map(|(n, name)| (n.to_string(), name.to_string()))
         .collect();
-    let code = Code::open(&cache, session.measured())
+    let code = Code::open(dir, session.measured())
         .with_names(known)
         .with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)

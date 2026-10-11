@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The image a measured file was measured from, looked up in the store (ps4-abi ABI-46, doc-5 §4,
-//! ps4-abi decision-32): `<store>/ps4/firmware/<firmware>/<console path>`, and only that image. Its sha256
+//! ps4-abi decision-32): `<store>/<platform>/firmware/<firmware>/<console path>`, the platform the
+//! measured file's image names (absent: PS4), and only that image (ATL-66.2). Its sha256
 //! must be the one `measured/` records; an image from another firmware, or another dump, is refused
 //! with a message that says what to copy and from where. Nothing here writes a file.
 
@@ -16,18 +17,21 @@ use atlas_image::image::Image;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
     pub library: String,
+    /// `ps4` or `ps5`, as the measured file's image names it (absent: PS4).
+    pub platform: String,
     pub firmware: String,
     /// The console path, `/system/common/lib/libkernel.sprx`.
     pub source_path: String,
     pub sha256: String,
-    /// `<cache>/<firmware>/<console path>`.
+    /// `<store>/<platform>/firmware/<firmware>/<console path>`.
     pub path: PathBuf,
     /// The home directory, written `~` where the path is under it.
     pub home: Option<PathBuf>,
 }
 
 impl Wanted {
-    pub fn of(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Wanted, String> {
+    /// The image `measured` names, in the store at `store`.
+    pub fn of(store: &Path, home: Option<&Path>, measured: &Value) -> Result<Wanted, String> {
         let library = measured["library"].as_str().unwrap_or("?").to_string();
         let image: atlas_format::measured::Image =
             atlas_format::measured::read(&measured["image"]).unwrap_or_default();
@@ -41,11 +45,14 @@ impl Wanted {
             field("source_path", image.source_path)?,
             field("sha256", image.sha256)?,
         );
-        let path = cache
-            .join(&firmware)
-            .join(source_path.trim_start_matches('/'));
+        let platform = image
+            .platform
+            .unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.to_string());
+        let path =
+            firmware_dir(store, &platform, &firmware).join(source_path.trim_start_matches('/'));
         Ok(Wanted {
             library,
+            platform,
             firmware,
             source_path,
             sha256,
@@ -72,9 +79,10 @@ impl Wanted {
     fn advice(&self) -> String {
         format!(
             "Copy it from your own console, firmware {fw}, then run:  atlas-cli store \
-             add-firmware <dir> --platform ps4 --firmware {fw}\nAn image from another firmware is not used: \
+             add-firmware <dir> --platform {platform} --firmware {fw}\nAn image from another firmware is not used: \
              its offsets differ, and its code is not what was measured.",
-            fw = self.firmware
+            fw = self.firmware,
+            platform = self.platform
         )
     }
 
@@ -108,10 +116,16 @@ impl Wanted {
     }
 }
 
-/// The bytes of the image `measured` was measured from, as they lie in `cache`, or ps4-abi doc-5 §4's
+/// `<store>/<platform>/firmware/<firmware>`: one firmware's modules, as the store lays them out
+/// (atlas-project's `Store::firmware`, ps4-abi decision-32).
+pub fn firmware_dir(store: &Path, platform: &str, firmware: &str) -> PathBuf {
+    store.join(platform).join("firmware").join(firmware)
+}
+
+/// The bytes of the image `measured` was measured from, as they lie in the store at `store`, or ps4-abi doc-5 §4's
 /// message saying why not, with `home` written `~`.
-pub fn find(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u8>, String> {
-    let wanted = Wanted::of(cache, home, measured)?;
+pub fn find(store: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u8>, String> {
+    let wanted = Wanted::of(store, home, measured)?;
     let raw = match std::fs::read(&wanted.path) {
         Ok(raw) => raw,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(wanted.missing()),
@@ -125,9 +139,9 @@ pub fn find(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u
 }
 
 /// The image `measured` was measured from, read for listing; a SELF is unwrapped first.
-pub fn open(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Image, String> {
-    let raw = find(cache, home, measured)?;
-    let path = Wanted::of(cache, home, measured)?.path;
+pub fn open(store: &Path, home: Option<&Path>, measured: &Value) -> Result<Image, String> {
+    let raw = find(store, home, measured)?;
+    let path = Wanted::of(store, home, measured)?.path;
     Image::read(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -135,26 +149,29 @@ pub fn open(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Image
 /// the order the inputs rank them.
 pub const LIBRARY_DIRS: &[&str] = &["system/common/lib", "system/priv/lib"];
 
-/// Which image of `library`, a library nothing measures, the store holds for `firmware`
+/// Which image of `library`, a library nothing measures, the store at `store` holds for `platform` at
+/// `firmware`
 /// (ps4-abi ABI-136.22): `{"library", "image": {"firmware", "source_path", "sha256"}, "functions": {},
 /// "unmeasured": true}`, in the shape [`open`] and the code read, its sha256 the file's own, since
 /// no measurement records one; or why the store holds none. It holds no measurement and is never
 /// written anywhere.
 pub fn unmeasured(
-    cache: &Path,
+    store: &Path,
     home: Option<&Path>,
+    platform: &str,
     library: &str,
     firmware: &str,
 ) -> Result<Value, String> {
+    let cache = firmware_dir(store, platform, firmware);
     let file = format!("{library}.sprx");
     for dir in LIBRARY_DIRS {
-        let path = cache.join(firmware).join(dir).join(&file);
+        let path = cache.join(dir).join(&file);
         let raw = match std::fs::read(&path) {
             Ok(raw) => raw,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        return Ok(serde_json::json!({
+        let mut found = serde_json::json!({
             "library": library,
             "image": {
                 "firmware": firmware,
@@ -163,21 +180,27 @@ pub fn unmeasured(
             },
             "functions": {},
             "unmeasured": true,
-        }));
+        });
+        // As a measured file names it: absent for PS4 (ps4-abi decision-29 §6b).
+        if platform != atlas_format::conventions::DEFAULT_PLATFORM {
+            found["image"]["platform"] = platform.into();
+        }
+        return Ok(found);
     }
     let wanted = Wanted {
         library: library.to_string(),
+        platform: platform.to_string(),
         firmware: firmware.to_string(),
         source_path: format!("/{}/{file}", LIBRARY_DIRS[0]),
         sha256: String::new(),
-        path: cache.join(firmware).join(LIBRARY_DIRS[0]).join(&file),
+        path: cache.join(LIBRARY_DIRS[0]).join(&file),
         home: home.map(Path::to_path_buf),
     };
     Err(format!(
         "No {file} for firmware {firmware} in {} or its system/priv/lib/.\n{library} is not \
          measured, so its code is read from the store's image of the firmware shown, and the store \
          holds none. Copy it from your own console, firmware {firmware}, then run:  atlas-cli store \
-         add-firmware <dir> --platform ps4 --firmware {firmware}",
+         add-firmware <dir> --platform {platform} --firmware {firmware}",
         wanted.shown_dir(),
     ))
 }

@@ -47,6 +47,8 @@ pub struct Questions {
     pub project: bool,
     /// ATL-31: the project's progress.
     pub progress: bool,
+    /// ATL-59.26: the firmware dumps read, by directory.
+    pub dumps: Vec<String>,
     pub function_pages: Vec<FunctionId>,
     pub listings: Vec<FunctionId>,
     pub listing_cards: Vec<CallAt>,
@@ -145,6 +147,7 @@ impl Questions {
                 .collect(),
             project: r.project.is_some(),
             progress: r.progress.is_some(),
+            dumps: r.dumps.iter().map(|d| d.dump.clone()).collect(),
             function_pages: r
                 .function_pages
                 .iter()
@@ -460,6 +463,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     if q.progress {
         r.progress = settled(a, at);
+    }
+    for p in &q.dumps {
+        if let Ok(d) = a.dump_at(at, p) {
+            r.dumps.push(d);
+        }
     }
     for k in &q.function_pages {
         if let Ok(p) = a.pages_of(at, k) {

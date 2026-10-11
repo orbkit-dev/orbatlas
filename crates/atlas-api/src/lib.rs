@@ -1253,6 +1253,10 @@ pub trait Atlas: Send {
     /// changed, so a store is checked before the project is pointed at it; one that cannot be
     /// read is refused naming the field `store`.
     fn store_at(&self, at: Revision, path: &str) -> Result<Store, Refusal>;
+    /// ATL-59.26 (board `ProjectDialogs`, "Read from the dump"): what the firmware dump at `path`
+    /// says of itself, read and nothing copied, as the add-firmware job reads it before it copies
+    /// ([`DumpRead`]); one that cannot be read is refused naming the field `dump`.
+    fn dump_at(&self, at: Revision, path: &str) -> Result<DumpRead, Refusal>;
     /// A function's manual page and the FreeBSD page matched for it.
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal>;
     /// What Undo and Redo would take back or do again now (ATL-2.8).
