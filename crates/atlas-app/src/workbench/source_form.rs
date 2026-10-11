@@ -16,9 +16,23 @@ impl Workbench {
         part: &str,
         page: Option<&str>,
     ) -> Result<crate::source_form::Form, String> {
+        self.source_form_with(nid, part, page, true)
+    }
+
+    /// [`Self::source_form`], the call sites asked only with `sites` (ATL-56.2: reading every
+    /// call site of a function takes seconds on libkernel, and a step list's offered line needs
+    /// them only where the form has no source to reuse and no reading). Without them the
+    /// call-site kind is offered as where none could be read.
+    pub fn source_form_with(
+        &mut self,
+        nid: &str,
+        part: &str,
+        page: Option<&str>,
+        sites: bool,
+    ) -> Result<crate::source_form::Form, String> {
         let (what, part) = crate::source_form::parse_part(part)
             .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
-        let callers = if crate::source_form::accepts(part, "call-site") {
+        let callers = if sites && crate::source_form::accepts(part, "call-site") {
             self.sites(nid).map(|s| {
                 s.rows
                     .iter()

@@ -177,6 +177,12 @@ fn argument_of(key: &str) -> Option<(String, usize)> {
     Some((nid.to_string(), arg.strip_prefix("arg")?.parse().ok()?))
 }
 
+/// Whether [`offered`] would reach past a reused source and a reading to the form's first kind,
+/// which may be its call sites (ATL-56.2).
+fn needs_sites(form: &SourceForm) -> bool {
+    form.reuse.is_empty() && !form.kinds.iter().any(|k| k.kind == "reading")
+}
+
 /// A line the source form offers first, as a step list offers it: the first source it reuses,
 /// else Code I read as the form first shows it, else its first kind's pick where that is whole.
 fn offered(form: &SourceForm) -> Vec<SourceLine> {
@@ -744,6 +750,11 @@ impl App {
     }
 
     fn form(&self, of: &FormFor) -> Result<crate::source_form::Form, Refusal> {
+        self.form_with(of, true)
+    }
+
+    /// [`Self::form`], a function's call sites read only with `sites` (ATL-56.2).
+    fn form_with(&self, of: &FormFor, sites: bool) -> Result<crate::source_form::Form, Refusal> {
         if let Some((f, t)) = self.annotation_of(of)? {
             return self.on_shown(&f.library, &f.function, |wb, shown| {
                 wb.annotation_source_form(shown, t).map_err(refused)
@@ -756,15 +767,25 @@ impl App {
         }
         let (f, part) = Self::part_of(of)?;
         self.on_function(&f.library, &f.function, |wb| {
-            wb.source_form(&f.function, &part, None).map_err(refused)
+            wb.source_form_with(&f.function, &part, None, sites)
+                .map_err(refused)
         })
     }
 
-    /// The source line a step list offers first: its subject's form's first pick.
+    /// The source line a step list offers first: its subject's form's first pick. ATL-56.2: the
+    /// form is read without its call sites first, which take seconds to read on libkernel, and
+    /// again with them only where [`offered`] would reach for them ([`needs_sites`]).
     fn offered_for(&self, of: FormFor) -> Vec<SourceLine> {
-        match self.form(&of) {
-            Ok(f) => offered(&function::form_of(&of, &f)),
-            Err(_) => Vec::new(),
+        let line = |sites: bool| match self.form_with(&of, sites) {
+            Ok(f) => {
+                let form = function::form_of(&of, &f);
+                (needs_sites(&form), offered(&form))
+            }
+            Err(_) => (false, Vec::new()),
+        };
+        match line(false) {
+            (true, _) => line(true).1,
+            (false, offered) => offered,
         }
     }
 
@@ -1075,5 +1096,41 @@ impl App {
             sets,
             groups: vec![group("named", named), group("unnamed", unnamed)],
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form(kinds: &[&str]) -> SourceForm {
+        SourceForm {
+            of: FormFor::Structure {
+                layout: "libSceTiny:x:arg0".into(),
+            },
+            title: String::new(),
+            text: None,
+            reuse: Vec::new(),
+            kinds: kinds
+                .iter()
+                .map(|k| atlas_api::SourceKind {
+                    kind: k.to_string(),
+                    label: String::new(),
+                    says: String::new(),
+                    level: None,
+                })
+                .collect(),
+            backs: Vec::new(),
+        }
+    }
+
+    /// ATL-56.2: a form with a reading offers it, so its call sites are not read for the step
+    /// list's line. The control: a form whose first kind is its call sites, with no reading and
+    /// nothing to reuse, needs them.
+    #[test]
+    fn the_call_sites_are_read_only_where_the_offered_line_reaches_them() {
+        assert!(!needs_sites(&form(&["call-site", "reading", "freebsd"])));
+        assert!(needs_sites(&form(&["call-site", "freebsd"])));
+        assert!(needs_sites(&form(&[])));
     }
 }
