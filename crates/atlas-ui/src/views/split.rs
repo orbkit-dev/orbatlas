@@ -147,6 +147,15 @@ impl SplitView {
             }
         };
         self.fill(&p, at);
+        // ATL-55.14: the source panel in the panel's place while it is open.
+        if let Some(s) = &mut self.source {
+            let ask = crate::components::Ask::default();
+            if s.panel_ui(ui, &*atlas, &ask, self.refusal.as_ref(), line)
+                .drawn()
+            {
+                return Done::None;
+            }
+        }
         let title = format!("Split {}", p.variable);
         let rows = self.rows(&p);
         let mut parts: Vec<PanelPart<'_>> = Vec::new();
@@ -181,8 +190,6 @@ impl SplitView {
             .as_ref()
             .map(crate::components::source_words)
             .unwrap_or((None, String::new(), true));
-        let refusal = self.refusal.clone();
-        let source = &mut self.source;
         let action = EditPanel::new(
             egui::Id::new(("split", &self.local)),
             &title,
@@ -198,11 +205,7 @@ impl SplitView {
         }))
         .apply("Apply the split", None)
         .changed(changes)
-        .show_with(ui, |ui| {
-            if let Some(f) = source.as_mut().and_then(|s| s.form.as_mut()) {
-                f.ui(ui, t, atlas, refusal.as_ref(), line);
-            }
-        });
+        .show(ui);
         match action {
             Some(PanelAction::Edited(k, text)) => {
                 if let Some(r) = rows.iter().find(|r| r.name_key == k) {

@@ -15,7 +15,6 @@ use atlas_api::{
 
 use super::customize::Outcome;
 use crate::components::SourceChoice;
-use crate::theme::Theme;
 use crate::LineAt;
 
 /// What a person says the datum is.
@@ -188,13 +187,24 @@ impl GlobalDialog {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
         changes: Option<&str>,
     ) -> Outcome {
         use crate::atoms::Refusal as FieldRefusal;
         use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+        // ATL-55.14: the source panel in the panel's place while it is open.
+        let ask = crate::components::Ask {
+            subject: None,
+            said: Some(self.name.trim().to_string()).filter(|n| !n.is_empty()),
+        };
+        if self
+            .source
+            .panel_ui(ui, &*atlas, &ask, self.refusal.as_ref(), line)
+            .drawn()
+        {
+            return Outcome::Open;
+        }
         let p = self.proposal.clone();
         let width = self.width();
         let (title, destination, about) = match &p.object {
@@ -491,8 +501,6 @@ impl GlobalDialog {
             parts.push(PanelPart::Text(n));
         }
         let why_not = (required && self.source.source().is_err()).then_some("needs a source");
-        let refusal = self.refusal.clone();
-        let source = &mut self.source;
         let action = EditPanel::new(Id::new(("global-name-it", p.address)), &title, destination)
             .about(Some(&about))
             .parts(parts)
@@ -504,11 +512,7 @@ impl GlobalDialog {
             }))
             .apply("Apply", why_not)
             .changed(changes)
-            .show_with(ui, |ui| {
-                if let Some(f) = &mut source.form {
-                    f.ui(ui, t, atlas, refusal.as_ref(), line);
-                }
-            });
+            .show(ui);
         match action {
             Some(PanelAction::Edited(k, text)) => {
                 match k.as_str() {

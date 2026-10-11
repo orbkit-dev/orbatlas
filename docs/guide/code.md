@@ -44,8 +44,8 @@ beside it, and each call by the callee's name.
 width. Over the assembly a line says where the arguments arrive (*rdi argument 1, x*). The current
 step's places are marked on both sides. A line clicked on either side is outlined, and so are the
 instructions it came from, or the line of the C an instruction is in. Right click an instruction
-for **Cite it for the current step** (the step's source form takes it as code you read, as a line
-of the C) and **Show it in the C**; a label of the assembly is no instruction, and cannot be cited.
+for **Cite it for the current step** (the step's source panel opens with it taken as code you read, as
+a line of the C) and **Show it in the C**; a label of the assembly is no instruction, and cannot be cited.
 
 To work with the code:
 
@@ -110,7 +110,7 @@ and never writes on its own.
 ![The menu of a line: cite it for the current step, find it in the assembly, copy it](img/line-menu.png)
 
 Right-click a line away from its tokens, or a selection, for the **line's menu**: **Cite this line
-for the current step** opens the step's source form with the line taken as code you read (the
+for the current step** opens the step's source panel with the line taken as code you read (the
 address of the first instruction it prints), **Show it in the assembly**, and Copy. A line that
 prints no instruction (a declaration, a brace) cannot be cited and says so.
 
@@ -222,8 +222,8 @@ stack slot, how many lines use it), then:
 - the **name**;
 - the **type**, typed (an array as `char [32]`) or one of the **quick picks**, or **a structure…**,
   which makes a new structure of the image in place: its name and size, **Make it and use it**;
-- the **source** of the choice, *you: code you read, …*; **change** opens the one source form under
-  it.
+- the **source** of the choice, *you: code you read, …*; **change** opens the source panel in the
+  panel's place.
 
 ![A name typed: the code is the preview, the lines Apply would change marked green](img/local-preview.png)
 

@@ -371,6 +371,19 @@ fn every_atom_is_found_by_its_words() {
                 "11.00 only:   iVar1 = sceTinyTakesPath(param_2);",
             ][..],
         ),
+        // ATL-55.14: the source panel.
+        (
+            "source-panel",
+            &[
+                "source: A page already on this function",
+                "FreeBSD 11 open(2) backs argument 1's type",
+                "Will be recorded as",
+                "show the names/ line",
+                "× \"zz\" is not an address: 0x followed by hex digits",
+                "fix what is refused first",
+                "Use this source",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -817,6 +830,9 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         "blocks/compare_list.rs",
         "blocks/firmware_pick.rs",
         "gallery/shell.rs",
+        // ATL-55.14: the source panel.
+        "blocks/source_panel.rs",
+        "gallery/source.rs",
     ] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),
@@ -854,4 +870,98 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         forbidden(shell, "pub fn show(self, f: &atlas_api::FunctionId)").len(),
         1
     );
+}
+
+/// ATL-55.14, board `Source`: the source panel returns what the person did and applies nothing:
+/// a source's card chosen, an answer of the chosen one, Use this source. The controls: a card
+/// already chosen returns nothing, and Use this source cannot be pressed while it says why not.
+#[test]
+fn the_source_panel_returns_what_is_picked_and_use_only_when_it_may() {
+    use atlas_ui::blocks::source_panel::{
+        option_label, SourceAction, SourceLevel, SourceOption, SourcePanel, SourceRowItem, USE,
+    };
+    let panel = |why_not: Option<&'static str>| {
+        let mut fresh = true;
+        let mut h = Harness::builder().with_size((560.0, 700.0)).build_ui_state(
+            move |ui, did: &mut Vec<SourceAction>| {
+                if std::mem::take(&mut fresh) {
+                    prepare(ui.ctx());
+                    return;
+                }
+                let rows = vec![
+                    SourceRowItem {
+                        text: "FreeBSD 11 open(2)",
+                        note: Some("backs argument 1"),
+                        on: true,
+                        hover: None,
+                    },
+                    SourceRowItem {
+                        text: "another page",
+                        note: None,
+                        on: false,
+                        hover: None,
+                    },
+                ];
+                let options = [
+                    SourceOption {
+                        title: "A page already on this function",
+                        kind: Some(SourceKind::Freebsd),
+                        says: None,
+                        line: None,
+                        chosen: true,
+                        levels: vec![SourceLevel {
+                            rows,
+                            ..SourceLevel::default()
+                        }],
+                    },
+                    SourceOption {
+                        title: "A console run",
+                        kind: Some(SourceKind::Measured),
+                        says: None,
+                        line: None,
+                        chosen: false,
+                        levels: Vec::new(),
+                    },
+                ];
+                if let Some(a) = SourcePanel::new(Id::new("t-source"), "How do you know?", &options)
+                    .why_not(why_not)
+                    .show(ui)
+                {
+                    did.push(a);
+                }
+            },
+            Vec::new(),
+        );
+        h.run_steps(2);
+        h
+    };
+    let mut h = panel(None);
+    h.get_by_role_and_label(Role::RadioButton, &option_label("A console run"))
+        .click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::RadioButton, "another page")
+        .click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, USE).click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state(),
+        &vec![
+            SourceAction::Chose(1),
+            SourceAction::Row(0, 0, 1),
+            SourceAction::Use
+        ]
+    );
+    // The controls: the card chosen already, and Use while it says why not, return nothing.
+    let mut h = panel(Some("pick a source first"));
+    h.get_by_role_and_label(
+        Role::RadioButton,
+        &option_label("A page already on this function"),
+    )
+    .click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, USE).click();
+    h.run_steps(2);
+    assert!(h.state().is_empty(), "{:?}", h.state());
+    assert!(has(&h, "pick a source first"));
 }

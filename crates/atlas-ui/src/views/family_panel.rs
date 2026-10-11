@@ -16,7 +16,7 @@ use atlas_api::{
 use crate::atoms::Mark;
 use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
 use crate::components::{source_words, SourceChoice};
-use crate::theme::{Destination, SourceKind, Theme};
+use crate::theme::{Destination, SourceKind};
 use crate::LineAt;
 
 /// The panel's titles (board `Family`).
@@ -187,13 +187,17 @@ impl FamilyPanel {
     }
 
     /// The panel drawn; what it did.
-    pub fn ui(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        line: Option<&LineAt>,
-    ) -> Done {
+    pub fn ui(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, line: Option<&LineAt>) -> Done {
+        // ATL-55.14: the source panel in the panel's place while it is open.
+        if let Some(c) = &mut self.source {
+            let ask = crate::components::Ask {
+                subject: None,
+                said: Some(self.name.trim().to_string()).filter(|n| !n.is_empty()),
+            };
+            if c.panel_ui(ui, &*atlas, &ask, None, line).drawn() {
+                return Done::Open;
+            }
+        }
         let rev = atlas.revision();
         let callers = if self.passed.is_empty() {
             String::new()
@@ -460,7 +464,6 @@ impl FamilyPanel {
             _ => None,
         };
         let id = Id::new(("family-panel", &self.library, &self.argument));
-        let mut form = self.source.take();
         let action = EditPanel::new(id, title, Destination::Header)
             .badge(if freebsd {
                 "names from FreeBSD's header"
@@ -471,16 +474,7 @@ impl FamilyPanel {
             .parts(parts)
             .source(Some(source_row))
             .apply(&apply, why_not)
-            .show_with(ui, |ui| {
-                if let Some(f) = &mut form {
-                    if f.form.is_some() {
-                        if let Some(form) = &mut f.form {
-                            form.ui(ui, t, atlas, None, line);
-                        }
-                    }
-                }
-            });
-        self.source = form;
+            .show(ui);
         match action {
             Some(PanelAction::Picked(k, i)) => {
                 match k.as_str() {

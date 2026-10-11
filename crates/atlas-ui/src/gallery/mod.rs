@@ -270,12 +270,19 @@ pub const SECTIONS: &[Section] = &[
         width: 1300.0,
         draw: shell::firmware,
     },
+    // ATL-55.14: the source panel, "How do you know?".
+    Section {
+        name: "source-panel",
+        width: 900.0,
+        draw: source::source_panel,
+    },
 ];
 
 mod code;
 mod manual;
 mod screens;
 mod shell;
+mod source;
 mod state;
 mod steps;
 

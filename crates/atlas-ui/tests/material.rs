@@ -218,15 +218,24 @@ fn the_assembly_beside_the_c_follows_a_click_and_an_instruction_is_cited() {
     assert!(has(&h, atlas_ui::views::code::CITE_INSTRUCTION));
     click(&mut h, atlas_ui::views::code::CITE_INSTRUCTION);
     h.run_steps(6);
-    // The step's source form takes it: open under the card, its pick the code read there.
-    assert!(has(&h, "How do you know?"), "the source form is not open");
+    // The step's source panel takes it (ATL-55.14): open in the evidence column, its pick the
+    // code read there.
+    assert!(
+        support::has_in(
+            &h,
+            support::panel(&h),
+            atlas_ui::words::opened_with(atlas_ui::words::Opened::Cite)
+        ),
+        "the source panel is not open"
+    );
+    support::shot(&mut h, "source-cite");
     let pick = h
         .state()
         .function
         .editing
         .as_ref()
         .and_then(|e| e.form.as_ref())
-        .and_then(|f| f.pick())
+        .and_then(|c| c.panel_pick())
         .expect("a pick");
     assert_eq!(pick.get("kind").map(String::as_str), Some("reading"));
     let _ = k;

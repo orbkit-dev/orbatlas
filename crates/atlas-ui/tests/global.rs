@@ -194,6 +194,12 @@ fn a_datum_asks_what_it_is_and_is_laid_as_a_field() {
 fn an_unexported_datum_is_named_a_single_variable() {
     let mut h = harness(state_set());
     name_it(&mut h, STATE);
+    // ATL-55.14: its source panel, in the evidence column's place.
+    support::source_panel_round_trip(
+        &mut h,
+        &["change", "say how you know", "change: the source"],
+        "source-global",
+    );
     click(&mut h, "A variable of its own");
     type_into(&mut h, "name", typed::VARIABLE);
     let before = h.state().atlas.revision();

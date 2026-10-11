@@ -130,7 +130,7 @@ fn first_key(l: &atlas_api::Layouts) -> Option<String> {
 impl StructuresView {
     /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
     pub fn editing(&self) -> bool {
-        self.panel.is_some()
+        self.panel.is_some() || self.source.as_ref().is_some_and(SourceChoice::is_open)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -262,9 +262,7 @@ impl StructuresView {
                         ui.spacing_mut().item_spacing.y = 10.0;
                         match (&layout, &steps, &key) {
                             (Some(l), Some(list), Some(k)) => {
-                                self.result(
-                                    ui, t, atlas, sel, own, l, list, k, shown, before, strip,
-                                );
+                                self.result(ui, atlas, own, l, list, k, shown, before, strip);
                             }
                             _ => {
                                 ui.label(RichText::new("select a structure").color(t.dim));
@@ -277,13 +275,35 @@ impl StructuresView {
         // The evidence, or a panel in its place.
         let mut panel_at = None;
         if let Some(e) = cols.evidence {
-            if self.panel.is_some() {
+            // ATL-55.14: the step card's source panel, open, in the evidence's place.
+            let card_source = step.is_some_and(|s| {
+                matches!(s.kind, StepKind::Structure | StepKind::Field)
+                    && self.source.as_ref().is_some_and(SourceChoice::is_open)
+            });
+            if card_source {
+                panel_at = Some(e);
+                let ask = crate::components::Ask {
+                    subject: step
+                        .map(|s| crate::words::step_subject(&model::step_label(s).to_lowercase())),
+                    said: self
+                        .typed
+                        .as_ref()
+                        .map(|(_, t)| t.trim().to_string())
+                        .filter(|t| !t.is_empty()),
+                };
+                let line = sel.line.clone();
+                column(ui, e, |ui| {
+                    if let Some(c) = &mut self.source {
+                        c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                    }
+                });
+            } else if self.panel.is_some() {
                 panel_at = Some(e);
                 column(ui, e, |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("structures-panel")
                         .auto_shrink([false, false])
-                        .show(ui, |ui| self.panel(ui, t, atlas, sel, layout.as_ref()));
+                        .show(ui, |ui| self.panel(ui, atlas, sel, layout.as_ref()));
                 });
             } else if let (Some(l), Some(s)) = (&layout, step) {
                 let items = model::evidence(l, s);
@@ -333,9 +353,7 @@ impl StructuresView {
     fn result(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
-        sel: &mut Selection,
         own: &mut Own,
         l: &Layout,
         list: &StepList,
@@ -451,6 +469,10 @@ impl StructuresView {
                     &trial,
                     picked,
                 );
+                if let Some(c) = &mut self.source {
+                    c.read(&*atlas);
+                    c.take_enter(ui.ctx());
+                }
                 draw(ui, &card, Id::new(("structure-card", key, shown)))
             }
             None => {
@@ -518,11 +540,6 @@ impl StructuresView {
                     c.toggle();
                 }
                 _ => {}
-            }
-        }
-        if let (Some(c), Some(s)) = (&mut self.source, step) {
-            if matches!(s.kind, StepKind::Structure | StepKind::Field) && c.form.is_some() {
-                c.ui(ui, t, atlas, None, sel.line.as_ref());
             }
         }
         // Every step.
@@ -940,7 +957,6 @@ impl StructuresView {
     fn panel(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
         sel: &Selection,
         layout: Option<&Layout>,
@@ -958,6 +974,17 @@ impl StructuresView {
                 source,
                 refusal,
             } => {
+                // ATL-55.14: the source panel in the panel's place while it is open.
+                let ask = crate::components::Ask {
+                    subject: None,
+                    said: Some(name.trim().to_string()).filter(|n| !n.is_empty()),
+                };
+                if source
+                    .panel_ui(ui, &*atlas, &ask, refusal.as_ref(), sel.line.as_ref())
+                    .drawn()
+                {
+                    return;
+                }
                 let size = span.1 - span.0;
                 let title = format!("Name bytes +{} to +{}", span.0, span.1);
                 let structure = layout
@@ -1049,11 +1076,7 @@ impl StructuresView {
                     .parts(parts)
                     .source(Some(source_row))
                     .apply("Apply", why_not)
-                    .show_with(ui, |ui| {
-                        if source.form.is_some() {
-                            source.ui(ui, t, atlas, refusal.as_ref(), sel.line.as_ref());
-                        }
-                    });
+                    .show(ui);
                 match action {
                     Some(PanelAction::Edited(k, text)) => {
                         if k == "name" {

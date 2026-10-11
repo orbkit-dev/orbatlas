@@ -1,6 +1,6 @@
 //! Rename or retype (board `Local`, ATL-55.7): a local's name and type in the EditPanel, the type
 //! from quick picks or a new structure of the image made in place, the source as one line with
-//! "change" opening the one source form under it. The pending name and type are tried on the
+//! "change" opening the source panel in its place (ATL-55.14). The pending name and type are tried on the
 //! decompiler as they are typed, so a refusal arrives beside its field before Apply, and the C
 //! they would make is the code view's preview. Apply writes the name, the type and the source in
 //! one command.
@@ -14,8 +14,8 @@ use atlas_api::{
 
 use crate::atoms::Refusal as FieldRefusal;
 use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
-use crate::components::{source_kind, SourceFormState};
-use crate::theme::{Destination, SourceKind, Theme};
+use crate::components::{source_words, Ask, SourceChoice};
+use crate::theme::Destination;
 use crate::LineAt;
 
 /// The quick pick that makes a new structure of the image.
@@ -37,8 +37,8 @@ pub struct Customize {
     pub name: String,
     /// The type as typed, an array's count after it (`char [16]`).
     pub ty: String,
-    /// The one source form, open under the source line after "change".
-    pub source_form: Option<SourceFormState>,
+    /// The source: the line the form offers, or the pick kept from the source panel.
+    pub source: SourceChoice,
     /// A new structure of the image being made: its name and size.
     pub structure: Option<(String, String)>,
     pub refusal: Option<Refusal>,
@@ -107,7 +107,13 @@ impl Customize {
             against,
             name: form.name.clone(),
             ty,
-            source_form: None,
+            source: SourceChoice::new(
+                FormFor::Local {
+                    local: form.local.clone(),
+                    part: Part::Name,
+                },
+                Some(form.source.clone()),
+            ),
             structure: None,
             refusal: None,
             trial: None,
@@ -136,15 +142,9 @@ impl Customize {
             .filter(|a| !crate::cache::loading(a))
     }
 
-    /// The source the panel writes: the source form's pick where it is open, else the line.
+    /// The source the panel writes: the pick kept from the source panel, else the line.
     fn source(&self) -> Result<Source, Refusal> {
-        match &self.source_form {
-            Some(f) => f.source().map(|(s, _)| s).map_err(|r| Refusal::Refused {
-                field: Some("source".into()),
-                why: r.message,
-            }),
-            None => Ok(self.form.source.pick.clone()),
-        }
+        self.source.source().map(|(s, _)| s)
     }
 
     /// The pending name and type tried on the decompiler, once per value and revision.
@@ -179,12 +179,23 @@ impl Customize {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
         changes: Option<&str>,
     ) -> Outcome {
         self.try_it(atlas);
+        // ATL-55.14: the source panel in the panel's place while it is open.
+        let ask = Ask {
+            subject: None,
+            said: Some(self.name.trim().to_string()).filter(|n| !n.is_empty()),
+        };
+        if self
+            .source
+            .panel_ui(ui, &*atlas, &ask, self.refusal.as_ref(), line)
+            .drawn()
+        {
+            return Outcome::Open;
+        }
         let title = format!("Rename or retype {}", self.form.name);
         let about_words = local_words(&self.form);
         let name_refused = self.refused("name");
@@ -265,31 +276,21 @@ impl Customize {
         } else {
             None
         };
-        let source_text = format!(
-            "code you read, {}",
-            crate::words::plain(&self.form.source.label)
-        );
+        let (kind, source_text, open) = source_words(&self.source);
         let source = SourceRow {
-            kind: Some(SourceKind::You),
+            kind,
             text: &source_text,
             required: false,
-            open: self.source_form.is_some(),
+            open,
         };
         let id = Id::new(("customize", &self.form.local));
-        let refusal = self.refusal.clone();
-        let mut form = self.source_form.take();
         let action = EditPanel::new(id, &title, Destination::Reading)
             .about(Some(&about_words))
             .parts(parts)
             .source(Some(source))
             .apply("Apply", why_not)
             .changed(changes.filter(|_| self.pending()))
-            .show_with(ui, |ui| {
-                if let Some(f) = &mut form {
-                    f.ui(ui, t, atlas, refusal.as_ref(), line);
-                }
-            });
-        self.source_form = form;
+            .show(ui);
         match action {
             Some(PanelAction::Edited(k, text)) => {
                 match k.as_str() {
@@ -332,24 +333,20 @@ impl Customize {
                 Outcome::Open
             }
             Some(PanelAction::ChangeSource) => {
-                self.source_form = if self.source_form.is_some() {
-                    None
+                // The form's line: the name's, or the type's where only the type changes.
+                let part = if self.name.trim() == self.form.name
+                    && self.ty.trim() != self.form_declared()
+                {
+                    Part::Type
                 } else {
-                    // The form's line: the name's, or the type's where only the type changes.
-                    let part = if self.name.trim() == self.form.name
-                        && self.ty.trim() != self.form_declared()
-                    {
-                        Part::Type
-                    } else {
-                        Part::Name
-                    };
-                    let mut f = SourceFormState::new(FormFor::Local {
-                        local: self.form.local.clone(),
-                        part,
-                    });
-                    f.prefer(source_kind(&self.form.source.pick));
-                    Some(f)
+                    Part::Name
                 };
+                let of = FormFor::Local {
+                    local: self.form.local.clone(),
+                    part,
+                };
+                self.source.about(of, Some(self.form.source.clone()));
+                self.source.toggle();
                 Outcome::Open
             }
             Some(PanelAction::Apply) if why_not.is_none() => self.apply(atlas),

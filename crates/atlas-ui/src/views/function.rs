@@ -2,9 +2,9 @@
 //! generator writes of the function now, unsaved edits included (the header's lines, or the manual
 //! page for a documentation step); the confirmation strip; the one next step as a card, with its
 //! proposal, who says so and what the result gets before it is accepted; and every step, a click
-//! jumping to it. What the card cannot hold yet stays under it as its material until the shell
-//! of stage 3 gives it its own column: the one source form, FreeBSD's paragraphs to pull, the
-//! pages under SEE ALSO and the values callers pass an argument.
+//! jumping to it. What the card cannot hold yet stays under it as its material: FreeBSD's
+//! paragraphs to pull, the pages under SEE ALSO and the values callers pass an argument. The
+//! source of what is typed is the source panel's, in the evidence column (ATL-55.14).
 
 use std::collections::BTreeMap;
 
@@ -21,18 +21,18 @@ use crate::blocks::step_card::{
     Choice, Input, Preview, Primary, Proposal, Refusal as CardRefusal, Source, Tone, Way,
 };
 use crate::blocks::{ResultPanel, Status, StepCard, StepCardAction, StepList, StepRow};
-use crate::components::source_form::SourceFormState;
+use crate::components::{Ask, SourceChoice};
 use crate::theme::{SourceKind, Theme};
 use crate::{LineAt, Selection};
 
 /// What is typed into the card of one step: each input's text (an error's code and text are two),
-/// the one source form every part of it is set with, and the last command's refusal.
+/// and the one source every part of it is set with, its panel in the evidence column (ATL-55.14).
 pub struct FieldEdit {
     pub at: StepAt,
     pub text: Vec<String>,
-    pub form: Option<SourceFormState>,
-    /// The source form drawn under the card ("change").
-    pub open: bool,
+    pub form: Option<SourceChoice>,
+    /// What the source panel asks about: the step, and what is typed for it.
+    pub ask: Ask,
 }
 
 /// An edit of the card refused: of which step, why, and what was typed, which stays (board
@@ -85,15 +85,13 @@ pub struct FunctionView {
     /// A page typed where no FreeBSD page matches (board `Errors`), who says it fits, and why it
     /// was refused.
     pub point_at: String,
-    pub point_form: Option<crate::components::source_form::SourceChoice>,
+    pub point_form: Option<SourceChoice>,
     pub point_refused: Option<String>,
     /// ATL-59.14: the tree FreeBSD's page is read in, for the function it was chosen for; the
     /// matched tree until another is chosen.
     pub freebsd_tree: Option<(atlas_api::FunctionId, String)>,
     /// The step whose section the manual page last scrolled to.
     pub manual_scrolled: Option<String>,
-    /// The page's source form drawn under the panel ("change").
-    pub point_open: bool,
     /// What the manual page last read may be pulled for a step, by function and step kind: the
     /// card proposes it without asking the project itself (ATL-55.8).
     pub pulled: Option<(FunctionId, String, super::manual_material::Pulling)>,
@@ -187,11 +185,6 @@ enum Accepted {
     Edits(Vec<Edit>),
     Go(usize),
     Nothing,
-}
-
-/// The source kind of a pick, by its kind.
-fn kind_of_pick(kind: &str) -> SourceKind {
-    model::kind_of(atlas_api::Origin::of_kind(kind))
 }
 
 impl FunctionView {
@@ -291,8 +284,8 @@ impl FunctionView {
                 if let Some(at) = &at {
                     self.typed_for(at, atlas);
                 }
-                // ATL-55.7: a line cited from the code for this step: its source form open under
-                // the card, the line's address taken as code read.
+                // ATL-55.7: a line cited from the code for this step: the source panel open in
+                // the evidence column (ATL-55.14), the line's address taken as code read.
                 if let (Some(line), Some(at), Some(s), Some(fill)) =
                     (sel.cite.take(), &at, shown.map(|i| &steps.steps[i]), &fill)
                 {
@@ -300,18 +293,15 @@ impl FunctionView {
                     let e = self.edit_of(at, s, fill);
                     let mut again = None;
                     let why = match &mut e.form {
-                        Some(form) => {
-                            form.prefer("reading");
-                            e.open = true;
-                            form.read(atlas);
-                            if form.loading() {
-                                // Taken once the form has answered.
+                        Some(c) => match c.cite(&*atlas, &line) {
+                            Ok(true) => None,
+                            // Taken once the form has answered.
+                            Ok(false) => {
                                 again = Some(line);
                                 None
-                            } else {
-                                form.take_line(Some(&line)).err()
                             }
-                        }
+                            Err(why) => Some(why),
+                        },
                         None => {
                             Some("This step takes no source: a measurement settles it.".to_string())
                         }
@@ -376,10 +366,12 @@ impl FunctionView {
                     }
                     _ => None,
                 };
-                let typed_one = matches!(&candidate, Ok(Some(e)) if fill
-                    .as_ref()
-                    .and_then(|x| x.take.as_ref())
-                    .is_none_or(|t| e.first() != Some(&t.edit)));
+                // What is typed and refused (its source panel still open) stays the card's.
+                let typed_one = candidate.is_err()
+                    || matches!(&candidate, Ok(Some(e)) if fill
+                        .as_ref()
+                        .and_then(|x| x.take.as_ref())
+                        .is_none_or(|t| e.first() != Some(&t.edit)));
                 let candidate = match (&pull, typed_one, &fill) {
                     (Some(p), false, Some(fill)) => Ok(p
                         .edit(&f, fill.take.as_ref().map(|t| &t.edit))
@@ -431,6 +423,25 @@ impl FunctionView {
                             skip: card.secondary.is_some(),
                         };
                         let asked = self.asked.take();
+                        // ATL-55.14: what the source panel asks about, and Enter kept for it
+                        // while it is open in the evidence column.
+                        if let Some(e) = self.editing.as_mut().filter(|e| e.at == fill.at) {
+                            let said: Vec<&str> = e
+                                .text
+                                .iter()
+                                .map(|x| x.trim())
+                                .filter(|x| !x.is_empty())
+                                .collect();
+                            e.ask = Ask {
+                                subject: Some(crate::words::step_subject(&crate::words::step(s))),
+                                // Prose is not repeated in the question.
+                                said: (!said.is_empty() && !model::documentation(&s.kind))
+                                    .then(|| said.join(" ")),
+                            };
+                            if let Some(c) = &mut e.form {
+                                c.take_enter(ui.ctx());
+                            }
+                        }
                         draw(ui, &card, egui::Id::new(("step-card", &f, shown)))
                             .or(asked)
                             .map(|a| (a, card))
@@ -616,7 +627,7 @@ impl FunctionView {
                 let source = e
                     .form
                     .as_ref()
-                    .map(|f| f.source().map_err(|r| crate::words::plain(&r.message)));
+                    .map(|f| f.source().map_err(|r| crate::words::refusal(&r)));
                 let mut edits = Vec::new();
                 for x in changed {
                     let text: Vec<String> = (0..x.labels.len())
@@ -691,6 +702,41 @@ impl FunctionView {
         }
     }
 
+    /// Whether a source panel of this view is open: the step card's, or the page pointed at's.
+    pub fn source_open(&self) -> bool {
+        self.editing
+            .as_ref()
+            .and_then(|e| e.form.as_ref())
+            .is_some_and(SourceChoice::is_open)
+            || self.point_form.as_ref().is_some_and(SourceChoice::is_open)
+    }
+
+    /// The source panel (board `Source`, ATL-55.14) in the evidence column, where one is open:
+    /// the step card's, else the page pointed at's; whether it was drawn.
+    pub fn source_panel(&mut self, ui: &mut Ui, atlas: &dyn Atlas, sel: &Selection) -> bool {
+        let line = sel.line.as_ref();
+        let refused = self.refused.as_ref().map(|r| Refusal::Refused {
+            field: None,
+            why: r.why.clone(),
+        });
+        if let Some(e) = &mut self.editing {
+            let ask = e.ask.clone();
+            if let Some(c) = &mut e.form {
+                if c.panel_ui(ui, atlas, &ask, refused.as_ref(), line).drawn() {
+                    return true;
+                }
+            }
+        }
+        if let Some(c) = &mut self.point_form {
+            let ask = Ask {
+                subject: Some("the page".into()),
+                said: Some(self.point_at.trim().to_string()).filter(|p| !p.is_empty()),
+            };
+            return c.panel_ui(ui, atlas, &ask, None, line).drawn();
+        }
+        false
+    }
+
     /// The editing of `at`, made where it is not yet.
     pub(crate) fn edit_of(&mut self, at: &StepAt, s: &Step, fill: &FillIn) -> &mut FieldEdit {
         if !self.editing.as_ref().is_some_and(|e| e.at == *at) {
@@ -702,21 +748,24 @@ impl FunctionView {
                 })
                 .collect();
             let form = slots.iter().find(|x| x.of.sourced()).map(|x| {
-                let mut form = SourceFormState::new(FormFor::Part {
-                    function: at.function.clone(),
-                    part: x.of.part(),
-                });
+                let mut c = SourceChoice::new(
+                    FormFor::Part {
+                        function: at.function.clone(),
+                        part: x.of.part(),
+                    },
+                    None,
+                );
                 // The person's own count, where the tool cannot finish it (board NoMeasurement).
-                if no_measurement(s, fill) {
+                if let (true, Some(form)) = (no_measurement(s, fill), c.form.as_mut()) {
                     form.prefer("reading");
                 }
-                form
+                c
             });
             self.editing = Some(FieldEdit {
                 at: at.clone(),
                 text,
                 form,
-                open: false,
+                ask: Ask::default(),
             });
         }
         self.editing.as_mut().expect("made above")
@@ -980,20 +1029,14 @@ impl FunctionView {
         }
         let sourced = slots.iter().any(|x| x.of.sourced());
         if typed.is_some() && sourced {
-            let source = typed.and_then(|e| e.form.as_ref());
-            let pick = source.and_then(|f| f.pick());
-            let words = match (pick.as_ref(), source) {
-                (Some(p), Some(_)) => form_words(p),
-                _ => "pick how you know".into(),
+            let (kind, words) = match typed
+                .and_then(|e| e.form.as_ref())
+                .map(crate::components::source_words)
+            {
+                Some((Some(k), w, _)) => (Some(k), w),
+                _ => (None, "pick how you know".to_string()),
             };
-            card.source = Some((
-                pick.as_ref()
-                    .and_then(|p| p.get("kind"))
-                    .map(|k| kind_of_pick(k)),
-                words,
-                true,
-                true,
-            ));
+            card.source = Some((kind, words, true, true));
         } else if sourced && card.source.is_none() {
             card.source = Some((
                 None,
@@ -1177,6 +1220,7 @@ impl FunctionView {
             // Board NoMeasurement: the line read and the count typed, said as the reading.
             let at = typed
                 .and_then(|e| e.form.as_ref())
+                .and_then(|c| c.form.as_ref())
                 .and_then(|f| f.pick())
                 .filter(|p| p.get("kind").is_some_and(|k| k == "reading"))
                 .and_then(|p| p.get("at").cloned());
@@ -1351,7 +1395,9 @@ impl FunctionView {
             StepCardAction::Way(_) => skip(self, sel),
             StepCardAction::ChangeSource => {
                 let e = self.edit_of(&fill.at, s, fill);
-                e.open = !e.open;
+                if let Some(c) = &mut e.form {
+                    c.toggle();
+                }
             }
             StepCardAction::Typed(k, text) => {
                 let e = self.edit_of(&fill.at, s, fill);
@@ -1408,9 +1454,9 @@ impl FunctionView {
         self.advance = Some(key.function.clone());
     }
 
-    /// What the card cannot hold yet, under it: the source form ("change"), FreeBSD's
-    /// paragraphs for a documentation step, the pages under SEE ALSO, the values callers pass an
-    /// argument.
+    /// What the card cannot hold yet, under it: FreeBSD's paragraphs for a documentation step, the
+    /// pages under SEE ALSO, the values callers pass an argument. The source is the panel's, in
+    /// the evidence column (ATL-55.14).
     #[allow(clippy::too_many_arguments)]
     fn material(
         &mut self,
@@ -1423,11 +1469,6 @@ impl FunctionView {
         values: &mut crate::views::constants::ValuesRows,
         line: Option<&LineAt>,
     ) {
-        if let Some(e) = self.editing.as_mut().filter(|e| e.at == fill.at && e.open) {
-            if let Some(form) = &mut e.form {
-                form.ui(ui, t, atlas, None, line);
-            }
-        }
         // ATL-55.8: on the manual page, SEE ALSO and FreeBSD's pulls are in their sections.
         if self.manual_shown {
             if let (true, Some(p)) = (s.kind == "param", s.position) {
@@ -1676,22 +1717,6 @@ impl FunctionView {
                 }
             }
         }
-    }
-}
-
-/// What the source form's pick cites, as the card says it.
-pub(crate) fn form_words(pick: &atlas_api::Pick) -> String {
-    let kind = pick.get("kind").map(String::as_str).unwrap_or("");
-    let at = |k: &str| pick.get(k).cloned().unwrap_or_default();
-    match kind {
-        "reading" => format!("code you read: {} {}", at("image"), at("at")),
-        "freebsd" => format!("FreeBSD's {}:{}", at("file"), at("line")),
-        "console-run" => format!("a console run: {}", at("run")),
-        "sony-string" => format!("a string in {}: {}", at("image"), at("text")),
-        "call-site" => format!("a call site: {} {}", at("image"), at("at")),
-        "argument-flow" => format!("where the argument goes: {}", at("chain")),
-        "measurement" => format!("measured: {}", at("fact")),
-        other => crate::words::plain(other),
     }
 }
 

@@ -8,13 +8,13 @@ mod support;
 const DOC_OWN: &str = "DESCRIPTION or write your own";
 
 use atlas_api::{FunctionId, View};
-use atlas_ui::components::TAKE_LINE;
+use atlas_ui::blocks::source_panel::option_label;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use support::{fake, harness_sized, has, shot};
+use support::{fake, harness_sized, shot};
 
 fn rename() -> FunctionId {
     FunctionId {
@@ -71,18 +71,25 @@ fn doc_reading(h: &mut Harness<'_, AtlasUi>) {
         .type_text(atlas_fake::typed::DOC);
     h.run_steps(3);
     button(h, "change");
-    button(h, "Code I read");
-    // The code back as the material, the form staying under the card.
+    // ATL-55.14: the source panel in the evidence column, the reading's card chosen.
+    h.get_by_role_and_label(Role::RadioButton, &option_label(READING))
+        .click();
+    h.run_steps(3);
+    // A reading already on the function is picked first; a new one is another address.
+    h.get_by_role_and_label(Role::RadioButton, atlas_ui::words::another_of("reading"))
+        .click();
+    h.run_steps(3);
+    // The code back as the material, the panel staying open beside it.
     h.state_mut().show_tab(atlas_ui::Tab::Code);
     h.run_steps(3);
 }
 
-/// Whether the button taking the code view's line is there, and enabled.
-fn take_enabled(h: &Harness<'_, AtlasUi>) -> bool {
-    h.get_by_role_and_label(Role::Button, TAKE_LINE)
-        .accesskit_node()
-        .is_disabled()
-        .eq(&false)
+/// The reading's card, as the source panel titles it.
+const READING: &str = "The line selected in the code";
+
+/// Whether the reading's card says the line selected in the code is `words`.
+fn line_said(h: &Harness<'_, AtlasUi>, words: &str) -> bool {
+    support::has_in(h, support::panel(h), words)
 }
 
 fn address(h: &Harness<'_, AtlasUi>) -> Option<String> {
@@ -106,12 +113,10 @@ fn listed_line(h: &Harness<'_, AtlasUi>) -> (u64, String) {
 fn code_i_read_takes_the_address_of_the_line_selected_in_the_listing() {
     let mut h = harness();
     doc_reading(&mut h);
-    // Control first: nothing is selected in the code view, so the button is disabled, and says so.
-    assert!(
-        !take_enabled(&h),
-        "the button is enabled with no line selected"
-    );
-    assert!(has(&h, "no line is selected in the code view"));
+    // Control first: nothing is selected in the code view, so the reading's card says so and the
+    // address is the function's entry, as the form offers it.
+    assert!(line_said(&h, atlas_ui::words::NO_LINE));
+    let entry = address(&h);
     click(&mut h, "Assembly");
     assert_eq!(h.state().code.view, View::Listing);
     let (at, span) = listed_line(&h);
@@ -120,18 +125,17 @@ fn code_i_read_takes_the_address_of_the_line_selected_in_the_listing() {
         h.state().sel.line.as_ref().and_then(|l| l.address),
         Some(at)
     );
-    assert!(
-        take_enabled(&h),
-        "a line of the listing leaves the button disabled"
-    );
-    button(&mut h, TAKE_LINE);
+    // ATL-55.14: the card is the line selected in the code; its address follows the selection.
+    h.run_steps(2);
+    assert_ne!(address(&h), entry);
     assert_eq!(address(&h), Some(format!("{at:#x}")));
+    assert!(!line_said(&h, atlas_ui::words::NO_LINE));
     shot(&mut h, "source-take-line");
 }
 
 /// ATL-55.7: a line of the C carries the address of the first instruction it prints, which Code
 /// I read takes; the control: a line that prints none (a declaration) carries none, and the
-/// button says so.
+/// reading's card says so, its address left as it was.
 #[test]
 fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     let c = {
@@ -172,11 +176,6 @@ fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     h.run_steps(3);
     let line = h.state().sel.line.clone().expect("a line selected");
     assert_eq!((line.view, line.address), (View::C, Some(first)));
-    assert!(
-        take_enabled(&h),
-        "a line of the C leaves the button disabled"
-    );
-    button(&mut h, TAKE_LINE);
     assert_eq!(address(&h), Some(format!("{first:#x}")));
 
     // The control: a declaration prints no instruction.
@@ -184,6 +183,7 @@ fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     assert_eq!(none, None);
     let mut h = harness();
     doc_reading(&mut h);
+    let before = address(&h);
     h.query_all_by_label(token.trim())
         .next()
         .expect("the token drawn")
@@ -191,14 +191,8 @@ fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     h.run_steps(3);
     let line = h.state().sel.line.clone().expect("a line selected");
     assert_eq!((line.view, line.address), (View::C, None));
-    assert!(!take_enabled(&h), "a declaration enables the button");
-    assert!(has(
-        &h,
-        "this line of the C prints no instruction: select one that does, or its line in the listing"
-    ));
-    let before = address(&h);
-    button(&mut h, TAKE_LINE);
-    assert_eq!(address(&h), before, "a disabled button changed the address");
+    assert!(line_said(&h, atlas_ui::words::NO_INSTRUCTION));
+    assert_eq!(address(&h), before, "a declaration changed the address");
 }
 
 #[test]
@@ -275,4 +269,24 @@ fn ready_is_a_judgement_marked_from_its_step() {
     assert_eq!(revision(&h), before + 2);
     click(&mut h, "step ready");
     assert!(has_button(&h, "Mark ready"));
+}
+
+/// ATL-55.14: where no FreeBSD page matches (board `Errors`), the page pointed at asks its source
+/// in the source panel, in the evidence column's place of FreeBSD's; Cancel brings FreeBSD's
+/// ways on back.
+#[test]
+fn a_page_pointed_at_asks_its_source_in_the_source_panel() {
+    let mut app = AtlasUi::new(Box::new(fake()));
+    app.sel.function = Some(FunctionId {
+        library: "libSceRandom".into(),
+        function: "PI7jIZj4pcE".into(),
+    });
+    app.show_tab(Tab::Freebsd);
+    let mut h = harness_sized(app, (1600.0, 2000.0));
+    h.run_steps(3);
+    support::source_panel_round_trip(&mut h, &["change the page's source"], "source-page");
+    assert!(support::has(
+        &h,
+        "No page describes a function that takes these arguments and is reached this way."
+    ));
 }

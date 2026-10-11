@@ -530,7 +530,7 @@ impl AtlasUi {
         if Workspace::of(tab) != self.workspace {
             return false;
         }
-        let evidence = !self.queue.open && !self.code.editing();
+        let evidence = !self.queue.open && !self.code.editing() && !self.function.source_open();
         match tab {
             Tab::Functions => self.queue.open,
             Tab::Code => self.material == Material::Code,
@@ -1478,10 +1478,11 @@ impl AtlasUi {
         let wide = ws == Workspace::Functions
             && self.material == Material::Code
             && self.code.both
-            && !self.code.editing();
+            && !self.code.editing()
+            && !self.function.source_open();
         // A panel that edits is drawn where the evidence is: the queue folds for it.
         let editing = match ws {
-            Workspace::Functions => self.code.editing(),
+            Workspace::Functions => self.code.editing() || self.function.source_open(),
             Workspace::Structures => self.structures.editing(),
             Workspace::Constants => self.constants.editing(),
             Workspace::ModuleState => self.module_state.editing(),
@@ -2164,6 +2165,14 @@ impl Viewer<'_> {
             *self.panel_at = Some(rect);
             blocks::shell::column(ui, rect, |ui| {
                 self.code.panel(ui, t, self.atlas, self.sel);
+            });
+            return;
+        }
+        // ATL-55.14, board `Source`: the step card's source panel, or the page pointed at's.
+        if self.function.source_open() {
+            *self.panel_at = Some(rect);
+            blocks::shell::column(ui, rect, |ui| {
+                self.function.source_panel(ui, &*self.atlas, self.sel);
             });
             return;
         }

@@ -274,58 +274,111 @@ fn each_step_is_its_card_and_its_evidence_is_its_own() {
     assert!(!sites(&h), "the name step shows the call sites");
 }
 
-/// The source of what is typed is asked through the one form, opened by "change" beside the
-/// card's source: the source already on the function first, what it cites checked.
+/// Whether the source panel (ATL-55.14) is drawn in the evidence column's place, as "change"
+/// opens it.
+fn source_panel_open(h: &Harness<'_, AtlasUi>) -> bool {
+    let opened = atlas_ui::words::opened_with(atlas_ui::words::Opened::Change);
+    h.state()
+        .panel_rect()
+        .is_some_and(|p| support::has_in(h, p, opened))
+}
+
+/// A source of the panel, chosen by its card.
+fn choose(h: &mut Harness<'_, AtlasUi>, title: &str) {
+    h.get_by_role_and_label(
+        Role::RadioButton,
+        &atlas_ui::blocks::source_panel::option_label(title),
+    )
+    .click();
+    h.run_steps(3);
+}
+
+/// A new reading, an address of its own, where one is already on the function.
+fn new_reading(h: &mut Harness<'_, AtlasUi>) {
+    choose(h, "The line selected in the code");
+    h.get_by_role_and_label(Role::RadioButton, atlas_ui::words::another_of("reading"))
+        .click();
+    h.run_steps(3);
+}
+
+/// What the panel says will be recorded, for the doc of sceKernelRename.
+fn recorded(label: &str, backs: &str) -> String {
+    atlas_ui::words::recorded(label, &[backs.to_string()])
+}
+
+/// ATL-55.14, board `Source`: the source of what is typed is asked in the source panel, opened by
+/// "change" beside the card's source, in the evidence column: the source already on the function
+/// picked first, who says so on every card (FreeBSD's, the person's own reading, measured), what
+/// will be recorded as the check answers it. The control: an address that is none is refused
+/// beside its field, nothing is recorded, and Use this source cannot be pressed.
 #[test]
-fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
+fn the_source_panel_offers_what_it_knows_and_says_what_it_records() {
     let mut h = harness();
     step(&mut h, "description");
     type_into(&mut h, DOC_OWN, typed::DOC);
+    assert!(!source_panel_open(&h), "the panel is open before change");
     button(&mut h, "change");
-    assert!(has(&h, "How do you know?"));
-    // The source already on the function is reused first, and what it cites is checked.
+    assert!(source_panel_open(&h), "change opens no source panel");
+    shot(&mut h, "source-form");
+    let panel = support::panel(&h);
+    assert!(support::has_in(
+        &h,
+        panel,
+        "How do you know the description?"
+    ));
+    // Who says so, on each card: FreeBSD's page, the person's reading, a run measured.
+    for kind in ["FreeBSD", "you", "measured"] {
+        assert!(support::has_in(&h, panel, kind), "no card says {kind:?}");
+    }
+    // The source already on the function is picked first, and what it records is checked.
     assert!(
-        h.query_all_by_label("✓ cites FreeBSD 11 syscalls.master:270")
-            .next()
-            .is_some(),
+        has(&h, &recorded("FreeBSD 11 syscalls.master:270", "doc")),
         "the reused source is not checked"
     );
-    shot(&mut h, "source-form");
-    click(&mut h, "Code I read");
+    new_reading(&mut h);
     assert!(has(&h, "libkernel.sprx · 11.00 (this function's)"));
-    assert!(has(&h, "✓ cites reading libkernel.sprx 0x162e0"));
+    assert!(has(&h, &recorded("reading libkernel.sprx 0x162e0", "doc")));
     // Control: an address that is none is refused beside the field, in words.
     type_into(&mut h, "address", "zz");
     assert!(
         has(&h, "× \"zz\" is not an address: 0x followed by hex digits"),
         "the refusal is not beside the address"
     );
-    assert!(!has(&h, "✓ cites reading libkernel.sprx 0x162e0"));
+    assert!(!has(&h, &recorded("reading libkernel.sprx 0x162e0", "doc")));
+    assert!(h
+        .get_by_role_and_label(Role::Button, atlas_ui::blocks::source_panel::USE)
+        .accesskit_node()
+        .is_disabled());
 }
 
+/// The part ticked under "It backs" is backed too, as the check says it. The control: unticked,
+/// it backs the doc alone again.
 #[test]
 fn it_also_backs_another_part_and_the_check_says_so() {
     let mut h = harness();
     step(&mut h, "description");
     type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
-    let before =
-        "doc: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
-    assert!(has(&h, before));
+    let before = recorded("FreeBSD 11 syscalls.master:270", "doc");
+    assert!(has(&h, &before));
     h.get_by_role_and_label(Role::CheckBox, "returns").click();
     h.run_steps(3);
     assert!(
-        has(&h, "doc and returns: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270"),
+        has(
+            &h,
+            &recorded("FreeBSD 11 syscalls.master:270", "doc and returns")
+        ),
         "the check does not cite returns too"
     );
     // Control: unticked, it backs the doc alone again.
     h.get_by_role_and_label(Role::CheckBox, "returns").click();
     h.run_steps(3);
-    assert!(has(&h, before));
+    assert!(has(&h, &before));
 }
 
-/// A description typed is set with its source in one edit by the card's one button; with a source
-/// refused, nothing is set, the button says why, and what was typed stays.
+/// A description typed is set with its source in one edit by the card's one button. The control:
+/// while the source panel is open, its pick not kept, nothing is set, the card says why and what
+/// was typed stays; Cancel closes the panel, the source as it was.
 #[test]
 fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
     let mut h = harness();
@@ -338,12 +391,13 @@ fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
         support::confirmed(&h).as_deref(),
         Some("Description written")
     );
-    // Control: with an address that is none, nothing is set and the refusal stays.
+    // Control: with the panel open on an address that is none, nothing is set and the refusal
+    // stays.
     let mut h = harness();
     step(&mut h, "description");
     type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
-    click(&mut h, "Code I read");
+    new_reading(&mut h);
     type_into(&mut h, "address", "zz");
     let rev = h.state().atlas.revision();
     button(&mut h, "Set the description");
@@ -353,12 +407,15 @@ fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
         "what was typed is gone"
     );
     assert_eq!(support::value_of(&h, DOC_OWN).as_deref(), Some(typed::DOC));
-    // In the card, saying what holds (board Refused).
     assert!(h
-        .query_all_by_label_contains("refused: \"zz\" is not an address")
+        .query_all_by_label_contains(atlas_ui::words::PANEL_OPEN)
         .next()
         .is_some());
-    assert!(has(&h, "Nothing was saved."));
+    // Cancel: the panel closes, and the source picked for you is the card's again.
+    button(&mut h, atlas_ui::blocks::source_panel::CANCEL);
+    assert!(!source_panel_open(&h), "Cancel leaves the panel open");
+    button(&mut h, "Set the description");
+    assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
 }
 
 /// The argument count typed within the measured bounds is settled; one outside them is refused in
@@ -462,7 +519,7 @@ fn freebsd_s_paragraphs_are_ticked_on_the_page_and_carried_by_the_card() {
 }
 
 #[test]
-fn every_part_asks_its_source_through_the_one_form() {
+fn every_part_asks_its_source_through_the_one_panel() {
     let mut h = harness();
     for (label, field) in [
         ("argument 1", "name"),
@@ -472,17 +529,19 @@ fn every_part_asks_its_source_through_the_one_form() {
         step(&mut h, label);
         type_into(&mut h, field, "atlas");
         button(&mut h, "change");
-        assert!(has(&h, "How do you know?"), "{label} asks no source");
+        assert!(source_panel_open(&h), "{label} asks no source");
         let of = h
             .state()
             .function
             .editing
             .as_ref()
             .and_then(|e| e.form.as_ref())
-            .map(|f| f.of.clone());
+            .filter(|c| c.is_open())
+            .map(|c| c.of.clone());
         assert!(matches!(of, Some(FormFor::Part { .. })), "{label}: {of:?}");
+        button(&mut h, atlas_ui::blocks::source_panel::CANCEL);
     }
-    // Control: the name takes no source, so it draws no form.
+    // Control: the name takes no source, so it opens no panel.
     step(&mut h, "name");
     type_into(&mut h, "name", "sceKernelRename");
     assert!(h
@@ -491,7 +550,7 @@ fn every_part_asks_its_source_through_the_one_form() {
         .editing
         .as_ref()
         .is_some_and(|e| e.form.is_none()));
-    assert!(!has(&h, "How do you know?"), "the name asks a source");
+    assert!(!source_panel_open(&h), "the name asks a source");
 }
 
 #[test]

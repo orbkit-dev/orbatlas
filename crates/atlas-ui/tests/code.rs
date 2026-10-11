@@ -379,29 +379,37 @@ fn customize_first_text(h: &Harness<'_, AtlasUi>) -> String {
 }
 
 #[test]
-fn change_opens_the_source_form_in_the_dialog_and_the_c_after_is_shown() {
+fn change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown() {
     let mut h = harness();
     open_customize_first(&mut h);
-    // Control: the source is one line until change is clicked (the step card's own form, in the
-    // result column, is not the panel's).
+    // Control: the source is one line until change is clicked.
     let panel = support::panel(&h);
-    assert!(!support::has_in(&h, panel, "How do you know?"));
+    let opened = atlas_ui::words::opened_with(atlas_ui::words::Opened::Change);
+    assert!(!support::has_in(&h, panel, opened));
     h.query_all_by_role_and_label(Role::Button, atlas_ui::blocks::edit_panel::CHANGE)
         .find(|n| panel.x_range().contains(n.rect().center().x))
         .expect("the panel's change")
         .click();
     h.run_steps(3);
+    // ATL-55.14: the source panel in the dialog's place, the line offered picked in it.
     assert!(
-        support::has_in(&h, panel, "How do you know?"),
-        "change opens no source form"
+        support::has_in(&h, panel, opened),
+        "change opens no source panel"
     );
     assert!(
-        h.query_all_by_label_contains("✓ cites reading libSceRandom.sprx")
+        h.query_all_by_label_contains("reading libSceRandom.sprx")
             .next()
             .is_some(),
-        "the reading the line offered is not what the form picks first"
+        "the reading the line offered is not what the panel picks first"
     );
     shot(&mut h, "customize-source");
+    h.get_by_role_and_label(Role::Button, atlas_ui::blocks::source_panel::USE)
+        .click();
+    h.run_steps(3);
+    assert!(
+        !support::has_in(&h, panel, opened),
+        "Use leaves the panel open"
+    );
     // The code is the preview (ATL-55.7): decomp's C with the pending name tried, its lines
     // marked as what Apply would change.
     type_into(&mut h, "name", &typed::local(0));
@@ -448,6 +456,12 @@ fn one_value_of_a_merged_variable_is_named_alone() {
     button(&mut h, "Name only the value used here…");
     type_into(&mut h, "name", &typed::value(1));
     shot(&mut h, "value");
+    // ATL-55.14: its source panel, in the evidence column's place.
+    support::source_panel_round_trip(
+        &mut h,
+        &["change", "say how you know", "change: the source"],
+        "source-value",
+    );
     button(&mut h, "Apply");
     let app = h.state();
     let f = app.sel.function.clone().expect("f");

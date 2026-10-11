@@ -47,11 +47,22 @@ now** leaves the step for later; a skipped step stays in the list.
 
 Under the proposal you can type your own: a name, a type, a count, a text. What you type is set
 with a source, and the card says which: the source already on the function is picked for you, and
-**change** opens the one source form under the card to pick another. The button stays grey until
-what you typed can be written, and says what is missing. Where two sources disagree, both are
+**change** opens the source panel in the evidence column to pick another (see below). The button
+stays grey until what you typed can be written, and says what is missing. Where two sources disagree, both are
 shown and one is recommended, with why where the sources say (a manual page over the kernel's
 table: callers are promised the page); pick one, and the button takes the one picked. The one you
 did not pick stays in the evidence, marked *not chosen*.
+
+The **source panel** (*How do you know …?*) takes the evidence column's place while it is open,
+whichever step, panel or page it was opened from. Each kind of source is a card that says who says
+so: **FreeBSD** (a page, or a line of one), **you** (the line selected in the code, or an address
+typed) or **measured** (a console run, a string in Sony's image, a call site, where an argument
+goes, a measured fact). The card chosen shows what is already on the function first, with what each
+backs, then a new one of its kind. While the line selected in the code is the reading, selecting
+another line takes its address. **It backs** ticks the other parts the same source backs, and
+**Will be recorded as** says what the check makes of the pick, its *names/* line on request; a
+pick refused is said beside the field it is about. **Use this source** (Enter) keeps the pick for
+the edit, **Cancel** (Esc) drops it; while the panel is open the edit waits for one of the two.
 
 A function known only by its NID asks for its name first: a name is right when its hash equals the
 NID, so the hash is its proof and it takes no other source. Every other step waits for the name.
@@ -124,7 +135,7 @@ Under the card is **All steps**: the name, the return type, the argument count, 
 | × | written, but with no source: a save refuses it |
 
 A click on a row shows its step in the card. **Next step** and **Previous step**, in the palette, move
-through them. Under the card is the source form, and the values callers pass an argument; for a
+through them. Under the card are the values callers pass an argument; for a
 documentation step what may be pulled and typed is on the manual page, the material
 ([The manual and FreeBSD's page](manual.md)).
 

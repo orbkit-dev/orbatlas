@@ -295,3 +295,49 @@ fn row_of(n: &egui_kittest::Node<'_>, title: &str) -> bool {
         .label()
         .is_some_and(|l| l == title || l.starts_with(&format!("{title} ")))
 }
+
+/// ATL-55.14: "change" beside a source opens the source panel (board `Source`) in the evidence
+/// column's place, the panel it was opened from out of view; Cancel closes it, and what it was
+/// opened from is back. `change` is the link's or the button's name; `shot` names the image.
+pub fn source_panel_round_trip(h: &mut Harness<'_, AtlasUi>, changes: &[&str], shot_name: &str) {
+    let kickers = [
+        atlas_ui::words::opened_with(atlas_ui::words::Opened::Change),
+        atlas_ui::words::opened_with(atlas_ui::words::Opened::Required),
+    ];
+    let drawn = |h: &Harness<'_, AtlasUi>| kickers.iter().any(|k| has(h, k));
+    assert!(!drawn(h), "a source panel is open before {changes:?}");
+    let change = changes
+        .iter()
+        .find(|c| {
+            h.query_all_by_role_and_label(egui::accesskit::Role::Button, c)
+                .next()
+                .is_some()
+        })
+        .unwrap_or_else(|| panic!("none of {changes:?} drawn"));
+    let target = h
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, change)
+        .map(|n| n.rect())
+        // The rightmost: a panel's, in the evidence column, over a card's beside it.
+        .max_by(|a, b| a.center().x.total_cmp(&b.center().x))
+        .unwrap_or_else(|| panic!("no {change:?}"));
+    press_at(h, target.center());
+    h.run_steps(3);
+    assert!(drawn(h), "{change:?} opens no source panel");
+    let column = h.state().panel_rect();
+    if let Some(c) = column {
+        assert!(
+            kickers.iter().any(|k| has_in(h, c, k)),
+            "the source panel is not in the evidence column"
+        );
+    }
+    shot(h, shot_name);
+    h.query_all_by_role_and_label(
+        egui::accesskit::Role::Button,
+        atlas_ui::blocks::source_panel::CANCEL,
+    )
+    .next()
+    .expect("Cancel")
+    .click();
+    h.run_steps(3);
+    assert!(!drawn(h), "Cancel leaves the source panel open");
+}

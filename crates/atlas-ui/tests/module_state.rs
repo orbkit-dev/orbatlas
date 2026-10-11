@@ -632,8 +632,8 @@ fn two_adjacent_ranges_merge_into_one_structure() {
     assert!(contains(&h, "was not recorded"));
 }
 
-/// The answer's source is the reading of the image at the range, and "change" opens the one source
-/// form for it. The control: closed again, the line is the reading.
+/// The answer's source is the reading of the image at the range, and "change" opens the source
+/// panel for it in the evidence column (ATL-55.14). The control: cancelled, the line is the reading.
 #[test]
 fn a_range_s_source_is_the_one_source_form() {
     let mut h = open(tiny(), Some(Item::Range(START, END)));
@@ -641,11 +641,17 @@ fn a_range_s_source_is_the_one_source_form() {
         &h,
         "code you read, reading libSceTiny.sprx 0x10030"
     ));
+    let opened = atlas_ui::words::opened_with(atlas_ui::words::Opened::Change);
     button(&mut h, "change: the source");
-    assert!(has(&h, "How do you know?"));
-    button(&mut h, "keep this line: the source");
+    assert!(has(&h, opened));
+    support::shot(&mut h, "source-range");
+    button(&mut h, atlas_ui::blocks::source_panel::CANCEL);
     assert!(has(&h, "change: the source"), "closed again");
-    assert!(!has(&h, "How do you know?"), "control");
+    assert!(!has(&h, opened), "control");
+    assert!(contains(
+        &h,
+        "code you read, reading libSceTiny.sprx 0x10030"
+    ));
 }
 
 /// The structure the padding tests lay over tiny_device's range (0x10050), as tiny.c lays its

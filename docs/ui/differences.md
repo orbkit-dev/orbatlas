@@ -254,9 +254,8 @@ Covered: none.
 
 **D1. "How do you know?" simplified.** Board Source. Board: its own panel for the source. App: the
 existing source form, opened by "change" under the card, once something is typed (a proposal
-carries its own source). Stage ATL-55.4. Covered: none.
-Question: is the existing source form, opened by "change", the board's Source panel, or must it be
-rebuilt as drawn?
+carries its own source). Stage ATL-55.4. Covered: ATL-55.14 (redesign.md 12.1: rebuilt as drawn, in the
+evidence column; the old form is gone).
 
 **D2. Ready and the header/entry agreement.** StepCard ready step. Board: ready blocked until the
 header matches what was entered. App: blocked while a prototype part is open or skipped; agreement

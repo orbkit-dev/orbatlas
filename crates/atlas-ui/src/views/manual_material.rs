@@ -770,10 +770,12 @@ impl FunctionView {
                         }
                     }
                     _ => {
-                        e.open = true;
+                        if let Some(c) = e.form.as_mut().filter(|c| !c.is_open()) {
+                            c.open(crate::words::Opened::Required);
+                        }
                         self.refused = Some(CardRefused {
                             at: key,
-                            why: "Say how you know it first: pick its source under the step card."
+                            why: "Say how you know it first: pick its source in the panel on the right."
                                 .into(),
                             manual: true,
                         });
@@ -1152,12 +1154,12 @@ impl FunctionView {
                         self.point_refused = None;
                     }
                     Some(FreebsdAction::UseIt) => self.use_page(atlas, &f),
-                    Some(FreebsdAction::ChangeSource) => self.point_open = !self.point_open,
+                    Some(FreebsdAction::ChangeSource) => {
+                        if let Some(c) = &mut self.point_form {
+                            c.toggle();
+                        }
+                    }
                     _ => {}
-                }
-                if let Some(c) = self.point_form.as_mut().filter(|_| self.point_open) {
-                    let line = sel.line.clone();
-                    c.ui(ui, t, &*atlas, None, line.as_ref());
                 }
                 action
             }
@@ -1176,14 +1178,14 @@ impl FunctionView {
             function: f.clone(),
             part: FieldOf::FreebsdPage.part(),
         };
-        let choice = self.point_form.get_or_insert_with(|| {
-            crate::components::source_form::SourceChoice::new(of.clone(), None)
-        });
+        let choice = self
+            .point_form
+            .get_or_insert_with(|| crate::components::SourceChoice::new(of.clone(), None));
         choice.about(of, None);
         let form = choice.form.as_mut()?;
         form.read(&*atlas);
         Some(match form.pick() {
-            Some(p) if form.source().is_ok() => super::function::form_words(&p),
+            Some(p) if form.source().is_ok() => crate::words::pick_words(&p),
             _ => "pick how you know it".to_string(),
         })
     }
@@ -1195,9 +1197,11 @@ impl FunctionView {
         let edit = match source {
             Some(Ok((src, also))) => FieldOf::FreebsdPage.edit(f, &[text], Some(src), also),
             Some(Err(_)) | None => {
-                self.point_open = true;
+                if let Some(c) = self.point_form.as_mut().filter(|c| !c.is_open()) {
+                    c.open(crate::words::Opened::Required);
+                }
                 Err(
-                    "Say how you know the page fits first: pick its source under this panel."
+                    "Say how you know the page fits first: pick its source in the panel that opened."
                         .into(),
                 )
             }

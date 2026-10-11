@@ -214,8 +214,28 @@ fn a_prototype_is_typed_with_the_name_in_one_edit() {
         button(h, "+ parameter");
         type_in(h, "parameter 1 type", typed::PROTOTYPE_PARAM.0);
         type_in(h, "parameter 1 name", typed::PROTOTYPE_PARAM.1);
-        button(h, "Code I read");
-        type_in(h, "address", "0xba0");
+        // ATL-55.14: the source panel in the dialog's place, the code read there.
+        button(h, "change: the source");
+        h.get_by_role_and_label(
+            Role::RadioButton,
+            &atlas_ui::blocks::source_panel::option_label("The line selected in the code"),
+        )
+        .click();
+        h.run_steps(2);
+        let another = h
+            .query_all_by_role_and_label(Role::RadioButton, atlas_ui::words::another_of("reading"))
+            .next()
+            .map(|n| n.click())
+            .is_some();
+        if another {
+            h.run_steps(2);
+        }
+        support::input(h, "address").click();
+        h.run_steps(1);
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        support::input(h, "address").type_text("0xba0");
+        h.run_steps(2);
+        button(h, atlas_ui::blocks::source_panel::USE);
         button(h, "Apply");
     };
     let mut h = open(r.clone(), &init_id(), vec![Tab::Code]);

@@ -343,16 +343,35 @@ fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
         h.run_steps(1);
         support::input(h, "name").type_text(text);
         h.run_steps(2);
-        h.query_all_by_role_and_label(Role::Button, "Code I read")
-            .next()
-            .expect("Code I read")
+        // ATL-55.14: "change" opens the source panel in the dialog's place; code read there.
+        h.get_by_role_and_label(Role::Button, "change: the source")
             .click();
+        h.run_steps(3);
+        h.get_by_role_and_label(
+            Role::RadioButton,
+            &atlas_ui::blocks::source_panel::option_label("The line selected in the code"),
+        )
+        .click();
         h.run_steps(2);
+        let another = h
+            .query_all_by_role_and_label(Role::RadioButton, atlas_ui::words::another_of("reading"))
+            .next()
+            .map(|n| n.click())
+            .is_some();
+        if another {
+            h.run_steps(2);
+        }
         // The address asked typed: the start named, as the form offers it.
         support::input(h, "address").click();
         h.run_steps(1);
+        // The line selected is taken first: the address typed over it.
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         support::input(h, "address").type_text("0x600");
         h.run_steps(2);
+        support::shot(h, "source-label");
+        h.get_by_role_and_label(Role::Button, atlas_ui::blocks::source_panel::USE)
+            .click();
+        h.run_steps(3);
         h.query_all_by_role_and_label(Role::Button, "Apply")
             .next()
             .expect("Apply")

@@ -146,7 +146,8 @@ fn status(h: &Harness<'_, AtlasUi>) -> String {
     support::confirmed(h).unwrap_or_default()
 }
 
-/// The source form of what is being named opened, Code I read chosen, the address typed.
+/// The source panel of what is being named opened (ATL-55.14), the code read chosen, the address
+/// typed, the source used.
 fn code_i_read(h: &mut Harness<'_, AtlasUi>, address: &str) {
     // A panel's "change" (ATL-55.7), not the step card's beside it; elsewhere the form's own.
     match h.state().panel_rect() {
@@ -159,9 +160,20 @@ fn code_i_read(h: &mut Harness<'_, AtlasUi>, address: &str) {
         }
         None => button(h, "change: the source"),
     }
-    assert!(has(h, "Code I read"), "no source form opened");
-    button(h, "Code I read");
+    let reading = atlas_ui::blocks::source_panel::option_label("The line selected in the code");
+    assert!(has(h, &reading), "no source panel opened");
+    h.get_by_role_and_label(Role::RadioButton, &reading).click();
+    h.run_steps(3);
+    let another = h
+        .query_all_by_role_and_label(Role::RadioButton, atlas_ui::words::another_of("reading"))
+        .next()
+        .map(|n| n.click())
+        .is_some();
+    if another {
+        h.run_steps(3);
+    }
     type_into(h, "address", address);
+    button(h, atlas_ui::blocks::source_panel::USE);
 }
 
 /// sceTinyTakesPath's argument 1 named from its step's card (ATL-55.4), with the reading the
@@ -178,9 +190,13 @@ fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
     type_into_steps(h, "name", "atlas_from");
     button(h, "change");
     assert!(
-        has(h, "reading libSceTiny.sprx 0x0 (path's name, path's type)"),
+        has(
+            h,
+            "reading libSceTiny.sprx 0x0 backs path's name, path's type"
+        ),
         "the reading the function rests on is not offered"
     );
+    button(h, atlas_ui::blocks::source_panel::USE);
     button(h, "Set argument 1");
     assert_eq!(revision(h), before + 1, "the parameter was not named");
     assert_eq!(status(h), "Argument 1 is named atlas_from");
@@ -238,14 +254,24 @@ fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
     click(h, "TinyObject");
     click(h, "step name");
     type_into(h, atlas_ui::blocks::step_card::OWN, "atlas_struct");
-    // The card's source: "change" opens the one source form under the card.
+    // The card's source: "change" opens the source panel in the evidence column (ATL-55.14).
     button(h, "change");
-    if !has(h, "Code I read") {
-        button(h, "change: the source");
+    let reading = atlas_ui::blocks::source_panel::option_label("The line selected in the code");
+    assert!(has(h, &reading), "no source panel opened");
+    h.get_by_role_and_label(Role::RadioButton, &reading).click();
+    h.run_steps(3);
+    let another = h
+        .query_all_by_role_and_label(Role::RadioButton, atlas_ui::words::another_of("reading"))
+        .next()
+        .map(|n| n.click())
+        .is_some();
+    if another {
+        h.run_steps(3);
     }
-    assert!(has(h, "Code I read"), "no source form opened");
-    button(h, "Code I read");
+    support::shot(h, "source-structures");
     type_into(h, "address", address);
+    // Refused, the source cannot be used: the panel stays open, and the card names nothing.
+    button(h, atlas_ui::blocks::source_panel::USE);
     button(h, "Use atlas_struct");
 }
 

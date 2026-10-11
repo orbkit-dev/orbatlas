@@ -257,6 +257,11 @@ impl ModuleStateView {
     /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
     pub fn editing(&self) -> bool {
         self.panel.is_some()
+            || self
+                .answer
+                .source
+                .as_ref()
+                .is_some_and(crate::components::SourceChoice::is_open)
     }
 
     /// Shows `item` next.
@@ -369,7 +374,7 @@ impl ModuleStateView {
                     .ok()
                     .and_then(|r| r.iter().find(|r| r.start == s && r.end == e).cloned());
                 if let (Some(range), Some(f)) = (range, &image) {
-                    self.range(ui, t, atlas, sel, cols, strip, f, &library, &range);
+                    self.range(ui, atlas, sel, cols, strip, f, &library, &range);
                 }
             }
             None => {
@@ -990,7 +995,6 @@ impl ModuleStateView {
     fn range(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         cols: &Columns,
@@ -1072,9 +1076,25 @@ impl ModuleStateView {
                         }
                         let steps = atlas.range_steps(rev, library, range.start, range.end).ok();
                         let all = atlas.module_state(rev, library).unwrap_or_default();
-                        self.answer_card(ui, t, atlas, sel, image, range, &d, steps.as_ref(), &all);
+                        self.answer_card(ui, atlas, image, range, &d, steps.as_ref(), &all);
                     });
             });
+        }
+        // ATL-55.14: the answer's source panel, open, in the evidence's place.
+        let source_open = self
+            .answer
+            .source
+            .as_ref()
+            .is_some_and(crate::components::SourceChoice::is_open);
+        if let (Some(e), true) = (cols.evidence, source_open) {
+            let ask = crate::components::Ask::default();
+            let line = sel.line.clone();
+            column(ui, e, |ui| {
+                if let Some(c) = &mut self.answer.source {
+                    c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                }
+            });
+            return;
         }
         // The evidence: its accesses.
         if let Some(e) = cols.evidence {
@@ -1119,9 +1139,7 @@ impl ModuleStateView {
     fn answer_card(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
-        sel: &Selection,
         image: &FunctionId,
         range: &Range,
         d: &RangeDetail,
@@ -1182,6 +1200,9 @@ impl ModuleStateView {
                 crate::components::SourceChoice::new(of.clone(), offered.clone())
             })
             .about(of, offered);
+        if let Some(c) = &mut a.source {
+            c.read(&*atlas);
+        }
         // A range beside it, to lay one structure over both (ATL-8).
         let beside: Vec<&Range> = all
             .iter()
@@ -1315,13 +1336,6 @@ impl ModuleStateView {
                 if change {
                     if let Some(sc) = &mut a.source {
                         sc.toggle();
-                    }
-                }
-                if let Some(sc) = &mut a.source {
-                    if sc.form.is_some() {
-                        if let Some(f) = &mut sc.form {
-                            f.ui(ui, t, atlas, None, sel.line.as_ref());
-                        }
                     }
                 }
                 if let Some(r) = &a.refusal {

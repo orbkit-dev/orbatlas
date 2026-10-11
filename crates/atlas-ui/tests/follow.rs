@@ -215,14 +215,18 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
     s.h.run_steps(1);
     s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, DOC_OWN)
         .type_text(atlas_fake::typed::DOC);
-    // Control: before change, no form is drawn.
-    assert!(!has(&s.h, "How do you know?"), "a form before change");
+    // Control: before change, no panel is drawn (ATL-55.14).
+    let opened = atlas_ui::words::opened_with(atlas_ui::words::Opened::Change);
+    assert!(!has(&s.h, opened), "a panel before change");
     s.quiet();
     s.button("change");
     s.quiet();
-    assert!(has(&s.h, "How do you know?"));
+    assert!(has(&s.h, opened));
     assert!(
-        has(&s.h, "✓ cites FreeBSD 11 syscalls.master:270"),
+        has(
+            &s.h,
+            &atlas_ui::words::recorded("FreeBSD 11 syscalls.master:270", &["doc".into()])
+        ),
         "the source reused is not chosen once the form answers"
     );
 }

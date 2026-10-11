@@ -3710,14 +3710,14 @@ impl CodeView {
         let changes = self.changes(atlas);
         let changes = changes.as_deref();
         if let Some(customize) = &mut self.customize {
-            match customize.ui(ui, t, atlas, line, changes) {
+            match customize.ui(ui, atlas, line, changes) {
                 Outcome::Open | Outcome::SplitAll => {}
                 Outcome::Close => self.customize = None,
                 Outcome::Applied(_) => self.customize = None,
             }
         }
         if let Some(value) = &mut self.value {
-            match value.ui(ui, t, atlas, line, changes) {
+            match value.ui(ui, atlas, line, changes) {
                 Outcome::Open => {}
                 Outcome::Close => self.value = None,
                 Outcome::Applied(_) => self.value = None,
@@ -3751,7 +3751,7 @@ impl CodeView {
         }
         let mut edit_structure = None;
         if let Some(global) = &mut self.global {
-            match global.ui(ui, t, atlas, line, changes) {
+            match global.ui(ui, atlas, line, changes) {
                 Outcome::Open | Outcome::SplitAll => {}
                 Outcome::Close => {
                     edit_structure = global.edit_structure.take();

@@ -214,6 +214,12 @@ fn naming_the_definitions_is_one_edit_and_one_undo_step() {
     let p = panel(&g);
     let mut h = open(&g);
     split_window(&mut h, token_of(&g, &p.local.storage));
+    // ATL-55.14: its source panel, in the evidence column's place.
+    support::source_panel_round_trip(
+        &mut h,
+        &["change", "say how you know", "change: the source"],
+        "source-split",
+    );
     let before = h.state().atlas.revision();
     let mut keys = Vec::new();
     for d in &p.definitions {

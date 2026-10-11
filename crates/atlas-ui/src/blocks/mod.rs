@@ -16,7 +16,8 @@
 //! project's dialogs, in the place of their column); ATL-55.11's [`CommandPalette`] (the one box
 //! that finds anything), [`ShortcutSheet`] (the keys, and where the old menus went),
 //! [`UnsavedList`] and [`AskCard`] (board `Saving`), [`CodeCompare`] and [`CompareList`] (board
-//! `Firmware`); [`Prose`] (a manual page's text with the structure mandoc gives it). Like the
+//! `Firmware`); [`Prose`] (a manual page's text with the structure mandoc gives it); ATL-55.14's [`SourcePanel`]
+//! (board `Source`: "How do you know?", in the evidence column's place). Like the
 //! atoms they take plain data, draw from [`crate::theme::Tokens`] alone and return what the person
 //! did; none applies anything, and none names a type of atlas-api.
 
@@ -47,6 +48,7 @@ pub mod result_panel;
 pub mod saving;
 pub mod shell;
 pub mod shortcut_sheet;
+pub mod source_panel;
 pub mod step_card;
 pub mod step_list;
 pub mod tally_table;
@@ -81,6 +83,10 @@ pub use saving::{
 };
 pub use shell::{Columns, QueueColumn, Shell, ShellAction, ShellOutput};
 pub use shortcut_sheet::ShortcutSheet;
+pub use source_panel::{
+    BackBox, Record, SourceAction, SourceField, SourceLevel, SourceOption, SourcePanel,
+    SourceRowItem,
+};
 pub use step_card::{StepCard, StepCardAction};
 pub use step_list::{RowState, StepList, StepRow};
 pub use tally_table::{CountRow, TallyTable};

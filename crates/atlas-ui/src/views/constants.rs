@@ -363,6 +363,10 @@ impl ConstantsView {
     /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
     pub fn editing(&self) -> bool {
         self.panel.is_some()
+            || self
+                .source
+                .as_ref()
+                .is_some_and(crate::components::SourceChoice::is_open)
     }
 
     /// Shows the argument `argument` (ATL-55.7: a number's Open this argument in Constants).
@@ -502,7 +506,7 @@ impl ConstantsView {
             self.panel = Some(FamilyPanel::new_in(&library));
         }
         match self.item.clone() {
-            Some(Item::Argument(a)) => self.argument(ui, t, atlas, sel, own, cols, strip, &a),
+            Some(Item::Argument(a)) => self.argument(ui, atlas, sel, own, cols, strip, &a),
             Some(Item::Family(name)) => self.family(ui, t, atlas, cols, strip, &library, &name),
             None => {
                 column(ui, cols.material, |ui| {
@@ -528,7 +532,7 @@ impl ConstantsView {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         if let Some(p) = &mut self.panel {
-                            done = p.ui(ui, t, atlas, line.as_ref());
+                            done = p.ui(ui, atlas, line.as_ref());
                         }
                     });
             });
@@ -557,7 +561,6 @@ impl ConstantsView {
     fn argument(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         own: &mut Own,
@@ -662,12 +665,11 @@ impl ConstantsView {
                                 c
                             }
                         };
-                        act = draw(ui, &card, Id::new(("constants-card", a, shown)));
                         if let Some(c) = &mut self.source {
-                            if c.form.is_some() {
-                                c.ui(ui, t, atlas, None, sel.line.as_ref());
-                            }
+                            c.read(&*atlas);
+                            c.take_enter(ui.ctx());
                         }
+                        act = draw(ui, &card, Id::new(("constants-card", a, shown)));
                         let rows = step_rows(&st, shown);
                         let block: Vec<StepRow> = rows
                             .iter()
@@ -732,6 +734,7 @@ impl ConstantsView {
                             set: set.clone(),
                         };
                         let offered = set_source(atlas, &a.0.library, set);
+                        self.panel = None;
                         self.source
                             .get_or_insert_with(|| {
                                 crate::components::SourceChoice::new(of, offered)
@@ -742,8 +745,27 @@ impl ConstantsView {
                 _ => {}
             }
         }
+        // ATL-55.14: the card's source panel, open, in the evidence's place.
+        let card_source = self
+            .source
+            .as_ref()
+            .is_some_and(crate::components::SourceChoice::is_open);
+        if let (Some(e), true) = (cols.evidence, card_source) {
+            let ask = crate::components::Ask {
+                subject: step
+                    .as_ref()
+                    .map(|s| crate::words::step_subject(&s.label().to_lowercase())),
+                said: Some(self.typed.trim().to_string()).filter(|t| !t.is_empty()),
+            };
+            let line = sel.line.clone();
+            column(ui, e, |ui| {
+                if let Some(c) = &mut self.source {
+                    c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                }
+            });
+        }
         // The evidence, where no panel is in its place.
-        if let (Some(e), None) = (cols.evidence, &self.panel) {
+        if let (Some(e), None, false) = (cols.evidence, &self.panel, card_source) {
             let (about, items) = match &step {
                 Some(s) => (
                     format!("for this step: {}", s.label().to_lowercase()),

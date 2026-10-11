@@ -104,13 +104,24 @@ impl ValueDialog {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
         changes: Option<&str>,
     ) -> Outcome {
         use crate::atoms::Refusal as FieldRefusal;
         use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+        // ATL-55.14: the source panel in the panel's place while it is open.
+        let ask = crate::components::Ask {
+            subject: None,
+            said: Some(self.name.clone()),
+        };
+        if self
+            .source
+            .panel_ui(ui, &*atlas, &ask, self.refusal.as_ref(), line)
+            .drawn()
+        {
+            return Outcome::Open;
+        }
         let title = format!("Name one value of {}", self.value.variable);
         let writes = self.value.writes.join(", ");
         let others = match self.of.saturating_sub(1) {
@@ -150,7 +161,6 @@ impl ValueDialog {
         }
         let (kind, text, open) = source_words(&self.source);
         let side = format!("name all {} at once", self.of);
-        let refusal = self.refusal.clone();
         let mut panel = EditPanel::new(
             Id::new(("name-this-value", &self.function, self.index)),
             &title,
@@ -168,12 +178,7 @@ impl ValueDialog {
         if self.of > 1 {
             panel = panel.side("all", &side);
         }
-        let source = &mut self.source;
-        let action = panel.show_with(ui, |ui| {
-            if let Some(f) = &mut source.form {
-                f.ui(ui, t, atlas, refusal.as_ref(), line);
-            }
-        });
+        let action = panel.show(ui);
         match action {
             Some(PanelAction::Edited(_, text)) => {
                 self.name = text;
@@ -330,6 +335,18 @@ impl LabelDialog {
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
     ) -> Outcome {
+        // ATL-55.14: the source panel in the dialog's place while it is open.
+        let ask = crate::components::Ask {
+            subject: None,
+            said: Some(self.name.trim().to_string()).filter(|n| !n.is_empty()),
+        };
+        if self
+            .source
+            .panel_ui(ui, &*atlas, &ask, self.refusal.as_ref(), line)
+            .drawn()
+        {
+            return Outcome::Open;
+        }
         let internal = atlas.internal(atlas.revision(), &self.internal_id());
         if let Ok(i) = &internal {
             self.fill(i);
@@ -426,7 +443,7 @@ impl LabelDialog {
                     );
                 }
                 refused(ui, t, &self.refusal, Some("prototype"));
-                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+                self.source.ui(ui, t);
                 refused(ui, t, &self.refusal, None);
                 ui.horizontal_wrapped(|ui| {
                     let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())

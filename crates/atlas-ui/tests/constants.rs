@@ -152,6 +152,12 @@ fn a_new_family_is_a_panel_in_the_evidence_s_place() {
     button(&mut h, MY_OWN);
     assert!(has(&h, YOUR_OWN));
     assert!(h.state().panel_rect().is_some(), "in the evidence's place");
+    // ATL-55.14: the family's source panel, in the evidence column's place.
+    support::source_panel_round_trip(
+        &mut h,
+        &["change", "say how you know", "change: the source"],
+        "source-family",
+    );
     assert!(
         !contains(&h, "for this step: names"),
         "the evidence gives way"
@@ -182,6 +188,12 @@ fn a_value_with_no_name_is_named_or_left_a_number() {
     let q = "99 has no name";
     assert!(has(&h, &card(q)));
     type_into(&mut h, step_card::OWN, "SCE_TINY_MODE_99");
+    // ATL-55.14: the card's source panel, in the evidence column.
+    support::source_panel_round_trip(
+        &mut h,
+        &["change", "say how you know", "change: the source"],
+        "source-constants-card",
+    );
     assert!(contains(&h, "#define SCE_TINY_MODE_99 99"));
     let before = revision(&h);
     button(&mut h, "Call it SCE_TINY_MODE_99");
