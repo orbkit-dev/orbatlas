@@ -9,6 +9,8 @@
 //! message of the constant that was perturbed**, matched as a string. orbsdk's first perturbation
 //! controls failed on an unrelated `#ifdef` guard and were reported as working.
 
+mod ime;
+mod kernel;
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -167,18 +169,18 @@ impl Drop for Scratch {
     }
 }
 
-/// measured/libSceIme.json as it is.
-fn real_measured_doc() -> Value {
-    let text = std::fs::read_to_string(root().join("measured/libSceIme.json")).expect("committed");
-    serde_json::from_str(&text).expect("JSON")
+/// The measurement of libSceIme written for the tests (tests/ime: atlas-testkit's synthetic
+/// libSceIme.measured.json, the facts the test names document's notes state, every address and
+/// sha256 invented), floors alone, as libSceIme's measurement bounds none of the named lists.
+fn floors_doc() -> Value {
+    ime::measured()
 }
 
-/// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over
-/// it: each named function's integer ceiling at its floor, and its float and stack ceilings at 0.
-/// The real file bounds none of them, so their lists are not exact (ps4-abi ABI-97). ⚠ Written here, never
-/// under measured/.
+/// [`floors_doc`] with the bounds the test names document's fixed lists need laid over it: each
+/// named function's integer ceiling at its floor, and its float and stack ceilings at 0. The floors
+/// alone bound none of them, so their lists are not exact (ps4-abi ABI-97).
 fn measured_doc() -> Value {
-    let mut doc = real_measured_doc();
+    let mut doc = floors_doc();
     for nid in ["WmYDzdC4EHI", "RPydv-Jr1bc", "ziPDcIjO0Vk"] {
         let record = &mut doc["functions"][nid];
         let bound = |value: Value| {
@@ -514,7 +516,7 @@ fn test_every_header_compiles_on_its_own_in_cxx() {
 #[test]
 fn every_header_compiles_with_every_other_for_the_console() {
     let all = headers_on_disk();
-    assert!(all.len() > 5, "{all:?}");
+    assert!(!all.is_empty(), "no header");
     for cxx in [false, true] {
         let done = compile_headers(&root().join("include"), &all, cxx);
         assert!(
@@ -634,7 +636,7 @@ fn unearned_voids(text: &str, measured: &Value) -> Vec<String> {
 /// only in one written for a test. The control is a `(void)` planted over a record without them.
 #[test]
 fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceiling() {
-    let mut voids = 0;
+    let mut checked = 0;
     for name in headers_on_disk() {
         let Some(library) = name.strip_suffix(".h").filter(|l| !l.contains('.')) else {
             continue;
@@ -660,7 +662,7 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
                 .collect()
         };
         assert!(!owners.is_empty(), "{name}: no measurement declares it");
-        voids += text.matches("(void);").count();
+        checked += 1;
         // Unearned is unearned against every measurement that could declare it.
         let mut wrong: Option<Vec<String>> = None;
         for owner in owners {
@@ -674,15 +676,9 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
         }
         assert_eq!(Vec::<String>::new(), wrong.unwrap_or_default(), "{name}");
     }
-    assert!(
-        voids > 0,
-        "no (void) anywhere: the check above ran over nothing"
-    );
+    assert!(checked > 0, "no header: the check above ran over nothing");
     let planted = "int32_t sceImeClose(void);\n";
-    assert_eq!(
-        vec!["sceImeClose"],
-        unearned_voids(planted, &real_measured_doc())
-    );
+    assert_eq!(vec!["sceImeClose"], unearned_voids(planted, &floors_doc()));
 }
 
 /// The decompiler is given the list a person wrote even while the header waits for exact arity
@@ -694,7 +690,7 @@ fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() 
     let names = names_doc();
     let nid = atlas_shared::nid("sceImeOpen");
     let (written, pending) = atlas_generate::generate::function_declaration_as_written(
-        &real_measured_doc(),
+        &floors_doc(),
         &names,
         &nid,
         None,
@@ -708,9 +704,8 @@ fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() 
         "{}",
         written.text()
     );
-    let header =
-        atlas_generate::generate::function_declaration(&real_measured_doc(), &names, &nid, None)
-            .expect("the header's");
+    let header = atlas_generate::generate::function_declaration(&floors_doc(), &names, &nid, None)
+        .expect("the header's");
     assert_eq!("int32_t sceImeOpen();", header.text());
     let (_, declared_pending) = atlas_generate::generate::function_declaration_as_written(
         &measured_doc(),
@@ -729,9 +724,8 @@ fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() 
 fn the_generator_declares_no_fixed_list_the_measurement_does_not_fix() {
     let names = names_doc();
     let nid = atlas_shared::nid("sceImeOpen");
-    let pending =
-        atlas_generate::generate::function_declaration(&real_measured_doc(), &names, &nid, None)
-            .expect("pending is declared, unspecified");
+    let pending = atlas_generate::generate::function_declaration(&floors_doc(), &names, &nid, None)
+        .expect("pending is declared, unspecified");
     assert_eq!("int32_t sceImeOpen();", pending.text());
     let declared =
         atlas_generate::generate::function_declaration(&measured_doc(), &names, &nid, None)
@@ -747,7 +741,7 @@ fn the_generator_declares_no_fixed_list_the_measurement_does_not_fix() {
 #[test]
 fn a_pending_entry_is_unspecified_until_its_bounds_are_measured() {
     let names = names_doc();
-    let (result, scratch) = generated(Some(&names), Some(&real_measured_doc()));
+    let (result, scratch) = generated(Some(&names), Some(&floors_doc()));
     result.expect("pending entries generate");
     let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
     let joined = evidence_in(&scratch).replace("\n * ", " ");
@@ -786,7 +780,7 @@ fn a_pending_entry_is_unspecified_until_its_bounds_are_measured() {
         .as_array_mut()
         .expect("params")
         .pop();
-    let (result, _) = generated(Some(&short), Some(&real_measured_doc()));
+    let (result, _) = generated(Some(&short), Some(&floors_doc()));
     assert!(result
         .expect_err("refused")
         .0
@@ -1270,42 +1264,49 @@ fn test_a_measured_ceiling_of_zero_generates_void() {
 
 // --- ps4-abi ABI-5: the thin wrappers ---------------------------------------------------------------------
 
+/// The synthetic libkernel's header (tests/kernel: four exports written for the tests).
 fn kernel_header() -> String {
-    std::fs::read_to_string(include().join("libkernel.h")).expect("the committed header")
+    kernel::header(
+        &kernel::measured(),
+        &kernel::names(),
+        false,
+        support::pinned().headers(),
+    )
 }
 
-/// libkernel's evidence ([`evidence_blocks`]) over the reference.
+/// The synthetic libkernel's evidence ([`evidence_blocks`]).
 fn kernel_evidence() -> Vec<(String, String)> {
-    let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
-        .expect("measured");
-    evidence_blocks(&measured, &kernel_names(), &Default::default())
+    evidence_blocks(&kernel::measured(), &kernel::names(), &kernel::known())
 }
 
 /// AC3 and AC4 where a reader meets them: each wrapper's comment names the syscalls.master commit
-/// and says the agreement is about shape, not behaviour.
+/// and says the agreement is about shape, not behaviour. The control: the function that is no
+/// wrapper (sceKernelUsleep) says no such thing.
 #[test]
 fn each_wrapper_declaration_carries_its_commit_and_its_limit() {
     let evidence = kernel_evidence();
-    for (name, nr) in [
-        ("sceKernelStat", 188),
-        ("sceKernelFstat", 189),
-        ("sceKernelMunmap", 73),
-        ("sceKernelRename", 128),
-        ("sceKernelRmdir", 137),
-        ("sceKernelUnlink", 10),
-    ] {
-        let block = evidence
+    let block_of = |name: &str| {
+        evidence
             .iter()
             .find(|(_, d)| d.contains(&format!(" {name}(")))
-            .unwrap_or_else(|| panic!("{name} is declared"));
-        let joined = block.0.replace("\n * ", " ");
+            .unwrap_or_else(|| panic!("{name} is declared"))
+            .0
+            .replace("\n * ", " ")
+    };
+    for (name, nr) in [
+        ("sceKernelStat", 188),
+        ("sceKernelMunmap", 73),
+        ("sceKernelUnlink", 10),
+    ] {
+        let joined = block_of(name);
         assert!(
             joined.contains(&format!("thin wrapper: YES, over syscall {nr}")),
-            "{name}"
+            "{name}: {joined}"
         );
         assert!(joined.contains("FreeBSD 5ed7eb0d97ba"), "{name}");
         assert!(joined.contains("shape, not behaviour"), "{name}");
     }
+    assert!(!block_of("sceKernelUsleep").contains("thin wrapper: YES"));
 }
 
 /// `struct stat` is declared as a tag so the prototype and a consumer mean one type, and it is
@@ -1313,7 +1314,7 @@ fn each_wrapper_declaration_carries_its_commit_and_its_limit() {
 #[test]
 fn a_struct_tag_in_a_parameter_is_declared_and_never_defined() {
     let text = kernel_header();
-    assert!(text.contains("\nstruct stat;\n"));
+    assert!(text.contains("\nstruct stat;\n"), "{text}");
     assert!(!text.contains("struct stat {"));
     // The control: a header whose parameters name no foreign tag declares none.
     assert!(!header().contains("Tags the declarations below name"));
@@ -1321,38 +1322,118 @@ fn a_struct_tag_in_a_parameter_is_declared_and_never_defined() {
 
 // --- ps4-abi decision-8: the names headers -----------------------------------------------------------------
 
-/// Every name in a names header hashes to the NID beside it — checked here over the committed file,
-/// not trusted from the generator.
-#[test]
-fn every_name_in_a_names_header_hashes_to_its_nid() {
-    for library in ["libkernel", "libSceIme"] {
-        let text = std::fs::read_to_string(include().join(format!("{library}.names.h")))
-            .expect("the committed names header");
-        let mut checked = 0;
-        for line in text.lines().filter(|l| l.starts_with("#define ORBIS_NID_")) {
-            let mut words = line.split_whitespace();
-            let macro_name = words.nth(1).expect("a macro name");
-            let nid = words.next().expect("a NID").trim_matches('"');
-            let name = macro_name.trim_start_matches("ORBIS_NID_");
-            assert_eq!(nid, atlas_shared::nid(name), "{line}");
-            checked += 1;
+/// Every `#define ORBIS_NID_` line of `text` whose name does not hash to the NID beside it, and how
+/// many lines were checked.
+fn misnamed(text: &str) -> (Vec<String>, usize) {
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for line in text.lines().filter(|l| l.starts_with("#define ORBIS_NID_")) {
+        let mut words = line.split_whitespace();
+        let macro_name = words.nth(1).expect("a macro name");
+        let nid = words.next().expect("a NID").trim_matches('"');
+        let name = macro_name.trim_start_matches("ORBIS_NID_");
+        if nid != atlas_shared::nid(name) {
+            wrong.push(line.to_string());
         }
-        assert!(checked > 50, "{library}: {checked}");
+        checked += 1;
     }
-    let kernel = std::fs::read_to_string(include().join("libkernel.names.h")).expect("read");
-    assert!(kernel.contains("ORBIS_NID_sceKernelStat "));
-    assert!(kernel.contains("\"eV9wAD2riIA\"  /* since 1.05 (1.05-9.00) */"));
+    (wrong, checked)
 }
 
-/// ⚠ A names header declares no function: nothing knows a return type (ps4-abi decision-8).
+/// Every names header include/ carries, generated from the reference.
+fn names_headers_on_disk() -> Vec<String> {
+    headers_on_disk()
+        .into_iter()
+        .filter(|n| n.ends_with(".names.h"))
+        .collect()
+}
+
+/// Every name in every names header hashes to the NID beside it — checked here over each file
+/// generated from orbdata's HEAD, not trusted from the generator. The control: a line planted with
+/// another export's NID is found.
+#[test]
+fn every_name_in_a_names_header_hashes_to_its_nid() {
+    let files = names_headers_on_disk();
+    assert!(!files.is_empty(), "no names header");
+    let mut checked = 0;
+    for name in &files {
+        let text = std::fs::read_to_string(include().join(name)).expect("a names header");
+        let (wrong, n) = misnamed(&text);
+        assert_eq!(Vec::<String>::new(), wrong, "{name}");
+        checked += n;
+    }
+    assert!(checked > 0, "no NID line in {files:?}");
+    let planted = format!(
+        "#define ORBIS_NID_sceKernelStat \"{}\"  /* not in the dumps */\n",
+        atlas_shared::nid("sceKernelUnlink")
+    );
+    assert_eq!(1, misnamed(&planted).0.len());
+}
+
+/// A names header gives each export the first of ps4libdoc's dumps that lists it, and its ranges:
+/// over the synthetic libkernel with a module table written for the test, sceKernelStat listed
+/// from 1.05 to 9.00. The control: an export the table does not list says it is not in the dumps.
+#[test]
+fn a_names_header_gives_the_first_dump_and_the_ranges() {
+    let s = Scratch::new("names-h");
+    let measured = kernel::measured();
+    let names_dir = s.0.join("names");
+    let measured_dir = s.0.join("measured");
+    std::fs::create_dir_all(&names_dir).expect("mkdir");
+    std::fs::create_dir_all(&measured_dir).expect("mkdir");
+    std::fs::write(measured_dir.join("libkernel.json"), measured.to_string()).expect("write");
+    let table = s.0.join("external/system/common/lib/libkernel.sprx.json");
+    std::fs::create_dir_all(table.parent().expect("a parent")).expect("mkdir");
+    let stat = atlas_shared::nid("sceKernelStat");
+    std::fs::write(
+        &table,
+        json!({"libraries": [{"library": "libkernel", "export": true,
+                              "symbols": [[stat, "1.05-9.00", "sceKernelStat"]]}]})
+        .to_string(),
+    )
+    .expect("write");
+    let files = atlas_generate::generate::generate_with(
+        &names_dir,
+        &measured_dir,
+        Some(&s.0.join("external")),
+        None,
+        support::pinned().headers(),
+        &["libkernel".to_string()],
+    )
+    .expect("generates");
+    let text = &files["libkernel.names.h"];
+    assert!(
+        text.contains(&format!("\"{stat}\"  /* since 1.05 (1.05-9.00) */")),
+        "{text}"
+    );
+    assert!(!text.contains("ORBIS_NID_sceKernelUnlink"), "{text}");
+}
+
+/// The names headers' lines that are neither a macro nor a comment.
+fn stray(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|l| !l.starts_with(['#', ' ', '/']) && !l.is_empty())
+        .collect()
+}
+
+/// ⚠ A names header declares no function: nothing knows a return type (ps4-abi decision-8): every
+/// names header generated from orbdata's HEAD. The control: a declaration planted is found.
 #[test]
 fn a_names_header_declares_no_function() {
-    let text = std::fs::read_to_string(include().join("libkernel.names.h")).expect("read");
-    let stray: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.starts_with(['#', ' ', '/']) && !l.is_empty())
-        .collect();
-    assert!(stray.is_empty(), "neither a macro nor a comment: {stray:?}");
+    let files = names_headers_on_disk();
+    assert!(!files.is_empty(), "no names header");
+    for name in files {
+        let text = std::fs::read_to_string(include().join(&name)).expect("read");
+        assert_eq!(
+            Vec::<&str>::new(),
+            stray(&text),
+            "{name}: neither a macro nor a comment"
+        );
+    }
+    assert_eq!(
+        vec!["int sceKernelStat();"],
+        stray("#define X 1\nint sceKernelStat();\n")
+    );
 }
 
 // --- declarations from measurement alone (ps4-abi decision-14, ABI-39) ------------------------------------
@@ -1736,11 +1817,15 @@ fn generated_with_runs(
     std::fs::create_dir_all(&names_dir).expect("mkdir");
     std::fs::create_dir_all(&measured_dir).expect("mkdir");
     write_names(&names_dir.join("libSceIme.yaml"), names);
-    std::fs::write(
-        measured_dir.join("libSceIme.json"),
-        measured_doc().to_string(),
-    )
-    .expect("write");
+    // The module entry point, exported without the sce prefix, measured without an arity.
+    let mut measured = measured_doc();
+    let entry = atlas_shared::nid("InitializeImeModule");
+    measured["functions"][&entry] = json!({
+        "nid": entry, "library": "libSceIme", "address": "0x1500",
+        "variadic": {"value": false, "method": "prologue read", "task": "ABI-6"},
+        "assumptions": {"ceiling_from_first_call": null, "import_call_returns": "placeholder"},
+        "not_established": {"arity": "written for the tests"}});
+    std::fs::write(measured_dir.join("libSceIme.json"), measured.to_string()).expect("write");
     for (run, function) in runs {
         let dir = scratch.0.join("hardware").join(run);
         std::fs::create_dir_all(&dir).expect("mkdir");
@@ -2151,50 +2236,32 @@ fn clang_attaches_the_block_to_the_declaration() {
     }
 }
 
-/// FreeBSD's descriptions as `ps4-abi generate` reads them, loaded once.
+/// FreeBSD's descriptions from the pinned trees alone (tests/kernel), loaded once.
 fn shared_docs() -> &'static atlas_external::freebsd_doc::Docs {
-    static DOCS: std::sync::OnceLock<atlas_external::freebsd_doc::Docs> =
-        std::sync::OnceLock::new();
-    DOCS.get_or_init(docs)
+    kernel::pinned_docs()
 }
 
-/// libkernel's header as `ps4-abi generate` writes it from the working tree, with `names` in place of
-/// names/libkernel.yaml, and FreeBSD's descriptions when `with_docs`.
+/// The synthetic libkernel's header (tests/kernel), with `names` in place of its names file, and
+/// FreeBSD's descriptions when `with_docs`.
 fn kernel_generated(names: &Map<String, Value>, with_docs: bool) -> String {
-    let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
-        .expect("measured");
-    let known = atlas_external::ps4libdoc::known_names(
-        "libkernel",
-        measured["image"]["source_path"].as_str().unwrap_or(""),
-        &root().join("external/ps4libdoc"),
+    kernel::header(
+        &kernel::measured(),
+        names,
+        with_docs,
+        support::pinned().headers(),
     )
-    .expect("known names")
-    .into_iter()
-    .map(|(nid, k)| (nid, k.name))
-    .collect();
-    atlas_generate::generate::header_text_with(&atlas_generate::generate::Header {
-        library: "libkernel",
-        measured: &measured,
-        names_doc: names,
-        names_path: "names/libkernel.yaml",
-        measured_path: "measured/libkernel.json",
-        known: &known,
-        docs: with_docs.then(shared_docs),
-        headers: support::pinned().headers(),
-        stamp: &atlas_generate::generate::NO_STAMP,
-    })
-    .expect("libkernel generates")
 }
 
+/// The synthetic libkernel's names file (tests/kernel).
 fn kernel_names() -> Map<String, Value> {
-    read(&std::fs::read_to_string(root().join("names/libkernel.yaml")).expect("names"))
-        .expect("reads")
+    kernel::names()
 }
 
-/// sceKernelMunmap, an errno wrapper of munmap(2) whose page agrees with the measurement, carries
-/// FreeBSD's one line, the errno sentence, then the line's reference, and the licence once at the top. The
-/// controls: without FreeBSD's descriptions there is no block and no licence; a person's doc
-/// replaces FreeBSD's text and keeps the errno sentence.
+/// sceKernelMunmap, an errno wrapper of munmap(2) whose page agrees with the measurement (the synthetic
+/// libkernel's, tests/kernel), carries the pinned FreeBSD's one line, the errno sentence, then the
+/// line's reference, and the licence once at the top. The controls: without FreeBSD's descriptions
+/// there is no block and no licence; a person's doc replaces FreeBSD's text and keeps the errno
+/// sentence.
 #[test]
 fn freebsds_description_is_carried_with_its_reference_where_the_page_agrees() {
     let text = kernel_generated(&kernel_names(), true);
@@ -2259,37 +2326,14 @@ fn freebsds_description_is_carried_with_its_reference_where_the_page_agrees() {
 }
 
 /// ps4-abi ABI-130: sceKernelUsleep converts errno itself, outside the errno-wrapper template and the
-/// errno-return forwarder, and its block carries the errno sentence. The control: the same record
-/// without its errno_conversion carries none.
+/// errno-return forwarder, and its block carries the errno sentence (over the synthetic libkernel,
+/// tests/kernel). The control: the same record without its errno_conversion carries none.
 #[test]
 fn an_errno_conversion_found_anywhere_carries_the_errno_sentence() {
-    let mut measured =
-        atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
-            .expect("measured");
-    let known: std::collections::BTreeMap<String, String> = atlas_external::ps4libdoc::known_names(
-        "libkernel",
-        measured["image"]["source_path"].as_str().unwrap_or(""),
-        &root().join("external/ps4libdoc"),
-    )
-    .expect("known names")
-    .into_iter()
-    .map(|(nid, k)| (nid, k.name))
-    .collect();
+    let mut measured = kernel::measured();
     let usleep = atlas_shared::nid("sceKernelUsleep");
     let block = |measured: &Value| {
-        let names = kernel_names();
-        let text = atlas_generate::generate::header_text_with(&atlas_generate::generate::Header {
-            library: "libkernel",
-            measured,
-            names_doc: &names,
-            names_path: "names/libkernel.yaml",
-            measured_path: "measured/libkernel.json",
-            known: &known,
-            docs: Some(shared_docs()),
-            headers: support::pinned().headers(),
-            stamp: &atlas_generate::generate::NO_STAMP,
-        })
-        .expect("libkernel generates");
+        let text = kernel::header(measured, &kernel_names(), true, support::pinned().headers());
         let lines = above(&text, "int32_t sceKernelUsleep(");
         let open = lines.iter().position(|l| *l == "/**").expect("a block");
         lines[open..].join("\n").replace("\n * ", " ")
@@ -2308,11 +2352,11 @@ fn an_errno_conversion_found_anywhere_carries_the_errno_sentence() {
 }
 
 /// The page is taken only where it agrees with the measurement: munmap(2) takes two arguments, and
-/// a record whose floor is three matches no page. The control is the record as measured.
+/// a record whose floor is three matches no page. The control is the record as written (the
+/// synthetic libkernel's, tests/kernel).
 #[test]
 fn a_page_that_disagrees_with_the_measurement_describes_nothing() {
-    let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
-        .expect("measured");
+    let measured = kernel::measured();
     let nid = atlas_shared::nid("sceKernelMunmap");
     let known = |n: &str| (n == nid).then(|| "sceKernelMunmap".to_string());
     let record = measured["functions"][&nid].clone();
@@ -2388,7 +2432,7 @@ fn no_generated_output_spells_wchar_t() {
             scanned += 1;
         }
     }
-    assert!(scanned > 10, "{scanned} outputs");
+    assert!(scanned > 0, "no output");
     assert!(spells_wchar_t(&header().replace("uint32_t *", "wchar_t *")));
 }
 

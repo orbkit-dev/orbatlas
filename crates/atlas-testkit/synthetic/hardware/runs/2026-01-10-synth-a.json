@@ -1,0 +1,29 @@
+{
+  "schema": "orbatlas-hw-run/1",
+  "run": "2026-01-10-synth-a",
+  "log": "2026-01-10-synth-a.klog",
+  "firmware": "11.00",
+  "title": "SYNT00001",
+  "package": "synth-SYNT00001-a-0800-20260110.pkg",
+  "harness": {"repository": "none", "branch": "none", "commit": "aaaaaaa", "source": "none: written for the tests"},
+  "custody": "Written by hand for orbatlas's tests (atlas-testkit synthetic/hardware, ATL-67): no console ran it, and every value in it and in its klog is invented, in the shape the harness prints.",
+  "raw_capture": {"file": "2026-01-10-synth-a.log", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "lines": [1, 67]},
+  "control": {"tag": "users", "bytes": 16, "why": "the login list of a console of four logins is four int32, 16 bytes: a run whose control says anything else yields nothing"},
+  "targets": {
+    "users": {"function": "sceUserServiceGetLoginUserIdList", "library": "libSceUserService", "module": "/system/common/lib/libSceUserService.sprx", "arg": 0, "method": "two-fills", "call": "sceUserServiceGetLoginUserIdList(buf)", "task": "ATL-67"},
+    "padstate": {"function": "scePadReadState", "library": "libScePad", "module": "/system/common/lib/libScePad.sprx", "arg": 1, "method": "two-fills", "call": "scePadReadState(handle, buf)", "task": "ATL-67"},
+    "appinfo": {"function": "sceKernelGetAppInfo", "library": "libkernel", "module": "/system/common/lib/libkernel.sprx", "arg": 1, "method": "two-fills", "call": "sceKernelGetAppInfo(getpid(), buf)", "task": "ATL-67"},
+    "flipstat": {"function": "sceVideoOutGetFlipStatus", "library": "libSceVideoOut", "module": "/system/common/lib/libSceVideoOut.sprx", "arg": 1, "method": "two-fills", "call": "sceVideoOutGetFlipStatus(handle, buf), with no flip submitted", "task": "ATL-67"},
+    "imeinit": {"function": "sceImeDialogInit", "library": "libSceImeDialog", "module": "/system/common/lib/libSceImeDialog.sprx", "arg": 0, "method": "read-extent-search", "call": "sceImeDialogInit(p, NULL), p placed so that N bytes are readable before a PROT_NONE page", "task": "ATL-67"},
+    "lightbar": {"function": "scePadSetLightBar", "library": "libScePad", "module": "/system/common/lib/libScePad.sprx", "arg": 1, "method": "read-extent-search", "call": "scePadSetLightBar(handle, p), p placed so that N bytes are readable before a PROT_NONE page", "task": "ATL-67"}
+  },
+  "void": {
+    "lightbar": "After the first probe faulted, every rc is 0x8002000b (EDEADLK): a lock left held, so nothing here was read by the structure's own path"
+  },
+  "context": ["usinit", "pad", "abi9", "fault"],
+  "corroboration": [
+    {"tag": "users", "offset": 0, "bytes": "<user>", "reads_as": "user id <user>", "matches": "the user the shell reported active", "source": {"raw_line": 2, "text": "08:00:00.500 <118>[Theme/I] : ActiveUserChanged : To   : [BLUE(userId = <user>)]"}},
+    {"tag": "appinfo", "offset": 0, "bytes": "2a 00 11 60", "reads_as": "0x6011002a", "matches": "the appId the system logged for this launch", "source": {"harness": "written for the tests"}},
+    {"tag": "appinfo", "offset": 16, "bytes": "53 59 4e 54 30 30 30 30 31 00", "reads_as": "\"SYNT00001\", NUL-terminated", "matches": "the title id launched", "source": {"harness": "written for the tests"}}
+  ]
+}

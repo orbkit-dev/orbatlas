@@ -1,5 +1,6 @@
-//! ATL-5.11's first criterion, on the owner's store: orbatlas opens a project made from ps4-abi's
-//! data at b2e04c4 over the store and shows sceRandomGetRandomNumber (libSceRandom, 11.00) as
+//! ATL-5.11's first criterion, on the owner's store: orbatlas opens a project made from the
+//! reference at its HEAD (decision-22) over the store and shows sceRandomGetRandomNumber
+//! (libSceRandom, 11.00) as
 //! atlas-fake's spike recording shows it (`cargo xtask record-spike`, atlas-app over the same data
 //! and store since ATL-6): every question that recording answers of that function, asked of
 //! atlas-app, is answered alike.

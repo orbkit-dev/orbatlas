@@ -3,10 +3,12 @@
 
 //! ps4-abi decision-40, ABI-158: sections of the FreeBSD page matched to a function carried into its manual
 //! page. The page is one this test writes (its notice and its prose are ours, not FreeBSD's), in a
-//! tree of its own, so its answer is known by construction; the function is libkernel's
-//! sceKernelUnlink as measured, which the errno-wrapper template matches to unlink(2). Each check
+//! tree of its own, so its answer is known by construction; the function is sceKernelUnlink of the
+//! libkernel written for the tests (tests/kernel, decision-22: no entry of orbdata's), an
+//! errno-wrapper over syscall 10, which the errno-wrapper template matches to unlink(2). Each check
 //! beside the control that shows it failing.
 
+mod kernel;
 mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,8 +19,9 @@ use atlas_external::freebsd_doc::Docs;
 use atlas_generate::manuals::{self, Library};
 use serde_json::{json, Map, Value};
 
+/// The synthetic libkernel as a data repository (tests/kernel: its records written for the tests).
 fn root() -> PathBuf {
-    support::root().to_path_buf()
+    kernel::project().to_path_buf()
 }
 
 struct Scratch(PathBuf);
@@ -136,7 +139,8 @@ fn tree(scratch: &Scratch, text: &str) -> Docs {
     docs
 }
 
-/// libkernel's measurement, its names, and ps4libdoc's names, as the manual pages read them.
+/// The synthetic libkernel's measurement, its names, and ps4libdoc's names, as the manual pages
+/// read them.
 struct Inputs {
     measured: atlas_generate::generate::Measured,
     names: BTreeMap<String, String>,
@@ -700,17 +704,15 @@ fn a_persons_page_chooses_the_headers_line_and_none_removes_it() {
 
 // --- the owner's example, on the pinned tree -------------------------------------------------------
 
-/// ps4-abi decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink carries
+/// ps4-abi decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink (the
+/// synthetic libkernel's errno-wrapper over syscall 10) carries
 /// DESCRIPTION's first paragraph and the first list of ERRORS, the paragraphs chosen by default; the
 /// page renders with unlink's text as Sony's and nothing of unlinkat's, and passes the lint. The
 /// control: unlinkat's paragraph of ERRORS, chosen too, is refused naming `fd`.
 #[test]
 fn sce_kernel_unlink_carries_the_pinned_unlink_2s_first_paragraphs() {
-    let mut docs = Docs::load(
-        &support::pinned().trees,
-        &root().join(atlas_external::freebsd_doc::DIR),
-    )
-    .expect("the pinned trees");
+    // The pinned trees alone, their descriptions transposed from them (tests/kernel).
+    let mut docs = kernel::pinned_docs().clone();
     docs.live = true;
     let i = inputs();
     let known = |n: &str| i.names.get(n).cloned();

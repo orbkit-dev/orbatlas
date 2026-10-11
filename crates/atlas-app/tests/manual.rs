@@ -3,8 +3,8 @@
 
 //! The manual page's fields (ps4-abi decision-33, ABI-134): the return doc, an error, a see_also with its
 //! proposals, each committed through the workbench with the source it asks for, and the page
-//! `ps4-abi manuals` would write from the unsaved edits. On a scratch copy of names/libkernel.yaml,
-//! read back from the file saved.
+//! `ps4-abi manuals` would write from the unsaved edits. On a libkernel written for the tests
+//! (decision-22, [`KERNEL`]), read back from the file saved.
 
 mod support;
 
@@ -13,31 +13,73 @@ use std::path::PathBuf;
 use atlas_app::workbench::{On, Target, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_choices::names;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
 const RUN: &str = "2026-09-24-orb93b";
+
+/// The libkernel names file WRITTEN FOR THE TESTS: sceKernelUnlink, declared with one sourced
+/// pointer, and sceKernelUsleep, declared with one sourced integer.
+const KERNEL: &str = r#"schema: "ps4-abi-names/1"
+library: "libkernel"
+
+functions:
+- function: "sceKernelUnlink"
+  returns: "int32_t"
+  params:
+  - {"name": "path", "type": "const char *", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libkernel.sprx", "at": "0x100", "note": "a source written for a test"}]}
+  sources:
+  - {"for": ["returns"], "kind": "measurement", "fact": "a 32-bit return, written for the tests"}
+- function: "sceKernelUsleep"
+  returns: "int32_t"
+  params:
+  - {"name": "microseconds", "type": "uint32_t", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libkernel.sprx", "at": "0x200", "note": "a source written for a test"}]}
+  sources:
+  - {"for": ["returns"], "kind": "measurement", "fact": "a 32-bit return, written for the tests"}
+"#;
+
+/// The libkernel measured FOR THE TESTS beside [`KERNEL`]: each of its functions one argument
+/// exactly (`class` of each), not variadic, returning at 32 bits.
+fn measured() -> Value {
+    let fact = |v: u64| {
+        json!({"value": v, "callers": ["some.sprx:fn_10:0x20"], "source": "written for the tests",
+               "assumes": "a test", "method": "written for the tests", "task": "ABI-1"})
+    };
+    let record = |name: &str, address: &str, class: &str| {
+        json!({"nid": nid(name), "library": "libkernel", "address": address,
+               "arity": {"floor": fact(1), "ceiling": fact(1)},
+               "float_arity": {"ceiling": fact(0)}, "stack_arity": {"ceiling": fact(0)},
+               "classes": [{"position": 0, "class": class, "method": "written for the tests",
+                            "task": "ABI-1"}],
+               "variadic": {"value": false, "method": "written for the tests", "task": "ABI-6"},
+               "returns": [{"bits": 32, "by": "instruction", "at": address, "ret_at": address,
+                            "method": "written for the tests", "task": "ABI-18"}],
+               "not_established": {}})
+    };
+    json!({"schema": "orbatlas/1", "library": "libkernel", "module": "libkernel",
+        "image": {"firmware": "11.00", "name": "libkernel.sprx", "sha256": "3a".repeat(32),
+                  "source_path": "/system/common/lib/libkernel.sprx"},
+        "functions": {nid("sceKernelUnlink"): record("sceKernelUnlink", "0x100", "pointer"),
+                      nid("sceKernelUsleep"): record("sceKernelUsleep", "0x200", "int")}})
+}
 
 struct Scratch(PathBuf);
 
 impl Scratch {
-    /// names/libkernel.yaml copied, and one console run recorded in hardware/.
+    /// [`KERNEL`] and [`measured`], their ps4libdoc names, and one console run recorded in
+    /// hardware/.
     fn new(name: &str) -> Scratch {
         let dir = std::env::temp_dir().join(format!(
             "ps4-abi-session-manual-{name}-{}",
             std::process::id()
         ));
         std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-        std::fs::create_dir_all(dir.join("hardware")).expect("mkdir");
-        std::fs::copy(
-            root().join("names/libkernel.yaml"),
-            dir.join("names/libkernel.yaml"),
-        )
-        .expect("copy");
+        for sub in ["names", "measured", "hardware"] {
+            std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
+        }
+        std::fs::write(dir.join("names/libkernel.yaml"), KERNEL).expect("write");
+        std::fs::write(dir.join("measured/libkernel.json"), measured().to_string()).expect("write");
+        support::ime::ps4libdoc(&dir, &["sceKernelUnlink", "sceKernelUsleep"]);
         std::fs::write(
             dir.join(format!("hardware/{RUN}.json")),
             json!({"schema": "ps4-abi-hw-run/1", "run": RUN}).to_string(),
@@ -61,25 +103,22 @@ fn docs() -> atlas_external::freebsd_doc::Docs {
     static DOCS: std::sync::OnceLock<atlas_external::freebsd_doc::Docs> =
         std::sync::OnceLock::new();
     DOCS.get_or_init(|| {
-        atlas_external::freebsd_doc::Docs::load(
-            &support::settings().trees,
-            &root().join(atlas_external::freebsd_doc::DIR),
-        )
-        .expect("the pinned trees and external/freebsd-man")
+        atlas_external::freebsd_doc::Docs::load(&support::settings().trees, support::freebsd_man())
+            .expect("the pinned trees and external/freebsd-man")
     })
     .clone()
 }
 
-/// libkernel from the scratch names and the committed measurement, with ps4libdoc's names and
-/// FreeBSD's descriptions; sceKernelUnlink selected.
+/// libkernel from the scratch names and measurement, with ps4libdoc's names and FreeBSD's
+/// descriptions; sceKernelUnlink selected.
 fn wb(s: &Scratch) -> Workbench {
     let session = Session::open(
         NamesPath::new(s.names()).expect("a names path"),
-        &root().join("measured/libkernel.json"),
+        &s.0.join("measured/libkernel.json"),
     )
     .expect("opens")
     .with_tools(support::tools().clone())
-    .with_external(&root().join("external/ps4libdoc"))
+    .with_external(&s.0.join("external/ps4libdoc"))
     .expect("external/ps4libdoc reads")
     .with_docs(Ok(docs()));
     let wb = Workbench::new(session).with_mandoc(&support::settings().mandoc);
@@ -268,8 +307,8 @@ fn nothing_is_filled_that_was_not_committed_and_a_refusal_writes_nothing() {
     assert_eq!(before, std::fs::read(s.names()).expect("read"));
 }
 
-/// The page `atlas-cli manuals` writes: before an edit, the recorded man/ page (atlas-generate's
-/// tests/recorded/outputs.sha256) rendered by the pinned mandoc; after one, the unsaved text is on it.
+/// The page `atlas-cli manuals` writes: before an edit, the man/ page atlas-generate's manuals give
+/// the same data, rendered by the pinned mandoc; after one, the unsaved text is on it.
 #[test]
 fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     let bin = support::settings().mandoc;
@@ -281,11 +320,16 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     let s = Scratch::new("preview");
     let mut wb = wb(&s);
     let committed = wb.session.manual_page(&unlink()).expect("a page");
-    let recorded = include_str!("../../atlas-generate/tests/recorded/outputs.sha256")
-        .lines()
-        .find_map(|l| l.strip_suffix("  man/man3/sceKernelUnlink.3"))
-        .expect("recorded");
-    assert_eq!(recorded, atlas_testkit::sha256(committed.as_bytes()));
+    let paths = atlas_generate::reader::Paths {
+        measured: s.0.join("measured"),
+        names: s.0.join("names"),
+        external: s.0.join("external/ps4libdoc"),
+        freebsd_man: support::freebsd_man().to_path_buf(),
+        include: s.0.join("include"),
+    };
+    let (pages, _) = atlas_generate::outputs::manuals(&paths, &support::settings().pinned())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(Some(&committed), pages.get("man3/sceKernelUnlink.3"));
 
     let shown = wb.manual_page(&unlink(), 78);
     assert_eq!(

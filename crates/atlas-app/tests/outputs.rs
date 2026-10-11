@@ -1,0 +1,212 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! decision-22: the outputs held file for file to a recording are synthetic data's only. include/,
+//! man/ and the site, generated from the synthetic project of atlas_app::tiny (tiny.c's modules,
+//! built by the pinned LLVM and measured by this code) as `atlas-cli generate`, `manuals`,
+//! `libc-report` and `site` generate them (atlas-generate's outputs, with the pinned tools), are
+//! the sha256 recorded in tests/recorded/tiny-outputs.sha256. Nothing of orbdata's is recorded: what
+//! orbdata's HEAD generates is held to rules (atlas-generate's tests/parity.rs). The recording
+//! changes only with the code; an output changed on purpose is recorded again with
+//! `ORBATLAS_RECORD=tiny-outputs cargo test -p atlas-app --test outputs`, which writes it and fails;
+//! run again without it.
+//!
+//! ⚠ tiny's build makes its repository the working directory: this binary builds it once.
+
+mod support;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use atlas_app::tiny;
+use atlas_generate::reader::Paths;
+
+/// The project, built once.
+fn scratch() -> &'static Path {
+    static SCRATCH: OnceLock<PathBuf> = OnceLock::new();
+    SCRATCH.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("atlas-app-outputs-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let out = dir.join("build");
+        let (flags, also) = tiny::flags();
+        let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+        let apart = out.join("unmeasured");
+        let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
+        let modules = tiny::Modules {
+            tiny: sce(support::sce_module::build_exporting(&out, &flags, &also)),
+            caller: sce(support::sce_module::build_caller(&out)),
+            unmeasured: sce(support::sce_module::build_exporting_as(
+                &apart,
+                &[],
+                &[],
+                tiny::TINY_UNMEASURED,
+            )),
+            outer: sce(support::sce_module::build_caller_as(
+                &apart,
+                tiny::TINY_OUTER,
+                tiny::TINY_UNMEASURED,
+            )),
+        };
+        tiny::build(&dir, &modules, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+        dir
+    })
+}
+
+/// A copy of tiny's repository, removed when dropped.
+struct Copy(PathBuf);
+
+impl Copy {
+    fn new(name: &str) -> Copy {
+        let to =
+            std::env::temp_dir().join(format!("atlas-app-outputs-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&to).ok();
+        copy_tree(&scratch().join(tiny::REPO), &to);
+        Copy(to)
+    }
+}
+
+impl Drop for Copy {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("mkdir");
+    for entry in std::fs::read_dir(from).expect("a directory").flatten() {
+        let path = entry.path();
+        let dest = to.join(entry.file_name());
+        if path.is_dir() {
+            copy_tree(&path, &dest);
+        } else {
+            std::fs::copy(&path, &dest).expect("copied");
+        }
+    }
+}
+
+fn paths(repo: &Path) -> Paths {
+    Paths {
+        measured: repo.join("measured"),
+        names: repo.join("names"),
+        external: repo.join("external/ps4libdoc"),
+        freebsd_man: repo.join(atlas_external::freebsd_doc::DIR),
+        include: repo.join("include"),
+    }
+}
+
+/// include/ (the headers and availability.json under include/orbis, include/libc-report.md), man/
+/// and the site over those headers, generated from `repo` with the pinned tools, each by its path
+/// with its sha256. The headers are written into `repo`'s include/ for the site to offer.
+fn outputs(repo: &Path) -> BTreeMap<String, String> {
+    let paths = paths(repo);
+    let pinned = support::settings().pinned();
+    let mut out = BTreeMap::new();
+    let headers = atlas_generate::outputs::headers(&paths, &pinned, atlas_format::firmware::ROWS)
+        .unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(repo.join("include/orbis")).expect("mkdir");
+    for (name, text) in &headers {
+        std::fs::write(repo.join("include/orbis").join(name), text).expect("written");
+        out.insert(
+            format!("include/orbis/{name}"),
+            atlas_testkit::sha256(text.as_bytes()),
+        );
+    }
+    let report =
+        atlas_generate::outputs::libc_report(&paths, &pinned).unwrap_or_else(|e| panic!("{e}"));
+    out.insert(
+        "include/libc-report.md".into(),
+        atlas_testkit::sha256(report.as_bytes()),
+    );
+    let (pages, lint) =
+        atlas_generate::outputs::manuals(&paths, &pinned).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(lint, Vec::<String>::new());
+    for (path, text) in pages {
+        out.insert(
+            format!("man/{path}"),
+            atlas_testkit::sha256(text.as_bytes()),
+        );
+    }
+    let site =
+        atlas_generate::outputs::site(&paths, &pinned, &[]).unwrap_or_else(|e| panic!("{e}"));
+    for (path, bytes) in site {
+        out.insert(format!("site/{path}"), atlas_testkit::sha256(&bytes));
+    }
+    out
+}
+
+const RECORDING: &str = "tests/recorded/tiny-outputs.sha256";
+
+/// The recording, by path.
+fn recorded() -> BTreeMap<String, String> {
+    include_str!("recorded/tiny-outputs.sha256")
+        .lines()
+        .map(|l| {
+            let (sha, path) = l.split_once("  ").expect("sha256  path");
+            (path.to_string(), sha.to_string())
+        })
+        .collect()
+}
+
+/// The paths where `ours` and the recording differ.
+fn differing(ours: &BTreeMap<String, String>, theirs: &BTreeMap<String, String>) -> Vec<String> {
+    let mut out: Vec<String> = ours
+        .iter()
+        .filter(|(p, v)| theirs.get(*p) != Some(v))
+        .map(|(p, _)| format!("{p}: not the recorded one"))
+        .collect();
+    out.extend(
+        theirs
+            .keys()
+            .filter(|p| !ours.contains_key(*p))
+            .map(|p| format!("{p}: recorded only")),
+    );
+    out
+}
+
+#[test]
+fn tinys_outputs_are_the_recorded_ones() {
+    let copy = Copy::new("recorded");
+    let ours = outputs(&copy.0);
+    if std::env::var("ORBATLAS_RECORD").as_deref() == Ok("tiny-outputs") {
+        let text: String = ours.iter().map(|(p, s)| format!("{s}  {p}\n")).collect();
+        let at = Path::new(env!("CARGO_MANIFEST_DIR")).join(RECORDING);
+        std::fs::write(&at, text).expect("the recording written");
+        panic!(
+            "{} recorded: run again without ORBATLAS_RECORD",
+            at.display()
+        );
+    }
+    let theirs = recorded();
+    let count = |prefix: &str| theirs.keys().filter(|p| p.starts_with(prefix)).count();
+    assert!(count("include/orbis/") > 0, "{theirs:?}");
+    assert!(count("man/") > 0, "{theirs:?}");
+    assert!(count("site/") > 0, "{theirs:?}");
+    assert!(theirs.contains_key(&format!("include/orbis/{}.h", tiny::TINY)));
+    assert_eq!(differing(&ours, &theirs), Vec::<String>::new());
+}
+
+/// The control: a parameter renamed in tiny's names file (a choice, which reaches the header and
+/// nothing else of include/orbis's headers) makes that header not the recorded one, and the
+/// comparison says so.
+#[test]
+fn control_a_changed_names_file_changes_its_header() {
+    let copy = Copy::new("changed");
+    let names = copy.0.join(format!("names/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&names).expect("tiny's names file");
+    let renamed = text.replacen(r#""name": "path""#, r#""name": "file""#, 1);
+    assert_ne!(renamed, text, "tiny's names file names a parameter path");
+    std::fs::write(&names, renamed).expect("written");
+    let differing = differing(&outputs(&copy.0), &recorded());
+    let headers: Vec<&String> = differing
+        .iter()
+        .filter(|p| p.starts_with("include/orbis/") && p.contains(".h:"))
+        .collect();
+    assert_eq!(
+        headers,
+        [&format!(
+            "include/orbis/{}.h: not the recorded one",
+            tiny::TINY
+        )]
+    );
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "orbatlas-external/1",
+  "source": "none: written for the tests (atlas-testkit synthetic/hardware), no table of ps4libdoc's",
+  "path": "system/common/lib/libSceVideoOut.sprx",
+  "row": ["nid", "firmware", "name"],
+  "libraries": [
+    {"module": "libSceVideoOut", "library": "libSceVideoOut", "export": true, "symbols": [
+      ["SbU3dwp80lQ", "1.05-9.00", "sceVideoOutGetFlipStatus"]
+    ]}
+  ]
+}

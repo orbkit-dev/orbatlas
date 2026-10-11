@@ -10,10 +10,6 @@ use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 use serde_json::json;
 
-fn root() -> std::path::PathBuf {
-    support::root().to_path_buf()
-}
-
 /// A thin wrapper over `syscall` (ps4-abi ABI-5) with an integer floor of `floor`, returning by one write
 /// of `bits` bits.
 fn wrapper(name: &str, syscall: u64, floor: u64, bits: u64) -> serde_json::Value {
@@ -155,7 +151,8 @@ fn the_syscall_path_is_held_to_stack_arguments_and_return_width() {
 }
 
 /// A libkernel measured with scePthreadExit, whose record is `extra` over an arity of exactly
-/// `arity`, and pthread_exit; names from external/ps4libdoc and FreeBSD 11's manual pages.
+/// `arity`, and pthread_exit; names from an external/ps4libdoc written for the
+/// tests and FreeBSD 11's manual pages.
 fn forwarding_session(dir: &std::path::Path, arity: u64, extra: serde_json::Value) -> Session {
     let bound = |v: u64| {
         json!({"value": v, "source": "a test", "assumes": "a test", "method": "a test",
@@ -190,7 +187,10 @@ fn forwarding_session(dir: &std::path::Path, arity: u64, extra: serde_json::Valu
     )
     .expect("opens")
     .with_tools(support::tools().clone())
-    .with_external(&root().join("external/ps4libdoc"))
+    .with_external(&support::ime::ps4libdoc(
+        dir,
+        &["scePthreadExit", "pthread_exit"],
+    ))
     .expect("ps4libdoc")
     .with_freebsd(tree.checkout().expect("HOME"), &tree.label())
     .expect("cargo xtask bootstrap fetched the tree")

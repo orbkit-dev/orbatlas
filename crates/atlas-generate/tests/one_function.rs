@@ -5,8 +5,9 @@
 //! the code that writes its library's ([`manuals::function_manual`],
 //! [`atlas_generate::generate::function_block`]), are byte for byte that function's part of what
 //! the generator writes from the whole reference (man/ and include/, made once per run by
-//! support::root), for every function the reference declares. The control, an entry's doc planted
-//! otherwise, is caught by both.
+//! support::root), for every function the reference declares: rules over orbdata's HEAD
+//! (decision-22), naming no entry of it. The control, the doc of the first entry a names file
+//! declares planted otherwise, is caught by both.
 
 mod support;
 
@@ -95,6 +96,28 @@ fn header_block(r: &Read, nid: &str) -> Result<Vec<String>, String> {
 
 const PLANTED: &str = "Planted otherwise.";
 
+/// The first library of the reference with a names entry it declares, and that entry's name: what
+/// the controls plant, whichever it is.
+fn first_entry() -> (&'static Read, String) {
+    reads()
+        .iter()
+        .find_map(|r| {
+            let entries: BTreeSet<String> =
+                r.n.names_doc
+                    .get("functions")
+                    .and_then(|f| f.as_array())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e["function"].as_str().map(str::to_string))
+                    .collect();
+            manuals::declared_in(r)
+                .into_iter()
+                .find(|(name, _)| entries.contains(name))
+                .map(|(name, _)| (r, name))
+        })
+        .expect("a names entry the reference declares")
+}
+
 /// Every page of man/man3, each the page [`manuals::function_manual`] writes for its function alone
 /// once its library's refusal is held; the control, a doc planted otherwise, writes another page.
 #[test]
@@ -130,18 +153,14 @@ fn every_page_written_alone_is_the_librarys_page() {
     assert_eq!(written, on_disk, "every page, each once");
 
     // Control: the doc of one entry planted otherwise writes a page that is not the library's.
-    let r = reads
-        .iter()
-        .find(|r| r.m.library == "libkernel")
-        .expect("libkernel");
-    let name = "sceKernelUnlink";
-    let whole = std::fs::read_to_string(root().join(manuals::DIR).join(manuals::file(name)))
+    let (r, name) = first_entry();
+    let whole = std::fs::read_to_string(root().join(manuals::DIR).join(manuals::file(&name)))
         .expect("its page");
     let planted = manuals::function_manual(
-        &planted(r, name, PLANTED),
+        &planted(r, &name, PLANTED),
         docs(),
-        name.into(),
-        atlas_shared::nid(name),
+        name.clone(),
+        atlas_shared::nid(&name),
     )
     .expect("a page");
     assert_ne!(planted.text, whole);
@@ -169,18 +188,15 @@ fn every_block_generated_alone_is_the_headers_block() {
             checked += 1;
         }
     }
-    assert!(checked > 100, "{checked} functions");
+    assert!(checked > 0, "no function declared");
 
     // Control: the doc of one entry planted otherwise gives a block no header holds.
-    let r = reads()
-        .iter()
-        .find(|r| r.m.library == "libkernel")
-        .expect("libkernel");
-    let name = "sceKernelUnlink";
-    let nid = atlas_shared::nid(name);
-    let text = std::fs::read_to_string(root().join("include/orbis/libkernel.h")).expect("header");
+    let (r, name) = first_entry();
+    let nid = atlas_shared::nid(&name);
+    let header = manuals::header_of(&r.m.measured, &r.m.library, &nid, &name);
+    let text = std::fs::read_to_string(root().join("include").join(&header)).expect("header");
     assert_eq!(slices(&text, &header_block(r, &nid).expect("a block")), 1);
-    let planted = header_block(&planted(r, name, PLANTED), &nid).expect("a block");
+    let planted = header_block(&planted(r, &name, PLANTED), &nid).expect("a block");
     assert!(planted.join("\n").contains(PLANTED), "{planted:?}");
     assert_eq!(slices(&text, &planted), 0);
 }
@@ -228,14 +244,11 @@ fn a_functions_declared_name_is_the_lists() {
             checked += 1;
         }
     }
-    assert!(checked > 100, "{checked} functions");
+    assert!(checked > 0, "no function");
 
     // Control: the entry renamed, its function is declared under the name planted.
-    let r = reads()
-        .iter()
-        .find(|r| r.m.library == "libkernel")
-        .expect("libkernel");
-    let nid = atlas_shared::nid("sceKernelUnlink");
+    let (r, name) = first_entry();
+    let nid = atlas_shared::nid(&name);
     let mut n = r.n.clone();
     for e in n
         .names_doc
@@ -243,7 +256,7 @@ fn a_functions_declared_name_is_the_lists() {
         .and_then(|f| f.as_array_mut())
         .expect("functions")
     {
-        if e["function"] == "sceKernelUnlink" {
+        if e["function"] == name.as_str() {
             e["function"] = "sceKernelPlanted".into();
         }
     }
@@ -254,7 +267,7 @@ fn a_functions_declared_name_is_the_lists() {
     };
     assert_eq!(
         manuals::declared_as(r, &nid).as_deref(),
-        Some("sceKernelUnlink")
+        Some(name.as_str())
     );
     let listed = manuals::declared_in(&planted);
     let whole = listed

@@ -81,7 +81,8 @@ impl SceSymbols {
     }
 }
 
-/// `[reference]`: the data repository whose committed files the tests hold the outputs to.
+/// `[reference]`: where the data repository is whose committed files the tests read, at whatever
+/// commit its clone's HEAD is (decision-22). It pins no commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference {
     /// The repository's name: `orbdata`.
@@ -90,8 +91,6 @@ pub struct Reference {
     pub source: String,
     /// Its clone, relative to the home directory.
     pub path: String,
-    /// A full 40-digit commit.
-    pub commit: String,
 }
 
 /// Everything pins.toml pins.
@@ -239,8 +238,14 @@ impl Pins {
             repository: string(r, "reference", "repository")?,
             source: string(r, "reference", "source")?,
             path: string(r, "reference", "path")?,
-            commit: hex(r, "reference", "commit", 40)?,
         };
+        // decision-22: the tests read the clone's HEAD, so a commit here would be read by nothing.
+        if r.contains_key("commit") {
+            return Err(
+                "pins.toml: [reference] pins no commit (decision-22: the tests read its HEAD)"
+                    .into(),
+            );
+        }
         if Path::new(&reference.path).is_absolute() {
             return Err(format!(
                 "pins.toml: [reference] path {:?} is not relative to the home directory",

@@ -4,9 +4,11 @@
 //! Plant one contradiction at a time between names/ and measured/ and require the check to refuse
 //! it. ps4-abi ABI-3 AC5, ported in ps4-abi ABI-14; the names are the Python's.
 //!
-//! ⚠ Paired both ways. The real names/libSceIme.yaml against the real measured/libSceIme.json must
-//! PASS, and so must the shapes the schema deliberately allows. Without those the refusals would
-//! also be satisfied by a checker that rejects everything.
+//! ⚠ Paired both ways. The test names document (atlas-testkit's synthetic libSceIme.names.yaml)
+//! against the measurement written for it (synthetic/libSceIme.measured.json) must PASS, and so must
+//! the shapes the schema deliberately allows. Without those the refusals would also be satisfied by
+//! a checker that rejects everything. No file of the reference data is read here (decision-22):
+//! that every names file of orbdata's HEAD passes is parity.rs's rule.
 
 use std::collections::BTreeSet;
 
@@ -21,13 +23,17 @@ use support::check;
 const PARAM_INIT: &str = "WmYDzdC4EHI"; // sceImeParamInit: floor 1, one pointer, 96 bytes written
 const STRUCT: &str = "libSceIme:WmYDzdC4EHI:arg0";
 
-/// ps4-abi's measured/libSceIme.json as it is committed.
+/// The measurement of libSceIme written by hand for these tests (atlas-testkit's
+/// synthetic/libSceIme.measured.json): the facts the test names document's notes state, every
+/// address and sha256 invented, no ceiling.
 fn real_measured() -> Value {
-    atlas_testkit::reference::json("measured/libSceIme.json")
+    let path = atlas_testkit::synthetic("libSceIme.measured.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).expect("JSON")
 }
 
-/// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over it:
-/// the real file has no ceiling for sceImeParamInit, sceImeOpen or sceImeGetPanelSize, so their
+/// That measurement with the bounds the test names document's fixed lists need laid over it: it
+/// has no ceiling for sceImeParamInit, sceImeOpen or sceImeGetPanelSize, so their
 /// parameter lists are not exact (ps4-abi ABI-97). ⚠ Written here, never under measured/.
 fn measured() -> Value {
     exact(real_measured())
@@ -58,10 +64,10 @@ fn names_text() -> String {
 }
 
 fn real_names() -> Map<String, Value> {
-    read(&names_text()).expect("the real names file reads")
+    read(&names_text()).expect("the test names document reads")
 }
 
-/// A measured document written here rather than measured: the real libSceIme file has no ceiling
+/// A measured document written here rather than measured: the written libSceIme measurement has no ceiling
 /// and no int-class argument, because ps4-abi ABI-1 measures the callee side only, and two rules can only
 /// be planted against a measurement that has them. `test_the_synthetic_measurements_are_valid`
 /// checks it against the schema.
@@ -243,21 +249,23 @@ fn settled(names: &Map<String, Value>, measurements: &Value) {
 
 /// The control for every refusal below. If this fails, none of them mean anything.
 #[test]
-fn test_the_real_names_file_is_consistent_with_the_real_measurements() {
+fn test_the_test_names_file_is_consistent_with_its_measurements() {
     accept(&real_names(), &measured());
-    let committed = atlas_testkit::reference::text("names/libSceIme.yaml");
-    let committed = read(&committed).expect("reads");
-    accept(&committed, &real_measured());
-    // Option D: sceImeOpen and sceImeGetPanelSize rest on floors alone, so they are pending.
-    let pending: BTreeSet<String> = support::report(&committed, Some(&real_measured()), None, &[])
-        .pending
-        .iter()
-        .map(|p| p.at.clone())
-        .collect();
+    settled(&real_names(), &measured());
+    accept(&real_names(), &real_measured());
+    // Option D: over the measurement without the ceilings laid over it, every fixed list rests on
+    // floors alone and is pending; sceImeClose names no parameter and waits for nothing.
+    let pending: BTreeSet<String> =
+        support::report(&real_names(), Some(&real_measured()), None, &[])
+            .pending
+            .iter()
+            .map(|p| p.at.clone())
+            .collect();
     assert_eq!(
         BTreeSet::from([
             "functions.sceImeGetPanelSize.params".to_string(),
-            "functions.sceImeOpen.params".to_string()
+            "functions.sceImeOpen.params".to_string(),
+            "functions.sceImeParamInit.params".to_string()
         ]),
         pending
     );
@@ -756,8 +764,8 @@ fn test_a_function_named_twice_is_refused() {
     reject(&doc, "duplicate", &measured(), None);
 }
 
-/// The hash itself, against NIDs this repository did not compute: the four the committed
-/// measurement holds for the four names the committed names file spells.
+/// The hash itself, against NIDs this repository did not compute: those Sony's image exports for
+/// the names the test names document spells.
 #[test]
 fn the_nid_of_a_name_is_the_one_the_image_exports() {
     assert_eq!(PARAM_INIT, nid("sceImeParamInit"));
@@ -1457,24 +1465,45 @@ fn an_empty_parameter_list_is_written_as_an_empty_list() {
     assert_eq!(doc, read(&written).expect("reads back"));
 }
 
-/// Every committed names file, not only libSceIme's, survives a rewrite unchanged.
+/// The paths of `files` (path, text) that a rewrite does not give back byte for byte.
+fn not_rewritten_to_themselves(files: &[(String, String)]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|(_, text)| {
+            let doc = read(text).expect("reads");
+            *text != atlas_choices::names::write(&doc, &atlas_choices::names::preamble(text))
+        })
+        .map(|(p, _)| p.clone())
+        .collect()
+}
+
+/// A rule over every names file of orbdata's HEAD (decision-22), not only libSceIme's: each survives
+/// a rewrite unchanged. The control, a planted broken file beside them: the test names document
+/// with its blank line before `functions:` taken away is not what the writer writes, and is named.
 #[test]
 fn every_committed_names_file_rewrites_to_itself() {
     let paths: Vec<String> = atlas_testkit::reference::listed("names")
         .into_iter()
         .filter(|p| p.ends_with(".yaml"))
         .collect();
-    assert!(paths.len() >= 3, "{paths:?}");
-    for (path, text) in atlas_testkit::reference::texts(&paths) {
-        {
-            let doc = read(&text).expect("reads");
-            assert_eq!(
-                text,
-                atlas_choices::names::write(&doc, &atlas_choices::names::preamble(&text)),
-                "{path}"
-            );
-        }
-    }
+    assert!(!paths.is_empty(), "names/ holds no file");
+    let files: Vec<(String, String)> = atlas_testkit::reference::texts(&paths)
+        .into_iter()
+        .collect();
+    assert_eq!(not_rewritten_to_themselves(&files), Vec::<String>::new());
+    let mut planted = files.clone();
+    let (path, text) = planted[0].clone();
+    let broken = text.replacen(
+        "
+
+functions:",
+        "
+functions:",
+        1,
+    );
+    assert_ne!(broken, text, "the plant took");
+    planted[0] = (path.clone(), broken);
+    assert_eq!(not_rewritten_to_themselves(&planted), vec![path]);
 }
 
 /// ps4-abi ABI-17: a structure declared over a pointer accessed below itself is refused. The control is the
@@ -1615,11 +1644,16 @@ fn a_source_outside_decision_18_or_missing_its_keys_is_refused() {
 }
 
 /// A field named by its offset is backed by the measurement; any other name is not. The control is
-/// the committed libSceIme names file, whose field0 and unmeasured4 are.
+/// the test names document with SceImeParam's fields named by their offsets (field0, unmeasured4),
+/// each backed by a measurement.
 #[test]
 fn a_measurement_backs_only_a_mechanical_field_name() {
-    let committed = atlas_testkit::reference::text("names/libSceIme.yaml");
-    let mut doc = read(&committed).expect("reads");
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["fields"] = json!([
+        {"offset": 0, "name": "field0", "type": "uint32_t", "sources": [{"for": ["name", "type"],
+         "kind": "measurement", "fact": "the 4-byte non-zero store at offset 0"}]},
+        {"offset": 4, "name": "unmeasured4", "type": "uint8_t[92]", "sources": [{"for": ["name", "type"],
+         "kind": "measurement", "fact": "bytes 4 to 96 reached only by the clear"}]}]);
     accept(&doc, &measured());
     structure(&mut doc, "SceImeParam")["fields"][0]["name"] = json!("size");
     reject(
@@ -1863,7 +1897,7 @@ fn a_list_of_measured_keys_is_written_and_read_back() {
 
 type Doc = Option<(Value, Option<Value>)>;
 
-/// sceImeGetPanelSize in the real names file, with `doc` on it and `param_doc` on its first
+/// sceImeGetPanelSize in the test names document, with `doc` on it and `param_doc` on its first
 /// parameter, each with the source given.
 fn documented(doc: Doc, param_doc: Doc) -> Map<String, Value> {
     let mut names = real_names();

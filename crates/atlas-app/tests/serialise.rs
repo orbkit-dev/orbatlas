@@ -7,23 +7,22 @@
 
 mod support;
 
-use std::path::PathBuf;
-
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
+/// Over a project of the test's own: the synthetic names document and the libSceIme measured for
+/// the tests (support::ime, decision-22).
 #[test]
 fn every_view_serialises_to_json_with_what_it_holds() {
-    let path = NamesPath::new(root().join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+    let root = std::env::temp_dir().join(format!("atlas-app-serialise-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    support::ime::project(&root);
+    let path = NamesPath::new(root.join("names/libSceIme.yaml")).expect("a names path");
+    let session = Session::open(path, &root.join("measured/libSceIme.json"))
         .expect("opens")
         .with_tools(support::tools().clone())
-        .with_external(&root().join("external/ps4libdoc"))
+        .with_external(&root.join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     let wb = Workbench::new(session);
     let panel = nid("sceImeGetPanelSize");
@@ -83,4 +82,5 @@ fn every_view_serialises_to_json_with_what_it_holds() {
     }
     assert!(parts.iter().any(|p| p["status"].is_null()));
     assert!(parts.iter().any(|p| p["status"]["word"] == "sourced"));
+    std::fs::remove_dir_all(&root).ok();
 }

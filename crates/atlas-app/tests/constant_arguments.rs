@@ -1,32 +1,82 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-15, the owner's case on ps4-abi's libkernel (the reference data, read only): clock_gettime's
-//! clock_id, which libc's page declares `clockid_t`, is proposed FreeBSD 11's sys/sys/time.h CLOCK_*
-//! before any set is made, a new set named clockid_t, bound to the type. The control: without the
-//! pinned pages the parameter has no type, so nothing names the set after it or binds the type.
-//! The owner has since made that set (orbdata 45e6505), so each test starts from the reference's
-//! libkernel with every set removed first, through the session's own edit ([`before_any_set`]):
-//! what is tested is the proposing, not how far the naming has got.
+//! ATL-15, the owner's case on libkernel: clock_gettime's clock_id, which libc's page declares
+//! `clockid_t`, is proposed FreeBSD 11's sys/sys/time.h CLOCK_* before any set is made, a new set
+//! named clockid_t, bound to the type. The control: without the pinned pages the parameter has no
+//! type, so nothing names the set after it or binds the type. Over a libkernel written for the tests
+//! (decision-22, [`measured`]), its callers' constants as the measuring code records them, its names
+//! file holding no set.
 
 mod support;
 
 use atlas_app::{NamesPath, Session};
 use atlas_choices::constant_sets::Target;
 use atlas_shared::nid;
+use serde_json::{json, Value};
+
+/// The function whose arg 1 is a pointer and arg 2 an integer, each passed only 0 (ATL-37).
+const MUTEX: &str = "cmo1RIYva9o";
+
+/// A libkernel WRITTEN FOR THE TESTS: clock_gettime, an integer and a pointer, its callers passing
+/// clock_id 0, 4, 12 and 19, as libkernel's callers pass it; and [`MUTEX`], of three arguments,
+/// whose callers pass its pointer arg 1 and its integer arg 2 only 0.
+fn measured() -> Value {
+    let fact = |v: u64| {
+        json!({"value": v, "callers": ["some.sprx:fn_10:0x20"], "source": "written for the tests",
+               "assumes": "a test", "method": "written for the tests", "task": "ABI-1"})
+    };
+    let class = |position: u64, class: &str| {
+        json!({"position": position, "class": class, "method": "written for the tests",
+               "task": "ABI-1"})
+    };
+    let site = |at: &str| {
+        json!({"id": format!("some.sprx:fn_0:{at}"), "internal": false,
+               "image_sha256": "0".repeat(64), "bits": 32, "load": at})
+    };
+    let values = |position: u64, values: &[&str]| {
+        json!({"position": position, "values": values.iter().enumerate()
+            .map(|(i, v)| json!({"value": v, "sites": [site(&format!("{:#x}", 0x40 + 0x10 * i))]}))
+            .collect::<Vec<_>>()})
+    };
+    let constants = |arguments: Vec<Value>| {
+        json!({"arguments": arguments, "method": "written for the tests",
+               "assumes": "a test", "task": "ATL-15"})
+    };
+    let record = |name_or_nid: &str, arity: u64, classes: Vec<Value>, passed: Value| {
+        json!({"nid": name_or_nid, "library": "libkernel", "address": "0x10",
+               "arity": {"floor": fact(arity), "ceiling": fact(arity)},
+               "float_arity": {"ceiling": fact(0)}, "stack_arity": {"ceiling": fact(0)},
+               "classes": classes,
+               "variadic": {"value": false, "method": "written for the tests", "task": "ABI-6"},
+               "returns": [{"bits": 32, "by": "instruction", "at": "0x11", "ret_at": "0x15",
+                            "method": "written for the tests", "task": "ABI-18"}],
+               "call_constants": passed, "not_established": {}})
+    };
+    let clock = nid("clock_gettime");
+    json!({"schema": "orbatlas/1", "library": "libkernel",
+    "image": {"source_path": "/system/common/lib/libkernel.sprx"},
+    "functions": {
+        clock.clone(): record(&clock, 2, vec![class(0, "int"), class(1, "pointer")],
+            constants(vec![values(0, &["0x0", "0x4", "0xc", "0x13"])])),
+        MUTEX: record(MUTEX, 3,
+            vec![class(0, "pointer"), class(1, "pointer"), class(2, "int")],
+            constants(vec![values(1, &["0x0"]), values(2, &["0x0"])])),
+    }})
+}
 
 fn kernel(dir: &std::path::Path, pages: bool) -> Session {
     let _ = std::fs::remove_dir_all(dir);
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let names = dir.join("names/libkernel.yaml");
-    std::fs::copy(support::root().join("names/libkernel.yaml"), &names).expect("copy");
-    let mut s = Session::open(
+    let mut s = Session::from_parts(
         NamesPath::new(names).expect("a names path"),
-        &support::root().join("measured/libkernel.json"),
+        measured(),
+        None,
     )
     .expect("opens")
     .with_tools(support::tools().clone())
-    .with_external(&support::root().join("external/ps4libdoc"))
+    .with_external(&support::ime::ps4libdoc(dir, &["clock_gettime"]))
     .expect("external/ps4libdoc reads");
     if pages {
         for tree in support::settings().trees {
@@ -35,27 +85,8 @@ fn kernel(dir: &std::path::Path, pages: bool) -> Session {
                 .expect("cargo xtask bootstrap fetched the tree");
         }
     }
-    before_any_set(&mut s);
-    s
-}
-
-/// `s` with every set its names file holds removed, with its bindings, by the edit a person makes
-/// (`Edit::Remove`): libkernel as it was before any set was made.
-fn before_any_set(s: &mut Session) {
-    let sets: Vec<String> = s
-        .names()
-        .get("constants")
-        .and_then(serde_json::Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
-        .iter()
-        .filter_map(|c| c["set"].as_str().map(str::to_string))
-        .collect();
-    for name in sets {
-        s.edit_constants(&atlas_app::constants::Edit::Remove { name: name.clone() })
-            .unwrap_or_else(|e| panic!("{name} removed: {e:?}"));
-    }
     assert!(s.names().get("constants").is_none(), "{:?}", s.names());
-    assert!(s.names().get("bindings").is_none(), "{:?}", s.names());
+    s
 }
 
 #[test]
@@ -95,7 +126,7 @@ fn clock_gettime_s_clock_id_is_proposed_freebsd_s_clock_family_and_its_type() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// ATL-37, the owner's case on libkernel: cmo1RIYva9o's arg 1, measured used as a pointer, whose
+/// ATL-37, the owner's case on libkernel: [`MUTEX`]'s arg 1, measured used as a pointer, whose
 /// callers pass only 0 (NULL), and its arg 2, an integer passed only 0, are proposed no set, though
 /// a set naming 0 (FreeBSD's CLOCK_*, made here) exists; nor is either listed with a proposal. The
 /// control: clock_gettime's clock_id, an integer passed 0, 4 and 12, is proposed the set.
@@ -114,7 +145,7 @@ fn a_pointer_and_an_argument_passed_only_zero_are_proposed_no_set() {
         from: Some(("11".into(), "sys/sys/time.h".into(), "CLOCK_".into())),
     })
     .expect("its family");
-    let mutex = "cmo1RIYva9o";
+    let mutex = MUTEX;
     let classes = &s.measured()["functions"][mutex]["classes"];
     assert!(
         classes.as_array().is_some_and(|c| c

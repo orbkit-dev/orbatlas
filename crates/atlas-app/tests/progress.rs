@@ -3,8 +3,8 @@
 
 //! ps4-abi ABI-105: the function list grouped by abi-core's progress model (ps4-abi ABI-104), and a set's layouts
 //! (ps4-abi ABI-138). What a list shows, folds and selects is atlas-ui's (decision-10); the grouping and
-//! the set's reach are computed here. Every test works on a scratch copy of names/libSceIme.yaml
-//! over the committed measurement, read only; each check has a control that shows it failing when
+//! the set's reach are computed here. Every test works on a project of its own: the synthetic names
+//! document over the libSceIme measured for the tests (support::ime, decision-22); each check has a control that shows it failing when
 //! what it tests is taken away.
 
 mod support;
@@ -18,10 +18,6 @@ use atlas_app::{NamesPath, Session};
 use atlas_generate::progress::Group;
 use atlas_shared::nid;
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -33,12 +29,7 @@ impl Scratch {
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-        std::fs::copy(
-            root().join("names/libSceIme.yaml"),
-            dir.join("names/libSceIme.yaml"),
-        )
-        .expect("copy");
+        support::ime::project(&dir);
         Scratch(dir)
     }
 
@@ -55,10 +46,10 @@ impl Drop for Scratch {
 
 fn wb(dir: &Path) -> Workbench {
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+    let session = Session::open(path, &dir.join("measured/libSceIme.json"))
         .expect("opens")
         .with_tools(support::tools().clone())
-        .with_external(&root().join("external/ps4libdoc"))
+        .with_external(&dir.join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     Workbench::new(session)
 }
@@ -78,10 +69,11 @@ fn group_of(wb: &Workbench, name: &str) -> Group {
 
 /// The groups ps4-abi progress computes from disk for the same names file: what the list must show.
 fn from_disk(names_dir: &Path) -> BTreeMap<String, Group> {
+    let dir = names_dir.parent().expect("a project");
     atlas_generate::progress::load(
-        &root().join("measured"),
+        &dir.join("measured"),
         names_dir,
-        &root().join("external/ps4libdoc"),
+        &dir.join("external/ps4libdoc"),
         &[],
         support::tools().headers(),
         "libSceIme",
@@ -193,9 +185,9 @@ fn the_progress_line_is_ready_exhausted_total_and_the_mean() {
     let dir = Scratch::new("line");
     let wb = wb(&dir.0);
     let lib = atlas_generate::progress::load(
-        &root().join("measured"),
+        &dir.0.join("measured"),
         &dir.names(),
-        &root().join("external/ps4libdoc"),
+        &dir.0.join("external/ps4libdoc"),
         &[],
         support::tools().headers(),
         "libSceIme",

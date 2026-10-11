@@ -1,0 +1,7 @@
+08:20:01.000 <118>sce.usinit  sceUserServiceInitialize rc 0x00000000   <- want 0x00000000
+08:20:01.000 <118>sce.users     rc 0/0, wrote [0, 16) = 16 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- want rc 0/0 and 16 bytes = 4 x int32
+08:20:01.000 <118>sce.users     0000: <user> ff ff ff ff  ff ff ff ff ff ff ff ff  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa
+08:20:01.000 <118>sce.pad     scePadInit rc 0x00000000, user id <user>, handle 40960   <- want rc 0, a real user id, and a handle > 0
+08:20:01.001 <118>sce.swver     rc 0/0, wrote [8, 40) = 32 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- bytes 0..7 are the size field the harness set, excluded
+08:20:01.001 <118>sce.swver     0000: 28 00 00 00 00 00 00 00  53 59 4e 54 2e 30 30 31  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00
+08:20:01.001 <118>sce.swver     0020: 00 00 00 00 01 00 99 09  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa

@@ -5,7 +5,8 @@
 //! accept the field it makes, a type only from an access under the field, FreeBSD's layout only
 //! where every access agrees, the list, the definition and the block, an access followed into its
 //! code, every bound key, every status by its mark, and a console's numbers beside the image's.
-//! Each check has its control; every test works on a scratch copy of names/.
+//! Each check has its control; every test works on a project of its own, its measurements written
+//! for the tests (support::ime, decision-22).
 
 mod support;
 
@@ -23,10 +24,6 @@ const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
 const SOC: &str = "libkernel:CA5jcDb2vYI:arg0";
 /// sceKernelNanosleep's rmtp: one 16-byte clear, struct timespec (ps4-abi ABI-69).
 const RMTP: &str = "libkernel:QvsZxomvUHs:arg1";
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
 
 /// A scratch directory of its own, removed when dropped.
 struct Scratch(PathBuf);
@@ -53,13 +50,9 @@ impl Drop for Scratch {
 
 /// libSceIme with the synthetic names document, which binds SceImeParam.
 fn ime(dir: &Path) -> Session {
-    std::fs::copy(
-        atlas_testkit::synthetic("libSceIme.names.yaml"),
-        dir.join("names/libSceIme.yaml"),
-    )
-    .expect("copy");
+    support::ime::project(dir);
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    Session::open(path, &root().join("measured/libSceIme.json"))
+    Session::open(path, &dir.join("measured/libSceIme.json"))
         .expect("opens")
         .with_tools(support::tools().clone())
 }
@@ -76,7 +69,7 @@ fn ime_filler(dir: &Path) -> Session {
     .expect("write");
     s = Session::open(
         NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path"),
-        &root().join("measured/libSceIme.json"),
+        &dir.join("measured/libSceIme.json"),
     )
     .expect("opens")
     .with_tools(support::tools().clone());
@@ -91,19 +84,75 @@ fn ime_filler(dir: &Path) -> Session {
     s
 }
 
-/// libkernel with ps4libdoc's names, the pinned trees' pages, syscalls and headers, and LLVM.
+/// A libkernel WRITTEN FOR THE TESTS (decision-22), as the measuring code writes its records, every
+/// address invented: sceKernelGetSocPowerConsumption's first argument written for 24 bytes, six
+/// 4-byte stores of which those at 4 and 16 are values and the rest zero; and sceKernelNanosleep, a
+/// thin wrapper over syscall 240, whose rmtp is one 16-byte clear, as struct timespec is laid out.
+fn kernel_measured() -> Value {
+    let soc = nid("sceKernelGetSocPowerConsumption");
+    let nanosleep = nid("sceKernelNanosleep");
+    let fact = |v: u64| {
+        json!({"value": v, "source": "the callee itself (written for the tests)",
+               "assumes": "the run followed one path", "method": "written for the tests",
+               "task": "ABI-1"})
+    };
+    let access = |offset: u64, width: u64, zero: bool, at: &str| {
+        json!({"offset": offset, "width": width, "access": "write", "zero": zero,
+               "evidence": "observed", "at": at, "method": "written for the tests",
+               "task": "ABI-1"})
+    };
+    let extent = |bytes: u64| {
+        json!({"bytes": bytes, "method": "write extent of the accesses above (written for the tests)",
+               "assumes": "the object begins at the pointer the function was given",
+               "task": "ABI-1"})
+    };
+    let stores: Vec<Value> = [
+        (0, true, "0x228b0"),
+        (4, false, "0x228c3"),
+        (8, true, "0x228b4"),
+        (12, true, "0x228b8"),
+        (16, false, "0x228d0"),
+        (20, true, "0x228bc"),
+    ]
+    .into_iter()
+    .map(|(o, z, at)| access(o, 4, z, at))
+    .collect();
+    json!({"schema": "orbatlas/1", "library": "libkernel", "module": "libkernel",
+        "image": {"firmware": "11.00", "name": "libkernel.sprx", "sha256": "3a".repeat(32),
+                  "source_path": "/system/common/lib/libkernel.sprx"},
+        "functions": {
+            soc.clone(): {"nid": soc, "library": "libkernel", "address": "0x22890",
+                "arity": {"floor": fact(1)},
+                "classes": [{"position": 0, "class": "pointer", "method": "written for the tests",
+                             "task": "ABI-1"}],
+                "not_established": {}},
+            nanosleep.clone(): {"nid": nanosleep, "library": "libkernel", "address": "0x14ba0",
+                "arity": {"floor": fact(2)},
+                "classes": [{"position": 1, "class": "pointer", "method": "written for the tests",
+                             "task": "ABI-1"}],
+                "wrapper": {"value": true, "syscall": 240, "method": "written for the tests",
+                            "task": "ABI-5"},
+                "not_established": {}}},
+        "structures": {
+            SOC: {"from": {"function_nid": soc, "arg": 0}, "write_extent": extent(24),
+                  "accesses": stores, "holes": []},
+            RMTP: {"from": {"function_nid": nanosleep, "arg": 1}, "write_extent": extent(16),
+                   "accesses": [access(0, 16, true, "0x14bb9")], "holes": []}}})
+}
+
+/// The libkernel written for the tests, with ps4libdoc's names of its two functions, the pinned
+/// trees' pages, syscalls and headers, and LLVM.
 fn kernel(dir: &Path) -> Session {
-    std::fs::copy(
-        root().join("names/libkernel.yaml"),
-        dir.join("names/libkernel.yaml"),
-    )
-    .expect("copy");
+    let ps4libdoc = support::ime::ps4libdoc(
+        dir,
+        &["sceKernelGetSocPowerConsumption", "sceKernelNanosleep"],
+    );
     let path = NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path");
     let trees = support::settings().trees;
-    let mut session = Session::open(path, &root().join("measured/libkernel.json"))
+    let mut session = Session::from_parts(path, kernel_measured(), None)
         .expect("opens")
         .with_tools(support::tools().clone())
-        .with_external(&root().join("external/ps4libdoc"))
+        .with_external(&ps4libdoc)
         .expect("external/ps4libdoc reads");
     let first = trees[0].checkout().expect("HOME");
     session = session
@@ -225,10 +274,7 @@ fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
         .iter()
         .all(|c| c.access.is_some_and(|a| m.accesses[a].clear)));
 
-    let mut measured: Value = serde_json::from_slice(
-        &std::fs::read(root().join("measured/libSceIme.json")).expect("read"),
-    )
-    .expect("JSON");
+    let mut measured: Value = support::ime::measured();
     for a in measured["structures"][PARAM]["accesses"]
         .as_array_mut()
         .expect("accesses")
@@ -251,7 +297,8 @@ fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
     assert_eq!("▒".repeat(16), symbols(&map_row(&wb, PARAM, 64)[0]));
 }
 
-/// sceKernelGetSocPowerConsumption's arg0 on the real libkernel: 0 0 0 0 W W W W 0 … over 24
+/// sceKernelGetSocPowerConsumption's arg0 in the libkernel written for the tests:
+/// 0 0 0 0 W W W W 0 … over 24
 /// bytes, in one lane, the rest of the second row blank. The control: the same layout with the
 /// store at 4 taken out has those four bytes untouched, `·`.
 #[test]
@@ -479,7 +526,7 @@ fn a_type_is_suggested_only_from_an_access_under_the_field() {
 
 // --- AC3: FreeBSD's layout, only where every access agrees ---------------------------------------
 
-/// sceKernelNanosleep's rmtp on the real libkernel: struct timespec is proposed, under the grid, and
+/// sceKernelNanosleep's rmtp in the libkernel written for the tests: struct timespec is proposed, under the grid, and
 /// taken once the structure is named, with `freebsd` sources at the header's lines, which check
 /// accepts. The control, [`no_freebsd_layout_where_an_access_disagrees`].
 #[test]
@@ -604,7 +651,8 @@ fn the_list_marks_searches_and_narrows_the_layouts() {
     let wb = Workbench::new(ime(&dir.0));
     listed(&wb, PARAM);
     let layouts = wb.layouts();
-    assert_eq!(37, layouts.rows.len());
+    let total = support::ime::LAYOUTS;
+    assert_eq!(total, layouts.rows.len());
     let row = |key: &str| {
         layouts
             .rows
@@ -635,13 +683,13 @@ fn the_list_marks_searches_and_narrows_the_layouts() {
     assert_eq!(LayoutView::WithExtent, LayoutView::All.next());
     let extent = count(LayoutView::WithExtent);
     assert_eq!(1, count(LayoutView::Bound), "bound: SceImeParam");
-    assert_eq!(36, count(LayoutView::Unbound), "unbound");
-    assert_eq!(37, count(LayoutView::All));
-    assert!(extent > 1 && extent < 37, "{extent}");
+    assert_eq!(total - 1, count(LayoutView::Unbound), "unbound");
+    assert_eq!(total, count(LayoutView::All));
+    assert!(extent > 1 && extent < total, "{extent}");
     let panelsize = admitted(LayoutView::All, "panelsize");
     assert_eq!(3, panelsize.len());
     assert!(!panelsize.iter().any(|k| k == PARAM));
-    assert_eq!(37, admitted(LayoutView::All, "").len());
+    assert_eq!(total, admitted(LayoutView::All, "").len());
 }
 
 /// The definition is the generator's, each part after its mark, and the block has every

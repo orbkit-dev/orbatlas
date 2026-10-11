@@ -366,45 +366,97 @@ fn as_older(doc: &Value) -> Value {
     d
 }
 
+/// What is wrong with `text`, a names file, over `measured` and over it again as a second root at
+/// 9.00: it does not come back byte for byte, or a fault is reported over one root or two, or the
+/// two disagree in what differs.
+fn not_unchanged(text: &str, measured: &Value) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let (names_doc, comments) = names::read_commented(text).expect("reads");
+    // Byte for byte: the reader and the writer with the two new keys give the file back.
+    if text != names::write_commented(&names_doc, &names::preamble(text), &comments) {
+        wrong.push("not written back byte for byte".to_string());
+    }
+    let one = support::report(&names_doc, Some(measured), None, &[]);
+    wrong.extend(
+        one.faults
+            .iter()
+            .map(|f| format!("one root: {} {}", f.at, f.code)),
+    );
+    let two = scopes::report_versions(
+        &names_doc,
+        Some(measured),
+        None,
+        &[],
+        &[("9.00".into(), as_older(measured))],
+        headers(),
+        &NotAssessed,
+    );
+    wrong.extend(
+        two.faults
+            .iter()
+            .map(|f| format!("two roots: {} {}", f.at, f.code)),
+    );
+    if one.differs != two.differs {
+        wrong.push("one root and two differ in what differs".to_string());
+    }
+    wrong
+}
+
+/// A rule over orbdata's HEAD (decision-22): every names file whose library has a measured file
+/// passes unchanged against one root and two.
 #[test]
 fn todays_names_files_pass_unchanged_against_one_root_and_two() {
-    for library in ["libkernel", "libSceIme"] {
-        let text = atlas_testkit::reference::text(&format!("names/{library}.yaml"));
-        let (names_doc, comments) = names::read_commented(&text).expect("reads");
-        // Byte for byte: the reader and the writer with the two new keys give the file back.
+    let paths: Vec<String> = atlas_testkit::reference::listed("names")
+        .into_iter()
+        .filter(|p| p.ends_with(".yaml"))
+        .collect();
+    let mut seen = 0;
+    for (path, text) in atlas_testkit::reference::texts(&paths) {
+        let library = path.trim_start_matches("names/").trim_end_matches(".yaml");
+        let Some(measured) = atlas_testkit::reference::file(&format!("measured/{library}.json"))
+        else {
+            continue;
+        };
+        let measured: Value = serde_json::from_slice(&measured).expect("JSON");
+        seen += 1;
         assert_eq!(
-            text,
-            names::write_commented(&names_doc, &names::preamble(&text), &comments),
-            "{library}"
+            not_unchanged(&text, &measured),
+            Vec::<String>::new(),
+            "{path}"
         );
-        let measured = atlas_testkit::reference::json(&format!("measured/{library}.json"));
-        let one = support::report(&names_doc, Some(&measured), None, &[]);
-        assert!(one.faults.is_empty(), "{library}: {:?}", one.faults);
-        let two = scopes::report_versions(
-            &names_doc,
-            Some(&measured),
-            None,
-            &[],
-            &[("9.00".into(), as_older(&measured))],
-            headers(),
-            &NotAssessed,
-        );
-        assert!(two.faults.is_empty(), "{library}: {:?}", two.faults);
-        assert_eq!(one.differs, two.differs, "{library}");
-        // The control: a when in today's file, over the one root, is refused.
-        let mut scoped = names_doc.clone();
-        let first = scoped["functions"][0].clone();
-        let mut variant = first.clone();
-        variant["when"] = serde_json::json!({"firmware": ["11.00"]});
-        scoped["functions"]
-            .as_array_mut()
-            .expect("functions")
-            .push(variant);
-        assert!(support::report(&scoped, Some(&measured), None, &[])
-            .faults
-            .iter()
-            .any(|f| f.code == "when-over-agreeing-facts"));
     }
+    assert!(seen > 0, "no names file of a measured library");
+}
+
+/// The controls, over the test names document and the measurement written for it (atlas-testkit's
+/// synthetic libSceIme): it passes; a when in it over the one root is refused; and a file the
+/// writer would write otherwise is named.
+#[test]
+fn control_a_when_over_one_root_and_a_file_not_written_back_are_refused() {
+    let text = std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+        .expect("the test names document");
+    let path = atlas_testkit::synthetic("libSceIme.measured.json");
+    let measured: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
+    assert_eq!(not_unchanged(&text, &measured), Vec::<String>::new());
+    let (names_doc, _) = names::read_commented(&text).expect("reads");
+    let mut scoped = names_doc.clone();
+    let mut variant = scoped["functions"][0].clone();
+    variant["when"] = serde_json::json!({"firmware": ["11.00"]});
+    scoped["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .push(variant);
+    assert!(support::report(&scoped, Some(&measured), None, &[])
+        .faults
+        .iter()
+        .any(|f| f.code == "when-over-agreeing-facts"));
+    let unwritten = text.replacen("\n\nfunctions:", "\nfunctions:", 1);
+    assert_ne!(unwritten, text, "the plant took");
+    assert_eq!(
+        not_unchanged(&unwritten, &measured),
+        ["not written back byte for byte"]
+    );
 }
 
 // --- AC2: PS5's from: "ps4" ---------------------------------------------------------------------------

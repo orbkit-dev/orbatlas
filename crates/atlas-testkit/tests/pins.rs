@@ -96,10 +96,19 @@ fn control_an_incomplete_pin_is_refused() {
     assert!(Pins::parse(&fileless)
         .expect_err("refused")
         .contains("[sce-symbols] names no files"));
-    let reference = t.replace(&p.reference.commit, &p.reference.commit[..7]);
+    // decision-22: [reference] pins no commit; one written there is refused, not ignored.
+    let reference = t.replace(
+        &format!("path = {:?}\n", p.reference.path),
+        &format!(
+            "path = {:?}\ncommit = \"{}\"\n",
+            p.reference.path,
+            "0".repeat(40)
+        ),
+    );
+    assert_ne!(reference, t, "the plant took");
     assert!(Pins::parse(&reference)
         .expect_err("refused")
-        .contains("[reference] commit"));
+        .contains("[reference] pins no commit"));
     let absolute = t.replace(
         &format!("path = {:?}", p.reference.path),
         &format!("path = \"/{}\"", p.reference.path),

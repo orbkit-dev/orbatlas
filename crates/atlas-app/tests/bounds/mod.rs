@@ -33,24 +33,13 @@ pub fn plant_exact(path: &Path, nids: &[&str]) {
     std::fs::write(path, doc.to_string()).expect("write");
 }
 
-/// `<dir>/measured`: the repository's measured/ by links, but libSceIme.json a copy with
-/// [`IME_FIXED`]'s bounds planted, so the test names document's fixed lists are exact. Every other
-/// library opens as it is.
-pub fn exact_measured(root: &Path, dir: &Path) -> std::path::PathBuf {
+/// `<dir>/measured`: the libSceIme written for the tests (support::ime) with [`IME_FIXED`]'s bounds
+/// planted, so the test names document's fixed lists are exact.
+pub fn exact_measured(dir: &Path) -> std::path::PathBuf {
     let out = dir.join("measured");
     std::fs::create_dir_all(&out).expect("mkdir");
-    for entry in std::fs::read_dir(root.join("measured"))
-        .expect("measured/")
-        .flatten()
-    {
-        let name = entry.file_name();
-        if name == "libSceIme.json" {
-            continue;
-        }
-        std::os::unix::fs::symlink(entry.path(), out.join(&name)).expect("link");
-    }
     let ime = out.join("libSceIme.json");
-    std::fs::copy(root.join("measured/libSceIme.json"), &ime).expect("copy");
+    super::support::ime::write_measured(&ime);
     plant_exact(&ime, IME_FIXED);
     out
 }

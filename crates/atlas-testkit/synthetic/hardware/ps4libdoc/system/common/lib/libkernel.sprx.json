@@ -1,0 +1,12 @@
+{
+  "schema": "orbatlas-external/1",
+  "source": "none: written for the tests (atlas-testkit synthetic/hardware), no table of ps4libdoc's",
+  "path": "system/common/lib/libkernel.sprx",
+  "row": ["nid", "firmware", "name"],
+  "libraries": [
+    {"module": "libkernel", "library": "libkernel", "export": true, "symbols": [
+      ["G-MYv5erXaU", "4.55-9.00", "sceKernelGetAppInfo"],
+      ["Mv1zUObHvXI", "9.00", "sceKernelGetSystemSwVersion"]
+    ]}
+  ]
+}

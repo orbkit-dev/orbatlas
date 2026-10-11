@@ -8,6 +8,7 @@
 //! ps4-abi ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at two sites), written here in
 //! measured/'s shape: the ingest is atlas-measure's (ATL-5.7).
 
+mod ime;
 mod support;
 
 use std::collections::BTreeMap;
@@ -109,18 +110,14 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
 }
 
 /// decision-19 (amending ps4-abi decision-41's AC5, where a set reached no header): libSceIme's
-/// header from the test names document gains a constants section after its prototypes, outside
-/// `extern "C"`: FreeBSD's CLOCK_* by including `<sys/time.h>`, not copied, and the person's
-/// MINE_ONE as a `#define` with its source. Everything before it is the same byte for byte, and the
+/// header from the test names document, over its measurement written for the tests (tests/ime),
+/// gains a constants section after its prototypes, outside `extern "C"`: FreeBSD's CLOCK_* by
+/// including `<sys/time.h>`, not copied, and the person's MINE_ONE as a `#define` with its source. Everything before it is the same byte for byte, and the
 /// header compiles against the pinned tree with FreeBSD's names defined. The control: with no set
 /// the header has no constants section, includes no FreeBSD header and copies no CLOCK_ name.
 #[test]
 fn a_constant_set_reaches_its_header_after_the_prototypes() {
-    let root = support::root();
-    let measured: Value = serde_json::from_str(
-        &std::fs::read_to_string(root.join("measured/libSceIme.json")).expect("measured"),
-    )
-    .expect("json");
+    let measured = ime::measured();
     let doc = names::read(
         &std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
             .expect("the test names document"),

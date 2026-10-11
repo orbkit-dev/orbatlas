@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The firmware table routes a console's run to its root (ps4-abi ABI-116, decision-29 §6), on a
-//! synthetic second row and ps4-abi's committed run 2026-09-24-orb91 (atlas_testkit::reference). Carried from
-//! ps4-abi's tests/firmware_roots.rs; its roots of measurements (generate, check, progress over two
+//! synthetic second row and atlas-testkit's synthetic stamped run (synthetic/hardware, every value
+//! invented). Carried from ps4-abi's tests/firmware_roots.rs; its roots of measurements (generate, check, progress over two
 //! firmwares) are atlas-generate's and atlas-app's.
 
 use std::path::PathBuf;
@@ -12,13 +12,9 @@ use atlas_format::firmware::{self, Row};
 use atlas_measure::hardware;
 use serde_json::{json, Value};
 
-/// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (atlas_testkit::reference).
-fn root() -> PathBuf {
-    atlas_testkit::reference::root().to_path_buf()
-}
-
+/// The synthetic runs' ps4libdoc tables (atlas-testkit's synthetic/hardware).
 fn external() -> PathBuf {
-    root().join("external/ps4libdoc")
+    atlas_testkit::synthetic("hardware/ps4libdoc")
 }
 
 struct Scratch(PathBuf);
@@ -48,7 +44,7 @@ impl Drop for Scratch {
 
 // --- AC1: the firmware table routes a run to its root -----------------------------------------------
 
-const STAMPED: &str = "2026-09-24-orb91";
+const STAMPED: &str = "2026-01-11-synth-b";
 
 /// A second, synthetic row, stamped as no console has been.
 const NINE: Row = Row {
@@ -62,9 +58,9 @@ const NINE: Row = Row {
 /// The stamped flat run, copied, its stamp and its record moved to `stamp`/`record_fw`.
 fn stamped_run(stamp: &str, value: &str, record_fw: &str) -> Scratch {
     let s = Scratch::new("hw");
-    // The reference's runs, the user id masked (decision-14).
-    let dir = atlas_testkit::reference::root().join("hardware");
-    let log = std::fs::read_to_string(dir.join(format!("{STAMPED}.klog"))).expect("committed");
+    // The synthetic runs, a user id written as the token (decision-14).
+    let dir = atlas_testkit::synthetic("hardware/runs");
+    let log = std::fs::read_to_string(dir.join(format!("{STAMPED}.klog"))).expect("written");
     let edited = log.replace(
         "firmware 11.008.001 (0x11008001)",
         &format!("firmware {stamp} (0x{value})"),
@@ -74,7 +70,7 @@ fn stamped_run(stamp: &str, value: &str, record_fw: &str) -> Scratch {
     }
     std::fs::write(s.join(&format!("{STAMPED}.klog")), edited).expect("write");
     let mut record: Value = serde_json::from_str(
-        &std::fs::read_to_string(dir.join(format!("{STAMPED}.json"))).expect("committed"),
+        &std::fs::read_to_string(dir.join(format!("{STAMPED}.json"))).expect("written"),
     )
     .expect("JSON");
     record["firmware"] = json!(record_fw);

@@ -4,7 +4,8 @@
 //! ps4-abi ABI-67, doc-5 §3, §5 and §6: the function list, its search and views, a function's status and
 //! suggestions, the contradictions and where they lead, the libraries open, and a call followed and
 //! returned from; every status by its mark. Each check has its control. Every test works on a
-//! scratch copy of names/; the committed files are never opened for writing.
+//! project of its own: the synthetic names document over the libSceIme measured for the tests
+//! (support::ime, decision-22).
 
 mod support;
 
@@ -21,10 +22,6 @@ use serde_json::json;
 
 /// sceImeGetPanelSize: named in the synthetic names file, floor 3, three pointers.
 const PANEL_SIZE: &str = "ziPDcIjO0Vk";
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
 
 /// A scratch directory of its own, removed when dropped.
 struct Scratch(PathBuf);
@@ -59,13 +56,13 @@ fn ime(dir: &Path, external: bool) -> Session {
     .expect("copy");
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
     // Bounds a test plants, so the document's fixed lists are exact (ps4-abi ABI-97).
-    let measured = bounds::exact_measured(&root(), dir);
+    let measured = bounds::exact_measured(dir);
     let session = Session::open(path, &measured.join("libSceIme.json"))
         .expect("opens")
         .with_tools(support::tools().clone());
     if external {
         session
-            .with_external(&root().join("external/ps4libdoc"))
+            .with_external(&support::ime::ps4libdoc(dir, &support::ime::known()))
             .expect("external/ps4libdoc reads")
     } else {
         session
@@ -197,7 +194,8 @@ fn a_suggestion_under_a_parameter_is_taken_by_its_rank() {
 fn the_search_narrows_the_rows() {
     let dir = Scratch::new("search");
     let wb = Workbench::new(ime(&dir.0, true));
-    assert_eq!(54, rows(&wb).len());
+    let total = support::ime::functions();
+    assert_eq!(total, rows(&wb).len());
     let listed_now = listed(&wb, View::All, "keyboard");
     let expected = wb
         .marks()
@@ -205,7 +203,7 @@ fn the_search_narrows_the_rows() {
         .iter()
         .filter(|r| r.shown().to_lowercase().contains("keyboard"))
         .count();
-    assert!(expected > 1 && expected < 54);
+    assert!(expected > 1 && expected < total);
     assert_eq!(expected, listed_now.len(), "{listed_now:?}");
     assert!(listed_now
         .iter()
@@ -214,7 +212,7 @@ fn the_search_narrows_the_rows() {
     let by_nid = listed(&wb, View::All, PANEL_SIZE);
     assert_eq!(1, by_nid.len(), "{by_nid:?}");
     assert!(by_nid[0].contains("sceImeGetPanelSize"), "{by_nid:?}");
-    assert_eq!(54, listed(&wb, View::All, "").len());
+    assert_eq!(total, listed(&wb, View::All, "").len());
 }
 
 /// The views all, sce, named, unnamed and with a contradiction each narrow the rows to what their
@@ -224,7 +222,7 @@ fn the_search_narrows_the_rows() {
 fn the_views_narrow_the_rows_to_what_they_name() {
     let dir = Scratch::new("views");
     let mut wb = Workbench::new(ime(&dir.0, true));
-    let total = 54;
+    let total = support::ime::functions();
     assert_eq!(View::Sce, View::All.next());
     let sce = listed(&wb, View::Sce, "");
     assert!(sce.len() < total, "{sce:?}");

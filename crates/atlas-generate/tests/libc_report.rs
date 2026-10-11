@@ -35,8 +35,13 @@ fn the_committed_report_is_what_the_tool_writes_now() {
         "include/libc-report.md is not what atlas-cli libc-report writes now"
     );
 }
+/// The names ps4libdoc's module table written for these tests gives libkernel's image: every
+/// export a test below measures.
+const NAMED: &[&str] = &["open", "_open", "fstat", "sceKernelOpen"];
+
 /// The report over a measured libkernel of `functions` and `structures`, written for the test under
-/// a directory named for `tag`.
+/// a directory named for `tag`, its exports named by a module table written for the test
+/// ([`NAMED`]), never orbdata's external/ (decision-22).
 fn report_of(tag: &str, functions: Value, structures: Value) -> String {
     let dir =
         std::env::temp_dir().join(format!("ps4-abi-libc-report-{}-{tag}", std::process::id()));
@@ -49,13 +54,26 @@ fn report_of(tag: &str, functions: Value, structures: Value) -> String {
         "structures": structures,
     });
     std::fs::write(dir.join("libkernel.json"), doc.to_string()).expect("write");
+    let external = dir.join("external");
+    let table = external.join("system/common/lib/libkernel.sprx.json");
+    std::fs::create_dir_all(table.parent().expect("a parent")).expect("mkdir");
+    let symbols: Vec<Value> = NAMED
+        .iter()
+        .map(|n| json!([nid(n), "1.05-9.00", n]))
+        .collect();
+    std::fs::write(
+        &table,
+        json!({"libraries": [{"library": "libkernel", "export": true, "symbols": symbols}]})
+            .to_string(),
+    )
+    .expect("write");
     let trees = pinned_trees(&support::pinned().trees).expect("the pinned trees are fetched");
     let versions = Versions::load(&support::pinned().trees, &support::pinned().bin)
         .expect("the pinned trees and LLVM")
         .expect("pins.toml pins FreeBSD");
     let text = report(
         &dir,
-        &root().join("external/ps4libdoc"),
+        &external,
         &["libkernel".to_string()],
         &trees,
         Some(&versions),
@@ -388,14 +406,15 @@ fn everything() -> String {
         .filter(|n| n.ends_with(".h"))
         .collect();
     ours.sort();
-    assert!(ours.len() > 5, "{ours:?}");
+    assert!(!ours.is_empty(), "no header in include/orbis");
     out.extend(ours.iter().map(|h| format!("#include <orbis/{h}>")));
     out.push("typedef int orbis_translation_unit;".into());
     out.join("\n") + "\n"
 }
 
 /// ps4-abi decision-17: include/ declares nothing libc declares, so both compile together in one
-/// translation unit, against each pinned tree, in C and C++.
+/// translation unit, against each pinned tree, in C and C++: every header generated from orbdata's
+/// HEAD (decision-22, a rule).
 #[test]
 fn include_compiles_beside_freebsds_libc_headers() {
     for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {

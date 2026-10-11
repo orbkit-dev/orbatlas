@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ps4-abi ABI-104: the completeness model. Every input is the repository's own libSceIme measurement and
-//! names file, read and never written, with one thing planted per test; each check is paired with
+//! ps4-abi ABI-104: the completeness model. Every input is written for the tests (decision-22: no
+//! entry of orbdata's): libSceIme's measurement (tests/ime) and the test names document, with one
+//! thing planted per test; each check is paired with
 //! the control that lacks the plant and shows the answer move.
 
+mod ime;
 mod support;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use atlas_choices::names;
 use atlas_choices::names::Kind;
@@ -18,10 +19,6 @@ use atlas_shared::nid;
 use serde_json::{json, Map, Value};
 
 const PARAM_KEY: &str = "libSceIme:WmYDzdC4EHI:arg0";
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
 
 struct World {
     measured: Value,
@@ -33,14 +30,12 @@ struct World {
 
 impl World {
     fn new() -> World {
-        let measured: Value = serde_json::from_str(
-            &std::fs::read_to_string(root().join("measured/libSceIme.json")).expect("measured"),
-        )
-        .expect("json");
-        let corpora = atlas_generate::inputs::read_corpora(&root().join("measured"), "libSceIme")
-            .expect("corpora");
+        let mut measured = ime::measured();
+        others(&mut measured);
+        let corpora = vec![corpus_calling_update(&measured)];
         let names = names::read(
-            &std::fs::read_to_string(root().join("names/libSceIme.yaml")).expect("names"),
+            &std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+                .expect("the test names document"),
         )
         .expect("a names file");
         World {
@@ -85,6 +80,63 @@ impl World {
         record["float_arity"] = json!({"ceiling": b(0)});
         record["stack_arity"] = json!({"ceiling": b(0)});
     }
+}
+
+/// A record of `name` written for the tests: its address, a 32-bit return, not variadic, and no
+/// arity (as a run that reached no argument register leaves it).
+fn unbounded(name: &str, address: &str) -> Value {
+    json!({"nid": nid(name), "library": "libSceIme", "address": address,
+           "returns": [{"by": "instruction", "bits": 32, "at": "0x10", "ret_at": "0x14",
+                        "import_value": false, "thread_value": false, "method": "a test",
+                        "assumes": "a test", "task": "ABI-18", "source_bits": null}],
+           "variadic": {"value": false, "method": "a test", "task": "ABI-6"},
+           "assumptions": {"ceiling_from_first_call": null, "import_call_returns": "placeholder"},
+           "not_established": {"arity": "written for the tests"}})
+}
+
+/// The exports these tests need beside the four the test names document names, laid over
+/// libSceIme's measurement written for the tests: sceImeUpdate, which a corpus calls
+/// ([`corpus_calling_update`]); InitializeImeModule, exported without the sce prefix; and
+/// sceImeKeyboardOpen, an integer and a pointer, whose second parameter reaches a layout that is
+/// read and never written ([`STRING_KEY`]).
+fn others(measured: &mut Value) {
+    let functions = measured["functions"].as_object_mut().expect("functions");
+    functions.insert(nid("sceImeUpdate"), unbounded("sceImeUpdate", "0x1600"));
+    functions.insert(
+        nid("InitializeImeModule"),
+        unbounded("InitializeImeModule", "0x1700"),
+    );
+    let mut keyboard = unbounded("sceImeKeyboardOpen", "0x1800");
+    keyboard["arity"] = json!({"floor": {"value": 2, "source": "the callee itself at 0x1800",
+        "assumes": "one path", "method": "a test", "task": "ABI-1"}});
+    keyboard["classes"] = json!([
+        {"position": 0, "class": "int", "method": "a test", "task": "ABI-1"},
+        {"position": 1, "class": "pointer", "method": "a test", "task": "ABI-1"}]);
+    keyboard["widths"] = json!([
+        {"position": 0, "bits": 32, "method": "a test", "task": "ABI-1"},
+        {"position": 1, "bits": 64, "method": "a test", "task": "ABI-1"}]);
+    functions.insert(nid("sceImeKeyboardOpen"), keyboard);
+    measured["structures"][STRING_KEY] = json!({
+        "from": {"function_nid": nid("sceImeKeyboardOpen"), "arg": 1},
+        "access_extent": {"bytes": 1, "method": "access extent of the accesses above",
+                          "assumes": "the object begins there", "task": "ABI-151"},
+        "accesses": [{"offset": 0, "width": 1, "access": "read", "zero": null,
+                      "evidence": "observed", "at": "0x1810", "method": "a test",
+                      "task": "ABI-1"}],
+        "holes": [],
+        "not_established": {"fields": "written for the tests"}});
+}
+
+/// A caller corpus written for the tests, of `measured`'s image, in which one caller calls
+/// sceImeUpdate.
+fn corpus_calling_update(measured: &Value) -> Value {
+    json!({"library": "libSceIme",
+           "callee": {"firmware": "11.00", "image_sha256": measured["image"]["sha256"],
+                      "measured": "measured/libSceIme.json"},
+           "corpus": {"id": "npxs", "images": 1, "name": "a corpus written for the tests"},
+           "functions": {nid("sceImeUpdate"): {
+               "callers": [{"id": "some.sprx:fn_10:0x20", "image_sha256": "1".repeat(64),
+                            "accepted": true, "first_call": true}]}}})
 }
 
 fn row<'l>(lib: &'l Library, key: &str) -> &'l Entry {
@@ -224,6 +276,11 @@ fn page(params: Vec<Param>) -> Vec<(String, BTreeMap<String, Vec<Prototype>>)> {
 #[test]
 fn a_freebsd_page_that_agrees_is_a_method_and_one_that_disagrees_is_not() {
     let mut world = World::new();
+    // Its parameter left unnamed, so a page may propose the name.
+    world.function("sceImeOpen")["params"][0]
+        .as_object_mut()
+        .expect("a parameter")
+        .remove("name");
     world.pages = page(vec![Param {
         ty: "void *".into(),
         name: Some("param".into()),
@@ -282,7 +339,7 @@ fn every_measured_function_and_layout_is_one_row_in_one_group() {
         Group::InProgress,
         row(&lib, &nid("sceImeGetPanelSize")).group
     );
-    assert_eq!(Group::Untouched, row(&lib, &nid("sceImeParamInit")).group);
+    assert_eq!(Group::Untouched, row(&lib, "AAAAAAAAAAB").group);
 }
 
 #[test]

@@ -3,8 +3,9 @@
 
 //! names/ across versions as the generator declares them (ps4-abi ABI-117, decision-29 §2, §3): the `when`
 //! variant covering the declared version is the one declared, over a synthetic second firmware
-//! (tiny.c built twice, -DTINY_VERSIONS) and the synthetic SDK gates of ps4-abi ABI-112; and today's header
-//! is unchanged beside a second root that agrees with it. The checker's side of the same file is
+//! (tiny.c built twice, -DTINY_VERSIONS) and the synthetic SDK gates of ps4-abi ABI-112; and a header
+//! is unchanged beside a second root that agrees with it (libSceIme's measurement written for the
+//! tests, tests/ime). The checker's side of the same file is
 //! atlas-choices' (tests/scopes.rs).
 //!
 //! The two measurements are atlas-choices' recorded ones (its tests/recorded/tiny-9.00.json and
@@ -12,6 +13,8 @@
 //! there rather than copied. Every refusal is paired with the accepted entry that differs from it
 //! in the one thing it tests.
 
+mod ime;
+mod kernel;
 mod support;
 
 use std::path::Path;
@@ -206,72 +209,71 @@ fn the_generator_declares_the_variant_covering_the_declared_version() {
     assert!(e.contains("when-over-agreeing-facts"), "{e}");
 }
 
-/// `doc` as a second, synthetic root at 9.00: the reference's facts, its image said to be 9.00.
+/// `doc` as a second, synthetic root at 9.00: the newer root's facts, its image said to be 9.00.
 fn as_older(doc: &Value) -> Value {
     let mut d = doc.clone();
     d["image"]["firmware"] = Value::from("9.00");
     d
 }
 
-/// Today's header, over the reference and a second root that measures exactly what it does, is
-/// ps4-abi's committed one. The control: the same second root with one fact changed shows it.
-#[test]
-fn todays_header_is_unchanged_with_a_second_agreeing_root() {
-    let root = support::root();
-    let generated = |older: &Value| {
-        let s = Scratch::new("ime");
+/// libSceIme's header from the test names document over its measurement written for the tests
+/// (tests/ime) at 11.00 and, if given, `older` at 9.00, and what an older root shows otherwise of
+/// sceImeOpen (the evidence's, ATL-34).
+fn ime_generated(older: Option<&Value>) -> (String, Vec<String>) {
+    let s = Scratch::new("ime");
+    std::fs::create_dir_all(s.join("measured")).expect("mkdir");
+    std::fs::create_dir_all(s.join("names")).expect("mkdir");
+    std::fs::copy(
+        atlas_testkit::synthetic("libSceIme.names.yaml"),
+        s.join("names/libSceIme.yaml"),
+    )
+    .expect("copy");
+    std::fs::write(
+        s.join("measured/libSceIme.json"),
+        ime::measured().to_string(),
+    )
+    .expect("write");
+    if let Some(older) = older {
         std::fs::create_dir_all(s.join("measured/firmware/9.00")).expect("mkdir");
-        std::fs::copy(
-            root.join("measured/libSceIme.json"),
-            s.join("measured/libSceIme.json"),
-        )
-        .expect("copy");
         std::fs::write(
             s.join("measured/firmware/9.00/libSceIme.json"),
             older.to_string(),
         )
         .expect("write");
-        let roots = atlas_generate::roots::of_platform(
-            &s.join("measured"),
-            atlas_format::conventions::REFERENCE,
-        )
-        .expect("roots");
-        assert_eq!(2, roots.len());
-        let docs = atlas_external::freebsd_doc::Docs::load(
-            &support::pinned().trees,
-            &root.join(atlas_external::freebsd_doc::DIR),
-        )
-        .expect("the pinned trees");
-        let files = atlas_generate::generate::generate_roots(
-            &root.join("names"),
-            &roots,
-            Some(&root.join("external/ps4libdoc")),
-            Some(&docs),
-            support::pinned().headers(),
-            &["libSceIme".into()],
-        )
-        .expect("generates");
-        // What an older root shows otherwise is the evidence's (ATL-34): sceImeOpen's.
-        let m = atlas_generate::generate::measured_roots(
-            &roots,
-            Some(&root.join("external/ps4libdoc")),
-            &["libSceIme".into()],
-        )
+    }
+    let roots = atlas_generate::roots::of_platform(
+        &s.join("measured"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("roots");
+    assert_eq!(1 + usize::from(older.is_some()), roots.len());
+    let files = atlas_generate::generate::generate_roots(
+        &s.join("names"),
+        &roots,
+        None,
+        Some(kernel::pinned_docs()),
+        support::pinned().headers(),
+        &["libSceIme".into()],
+    )
+    .expect("generates");
+    let m = atlas_generate::generate::measured_roots(&roots, None, &["libSceIme".into()])
         .expect("measured")
         .remove(0);
-        let versions = atlas_generate::roots::version_lines(
-            &m.measured["functions"][&atlas_shared::nid("sceImeOpen")],
-        );
-        (files["libSceIme.h"].clone(), versions)
-    };
-    let measured: Value = serde_json::from_str(
-        &std::fs::read_to_string(root.join("measured/libSceIme.json")).expect("committed"),
-    )
-    .expect("JSON");
-    let committed =
-        std::fs::read_to_string(root.join("include/orbis/libSceIme.h")).expect("committed");
-    let (header, versions) = generated(&as_older(&measured));
-    assert_eq!(committed, header);
+    let versions = atlas_generate::roots::version_lines(
+        &m.measured["functions"][&atlas_shared::nid("sceImeOpen")],
+    );
+    (files["libSceIme.h"].clone(), versions)
+}
+
+/// Today's header, over the newest root and a second root that measures exactly what it does, is
+/// the header of the newest root alone (over libSceIme's measurement written for the tests,
+/// decision-22). The control: the same second root with one fact changed shows it.
+#[test]
+fn todays_header_is_unchanged_with_a_second_agreeing_root() {
+    let measured = ime::measured();
+    let (alone, _) = ime_generated(None);
+    let (header, versions) = ime_generated(Some(&as_older(&measured)));
+    assert_eq!(alone, header);
     assert!(
         !versions.iter().any(|l| l.contains("differs")),
         "{versions:?}"
@@ -283,8 +285,8 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
         .as_u64()
         .expect("sceImeOpen has a floor");
     differs["functions"][&nid]["arity"]["floor"]["value"] = Value::from(floor - 1);
-    let (header, versions) = generated(&differs);
-    assert_eq!(committed, header, "the header carries no version's facts");
+    let (header, versions) = ime_generated(Some(&differs));
+    assert_eq!(alone, header, "the header carries no version's facts");
     assert!(
         versions
             .iter()

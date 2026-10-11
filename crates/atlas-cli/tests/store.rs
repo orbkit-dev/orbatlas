@@ -7,7 +7,9 @@
 //! tests/parity.rs): `measure --all --check`, in the project the reference commits, finds every
 //! file of its measured/ what the store gives, but for two planted differences. With a warm sweep
 //! cache (`$ORBATLAS_SWEEP_CACHE`, default `~/.cache/ps4-abi-sweep`, keyed by the measuring digest)
-//! that takes half a minute in release; cold, about 45 minutes.
+//! that takes half a minute in release; cold, about 45 minutes. decision-22: the project is orbdata's
+//! HEAD, and HEAD's measured/ is held to this orbatlas's measuring digest here too (no store read),
+//! since both go red after a change of the measuring code until orbdata is regenerated.
 //!
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them with
 //! `$ORBATLAS_STORE` set; without it they fail, never skip.
@@ -89,6 +91,79 @@ fn store_verify_and_list_read_the_owners_store() {
         .output()
         .expect("the binary runs");
     assert_eq!(Some(1), o.status.code());
+}
+
+/// What is wrong with the project at `dir` for this orbatlas's measuring digest (`digest`): its
+/// orbatlas.toml naming another, and each file directly under measured/ that does not name
+/// orbatlas's schema and the digest among its tools.
+fn not_at_the_digest(dir: &Path, digest: &str) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let file = std::fs::read_to_string(dir.join("orbatlas.toml")).expect("orbatlas.toml");
+    if !file.contains(&format!("measuring_digest = \"{digest}\"")) {
+        wrong.push("orbatlas.toml: another measuring digest".to_string());
+    }
+    let mut seen = 0;
+    let mut files: Vec<_> = std::fs::read_dir(dir.join("measured"))
+        .expect("measured/")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .collect();
+    files.sort();
+    for path in files {
+        seen += 1;
+        let doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
+        let revisions: Vec<&str> = doc["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t["revision"].as_str())
+            .collect();
+        if doc["schema"] != "orbatlas/1"
+            || !revisions.contains(&format!("sha256:{digest}").as_str())
+        {
+            wrong.push(format!(
+                "{}: {} {revisions:?}",
+                path.display(),
+                doc["schema"]
+            ));
+        }
+    }
+    if seen < 20 {
+        wrong.push(format!("{seen} measured file(s)"));
+    }
+    wrong
+}
+
+/// decision-22: on orbdata's HEAD, measured/ is at this orbatlas's measuring digest, and its project
+/// file names it. ⚠ Red on purpose after a change of the measuring code, until orbdata's measured/
+/// is regenerated at the new digest (`atlas-cli measure --all`): so it runs with the store tests,
+/// beside `measure --all --check`, and `cargo xtask test` stays green on main meanwhile. It reads
+/// no store. The control, a planted broken copy of HEAD's project: one measured file at another
+/// digest, and orbatlas.toml naming another, are each refused.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn heads_measured_is_at_this_orbatlass_measuring_digest() {
+    let digest = atlas_app::commands::project::running().measuring_digest;
+    assert_eq!(
+        not_at_the_digest(support::project(), &digest),
+        Vec::<String>::new()
+    );
+    let s = support::Scratch::project("digest-control");
+    let file = s.join("measured/libSceRandom.json");
+    let text = std::fs::read_to_string(&file).expect("measured/libSceRandom.json");
+    let zeros = format!("sha256:{}", "0".repeat(64));
+    let planted = text.replace(&format!("sha256:{digest}"), &zeros);
+    assert_ne!(planted, text, "the plant took");
+    std::fs::write(&file, planted).expect("planted");
+    let toml = s.join("orbatlas.toml");
+    let text = std::fs::read_to_string(&toml).expect("orbatlas.toml");
+    std::fs::write(&toml, text.replace(&digest, &"0".repeat(64))).expect("planted");
+    let wrong = not_at_the_digest(&s.0, &digest);
+    assert_eq!(wrong.len(), 2, "{wrong:#?}");
+    assert!(wrong[0].starts_with("orbatlas.toml"), "{wrong:#?}");
+    assert!(wrong[1].contains("libSceRandom.json"), "{wrong:#?}");
 }
 
 /// Every file below `dir` with its bytes, relative.

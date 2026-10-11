@@ -45,12 +45,35 @@ fn git(checkout: &Path) -> std::process::Command {
     c
 }
 
-/// The reference data's clone in `cache` and its commit, as the pins this orbatlas was built with
-/// pin them (`[reference]`; the clone the cache's `reference`, else under its home): what
-/// [`checkout`] is handed by the front ends' tests and `cargo xtask record-spike`.
+/// The reference data's clone in `cache`, where the pins this orbatlas was built with put it
+/// (`[reference]`; the clone the cache's `reference`, else under its home), and the commit its HEAD
+/// is now, 40 digits (decision-22: no commit is pinned; the committed HEAD is read, never the
+/// working tree): what [`checkout`] is handed by the front ends' tests and `cargo xtask
+/// record-spike`. A missing clone, or one with no commit, is refused.
 pub fn reference(cache: &atlas_project::pins::Cache) -> Result<(PathBuf, String), String> {
     let pins = atlas_project::pins::Pins::built()?;
-    Ok((cache.reference(&pins.reference), pins.reference.commit))
+    let dir = cache.reference(&pins.reference);
+    if !dir.join(".git").exists() {
+        return Err(format!(
+            "{}: no clone of {} ({}); clone it there or set ORBATLAS_REFERENCE to one",
+            dir.display(),
+            pins.reference.repository,
+            pins.reference.source
+        ));
+    }
+    let head = head(&dir)?;
+    Ok((dir, head))
+}
+
+/// The commit `clone`'s HEAD is, 40 digits, as git resolves it (every GIT_* variable cleared).
+pub fn head(clone: &Path) -> Result<String, String> {
+    let out = git_out(clone, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+    let head = String::from_utf8_lossy(&out).trim().to_string();
+    if head.len() == 40 && head.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(head)
+    } else {
+        Err(format!("{}: HEAD is {head:?}", clone.display()))
+    }
 }
 
 fn git_out(checkout: &Path, args: &[&str]) -> Result<Vec<u8>, String> {

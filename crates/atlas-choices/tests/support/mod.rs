@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What the tests pass atlas-choices as its inputs: the pinned FreeBSD trees and clang from
-//! atlas-testkit (decision-2); the reference data's names/ and measured/ are read with
-//! atlas_testkit::reference. ⚠ A missing input is a failure, never a skip.
+//! atlas-testkit (decision-2); orbdata.s names/ and measured/ at its HEAD are read with
+//! atlas_testkit::reference, only by the rules held over all of it (decision-22). ⚠ A missing input is a failure, never a skip.
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
@@ -78,7 +78,7 @@ impl Drop for Scratch {
 }
 
 /// ps4libdoc's names for the NIDs `library` exports, as `measured` measures it
-/// ([`atlas_external::ps4libdoc::known_names_of`]), over the reference data's external/ps4libdoc.
+/// ([`atlas_external::ps4libdoc::known_names_of`]), over orbdata.s external/ps4libdoc at its HEAD.
 pub fn known_names(
     library: &str,
     measured: &Value,

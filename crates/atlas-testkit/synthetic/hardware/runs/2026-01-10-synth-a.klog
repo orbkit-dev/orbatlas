@@ -1,0 +1,67 @@
+08:00:01.000 <118>sce.usinit  sceUserServiceInitialize rc 0x00000000   <- want 0x00000000
+08:00:01.000 <118>sce.users     rc 0/0, wrote [0, 16) = 16 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- want rc 0/0 and 16 bytes = 4 x int32
+08:00:01.000 <118>sce.users     0000: <user> ff ff ff ff  ff ff ff ff ff ff ff ff  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa
+08:00:01.000 <118>sce.pad     scePadInit rc 0x00000000, user id <user>, handle 40960   <- want rc 0, a real user id, and a handle > 0
+08:00:01.000 <118>sce.padstate  rc 0/0, wrote [0, 48) = 48 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- the write extent is this structure's size
+08:00:01.000 <118>sce.padstate  0000: 00 00 00 00 7f 7f 7f 7f  00 00 00 00 00 00 00 00  01 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00
+08:00:01.000 <118>sce.padstate  0020: 00 00 00 00 02 00 00 00  00 00 00 00 00 00 00 00  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa
+08:00:01.001 <118>sce.appinfo   rc 0/0, wrote [0, 40) = 40 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- extent is the size of what it fills
+08:00:01.001 <118>sce.appinfo   0000: 2a 00 11 60 01 00 00 00  00 00 00 00 00 00 00 00  53 59 4e 54 30 30 30 30  31 00 00 00 00 00 00 00
+08:00:01.001 <118>sce.appinfo   0020: 00 00 00 00 03 00 00 00  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa
+08:00:01.001 <118>sce.flipstat  rc 0/0, wrote [0, 40) = 40 bytes; 1 hole(s) totalling 8 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- with no flip submitted
+08:00:01.001 <118>sce.flipstat  0000: 00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  aa aa aa aa aa aa aa aa
+08:00:01.001 <118>sce.flipstat  0020: 00 00 00 00 ff ff ff ff  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa  aa aa aa aa aa aa aa aa
+08:00:01.002 <118>sce.abi9    --- the page-boundary searches begin here; every probe below faults on purpose and is caught
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=4096: returned rc 0x80aa0017   <- control: at the maximum a fault is not about the page boundary
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=1: FAULTED rc 0x7fffffff
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=2048: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=1024: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=512: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=256: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=128: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=64: FAULTED rc 0x7fffffff
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=96: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=80: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=72: returned rc 0x80aa0017
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=68: FAULTED rc 0x7fffffff
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=70: FAULTED rc 0x7fffffff
+08:00:01.003 <118>sce.imeinit   fill 0x00 N=71: FAULTED rc 0x7fffffff
+08:00:01.003 <118>sce.imeinit   fill 0x00: READ EXTENT FLOOR 72 bytes (faults at 71, returns at 72)   <- a floor on this path with these values, not the structure's size
+08:00:01.004 <118>sce.imeinit   fill 0xff N=4096: returned rc 0x80aa0011   <- control: at the maximum a fault is not about the page boundary
+08:00:01.004 <118>sce.imeinit   fill 0xff N=1: FAULTED rc 0x7fffffff
+08:00:01.004 <118>sce.imeinit   fill 0xff N=2048: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=1024: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=512: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=256: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=128: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=64: FAULTED rc 0x7fffffff
+08:00:01.004 <118>sce.imeinit   fill 0xff N=96: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=80: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=72: returned rc 0x80aa0011
+08:00:01.004 <118>sce.imeinit   fill 0xff N=68: FAULTED rc 0x7fffffff
+08:00:01.004 <118>sce.imeinit   fill 0xff N=70: FAULTED rc 0x7fffffff
+08:00:01.004 <118>sce.imeinit   fill 0xff N=71: FAULTED rc 0x7fffffff
+08:00:01.004 <118>sce.imeinit   fill 0xff: READ EXTENT FLOOR 72 bytes (faults at 71, returns at 72)   <- a floor on this path with these values, not the structure's size
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=4096: returned rc 0x80aa0011   <- control: at the maximum a fault is not about the page boundary
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=1: FAULTED rc 0x7fffffff
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=2048: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=1024: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=512: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=256: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=128: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=64: FAULTED rc 0x7fffffff
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=96: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=80: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=72: returned rc 0x80aa0011
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=68: FAULTED rc 0x7fffffff
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=70: FAULTED rc 0x7fffffff
+08:00:01.005 <118>sce.imeinit   fill 0x01 N=71: FAULTED rc 0x7fffffff
+08:00:01.005 <118>sce.imeinit   fill 0x01: READ EXTENT FLOOR 72 bytes (faults at 71, returns at 72)   <- a floor on this path with these values, not the structure's size
+08:00:01.006 <118>sce.lightbar  fill 0x00 N=4096: returned rc 0x80aa0006   <- control: at the maximum a fault is not about the page boundary
+08:00:01.006 <118>sce.lightbar  fill 0x00 N=1: FAULTED rc 0x7fffffff
+08:00:01.006 <118>sce.lightbar  fill 0x00 N=2: returned rc 0x8002000b
+08:00:01.006 <118>sce.lightbar  fill 0x00: READ EXTENT FLOOR 2 bytes (faults at 1, returns at 2)
+08:00:01.006 <118>sce.lightbar  fill 0xff N=4096: returned rc 0x8002000b   <- control: at the maximum a fault is not about the page boundary
+08:00:01.006 <118>sce.lightbar  fill 0xff N=1: returned rc 0x8002000b
+08:00:01.006 <118>sce.lightbar  fill 0xff: no fault even with 1 readable byte — this call read at most 1 byte of the structure on this path
+08:00:01.007 <118>sce.fault   scePadReadState over a buffer 4 bytes short of a PROT_NONE page FAULTED at 0x100000000

@@ -4,7 +4,7 @@
 //! decision-11 (ATL-7.9): one list of ps4-abi's schema names and orbatlas's, atlas-format's
 //! `schema::RENAMED`, which the readers accept and the recorded measurements are renamed by
 //! (atlas_testkit::rename::SCHEMAS); every schema a crate writes is a new name in it, and the
-//! reference data (orbdata, ATL-9.6) names no old one. atlas-probe's is held in atlas-measure's
+//! reference data (orbdata at its HEAD, decision-22) names no old one. atlas-probe's is held in atlas-measure's
 //! tests.
 
 use atlas_format::schema::{accepts, RENAMED};
@@ -60,15 +60,16 @@ fn old_schemas(text: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Every file of the reference names orbatlas's schemas: none of ps4-abi's is left. The control:
-/// one file with its schema put back under ps4-abi's name is found.
+/// Every file of the reference (HEAD, decision-22) names orbatlas's schemas: none of ps4-abi's is
+/// left. The control: a measured file of HEAD with its schema put back under ps4-abi's name is
+/// found.
 #[test]
 fn the_reference_names_no_old_schema() {
     let mut paths = Vec::new();
     for dir in atlas_testkit::reference::DATA {
         paths.extend(atlas_testkit::reference::listed(dir));
     }
-    assert!(paths.len() > 500, "{}", paths.len());
+    assert!(paths.len() > 20, "{}", paths.len());
     let texts = atlas_testkit::reference::files(&paths);
     let mut old = Vec::new();
     for (path, bytes) in &texts {
@@ -78,8 +79,14 @@ fn the_reference_names_no_old_schema() {
         }
     }
     assert_eq!(old, Vec::<String>::new());
-    let random = String::from_utf8_lossy(&texts["measured/libSceRandom.json"]).into_owned();
-    let planted = random.replace("\"orbatlas/1\"", "\"ps4-abi/4\"");
-    assert_ne!(planted, random);
+    let (_, first) = texts
+        .iter()
+        .find(|(p, _)| {
+            p.starts_with("measured/") && p.ends_with(".json") && p.matches('/').count() == 1
+        })
+        .expect("a measured file");
+    let first = String::from_utf8_lossy(first).into_owned();
+    let planted = first.replace("\"orbatlas/1\"", "\"ps4-abi/4\"");
+    assert_ne!(planted, first);
     assert_eq!(old_schemas(&planted), ["ps4-abi/4"]);
 }

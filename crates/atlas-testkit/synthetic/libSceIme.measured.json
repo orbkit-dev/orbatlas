@@ -1,0 +1,474 @@
+{
+  "schema": "orbatlas/1",
+  "library": "libSceIme",
+  "module": "libSceIme",
+  "image": {
+    "firmware": "11.00",
+    "name": "libSceIme.sprx",
+    "sha256": "5ce15ce15ce15ce15ce15ce15ce15ce15ce15ce15ce15ce15ce15ce15ce15ce1",
+    "source_path": "/system/common/lib/libSceIme.sprx"
+  },
+  "tools": [
+    {
+      "name": "atlas-testkit/synthetic/libSceIme.measured.json",
+      "note": "A measurement WRITTEN BY HAND FOR THE TESTS, never measured and never read as measured/: the facts libSceIme.names.yaml's notes state (sceImeParamInit's floor 1 and the 96 bytes it writes, sceImeOpen's floor 1, sceImeGetPanelSize's floor 3 and the 4 bytes written through its second and third arguments, sceImeClose without an arity), every address, extent of a read layout and sha256 (the image's 5ce1 repeated) invented. No ceiling is measured: a fixed list over it rests on floors alone (ps4-abi ABI-97), which the tests that need it lay over it.",
+      "revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "pins": [],
+  "reproduce": [
+    {
+      "command": "none: written by hand",
+      "name": "the whole file"
+    }
+  ],
+  "functions": {
+    "WmYDzdC4EHI": {
+      "nid": "WmYDzdC4EHI",
+      "library": "libSceIme",
+      "address": "0x1000",
+      "arity": {
+        "floor": {
+          "value": 1,
+          "source": "the callee itself at 0x1000",
+          "assumes": "one path",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      },
+      "widths": [
+        {
+          "position": 0,
+          "bits": 64,
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      ],
+      "classes": [
+        {
+          "position": 0,
+          "class": "pointer",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      ],
+      "returns": [
+        {
+          "by": "none",
+          "ret_at": "0x1020",
+          "import_value": false,
+          "thread_value": false,
+          "method": "sigprobe run of the callee",
+          "assumes": "one path",
+          "task": "ABI-18"
+        }
+      ],
+      "uses": {
+        "sites": [
+          {
+            "at": "0x1000",
+            "how": "read as an operand",
+            "position": 0,
+            "register": "rdi"
+          },
+          {
+            "at": "0x1008",
+            "how": "written through",
+            "position": 0,
+            "register": "rdi"
+          }
+        ],
+        "method": "sigprobe run of the callee",
+        "assumes": "one path",
+        "task": "ABI-130"
+      },
+      "variadic": {
+        "value": false,
+        "method": "prologue read",
+        "task": "ABI-6"
+      },
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "not_established": {
+        "ceiling": "no call site: written for the tests"
+      }
+    },
+    "RPydv-Jr1bc": {
+      "nid": "RPydv-Jr1bc",
+      "library": "libSceIme",
+      "address": "0x1100",
+      "arity": {
+        "floor": {
+          "value": 1,
+          "source": "the callee itself at 0x1100",
+          "assumes": "one path",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      },
+      "widths": [
+        {
+          "position": 0,
+          "bits": 64,
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      ],
+      "classes": [
+        {
+          "position": 0,
+          "class": "pointer",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      ],
+      "returns": [
+        {
+          "by": "instruction",
+          "ret_at": "0x1180",
+          "bits": 32,
+          "at": "0x1170",
+          "import_value": false,
+          "thread_value": false,
+          "method": "sigprobe run of the callee",
+          "assumes": "one path",
+          "task": "ABI-18",
+          "source_bits": null
+        }
+      ],
+      "variadic": {
+        "value": false,
+        "method": "prologue read",
+        "task": "ABI-6"
+      },
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "not_established": {
+        "ceiling": "no call site: written for the tests"
+      }
+    },
+    "ziPDcIjO0Vk": {
+      "nid": "ziPDcIjO0Vk",
+      "library": "libSceIme",
+      "address": "0x1200",
+      "arity": {
+        "floor": {
+          "value": 3,
+          "source": "the callee itself at 0x1200",
+          "assumes": "one path",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      },
+      "widths": [
+        {
+          "position": 0,
+          "bits": 64,
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        },
+        {
+          "position": 1,
+          "bits": 64,
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        },
+        {
+          "position": 2,
+          "bits": 64,
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      ],
+      "classes": [
+        {
+          "position": 0,
+          "class": "pointer",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        },
+        {
+          "position": 1,
+          "class": "pointer",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        },
+        {
+          "position": 2,
+          "class": "pointer",
+          "method": "sigprobe run of the callee",
+          "task": "ABI-1"
+        }
+      ],
+      "returns": [
+        {
+          "by": "instruction",
+          "ret_at": "0x1280",
+          "bits": 32,
+          "at": "0x1270",
+          "import_value": false,
+          "thread_value": false,
+          "method": "sigprobe run of the callee",
+          "assumes": "one path",
+          "task": "ABI-18",
+          "source_bits": null
+        }
+      ],
+      "variadic": {
+        "value": false,
+        "method": "prologue read",
+        "task": "ABI-6"
+      },
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "not_established": {
+        "ceiling": "no call site: written for the tests"
+      }
+    },
+    "TmVP8LzcFcY": {
+      "nid": "TmVP8LzcFcY",
+      "library": "libSceIme",
+      "address": "0x1300",
+      "returns": [
+        {
+          "by": "instruction",
+          "ret_at": "0x1340",
+          "bits": 32,
+          "at": "0x1338",
+          "import_value": false,
+          "thread_value": false,
+          "method": "sigprobe run of the callee",
+          "assumes": "one path",
+          "task": "ABI-18",
+          "source_bits": null
+        }
+      ],
+      "variadic": {
+        "value": false,
+        "method": "prologue read",
+        "task": "ABI-6"
+      },
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "not_established": {
+        "arity": "the run reached the function's calls without touching an argument register: written for the tests"
+      }
+    },
+    "AAAAAAAAAAB": {
+      "nid": "AAAAAAAAAAB",
+      "library": "libSceIme",
+      "address": "0x1400",
+      "variadic": {
+        "value": false,
+        "method": "prologue read",
+        "task": "ABI-6"
+      },
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "not_established": {
+        "arity": "an export no names file names: written for the tests"
+      }
+    }
+  },
+  "structures": {
+    "libSceIme:WmYDzdC4EHI:arg0": {
+      "from": {
+        "function_nid": "WmYDzdC4EHI",
+        "arg": 0
+      },
+      "write_extent": {
+        "bytes": 96,
+        "method": "write extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "access_extent": {
+        "bytes": 96,
+        "method": "access extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "accesses": [
+        {
+          "offset": 0,
+          "width": 4,
+          "access": "write",
+          "zero": false,
+          "evidence": "observed",
+          "at": "0x1010",
+          "method": "sigprobe"
+        },
+        {
+          "offset": 0,
+          "width": 32,
+          "access": "write",
+          "zero": true,
+          "evidence": "observed",
+          "at": "0x1008",
+          "method": "sigprobe"
+        },
+        {
+          "offset": 32,
+          "width": 32,
+          "access": "write",
+          "zero": true,
+          "evidence": "observed",
+          "at": "0x1018",
+          "method": "sigprobe"
+        },
+        {
+          "offset": 64,
+          "width": 32,
+          "access": "write",
+          "zero": true,
+          "evidence": "observed",
+          "at": "0x100c",
+          "method": "sigprobe"
+        }
+      ],
+      "holes": [],
+      "not_established": {
+        "fields": "an offset absent was not accessed"
+      }
+    },
+    "libSceIme:RPydv-Jr1bc:arg0": {
+      "from": {
+        "function_nid": "RPydv-Jr1bc",
+        "arg": 0
+      },
+      "access_extent": {
+        "bytes": 16,
+        "method": "access extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "accesses": [
+        {
+          "offset": 4,
+          "width": 4,
+          "access": "read",
+          "zero": null,
+          "evidence": "observed",
+          "at": "0x1110",
+          "method": "sigprobe"
+        },
+        {
+          "offset": 8,
+          "width": 8,
+          "access": "read",
+          "zero": null,
+          "evidence": "observed",
+          "at": "0x1118",
+          "method": "sigprobe"
+        }
+      ],
+      "holes": [],
+      "not_established": {
+        "fields": "an offset absent was not accessed"
+      }
+    },
+    "libSceIme:ziPDcIjO0Vk:arg0": {
+      "from": {
+        "function_nid": "ziPDcIjO0Vk",
+        "arg": 0
+      },
+      "access_extent": {
+        "bytes": 8,
+        "method": "access extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "accesses": [
+        {
+          "offset": 4,
+          "width": 4,
+          "access": "read",
+          "zero": null,
+          "evidence": "observed",
+          "at": "0x1210",
+          "method": "sigprobe"
+        }
+      ],
+      "holes": [],
+      "not_established": {
+        "fields": "an offset absent was not accessed"
+      }
+    },
+    "libSceIme:ziPDcIjO0Vk:arg1": {
+      "from": {
+        "function_nid": "ziPDcIjO0Vk",
+        "arg": 1
+      },
+      "write_extent": {
+        "bytes": 4,
+        "method": "write extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "access_extent": {
+        "bytes": 4,
+        "method": "access extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "accesses": [
+        {
+          "offset": 0,
+          "width": 4,
+          "access": "write",
+          "zero": false,
+          "evidence": "observed",
+          "at": "0x1220",
+          "method": "sigprobe"
+        }
+      ],
+      "holes": [],
+      "not_established": {
+        "fields": "an offset absent was not accessed"
+      }
+    },
+    "libSceIme:ziPDcIjO0Vk:arg2": {
+      "from": {
+        "function_nid": "ziPDcIjO0Vk",
+        "arg": 2
+      },
+      "write_extent": {
+        "bytes": 4,
+        "method": "write extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "access_extent": {
+        "bytes": 4,
+        "method": "access extent",
+        "assumes": "the object begins there",
+        "task": "ABI-1"
+      },
+      "accesses": [
+        {
+          "offset": 0,
+          "width": 4,
+          "access": "write",
+          "zero": false,
+          "evidence": "observed",
+          "at": "0x1228",
+          "method": "sigprobe"
+        }
+      ],
+      "holes": [],
+      "not_established": {
+        "fields": "an offset absent was not accessed"
+      }
+    }
+  }
+}

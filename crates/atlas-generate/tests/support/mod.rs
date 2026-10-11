@@ -120,7 +120,7 @@ pub fn files_under(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-/// The paths where `ours` and `theirs` differ: a file in one only, or different bytes.
+/// The paths where `ours` and `theirs` differ: different bytes, or a file in one only.
 pub fn differing<V: PartialEq>(
     ours: &BTreeMap<String, V>,
     theirs: &BTreeMap<String, V>,
@@ -128,24 +128,31 @@ pub fn differing<V: PartialEq>(
     let mut out: Vec<String> = ours
         .iter()
         .filter(|(p, v)| theirs.get(*p) != Some(v))
-        .map(|(p, _)| format!("{p}: not the recorded one"))
+        .map(|(p, _)| {
+            if theirs.contains_key(p) {
+                format!("{p}: differs")
+            } else {
+                format!("{p}: in the first only")
+            }
+        })
         .collect();
     out.extend(
         theirs
             .keys()
             .filter(|p| !ours.contains_key(*p))
-            .map(|p| format!("{p}: recorded only")),
+            .map(|p| format!("{p}: in the second only")),
     );
     out
 }
 
-/// The reference data's directories (atlas_testkit::reference::root) beside the outputs this
-/// generator writes from them, include/ (the headers, availability.json, libc-report.md) and man/,
-/// as orbabi lays them out: a data repository holds no outputs (ATL-9.6). Made once per run and
-/// shared by every test binary (ATL-26, [`atlas_testkit::shared::dir`]): under target/tmp, named by
-/// [`key`], the reference commit and the generating code, so a changed generator or reference is
-/// generated again and a binary never reads stale outputs. Its data directories link to the
-/// reference's extraction. That they are the recorded outputs is parity.rs's to hold. ⚠ Read only: a
+/// The reference data's directories (atlas_testkit::reference::root, orbdata at its HEAD,
+/// decision-22) beside the outputs this generator writes from them, include/ (the headers,
+/// availability.json, libc-report.md) and man/, as orbabi lays them out: a data repository holds no
+/// outputs (ATL-9.6). Made once per run and shared by every test binary (ATL-26,
+/// [`atlas_testkit::shared::dir`]): under target/tmp, named by [`key`], HEAD's commit and the
+/// generating code, so a changed generator or a new commit of the reference is generated again and a
+/// binary never reads stale outputs. Its data directories link to the reference's extraction. That
+/// they generate, and the same again, is parity.rs's to hold; they are recorded nowhere. ⚠ Read only: a
 /// test that changes a file copies it into a [`Scratch`] first.
 pub fn root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -174,7 +181,7 @@ pub fn root() -> &'static Path {
     })
 }
 
-/// What [`root`]'s outputs are made of: the reference commit and the digest of the generating code,
+/// What [`root`]'s outputs are made of: the reference's HEAD commit and the digest of the generating code,
 /// atlas-generate and every crate of ours it depends on, this file (which calls it), Cargo.lock and
 /// the pins (atlas_testkit::shared::code_digest).
 pub fn key() -> String {
@@ -207,18 +214,6 @@ pub fn outputs(paths: &Paths) -> BTreeMap<String, Vec<u8>> {
         out.insert(format!("man/{path}"), text.into_bytes());
     }
     out
-}
-
-/// The sha256 of every output the generator is held to, by path (tests/recorded/outputs.sha256:
-/// include/, man/ and site/, from the reference; parity.rs).
-pub fn recorded() -> BTreeMap<String, String> {
-    include_str!("../recorded/outputs.sha256")
-        .lines()
-        .map(|l| {
-            let (sha, path) = l.split_once("  ").expect("sha256  path");
-            (path.to_string(), sha.to_string())
-        })
-        .collect()
 }
 
 /// Every contradiction of `names` with `measured`, as `ps4-abi check` found them: the pinned trees

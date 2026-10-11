@@ -4,8 +4,9 @@
 //! ps4-abi decision-39, ABI-157: a person chooses a function's exact integer arity within the measured
 //! bounds, with a source. The fixture is sceKernelRename's shape (libkernel 0x162e0): a floor of 2
 //! from syscall 128 through a corroborated thin wrapper, a ceiling of 3 from one caller that leaves
-//! rdx set. Its record is written here, laid over libSceIme's measurement so the generator has an
-//! image to name; ⚠ never under measured/. Each check is paired with its control.
+//! rdx set. Its record is written here, laid over the libSceIme measurement written for the tests
+//! (atlas-testkit's synthetic libSceIme.measured.json, decision-22) so the generator has an image
+//! to name; ⚠ never under measured/. Each check is paired with its control.
 
 mod support;
 
@@ -21,17 +22,14 @@ const RENAME: &str = "sceKernelRename";
 const COMMIT: &str = "5ed7eb0d97ba4436218e810f61bd059acba984c2";
 const LINE: &str = "sys/kern/syscalls.master:270";
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
-/// libSceIme's measurement with the rename-like record, `abi-core/tests/synthetic/rename-like.json`,
+/// The libSceIme measurement written for the tests (atlas-testkit's synthetic
+/// libSceIme.measured.json) with the rename-like record, `abi-core/tests/synthetic/rename-like.json`,
 /// under sceKernelRename's NID.
 fn measured() -> Value {
-    let read = |p: &str| -> Value {
-        serde_json::from_str(&std::fs::read_to_string(root().join(p)).expect("read")).expect("JSON")
+    let read = |p: PathBuf| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(p).expect("read")).expect("JSON")
     };
-    let mut doc = read("measured/libSceIme.json");
+    let mut doc = read(atlas_testkit::synthetic("libSceIme.measured.json"));
     let record: Value = serde_json::from_str(
         &std::fs::read_to_string(atlas_testkit::synthetic("rename-like.json")).expect("read"),
     )

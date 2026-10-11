@@ -1,5 +1,5 @@
-//! What the tests of the front ends read: the project the reference data commits (orbdata's, at the
-//! commit pins.toml's `[reference]` pins, `atlas_app::commands::project::reference`), checked out
+//! What the tests of the front ends read: the project the reference data commits (orbdata's, at its
+//! clone's HEAD, decision-22, `atlas_app::commands::project::reference`), checked out
 //! by atlas-app's own `checkout` (never the clone's working tree) into the temporary directory,
 //! and the owner's store, `$ORBATLAS_STORE`, read only. ⚠ A missing input is a failure, never a
 //! skip.
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The reference data's clone and its pinned commit.
+/// The reference data's clone and the commit its HEAD is.
 pub fn reference() -> &'static (PathBuf, String) {
     static REFERENCE: OnceLock<(PathBuf, String)> = OnceLock::new();
     REFERENCE.get_or_init(|| {
@@ -18,7 +18,7 @@ pub fn reference() -> &'static (PathBuf, String) {
         .unwrap_or_else(|e| panic!("{e}"));
         assert!(
             dir.join(".git").exists(),
-            "{}: no clone of the reference data; set ORBATLAS_REFERENCE to one holding {commit}",
+            "{}: no clone of the reference data at {commit}; set ORBATLAS_REFERENCE to one",
             dir.display()
         );
         (dir, commit)

@@ -4,8 +4,8 @@
 //! ps4-abi decision-40, ABI-158: the sections of the FreeBSD page matched to a function that a names file
 //! carries, held to the pinned trees and to the measurement. The page is one this test writes (its
 //! notice and its prose are ours, not FreeBSD's), in a tree of its own, so its answer is known by
-//! construction; the function is libkernel's sceKernelUnlink as ps4-abi's committed measurement has
-//! it, which the errno-wrapper template matches to unlink(2). Each check beside the control that
+//! construction; the function is libkernel's sceKernelUnlink as a measurement written for the test has
+//! it, an errno-wrapper whose template matches it to unlink(2). Each check beside the control that
 //! shows it failing. What a manual page renders of a carry is atlas-generate's.
 
 use std::collections::BTreeMap;
@@ -107,7 +107,9 @@ fn tree(scratch: &Scratch, text: &str) -> Docs {
         .expect("the tree scans")
 }
 
-/// libkernel's measurement as ps4-abi committed it, and ps4libdoc's names for its exports.
+/// libkernel's measurement of sceKernelUnlink, written for these tests (decision-22: no file of the
+/// reference data is read here): an errno-wrapper (ps4-abi ABI-43) whose callee is the export
+/// ps4libdoc would name unlink, and those names, by NID.
 struct Inputs {
     measured: Value,
     known: BTreeMap<String, String>,
@@ -116,11 +118,23 @@ struct Inputs {
 fn inputs() -> &'static Inputs {
     static INPUTS: std::sync::OnceLock<Inputs> = std::sync::OnceLock::new();
     INPUTS.get_or_init(|| {
-        let measured = atlas_testkit::reference::json("measured/libkernel.json");
-        let known = support::known_names("libkernel", &measured)
-            .into_iter()
-            .map(|(nid, k)| (nid, k.name))
-            .collect();
+        let callee = atlas_shared::nid("unlink");
+        let errno = atlas_shared::nid("__error");
+        let measured = json!({"functions": {nid(): {
+            "nid": nid(), "library": "libkernel", "address": "0x2000",
+            "arity": {"floor": {"value": 1, "source": "the callee itself at 0x2000",
+                                "assumes": "one path", "method": "sigprobe run of the callee",
+                                "task": "ABI-1"}},
+            "errno_wrapper": {"callee": "0x2100", "callee_nid": callee, "errno_function": "0x2200",
+                              "errno_function_nid": errno, "error": "0x80020000 | errno",
+                              "success": "the callee's result", "method": "written for the test",
+                              "assumes": "nothing: written for the test", "task": "ABI-43"},
+        }}});
+        let known = BTreeMap::from([
+            (callee, "unlink".to_string()),
+            (errno, "__error".to_string()),
+            (nid(), "sceKernelUnlink".to_string()),
+        ]);
         Inputs { measured, known }
     })
 }

@@ -1,5 +1,5 @@
 //! What orbatlas refuses before it reads the store: a line it cannot read (2), and a directory that
-//! is not a project (1). The control: the project made from ps4-abi's data passes that check and
+//! is not a project (1). The control: the project made from the reference at its HEAD passes that check and
 //! is refused only for the store, which a home with no configuration does not name. And which
 //! project it opens: the one given, else the configuration's `project` (ATL-10).
 

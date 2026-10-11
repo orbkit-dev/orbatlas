@@ -39,3 +39,35 @@ pub fn sce_symbols() -> atlas_external::sce_symbols::At {
 pub fn root() -> &'static std::path::Path {
     atlas_testkit::reference::root()
 }
+
+/// What the tests write for themselves, in place of the reference's (decision-22).
+pub mod ime;
+
+/// external/freebsd-man as `atlas-cli external-freebsd-man` writes it from the pinned trees for a
+/// data repository that names nothing: FreeBSD's descriptions, generated once per test binary into
+/// a directory of its own, never read from the reference.
+pub fn freebsd_man() -> &'static std::path::Path {
+    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let root =
+            std::env::temp_dir().join(format!("atlas-app-freebsd-man-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::create_dir_all(root.join("names")).expect("mkdir");
+        let out = root.join(atlas_external::freebsd_doc::DIR);
+        let paths = atlas_generate::reader::Paths {
+            measured: root.join("measured"),
+            names: root.join("names"),
+            external: root.join("external/ps4libdoc"),
+            freebsd_man: out.clone(),
+            include: root.join("include"),
+        };
+        let files = atlas_generate::outputs::freebsd_man(&paths, &settings().pinned())
+            .unwrap_or_else(|e| panic!("{e}"));
+        for (name, text) in files {
+            let to = out.join(name);
+            std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+            std::fs::write(to, text).expect("written");
+        }
+        out
+    })
+}

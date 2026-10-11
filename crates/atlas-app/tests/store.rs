@@ -5,8 +5,10 @@
 //! abi-session tests at f6c51e4: code.rs, layouts.rs, pseudocode.rs and speed.rs): the code follows
 //! the current library, libkernel's unexported callee is named and labelled, an access leads to the
 //! code at its instruction, scePthreadMutexDestroy's C marks its callee as a guess, and libkernel's
-//! list, C and layouts are read under 50 ms. Over ps4-abi's data at b2e04c4 (tests/support), each
-//! names file a scratch copy. Each check keeps its control.
+//! list, C and layouts are read under 50 ms. Over what the reference at its HEAD measured of the
+//! store's images (its measured/, and external/ from the pinned inputs), with names/ and annotations/
+//! of each test's own, written here (decision-22: nothing a person names in the reference moves a
+//! test). Each check keeps its control.
 //!
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them, in release,
 //! with `$ORBATLAS_STORE` set (read only); without it they fail, never skip.
@@ -27,7 +29,7 @@ use serde_json::json;
 
 const BOUND: Duration = Duration::from_millis(50);
 
-/// ps4-abi's data at b2e04c4, read only.
+/// The reference at its HEAD (decision-22), read only.
 fn root() -> PathBuf {
     support::root().to_path_buf()
 }
@@ -69,23 +71,49 @@ impl Scratch {
         Scratch(dir)
     }
 
-    /// `annotations/ps4/11.00/<lib>.yaml` copied in from the data.
-    fn annotations(&self, lib: &str) {
-        let to = self.0.join("annotations/ps4/11.00");
-        std::fs::create_dir_all(&to).expect("mkdir");
-        let file = format!("{lib}.yaml");
-        std::fs::copy(
-            root().join("annotations/ps4/11.00").join(&file),
-            to.join(file),
-        )
-        .expect("copy");
+    /// `names/<lib>.yaml` of the test's own, nothing named (decision-22: what a store test holds the
+    /// session to is the store's images and what it writes itself, never a names file of the
+    /// reference's, which a person's naming changes).
+    fn names(&self, lib: &str) -> PathBuf {
+        self.own_names(lib, "")
     }
 
-    /// `names/<lib>.yaml` copied in from the data.
-    fn names(&self, lib: &str) -> PathBuf {
+    /// `names/<lib>.yaml` of the test's own: `functions`, entries as a names file writes them (the
+    /// lines after `functions:`), and nothing else.
+    fn own_names(&self, lib: &str, functions: &str) -> PathBuf {
+        self.own_names_with(lib, functions, "")
+    }
+
+    /// As [`Scratch::own_names`], with `rest` (a names file's sections after its functions) after them.
+    fn own_names_with(&self, lib: &str, functions: &str, rest: &str) -> PathBuf {
         let to = self.0.join(format!("names/{lib}.yaml"));
-        std::fs::copy(root().join(format!("names/{lib}.yaml")), &to).expect("copy");
+        let body = if functions.is_empty() {
+            String::new()
+        } else {
+            format!("\nfunctions:\n{functions}")
+        };
+        let body = format!("{body}{rest}");
+        std::fs::write(
+            &to,
+            format!(
+                "schema: \"{}\"\nlibrary: \"{lib}\"\n{body}",
+                atlas_choices::names::SCHEMA
+            ),
+        )
+        .expect("write");
         to
+    }
+
+    /// A project of the test's own in this directory: the reference's measured/, external/,
+    /// hardware/ and sets/ (what was measured of the store's images, and what the pinned inputs
+    /// give), by links, beside its own names/ ([`Scratch::names`]); annotations/ none.
+    fn project(&self) -> PathBuf {
+        for d in ["measured", "external", "hardware", "sets"] {
+            if root().join(d).is_dir() && !self.0.join(d).exists() {
+                std::os::unix::fs::symlink(root().join(d), self.0.join(d)).expect("a link");
+            }
+        }
+        self.0.clone()
     }
 }
 
@@ -93,6 +121,96 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         std::fs::remove_dir_all(&self.0).ok();
     }
+}
+
+/// sceKernelMunmap's names entry, WRITTEN FOR THE TESTS: named, its return a sourced choice, its
+/// parameters left to the measurement.
+const MUNMAP: &str = "- function: \"sceKernelMunmap\"\n  returns: \"int32_t\"\n  sources:\n  \
+     - {\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \"a 32-bit return, written \
+     for the tests\"}\n";
+
+/// sceKernelRename's names entry, WRITTEN FOR THE TESTS: two sourced pointers, its arity settled at
+/// two by a reading at the call that hands them on (0x162e4).
+const RENAME: &str = "- function: \"sceKernelRename\"\n  returns: \"int32_t\"\n  params:\n  \
+     - {\"name\": \"from\", \"type\": \"const char *\", \"sources\": [{\"for\": [\"name\", \
+     \"type\"], \"kind\": \"reading\", \"image\": \"libkernel.sprx\", \"at\": \"0x162e4\"}]}\n  \
+     - {\"name\": \"to\", \"type\": \"const char *\", \"sources\": [{\"for\": [\"name\", \
+     \"type\"], \"kind\": \"reading\", \"image\": \"libkernel.sprx\", \"at\": \"0x162e4\"}]}\n  \
+     arity: {\"value\": 2, \"sources\": [{\"for\": [\"arity\"], \"kind\": \"reading\", \"image\": \
+     \"libkernel\", \"at\": \"0x162e4\"}]}\n  sources:\n  - {\"for\": [\"returns\"], \"kind\": \
+     \"reading\", \"image\": \"libkernel.sprx\", \"at\": \"0x162e4\"}\n";
+
+/// sceKernelGetProcessTime's names entry, WRITTEN FOR THE TESTS: `int64_t (void)`, its prototype
+/// ours, the return from a reading.
+const PROCESS_TIME: &str = "- function: \"sceKernelGetProcessTime\"\n  returns: \"int64_t\"\n  \
+     params: []\n  sources:\n  - {\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \
+     \"libkernel.sprx\", \"at\": \"0x14da5\"}\n";
+
+/// libkernel's names entries and its set clockid_t, WRITTEN FOR THE TESTS: FreeBSD's CLOCK_* of
+/// sys/sys/time.h, bound to the type clockid_t, as a person makes the set (ATL-15).
+const CLOCKID: &str = "\nconstants:\n- set: \"clockid_t\"\n  kind: \"enum\"\n  from: {\"tree\": \
+     \"11\", \"header\": \"sys/sys/time.h\", \"prefix\": \"CLOCK_\"}\n\nbindings:\n- {\"set\": \
+     \"clockid_t\", \"type\": \"clockid_t\", \"sources\": [{\"for\": [\"binding\"], \"kind\": \
+     \"reading\", \"image\": \"libkernel.sprx\", \"at\": \"0x14d50\"}]}\n";
+
+/// libkernel's annotations/ of the test's own under `dir`, for the store's image (its sha256 as
+/// measured/ records it): each section of `sections` as given.
+fn own_annotations(dir: &std::path::Path, sections: serde_json::Value) {
+    let measured: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root().join("measured/libkernel.json")).expect("measured"),
+    )
+    .expect("JSON");
+    let image = &measured["image"];
+    let mut doc = atlas_choices::annotations::empty(
+        "libkernel",
+        image["source_path"].as_str().expect("a path"),
+        image["sha256"].as_str().expect("a sha256"),
+    );
+    for (k, v) in sections.as_object().expect("sections") {
+        doc.insert(k.clone(), v.clone());
+    }
+    let to = dir.join("annotations/ps4/11.00/libkernel.yaml");
+    std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&to, atlas_choices::annotations::write(&doc, "")).expect("write");
+}
+
+/// A reading of libkernel.sprx at `at`, the source of the annotations the tests write.
+fn read_at(at: &str, parts: &[&str]) -> serde_json::Value {
+    json!([{"for": parts, "kind": "reading", "image": "libkernel.sprx", "at": at}])
+}
+
+/// libkernel's annotations/ of the test's own: sceKernelGetProcessTime's local at -0x28 named `ts`
+/// (its function at 0x14d50).
+fn process_time_annotations(s: &Scratch) {
+    own_annotations(
+        &s.0,
+        json!({"locals": [{"function": "0x14d50", "stack": "-0x28", "name": "ts",
+                           "sources": read_at("0x14d50", &["name"])}]}),
+    );
+}
+
+/// libkernel's annotations/ of the test's own: SysctlMibCache, a name, its length and its MIB of
+/// ten int32_t over 56 bytes, typing the two globals fn_16ff0 fills (ATL-59.21).
+fn sysctl_annotations(dir: &std::path::Path) {
+    let field = |name: &str, offset: u64, size: u64, ty: &str, at: &str| {
+        json!({"name": name, "offset": offset, "size": size, "type": ty,
+               "sources": read_at(at, &["name", "type"])})
+    };
+    let global = |at: &str, name: &str| {
+        json!({"at": at, "name": name, "type": "SysctlMibCache",
+               "sources": read_at(at, &["name", "type"])})
+    };
+    own_annotations(
+        dir,
+        json!({
+            "structures": [{"name": "SysctlMibCache", "size": 56,
+                "fields": [field("name", 0, 8, "const char*", "0x17018"),
+                           field("len", 8, 4, "uint32_t", "0x1708e"),
+                           field("mib", 12, 40, "int32_t[10]", "0x17062")],
+                "sources": read_at("0x58038", &["structure"])}],
+            "globals": [global("0x58040", "g_mib_first"), global("0x58078", "g_mib_second")],
+        }),
+    );
 }
 
 /// What the code views show of export `nid` of the current library.
@@ -461,9 +579,9 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
 
 /// libkernel opened with every input (launch::open): ps4libdoc's names, every pinned FreeBSD
 /// tree's pages, syscalls and headers, FreeBSD's descriptions, the code over the image in the store
-/// and Ghidra's decompiler. Its names file is a scratch copy of the committed one.
+/// and Ghidra's decompiler. Its names file is the test's own, naming sceKernelMunmap ([`MUNMAP`]).
 fn open(s: &Scratch) -> Workbench {
-    let names = s.names("libkernel");
+    let names = s.own_names("libkernel", MUNMAP);
     let inputs = Inputs::new(root(), modules(), support::settings());
     launch::open(&names, &root().join("measured/libkernel.json"), &inputs)
         .expect("opens with every input")
@@ -679,7 +797,8 @@ fn the_layouts_are_read_under_50_ms_and_the_list_built_once_per_change() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_queue_says_what_is_left_by_the_steps() {
     use atlas_api::Atlas;
-    let inputs = Inputs::new(root(), modules(), support::settings());
+    let own = Scratch::new("libkernel_s_queue_says_what_is_left_by_the_steps");
+    let inputs = Inputs::new(own.project(), modules(), support::settings());
     let mut app = atlas_app::api::App::open(inputs, None, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"));
     let q = atlas_api::ListQuery::of("libkernel");
@@ -1113,20 +1232,12 @@ fn libkernels_canary_reads_stack_chk_guard() {
 /// ATL-22: sceKernelGetProcessTime, which names/ does not name and ps4libdoc does, has its name
 /// step's proposal: ps4libdoc's name hashing to its NID, from libkernel's module table with the
 /// firmware listing it; taken, the step is done. The control: sceKernelMunmap, named already, has
-/// none. The owner has since named sceKernelGetProcessTime (orbdata 45e6505), so the scratch copy
-/// of names/ has its entry taken out first: libkernel as it was before.
+/// none. Over a names file of the test's own, naming sceKernelMunmap alone ([`MUNMAP`]).
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
     let s = Scratch::new("take");
-    let path = s.names("libkernel");
-    let text = std::fs::read_to_string(&path).expect("names/libkernel.yaml");
-    let mut doc = atlas_choices::names::read(&text).expect("reads");
-    let functions = doc["functions"].as_array_mut().expect("functions");
-    let before = functions.len();
-    functions.retain(|f| f["function"] != "sceKernelGetProcessTime");
-    assert_eq!(before - 1, functions.len(), "names/ names it once");
-    std::fs::write(&path, atlas_choices::names::write(&doc, "")).expect("the scratch names");
+    let path = s.own_names("libkernel", MUNMAP);
     let inputs = Inputs::new(root(), modules(), support::settings());
     let mut wb = launch::open(&path, &root().join("measured/libkernel.json"), &inputs)
         .expect("opens with every input");
@@ -1150,10 +1261,7 @@ fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
         take.value, take.from
     );
     let munmap = nid("sceKernelMunmap");
-    assert!(steps_of(&wb, &munmap)
-        .steps
-        .iter()
-        .all(|x| x.take.is_none()));
+    assert!(steps_of(&wb, &munmap).steps[0].take.is_none());
     wb.session.name_function(&time, &take.value).expect("named");
     let st = steps_of(&wb, &time);
     assert_eq!(st.steps[0].state, atlas_app::steps::State::Done);
@@ -1403,8 +1511,8 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
 }
 
 /// ATL-24's regression of 2026-10-08: sceKernelGetProcessTime as the application opens it, over
-/// the reference's names/ (`params: []`, its prototype ours), the pinned FreeBSD headers
-/// (`timespec`) and the reference's annotations/ (its local at -0x28 named `ts`). Told the local's
+/// a names entry of the test's own ([`PROCESS_TIME`]: `params: []`, its prototype ours), the pinned
+/// FreeBSD headers (`timespec`) and annotations/ of the test's own (its local at -0x28 named `ts`). Told the local's
 /// type and a person's name for it, decomp can tell no pointer reaches the canary's slot and keeps
 /// the canary as a value of no storage, read at the function's entry; the protector still folds,
 /// our prototype comment kept above the fold's line, the call of clock_gettime and its return
@@ -1412,7 +1520,7 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
 /// reads the case the application shows.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
-fn process_times_stack_protector_folds_with_the_references_names_and_annotations() {
+fn process_times_stack_protector_folds_with_its_names_and_annotations() {
     use atlas_decomp::compiler;
     use atlas_decomp::decomp::TokenKind;
     let canary = |p: &atlas_decomp::c::Pseudo| {
@@ -1424,8 +1532,9 @@ fn process_times_stack_protector_folds_with_the_references_names_and_annotations
             .expect("the canary's store")
     };
     let s = Scratch::new("canary-annotated");
-    s.annotations("libkernel");
-    let mut wb = libkernel_with(&s, ghidra(), true);
+    s.own_names_with("libkernel", PROCESS_TIME, CLOCKID);
+    process_time_annotations(&s);
+    let mut wb = libkernel_as_copied(&s, ghidra(), true);
     let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
     let p = wb.decompile(&at).expect("the C");
     let folded = compiler::folded_text(&p);
@@ -1471,7 +1580,8 @@ fn process_times_stack_protector_folds_with_the_references_names_and_annotations
 
     // The control: without annotations/, the canary is the slot's local.
     let bare = Scratch::new("canary-unannotated");
-    let mut wb = libkernel_with(&bare, ghidra(), true);
+    bare.own_names_with("libkernel", PROCESS_TIME, CLOCKID);
+    let mut wb = libkernel_as_copied(&bare, ghidra(), true);
     let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
     let p = wb.decompile(&at).expect("the C");
     assert_eq!(
@@ -2891,7 +3001,8 @@ fn libkernel_s_after_previews_are_the_results_their_edits_make() {
         .parent()
         .and_then(std::path::Path::parent)
         .map(std::path::Path::to_path_buf);
-    let inputs = Inputs::new(root(), modules(), support::settings());
+    let own = Scratch::new("libkernel_s_after_previews_are_the_results_their_edits_make");
+    let inputs = Inputs::new(own.project(), modules(), support::settings());
     let mut app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"));
     let functions: Vec<_> = app
@@ -2978,7 +3089,8 @@ fn libkernel_s_pending_local_names_are_tried_for_the_preview() {
         .parent()
         .and_then(std::path::Path::parent)
         .map(std::path::Path::to_path_buf);
-    let inputs = Inputs::new(root(), modules(), support::settings());
+    let own = Scratch::new("libkernel_s_pending_local_names_are_tried_for_the_preview");
+    let inputs = Inputs::new(own.project(), modules(), support::settings());
     let app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"));
     let functions: Vec<_> = app
@@ -3083,7 +3195,9 @@ fn libkernel_s_pending_local_names_are_tried_for_the_preview() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_sysctl_mib_cache_is_proposed_its_padding() {
     use atlas_api::{Atlas, Edit, Source, StructureAt, StructureChange};
-    let inputs = Inputs::new(root(), modules(), support::settings());
+    let own = Scratch::new("libkernel_s_sysctl_mib_cache_is_proposed_its_padding");
+    sysctl_annotations(&own.0);
+    let inputs = Inputs::new(own.project(), modules(), support::settings());
     let app = atlas_app::api::App::open(inputs, None, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"));
     let at = app.revision();
@@ -3145,12 +3259,12 @@ fn libkernel_s_sysctl_mib_cache_is_proposed_its_padding() {
 }
 
 /// libkernel, opened as the desktop opens it.
-fn kernel_app() -> atlas_app::api::App {
+fn kernel_app(own: &Scratch) -> atlas_app::api::App {
     let store = modules()
         .parent()
         .and_then(std::path::Path::parent)
         .map(std::path::Path::to_path_buf);
-    let inputs = Inputs::new(root(), modules(), support::settings());
+    let inputs = Inputs::new(own.project(), modules(), support::settings());
     atlas_app::api::App::open(inputs, store, "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -3186,7 +3300,8 @@ fn run_job(
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_cross_references() {
     use atlas_api::{Atlas, FindAsk, Job, JobState};
-    let mut app = kernel_app();
+    let own = Scratch::new("cross-references");
+    let mut app = kernel_app(&own);
     let at = app.revision();
     let functions: Vec<_> = app
         .functions()
@@ -3312,14 +3427,15 @@ fn libkernel_s_cross_references() {
 
 /// ATL-59.15: sceKernelRename, settled at two arguments, hands rdx on to rename untouched at
 /// 0x162e4 (the measured flows), and its own code never uses it: rdx is passed along, not an
-/// argument. The control: with no count settled, no register is said to be no argument.
+/// argument. The control: with no count settled, no register is said to be no argument. Over a names entry
+/// of the test's own ([`RENAME`]).
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn scekernelrename_passes_rdx_along_and_it_is_no_argument() {
     let rename = "52NcYU9+lEo";
     let s = Scratch::new("passed-along");
-    s.annotations("libkernel");
-    let mut wb = libkernel(&s, ghidra());
+    s.own_names("libkernel", RENAME);
+    let mut wb = libkernel_as_copied(&s, ghidra(), false);
     let shown = select(&mut wb, rename);
     let passed = wb.passed_along(&shown).expect("read");
     assert_eq!(passed.len(), 1, "{passed:?}");
@@ -3349,8 +3465,10 @@ fn scekernelrename_passes_rdx_along_and_it_is_no_argument() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_constants_reach_its_header() {
     use atlas_api::Atlas;
+    let own = Scratch::new("constants-header");
+    own.own_names_with("libkernel", "", CLOCKID);
     let open = |library: &str| {
-        let inputs = Inputs::new(root(), modules(), support::settings());
+        let inputs = Inputs::new(own.project(), modules(), support::settings());
         atlas_app::api::App::open(inputs, None, library, "reference")
             .unwrap_or_else(|e| panic!("{e}"))
     };

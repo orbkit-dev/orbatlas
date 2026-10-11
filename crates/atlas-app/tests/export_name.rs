@@ -10,10 +10,6 @@ use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 use serde_json::{json, Value};
 
-fn root() -> std::path::PathBuf {
-    support::root().to_path_buf()
-}
-
 /// A measured record: `floor`..=`ceiling` integer arguments, the first a pointer, one 32-bit return.
 fn record(name: &str, floor: u64, ceiling: u64) -> Value {
     let fact = |v: u64| {
@@ -29,7 +25,8 @@ fn record(name: &str, floor: u64, ceiling: u64) -> Value {
            "not_established": {}})
 }
 
-/// libkernel with ps4libdoc's names and every pinned tree's pages:
+/// libkernel with ps4libdoc's names (an external/ps4libdoc written for the tests) and every pinned
+/// tree's pages:
 /// - scePthreadMutexDestroy is measured as pthread_mutex_destroy's page has it, and forwards to an
 ///   unexported callee with SCE's errno return (ps4-abi ABI-71);
 /// - scePthreadEqual as pthread_equal's page has it, with no conversion and a 32-bit return;
@@ -62,7 +59,15 @@ fn session(dir: &std::path::Path) -> Session {
     )
     .expect("opens")
     .with_tools(support::tools().clone())
-    .with_external(&root().join("external/ps4libdoc"))
+    .with_external(&support::ime::ps4libdoc(
+        dir,
+        &[
+            "scePthreadMutexDestroy",
+            "scePthreadEqual",
+            "scePthreadMutexUnlock",
+            "scePthreadMutexLock",
+        ],
+    ))
     .expect("external/ps4libdoc reads");
     for tree in support::settings().trees {
         s = s

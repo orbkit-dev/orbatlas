@@ -17,8 +17,19 @@ depend on what, and the order of work.
   `cargo xtask bootstrap` (`--verify` fetches nothing) where ps4-abi's scripts put it
   (`~/.cache/ps4-abi-*`), so their cache is reused. Nothing of that cache is ever deleted. Tests
   find the inputs through `atlas-testkit` (decision-2), a dev-dependency, and fail, never skip,
-  when one is missing. The reference data the tests read (a data repository at the commit
-  `[reference]` pins, orbdata's) is read only through `atlas_testkit::reference`.
+  when one is missing.
+- ⚠ **The reference data** (decision-22): the tests read orbdata at its clone's HEAD, committed
+  state only, never the working tree, through `atlas_testkit::reference` (`[reference]` in
+  pins.toml says where the clone is and pins no commit). They hold it to rules, never to a
+  recording of it: check passes on every names and annotations file, every file reads in the
+  schemas, generation succeeds, is the same twice and its headers compile; each rule with a
+  control, a planted broken copy. A test about one entry's content runs over synthetic data
+  (`atlas_app::tiny`, the testkit's modules and fixtures). Recordings (atlas-fake's, atlas-app's
+  `tiny-outputs.sha256`, the images) are of synthetic data only and change only with code. A test
+  red on the data is a bug, in the data or the code. That HEAD's measured/ is this code's measuring
+  digest is a store test (`cargo xtask store-tests`, beside `measure --all --check`): red after a
+  measuring-code change until orbdata is regenerated. orbabi's freshness is orbabi's: `atlas-cli
+  generate/manuals/libc-report/site --check` when orbabi is regenerated.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
   `cargo xtask test -E 'binary(parity)'`) and then the doc tests; the pre-push hook runs it. About
@@ -26,8 +37,8 @@ depend on what, and the order of work.
   after another, several times slower. The tests build optimised (`[profile.dev]` in Cargo.toml),
   debug assertions on.
 - ⚠ The outputs generated from the whole reference (include/, man/) are made once per run for every
-  binary, under `target/tmp`, by `atlas_testkit::shared::dir`, keyed by the reference commit and
-  the digest of the generating code (`shared::code_digest`): a changed generator or reference is
+  binary, under `target/tmp`, by `atlas_testkit::shared::dir`, keyed by the reference's HEAD commit
+  and the digest of the generating code (`shared::code_digest`): a changed generator or reference is
   generated again, never read stale. A test that must generate from the whole reference itself does
   so only to check it; one that checks a single property generates from a small input (atlas-cli's
   `small` project, `atlas_app::tiny`).

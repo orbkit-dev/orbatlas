@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The ingest over a module a compiler built here, whose arities and layouts this repository chose,
-//! and over the committed regression target. ps4-abi ABI-1 AC5, ported in ps4-abi ABI-13; names are the Python's.
+//! The ingest over a module a compiler built here, whose arities and layouts this repository chose.
+//! ps4-abi ABI-1 AC5, ported in ps4-abi ABI-13; names are the Python's.
 //!
 //! ⚠ No console binary is involved. atlas-testkit's `synthetic/tiny.c` declares the functions and
 //! structures, and these tests assert the measured file says what that source says; atlas-testkit's
 //! `sce` builds it with the pinned LLVM (decision-2). ⚠ Without it every test here fails, never
-//! skips. The committed files (ps4-abi's measured/ at b2e04c4) are read with git; their regeneration
-//! from the store is atlas-cli's `measure --all` (its store test). The recorded tiny measurements atlas-choices reads are held to
-//! this ingest at the end.
+//! skips. orbdata's measured/ is held to what the store gives by atlas-cli's `measure --all
+//! --check` (its store test, decision-22). The recorded tiny measurements atlas-choices reads are
+//! held to this ingest at the end.
 //!
 //! ⚠ The reproducibility check is paired with a control: the same ingest over a second module built
 //! from the same source with one argument more, where the measured floor has to move 3 to 4.
@@ -944,162 +944,6 @@ fn holes_are_what_no_access_reached_and_a_read_counts() {
     assert_eq!(vec![(10, 6)], holes(&[(0, 8), (16, 8), (8, 2)], 24));
     assert_eq!(Vec::<(u64, u64)>::new(), holes(&[(0, 24)], 24));
     assert_eq!(vec![(0, 4), (8, 4)], holes(&[(4, 4)], 12));
-}
-
-// --- the regression target ------------------------------------------------------------------------
-
-/// The counts docs/phase-1-artifacts.md states, out of the committed file. Always runs.
-#[test]
-fn the_committed_libsceime_file_holds_the_stated_counts() {
-    let text = atlas_testkit::reference::text("measured/libSceIme.json");
-    let doc: Value = serde_json::from_str(&text).expect("JSON");
-    let functions: Vec<&Value> = doc["functions"]
-        .as_object()
-        .expect("functions")
-        .values()
-        .collect();
-    let structures: Vec<&Value> = doc["structures"]
-        .as_object()
-        .expect("structs")
-        .values()
-        .collect();
-    assert_eq!(54, functions.len());
-    assert_eq!(37, structures.len());
-    // 34 since ps4-abi ABI-125: sceImeDicDeleteUserDics and sceImeDicDeleteLearnDics store their argument
-    // into what they pass on. 35 since ps4-abi ABI-130: sceImeCheckFilterText only computes with its first.
-    assert_eq!(
-        35,
-        functions
-            .iter()
-            .filter(|f| f["arity"].get("floor").is_some())
-            .count()
-    );
-    assert_eq!(
-        19,
-        functions
-            .iter()
-            .filter(|f| f.get("arity").is_none() && f["not_established"].get("arity").is_some())
-            .count()
-    );
-    let mut extents: Vec<u64> = structures
-        .iter()
-        .filter_map(|s| s["write_extent"]["bytes"].as_u64())
-        .collect();
-    extents.sort_unstable_by(|a, b| b.cmp(a));
-    assert_eq!(vec![96, 4, 4, 4, 2], extents);
-    let verdicts: Vec<bool> = functions
-        .iter()
-        .filter_map(|f| f["variadic"]["value"].as_bool())
-        .collect();
-    assert_eq!(54, verdicts.len());
-    assert!(verdicts.iter().all(|v| !v));
-    let faults = functions
-        .iter()
-        .filter_map(|f| f["not_established"]["end"].as_str())
-        .filter(|e| e.contains("ended fault"))
-        .count();
-    assert_eq!(7, faults);
-}
-
-/// The first function or top-level key where two renderings of a measured file differ, so a failed
-/// regeneration names what moved rather than only that something did.
-fn first_difference(committed: &str, ours: &str) -> Option<String> {
-    if committed == ours {
-        return None;
-    }
-    let (a, b): (Value, Value) = match (serde_json::from_str(committed), serde_json::from_str(ours))
-    {
-        (Ok(a), Ok(b)) => (a, b),
-        _ => return Some("not JSON".into()),
-    };
-    for (nid, record) in a["functions"].as_object().into_iter().flatten() {
-        if record != &b["functions"][nid] {
-            return Some(format!("functions.{nid}"));
-        }
-    }
-    let keys = |v: &Value| v.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>());
-    for key in keys(&a)
-        .into_iter()
-        .flatten()
-        .chain(keys(&b).into_iter().flatten())
-    {
-        if a[&key] != b[&key] {
-            return Some(key);
-        }
-    }
-    Some("the bytes, not the values".into())
-}
-
-/// ps4-abi ABI-5 AC1 and AC2, out of the committed file: the six pass all three conditions, and a
-/// candidate that fails says which condition and why rather than vanishing.
-#[test]
-fn the_committed_libkernel_file_holds_six_proven_wrappers_and_the_failures_say_why() {
-    let text = atlas_testkit::reference::text("measured/libkernel.json");
-    let doc: Value = serde_json::from_str(&text).expect("JSON");
-    assert_eq!(188, doc["functions"]["eV9wAD2riIA"]["wrapper"]["syscall"]); // sceKernelStat
-    for name in [
-        "sceKernelStat",
-        "sceKernelFstat",
-        "sceKernelMunmap",
-        "sceKernelRename",
-        "sceKernelRmdir",
-        "sceKernelUnlink",
-    ] {
-        let w = &doc["functions"][atlas_shared::nid(name)]["wrapper"];
-        assert_eq!(true, w["value"], "{name}");
-        for key in ["one_syscall", "passthrough", "floor_equals_arity"] {
-            assert_eq!(true, w[key], "{name} {key}");
-        }
-    }
-    // sceKernelCreateEqueue: rejected, with the conditions it fails named.
-    let equeue = &doc["functions"][atlas_shared::nid("sceKernelCreateEqueue")]["wrapper"];
-    assert_eq!(false, equeue["value"]);
-    assert!(!equeue["failing"].as_array().expect("failing").is_empty());
-    // And the pin travels with the file.
-    assert!(doc["pins"]
-        .as_array()
-        .expect("pins")
-        .iter()
-        .any(
-            |p| p["name"] == "freebsd/sys/kern/syscalls.master" && p["revision"] == "5ed7eb0d97ba"
-        ));
-}
-
-/// The control for the one above: a caller-derived fact planted in the committed file — one integer
-/// ceiling moved by one — is a difference, and the difference names the function it is in. The callee
-/// comparison this gate replaced removed every ceiling before comparing, so it passed this plant.
-#[test]
-fn a_planted_ceiling_in_libkernel_is_a_difference_the_gate_names() {
-    let text = atlas_testkit::reference::text("measured/libkernel.json");
-    assert_eq!(None, first_difference(&text, &text));
-    let mut doc: Value = serde_json::from_str(&text).expect("JSON");
-    let (nid, ceiling) = doc["functions"]
-        .as_object_mut()
-        .expect("functions")
-        .iter_mut()
-        .find_map(|(nid, r)| {
-            r.get_mut("arity")
-                .and_then(|a| a.get_mut("ceiling"))
-                .and_then(|c| c.get_mut("value"))
-                .filter(|v| v.is_u64())
-                .map(|v| (nid.clone(), v))
-        })
-        .expect("a function with a ceiling");
-    *ceiling = Value::from(ceiling.as_u64().expect("a count") + 1);
-    assert_eq!(
-        Some(format!("functions.{nid}")),
-        first_difference(&text, &render(&doc))
-    );
-    // And a key outside the functions: the caller corpus's pin.
-    let mut doc: Value = serde_json::from_str(&text).expect("JSON");
-    doc["pins"]
-        .as_array_mut()
-        .expect("pins")
-        .retain(|p| p["name"] != "caller corpus");
-    assert_eq!(
-        Some("pins".to_string()),
-        first_difference(&text, &render(&doc))
-    );
 }
 
 /// ps4-abi ABI-30: fnFlagsGate refuses a flags word with high bits before touching its other arguments, so

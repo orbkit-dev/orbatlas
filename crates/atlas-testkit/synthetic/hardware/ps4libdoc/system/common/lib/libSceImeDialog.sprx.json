@@ -1,0 +1,11 @@
+{
+  "schema": "orbatlas-external/1",
+  "source": "none: written for the tests (atlas-testkit synthetic/hardware), no table of ps4libdoc's",
+  "path": "system/common/lib/libSceImeDialog.sprx",
+  "row": ["nid", "firmware", "name"],
+  "libraries": [
+    {"module": "libSceImeDialog", "library": "libSceImeDialog", "export": true, "symbols": [
+      ["NUeBrN7hzf0", "1.05-9.00", "sceImeDialogInit"]
+    ]}
+  ]
+}

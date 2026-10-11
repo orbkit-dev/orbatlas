@@ -4,6 +4,8 @@
 //! One function's declaration part by part, as the TUI's bar shows it (ps4-abi doc-5 §3.2, ABI-63): the
 //! same text the header carries, from the same code, with each part's status.
 
+mod ime;
+mod kernel;
 mod support;
 
 use std::collections::BTreeSet;
@@ -54,8 +56,10 @@ fn statuses(d: &Declaration) -> Vec<(String, Status)> {
         .collect()
 }
 
-/// For every library in names/ and measured/, every function the header declares is declared with
-/// exactly the bar's text, and every function the bar says is not declared is absent from it.
+/// decision-22, a rule over orbdata's HEAD: for every library in names/ and measured/, every
+/// function the header declares is declared with exactly the bar's text, and every function the bar
+/// says is not declared is absent from it. The control is
+/// `a_perturbed_names_entry_changes_the_bar_and_the_header_alike`.
 #[test]
 fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
     let mut wanted = libraries(&root().join("names"));
@@ -130,18 +134,17 @@ fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
             }
         }
     }
-    assert!(
-        named > 0 && alone > 0 && absent > 0,
-        "{named} {alone} {absent}"
-    );
+    // Over whatever HEAD holds: some function was held to the header, by any of the three ways.
+    assert!(named + alone + absent > 0, "{named} {alone} {absent}");
 }
 
 /// The statuses: a FreeBSD-sourced prototype over a measured NID, an unnamed parameter shown as
-/// `arg0` and absent from the text, and unspecified arguments.
+/// `arg0` and absent from the text, and unspecified arguments. Over the synthetic libkernel
+/// (tests/kernel) and libSceIme's measurement written for the tests (tests/ime).
 #[test]
 fn each_part_carries_its_status() {
-    let kernel = measured_for(&root().join("measured"), "libkernel").expect("measured");
-    let doc = names_doc("libkernel");
+    let kernel = kernel::measured();
+    let doc = kernel::names();
     let d = function_declaration(&kernel, &doc, &atlas_shared::nid("sceKernelMunmap"), None)
         .expect("declared");
     assert_eq!("int sceKernelMunmap(void *addr, size_t len);", d.text());
@@ -158,8 +161,21 @@ fn each_part_carries_its_status() {
     .to_vec();
     assert_eq!(expected, statuses(&d));
 
-    let ime = measured_for(&root().join("measured"), "libSceIme").expect("measured");
-    let doc = names_doc("libSceIme");
+    let ime = ime::measured();
+    let reading = json!([{"for": ["type"], "kind": "reading", "image": "libSceIme.sprx",
+                          "at": "0x0"}]);
+    let returns = json!([{"for": ["returns"], "kind": "reading", "image": "libSceIme.sprx",
+                          "at": "0x0"}]);
+    let doc: Map<String, Value> = json!({
+    "schema": names::SCHEMA, "library": "libSceIme",
+    "functions": [
+        {"function": "sceImeOpen", "returns": "int32_t", "sources": returns,
+         "params": [{"type": "void *", "sources": reading}]},
+        {"function": "sceImeClose", "returns": "int32_t", "sources": returns},
+    ]})
+    .as_object()
+    .expect("an object")
+    .clone();
     // Pending (ps4-abi ABI-97, option D): its floor of 1 has no ceiling, so it claims nothing yet.
     let open =
         function_declaration(&ime, &doc, &atlas_shared::nid("sceImeOpen"), None).expect("open");
@@ -187,10 +203,11 @@ fn each_part_carries_its_status() {
 }
 
 /// The control: a perturbed names entry changes the bar and the header alike, and a part left
-/// without a source is `unsourced` in the bar while the header refuses it.
+/// without a source is `unsourced` in the bar while the header refuses it. Over the synthetic
+/// libkernel (tests/kernel).
 #[test]
 fn a_perturbed_names_entry_changes_the_bar_and_the_header_alike() {
-    let measured = measured_for(&root().join("measured"), "libkernel").expect("measured");
+    let measured = kernel::measured();
     let nid = atlas_shared::nid("sceKernelMunmap");
     let header = |doc: &Map<String, Value>| {
         header_text(
@@ -203,7 +220,7 @@ fn a_perturbed_names_entry_changes_the_bar_and_the_header_alike() {
             support::pinned().headers(),
         )
     };
-    let before_doc = names_doc("libkernel");
+    let before_doc = kernel::names();
     let before = function_declaration(&measured, &before_doc, &nid, None).expect("declared");
     let before_header = header(&before_doc).expect("generates");
 
@@ -239,23 +256,19 @@ fn a_perturbed_names_entry_changes_the_bar_and_the_header_alike() {
 }
 
 /// Nothing written ever carries `argN`: the header text of a declaration from measurement alone has
-/// unnamed parameters, and the screen shows them.
+/// unnamed parameters, and the screen shows them. Over the synthetic libkernel (tests/kernel), its
+/// names file left out and each export known by its name.
 #[test]
 fn a_declaration_from_measurement_alone_is_measured_with_unnamed_parameters() {
-    let measured = measured_for(&root().join("measured"), "libkernel").expect("measured");
-    let known = atlas_external::ps4libdoc::known_names(
-        "libkernel",
-        measured["image"]["source_path"].as_str().unwrap_or(""),
-        &external(),
-    )
-    .expect("known names");
+    let measured = kernel::measured();
+    let known = kernel::known();
     let d = measured["functions"]
         .as_object()
         .expect("functions")
         .keys()
         .filter_map(|nid| {
-            let k = known.get(nid)?;
-            function_declaration(&measured, &Map::new(), nid, Some(&k.name)).ok()
+            let name = known.get(nid)?;
+            function_declaration(&measured, &Map::new(), nid, Some(name)).ok()
         })
         .find(|d| d.parts.iter().any(|p| p.shown.is_some()))
         .expect("a declaration from measurement alone with a parameter");

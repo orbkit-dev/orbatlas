@@ -16,7 +16,7 @@ fn every_reference_names_file_is_typed_and_written_back_byte_for_byte() {
         .into_iter()
         .filter(|p| p.ends_with(".yaml"))
         .collect();
-    assert!(paths.len() >= 3, "{paths:?}");
+    assert!(!paths.is_empty(), "names/ holds no file");
     let mut typed_entries = 0;
     for (path, text) in atlas_testkit::reference::texts(&paths) {
         let (doc, comments) = names::read_commented(&text).unwrap_or_else(|e| panic!("{path}{e}"));

@@ -4,8 +4,8 @@
 //! ps4-abi ABI-166 (carried from ps4-abi's abi-core/tests/ghidra_facts.rs at f6c51e4,
 //! `no_names_prototype_is_lost_by_keeping_typedef_names`): with the generator's declarations
 //! (atlas-app's [`Generated`], which atlas-decomp may not hold), every names/ prototype decomp was
-//! sent before C's typedefs kept their names is sent now. Over every committed names/ file at
-//! b2e04c4 and tiny.c's module built by the test; nothing of the store.
+//! sent before C's typedefs kept their names is sent now. Over every names/ file of the reference at
+//! its HEAD (a rule, decision-22) and tiny.c's module built by the test; nothing of the store.
 
 mod support;
 

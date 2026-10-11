@@ -13,10 +13,6 @@ use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session, CHANGED_ON_DISK};
 use atlas_shared::nid;
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
 /// names/ and measured/ for libSceIme in a scratch directory of their own.
 struct Tree {
     dir: PathBuf,
@@ -34,11 +30,7 @@ impl Tree {
             dir.join("names/libSceIme.yaml"),
         )
         .expect("copy");
-        std::fs::copy(
-            root().join("measured/libSceIme.json"),
-            dir.join("measured/libSceIme.json"),
-        )
-        .expect("copy");
+        support::ime::write_measured(&dir.join("measured/libSceIme.json"));
         Tree { dir }
     }
 

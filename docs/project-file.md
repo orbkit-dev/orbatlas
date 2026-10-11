@@ -145,8 +145,9 @@ in the project as ps4-abi's ran in its repository. In a project, `measure --libr
 a library's inputs in `store.needs`, the pins and the store, and `measure --all` regenerates
 measured/ (docs/measure.md).
 
-orbdata is a project: its clone opens as it is. The tests read the commit pins.toml's `[reference]`
-pins as a scratch project, its files at that commit by `git archive` (never the working tree),
+orbdata is a project: its clone opens as it is. The tests read the commit its clone's HEAD is
+(decision-22; `[reference]` in pins.toml says where the clone is) as a scratch project, its files at
+that commit by `git archive` (never the working tree),
 its orbatlas.toml among them (`atlas_app::commands::project::checkout`, ATL-9.6); a commit without
 an orbatlas.toml is refused.
 

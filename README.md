@@ -26,8 +26,8 @@ preview, structures and module state, constants, globals, jobs, saving, and what
   ```
 
 - A clone of [orbdata](https://github.com/orbkit-dev/orbdata) at `~/src/orbkit-dev/orbdata` (or
-  wherever `ORBATLAS_REFERENCE` names) holding the commit `pins.toml`'s `[reference]` pins: the
-  tests read it there with git, at that commit and never its working tree.
+  wherever `ORBATLAS_REFERENCE` names): the tests read it there with git, at the commit its HEAD
+  is and never its working tree, and hold it to rules, never to a recording of it (decision-22).
 - The commit hooks and the pinned tools they run (prek, cargo-deny, cargo-nextest), once per
   clone:
 
@@ -132,7 +132,7 @@ ORBATLAS_SPIKE_DIR=<dir holding recording.json> cargo run -p atlas-ui --example 
 ```
 
 `ORBATLAS_SPIKE_DIR` defaults to `~/.cache/orbatlas-spike`. `ORBATLAS_STORE=<store> cargo xtask
-record-spike` records them from the pinned reference data over a store; that recording holds the
+record-spike` records them from the reference data at its HEAD over a store; that recording holds the
 console's code and never leaves your machine. `cargo xtask record` makes atlas-fake's committed
 recordings from atlas-app over the synthetic project built from tiny.c (`--check` compares), and
 the tests and the guide's screenshots run over those.

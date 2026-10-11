@@ -7,7 +7,10 @@
 //! loading every function to comment it, and libkernel's facts — its measured noreturn and syscall fixup, the
 //! proven thin wrapper unlink, decomp's recovery of a callee nothing prototypes, clock_gettime's
 //! FreeBSD types, and sceKernelGetProcessTime's CLOCK_PROCESS_CPUTIME_ID. Each check keeps its
-//! control. The measurement and names/ are the reference data's (atlas_testkit::reference).
+//! control. The measurement is orbdata's at its HEAD (atlas_testkit::reference), which atlas-cli's
+//! `measure --all --check` holds to what the store gives; the names are written here
+//! ([`libkernel_names`], atlas-testkit's synthetic libSceIme document), never orbdata's names/,
+//! which a person changes (decision-22).
 //!
 //! What the generator declares is atlas-generate's, which this crate may not hold: a names entry is
 //! declared by [`NamesEntries`] as tests/ghidra_facts.rs declares it, and nothing is declared from
@@ -141,8 +144,7 @@ struct Kernel {
     known: BTreeMap<String, String>,
 }
 
-/// `names` with no constant set and no binding: libkernel as it was named before the owner made
-/// the clockid_t set and bound it to the type (orbdata 45e6505), for a test of what a set changes.
+/// `names` with no constant set and no binding, for a test of what a set changes.
 fn without_sets(names: &Map<String, Value>) -> Map<String, Value> {
     let mut out = names.clone();
     out.remove("constants");
@@ -150,23 +152,53 @@ fn without_sets(names: &Map<String, Value>) -> Map<String, Value> {
     out
 }
 
-/// The console's libkernel of 11.00, its measurement and names/ at the reference commit, and ps4libdoc's
-/// names of its exports.
+/// The console's libkernel of 11.00, its measurement at orbdata's HEAD, the names written here, and
+/// ps4libdoc's names of its exports.
 fn libkernel() -> &'static Kernel {
     static K: OnceLock<Kernel> = OnceLock::new();
     K.get_or_init(|| {
         let raw = module("libkernel.sprx");
         let measured = libkernel_measured();
-        named("libkernel", raw, measured)
+        named("libkernel", raw, measured, libkernel_names())
     })
 }
 
-/// `library`'s image `raw` and its measurement, with its names/ at the reference commit and
-/// ps4libdoc's names of its exports.
-fn named(library: &str, raw: Vec<u8>, measured: Value) -> Kernel {
-    let path = format!("names/{library}.yaml");
-    let names = atlas_choices::names::read(&committed(&path).unwrap_or_else(|| panic!("{path}")))
-        .unwrap_or_else(|e| panic!("{path} reads: {e}"));
+/// libkernel's names as these tests declare it (decision-22: written here, never orbdata's names/,
+/// which a person changes): the six proven thin wrappers with their syscalls.master prototypes,
+/// getargc and sceKernelGetProcessTime, no constant set and no binding. Only what [`NamesEntries`]
+/// reads is written: each entry's return and parameters.
+fn libkernel_names() -> Map<String, Value> {
+    let entry = |function: &str, returns: &str, params: &[(&str, &str)]| {
+        json!({"function": function, "returns": returns,
+               "params": params.iter().map(|(n, t)| json!({"name": n, "type": t})).collect::<Vec<_>>()})
+    };
+    let doc = json!({
+        "schema": atlas_choices::names::SCHEMA,
+        "library": "libkernel",
+        "functions": [
+            entry("sceKernelStat", "int", &[("path", "char *"), ("ub", "struct stat *")]),
+            entry("sceKernelFstat", "int", &[("fd", "int"), ("sb", "struct stat *")]),
+            entry("sceKernelMunmap", "int", &[("addr", "void *"), ("len", "size_t")]),
+            entry("sceKernelRename", "int", &[("from", "const char *"), ("to", "const char *")]),
+            entry("sceKernelRmdir", "int", &[("path", "char *")]),
+            entry("sceKernelUnlink", "int", &[("path", "char *")]),
+            {"function": "getargc", "returns": "int32_t"},
+            entry("sceKernelGetProcessTime", "int64_t", &[]),
+        ],
+    });
+    doc.as_object().expect("an object").clone()
+}
+
+/// libSceIme's names as these tests declare it: atlas-testkit's synthetic names document.
+fn libsceime_names() -> Map<String, Value> {
+    let path = atlas_testkit::synthetic("libSceIme.names.yaml");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    atlas_choices::names::read(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// `library`'s image `raw` and its measurement, with `names` and ps4libdoc's names of its exports
+/// from orbdata's external/ps4libdoc at its HEAD.
+fn named(library: &str, raw: Vec<u8>, measured: Value, names: Map<String, Value>) -> Kernel {
     // ps4libdoc's module file of the image, from the commit's external/ps4libdoc.
     let source = measured["image"]["source_path"]
         .as_str()
@@ -439,7 +471,7 @@ fn libsceime_decompiles_in_under_five_seconds_then_from_the_cache() {
 fn initializeimemodule_decompiles_without_the_image_loading_every_function() {
     let raw = module("libSceIme.sprx");
     let measured = committed_json("measured/libSceIme.json").expect("measured/libSceIme.json");
-    let ime = named("libSceIme", raw, measured);
+    let ime = named("libSceIme", raw, measured, libsceime_names());
     let image = Image::read(ime.raw.clone()).expect("libSceIme");
     let naming = kernel_naming(&ime);
     let written = binary_image(&image, &naming);
@@ -857,7 +889,7 @@ fn a_thin_wrappers_prototype_carries_freebsds_types_from_the_pinned_headers() {
 /// ps4-abi ABI-161, the owner's case: libkernel with CLOCK_* bound to clockid_t, the type clock_gettime's
 /// syscalls.master prototype carries: sceKernelGetProcessTime's call reads
 /// CLOCK_PROCESS_CPUTIME_ID. The control: libkernel's names with no set ([`without_sets`]) read
-/// 0xf. The owner's own set (orbdata 45e6505) reads it too.
+/// 0xf.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn sce_kernel_get_process_time_reads_clock_process_cputime_id_with_the_set_bound() {
@@ -917,10 +949,5 @@ fn sce_kernel_get_process_time_reads_clock_process_cputime_id_with_the_set_bound
     );
     let without = c_of(&unbound);
     assert!(without.contains("clock_gettime(0xf,"), "{without}");
-    let owners = c_of(&k.names);
-    assert!(
-        owners.contains("clock_gettime(CLOCK_PROCESS_CPUTIME_ID,"),
-        "{owners}"
-    );
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -129,17 +129,11 @@ fn the_raw_check_holds_a_klog_to_the_masked_cut() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The reference's committed klogs (orbdata's, cut with the rule, ATL-9.2): each is its own mask,
-/// and neither a record nor a klog holds an id in a form the text rules read. The
-/// control: the six runs whose klogs held the id hold the token, and one of them with the id put
-/// back is masked again, only on the line that held it.
-#[test]
-fn no_user_id_is_left_in_the_references_klogs() {
-    let dir = atlas_testkit::reference::root().join("hardware");
-    let mut masked_runs = 0;
-    let mut seen = 0;
+/// What is wrong with the runs under `dir` for decision-14: a record or a klog holding an id in a
+/// form the text rules read, or a klog that is not its own mask; and how many klogs were read.
+fn unmasked_runs(dir: &std::path::Path) -> (Vec<String>, usize) {
     let mut records = Vec::new();
-    for entry in std::fs::read_dir(&dir).expect("hardware/").flatten() {
+    for entry in std::fs::read_dir(dir).expect("hardware/").flatten() {
         let path = entry.path();
         if path.join("run.json").is_file() {
             records.push(path.join("run.json"));
@@ -147,38 +141,55 @@ fn no_user_id_is_left_in_the_references_klogs() {
             records.push(path);
         }
     }
-    let mut unmasked = None;
+    let mut wrong = Vec::new();
+    let mut seen = 0;
     for path in records {
+        let shown = path.display();
         let text = std::fs::read_to_string(&path).expect("a record");
         let record: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        assert!(
-            !atlas_format::hardware::holds_user_id(&text),
-            "{}",
-            path.display()
-        );
+        if atlas_format::hardware::holds_user_id(&text) {
+            wrong.push(format!("{shown}: the record holds a user id"));
+        }
         let Some(log) = record["log"].as_str() else {
             continue;
         };
         let klog = std::fs::read_to_string(path.parent().expect("a dir").join(log)).expect("klog");
-        let tags = user_id_tags(&record);
-        assert_eq!(mask_user_ids(&klog, &tags), klog, "{}", path.display());
         seen += 1;
-        assert!(
-            !atlas_format::hardware::holds_user_id(&klog),
-            "{}",
-            path.display()
-        );
-        if klog.contains(USER_TOKEN) {
-            masked_runs += 1;
-            if klog.contains(&format!("user id {USER_TOKEN}")) {
-                unmasked.get_or_insert((klog, tags));
-            }
+        if mask_user_ids(&klog, &user_id_tags(&record)) != klog {
+            wrong.push(format!("{shown}: its klog is not its own mask"));
+        }
+        if atlas_format::hardware::holds_user_id(&klog) {
+            wrong.push(format!("{shown}: its klog holds a user id"));
         }
     }
-    assert!(seen >= 15, "{seen} runs");
-    assert_eq!(6, masked_runs);
-    let (klog, tags) = unmasked.expect("a run with the decimal masked");
+    (wrong, seen)
+}
+
+/// A rule over orbdata's committed klogs at its HEAD (cut with the rule, ATL-9.2; decision-22): each
+/// is its own mask, and neither a record nor a klog holds an id in a form the text rules read. The
+/// controls, over the synthetic run that measured the login list (atlas-testkit's
+/// synthetic/hardware): it passes, and a planted broken copy of it with the id put back fails, the
+/// id masked again only on the line that held it.
+#[test]
+fn no_user_id_is_left_in_the_references_klogs() {
+    let (wrong, seen) = unmasked_runs(&atlas_testkit::reference::root().join("hardware"));
+    assert_eq!(wrong, Vec::<String>::new());
+    assert!(seen > 0, "no klog read");
+    assert_eq!(
+        unmasked_runs(&atlas_testkit::synthetic("hardware/runs")),
+        (vec![], 3)
+    );
+    let (klog, record) = masked_run();
+    let tags = user_id_tags(&serde_json::from_str(&record).expect("JSON"));
     let planted = klog.replacen(&format!("user id {USER_TOKEN}"), "user id 1592597760", 1);
+    assert_ne!(planted, klog, "the plant took");
+    let s = std::env::temp_dir().join(format!("atlas-measure-unmasked-{}", std::process::id()));
+    std::fs::create_dir_all(&s).expect("mkdir");
+    std::fs::write(s.join(format!("{LIST_RUN}.klog")), &planted).expect("write");
+    std::fs::write(s.join(format!("{LIST_RUN}.json")), &record).expect("write");
+    let (wrong, _) = unmasked_runs(&s);
+    let _ = std::fs::remove_dir_all(&s);
+    assert_eq!(wrong.len(), 2, "{wrong:#?}");
     let again = mask_user_ids(&planted, &tags);
     assert_eq!(again, klog);
     let changed = planted
@@ -191,19 +202,20 @@ fn no_user_id_is_left_in_the_references_klogs() {
 
 // --- decision-14: a masked run ingests, and an unmasked id is refused ---------------------------
 
-/// The reference's run that measured the login list, its klog and record masked (decision-14).
-const LIST_RUN: &str = "2026-09-24-abi89b";
+/// The synthetic run that measured the login list (atlas-testkit's synthetic/hardware, every value
+/// invented), its klog and record masked (decision-14).
+const LIST_RUN: &str = "2026-01-10-synth-a";
 
-/// `LIST_RUN`'s klog and record as the reference holds them.
+/// `LIST_RUN`'s klog and record as they are written.
 fn masked_run() -> (String, String) {
-    let dir = atlas_testkit::reference::root().join("hardware");
+    let dir = atlas_testkit::synthetic("hardware/runs");
     let read = |ext: &str| {
-        std::fs::read_to_string(dir.join(format!("{LIST_RUN}.{ext}"))).expect("committed")
+        std::fs::read_to_string(dir.join(format!("{LIST_RUN}.{ext}"))).expect("written")
     };
     (read("klog"), read("json"))
 }
 
-/// The run's two files in a scratch hardware/, ingested over the reference's external/ps4libdoc.
+/// The run's two files in a scratch hardware/, ingested over the synthetic runs' ps4libdoc tables.
 fn ingest_run(
     klog: &str,
     record: &str,
@@ -218,10 +230,7 @@ fn ingest_run(
     std::fs::create_dir_all(&dir).expect("mkdir");
     std::fs::write(dir.join(format!("{LIST_RUN}.klog")), klog).expect("write");
     std::fs::write(dir.join(format!("{LIST_RUN}.json")), record).expect("write");
-    let got = hardware::ingest(
-        &dir,
-        &atlas_testkit::reference::root().join("external/ps4libdoc"),
-    );
+    let got = hardware::ingest(&dir, &atlas_testkit::synthetic("hardware/ps4libdoc"));
     let _ = std::fs::remove_dir_all(&dir);
     got
 }
@@ -233,8 +242,8 @@ fn refused(got: Result<std::collections::BTreeMap<String, String>, String>, want
     }
 }
 
-/// A masked group is four written bytes of unknown value: the extent, the size and the corroboration
-/// are what the unmasked run gave, `first_fill_dump` keeps `<user>`, and the file is valid with no id
+/// A masked group is four written bytes of unknown value: the extent, the size (16) and the
+/// corroboration are what an unmasked run gives, `first_fill_dump` keeps `<user>`, and the file is valid with no id
 /// in it. The control: the klog with the id put back is refused.
 #[test]
 fn a_masked_run_ingests_to_the_same_numbers_and_holds_no_id() {
@@ -243,17 +252,7 @@ fn a_masked_run_ingests_to_the_same_numbers_and_holds_no_id() {
     let text = &files["libSceUserService.json"];
     let doc: Value = serde_json::from_str(text).expect("JSON");
     let key = "libSceUserService:fPhymKNvK-A:arg0";
-    let committed: Value = serde_json::from_str(
-        &std::fs::read_to_string(
-            atlas_testkit::reference::root().join("measured/hardware/libSceUserService.json"),
-        )
-        .expect("committed"),
-    )
-    .expect("JSON");
-    assert_eq!(
-        committed["structures"][key]["size"]["bytes"],
-        doc["structures"][key]["size"]["bytes"]
-    );
+    assert_eq!(16, doc["structures"][key]["size"]["bytes"]);
     let obs = &doc["structures"][key]["observations"][0];
     assert_eq!(json!({"first": 0, "end": 16}), obs["written"]);
     assert!(

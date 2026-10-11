@@ -1,11 +1,14 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Console runs into `measured/hardware/` (ps4-abi ABI-23, decision-9): that ps4-abi's committed files
-//! (atlas_testkit::reference) are what its committed klogs give, that every claim a run record makes is checked
-//! against its log, and that the validator refuses what the schema forbids. That the names checker
-//! and the generator refuse a console and an image that disagree is atlas-choices' and
-//! atlas-generate's (their overlays of measured/hardware).
+//! Console runs into `measured/hardware/` (ps4-abi ABI-23, decision-9): that every claim a run record
+//! makes is checked against its log, and that the validator refuses what the schema forbids, over
+//! runs written for the tests (atlas-testkit's synthetic/hardware: three runs in the harness's shape,
+//! every value invented, and the ps4libdoc tables of their functions). And, as rules over orbdata's
+//! HEAD (decision-22), whatever it holds: its measured/hardware is what its hardware/ klogs give,
+//! every file is valid, and every run is of the reference firmware with its stamp marked a reading.
+//! That the names checker and the generator refuse a console and an image that disagree is
+//! atlas-choices' and atlas-generate's (their overlays of measured/hardware).
 //!
 //! ⚠ Every refusal below is paired with the unperturbed input passing, in this file: a check shown
 //! only failing could be failing on anything.
@@ -17,19 +20,21 @@ use atlas_format::validate::hardware::validate;
 use atlas_measure::hardware::{self, ingest};
 use serde_json::{json, Value};
 
-/// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (atlas_testkit::reference), which the runs below
-/// are read from.
-fn root() -> PathBuf {
+/// orbdata's committed hardware/, measured/ and external/ps4libdoc at its HEAD
+/// (atlas_testkit::reference), which the rules below hold.
+fn head() -> PathBuf {
     atlas_testkit::reference::root().to_path_buf()
 }
 
+/// The synthetic runs' ps4libdoc tables, which hold their functions' exports.
 fn external() -> PathBuf {
-    root().join("external/ps4libdoc")
+    atlas_testkit::synthetic("hardware/ps4libdoc")
 }
 
-/// The reference's hardware/, the user id masked (decision-14).
+/// The synthetic runs, written for the tests: their klogs and records (decision-14's token where a
+/// user id would stand).
 fn runs() -> PathBuf {
-    root().join("hardware")
+    atlas_testkit::synthetic("hardware/runs")
 }
 
 struct Scratch(PathBuf);
@@ -54,9 +59,12 @@ impl Drop for Scratch {
     }
 }
 
-const RUN: &str = "2026-09-24-abi89b";
+/// The synthetic flat run of orbsdk's harness, unstamped: two-fill targets (the login-list control,
+/// a structure, one with a hole, one corroborated), a page-boundary search with a floor in three
+/// fills, and a void search.
+const RUN: &str = "2026-01-10-synth-a";
 
-/// One committed run copied to a scratch hardware/ directory, with `edit` applied to its klog and
+/// One synthetic run copied to a scratch hardware/ directory, with `edit` applied to its klog and
 /// its record, then ingested.
 fn ingest_edited(
     edit_log: impl Fn(String) -> String,
@@ -73,9 +81,9 @@ fn ingest_run_edited(
 ) -> Result<BTreeMap<String, String>, String> {
     let scratch = Scratch::new("run");
     let dir = runs();
-    let log = std::fs::read_to_string(dir.join(format!("{run}.klog"))).expect("committed");
+    let log = std::fs::read_to_string(dir.join(format!("{run}.klog"))).expect("written");
     let record: Value = serde_json::from_str(
-        &std::fs::read_to_string(dir.join(format!("{run}.json"))).expect("committed"),
+        &std::fs::read_to_string(dir.join(format!("{run}.json"))).expect("written"),
     )
     .expect("JSON");
     std::fs::write(scratch.0.join(format!("{run}.klog")), edit_log(log)).expect("write");
@@ -94,128 +102,167 @@ fn refused(result: Result<BTreeMap<String, String>, String>, want: &str) {
     }
 }
 
-/// The reference's measured/hardware/<name>.
-fn committed_text(name: &str) -> String {
-    let path = root().join("measured/hardware").join(name);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+/// What the synthetic runs give, every one of them: `measured/hardware/<name>`'s text.
+fn synthetic_text(name: &str) -> String {
+    let files = ingest(&runs(), &external()).expect("the synthetic runs ingest");
+    files
+        .get(name)
+        .unwrap_or_else(|| panic!("no {name} of {:?}", files.keys()))
+        .clone()
 }
 
-/// [`committed_text`], read.
-fn committed(name: &str) -> Value {
-    let text = committed_text(name);
-    serde_json::from_str(&text).expect("JSON")
+/// [`synthetic_text`], read.
+fn synthetic(name: &str) -> Value {
+    serde_json::from_str(&synthetic_text(name)).expect("JSON")
 }
 
-// --- the committed files -------------------------------------------------------------------------
+/// Every `measured/hardware/*.json` at orbdata's HEAD, by its name, parsed.
+fn head_files() -> BTreeMap<String, Value> {
+    let dir = head().join("measured/hardware");
+    let mut out = BTreeMap::new();
+    for entry in std::fs::read_dir(&dir)
+        .expect("measured/hardware")
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".json") && entry.path().is_file() {
+            let text = std::fs::read_to_string(entry.path()).expect("read");
+            out.insert(name, serde_json::from_str(&text).expect("JSON"));
+        }
+    }
+    out
+}
 
-#[test]
-fn the_committed_files_are_exactly_what_the_klogs_give() {
-    let files = ingest(&runs(), &external()).expect("ingests");
-    let dir = root().join("measured/hardware");
-    let on_disk: Vec<String> = std::fs::read_dir(&dir)
+// --- the rules over orbdata's HEAD ------------------------------------------------------------------
+
+/// What [`ingest`] gives `runs` that differs from `committed` (file name → text): a file one has and
+/// the other not, or one they hold differently.
+fn stale(runs: &Path, committed: &Path) -> Vec<String> {
+    let files = ingest(runs, &head().join("external/ps4libdoc")).expect("ingests");
+    let on_disk: BTreeMap<String, String> = std::fs::read_dir(committed)
         .expect("measured/hardware exists")
         .flatten()
-        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n.ends_with(".json"))
+        .map(|n| {
+            let text = std::fs::read_to_string(committed.join(&n)).expect("read");
+            (n, text)
+        })
         .collect();
-    assert_eq!(files.len(), on_disk.len(), "{on_disk:?}");
-    for (name, text) in &files {
-        assert_eq!(
-            committed_text(name),
-            *text,
-            "{name} is stale: run `atlas-cli ingest-klog`"
-        );
-    }
-    // The control: one run left out, what the rest give is not every committed file.
+    let mut out: Vec<String> = files
+        .iter()
+        .filter(|(n, t)| on_disk.get(*n) != Some(t))
+        .map(|(n, _)| format!("{n}: not what the klogs give: run `atlas-cli ingest-klog`"))
+        .collect();
+    out.extend(
+        on_disk
+            .keys()
+            .filter(|n| !files.contains_key(*n))
+            .map(|n| format!("{n}: no run gives it")),
+    );
+    out
+}
+
+/// A rule over orbdata's HEAD: its measured/hardware is exactly what its hardware/ gives. The
+/// control, a planted broken copy: the first run left out, what the rest give is not every
+/// committed file.
+#[test]
+fn heads_measured_hardware_is_exactly_what_its_klogs_give() {
+    let committed = head().join("measured/hardware");
+    assert_eq!(
+        stale(&head().join("hardware"), &committed),
+        Vec::<String>::new()
+    );
     let s = Scratch::new("one-run-less");
-    for entry in std::fs::read_dir(runs()).expect("hardware/").flatten() {
+    let mut left_out = None;
+    for entry in std::fs::read_dir(head().join("hardware"))
+        .expect("hardware/")
+        .flatten()
+    {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if entry.path().is_file() && !name.starts_with(RUN) {
+        let first_record = left_out.is_none() && name.ends_with(".json") && entry.path().is_file();
+        if first_record {
+            left_out = Some(name.trim_end_matches(".json").to_string());
+        }
+        let skipped = left_out.as_deref().is_some_and(|r| name.starts_with(r));
+        if entry.path().is_file() && !skipped {
             std::fs::copy(entry.path(), s.0.join(&name)).expect("copied");
         }
     }
-    let fewer = ingest(&s.0, &external()).expect("ingests");
-    assert!(
-        fewer
-            .iter()
-            .any(|(name, text)| committed_text(name) != *text),
-        "the control: without {RUN}, the files are not the committed ones"
-    );
+    assert!(left_out.is_some(), "HEAD's hardware/ holds a flat run");
+    assert_ne!(stale(&s.0, &committed), Vec::<String>::new());
 }
 
+/// A rule over orbdata's HEAD: every measured/hardware file is valid. The control: a planted broken
+/// copy of one (a size its observations do not give) is refused.
 #[test]
-fn every_committed_file_is_valid() {
-    for name in [
-        "libkernel",
-        "libScePad",
-        "libSceImeDialog",
-        "libSceKeyboard",
-        "libSceUserService",
-        "libSceVideoOut",
-    ] {
-        let faults = validate(&committed(&format!("{name}.json")));
+fn every_file_of_heads_measured_hardware_is_valid() {
+    let files = head_files();
+    assert!(!files.is_empty(), "HEAD's measured/hardware holds a file");
+    for (name, doc) in &files {
+        let faults = validate(doc);
         assert!(faults.is_empty(), "{name}: {faults:?}");
     }
+    let (name, mut doc) = files
+        .into_iter()
+        .find(|(_, d)| {
+            d["structures"]
+                .as_object()
+                .is_some_and(|s| s.values().any(|r| r["size"]["bytes"].is_u64()))
+        })
+        .expect("a file with a sized structure");
+    let sized = doc["structures"]
+        .as_object_mut()
+        .expect("structures")
+        .values_mut()
+        .find(|r| r["size"]["bytes"].is_u64())
+        .expect("a size");
+    sized["size"]["bytes"] = json!(sized["size"]["bytes"].as_u64().unwrap_or(0) + 4);
+    let codes: Vec<&str> = validate(&doc).into_iter().map(|f| f.code).collect();
+    assert!(
+        codes.contains(&"size-disagrees-with-observation"),
+        "{name}: {codes:?}"
+    );
 }
 
-/// ps4-abi ABI-23 AC4: what the runs were for, landed.
+/// ps4-abi ABI-23 AC4, over the synthetic runs: what the runs were for, landed. The extents
+/// (padstate 48, appinfo 40 in two runs, flipstat 40 with its hole), the floor (72, three fills in
+/// each of the two runs that search it) and the void pad search with its reason and no number.
 #[test]
-fn the_abi8_extents_the_abi9_floor_and_the_void_pad_results_land() {
-    let kernel = committed("libkernel.json");
-    for key in ["libkernel:G-MYv5erXaU:arg1", "libkernel:rVjRvHJ0X6c:arg2"] {
-        assert_eq!(kernel["structures"][key]["size"]["bytes"], 72, "{key}");
-    }
-    let flip = committed("libSceVideoOut.json");
+fn the_extents_the_floor_and_the_void_pad_result_land() {
+    let pad = synthetic("libScePad.json");
+    assert_eq!(pad["structures"][PAD_STATE]["size"]["bytes"], 48);
+    let kernel = synthetic("libkernel.json");
+    let appinfo = &kernel["structures"][APPINFO];
+    assert_eq!(appinfo["size"]["bytes"], 40);
+    assert_eq!(appinfo["size"]["runs"], json!([RUN, STAMPED]));
+    let flip = synthetic("libSceVideoOut.json");
     let flip = &flip["structures"]["libSceVideoOut:SbU3dwp80lQ:arg1"];
-    assert_eq!(flip["size"]["bytes"], 60);
-    assert_eq!(flip["holes"][0]["offset"], 40);
+    assert_eq!(flip["size"]["bytes"], 40);
+    assert_eq!(flip["holes"][0]["offset"], 24);
     assert_eq!(flip["holes"][0]["bytes"], 8);
-    let kbd = committed("libSceKeyboard.json");
-    assert_eq!(
-        kbd["structures"]["libSceKeyboard:6HpE68bzX6M:arg1"]["size"]["bytes"],
-        96
-    );
-    let users = committed("libSceUserService.json");
+    let users = synthetic("libSceUserService.json");
     assert_eq!(
         users["structures"]["libSceUserService:fPhymKNvK-A:arg0"]["size"]["bytes"],
         16
     );
-    let pad = committed("libScePad.json");
+    let ime = synthetic("libSceImeDialog.json");
+    let floor = &ime["read_floors"][IME_INIT]["floor"];
+    assert_eq!(floor["bytes"], 72);
     assert_eq!(
-        pad["structures"]["libScePad:YndgXqQVV7c:arg1"]["size"]["bytes"],
-        120
+        floor["fills_agreeing"], 6,
+        "three fills in each of two runs"
     );
-    let ime = committed("libSceImeDialog.json");
-    let floor = &ime["read_floors"]["libSceImeDialog:NUeBrN7hzf0:arg0"]["floor"];
-    assert_eq!(floor["bytes"], 96);
-    assert_eq!(
-        floor["fills_agreeing"], 12,
-        "three fills in each of four runs"
+    // The pad search is void, with its reason, and carries no number.
+    let void = &pad["void"][LIGHTBAR];
+    assert!(
+        void["runs"][0]["reason"]
+            .as_str()
+            .is_some_and(|r| r.contains("EDEADLK")),
+        "{void}"
     );
-    // The pad searches are void, with their reason, and carry no number.
-    for key in ["libScePad:RR4novUEENY:arg1", "libScePad:yFVnOdGxvZY:arg1"] {
-        let void = &pad["void"][key];
-        assert!(
-            void["runs"][0]["reason"]
-                .as_str()
-                .is_some_and(|r| r.contains("EDEADLK")),
-            "{key}"
-        );
-        assert!(
-            pad["read_floors"].get(key).is_none(),
-            "{key} also has a floor"
-        );
-    }
-    // The run whose control failed is listed and yielded nothing.
-    assert_eq!(
-        users["runs"]["2026-09-23-orb88a"]["control"]["passed"],
-        false
-    );
-    let from_it = users
-        .to_string()
-        .matches("\"run\":\"2026-09-23-orb88a\"")
-        .count();
-    assert_eq!(from_it, 0, "an observation came from a failed control");
+    assert!(pad["read_floors"].get(LIGHTBAR).is_none(), "also a floor");
 }
 
 // --- the log is checked, not believed ------------------------------------------------------------
@@ -227,13 +274,13 @@ fn the_unedited_run_ingests() {
 
 #[test]
 fn a_dump_that_contradicts_its_extent_is_refused() {
-    // appinfo's third row: bytes 72.. must read 0xAA, because nothing wrote them.
+    // appinfo's second row: bytes 40.. must read 0xAA, because nothing wrote them.
     refused(
         ingest_edited(
             |l| {
                 l.replacen(
-                    "sce.appinfo   0040: 00 00 00 00 00 00 00 00  aa",
-                    "sce.appinfo   0040: 00 00 00 00 00 00 00 00  ab",
+                    "sce.appinfo   0020: 00 00 00 00 03 00 00 00  aa",
+                    "sce.appinfo   0020: 00 00 00 00 03 00 00 00  ab",
                     1,
                 )
             },
@@ -249,8 +296,8 @@ fn a_floor_its_probes_do_not_show_is_refused() {
         ingest_edited(
             |l| {
                 l.replacen(
-                    "fill 0x00: READ EXTENT FLOOR 96 bytes (faults at 95, returns at 96)",
-                    "fill 0x00: READ EXTENT FLOOR 80 bytes (faults at 79, returns at 80)",
+                    "fill 0x00: READ EXTENT FLOOR 72 bytes (faults at 71, returns at 72)",
+                    "fill 0x00: READ EXTENT FLOOR 64 bytes (faults at 63, returns at 64)",
                     1,
                 )
             },
@@ -261,12 +308,12 @@ fn a_floor_its_probes_do_not_show_is_refused() {
 }
 
 /// ps4-abi ABI-93: a flat run is orbsdk's harness, and its floor keeps orbsdk's method, byte for byte (the
-/// committed files above hold every byte of it). The control: the same run with a ps4-abi probe line
+/// synthetic files above hold every byte of it). The control: the same run with a ps4-abi probe line
 /// planted in its search is refused, so the method cannot follow a line a flat run does not print.
 #[test]
 fn a_flat_runs_floor_keeps_orbsdks_method_and_names_no_probe() {
-    let ime = committed("libSceImeDialog.json");
-    let floor = &ime["read_floors"]["libSceImeDialog:NUeBrN7hzf0:arg0"]["floor"];
+    let ime = synthetic("libSceImeDialog.json");
+    let floor = &ime["read_floors"][IME_INIT]["floor"];
     let method = floor["method"].as_str().expect("one method");
     assert!(
         method.contains("every call inside a SIGSEGV handler"),
@@ -282,9 +329,9 @@ fn a_flat_runs_floor_keeps_orbsdks_method_and_names_no_probe() {
         ingest_edited(
             |l| {
                 let out = l.replacen(
-                    "10:28:45.466 <118>sce.imeinit   fill 0x00 N=4096:",
-                    "10:28:45.466 <118>sce.imeinit   fill 0x00: probe ps4abi_guard_probe\n\
-                     10:28:45.466 <118>sce.imeinit   fill 0x00 N=4096:",
+                    "08:00:01.003 <118>sce.imeinit   fill 0x00 N=4096:",
+                    "08:00:01.003 <118>sce.imeinit   fill 0x00: probe ps4abi_guard_probe\n\
+                     08:00:01.003 <118>sce.imeinit   fill 0x00 N=4096:",
                     1,
                 );
                 assert_ne!(l, out, "the plant must change the log");
@@ -334,7 +381,7 @@ fn a_corroboration_the_dump_does_not_hold_is_refused() {
         ingest_edited(
             |l| l,
             |mut r| {
-                r["corroboration"][1]["bytes"] = json!("0c 14 01 61");
+                r["corroboration"][1]["bytes"] = json!("2a 00 11 61");
                 r
             },
         ),
@@ -413,7 +460,7 @@ fn codes(doc: &Value) -> Vec<&'static str> {
 }
 
 fn planted(file: &str, plant: impl Fn(&mut Value), code: &str) {
-    let mut doc = committed(file);
+    let mut doc = synthetic(file);
     assert!(
         codes(&doc).is_empty(),
         "the control: {file} is valid unplanted"
@@ -462,7 +509,7 @@ fn a_size_its_observations_do_not_give_is_refused() {
 fn an_observation_from_a_failed_control_is_refused() {
     planted(
         "libScePad.json",
-        |d| d["runs"]["2026-09-24-abi89b"]["control"]["passed"] = json!(false),
+        |d| d["runs"][RUN]["control"]["passed"] = json!(false),
         "from-a-failed-control",
     );
 }
@@ -497,7 +544,7 @@ fn missing_corroboration_must_be_said() {
 fn a_floor_is_the_largest_any_fill_found() {
     planted(
         "libSceImeDialog.json",
-        |d| d["read_floors"]["libSceImeDialog:NUeBrN7hzf0:arg0"]["floor"]["bytes"] = json!(128),
+        |d| d["read_floors"][IME_INIT]["floor"]["bytes"] = json!(128),
         "floor-disagrees-with-observation",
     );
 }
@@ -515,38 +562,42 @@ fn a_key_that_is_not_its_function_is_refused() {
 fn a_run_without_provenance_is_refused() {
     planted(
         "libScePad.json",
-        |d| d["runs"]["2026-09-24-abi89b"]["harness"] = Value::Null,
+        |d| d["runs"][RUN]["harness"] = Value::Null,
         "missing-provenance",
     );
 }
 
 #[test]
-fn a_committed_hardware_file_is_found_by_path() {
+fn a_hardware_file_is_found_by_path() {
     // `validate` dispatches on the schema, so the ordinary validator reads these files too.
     let scratch = Scratch::new("by-path");
     let path = scratch.0.join("measured/hardware/libScePad.json");
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
-    std::fs::write(&path, committed_text("libScePad.json")).expect("write");
+    std::fs::write(&path, synthetic_text("libScePad.json")).expect("write");
     assert!(atlas_format::validate::check_file(Path::new(&path), None).is_empty());
 }
 
 // --- ps4-abi ABI-27: a run that stamps its own provenance ------------------------------------------------
 
-const STAMPED: &str = "2026-09-24-orb91";
+/// The synthetic run that stamps its provenance: commit, package, title and firmware.
+const STAMPED: &str = "2026-01-11-synth-b";
+/// The synthetic runs' keys: sceKernelGetAppInfo's buffer and sceImeDialogInit's parameter block.
+const APPINFO: &str = "libkernel:G-MYv5erXaU:arg1";
+const IME_INIT: &str = "libSceImeDialog:NUeBrN7hzf0:arg0";
 
 #[test]
 fn a_stamp_that_agrees_with_its_record_is_kept() {
     let files = ingest_run_edited(STAMPED, |l| l, |r| r).expect("the control ingests");
     let kernel: Value = serde_json::from_str(&files["libkernel.json"]).expect("JSON");
     let stamp = &kernel["runs"][STAMPED]["stamp"];
-    assert_eq!(stamp["commit"], "5e9cebc");
+    assert_eq!(stamp["commit"], "0a1b2c3");
     assert_eq!(stamp["sw_version"], "0x11008001");
     // The console's file adds the deploy minute and date to the stem: a prefix match accepts it.
     ingest_run_edited(
         STAMPED,
         |l| l,
         |mut r| {
-            r["package"] = json!("g1smoke-ORBS00007-orb91-1617-20260924.pkg");
+            r["package"] = json!("synth-SYNT00001-b-0811-20260111.pkg");
             r
         },
     )
@@ -565,19 +616,15 @@ fn a_stamp_that_disagrees_with_its_record_is_refused() {
         }
     };
     refused(
-        ingest_run_edited(STAMPED, |l| l, edit("commit", json!("85220cd"))),
-        "the stamp says commit 5e9cebc",
+        ingest_run_edited(STAMPED, |l| l, edit("commit", json!("0a1b2c4"))),
+        "the stamp says commit 0a1b2c3",
     );
     refused(
-        ingest_run_edited(
-            STAMPED,
-            |l| l,
-            edit("package", json!("g1smoke-ORBS00007-orb90")),
-        ),
+        ingest_run_edited(STAMPED, |l| l, edit("package", json!("synth-SYNT00001-x"))),
         "does not begin with it",
     );
     refused(
-        ingest_run_edited(STAMPED, |l| l, edit("title", json!("ORBS00008"))),
+        ingest_run_edited(STAMPED, |l| l, edit("title", json!("SYNT00002"))),
         "the stamp says title",
     );
     refused(
@@ -626,8 +673,7 @@ fn stamped_firmware(line: &'static str) -> impl Fn(String) -> String {
 /// reaching the line at all.
 #[test]
 fn a_stamp_of_another_firmware_is_refused() {
-    let log =
-        std::fs::read_to_string(root().join(format!("hardware/{STAMPED}.klog"))).expect("log");
+    let log = std::fs::read_to_string(runs().join(format!("{STAMPED}.klog"))).expect("log");
     assert_ne!(
         log,
         stamped_firmware("x")(log.clone()),
@@ -658,7 +704,7 @@ fn a_stamp_of_another_firmware_is_refused() {
 /// AC1 for a run with no stamp: its record alone holds it to the reference.
 #[test]
 fn an_unstamped_run_is_held_to_the_reference_by_its_record() {
-    ingest_edited(|l| l, |r| r).expect("the control: abi89b, 11.00, ingests");
+    ingest_edited(|l| l, |r| r).expect("the control: the unstamped run, 11.00, ingests");
     refused(
         ingest_edited(
             |l| l,
@@ -681,33 +727,48 @@ fn an_unstamped_run_is_held_to_the_reference_by_its_record() {
     );
 }
 
-/// Every committed run carries the reference, and every stamp's SwVersion fields are marked a reading.
-#[test]
-fn every_committed_run_is_of_the_reference_and_every_stamp_a_reading() {
+/// What is wrong with a measured/hardware file's runs: one not of the reference firmware, or a stamp
+/// whose SwVersion fields do not say they are a reading. And how many stamps were seen.
+fn off_reference(name: &str, doc: &Value) -> (Vec<String>, usize) {
+    let mut wrong = Vec::new();
     let mut stamps = 0;
-    for name in [
-        "libkernel",
-        "libScePad",
-        "libSceImeDialog",
-        "libSceKeyboard",
-        "libSceUserService",
-        "libSceVideoOut",
-    ] {
-        let doc = committed(&format!("{name}.json"));
-        for (id, run) in doc["runs"].as_object().expect("runs") {
-            assert_eq!("11.00", run["reference_firmware"], "{name} {id}");
-            if run["stamp"].get("sw_version").is_some() {
-                stamps += 1;
-                assert!(
-                    run["stamp"]["read_as"]["is"]
-                        .as_str()
-                        .is_some_and(|s| s.starts_with("a reading, not a measurement")),
-                    "{name} {id}"
-                );
+    for (id, run) in doc["runs"].as_object().into_iter().flatten() {
+        if run["reference_firmware"] != "11.00" {
+            wrong.push(format!("{name} {id}: not of the reference firmware"));
+        }
+        if run["stamp"].get("sw_version").is_some() {
+            stamps += 1;
+            let reading = run["stamp"]["read_as"]["is"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("a reading, not a measurement"));
+            if !reading {
+                wrong.push(format!("{name} {id}: a stamp not marked a reading"));
             }
         }
     }
-    assert!(stamps > 0, "the check above saw a stamp");
+    (wrong, stamps)
+}
+
+/// A rule over orbdata's HEAD: every run carries the reference firmware, and every stamp's
+/// SwVersion fields are marked a reading. The controls: the synthetic stamped run's file passes
+/// with a stamp seen, and a planted broken copy of it (its run off the reference, its stamp's
+/// reading unmarked) is refused, each.
+#[test]
+fn every_run_at_head_is_of_the_reference_and_every_stamp_a_reading() {
+    for (name, doc) in head_files() {
+        assert_eq!(off_reference(&name, &doc).0, Vec::<String>::new());
+    }
+    let kernel = synthetic("libkernel.json");
+    assert_eq!(off_reference("libkernel.json", &kernel), (vec![], 1));
+    let mut off = kernel.clone();
+    off["runs"][STAMPED]["reference_firmware"] = json!("9.00");
+    assert_eq!(off_reference("libkernel.json", &off).0.len(), 1);
+    let mut unmarked = kernel;
+    unmarked["runs"][STAMPED]["stamp"]
+        .as_object_mut()
+        .expect("a stamp")
+        .remove("read_as");
+    assert_eq!(off_reference("libkernel.json", &unmarked).0.len(), 1);
 }
 
 #[test]
@@ -746,7 +807,7 @@ fn an_unmarked_sw_version_reading_is_refused() {
 
 #[test]
 fn the_harness_s_own_void_keeps_no_number() {
-    let pad = committed("libScePad.json");
+    let pad = synthetic("libScePad.json");
     let lightbar = &pad["void"][LIGHTBAR];
     let runs: Vec<&str> = lightbar["runs"]
         .as_array()
@@ -754,19 +815,10 @@ fn the_harness_s_own_void_keeps_no_number() {
         .iter()
         .filter_map(|r| r["run"].as_str())
         .collect();
-    assert_eq!(
-        runs,
-        [
-            "2026-09-24-abi89b",
-            STAMPED,
-            "2026-09-24-orb93a",
-            "2026-09-24-orb93b"
-        ]
-    );
+    assert_eq!(runs, [RUN, STAMPED]);
     // Every newer fill's floor line carries the control's answer after the search.
-    let ime = committed("libSceImeDialog.json");
-    let stamped: Vec<&Value> = ime["read_floors"]["libSceImeDialog:NUeBrN7hzf0:arg0"]
-        ["observations"]
+    let ime = synthetic("libSceImeDialog.json");
+    let stamped: Vec<&Value> = ime["read_floors"][IME_INIT]["observations"]
         .as_array()
         .expect("observations")
         .iter()
@@ -776,7 +828,7 @@ fn the_harness_s_own_void_keeps_no_number() {
     assert_eq!(3, stamped.len());
     assert!(stamped
         .iter()
-        .all(|f| f["post_control_rc"].is_string() && f["floor"] == 96));
+        .all(|f| f["post_control_rc"].is_string() && f["floor"] == 72));
 }
 
 #[test]
@@ -814,7 +866,8 @@ fn the_newer_line_forms_parse() {
 
 // --- ps4-abi ABI-27 AC3: bytes the harness sets itself -----------------------------------------------------
 
-const SWVER: &str = "2026-09-24-orb93a";
+/// The synthetic run whose target's first bytes are an input the harness sets.
+const SWVER: &str = "2026-01-12-synth-c";
 const SWVER_KEY: &str = "libkernel:Mv1zUObHvXI:arg0";
 
 #[test]
@@ -836,12 +889,10 @@ fn an_input_the_harness_sets_is_recorded_as_not_written_and_gives_no_size() {
             SWVER,
             |l| l,
             |mut r| {
-                for tag in ["swver", "swverbig"] {
-                    r["targets"][tag]
-                        .as_object_mut()
-                        .expect("target")
-                        .remove("input");
-                }
+                r["targets"]["swver"]
+                    .as_object_mut()
+                    .expect("target")
+                    .remove("input");
                 r
             },
         ),

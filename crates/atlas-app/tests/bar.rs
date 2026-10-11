@@ -13,11 +13,8 @@ use serde_json::json;
 
 mod bounds;
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
-/// The committed names/ and measured/ of libSceIme, copied into a scratch directory.
+/// The synthetic names document with sceImeOpen's one parameter typed and left unnamed, over the
+/// libSceIme measured for the tests (support::ime, decision-22), in a scratch directory.
 struct Tree(PathBuf);
 
 impl Tree {
@@ -27,9 +24,17 @@ impl Tree {
         for sub in ["names", "measured"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
-        for (sub, file) in [("names", "libSceIme.yaml"), ("measured", "libSceIme.json")] {
-            std::fs::copy(root().join(sub).join(file), dir.join(sub).join(file)).expect("copy");
-        }
+        let names = std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+            .expect("the synthetic names document");
+        let named = r#"{"name": "param", "type": "const SceImeParam *", "unsure": true, "sources": [{"for": ["name", "type"],"#;
+        assert!(names.contains(named), "sceImeOpen's parameter");
+        let unnamed = names.replacen(
+            named,
+            r#"{"type": "void *", "sources": [{"for": ["type"],"#,
+            1,
+        );
+        std::fs::write(dir.join("names/libSceIme.yaml"), unnamed).expect("write");
+        support::ime::write_measured(&dir.join("measured/libSceIme.json"));
         // Bounds a test writes, so sceImeOpen's list is exact: the declaration then shows it (ps4-abi ABI-97).
         bounds::plant_exact(&dir.join("measured/libSceIme.json"), bounds::IME_FIXED);
         Tree(dir)
@@ -142,18 +147,15 @@ fn the_declaration_follows_the_names_entry() {
     assert!(tree.header().contains("int32_t sceImeOpen(void *param);"));
 }
 
-/// ps4-abi ABI-97, option D: over the real measurement sceImeOpen's `(void *)` rests on a floor alone, so
+/// ps4-abi ABI-97, option D: over the measurement without planted bounds sceImeOpen's `(void *)`
+/// rests on a floor alone, so
 /// the declaration shows what the header declares, `sceImeOpen()`, the findings say it is pending and what
 /// it waits for, and the file still saves. The control is [`arg0_is_shown_and_never_written`],
 /// over planted bounds.
 #[test]
 fn a_pending_entry_is_shown_unspecified_and_says_what_it_waits_for() {
     let tree = Tree::new("pending");
-    std::fs::copy(
-        root().join("measured/libSceIme.json"),
-        tree.0.join("measured/libSceIme.json"),
-    )
-    .expect("the real measurement");
+    support::ime::write_measured(&tree.0.join("measured/libSceIme.json"));
     let mut session = tree.session();
     let nid = atlas_shared::nid("sceImeOpen");
     let shown = declared(&session, &nid);

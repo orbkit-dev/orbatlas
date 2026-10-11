@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-5.11, ATL-9.6: a project checked out from the reference data (`commands::project::checkout`)
-//! holds that commit's files byte for byte, its orbatlas.toml among them;
+//! ATL-5.11, ATL-9.6: a project checked out from the reference data (`commands::project::checkout`,
+//! at its clone's HEAD, decision-22) holds that commit's files byte for byte, its orbatlas.toml
+//! among them;
 //! what the checkout and the desktop's open refuse, each with its control. No store is read.
 
 mod support;
@@ -11,6 +12,10 @@ use std::path::PathBuf;
 
 use atlas_app::commands::project::{checkout, open, PROJECT_FILE};
 use atlas_app::commands::Locator;
+
+fn is_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
 
 struct Scratch(PathBuf);
 
@@ -38,21 +43,21 @@ fn a_checked_out_project_holds_the_commits_files_and_its_project_file() {
         &s.0,
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    // The project file is the commit's, and names this orbatlas's measuring digest.
+    // The project file is the commit's. (That it names this orbatlas's measuring digest is a rule
+    // of the data that goes red after a change of the measuring code until orbdata is regenerated:
+    // atlas-cli's store test, decision-22.)
     assert_eq!(
         std::fs::read(s.0.join(PROJECT_FILE)).expect("orbatlas.toml"),
         atlas_testkit::reference::file(PROJECT_FILE).expect("the commit's orbatlas.toml")
     );
-    assert_eq!(
-        project.file.orbatlas.measuring_digest,
-        atlas_app::commands::project::running().measuring_digest
-    );
-    // The data is the commit's, as the tests' own extraction reads it.
-    for rel in [
-        "measured/libSceRandom.json",
-        "names/libkernel.yaml",
-        "external/ps4libdoc/source.json",
-    ] {
+    assert!(is_hex(&project.file.orbatlas.measuring_digest));
+    // The data is the commit's, every file, as the tests' own extraction reads it.
+    let every: Vec<String> = atlas_testkit::reference::DATA
+        .iter()
+        .flat_map(|d| atlas_testkit::reference::listed(d))
+        .collect();
+    assert!(every.len() > 20, "{every:?}");
+    for rel in &every {
         assert_eq!(
             std::fs::read(s.0.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")),
             std::fs::read(support::root().join(rel)).expect("extracted"),
@@ -63,8 +68,8 @@ fn a_checked_out_project_holds_the_commits_files_and_its_project_file() {
         !s.0.join(".checkout.tar").exists(),
         "the archive is removed"
     );
-    // The controls: a directory that holds something, a commit the clone lacks, and a commit of
-    // the clone that is no project (its first, from before orbatlas.toml).
+    // The controls: a directory that holds something, a commit the clone lacks, and a commit that
+    // is no project (of a repository of the test's own, with no orbatlas.toml).
     let Err(again) = checkout(
         atlas_testkit::reference::dir(),
         atlas_testkit::reference::commit(),
@@ -78,14 +83,44 @@ fn a_checked_out_project_holds_the_commits_files_and_its_project_file() {
         panic!("no such commit is refused");
     };
     assert!(why.contains("git rev-parse"), "{why}");
-    let first = String::from_utf8(atlas_testkit::reference::git(&[
-        "rev-list",
-        "--max-parents=0",
-        atlas_testkit::reference::commit(),
-    ]))
-    .expect("UTF-8");
-    let first = first.lines().next().expect("a first commit");
-    let Err(why) = checkout(atlas_testkit::reference::dir(), first, &t.0) else {
+    let bare = Scratch::new("no-project");
+    std::fs::create_dir_all(bare.0.join("names")).expect("mkdir");
+    std::fs::write(bare.0.join("names/libX.yaml"), "library: \"libX\"\n").expect("written");
+    let git = |args: &[&str]| {
+        let o = atlas_testkit::git::git()
+            .arg("-C")
+            .arg(&bare.0)
+            .args([
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(
+            o.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+    };
+    git(&["init", "-q"]);
+    git(&["add", "names"]);
+    git(&[
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "no project",
+    ]);
+    let first = atlas_testkit::reference::head_of(&bare.0).expect("a commit");
+    let Err(why) = checkout(&bare.0, &first, &t.0) else {
         panic!("a commit without orbatlas.toml is refused");
     };
     assert!(why.contains("not a project"), "{why}");

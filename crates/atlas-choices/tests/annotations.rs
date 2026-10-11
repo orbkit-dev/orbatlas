@@ -12,8 +12,12 @@ mod support;
 use atlas_choices::annotations::{self, check, read, write, Register, Storage};
 use serde_json::{json, Map, Value};
 
+/// The measurement of libSceIme written by hand for the tests (atlas-testkit's
+/// synthetic/libSceIme.measured.json, decision-22: no file of the reference data is read here).
 fn measured() -> Value {
-    atlas_testkit::reference::json("measured/libSceIme.json")
+    let path = atlas_testkit::synthetic("libSceIme.measured.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).expect("JSON")
 }
 
 /// An address in libSceIme's image that no export has.

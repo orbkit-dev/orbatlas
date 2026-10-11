@@ -1,0 +1,12 @@
+{
+  "schema": "orbatlas-external/1",
+  "source": "none: written for the tests (atlas-testkit synthetic/hardware), no table of ps4libdoc's",
+  "path": "system/common/lib/libScePad.sprx",
+  "row": ["nid", "firmware", "name"],
+  "libraries": [
+    {"module": "libScePad", "library": "libScePad", "export": true, "symbols": [
+      ["YndgXqQVV7c", "1.05-9.00", "scePadReadState"],
+      ["RR4novUEENY", "1.05-9.00", "scePadSetLightBar"]
+    ]}
+  ]
+}

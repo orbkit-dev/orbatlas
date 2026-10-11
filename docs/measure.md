@@ -67,8 +67,9 @@ The reference's measured/ (22 libraries, 63 corpus files, 6 hardware files) rege
 half a minute on the owner's machine when the sweep cache is warm. After a change to the measuring
 code the cache is cold, and the run takes about 45 minutes.
 
-atlas-cli's store test holds `--all --check` to the reference's measured/, renamed by decision-11,
-on the owner's store. It replaced atlas-measure's tests/parity.rs.
+atlas-cli's store test holds `--all --check` to the reference's measured/ at its HEAD (decision-22),
+renamed by decision-11, on the owner's store, and another holds HEAD's measured/ to this orbatlas's
+measuring digest; both are red after a change to the measuring code until orbdata is regenerated. It replaced atlas-measure's tests/parity.rs.
 
 ## From the desktop
 

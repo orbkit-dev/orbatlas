@@ -286,6 +286,25 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   taken away. atlas-ui's tests/guide.rs draws the user's guide's screenshots over tiny's
   recordings in the shell's columns; `cargo xtask screenshots` writes them into docs/guide/img/,
   and every other run holds the committed images to what it draws, pixel for pixel (ATL-33).
+- **Data** (decision-22): the tests read orbdata at its clone's HEAD (`[reference]` in pins.toml
+  says where the clone is, never a commit; `atlas_testkit::reference` reads the committed state
+  through git, never the working tree), and hold it to rules only, each with a control that a
+  planted broken copy fails: check passes on every names and annotations file, every file reads in
+  orbatlas's schemas, and include/, man/ and the site generate from it, the same twice, the
+  headers compiling for the console. A test about one entry's content runs over synthetic data
+  (`atlas_app::tiny`, the testkit's modules and fixtures), never over an entry of orbdata.
+  Recordings (atlas-fake's, the generated outputs' `tiny-outputs.sha256`, the guide's and the
+  gallery's images) are made from synthetic data only and change only when code changes. A data
+  change that breaks a rule is a bug, in the data or in the code; an older orbatlas commit may
+  fail on a newer orbdata.
+- **Store tests** (`cargo xtask store-tests`): `measure --all --check` from the owner's store gives
+  HEAD's measured/, and HEAD's measured/ is at this orbatlas's measuring digest. Both go red after a
+  change of the measuring code until orbdata is regenerated, which is why they are not in `cargo
+  xtask test`: main stays green meanwhile.
+- **orbabi's freshness is orbabi's**, not a test of orbatlas's: when orbabi is regenerated from
+  orbdata's HEAD, `atlas-cli generate --check`, `manuals --check`, `libc-report --check` and
+  `site --check`, each `--out` pointed at orbabi's tree (`site` with `--include`), say whether its
+  committed outputs are what that HEAD generates.
 - **orbdata's gate**, not orbatlas's: that the data reproduces from the store with the pinned
   orbatlas.
 

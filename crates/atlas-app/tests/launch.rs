@@ -9,11 +9,9 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use atlas_app::launch::{self, Library};
+use atlas_shared::nid;
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_app::launch::{self, Library};
 
 struct Scratch(PathBuf);
 
@@ -69,14 +67,42 @@ fn every_measured_library_and_every_set_is_there_to_open() {
     assert_eq!(vec!["first"], listed.sets);
 }
 
+/// A project of the test's own: libSceIme and libkernel measured for the tests (support::ime,
+/// decision-22), and a set of two of libSceIme's functions and one of libkernel's.
+fn with_a_set(scratch: &Scratch) -> PathBuf {
+    let root = scratch.0.join("repo");
+    support::ime::project(&root);
+    support::ime::kernel_munmap(&root);
+    let mut known = support::ime::known();
+    known.push("sceKernelMunmap");
+    support::ime::ps4libdoc(&root, &known);
+    std::fs::create_dir_all(root.join("sets")).expect("mkdir");
+    std::fs::write(
+        root.join("sets/two-libraries.list"),
+        format!(
+            "schema {}\nlibSceIme:sceImeOpen  written for the tests\n\
+             libSceIme:sceImeClose  written for the tests\n\
+             libkernel:sceKernelMunmap  written for the tests\n",
+            atlas_choices::sets::SCHEMA
+        ),
+    )
+    .expect("write");
+    root
+}
+
 /// A set opens at the library that exports most of its functions, with every member it resolves to.
 /// The control: a set that does not exist is refused.
 #[test]
 fn a_set_opens_at_the_library_holding_most_of_it() {
-    let set = launch::set(&root(), &root().join("sets"), "orbsdk").expect("resolves");
-    assert_eq!("libkernel", set.library);
-    assert!(set.members.len() > 10, "{}", set.members.len());
-    assert!(set.members.iter().any(|(l, _)| l == "libkernel"));
+    let scratch = Scratch::new("set");
+    let root = with_a_set(&scratch);
+    let set = launch::set(&root, &root.join("sets"), "two-libraries").expect("resolves");
+    assert_eq!("libSceIme", set.library);
+    assert_eq!(3, set.members.len(), "{:?}", set.members);
+    assert!(set
+        .members
+        .iter()
+        .any(|(l, n)| l == "libkernel" && *n == nid("sceKernelMunmap")));
     let most = set
         .members
         .iter()
@@ -86,7 +112,7 @@ fn a_set_opens_at_the_library_holding_most_of_it() {
         let n = set.members.iter().filter(|(l, _)| l == other).count();
         assert!(n <= most, "{other} holds {n}, more than {most}");
     }
-    assert!(launch::set(&root(), &root().join("sets"), "nosuch").is_err());
+    assert!(launch::set(&root, &root.join("sets"), "nosuch").is_err());
 }
 
 /// ps4-abi ABI-136.4: a library opened by its name in a repository given relative to the working directory
@@ -95,13 +121,20 @@ fn a_set_opens_at_the_library_holding_most_of_it() {
 /// and a library that is not measured is refused before anything is opened.
 #[test]
 fn a_library_opened_in_a_relative_repository_shows_no_host_path() {
-    // The repository (ps4-abi's data, extracted) as a path relative to the working directory: up
-    // to the root, then down to it. What is shown outside that given path names no host path.
+    // A repository of the test's own (support::ime) as a path relative to the working directory:
+    // up to the root, then down to it. What is shown outside that given path names no host path.
     let here = std::env::current_dir()
         .expect("a working directory")
         .canonicalize()
         .expect("canonical");
-    let absolute = root().canonicalize().expect("root").display().to_string();
+    let scratch = Scratch::new("relative");
+    support::ime::project(&scratch.0);
+    let absolute = scratch
+        .0
+        .canonicalize()
+        .expect("root")
+        .display()
+        .to_string();
     let up = "../".repeat(here.components().count() - 1);
     let rel = format!("{up}{}", absolute.trim_start_matches('/'));
     assert!(Path::new(&rel).is_relative() && Path::new(&rel).join("names").is_dir());

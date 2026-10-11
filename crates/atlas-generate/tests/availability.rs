@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! include/orbis/availability.json held to measured/ (ps4-abi ABI-118, decision-29 §4): the committed file
-//! against the one reference root, and every key against a synthetic second firmware (tiny.c built
-//! twice, -DTINY_VERSIONS, as atlas-choices' recorded measurements hold it), each with a planted control: an
-//! export missing from the older root, a behaviour difference, and arms made identical or different.
+//! include/orbis/availability.json held to measured/ (ps4-abi ABI-118, decision-29 §4): the file
+//! generated from orbdata's HEAD held to a rule over every measured export (decision-22), and every
+//! key against a synthetic second firmware (tiny.c built twice, -DTINY_VERSIONS, as atlas-choices'
+//! recorded measurements hold it), each with a planted control: an export missing from the older
+//! root, a behaviour difference, arms made identical or different, and ps4libdoc's range from a
+//! module table written for the test.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -14,7 +16,7 @@ mod support;
 use atlas_format::firmware;
 use atlas_generate::availability::{self, availability};
 use atlas_generate::roots;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 const LIBRARY: &str = "libSceTiny";
 const GROWS: &str = "sceTinyGrows";
@@ -50,79 +52,62 @@ impl Drop for Scratch {
     }
 }
 
-// --- the committed file, over the one reference root ------------------------------------------------
+// --- the file generated from orbdata's HEAD: a rule over every export -----------------------------
 
-fn committed() -> Value {
-    let roots = roots::of_platform(
-        &root().join("measured"),
-        atlas_format::conventions::REFERENCE,
-    )
-    .expect("roots");
+/// The availability of the data at `root`, as `generate` writes it beside the headers.
+fn of(root: &std::path::Path) -> (Value, Vec<roots::Root>) {
+    let roots = roots::of_platform(&root.join("measured"), atlas_format::conventions::REFERENCE)
+        .expect("roots");
+    let newest = roots.last().expect("a root").dir.clone();
     let doc = availability(
         &roots,
-        &atlas_generate::generate::measured_libraries(&root().join("measured")),
-        Some(&root().join("external/ps4libdoc")),
+        &atlas_generate::generate::measured_libraries(&newest),
+        Some(&root.join("external/ps4libdoc")),
         firmware::ROWS,
         "ps4",
     )
     .expect("availability");
-    // The committed file, generated beside the reference (support::root).
-    let on_disk: Value = serde_json::from_str(
-        &std::fs::read_to_string(root().join("include/orbis/availability.json"))
-            .expect("include/orbis/availability.json"),
-    )
-    .expect("JSON");
-    assert_eq!(on_disk, doc, "the committed file is the generator's");
-    doc
+    (doc, roots)
 }
 
-fn measured(library: &str) -> Value {
-    serde_json::from_str(
-        &std::fs::read_to_string(root().join(format!("measured/{library}.json")))
-            .expect("committed"),
-    )
-    .expect("JSON")
-}
-
-/// With one root, every export exists since 11.00 and is as declared since 11.00; ps4libdoc's range
-/// sits in its own key; every measured export is listed and nothing else.
-#[test]
-fn with_one_root_every_export_is_since_the_reference() {
-    let doc = committed();
-    assert_eq!(availability::SCHEMA, doc["schema"]);
-    assert_eq!("11.00", doc["declared"]);
-    let libraries = doc["libraries"].as_object().expect("libraries");
-    assert_eq!(
-        atlas_generate::generate::measured_libraries(&root().join("measured")),
-        libraries.keys().cloned().collect::<Vec<_>>()
-    );
-    for (library, lib) in libraries {
-        let m = measured(library);
-        let exports = lib["exports"].as_object().expect("exports");
+/// What is wrong with `doc`, the availability of the data at `root` over `roots`: a library of the
+/// newest root's measured/ it lists otherwise, an export it adds or leaves out, an image other than
+/// the measured one at the newest firmware, an `exists_since` at a firmware no root measures, or
+/// a gate other than the record's own.
+fn faults(doc: &Value, roots: &[roots::Root]) -> Vec<String> {
+    let mut out = Vec::new();
+    let newest = roots.last().expect("a root");
+    let firmwares: Vec<&str> = roots.iter().map(|r| r.firmware.as_str()).collect();
+    let measured = atlas_generate::generate::measured_libraries(&newest.dir);
+    let libraries = doc["libraries"].as_object().cloned().unwrap_or_default();
+    if measured != libraries.keys().cloned().collect::<Vec<_>>() {
+        out.push(format!(
+            "libraries: {:?}",
+            libraries.keys().collect::<Vec<_>>()
+        ));
+    }
+    for (library, lib) in &libraries {
+        let Ok(m) = atlas_generate::generate::measured_for(&newest.dir, library) else {
+            out.push(format!("{library}: not measured"));
+            continue;
+        };
+        let exports = lib["exports"].as_object().cloned().unwrap_or_default();
         let nids: Vec<&String> = m["functions"]
             .as_object()
-            .expect("functions")
-            .keys()
-            .collect();
-        assert_eq!(nids, exports.keys().collect::<Vec<_>>(), "{library}");
-        assert_eq!(m["image"]["sha256"], lib["images"]["11.00"]["sha256"]);
-        for (nid, e) in exports {
-            assert_eq!("11.00", e["exists_since"]["firmware"], "{library} {nid}");
-            assert_eq!(
-                format!("measured/{library}.json"),
-                e["exists_since"]["image"],
-                "{library} {nid}"
-            );
-            assert_eq!("11.00", e["as_declared_since"], "{library} {nid}");
-            assert_eq!(
-                Value::Null,
-                e["sdk_since"],
-                "the reference row states no SDK"
-            );
-            assert!(e.get("absent_in").is_none() && e["differs"] == serde_json::json!([]));
-            // Held to the record's own gates: each threshold, and for one gate its arms' differs.
-            let g = &m["functions"][nid]["sdk_gates"];
-            let thresholds: Vec<&Value> = g["gates"]
+            .map(|f| f.keys().collect())
+            .unwrap_or_default();
+        if nids != exports.keys().collect::<Vec<_>>() {
+            out.push(format!("{library}: the exports"));
+        }
+        if m["image"]["sha256"] != lib["images"][&newest.firmware]["sha256"] {
+            out.push(format!("{library}: the image at {}", newest.firmware));
+        }
+        for (nid, e) in &exports {
+            let since = e["exists_since"]["firmware"].as_str().unwrap_or("");
+            if !firmwares.contains(&since) {
+                out.push(format!("{library} {nid}: exists since {since}"));
+            }
+            let thresholds: Vec<&Value> = m["functions"][nid]["sdk_gates"]["gates"]
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -130,48 +115,95 @@ fn with_one_root_every_export_is_since_the_reference() {
                 .collect();
             let listed: Vec<&Value> = e["gates"]
                 .as_array()
-                .expect("gates")
-                .iter()
+                .into_iter()
+                .flatten()
                 .map(|x| &x["threshold"])
                 .collect();
-            assert_eq!(thresholds, listed, "{library} {nid}");
-            if thresholds.len() == 1 {
-                let differs = !g["differs"].as_array().expect("differs").is_empty();
-                assert_eq!(
-                    Value::Bool(differs),
-                    e["gates"][0]["arms_differ"],
-                    "{library} {nid}"
-                );
+            if thresholds != listed {
+                out.push(format!("{library} {nid}: the gates"));
             }
         }
     }
-    // ps4libdoc's name and range, apart from what is measured.
-    let modlist =
-        &doc["libraries"]["libkernel"]["exports"][atlas_shared::nid("sceKernelGetModuleList")];
-    assert_eq!("sceKernelGetModuleList", modlist["ps4libdoc"]["name"]);
-    assert!(modlist["ps4libdoc"]["firmware"].is_string(), "{modlist}");
+    out
 }
 
-/// sceKernelGetModuleList's gate (ps4-abi ABI-85, ABI-112): 592 below 0x05000000, 659 from it.
+/// decision-22, a rule over orbdata's HEAD: the availability generated from it lists every
+/// measured export of the newest root and nothing else, each since a firmware a root measures, the
+/// image the newest root measured, and each export's own gates; include/orbis/availability.json
+/// beside the headers is that document. The control: a planted export, a planted gate and an export
+/// taken away are each found.
 #[test]
-fn the_module_list_gate_is_listed_with_its_measured_arms() {
-    let doc = committed();
-    let e = &doc["libraries"]["libkernel"]["exports"][atlas_shared::nid("sceKernelGetModuleList")];
+fn every_measured_export_is_listed_with_its_measured_facts() {
+    let (doc, roots) = of(&root());
+    assert_eq!(availability::SCHEMA, doc["schema"]);
+    let on_disk: Value = serde_json::from_str(
+        &std::fs::read_to_string(root().join("include/orbis/availability.json"))
+            .expect("include/orbis/availability.json"),
+    )
+    .expect("JSON");
     assert_eq!(
-        serde_json::json!([{
-            "threshold": "0x05000000",
-            "at": "0x2c7f3",
-            "in": "0x2c7b0",
-            "arms_differ": true,
-            "what": ["stub_calls [592] below 0x05000000, [659] from it"],
-        }]),
-        e["gates"]
+        on_disk, doc,
+        "the file beside the headers is the generator's"
     );
-    let m = measured("libkernel");
-    assert_eq!(
-        serde_json::json!(["stub_calls"]),
-        m["functions"][atlas_shared::nid("sceKernelGetModuleList")]["sdk_gates"]["differs"]
-    );
+    assert_eq!(Vec::<String>::new(), faults(&doc, &roots));
+
+    let (library, lib) = doc["libraries"]
+        .as_object()
+        .and_then(|l| l.iter().next())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .expect("a library");
+    let first = lib["exports"]
+        .as_object()
+        .and_then(|e| e.keys().next().cloned())
+        .expect("an export");
+    let mut planted = doc.clone();
+    planted["libraries"][&library]["exports"]["AAAAAAAAAAA"] = json!({});
+    assert!(!faults(&planted, &roots).is_empty(), "a planted export");
+    let mut gated = doc.clone();
+    gated["libraries"][&library]["exports"][&first]["gates"] = json!([{"threshold": "0x01000000"}]);
+    assert!(!faults(&gated, &roots).is_empty(), "a planted gate");
+    let mut less = doc;
+    less["libraries"][&library]["exports"]
+        .as_object_mut()
+        .expect("exports")
+        .remove(&first);
+    assert!(!faults(&less, &roots).is_empty(), "an export taken away");
+}
+
+/// ps4libdoc's name and range sit in their own key, apart from what is measured: over tiny's
+/// recorded measurement with a module table written for the test that lists sceTinySdkGate from
+/// 1.05 to 9.00. The control: an export the table does not list has none.
+#[test]
+fn ps4libdocs_name_and_range_are_apart_from_what_is_measured() {
+    let (_, newer) = docs();
+    let s = Scratch::new("ps4libdoc");
+    std::fs::create_dir_all(s.join("measured")).expect("mkdir");
+    std::fs::write(
+        s.join(&format!("measured/{LIBRARY}.json")),
+        newer.to_string(),
+    )
+    .expect("write");
+    let source = newer["image"]["source_path"]
+        .as_str()
+        .expect("a source path");
+    let table = s.join(&format!(
+        "external/ps4libdoc/{}.json",
+        source.trim_start_matches('/')
+    ));
+    std::fs::create_dir_all(table.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(
+        &table,
+        json!({"libraries": [{"library": LIBRARY, "export": true,
+                              "symbols": [[atlas_shared::nid(GATE), "1.05-9.00", GATE]]}]})
+        .to_string(),
+    )
+    .expect("write");
+    let (doc, _) = of(&s.0);
+    let gate = export(&doc, GATE);
+    assert_eq!(GATE, gate["ps4libdoc"]["name"], "{gate}");
+    assert_eq!("1.05-9.00", gate["ps4libdoc"]["firmware"], "{gate}");
+    assert_eq!("11.00", gate["exists_since"]["firmware"]);
+    assert_eq!(Value::Null, export(&doc, GROWS)["ps4libdoc"]);
 }
 
 // --- a synthetic second firmware -----------------------------------------------------------------

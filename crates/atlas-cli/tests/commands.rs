@@ -1,15 +1,20 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-5.11: atlas-cli's check, generate, manuals, libc-report and validate over the project the
-//! reference data commits (orbdata, ATL-9.6) give the recorded outputs and ps4-abi's verdicts (carried from
-//! ps4-abi's probe-cli tests check_command.rs, validate_command.rs and usage.rs at f6c51e4). Each
-//! command runs in the project, as ps4-abi's ran in its repository; each check has its control.
+//! ATL-5.11: atlas-cli's check, generate, manuals, libc-report, site, validate and resave over the
+//! project the reference data commits (orbdata at its clone's HEAD, decision-22), held to rules
+//! that hold for any valid data, never to a recording of it: check passes on every names and
+//! annotations file, every measured file validates, the outputs are written and each `--check`
+//! then passes, and generated again they are the same (carried from ps4-abi's probe-cli tests
+//! check_command.rs, validate_command.rs and usage.rs at f6c51e4). What check says of one entry is
+//! held over the test names document and a measurement written for the tests (atlas-testkit's
+//! synthetic/). Each command runs in the project, as ps4-abi's ran in its repository; each check
+//! has its control, a planted broken copy.
 
 #[path = "../../orbatlas/tests/support/mod.rs"]
 mod support;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn cli(dir: &Path, args: &[&str]) -> Output {
@@ -29,15 +34,130 @@ fn err(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
+/// The libraries `dir`'s names/ names, by its files, sorted.
+fn named(dir: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(dir.join("names"))
+        .expect("names/")
+        .flatten()
+        .filter_map(|e| {
+            e.file_name()
+                .to_str()
+                .and_then(|n| n.strip_suffix(".yaml"))
+                .map(str::to_string)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Every file below `dir` whose name ends with `suffix`, by its path relative to `root`, sorted.
+fn files_ending(dir: &Path, root: &Path, suffix: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(at) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&at) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.to_string_lossy().ends_with(suffix) {
+                let rel = path.strip_prefix(root).expect("below").display();
+                out.push(rel.to_string());
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Every file of `dir` directly in it (not below), sorted.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    out.sort();
+    out
+}
+
+/// `names` with its first function renamed to a name nothing measures, and that name.
+fn first_function_misnamed(names: &str) -> (String, String) {
+    let line = names
+        .lines()
+        .find(|l| l.starts_with("- function: \""))
+        .expect("a names file with a function");
+    let function = line
+        .trim_start_matches("- function: \"")
+        .trim_end_matches('"');
+    let misnamed = format!("{function}Planted");
+    let text = names.replacen(line, &format!("- function: \"{misnamed}\""), 1);
+    (text, misnamed)
+}
+
+/// check over every names file of HEAD, each with its measured file: each is consistent, and
+/// check reads the corpora beside it. The control, a planted broken copy: a names file whose
+/// first function is renamed to a name nothing measures is refused, `not-measured`.
 #[test]
-fn check_exits_zero_on_the_committed_pair_and_one_on_a_planted_contradiction() {
+fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
     let p = support::project();
-    let ok = cli(
-        p,
-        &["check", "names/libSceIme.yaml", "measured/libSceIme.json"],
-    );
+    let libraries = named(p);
+    assert!(!libraries.is_empty(), "no names file at HEAD");
+    for lib in &libraries {
+        let names = format!("names/{lib}.yaml");
+        let measured = format!("measured/{lib}.json");
+        let o = cli(p, &["check", &names, &measured]);
+        assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
+        assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
+        if p.join("measured/callers").is_dir() {
+            assert!(
+                out(&o).contains("measured/callers/"),
+                "{lib}: the corpora are read: {}",
+                out(&o)
+            );
+        }
+    }
+
+    let s = support::Scratch::new("check");
+    std::fs::create_dir_all(&s.0).expect("a scratch directory");
+    let lib = &libraries[0];
+    let text = std::fs::read_to_string(p.join(format!("names/{lib}.yaml"))).expect("names");
+    let (planted, misnamed) = first_function_misnamed(&text);
+    let bad = s.join("misnamed.yaml");
+    std::fs::write(&bad, planted).expect("write");
+    let m = p.join(format!("measured/{lib}.json"));
+    let done = cli(p, &["check", bad.to_str().unwrap(), m.to_str().unwrap()]);
+    assert_eq!(Some(1), done.status.code(), "{}", out(&done));
+    assert!(err(&done).contains("not-measured"), "{}", err(&done));
+    assert!(err(&done).contains(&misnamed), "{}", err(&done));
+}
+
+/// The test names document (atlas-testkit's synthetic/libSceIme.names.yaml) and the measurement
+/// written for the tests beside it, copied into `dir`: what check says of one entry is held over
+/// them, never over an entry of the reference.
+fn synthetic_pair(dir: &Path) -> (PathBuf, PathBuf) {
+    let synthetic = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atlas-testkit/synthetic");
+    let names = dir.join("libSceIme.yaml");
+    let measured = dir.join("libSceIme.json");
+    std::fs::create_dir_all(dir).expect("a scratch directory");
+    std::fs::copy(synthetic.join("libSceIme.names.yaml"), &names).expect("the names document");
+    std::fs::copy(synthetic.join("libSceIme.measured.json"), &measured).expect("the measurement");
+    (names, measured)
+}
+
+/// ps4-abi ABI-97, option D, over the synthetic pair: an entry whose fixed list waits for exact
+/// arity is listed pending, exit 0. The controls: a misspelled function is `not-measured`, and a
+/// parameter taken away where the floor is higher is `fewer-than-the-floor`, each exit 1.
+#[test]
+fn check_lists_what_waits_and_refuses_a_planted_contradiction() {
+    let s = support::Scratch::new("check-synthetic");
+    let (names, measured) = synthetic_pair(&s.0);
+    let m = measured.to_str().unwrap();
+    let ok = cli(&s.0, &["check", names.to_str().unwrap(), m]);
     assert_eq!(Some(0), ok.status.code(), "{}", err(&ok));
-    // ps4-abi ABI-97, option D: sceImeOpen's (void *) waits for exact arity, listed, exit 0.
     assert!(
         out(&ok).contains(
             "functions.sceImeOpen.params: pending: waiting for exact arity: no-arity-ceiling"
@@ -46,29 +166,23 @@ fn check_exits_zero_on_the_committed_pair_and_one_on_a_planted_contradiction() {
         out(&ok)
     );
     assert!(out(&ok).contains("pending, declared sceFoo() until measured"));
-    // What check reads beside the measured file: the corpora and the console's run.
-    assert!(
-        out(&ok).contains("measured/callers/"),
-        "the corpora are read: {}",
-        out(&ok)
-    );
 
-    let s = support::Scratch::new("check");
-    std::fs::create_dir_all(&s.0).expect("a scratch directory");
-    let text = std::fs::read_to_string(p.join("names/libSceIme.yaml")).expect("the names file");
+    let text = std::fs::read_to_string(&names).expect("the names file");
     let bad = s.join("misspelled.yaml");
     std::fs::write(&bad, text.replace("sceImeOpen", "sceImeopen")).expect("write");
-    let m = p.join("measured/libSceIme.json");
-    let done = cli(p, &["check", bad.to_str().unwrap(), m.to_str().unwrap()]);
+    let done = cli(&s.0, &["check", bad.to_str().unwrap(), m]);
     assert_eq!(Some(1), done.status.code(), "{}", out(&done));
     assert!(err(&done).contains("not-measured"), "{}", err(&done));
 
     // sceImeGetPanelSize's third parameter gone: two where the floor is three.
-    let third: Vec<&str> = text.lines().filter(|l| l.contains("classes[2]")).collect();
+    let third: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("\"name\": \"height\""))
+        .collect();
     assert_eq!(1, third.len());
     let fewer = s.join("fewer.yaml");
     std::fs::write(&fewer, text.replace(&format!("{}\n", third[0]), "")).expect("write");
-    let done = cli(p, &["check", fewer.to_str().unwrap(), m.to_str().unwrap()]);
+    let done = cli(&s.0, &["check", fewer.to_str().unwrap(), m]);
     assert_eq!(Some(1), done.status.code());
     assert!(
         err(&done).contains("fewer-than-the-floor"),
@@ -78,36 +192,38 @@ fn check_exits_zero_on_the_committed_pair_and_one_on_a_planted_contradiction() {
 }
 
 /// ATL-54 AC7: an entry marked ready that the header declares with unspecified arguments is a
-/// fault, exit 1; what a ready entry still misses is listed, exit 0. The control is the committed
-/// libkernel, whose ready entries are declared and miss something still.
+/// fault, exit 1. On HEAD, no names file has one (a rule of the data). The control, over the
+/// synthetic pair: sceImeClose, declared unspecified, marked ready, is refused.
 #[test]
-fn check_fails_ready_on_an_unspecified_declaration_and_lists_what_ready_still_misses() {
+fn check_fails_ready_on_an_unspecified_declaration() {
     let p = support::project();
-    let o = cli(
-        p,
-        &["check", "names/libkernel.yaml", "measured/libkernel.json"],
-    );
-    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    assert!(
-        out(&o).contains(".ready: ready-but-missing: "),
-        "{}",
-        out(&o)
-    );
-    assert!(!err(&o).contains("ready-but-unspecified"), "{}", err(&o));
+    for lib in named(p) {
+        let o = cli(
+            p,
+            &[
+                "check",
+                &format!("names/{lib}.yaml"),
+                &format!("measured/{lib}.json"),
+            ],
+        );
+        assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
+        assert!(!err(&o).contains("ready-but-unspecified"), "{}", err(&o));
+    }
 
     let s = support::Scratch::new("ready-unspecified");
-    std::fs::create_dir_all(&s.0).expect("a scratch directory");
-    let text = std::fs::read_to_string(p.join("names/libSceIme.yaml")).expect("the names file");
+    let (names, measured) = synthetic_pair(&s.0);
+    let text = std::fs::read_to_string(&names).expect("the names file");
     let close = "- function: \"sceImeClose\"\n";
     assert!(text.contains(close));
-    let marked = s.join("ready.yaml");
     std::fs::write(
-        &marked,
+        &names,
         text.replace(close, &format!("{close}  ready: true\n")),
     )
     .expect("write");
-    let m = p.join("measured/libSceIme.json");
-    let done = cli(p, &["check", marked.to_str().unwrap(), m.to_str().unwrap()]);
+    let done = cli(
+        &s.0,
+        &["check", names.to_str().unwrap(), measured.to_str().unwrap()],
+    );
     assert_eq!(Some(1), done.status.code(), "{}", out(&done));
     assert!(
         err(&done).contains("functions.sceImeClose.ready: ready-but-unspecified: "),
@@ -116,90 +232,76 @@ fn check_fails_ready_on_an_unspecified_declaration_and_lists_what_ready_still_mi
     );
 }
 
+/// check over every annotations file of HEAD is consistent; one written here, for the image of the
+/// first library HEAD measures, at its firmware, is held to its measured file, found beside
+/// annotations/ (ps4-abi decision-38). The controls: another image's sha256, and a firmware nothing
+/// measured, are refused.
 #[test]
-fn every_committed_names_and_annotations_file_is_consistent() {
+fn every_committed_annotations_file_is_consistent() {
     let p = support::project();
-    for lib in ["libSceIme", "libSceRandom", "libkernel"] {
-        let names = format!("names/{lib}.yaml");
-        let measured = format!("measured/{lib}.json");
-        let o = cli(p, &["check", &names, &measured]);
-        assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
-        assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
+    for rel in files_ending(&p.join("annotations"), p, ".yaml") {
+        let o = cli(p, &["check", &rel]);
+        assert_eq!(Some(0), o.status.code(), "{rel}: {}{}", out(&o), err(&o));
     }
-    // The reference holds no annotations file: one written here, for libSceRandom's image at 11.00, is
-    // held to measured/libSceRandom.json, found beside annotations/ (ps4-abi decision-38).
     let s = support::Scratch::project("annotations");
-    let m: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(s.join("measured/libSceRandom.json")).expect("measured"),
-    )
-    .expect("JSON");
+    let first = files_in(&s.join("measured"))
+        .into_iter()
+        .find(|f| f.extension().is_some_and(|e| e == "json"))
+        .expect("a measured file");
+    let library = first.file_stem().unwrap().to_string_lossy().into_owned();
+    let m: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&first).expect("measured")).expect("JSON");
+    let firmware = m["image"]["firmware"].as_str().expect("a firmware");
     let file = |sha: &str| {
         format!(
-            "schema: \"orbatlas-annotations/1\"\nlibrary: \"libSceRandom\"\nimage: {}\n",
+            "schema: \"orbatlas-annotations/1\"\nlibrary: \"{library}\"\nimage: {}\n",
             serde_json::json!({"path": m["image"]["source_path"], "sha256": sha})
         )
     };
-    let path = s.join("annotations/ps4/11.00/libSceRandom.yaml");
+    let rel = format!("annotations/ps4/{firmware}/{library}.yaml");
+    let path = s.join(&rel);
     std::fs::create_dir_all(path.parent().unwrap()).expect("mkdir");
     std::fs::write(
         &path,
         file(m["image"]["sha256"].as_str().expect("a sha256")),
     )
     .expect("write");
-    let rel = "annotations/ps4/11.00/libSceRandom.yaml";
-    let o = cli(&s.0, &["check", rel]);
+    let o = cli(&s.0, &["check", &rel]);
     assert_eq!(Some(0), o.status.code(), "{}{}", out(&o), err(&o));
     assert!(
-        out(&o).contains("consistent with") && out(&o).contains("measured/libSceRandom.json"),
+        out(&o).contains("consistent with")
+            && out(&o).contains(&format!("measured/{library}.json")),
         "{}",
         out(&o)
     );
-    // The controls: another image's sha256, and a firmware nothing measured, are refused.
     std::fs::write(&path, file(&"0".repeat(64))).expect("write");
-    let o = cli(&s.0, &["check", rel]);
+    let o = cli(&s.0, &["check", &rel]);
     assert_eq!(Some(1), o.status.code(), "{}", out(&o));
-    let lost = s.join("annotations/ps4/0.01/libSceRandom.yaml");
-    std::fs::create_dir_all(lost.parent().unwrap()).expect("mkdir");
-    std::fs::copy(&path, &lost).expect("copied");
-    let o = cli(&s.0, &["check", "annotations/ps4/0.01/libSceRandom.yaml"]);
+    let lost = format!("annotations/ps4/0.01/{library}.yaml");
+    std::fs::create_dir_all(s.join(&lost).parent().unwrap()).expect("mkdir");
+    std::fs::copy(&path, s.join(&lost)).expect("copied");
+    let o = cli(&s.0, &["check", &lost]);
     assert_eq!(Some(1), o.status.code(), "{}", out(&o));
     assert!(
-        err(&o).contains("no measurement of libSceRandom at ps4 0.01"),
+        err(&o).contains(&format!("no measurement of {library} at ps4 0.01")),
         "{}",
         err(&o)
     );
 }
 
-/// The sha256 of every output atlas-generate's tests hold the generator to, by path
-/// (atlas-generate's tests/recorded/outputs.sha256: include/, man/ and the site from the reference).
-fn recorded() -> std::collections::BTreeMap<String, String> {
-    include_str!("../../atlas-generate/tests/recorded/outputs.sha256")
-        .lines()
-        .map(|l| {
-            let (sha, path) = l.split_once("  ").expect("sha256  path");
-            (path.to_string(), sha.to_string())
-        })
-        .collect()
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    use sha2::Digest;
-    format!("{:x}", sha2::Sha256::digest(bytes))
-}
-
-/// The libraries of [`small`]'s project: each has a names file in the reference.
-const SMALL: &[&str] = &["libSceIme", "libSceRandom"];
-
-/// A project of the reference's cut to [`SMALL`] (ATL-26): measured/, its corpora and hardware
-/// files and names/ of those libraries only, the rest of the reference whole. A test of how a
-/// `--check` finds a stale output needs a project, not the whole of the data, and generates from
-/// this one in a second instead of minutes; that the whole reference gives the recorded outputs is
-/// `generate_manuals_and_libc_report_write_the_recorded_outputs`'s to hold.
-fn small(name: &str) -> support::Scratch {
+/// A project of HEAD's cut to the first two libraries its names/ names (ATL-26): measured/, its
+/// corpora and hardware files and names/ of those libraries only, the rest of HEAD whole. A test
+/// of how a `--check` finds a stale output needs a project, not the whole of the data, and
+/// generates from this one in a second instead of minutes; that the whole of HEAD generates is
+/// `generate_manuals_and_libc_report_write_outputs_each_check_then_passes`'s to hold.
+fn small(name: &str) -> (support::Scratch, Vec<String>) {
     let s = support::Scratch::project(name);
+    let libraries: Vec<String> = named(&s.0).into_iter().take(2).collect();
+    assert!(!libraries.is_empty(), "no names file at HEAD");
     let kept = |file: &Path| {
         let stem = file.file_stem().and_then(|f| f.to_str()).unwrap_or("");
-        SMALL.contains(&stem) || !(file.extension().is_some_and(|e| e == "json" || e == "yaml"))
+        libraries.iter().any(|l| l == stem)
+            || !(file.extension().is_some_and(|e| e == "json" || e == "yaml"))
     };
     let mut pending = vec![s.join("measured"), s.join("names")];
     while let Some(dir) = pending.pop() {
@@ -212,38 +314,38 @@ fn small(name: &str) -> support::Scratch {
             }
         }
     }
-    s
+    (s, libraries)
 }
 
-/// The control of [`small`]: its project generates the headers of [`SMALL`] and nothing of another
-/// library, where the whole reference's has more.
+/// The library headers in `dir`: neither a names header nor types.h nor kernel_error.h.
+fn library_headers(dir: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .expect("written")
+        .flatten()
+        .map(|f| f.file_name().to_string_lossy().into_owned())
+        .filter(|n| {
+            n.ends_with(".h") && !n.ends_with(".names.h") && n != "types.h" && n != "kernel_error.h"
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The control of [`small`]: its project generates the headers of its libraries and nothing of
+/// another, where the whole of HEAD measures more.
 #[test]
 fn a_small_project_generates_its_libraries_only() {
-    let headers = |dir: &Path| -> Vec<String> {
-        let mut out: Vec<String> = std::fs::read_dir(dir)
-            .expect("written")
-            .flatten()
-            .map(|f| f.file_name().to_string_lossy().into_owned())
-            .filter(|n| {
-                n.ends_with(".h")
-                    && !n.ends_with(".names.h")
-                    && n != "types.h"
-                    && n != "kernel_error.h"
-            })
-            .collect();
-        out.sort();
-        out
-    };
-    let s = small("small");
+    let (s, libraries) = small("small");
     let into = s.join("written");
     let o = cli(&s.0, &["generate", "--out", into.to_str().unwrap()]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    assert_eq!(headers(&into), ["libSceIme.h", "libSceRandom.h"]);
-    let whole = recorded()
-        .keys()
-        .filter(|p| p.starts_with("include/orbis/lib") && !p.ends_with(".names.h"))
+    let wanted: Vec<String> = libraries.iter().map(|l| format!("{l}.h")).collect();
+    assert_eq!(library_headers(&into), wanted);
+    let whole = files_in(&support::project().join("measured"))
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "json"))
         .count();
-    assert!(whole > 10, "{whole}");
+    assert!(whole > libraries.len(), "{whole}");
 }
 
 /// `generate`, `manuals` and `libc-report` run in `dir`, writing the outputs into the project.
@@ -254,12 +356,13 @@ fn write_outputs(dir: &Path) {
     }
 }
 
-/// In a project the reference commits, which holds no outputs (they are orbabi's), `generate`,
-/// `manuals` and `libc-report` write include/ and man/, each file what atlas-generate's tests
-/// recorded, and each `--check` then passes. The control: before they are written, each check
-/// fails.
+/// In the project HEAD commits, which holds no outputs (they are orbabi's), `generate`, `manuals`
+/// and `libc-report` write include/ and man/, and each `--check` then passes; generated again into
+/// an empty directory the headers are the same, file for file. Every header says what it was
+/// generated from: the project, which no git holds here, and the orbatlas its orbatlas.toml
+/// records (ATL-34). The control: before they are written, each check fails.
 #[test]
-fn generate_manuals_and_libc_report_write_the_recorded_outputs() {
+fn generate_manuals_and_libc_report_write_outputs_each_check_then_passes() {
     let s = support::Scratch::project("outputs");
     assert!(!s.join("include").exists() && !s.join("man").exists());
     let checks = [
@@ -276,83 +379,87 @@ fn generate_manuals_and_libc_report_write_the_recorded_outputs() {
         let o = cli(&s.0, line);
         assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
     }
-    let recorded = recorded();
-    let mut n = 0;
-    for (path, sha) in recorded
-        .iter()
-        .filter(|(p, _)| p.starts_with("include/") || p.starts_with("man/"))
-    {
-        let bytes = std::fs::read(s.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
-        assert_eq!(*sha, sha256(&bytes), "{path} is not the recorded one");
-        n += 1;
-    }
-    assert!(n > 160, "{n}");
-    // Every header says what it was generated from: the project, which no git holds here, and the
-    // orbatlas its orbatlas.toml records (ATL-34).
-    let random = std::fs::read_to_string(s.join("include/orbis/libSceRandom.h")).expect("a header");
+    let headers = library_headers(&s.join("include/orbis"));
+    assert!(!headers.is_empty(), "no header written");
     assert!(
-        random.contains("generated by orbatlas from orbdata at no commit")
-            && random.contains("measured by orbatlas 0dce9b460dcf982d1a4c046d1f1ae05bdc905759"),
-        "{random}"
+        !files_ending(&s.join("man"), &s.0, "").is_empty(),
+        "no page"
+    );
+    let project: String = std::fs::read_to_string(s.join("orbatlas.toml")).expect("orbatlas.toml");
+    let commit = project
+        .lines()
+        .find_map(|l| l.strip_prefix("commit = \""))
+        .and_then(|l| l.strip_suffix('"'))
+        .expect("orbatlas.toml records an orbatlas commit");
+    let first = std::fs::read_to_string(s.join("include/orbis").join(&headers[0])).expect("read");
+    assert!(
+        first.contains("generated by orbatlas from orbdata at no commit")
+            && first.contains(&format!("measured by orbatlas {commit}")),
+        "{first}"
     );
     // What generate writes into an empty directory is the same, file by file.
     let into = s.join("written");
     let o = cli(&s.0, &["generate", "--out", into.to_str().unwrap()]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    for f in std::fs::read_dir(&into).expect("written").flatten() {
-        let path = format!("include/orbis/{}", f.file_name().to_string_lossy());
-        assert_eq!(
-            recorded.get(&path),
-            Some(&sha256(&std::fs::read(f.path()).expect("written"))),
-            "{path}"
+    let written = files_in(&into);
+    assert_eq!(written.len(), files_in(&s.join("include/orbis")).len());
+    for f in written {
+        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            std::fs::read(&f).expect("written")
+                == std::fs::read(s.join("include/orbis").join(&name)).expect("written"),
+            "{name} differs generated again"
         );
     }
 }
 
-/// Over [`small`]'s project.
+/// Over [`small`]'s project: its first names file taken away makes its header stale (no longer
+/// what generate writes); a file
+/// generate never writes, beside the headers, is stale too; and so is a manual page changed by
+/// hand.
 #[test]
 fn control_a_changed_names_file_or_a_stale_header_is_reported() {
-    let s = small("stale");
+    let (s, libraries) = small("stale");
     write_outputs(&s.0);
-    let names = s.join("names/libSceRandom.yaml");
+    let lib = &libraries[0];
+    let names = s.join(format!("names/{lib}.yaml"));
     let text = std::fs::read_to_string(&names).expect("the names file");
-    let renamed = text.replacen(r#""name": "buf""#, r#""name": "bytes""#, 1);
-    assert_ne!(renamed, text);
-    std::fs::write(&names, renamed).expect("written");
+    std::fs::remove_file(&names).expect("removed");
     let o = cli(&s.0, &["generate", "--check"]);
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
     assert!(
-        err(&o).contains("libSceRandom.h: not what generate would write now"),
+        err(&o).contains(&format!("include/orbis/{lib}.h: ")),
         "{}",
         err(&o)
     );
-    // A file generate never writes, beside the headers, is stale too.
     std::fs::write(&names, text).expect("restored");
     std::fs::write(s.join("include/orbis/planted.h"), "x").expect("planted");
     let o = cli(&s.0, &["generate", "--check"]);
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
     assert!(err(&o).contains("planted.h: generate writes no such file"));
-    // And a manual page changed by hand.
     std::fs::remove_file(s.join("include/orbis/planted.h")).expect("removed");
-    let page = s.join("man/man3/sceRandomGetRandomNumber.3");
+    let pages = files_ending(&s.join("man/man3"), &s.0, ".3");
+    let page = s.join(&pages[0]);
     std::fs::write(&page, "changed\n").expect("changed");
     let o = cli(&s.0, &["manuals", "--check"]);
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
-    assert!(err(&o).contains("sceRandomGetRandomNumber.3: not what manuals would write now"));
+    let name = page.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        err(&o).contains(&format!("{name}: not what manuals would write now")),
+        "{}",
+        err(&o)
+    );
 }
 
 #[test]
 fn validate_accepts_every_measured_file_and_rejects_a_planted_fault() {
     let p = support::project();
-    let mut files: Vec<String> = std::fs::read_dir(p.join("measured"))
-        .expect("measured/")
-        .flatten()
-        .map(|e| e.path())
+    let files: Vec<String> = files_in(&p.join("measured"))
+        .into_iter()
         .filter(|f| f.extension().is_some_and(|e| e == "json"))
         .map(|f| format!("measured/{}", f.file_name().unwrap().to_string_lossy()))
         .collect();
-    files.sort();
-    assert!(files.len() > 20);
+    assert!(!files.is_empty());
     let mut args = vec!["validate", "--measured"];
     args.extend(files.iter().map(String::as_str));
     let o = cli(p, &args);
@@ -360,9 +467,11 @@ fn validate_accepts_every_measured_file_and_rejects_a_planted_fault() {
     // The control: the schema changed in one file.
     let s = support::Scratch::new("validate");
     std::fs::create_dir_all(&s.0).expect("mkdir");
-    let bad = s.join("libSceRandom.json");
-    let text = std::fs::read_to_string(p.join("measured/libSceRandom.json")).expect("read");
-    std::fs::write(&bad, text.replace("\"orbatlas/1\"", "\"orbatlas/0\"")).expect("write");
+    let bad = s.join("planted.json");
+    let text = std::fs::read_to_string(p.join(&files[0])).expect("read");
+    let planted = text.replace("\"orbatlas/1\"", "\"orbatlas/0\"");
+    assert_ne!(planted, text, "the plant took");
+    std::fs::write(&bad, planted).expect("write");
     let o = cli(p, &["validate", "--measured", bad.to_str().unwrap()]);
     assert_eq!(Some(1), o.status.code(), "{}", out(&o));
     assert!(err(&o).contains("1 file(s) rejected"), "{}", err(&o));
@@ -464,27 +573,23 @@ fn a_malformed_line_exits_two_and_the_same_line_without_the_fault_does_not() {
     }
 }
 
-/// `ingest-klog`, `external-freebsd-man` and `external-ps4libdoc` (ATL-7.9): over the project the
-/// reference commits, each `--check` passes against the reference's files, and writing gives those
-/// files. The controls: a file changed by a byte, and a planted file, are stale.
+/// `ingest-klog`, `external-freebsd-man` and `external-ps4libdoc` (ATL-7.9): over the project HEAD
+/// commits, each `--check` passes against HEAD's files (they are what the code gives from the
+/// pinned inputs and HEAD's hardware/), and writing gives those files. The controls: a file changed
+/// by a byte, and a planted file, are stale.
 #[test]
 fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
     let s = support::Scratch::project("external");
-    for (dir, line, file) in [
-        (
-            "measured/hardware",
-            &["ingest-klog", "--check"][..],
-            "libkernel.json",
-        ),
-        (
-            "external/freebsd-man",
-            &["external-freebsd-man", "--check"],
-            "README.md",
-        ),
+    for (dir, line) in [
+        ("measured/hardware", &["ingest-klog", "--check"][..]),
+        ("external/freebsd-man", &["external-freebsd-man", "--check"]),
     ] {
         let o = cli(&s.0, line);
         assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
-        let path = s.join(dir).join(file);
+        let path = files_in(&s.join(dir))
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("{dir}: no file at HEAD"));
         let text = std::fs::read_to_string(&path).expect("read");
         std::fs::write(&path, format!("{text} ")).expect("changed");
         let o = cli(&s.0, line);
@@ -497,12 +602,29 @@ fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
         std::fs::remove_file(&planted).expect("removed");
     }
     // Written, ingest-klog gives the files back unchanged.
-    let before = std::fs::read_to_string(s.join("measured/hardware/libkernel.json")).expect("read");
+    let hardware: Vec<PathBuf> = files_in(&s.join("measured/hardware"))
+        .into_iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "json"))
+        .collect();
+    let before: Vec<Vec<u8>> = hardware
+        .iter()
+        .map(|f| std::fs::read(f).expect("read"))
+        .collect();
     let o = cli(&s.0, &["ingest-klog"]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    let after = std::fs::read_to_string(s.join("measured/hardware/libkernel.json")).expect("read");
-    assert_eq!(before, after);
-    assert!(after.contains("Generated by `atlas-cli ingest-klog`"));
+    let after: Vec<Vec<u8>> = hardware
+        .iter()
+        .map(|f| std::fs::read(f).expect("read"))
+        .collect();
+    assert!(before == after, "ingest-klog changed measured/hardware/");
+    for f in &hardware {
+        let text = std::fs::read_to_string(f).expect("read");
+        assert!(
+            text.contains("Generated by `atlas-cli ingest-klog`"),
+            "{}",
+            f.display()
+        );
+    }
 
     // external-ps4libdoc from the pinned clone, into a directory of its own.
     let out = s.join("ps4libdoc");
@@ -574,15 +696,16 @@ const SCHEMA_LINES: &[(&str, &str)] = &[
     ),
 ];
 
-/// `resave` (ATL-9.3): over the project the reference commits with every names file, set and run
-/// record put back under ps4-abi's schema name, each is written again under orbatlas's, the
-/// reference's file byte for byte, and check's verdict on each names file is what it was. The
-/// controls: a second resave changes nothing, and a names file check refuses is not written.
+/// `resave` (ATL-9.3): over the project HEAD commits with every names file, set and run record put
+/// back under ps4-abi's schema name, each is written again under orbatlas's, HEAD's file byte for
+/// byte, and check's verdict on each names file is what it was. The controls: a second resave
+/// changes nothing, and a names file check refuses is not written.
 #[test]
 fn resave_renames_the_schemas_and_changes_nothing_else() {
     let s = support::Scratch::project("resave");
+    let libraries = named(&s.0);
     let verdicts = |s: &support::Scratch| -> Vec<(Option<i32>, String)> {
-        ["libSceIme", "libSceRandom", "libkernel"]
+        libraries
             .iter()
             .map(|lib| {
                 let o = cli(
@@ -612,12 +735,12 @@ fn resave_renames_the_schemas_and_changes_nothing_else() {
             planted += 1;
         }
     }
-    // 3 names files, 3 sets, 16 records.
-    assert_eq!(22, planted);
+    // At least every names file.
+    assert!(planted >= libraries.len(), "{planted}");
     let o = cli(&s.0, &["resave"]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
     assert!(
-        err(&o).contains("22 file(s) saved, 0 refused"),
+        err(&o).contains(&format!("{planted} file(s) saved, 0 refused")),
         "{}",
         err(&o)
     );
@@ -634,9 +757,11 @@ fn resave_renames_the_schemas_and_changes_nothing_else() {
         "{}",
         err(&o)
     );
-    let names = s.join("names/libSceIme.yaml");
+    let lib = &libraries[0];
+    let names = s.join(format!("names/{lib}.yaml"));
     let text = std::fs::read_to_string(&names).expect("read");
-    let bad = text.replace("sceImeOpen", "sceImeopen").replace(
+    let (misnamed, _) = first_function_misnamed(&text);
+    let bad = misnamed.replace(
         "schema: \"orbatlas-names/1\"",
         "schema: \"ps4-abi-names/1\"",
     );
@@ -644,7 +769,7 @@ fn resave_renames_the_schemas_and_changes_nothing_else() {
     let o = cli(&s.0, &["resave"]);
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
     assert!(
-        err(&o).contains("not saved names/libSceIme.yaml"),
+        err(&o).contains(&format!("not saved names/{lib}.yaml")),
         "{}",
         err(&o)
     );
@@ -663,12 +788,14 @@ fn cut_from_writes_and_so_refuses_check() {
 
 /// ATL-9.4: an outputs tree laid out as orbabi's (include/orbis, include/libc-report.md, man/,
 /// site/) written from a project ([`small`]'s) with `--out` is what the four `--check` lines, pointed
-/// at that tree, call current; nothing is written into the project. The controls: a perturbed header, a
-/// changed report, a changed page and a planted site file are each stale; the header also makes
-/// the site's archive of include/ stale (ATL-18), as does the archive changed.
+/// at that tree, call current; nothing is written into the project. This is how orbabi's
+/// freshness is checked when it is regenerated (decision-22), never by a test of orbabi's tree.
+/// The controls: a perturbed header, a changed report, a changed page and a planted site file are
+/// each stale; the header also makes the site's archive of include/ stale (ATL-18), as does the
+/// archive changed.
 #[test]
 fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
-    let project = small("orbabi-project");
+    let (project, libraries) = small("orbabi-project");
     let p = &project.0;
     let s = support::Scratch::new("orbabi");
     let tree = s.join("orbabi");
@@ -723,12 +850,13 @@ fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
     };
     let checks = lines(true);
     // A header perturbed by one byte.
-    let header = tree.join("include/orbis/libSceRandom.h");
+    let name = format!("{}.h", libraries[0]);
+    let header = tree.join("include/orbis").join(&name);
     let text = std::fs::read_to_string(&header).expect("a header");
     std::fs::write(&header, text.replacen("#endif", "#endif ", 1)).expect("w");
     stale(
         &checks[0],
-        "libSceRandom.h: not what generate would write now",
+        &format!("{name}: not what generate would write now"),
     );
     stale(
         &checks[3],
@@ -753,7 +881,8 @@ fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
     );
     std::fs::write(&archive, &saved).expect("restored");
     // A manual page changed.
-    let page = tree.join("man/man3/sceRandomGetRandomNumber.3");
+    let pages = files_ending(&tree.join("man/man3"), &tree, ".3");
+    let page = tree.join(&pages[0]);
     let saved = std::fs::read(&page).expect("a page");
     std::fs::write(&page, b"changed\n").expect("w");
     stale(&checks[2], "not what manuals would write now");

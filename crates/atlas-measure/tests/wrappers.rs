@@ -319,24 +319,11 @@ fn the_errno_return_shape_is_recognised_and_its_perturbations_are_not() {
 // --- ps4-abi ABI-92: the errno function is __error ------------------------------------------------------
 
 /// The failure path's function is taken for the template only when an export at its address carries
-/// __error's NID, and that NID is the one external/ names __error for libkernel, where every name is
-/// held to its hash (ps4-abi decision-8).
+/// __error's NID, the hash of its name (ps4-abi decision-8; that every name external/ keeps hashes to
+/// its NID is atlas-external's parity rule over orbdata's HEAD), among the aliases at that address.
 #[test]
 fn the_errno_function_is_error_by_its_nid() {
-    // ps4-abi's external/ps4libdoc at b2e04c4.
-    let root = atlas_testkit::reference::root();
-    let known = atlas_external::ps4libdoc::known_names(
-        "libkernel",
-        "/system/common/lib/libkernel.sprx",
-        &root.join("external/ps4libdoc"),
-    )
-    .expect("external/ps4libdoc");
     let error = atlas_shared::nid("__error");
-    assert_eq!(
-        Some("__error"),
-        known.get(&error).map(|k| k.name.as_str()),
-        "{error}"
-    );
     let alias = atlas_shared::nid("sceKernelError");
     assert_eq!(
         Some(error.clone()),

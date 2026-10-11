@@ -1,0 +1,19 @@
+{
+  "schema": "orbatlas-hw-run/1",
+  "run": "2026-01-12-synth-c",
+  "log": "2026-01-12-synth-c.klog",
+  "firmware": "11.00",
+  "title": "SYNT00001",
+  "package": "synth-SYNT00001-c-0820-20260112.pkg",
+  "harness": {"repository": "none", "branch": "none", "commit": "ccccccc", "source": "none: written for the tests"},
+  "custody": "Written by hand for orbatlas's tests (atlas-testkit synthetic/hardware, ATL-67): no console ran it, and every value in it and in its klog is invented, in the shape the harness prints.",
+  "raw_capture": {"file": "2026-01-12-synth-c.log", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "lines": [1, 7]},
+  "control": {"tag": "users", "bytes": 16, "why": "the login list of a console of four logins is four int32, 16 bytes: a run whose control says anything else yields nothing"},
+  "targets": {
+    "users": {"function": "sceUserServiceGetLoginUserIdList", "library": "libSceUserService", "module": "/system/common/lib/libSceUserService.sprx", "arg": 0, "method": "two-fills", "call": "sceUserServiceGetLoginUserIdList(buf)", "task": "ATL-67"},
+    "swver": {"function": "sceKernelGetSystemSwVersion", "library": "libkernel", "module": "/system/common/lib/libkernel.sprx", "arg": 0, "method": "two-fills", "call": "sceKernelGetSystemSwVersion(buf), with buf's first 8 bytes set to the size 0x28 and excluded from the fills", "task": "ATL-67", "input": {"offset": 0, "bytes": 8, "why": "the size field, an in-parameter the harness sets before the call and leaves out of the fills"}}
+  },
+  "void": {},
+  "context": ["usinit", "pad"],
+  "corroboration": []
+}

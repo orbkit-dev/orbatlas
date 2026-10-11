@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! sceKernelRename's shape (`abi-core/tests/synthetic/rename-like.json`: floor 2, ceiling 3) laid
-//! over a scratch copy of libSceIme's measurement, and a names entry `int sceKernelRename(char *from,
-//! char *to)` from FreeBSD's syscalls.master:270 with no arity: what the arity and the steps tests
-//! work on (ps4-abi decision-39, ABI-157, ABI-136.17).
+//! over the libSceIme measured for the tests (support::ime, decision-22), and a names entry
+//! `int sceKernelRename(char *from, char *to)` from FreeBSD's syscalls.master:270 with no arity:
+//! what the arity and the steps tests work on (ps4-abi decision-39, ABI-157, ABI-136.17).
 #![allow(dead_code)]
 
 use std::path::PathBuf;
@@ -19,10 +19,6 @@ pub const RENAME: &str = "sceKernelRename";
 pub const SOURCE: &str =
     "freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
 
-fn root() -> PathBuf {
-    crate::support::root().to_path_buf()
-}
-
 pub struct Tree(pub PathBuf);
 
 impl Tree {
@@ -34,11 +30,7 @@ impl Tree {
         for sub in ["names", "measured"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
-        let read = |p: &str| -> Value {
-            serde_json::from_str(&std::fs::read_to_string(root().join(p)).expect("read"))
-                .expect("JSON")
-        };
-        let mut measured = read("measured/libSceIme.json");
+        let mut measured: Value = crate::support::ime::measured();
         measured["functions"][nid(RENAME)] = serde_json::from_str(
             &std::fs::read_to_string(atlas_testkit::synthetic("rename-like.json")).expect("read"),
         )

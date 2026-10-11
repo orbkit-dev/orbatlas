@@ -1,0 +1,23 @@
+{
+  "schema": "orbatlas-hw-run/1",
+  "run": "2026-01-11-synth-b",
+  "log": "2026-01-11-synth-b.klog",
+  "firmware": "11.00",
+  "title": "SYNT00001",
+  "package": "synth-SYNT00001-b-0810-20260111.pkg",
+  "harness": {"repository": "none", "branch": "none", "commit": "0a1b2c3", "source": "none: written for the tests"},
+  "custody": "Written by hand for orbatlas's tests (atlas-testkit synthetic/hardware, ATL-67): no console ran it, and every value in it and in its klog is invented, in the shape the harness prints.",
+  "raw_capture": {"file": "2026-01-11-synth-b.log", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "lines": [1, 58]},
+  "control": {"tag": "users", "bytes": 16, "why": "the login list of a console of four logins is four int32, 16 bytes: a run whose control says anything else yields nothing"},
+  "targets": {
+    "users": {"function": "sceUserServiceGetLoginUserIdList", "library": "libSceUserService", "module": "/system/common/lib/libSceUserService.sprx", "arg": 0, "method": "two-fills", "call": "sceUserServiceGetLoginUserIdList(buf)", "task": "ATL-67"},
+    "appinfo": {"function": "sceKernelGetAppInfo", "library": "libkernel", "module": "/system/common/lib/libkernel.sprx", "arg": 1, "method": "two-fills", "call": "sceKernelGetAppInfo(getpid(), buf)", "task": "ATL-67"},
+    "imeinit": {"function": "sceImeDialogInit", "library": "libSceImeDialog", "module": "/system/common/lib/libSceImeDialog.sprx", "arg": 0, "method": "read-extent-search", "call": "sceImeDialogInit(p, NULL), p placed so that N bytes are readable before a PROT_NONE page", "task": "ATL-67"},
+    "lightbar": {"function": "scePadSetLightBar", "library": "libScePad", "module": "/system/common/lib/libScePad.sprx", "arg": 1, "method": "read-extent-search", "call": "scePadSetLightBar(handle, p), p placed so that N bytes are readable before a PROT_NONE page", "task": "ATL-67"}
+  },
+  "void": {
+    "lightbar": "The harness itself printed VOID for fill 0x00: the control answered otherwise after the search than before it"
+  },
+  "context": ["usinit", "pad", "abi9"],
+  "corroboration": []
+}

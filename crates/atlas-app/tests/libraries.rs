@@ -4,8 +4,8 @@
 //! ps4-abi ABI-64, doc-5 §3.6: several libraries open in one session, each held to its own measurement,
 //! saved file by file. Where a person goes among them is the front end's (decision-10).
 //!
-//! Every test works on a scratch copy of names/ and measured/; the committed files are never
-//! opened for writing.
+//! Every test works on a project of its own, its measurements written for the tests
+//! (support::ime, decision-22).
 
 mod support;
 
@@ -18,18 +18,15 @@ use serde_json::Value;
 /// sceImeKeyboardOpen, in libSceIme; the name hashes to it.
 const KEYBOARD_OPEN: &str = "eaFXjfJv3xs";
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
 struct Tree {
     dir: PathBuf,
 }
 
 impl Tree {
-    /// libSceIme with the pre-ABI-52 names document the tests edit, and `others` measured with no
-    /// names file. `hardware` copies each library's console measurement too, where there is one.
-    fn new(name: &str, others: &[&str], hardware: bool) -> Tree {
+    /// libSceIme with the pre-ABI-52 names document the tests edit, over the measurement written
+    /// for the tests (support::ime, decision-22), and, where `keyboard`, libSceKeyboard measured
+    /// with no names file; `hardware` writes its console measurement too.
+    fn new(name: &str, keyboard: bool, hardware: bool) -> Tree {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
@@ -37,25 +34,9 @@ impl Tree {
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
-        for sub in ["names", "measured/hardware"] {
-            std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
-        }
-        std::fs::copy(
-            atlas_testkit::synthetic("libSceIme.names.yaml"),
-            dir.join("names/libSceIme.yaml"),
-        )
-        .expect("copy");
-        for lib in std::iter::once(&"libSceIme").chain(others) {
-            let file = format!("{lib}.json");
-            std::fs::copy(
-                root().join("measured").join(&file),
-                dir.join("measured").join(&file),
-            )
-            .expect("copy");
-            let console = root().join("measured/hardware").join(&file);
-            if hardware && console.is_file() {
-                std::fs::copy(console, dir.join("measured/hardware").join(&file)).expect("copy");
-            }
+        support::ime::project(&dir);
+        if keyboard {
+            support::ime::keyboard(&dir, hardware);
         }
         Tree { dir }
     }
@@ -69,7 +50,7 @@ impl Tree {
         let session = Session::open(path, &self.dir.join("measured/libSceIme.json"))
             .expect("opens")
             .with_tools(support::tools().clone())
-            .with_external(&root().join("external/ps4libdoc"))
+            .with_external(&self.dir.join("external/ps4libdoc"))
             .expect("external/ps4libdoc reads");
         Workbench::new(session)
     }
@@ -117,7 +98,7 @@ fn a_library_opened_on_demand_is_held_to_its_measurement_as_the_generator_reads_
             std::fs::read_to_string(tree.dir.join(format!("measured/{lib}.json"))).expect("read");
         serde_json::from_str(&text).expect("json")
     };
-    let tree = Tree::new("overlay", &[lib], true);
+    let tree = Tree::new("overlay", true, true);
     let mut wb = tree.wb();
     wb.open_library(lib).expect("opens");
     assert_eq!(lib, wb.session.library());
@@ -140,7 +121,7 @@ fn a_library_opened_on_demand_is_held_to_its_measurement_as_the_generator_reads_
         )
     );
 
-    let control = Tree::new("overlay-control", &[lib], false);
+    let control = Tree::new("overlay-control", true, false);
     let mut wb = control.wb();
     wb.open_library(lib).expect("opens");
     assert_eq!(&raw(&control), wb.session.measured());
@@ -152,7 +133,7 @@ fn a_library_opened_on_demand_is_held_to_its_measurement_as_the_generator_reads_
 #[test]
 fn save_writes_each_changed_file_that_check_accepts_and_names_each_refused() {
     let other = "libSceKeyboard";
-    let tree = Tree::new("save", &[other], true);
+    let tree = Tree::new("save", true, true);
     let mut wb = tree.wb();
     let ime_before = std::fs::read(tree.names("libSceIme")).expect("read");
     name_sourced(&mut wb.session, KEYBOARD_OPEN, "sceImeKeyboardOpen");
@@ -208,7 +189,7 @@ fn save_writes_each_changed_file_that_check_accepts_and_names_each_refused() {
 /// The control: in the library opened, the edit is not there.
 #[test]
 fn a_library_left_keeps_its_edits() {
-    let tree = Tree::new("keeps", &["libSceKeyboard"], true);
+    let tree = Tree::new("keeps", true, true);
     let mut wb = tree.wb();
     wb.session
         .name_function(KEYBOARD_OPEN, "sceImeKeyboardOpen")
@@ -231,7 +212,7 @@ fn a_library_left_keeps_its_edits() {
 /// A library that cannot be opened is refused by name, and the person stays where they were.
 #[test]
 fn a_library_that_cannot_be_opened_is_refused_and_nothing_moves() {
-    let tree = Tree::new("missing", &[], false);
+    let tree = Tree::new("missing", false, false);
     let mut wb = tree.wb();
     let e = wb.open_library("libSceNothing").expect_err("refused");
     assert!(e.contains("libSceNothing"), "{e}");

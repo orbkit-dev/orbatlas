@@ -25,7 +25,7 @@
    rules, cargo-deny's bans, `cargo fmt` and clippy; pre-push runs the tests.
 4. A clone of [orbdata](https://github.com/orbkit-dev/orbdata), the data orbatlas works on, at
    `~/src/orbkit-dev/orbdata`. The tests also read it there (or wherever `ORBATLAS_REFERENCE`
-   names), at the commit `pins.toml`'s `[reference]` pins, through git, never from its working tree.
+   names), at the commit its HEAD is, through git, never from its working tree.
 
 ## The configuration file
 

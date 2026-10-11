@@ -7,7 +7,14 @@
 //! with nothing loaded from elsewhere; that a page's address is its identity alone; and that the
 //! changelog lists only what both versions measured. Each check beside the control that fails it.
 //! `ps4-abi site --check`'s planted-change control is probe-cli's stale test.
+//!
+//! decision-22: what holds of every page is held over the site of orbdata's HEAD (`committed`);
+//! what is asserted of one function, one type or one library is asserted of a data repository
+//! written for the tests (`scratch`, `synthetic`: the libkernel of tests/kernel and the libSceIme of
+//! tests/ime), never of an entry of orbdata's.
 
+mod ime;
+mod kernel;
 mod support;
 
 use std::collections::BTreeMap;
@@ -40,7 +47,7 @@ fn repository() -> Paths {
     }
 }
 
-/// The site of the committed trees, and its files, once.
+/// The site of orbdata's HEAD (support::root), and its files, once.
 fn committed() -> &'static (Site, BTreeMap<String, Vec<u8>>) {
     static SITE: OnceLock<(Site, BTreeMap<String, Vec<u8>>)> = OnceLock::new();
     SITE.get_or_init(|| {
@@ -83,7 +90,14 @@ fn the_site_has_every_page_it_promises() {
         assert!(files.contains_key(path), "no {path}");
     }
     assert!(files.contains_key("include/orbis/availability.json"));
-    assert!(files.contains_key("include/orbis/libkernel.h"));
+    // Every header beside the data, published at its path.
+    for f in std::fs::read_dir(root().join("include/orbis"))
+        .expect("include/orbis")
+        .flatten()
+    {
+        let path = format!("include/orbis/{}", f.file_name().to_string_lossy());
+        assert!(files.contains_key(&path), "no {path}");
+    }
     // ATL-18: the archive holds include/ whole, each file as include/ holds it.
     let held = atlas_generate::archive::read(&files[reader::ARCHIVE]).expect("the archive");
     let include = root().join("include");
@@ -136,7 +150,13 @@ fn the_site_has_every_page_it_promises() {
     }
     let search: Vec<Value> =
         serde_json::from_slice(&files[reader::SEARCH]).expect("search.json is JSON");
-    assert!(search.iter().any(|e| e["name"] == "sceKernelUsleep"));
+    for f in &site.functions {
+        assert!(
+            search.iter().any(|e| e["name"] == f.name.as_str()),
+            "{} is not in the search",
+            f.name
+        );
+    }
 }
 
 /// ATL-18: every page's header links the headers' archive, relative to the page, with its size and
@@ -163,7 +183,7 @@ fn every_page_links_the_headers_archive() {
         );
         pages += 1;
     }
-    assert!(pages > 100, "{pages}");
+    assert!(pages > 0, "no page");
     assert!(
         !site::STYLE_CSS.contains("badge"),
         "the badge's style is left"
@@ -228,7 +248,7 @@ fn a_function_page_shows_the_evidence_its_manual_page_leaves_out() {
             shown += 1;
         }
     }
-    assert!(shown > site.functions.len(), "{shown} sentences shown");
+    assert!(shown > 0, "no sentence shown");
 
     let mut bare = site.functions[0].clone();
     bare.evidence.clear();
@@ -241,8 +261,10 @@ fn a_function_page_shows_the_evidence_its_manual_page_leaves_out() {
 
 // --- what never leaves ----------------------------------------------------------------------------
 
-/// A scratch copy of one library's inputs: its measurement and corpora, its names file as `edit`
-/// changes it, and include/orbis with `plant` appended to its header.
+/// A data repository written for the tests (decision-22: no entry of orbdata's): the libkernel of
+/// tests/kernel, with `getpid` beside its exports (an export without the sce prefix a pinned page
+/// makes libc's), and libSceIme's measurement of tests/ime with the test names document as `edit`
+/// changes it; include/ generated from it with `plant` appended to libSceIme.h, and the libc report.
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -258,57 +280,81 @@ fn scratch(
 ) -> (Scratch, Paths) {
     let dir = std::env::temp_dir().join(format!("ps4-abi-site-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
-    let r = root();
+    kernel::write_project(&dir);
+    // getpid, linked by libc: measured beside libkernel's exports, and named by its module table.
+    let kernel_file = dir.join("measured/libkernel.json");
+    let mut kernel: Value =
+        serde_json::from_str(&std::fs::read_to_string(&kernel_file).expect("read")).expect("JSON");
+    let getpid = atlas_shared::nid("getpid");
+    kernel["functions"][&getpid] = json!({
+        "nid": getpid, "library": "libkernel", "address": "0x1f00",
+        "returns": [{"by": "instruction", "bits": 32, "at": "0x1f04", "ret_at": "0x1f08",
+                     "import_value": false, "thread_value": false, "task": "ABI-18"}],
+        "variadic": {"value": false, "method": "a test", "task": "ABI-6"},
+        "assumptions": {"ceiling_from_first_call": null, "import_call_returns": "placeholder"},
+        "not_established": {"arity": "written for the tests"}});
+    std::fs::write(&kernel_file, kernel.to_string()).expect("write");
+    let table = dir.join("external/ps4libdoc/system/common/lib/libkernel.sprx.json");
+    let mut doc: Value =
+        serde_json::from_str(&std::fs::read_to_string(&table).expect("read")).expect("JSON");
+    doc["libraries"][0]["symbols"]
+        .as_array_mut()
+        .expect("symbols")
+        .push(json!([getpid, "1.05-9.00", "getpid"]));
+    std::fs::write(&table, doc.to_string()).expect("write");
+
     let lib = "libSceIme";
-    std::fs::create_dir_all(dir.join("measured")).expect("mkdir");
-    std::fs::copy(
-        r.join(format!("measured/{lib}.json")),
+    std::fs::write(
         dir.join(format!("measured/{lib}.json")),
+        serde_json::to_string_pretty(&ime::measured()).expect("JSON"),
     )
-    .expect("copy the measurement");
-    for corpus in std::fs::read_dir(r.join("measured/callers"))
-        .expect("callers")
-        .flatten()
-    {
-        let from = corpus.path().join(format!("{lib}.json"));
-        if from.is_file() {
-            let to = dir.join("measured/callers").join(corpus.file_name());
-            std::fs::create_dir_all(&to).expect("mkdir");
-            std::fs::copy(&from, to.join(format!("{lib}.json"))).expect("copy a corpus");
-        }
-    }
-    let names_text = std::fs::read_to_string(r.join(format!("names/{lib}.yaml"))).expect("names");
+    .expect("write the measurement");
+    let names_text = std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+        .expect("the test names document");
     let mut doc = atlas_choices::names::read(&names_text).expect("the names file reads");
     edit(&mut doc);
-    std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     std::fs::write(
         dir.join(format!("names/{lib}.yaml")),
         atlas_choices::names::write(&doc, &atlas_choices::names::preamble(&names_text)),
     )
     .expect("write names");
-    std::fs::create_dir_all(dir.join("include/orbis")).expect("mkdir");
-    for f in std::fs::read_dir(r.join("include/orbis"))
-        .expect("include")
-        .flatten()
-    {
-        let mut bytes = std::fs::read(f.path()).expect("read");
-        if f.file_name() == *format!("{lib}.h").as_str() {
-            bytes.extend_from_slice(plant.as_bytes());
-        }
-        std::fs::write(dir.join("include/orbis").join(f.file_name()), bytes).expect("copy");
-    }
-    std::fs::copy(
-        r.join("include/libc-report.md"),
-        dir.join("include/libc-report.md"),
-    )
-    .expect("copy the libc report");
     let paths = Paths {
         measured: dir.join("measured"),
         names: dir.join("names"),
+        external: dir.join("external/ps4libdoc"),
+        freebsd_man: dir.join(atlas_external::freebsd_doc::DIR),
         include: dir.join("include"),
-        ..repository()
     };
+    std::fs::create_dir_all(dir.join("include/orbis")).expect("mkdir");
+    let headers =
+        atlas_generate::outputs::headers(&paths, support::pinned(), atlas_format::firmware::ROWS)
+            .unwrap_or_else(|e| panic!("{e}"));
+    for (file, mut text) in headers {
+        if file == format!("{lib}.h") {
+            text.push_str(plant);
+        }
+        std::fs::write(dir.join("include/orbis").join(file), text).expect("write a header");
+    }
+    std::fs::write(
+        dir.join("include/libc-report.md"),
+        atlas_generate::outputs::libc_report(&paths, support::pinned())
+            .unwrap_or_else(|e| panic!("{e}")),
+    )
+    .expect("write the libc report");
     (Scratch(dir), paths)
+}
+
+/// The site of [`scratch`]'s data as it is, and its files, once.
+fn synthetic() -> &'static (Site, BTreeMap<String, Vec<u8>>) {
+    static SITE: OnceLock<(Site, BTreeMap<String, Vec<u8>>)> = OnceLock::new();
+    SITE.get_or_init(|| {
+        let (dir, paths) = scratch("synthetic", &|_| {}, "");
+        let site = reader::site(&paths, support::pinned()).expect("the synthetic data is a site");
+        let forbidden = site::Forbidden::load(&site, &[]).expect("the FreeBSD pages it references");
+        let files = site::build(&site, &mandoc(), Some(&forbidden)).expect("published");
+        drop(dir);
+        (site, files)
+    })
 }
 
 fn entry<'d>(doc: &'d mut serde_json::Map<String, Value>, name: &str) -> &'d mut Value {
@@ -320,11 +366,7 @@ fn entry<'d>(doc: &'d mut serde_json::Map<String, Value>, name: &str) -> &'d mut
 
 /// Twelve words of the DESCRIPTION of FreeBSD's munmap(2), as the pinned tree has it.
 fn freebsd_sentence() -> String {
-    let docs = atlas_external::freebsd_doc::Docs::load(
-        &support::pinned().trees,
-        &root().join(atlas_external::freebsd_doc::DIR),
-    )
-    .expect("the pinned trees");
+    let docs = kernel::pinned_docs();
     let page = docs
         .trees
         .iter()
@@ -513,15 +555,20 @@ fn freebsd_faults(path: &str, page: &str) -> Vec<String> {
 #[test]
 fn a_freebsd_reference_links_to_its_page_at_its_section() {
     let (_, files) = committed();
-    let mut seen = 0;
     for (path, page) in html(files) {
+        assert_eq!(Vec::<String>::new(), freebsd_faults(path, &page));
+    }
+    // The synthetic data's errno-wrappers are matched to their pages, so its site has references.
+    let (_, synthetic) = synthetic();
+    let mut seen = 0;
+    for (path, page) in html(synthetic) {
         seen += xr_links(&page)
             .iter()
             .filter(|(_, h)| h.contains("://"))
             .count();
         assert_eq!(Vec::<String>::new(), freebsd_faults(path, &page));
     }
-    assert!(seen > 10, "too few FreeBSD references: {seen}");
+    assert!(seen > 0, "no FreeBSD reference");
     let planted = "<a class=\"Xr\" href=\"https://man.freebsd.org/cgi/man.cgi?query=munmap&amp;sektion=3\">munmap(2)</a>";
     assert_eq!(1, freebsd_faults("x.html", planted).len());
 }
@@ -706,8 +753,8 @@ fn url_faults(site: &Site, files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
 
 /// The owner's criterion: a page's address is a function of its identity alone, so orbsdk's pages
 /// can link to it. The same (library, function) gives the same address whatever the data says —
-/// here the scratch site, whose names the leak test changed — and the control, a page given another
-/// address, is caught.
+/// here the synthetic site, its names changed — and the control, a page given another address, is
+/// caught.
 #[test]
 fn a_page_is_at_an_address_its_identity_alone_decides() {
     assert_eq!(
@@ -729,10 +776,10 @@ fn a_page_is_at_an_address_its_identity_alone_decides() {
     };
     let (_scratch, paths) = scratch("urls", &edit, "");
     let other = reader::site(&paths, support::pinned()).expect("a site");
-    let ours: Vec<&str> = site
+    let ours: Vec<&str> = synthetic()
+        .0
         .functions
         .iter()
-        .filter(|f| f.library == "libSceIme")
         .map(|f| f.url.as_str())
         .collect();
     let theirs: Vec<&str> = other.functions.iter().map(|f| f.url.as_str()).collect();
@@ -748,10 +795,11 @@ fn a_page_is_at_an_address_its_identity_alone_decides() {
 
 // --- the changelog --------------------------------------------------------------------------------
 
-/// AC #6: with one firmware the changelog says there is nothing to compare between firmwares.
+/// AC #6: with one firmware the changelog says there is nothing to compare between firmwares (the
+/// synthetic data, measured at 11.00 alone).
 #[test]
 fn with_one_firmware_there_is_nothing_to_compare() {
-    let (site, files) = committed();
+    let (site, files) = synthetic();
     assert_eq!(vec!["11.00".to_string()], site.changelog.firmwares);
     assert!(!site.changelog.comparable());
     assert!(site
@@ -773,8 +821,9 @@ fn the_changelog_lists_only_what_both_versions_measured() {
     std::fs::remove_dir_all(&dir).ok();
     let _cleanup = Scratch(dir.clone());
     let lib = "libSceIme";
-    let text = std::fs::read_to_string(root().join(format!("measured/{lib}.json"))).expect("read");
-    let newest: Value = serde_json::from_str(&text).expect("json");
+    // libSceIme's measurement written for the tests (tests/ime).
+    let newest = ime::measured();
+    let text = serde_json::to_string_pretty(&newest).expect("JSON");
     let (changed, dropped) = {
         let mut with: Vec<(&String, &Value)> = newest["functions"]
             .as_object()
@@ -818,7 +867,7 @@ fn the_changelog_lists_only_what_both_versions_measured() {
     let changes = reader::library_changes(
         &roots,
         &dir.join("names"),
-        &root().join("external/ps4libdoc"),
+        &dir.join("external/ps4libdoc"),
         lib,
         &BTreeMap::new(),
     )
@@ -918,55 +967,76 @@ fn libc_anchor_faults(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
     out
 }
 
-/// AC #3: a library's page lists its exports linked by libc in their own section, each linking to
-/// its entry in the libc report, out of the counts of the naming queue. The control takes one entry
-/// out of the report and the link to it is caught.
-#[test]
-fn every_export_linked_by_libc_links_to_its_libc_report_entry() {
-    let (site, files) = committed();
+/// What is wrong with `library`'s page of `site` as to its exports linked by libc: a row that does
+/// not link its libc report entry, or the naming queue counting them; and how many rows there are.
+fn linked_faults(
+    site: &Site,
+    files: &BTreeMap<String, Vec<u8>>,
+    library: &str,
+) -> (Vec<String>, usize) {
     let page = site
         .libraries
         .iter()
-        .find(|l| l.summary.library == "libkernel")
-        .expect("libkernel is measured");
+        .find(|l| l.summary.library == library)
+        .expect("the library's page");
+    let mut out = Vec::new();
     let linked = page
         .groups
         .iter()
-        .find(|g| g.group == atlas_generate::progress::Group::Linked.word())
-        .expect("a linked-by-libc section");
-    assert!(!linked.rows.is_empty(), "libkernel links libc's names");
-    for r in &linked.rows {
-        assert_eq!(
-            Some(reader::libc_url("libkernel", &r.name)),
-            r.url,
-            "{}",
-            r.name
-        );
-        assert!(
-            r.next.starts_with("linked by libc: FreeBSD 11"),
-            "{}",
-            r.next
-        );
+        .find(|g| g.group == atlas_generate::progress::Group::Linked.word());
+    let rows = linked.map_or(0, |g| g.rows.len());
+    for r in linked.iter().flat_map(|g| &g.rows) {
+        if Some(reader::libc_url(library, &r.name)) != r.url {
+            out.push(format!("{library} {}: links {:?}", r.name, r.url));
+        }
+        if !r.next.starts_with("linked by libc: FreeBSD 11") {
+            out.push(format!("{library} {}: {}", r.name, r.next));
+        }
     }
     let queued: usize = page
         .groups
         .iter()
         // Neither linked by libc nor, ps4-abi ABI-154, only a system image's.
         .filter(|g| {
-            g.group != linked.group && g.group != atlas_generate::progress::Group::System.word()
+            g.group != atlas_generate::progress::Group::Linked.word()
+                && g.group != atlas_generate::progress::Group::System.word()
         })
         .map(|g| g.rows.len())
         .sum();
-    assert_eq!(queued, page.summary.entries);
-    let html = text(files, &reader::library_url("libkernel"));
-    assert!(
-        html.contains("linked by libc"),
-        "the section is on the page"
-    );
+    if queued != page.summary.entries {
+        out.push(format!(
+            "{library}: {queued} queued, {} counted",
+            page.summary.entries
+        ));
+    }
+    if rows > 0 && !text(files, &reader::library_url(library)).contains("linked by libc") {
+        out.push(format!("{library}: no section on the page"));
+    }
+    (out, rows)
+}
+
+/// AC #3: a library's page lists its exports linked by libc in their own section, each linking to
+/// its entry in the libc report, out of the counts of the naming queue: every library of orbdata's
+/// HEAD, and the synthetic libkernel, whose getpid a pinned page makes libc's. The control takes one
+/// entry out of the report and the link to it is caught.
+#[test]
+fn every_export_linked_by_libc_links_to_its_libc_report_entry() {
+    let (site, files) = committed();
+    for l in &site.libraries {
+        assert_eq!(
+            Vec::<String>::new(),
+            linked_faults(site, files, &l.summary.library).0
+        );
+    }
     assert_eq!(Vec::<String>::new(), libc_anchor_faults(files));
 
+    let (site, files) = synthetic();
+    let (faults, rows) = linked_faults(site, files, "libkernel");
+    assert_eq!(Vec::<String>::new(), faults);
+    assert_eq!(1, rows, "getpid is linked by libc");
+    assert_eq!(Vec::<String>::new(), libc_anchor_faults(files));
     let mut planted = files.clone();
-    let first = &linked.rows[0].name;
+    let first = "getpid";
     let anchor = atlas_generate::libc_report::anchor("libkernel", first);
     let report =
         text(files, reader::LIBC_REPORT).replace(&format!("id=\"{anchor}\""), "id=\"taken-out\"");
@@ -991,9 +1061,8 @@ fn lost(old: &[String], listed: &[String]) -> Vec<String> {
 
 /// What the header carried above function `nid` of `library` before ATL-34, a fact each: its
 /// versions' lines and its provenance comment's first line and sentences, from the generator's own
-/// code over the reference, as `generate` reads it.
-fn old_comment(library: &str, nid: &str) -> Vec<String> {
-    let paths = repository();
+/// code over the data `paths` name, as `generate` reads it.
+fn old_comment(paths: &Paths, library: &str, nid: &str) -> Vec<String> {
     let roots =
         atlas_generate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)
             .expect("roots");
@@ -1038,13 +1107,14 @@ fn old_comment(library: &str, nid: &str) -> Vec<String> {
 /// AC #3: every fact the header's comment carried before ATL-34 is in the declaration's EVIDENCE on
 /// the site (and so in the manual page's, which
 /// `a_function_page_shows_the_evidence_its_manual_page_leaves_out` holds to the site's), for every
-/// function with a page. The control: the evidence with one sentence taken away is caught.
+/// function with a page of orbdata's HEAD. The control: the evidence of the synthetic libkernel's
+/// sceKernelStat with its wrapper verdict taken away is caught.
 #[test]
 fn every_fact_the_old_comment_carried_is_in_the_evidence() {
     let (site, files) = committed();
     let mut facts = 0;
     for f in &site.functions {
-        let old = old_comment(&f.library, &f.nid);
+        let old = old_comment(&repository(), &f.library, &f.nid);
         assert_eq!(Vec::<String>::new(), lost(&old, &f.evidence), "{}", f.url);
         let page = text(files, &f.url);
         for fact in &old {
@@ -1056,14 +1126,17 @@ fn every_fact_the_old_comment_carried_is_in_the_evidence() {
         }
         facts += old.len();
     }
-    assert!(facts > 10 * site.functions.len(), "{facts}");
+    assert!(facts > 0, "no fact");
     // The control.
+    let (_dir, paths) = scratch("old-comment", &|_| {}, "");
+    let site = reader::site(&paths, support::pinned()).expect("a site");
     let f = site
         .functions
         .iter()
-        .find(|f| f.name == "sceKernelFstat")
-        .expect("sceKernelFstat's page");
-    let old = old_comment(&f.library, &f.nid);
+        .find(|f| f.name == "sceKernelStat")
+        .expect("sceKernelStat's page");
+    let old = old_comment(&paths, &f.library, &f.nid);
+    assert_eq!(Vec::<String>::new(), lost(&old, &f.evidence));
     let mut less = f.evidence.clone();
     let gone = less
         .iter()
@@ -1101,10 +1174,36 @@ fn dead(files: &BTreeMap<String, Vec<u8>>, links: &[(String, String)]) -> Vec<St
 
 /// AC #2: each declaration and each structure of every header links its evidence on the site, and
 /// every link resolves to a page holding that id: a function's page's EVIDENCE, a structure's on its
-/// type's page (ATL-35). The control: a link to a page the site does not have is caught.
+/// type's page (ATL-35): over the site of orbdata's HEAD, and of the synthetic data, whose
+/// SceImeParam links its type's page. The control: a link to a page the site does not have is
+/// caught.
 #[test]
 fn every_evidence_link_of_every_header_resolves_on_the_site() {
     let (_, files) = committed();
+    let links = header_links(files);
+    assert!(!links.is_empty(), "no link");
+    assert_eq!(Vec::<String>::new(), dead(files, &links));
+    let (_, synthetic) = synthetic();
+    let links = header_links(synthetic);
+    assert_eq!(Vec::<String>::new(), dead(synthetic, &links));
+    assert!(
+        links
+            .iter()
+            .any(|(p, id)| p.starts_with("types/") && id == "evidence"),
+        "no structure's link"
+    );
+    let planted = vec![(
+        "libkernel/sceKernelNoSuch.html".to_string(),
+        "evidence".to_string(),
+    )];
+    assert_eq!(
+        vec!["libkernel/sceKernelNoSuch.html#evidence"],
+        dead(files, &planted)
+    );
+}
+
+/// Every evidence link of every header of `files`, each header's declarations each under one.
+fn header_links(files: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
     let mut links = Vec::new();
     for (path, bytes) in files.iter().filter(|(p, _)| p.ends_with(".h")) {
         let text = String::from_utf8_lossy(bytes);
@@ -1122,22 +1221,7 @@ fn every_evidence_link_of_every_header_resolves_on_the_site() {
         );
         links.extend(found);
     }
-    assert!(links.len() > 100, "{}", links.len());
-    assert!(
-        links
-            .iter()
-            .any(|(p, id)| p.starts_with("types/") && id == "evidence"),
-        "no structure's link"
-    );
-    assert_eq!(Vec::<String>::new(), dead(files, &links));
-    let planted = vec![(
-        "libkernel/sceKernelNoSuch.html".to_string(),
-        "evidence".to_string(),
-    )];
-    assert_eq!(
-        vec!["libkernel/sceKernelNoSuch.html#evidence"],
-        dead(files, &planted)
-    );
+    links
 }
 
 /// AC #4: on each library's page the functions are listed the most known first (ready, named and
@@ -1186,9 +1270,10 @@ fn a_librarys_functions_are_listed_the_most_known_first() {
         sorted.sort();
         assert_eq!(sorted, pages, "{}: its pages", l.summary.library);
     }
-    assert!(kinds.len() >= 3, "{kinds:?}");
+    assert!(!kinds.is_empty(), "no function listed");
 
-    // The control, over libSceIme: a function named and not ready, marked ready.
+    // The control, over the synthetic libSceIme: a function named and not ready, marked ready.
+    let site = &synthetic().0;
     let ime = |s: &Site| {
         s.libraries
             .iter()
@@ -1262,19 +1347,19 @@ fn type_of<'s>(site: &'s Site, name: &str) -> &'s atlas_generate::type_pages::Ty
         .unwrap_or_else(|| panic!("no page of {name}"))
 }
 
-/// ATL-35 AC #1-#3: sceKernelFstat's prototype links struct stat, whose page lays out its fields
-/// in order with their offsets, sizes and types as the pinned clang lays FreeBSD 11's header out,
+/// ATL-35 AC #1-#3, over the synthetic data: sceKernelStat's prototype links struct stat, whose
+/// page lays out its fields in order with their offsets, sizes and types as the pinned clang lays FreeBSD 11's header out,
 /// says so, and links each field's type that has a page; a names/ structure's page says it is
 /// measured, with its asserts and evidence; every type has a page in the index. The control: a
 /// prototype's type with no page is not linked.
 #[test]
-fn sce_kernel_fstat_links_struct_stat_with_its_fields() {
-    let (site, files) = committed();
+fn sce_kernel_stat_links_struct_stat_with_its_fields() {
+    let (site, files) = synthetic();
     let f = site
         .functions
         .iter()
-        .find(|f| f.name == "sceKernelFstat")
-        .expect("sceKernelFstat's page");
+        .find(|f| f.name == "sceKernelStat")
+        .expect("sceKernelStat's page");
     let stat_link = atlas_generate::type_pages::TypeLink {
         name: "stat".into(),
         url: "types/stat.html".into(),
@@ -1327,7 +1412,7 @@ fn sce_kernel_fstat_links_struct_stat_with_its_fields() {
     assert!(stat
         .size
         .is_some_and(|s| s >= stat.fields.last().map_or(0, |f| f.offset + f.size)));
-    assert!(stat.used_by.iter().any(|u| u.what == "sceKernelFstat"));
+    assert!(stat.used_by.iter().any(|u| u.what == "sceKernelStat"));
     let html = text(files, &stat.url);
     assert!(html.contains("<tr id=\"st_dev\">") && html.contains("not measured on the console"));
     assert!(type_of(site, "timespec").described);

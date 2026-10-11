@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The reference data every crate's tests hold orbatlas's outputs to: a data repository's committed
-//! files at the commit pins.toml's `[reference]` pins (orbdata's, ATL-9.6), read with git from
-//! its clone (`[reference] path` under `$HOME`, or `$ORBATLAS_REFERENCE`), never from its working
-//! tree, every GIT_* variable cleared ([`crate::git`]). Nothing of it is copied into this
-//! repository. ⚠ A missing clone or commit is a failure, never a skip.
+//! The reference data every crate's tests read (decision-22): a data repository's committed files
+//! at the commit its clone's HEAD is when a test binary first asks (orbdata's; its clone at
+//! `[reference] path` under `$HOME`, or `$ORBATLAS_REFERENCE`), read with git from the object
+//! store, never from the working tree, every GIT_* variable cleared ([`crate::git`]). No commit is
+//! pinned: what the tests hold the data to are rules over all of it (check passes, every file reads
+//! in the schemas, generation succeeds), never a recording of it. Nothing of it is copied into this
+//! repository. ⚠ A missing clone, or one without a commit, is a failure, never a skip.
 //!
 //! [`root`] is the one extraction of its data directories, shared by every test binary; the other
 //! readers ask git for single files.
@@ -29,40 +31,59 @@ pub const DATA: &[&str] = &[
     "sets",
 ];
 
-struct Pinned {
+struct Head {
     dir: PathBuf,
     commit: String,
 }
 
-fn pinned() -> &'static Pinned {
-    static PINNED: OnceLock<Pinned> = OnceLock::new();
-    PINNED.get_or_init(|| {
+fn head() -> &'static Head {
+    static HEAD: OnceLock<Head> = OnceLock::new();
+    HEAD.get_or_init(|| {
         let pins = Pins::workspace().unwrap_or_else(|e| panic!("{e}"));
         let cache = Cache::from_env().unwrap_or_else(|e| panic!("{e}"));
         let dir = cache.reference(&pins.reference);
         assert!(
             dir.join(".git").exists(),
-            "{}: no clone of {} ({}); clone it there or set ORBATLAS_REFERENCE to one holding {}",
+            "{}: no clone of {} ({}); clone it there or set ORBATLAS_REFERENCE to one",
             dir.display(),
             pins.reference.repository,
             pins.reference.source,
-            pins.reference.commit
         );
-        Pinned {
-            dir,
-            commit: pins.reference.commit,
-        }
+        let commit = head_of(&dir).unwrap_or_else(|e| panic!("{e}"));
+        Head { dir, commit }
     })
+}
+
+/// The commit the HEAD of the clone at `dir` is, 40 digits, as git resolves it: what the readers
+/// read, whatever the working tree holds. A directory with no commit is an `Err`.
+pub fn head_of(dir: &Path) -> Result<String, String> {
+    let out = crate::git::git()
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--verify", "HEAD^{commit}"])
+        .output()
+        .map_err(|e| format!("git: {e} (a missing git is a failure, never a skip)"))?;
+    let commit = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if out.status.success() && commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(commit)
+    } else {
+        Err(format!(
+            "{}: no commit at HEAD ({})",
+            dir.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
 }
 
 /// The clone the reference is read from.
 pub fn dir() -> &'static Path {
-    &pinned().dir
+    &head().dir
 }
 
-/// The pinned commit, 40 digits.
+/// The commit the clone's HEAD was when this test binary first asked, 40 digits: every reader
+/// reads this commit, so a commit made during a run is seen by the next run.
 pub fn commit() -> &'static str {
-    &pinned().commit
+    &head().commit
 }
 
 fn command() -> Command {

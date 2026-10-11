@@ -4,8 +4,9 @@
 //! Naming through the workbench (ps4-abi ABI-16): each value committed as a person types it, each asking
 //! for its source, the measurement beside every parameter and field, and only names/ written.
 //!
-//! Every test works on a scratch copy of names/ and measured/: the committed files are never
-//! opened for writing, and one test checks the scratch measured/ is byte-identical after a save.
+//! Every test works on a project of its own: atlas-testkit's synthetic names document over a
+//! libSceIme measured for the tests (support::ime, decision-22), and one test checks the measured
+//! file is byte-identical after a save.
 
 mod support;
 
@@ -23,10 +24,6 @@ const PANEL_SIZE: &str = "ziPDcIjO0Vk";
 const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
 const NO_EXTENT: &str = "libSceIme:evjOsE18yuI:arg4";
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
 struct Tree {
     dir: PathBuf,
 }
@@ -41,17 +38,9 @@ impl Tree {
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
-        for sub in ["names", "measured"] {
-            std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
-        }
-        for (sub, file) in [("names", "libSceIme.yaml"), ("measured", "libSceIme.json")] {
-            let from = match sub {
-                // The pre-ABI-52 document, whose names the tests edit (ps4-abi decision-18).
-                "names" => atlas_testkit::synthetic("libSceIme.names.yaml"),
-                _ => root().join(sub).join(file),
-            };
-            std::fs::copy(from, dir.join(sub).join(file)).expect("copy");
-        }
+        // The pre-ABI-52 document, whose names the tests edit (ps4-abi decision-18), over the
+        // measurement written for the tests (support::ime), and its ps4libdoc names.
+        support::ime::project(&dir);
         Tree { dir }
     }
 
@@ -622,7 +611,7 @@ fn a_known_function_name_is_offered_and_still_checked() {
     let tree = Tree::new("known");
     let session = tree
         .session()
-        .with_external(&root().join("external/ps4libdoc"))
+        .with_external(&tree.dir.join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     let mut wb = Workbench::new(session);
     let on = function(&wb, KEYBOARD_OPEN);

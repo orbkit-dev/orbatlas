@@ -6,20 +6,39 @@
 //! the PS5 runs' ingest, are atlas-measure's (ATL-5.7), as are the xrefs' files.
 //!
 //! ⚠ The nested roots are paired with the same file placed where a single-root reader does read it.
+//!
+//! The data is written for the tests (decision-22: no entry of orbdata's): libSceIme's measurement
+//! (tests/ime), the test names document, and caller corpora and a console file of the right shape
+//! written here.
 
+mod ime;
 mod support;
 
 use std::path::{Path, PathBuf};
 
 use atlas_generate::{generate, progress};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
+/// No ps4libdoc: nothing here names an export the names file does not.
+fn external() -> PathBuf {
+    PathBuf::from("/nonexistent/external/ps4libdoc")
 }
 
-fn external() -> PathBuf {
-    root().join("external/ps4libdoc")
+/// A caller corpus of libSceIme written for the test, of `id`, against the image of
+/// libSceIme's measurement (tests/ime), calling nothing measured.
+fn corpus(id: &str) -> String {
+    let sha = ime::measured()["image"]["sha256"].clone();
+    json!({"library": "libSceIme", "callee": {"firmware": "11.00", "image_sha256": sha,
+                      "measured": "measured/libSceIme.json"},
+           "corpus": {"id": id, "images": 1,
+                      "name": format!("a corpus written for the tests ({id})")},
+           "functions": {}})
+    .to_string()
+}
+
+fn write(to: &Path, text: &str) {
+    std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(to, text).expect("write");
 }
 
 struct Scratch(PathBuf);
@@ -99,15 +118,18 @@ fn copy(from: &Path, to: &Path) {
 fn plant_root(at: &Path, variant: &str) {
     std::fs::create_dir_all(at).expect("mkdir");
     std::fs::write(at.join("libSceIme.json"), variant).expect("write");
-    for id in ["npxs", "cusa-05952"] {
-        copy(
-            &root().join(format!("measured/callers/{id}/libSceIme.json")),
+    for id in ["npxs", "cusa-00002"] {
+        write(
             &at.join(format!("callers/{id}/libSceIme.json")),
+            &corpus(id),
         );
     }
-    copy(
-        &root().join("measured/hardware/libSceImeDialog.json"),
+    write(
         &at.join("hardware/libSceImeDialog.json"),
+        &json!({"schema": "ps4-abi-hardware/1", "library": "libSceImeDialog",
+                "note": "written for the tests", "runs": [], "structures": {},
+                "read_floors": {}, "void": {}})
+        .to_string(),
     );
 }
 
@@ -115,23 +137,25 @@ fn plant_root(at: &Path, variant: &str) {
 fn a_nested_root_changes_nothing_a_single_root_reader_outputs() {
     let scratch = Scratch::new("nested");
     let (measured, names) = (scratch.0.join("measured"), scratch.0.join("names"));
-    copy(
-        &root().join("measured/libSceIme.json"),
+    write(
         &measured.join("libSceIme.json"),
+        &serde_json::to_string_pretty(&ime::measured()).expect("JSON"),
     );
-    for id in ["npxs", "cusa-03173", "cusa-05952"] {
-        copy(
-            &root().join(format!("measured/callers/{id}/libSceIme.json")),
+    for id in ["npxs", "cusa-00001", "cusa-00002"] {
+        write(
             &measured.join(format!("callers/{id}/libSceIme.json")),
+            &corpus(id),
         );
     }
-    // A scratch copy of the names file: names/ itself is never touched.
     copy(
-        &root().join("names/libSceIme.yaml"),
+        &atlas_testkit::synthetic("libSceIme.names.yaml"),
         &names.join("libSceIme.yaml"),
     );
     let before = outputs(&measured, &names);
-    assert!(before.contains("== libSceIme.h"), "the reference generates");
+    assert!(
+        before.contains("== libSceIme.h"),
+        "the data generates: {before}"
+    );
 
     // The variant differs from the reference in a fact every reader shows: the image's sha256.
     let text = std::fs::read_to_string(measured.join("libSceIme.json")).expect("read");

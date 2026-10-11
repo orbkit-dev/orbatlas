@@ -3,7 +3,8 @@
 
 //! ps4-abi ABI-70, doc-5 §3.2–§3.4: the header block, one findings line in full, and the code's marks and
 //! their findings linking each other. Each check
-//! has a control; every one works on a scratch copy of names/.
+//! has a control; every one works on a project of its own, its measurements written for the tests
+//! (support::ime, decision-22) and FreeBSD's descriptions generated from the pinned trees.
 
 mod support;
 
@@ -18,10 +19,6 @@ use serde_json::json;
 /// sceImeGetPanelSize: named in the synthetic names file, floor 3, three pointers.
 const PANEL_SIZE: &str = "ziPDcIjO0Vk";
 
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
-
 /// A scratch directory of its own, removed when dropped.
 struct Scratch(PathBuf);
 
@@ -35,9 +32,13 @@ impl Scratch {
             N.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-        // The runs a names entry cites are found beside names/ (ps4-abi ABI-57), so the scratch tree sees
-        // the repository's own.
-        std::os::unix::fs::symlink(root().join("hardware"), dir.join("hardware")).expect("link");
+        // The runs a names entry cites are found beside names/ (ps4-abi ABI-57): the one the tests cite.
+        std::fs::create_dir_all(dir.join("hardware")).expect("mkdir");
+        std::fs::write(
+            dir.join("hardware/2026-09-24-orb93b.json"),
+            json!({"schema": "ps4-abi-hw-run/1", "run": "2026-09-24-orb93b"}).to_string(),
+        )
+        .expect("write");
         Scratch(dir)
     }
 }
@@ -48,20 +49,17 @@ impl Drop for Scratch {
     }
 }
 
-/// libSceIme with the synthetic names document, and ps4libdoc's names when `external`.
+/// libSceIme with the synthetic names document over the measurement written for the tests, and
+/// ps4libdoc's names when `external`.
 fn ime(dir: &Path, external: bool) -> Session {
-    std::fs::copy(
-        atlas_testkit::synthetic("libSceIme.names.yaml"),
-        dir.join("names/libSceIme.yaml"),
-    )
-    .expect("copy");
+    support::ime::project(dir);
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+    let session = Session::open(path, &dir.join("measured/libSceIme.json"))
         .expect("opens")
         .with_tools(support::tools().clone());
     if external {
         session
-            .with_external(&root().join("external/ps4libdoc"))
+            .with_external(&dir.join("external/ps4libdoc"))
             .expect("external/ps4libdoc reads")
     } else {
         session
@@ -70,16 +68,14 @@ fn ime(dir: &Path, external: bool) -> Session {
 
 // --- AC2: the block the header carries --------------------------------------------------------------
 
-/// FreeBSD's descriptions as `ps4-abi generate` loads them (ps4-abi decision-24), once.
+/// FreeBSD's descriptions as `ps4-abi generate` loads them (ps4-abi decision-24), once: from
+/// external/freebsd-man as `atlas-cli external-freebsd-man` writes it from the pinned trees.
 fn docs() -> atlas_external::freebsd_doc::Docs {
     static DOCS: std::sync::OnceLock<atlas_external::freebsd_doc::Docs> =
         std::sync::OnceLock::new();
     DOCS.get_or_init(|| {
-        atlas_external::freebsd_doc::Docs::load(
-            &support::settings().trees,
-            &root().join(atlas_external::freebsd_doc::DIR),
-        )
-        .expect("the pinned trees and external/freebsd-man")
+        atlas_external::freebsd_doc::Docs::load(&support::settings().trees, support::freebsd_man())
+            .expect("the pinned trees and external/freebsd-man")
     })
     .clone()
 }
@@ -87,10 +83,10 @@ fn docs() -> atlas_external::freebsd_doc::Docs {
 /// The generated header for `library` from the scratch names directory, as `ps4-abi generate`
 /// writes it with ps4libdoc's names and FreeBSD's descriptions.
 fn header(dir: &Path, library: &str) -> String {
-    let ps4libdoc = root().join("external/ps4libdoc");
+    let ps4libdoc = dir.join("external/ps4libdoc");
     let files = atlas_generate::generate::generate_with(
         &dir.join("names"),
-        &root().join("measured"),
+        &dir.join("measured"),
         Some(&ps4libdoc),
         Some(&docs()),
         support::tools().headers(),
@@ -174,20 +170,17 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     // FreeBSD's description (ps4-abi decision-24): sceKernelMunmap, with the same descriptions the
     // generator reads. The control: a session without them says so, and its block is not the
     // header's.
-    std::fs::copy(
-        root().join("names/libkernel.yaml"),
-        dir.0.join("names/libkernel.yaml"),
-    )
-    .expect("copy");
+    support::ime::kernel_munmap(&dir.0);
+    support::ime::keyboard(&dir.0, false);
     let kernel_header = header(&dir.0, "libkernel");
     let kernel = |with_docs: bool| {
         let session = Session::open(
             NamesPath::new(dir.0.join("names/libkernel.yaml")).expect("a names path"),
-            &root().join("measured/libkernel.json"),
+            &dir.0.join("measured/libkernel.json"),
         )
         .expect("opens")
         .with_tools(support::tools().clone())
-        .with_external(&root().join("external/ps4libdoc"))
+        .with_external(&dir.0.join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
         let wb = Workbench::new(if with_docs {
             session.with_docs(Ok(docs()))
@@ -223,11 +216,11 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let other = Workbench::new(
         Session::open(
             NamesPath::new(dir.0.join("names/libSceKeyboard.yaml")).expect("a names path"),
-            &root().join("measured/libSceKeyboard.json"),
+            &dir.0.join("measured/libSceKeyboard.json"),
         )
         .expect("opens")
         .with_tools(support::tools().clone())
-        .with_external(&root().join("external/ps4libdoc"))
+        .with_external(&dir.0.join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads")
         .with_docs(Ok(docs())),
     );

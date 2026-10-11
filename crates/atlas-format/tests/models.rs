@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! decision-8: the typed read models represent measured/ without loss. Every file of the reference
-//! data's measured/ is read into its model and written back as JSON, and the result is the file,
-//! value for value; the reference files are valid besides. The controls: a model that drops what it
-//! does not type loses a key, and a floor and a ceiling do not read as one another.
+//! data's measured/ (orbdata at its HEAD, decision-22: a rule over all of it, whatever it holds) is
+//! read into its model and written back as JSON, and the result is the file, value for value; the
+//! reference files are valid besides. The controls: a model that drops what it does not type loses
+//! a key, a planted broken file is refused, and a floor and a ceiling do not read as one another.
 
 use std::collections::BTreeMap;
 
@@ -93,24 +94,63 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
     }
 }
 
-/// The reference files are what the validator accepts: the models are held to valid files.
+/// What the validator finds in `doc`, the measured/ file at `path`, by the schema it names.
+fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
+    let named = schema::current(doc["schema"].as_str().unwrap_or(""));
+    if named == schema::HARDWARE {
+        let firmware = path
+            .strip_prefix("measured/firmware/")
+            .and_then(|p| p.split('/').next())
+            .unwrap_or(atlas_format::conventions::REFERENCE);
+        validate::hardware::validate_at(doc, firmware)
+    } else if named == schema::CALLERS {
+        validate::check_corpus(doc)
+    } else {
+        validate::check_value(doc, true)
+    }
+}
+
+/// The reference files (orbdata's HEAD, decision-22) are what the validator accepts: the models
+/// are held to valid files. A rule over every file, whatever the data holds.
 #[test]
 fn every_reference_file_is_valid() {
     for (path, doc) in reference() {
-        let named = schema::current(doc["schema"].as_str().unwrap_or(""));
-        let faults = if named == schema::HARDWARE {
-            let firmware = path
-                .strip_prefix("measured/firmware/")
-                .and_then(|p| p.split('/').next())
-                .unwrap_or(atlas_format::conventions::REFERENCE);
-            validate::hardware::validate_at(&doc, firmware)
-        } else if named == schema::CALLERS {
-            validate::check_corpus(&doc)
-        } else {
-            validate::check_value(&doc, true)
-        };
-        assert_eq!(faults, Vec::new(), "{path}");
+        assert_eq!(faults(&path, &doc), Vec::new(), "{path}");
     }
+}
+
+/// The control: a planted broken copy of one of HEAD's files of each kind (its schema named
+/// wrongly), held in memory, is refused, and so is a measured file whose first floor is a string.
+#[test]
+fn control_a_planted_broken_reference_file_is_refused() {
+    let files = reference();
+    for kind in [schema::MEASURED, schema::CALLERS, schema::HARDWARE] {
+        let (path, doc) = files
+            .iter()
+            .find(|(_, d)| schema::current(d["schema"].as_str().unwrap_or("")) == kind)
+            .unwrap_or_else(|| panic!("no {kind} file at HEAD"));
+        let mut broken = doc.clone();
+        broken["schema"] = json!("orbatlas-nothing/9");
+        assert!(!faults(path, &broken).is_empty(), "{path}");
+    }
+    let (path, doc) = files
+        .iter()
+        .find(|(_, d)| {
+            schema::current(d["schema"].as_str().unwrap_or("")) == schema::MEASURED
+                && d["functions"]
+                    .as_object()
+                    .is_some_and(|f| f.values().any(|r| r["arity"]["floor"].is_object()))
+        })
+        .expect("a measured file with a floor");
+    let mut broken = doc.clone();
+    let record = broken["functions"]
+        .as_object_mut()
+        .expect("functions")
+        .values_mut()
+        .find(|r| r["arity"]["floor"].is_object())
+        .expect("a floor");
+    record["arity"]["floor"]["value"] = json!("two");
+    assert!(!faults(path, &broken).is_empty(), "{path}");
 }
 
 /// The control on the round trip: a model without its `rest` would drop every key it does not type.

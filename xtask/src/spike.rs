@@ -1,5 +1,6 @@
 //! `record-spike`: ATL-1's recording, asked of atlas-app over a project made from the reference
-//! data (orbdata) at the commit pins.toml's `[reference]` pins and the owner's store (`$ORBATLAS_STORE`, read
+//! data (orbdata) at the commit its clone's HEAD is (decision-22: recorded from HEAD when the spike's
+//! tests need it, and never a reference anything is held to) and the owner's store (`$ORBATLAS_STORE`, read
 //! only), as `cargo xtask record` asks it over tiny.c (record.rs): the questions are found by
 //! asking, and asked again, each command of a fresh atlas-app after the edits it is made over. It
 //! holds Sony's code as decompiled C, so it is written under `~/.cache/orbatlas-spike/`
