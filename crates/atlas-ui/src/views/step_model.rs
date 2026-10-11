@@ -464,7 +464,7 @@ fn tally<'a>(blocks: impl Iterator<Item = &'a Prose>) -> [usize; 4] {
 }
 
 fn fold(words: String) -> PageRow {
-    (Mark::Folded, Prose::Para(vec![words]))
+    (Mark::Folded, Prose::Para(vec![words.into()]))
 }
 
 /// The page's blocks as the result shows them, as mandoc lays the page out ([`page_blocks`]),
@@ -768,7 +768,7 @@ mod tests {
         # SEE ALSO\n\n[unlink(2)](man:unlink.2)\n\nPS4 - September 28, 2026\n";
 
     fn para(l: &str) -> Prose {
-        Prose::Para(vec![l.to_string()])
+        Prose::Para(vec![l.into()])
     }
 
     /// The result shows a page as mandoc lays it out: a paragraph of several mdoc lines one block,
@@ -889,7 +889,11 @@ mod tests {
         let at = page.iter().position(|l| l.starts_with("[unlink")).unwrap();
         before[at] = "No page is referenced.".into();
         let marked = page_rows(&page, Some(&before), None, Some(sections_of("doc")));
-        assert!(marked.contains(&(Mark::Changed, para("unlink(2)"))));
+        // The link kept in the block: the reader follows it.
+        let linked = Prose::Para(vec![crate::blocks::prose::line_of(
+            "[unlink(2)](man:unlink.2)",
+        )]);
+        assert!(marked.contains(&(Mark::Changed, linked)));
         assert!(page_rows(&page, None, None, None)
             .iter()
             .all(|(m, _)| *m != Mark::Folded));

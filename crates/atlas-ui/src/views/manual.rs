@@ -1,17 +1,18 @@
 //! The manual view and FreeBSD's page view (ATL-2.7): a page as the pinned mandoc renders it to
-//! Markdown, through egui_commonmark; its `man:` links lead to other pages in the view, with the
-//! way back. Each follows the function selected to its page. A blockquote is drawn here rather
-//! than by egui_commonmark, which draws a link inside one in the quote's weak colour: its lines are
-//! given to egui_commonmark unquoted, inside a quote's frame, so a link there is a link's colour.
-//! The text is selectable across paragraphs and copied as it is shown.
+//! Markdown, read back into [`Prose`] and drawn by it, as every manual page in the app is: in a
+//! card section by section, as board `Errors` draws FreeBSD's page, each section's title as its
+//! row and its text, with the structure mandoc gives it, under it. Its `man:` links lead to other
+//! pages in the view, with the way back. Each follows the function selected to its page. The text
+//! is selectable across paragraphs and sections (each line a selectable label of one layer) and
+//! copied as it is shown.
 
 use egui::{RichText, Ui};
-use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 
 use atlas_api::{Atlas, FunctionId, ManualPage, PageId, Refusal, Revision};
 
 use crate::atoms::{Button, ButtonKind};
 use crate::blocks::freebsd_page::COPY;
+use crate::blocks::prose::{self, Prose};
 use crate::theme::Tokens;
 
 /// The way back to the page a link was followed from.
@@ -27,64 +28,27 @@ pub enum PageKind {
     Freebsd,
 }
 
+/// A page read into its sections: the title (`None` for the page's title line before the first)
+/// and its blocks.
+pub type Sections = Vec<(Option<String>, Vec<Prose>)>;
+
 pub struct ManualView {
     pub page: PageId,
     pub kind: PageKind,
     back: Vec<PageId>,
     shown: Option<(Revision, PageId, Result<ManualPage, Refusal>)>,
-    links: Vec<String>,
-    cache: CommonMarkCache,
+    /// The page shown, read into its sections once each time it is answered.
+    read: Sections,
     /// The function whose page was last gone to.
     followed: Option<FunctionId>,
     /// The function selected has no page of this kind: what the view says.
     none: Option<String>,
-    /// Blockquotes drawn by the view (on), or by egui_commonmark (a test's control).
-    pub own_quotes: bool,
+    /// Links drawn in the link colour and followed (on), or drawn as the text around them (a
+    /// test's control).
+    pub links: bool,
     /// The function recorded as followed before its pages answer, Loading dropped (a test's
     /// control: ATL-19's bug). Off, it is recorded only once they answer.
     pub record_first: bool,
-}
-
-/// A run of a page's Markdown: prose, or the lines of a blockquote unquoted.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Block {
-    Prose(String),
-    Quote(String),
-}
-
-/// A page's Markdown cut into prose and blockquotes, a code fence kept whole.
-pub fn blocks(markdown: &str) -> Vec<Block> {
-    let mut out = Vec::new();
-    let mut prose = String::new();
-    let mut quote = String::new();
-    let mut fence = false;
-    for line in markdown.lines() {
-        if line.trim_start().starts_with("```") {
-            fence = !fence;
-        }
-        let quoted = !fence && line.starts_with('>');
-        if quoted {
-            if !prose.is_empty() {
-                out.push(Block::Prose(std::mem::take(&mut prose)));
-            }
-            let body = line[1..].strip_prefix(' ').unwrap_or(&line[1..]);
-            quote.push_str(body);
-            quote.push('\n');
-        } else {
-            if !quote.is_empty() {
-                out.push(Block::Quote(std::mem::take(&mut quote)));
-            }
-            prose.push_str(line);
-            prose.push('\n');
-        }
-    }
-    if !quote.is_empty() {
-        out.push(Block::Quote(quote));
-    }
-    if !prose.is_empty() {
-        out.push(Block::Prose(prose));
-    }
-    out
 }
 
 /// A page's Markdown as the text it shows: no markup, links as their text, entities decoded.
@@ -96,10 +60,19 @@ pub fn plain_text(markdown: &str) -> String {
             l = rest.strip_prefix(' ').unwrap_or(rest).to_string();
         }
         let l = l.trim_start_matches('#').trim_start().to_string();
-        out.push_str(&crate::blocks::prose::inline(&l));
+        out.push_str(&prose::inline(&l));
         out.push('\n');
     }
     out
+}
+
+/// A page's Markdown read into its sections, as the material reads the function's page.
+pub fn sections(markdown: &str) -> Sections {
+    prose::cut(&[markdown.to_string()])
+        .into_iter()
+        .map(|(title, lines)| (title, prose::of_markdown(&lines)))
+        .filter(|(title, blocks)| title.is_some() || !blocks.is_empty())
+        .collect()
 }
 
 impl ManualView {
@@ -113,28 +86,12 @@ impl ManualView {
             kind,
             back: Vec::new(),
             shown: None,
-            links: Vec::new(),
-            cache: CommonMarkCache::default(),
+            read: Vec::new(),
             followed: None,
             none: None,
-            own_quotes: true,
+            links: true,
             record_first: false,
         }
-    }
-
-    /// Every `man:` link of a page's Markdown: egui_commonmark reports a click only on a link it
-    /// was told of before the page is drawn.
-    pub fn links(markdown: &str) -> Vec<String> {
-        let mut links: Vec<String> = markdown
-            .match_indices("](man:")
-            .filter_map(|(at, _)| {
-                let rest = &markdown[at + 2..];
-                rest.find(')').map(|end| rest[..end].to_string())
-            })
-            .collect();
-        links.sort();
-        links.dedup();
-        links
     }
 
     /// `page` asked for while `function` is selected (an evidence entry's, ATL-55.8): gone to,
@@ -210,14 +167,10 @@ impl ManualView {
         // ATL-38: the page before the edit, while the new one is asked, is kept as it was.
         let kept = matches!(&self.shown, Some((r, p, a)) if *r == at && *p == self.page && !crate::cache::loading(a));
         if let Some(answer) = answer.filter(|_| !kept) {
-            self.cache.link_hooks_clear();
-            self.links = answer
+            self.read = answer
                 .as_ref()
-                .map(|p| ManualView::links(&p.markdown))
+                .map(|p| sections(&p.markdown))
                 .unwrap_or_default();
-            for l in &self.links {
-                self.cache.add_link_hook(l.clone());
-            }
             self.shown = Some((at, self.page.clone(), answer));
         }
         let mut copy = false;
@@ -261,7 +214,7 @@ impl ManualView {
                     .color(t.colour.muted),
             );
         }
-        ui.separator();
+        ui.add_space(t.space.small);
         if copy {
             if let Some(text) = self.text() {
                 ui.ctx().copy_text(text);
@@ -270,87 +223,66 @@ impl ManualView {
         let Some((_, _, answer)) = &self.shown else {
             return;
         };
-        let markdown = match answer {
-            Ok(p) => p.markdown.clone(),
-            Err(r) => {
-                crate::views::unread(ui, r);
-                return;
-            }
-        };
-        let own = self.own_quotes;
-        let cache = &mut self.cache;
-        let links = &self.links;
-        // Each show clears the hooks of the one before: a click is read after each block.
-        let mut followed: Option<String> = None;
-        let mut clicked = |cache: &CommonMarkCache| {
-            if followed.is_none() {
-                followed = links
-                    .iter()
-                    .find(|l| cache.get_link_hook(l) == Some(true))
-                    .cloned();
-            }
-        };
-        egui::ScrollArea::vertical()
+        if let Err(r) = answer {
+            crate::views::unread(ui, r);
+            return;
+        }
+        let followed = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if !own {
-                    CommonMarkViewer::new().show(ui, cache, &markdown);
-                    clicked(cache);
-                    return;
-                }
-                for (i, b) in blocks(&markdown).iter().enumerate() {
-                    ui.push_id(i, |ui| match b {
-                        Block::Prose(text) => {
-                            CommonMarkViewer::new().show(ui, cache, text);
-                            clicked(cache);
-                        }
-                        Block::Quote(text) => {
-                            let r = egui::Frame::new()
-                                .inner_margin(egui::Margin {
-                                    left: 14,
-                                    right: 0,
-                                    top: 2,
-                                    bottom: 2,
-                                })
-                                .show(ui, |ui| {
-                                    CommonMarkViewer::new().show(ui, cache, text);
-                                    clicked(cache);
-                                })
-                                .response
-                                .rect;
-                            ui.painter().vline(
-                                r.left() + 4.0,
-                                r.y_range(),
-                                egui::Stroke::new(2.0, t.colour.line_strong),
-                            );
-                        }
-                    });
-                }
-            });
+            .show(ui, |ui| page(ui, t, &self.read, self.links))
+            .inner;
         if let Some(page) = followed.as_deref().and_then(PageId::from_link) {
             self.go(page);
         }
     }
 }
 
+/// A page's sections in a card, as board `Errors` draws FreeBSD's page with its sections open:
+/// the page's title line muted, each section's title as its row (the code's letters), its text
+/// under it as [`Prose`] draws it. The `man:` link clicked.
+pub fn page(ui: &mut Ui, t: &Tokens, sections: &Sections, links: bool) -> Option<String> {
+    let c = &t.colour;
+    egui::Frame::new()
+        .fill(c.bg)
+        .stroke(egui::Stroke::new(1.0, c.line_strong))
+        .corner_radius(f32::from(t.radius.card))
+        .inner_margin(egui::Margin::same(t.space.card as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let mut clicked = None;
+            for (k, (title, blocks)) in sections.iter().enumerate() {
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(8, 5))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = t.space.card_gap;
+                        if let Some(title) = title {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(title).font(t.font(t.text.code)).color(c.fg),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        let look = prose::Look {
+                            size: t.text.small,
+                            lead: false,
+                            // The page's title line, before its first section, muted.
+                            ink: (title.is_none() && k == 0).then_some(c.muted),
+                            links,
+                        };
+                        clicked = prose::show(ui, t, blocks, look).or(clicked.take());
+                    });
+            }
+            clicked
+        })
+        .inner
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_blockquote_is_cut_out_unquoted_and_a_fence_is_kept_whole() {
-        let md = "a\n> see [x(2)](man:x.2)\n> more\nb\n```\n> not a quote\n```\n";
-        assert_eq!(
-            blocks(md),
-            vec![
-                Block::Prose("a\n".into()),
-                Block::Quote("see [x(2)](man:x.2)\nmore\n".into()),
-                Block::Prose("b\n```\n> not a quote\n```\n".into()),
-            ]
-        );
-        // Control: a page with no quote is one run of prose.
-        assert_eq!(blocks("a\nb\n"), vec![Block::Prose("a\nb\n".into())]);
-    }
 
     #[test]
     fn a_page_s_text_has_no_markup() {
@@ -363,5 +295,33 @@ mod tests {
         );
         // Control: plain words stay as they are.
         assert_eq!(plain_text("plain words"), "plain words\n");
+    }
+
+    #[test]
+    fn a_page_is_read_into_its_sections_its_links_kept() {
+        let md = "X(2) - System Calls Manual\n\n# NAME\n\n**x** - do\n\n# SEE ALSO\n\n\
+                  [chflags(2)](man:chflags.2),\n[close(2)](man:close.2)\n";
+        let read = sections(md);
+        let titles: Vec<Option<&str>> = read.iter().map(|(t, _)| t.as_deref()).collect();
+        assert_eq!(titles, vec![None, Some("NAME"), Some("SEE ALSO")]);
+        let Prose::Para(lines) = &read[2].1[0] else {
+            panic!("SEE ALSO is a paragraph: {:?}", read[2].1);
+        };
+        assert_eq!(lines[0].text, "chflags(2), close(2)");
+        let to: Vec<(&str, &str)> = lines[0]
+            .links
+            .iter()
+            .map(|l| (&lines[0].text[l.at.clone()], l.to.as_str()))
+            .collect();
+        assert_eq!(
+            to,
+            vec![("chflags(2)", "man:chflags.2"), ("close(2)", "man:close.2")]
+        );
+        // Control: the same words with no link markup carry no link.
+        let plain = sections("# SEE ALSO\n\nchflags(2), close(2)\n");
+        let Prose::Para(lines) = &plain[0].1[0] else {
+            panic!("a paragraph");
+        };
+        assert!(lines[0].links.is_empty());
     }
 }

@@ -264,6 +264,7 @@ impl<'a> ManualPage<'a> {
                             size: t.text.code,
                             lead: s.lead,
                             ink: None,
+                            links: false,
                         },
                     )
                 });
@@ -516,6 +517,7 @@ impl<'a> ManualPage<'a> {
                                 size: t.text.code,
                                 lead: false,
                                 ink: (!item.ticked).then_some(c.muted),
+                                links: false,
                             },
                         );
                         if let Some(n) = item.note {
@@ -542,6 +544,7 @@ impl<'a> ManualPage<'a> {
                                 size: t.text.small,
                                 lead: false,
                                 ink: (!item.ticked).then_some(c.muted),
+                                links: false,
                             },
                         );
                     });

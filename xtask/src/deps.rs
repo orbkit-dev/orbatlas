@@ -126,24 +126,17 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "orbatlas",
             "eframe",
             "egui-winit",
-            "egui_commonmark",
-            "egui_commonmark_backend",
             "egui_extras",
             "egui_glow",
             "egui_kittest",
         ],
     ),
     ("eframe", &["atlas-ui"]),
-    ("egui_commonmark", &["atlas-ui"]),
-    (
-        "egui_extras",
-        &["atlas-ui", "egui_commonmark", "egui_commonmark_backend"],
-    ),
+    ("egui_extras", &["atlas-ui"]),
     ("egui_kittest", &["atlas-ui"]),
     ("egui-winit", &["eframe"]),
     ("egui_glow", &["eframe"]),
     ("egui-wgpu", &["egui_kittest"]),
-    ("egui_commonmark_backend", &["egui_commonmark"]),
 ];
 
 /// deny.toml's `[bans] deny` as (crate, wrappers), in its order.

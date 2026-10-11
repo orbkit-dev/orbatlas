@@ -518,7 +518,7 @@ recordings. What still differs, with its reason:
 | Project | the select's ▾ is egui's triangle, not the browser's chevron | egui (ComboBox) |
 | Local, Global | radio buttons in egui's style (E5) | egui |
 | Every input | the text field is egui's TextEdit in the board's box | egui |
-| The page reader (an evidence entry's page) | the page through egui_commonmark: its headings plain, not the sections of board `Errors` with what the function's page takes | open question for the owner: the reader follows `man:` links and selects across paragraphs, which Prose does not yet; FreeBSD's page on demand (FreebsdPage) is drawn as the board |
+| The page reader (an evidence entry's page) | drawn through Prose since the ATL-55.13 follow-up, in a card section by section as board `Errors` draws FreeBSD's page, every section open; what differs: no "a reference, never edited" tag or tree chips (the reader shows any page, the generated ones too), and no pulled / not offered status (the reader is not a step's) | the reader reads a page; FreeBSD's page on demand (FreebsdPage) is the step's and is drawn as the board |
 | Errors, Main | Find over the whole library, ERRORS seen by a run, a run as a jump (B1-B3, B12) | backend: ATL-59.1 to 59.3, ATL-59.12 |
 | Unnamed | Places to look for candidates; a label on an exported NID (C6) | backend: ATL-59.5; decision 11.5 |
 | Project | Add a dump to another store, a set from an application, read a dump's platform (B25-B27) | backend: ATL-59.25 to 59.27 |

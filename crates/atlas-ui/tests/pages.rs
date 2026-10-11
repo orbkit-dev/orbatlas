@@ -1,7 +1,8 @@
 //! ATL-2.7, ATL-55.8: the page reader and FreeBSD's page on demand over atlas-fake's recording of
 //! atlas-app over tiny.c (ATL-5.10b), by accessibility label. The reader, in the evidence column's
-//! place where an evidence entry leads to a page, follows its links in the view and back, draws a
-//! link inside a blockquote in the link colour, and selects text across paragraphs and copies it
+//! place where an evidence entry leads to a page, follows its links (an inline `.Xr` and SEE ALSO's) in
+//! the view and back, draws a tag list with its text set in, a link inside a blockquote in the link
+//! colour (ATL-55.13 follow-up: the reader draws through Prose), and selects text across paragraphs and copies it
 //! as it is shown. FreeBSD's page on demand (board `Errors`) shows the page matched, section by
 //! section, a click reading one in place, and where none matches the two ways on. Every check is
 //! paired with a control.
@@ -45,18 +46,30 @@ fn page(name: &str, section: &str) -> PageId {
 }
 
 /// The tiny recording with the manual page of sceTinyTakesPath replaced by one the test plants:
-/// its SEE ALSO links FreeBSD's page, inside a blockquote.
+/// its DESCRIPTION links another page in the middle of a line (an inline `.Xr`), its ERRORS is a
+/// tag list (`.Bl -tag`), and its SEE ALSO links FreeBSD's page, inside a blockquote.
 fn with_manual() -> Recording {
+    planted(PLANTED)
+}
+
+/// mandoc's Markdown of the planted page, as `-T markdown` writes it.
+const PLANTED: &str = "SCETINYTAKESPATH(3) - Library Functions Manual\n\n# NAME\n\n\
+                       **sceTinyTakesPath** - not described\n\n# DESCRIPTION\n\n\
+                       It fails as\n[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)\n\
+                       does, never more.\n\n# ERRORS\n\n\\[`EINVAL`]\n\n\
+                       > The path argument is empty.\n\n\\[`EFAULT`]\n\n\
+                       > The path argument points outside the process.\n\n# SEE ALSO\n\n\
+                       > [sceTinyTakesPath(2)](man:sceTinyTakesPath.2)\n\
+                       > is FreeBSD's page for the function.\n";
+
+/// The tiny recording with the manual page of sceTinyTakesPath replaced by `markdown`.
+fn planted(markdown: &str) -> Recording {
     let mut r = tiny();
     r.pages.retain(|p| p.page != page("sceTinyTakesPath", "3"));
     r.pages.push(ManualPage {
         page: page("sceTinyTakesPath", "3"),
         from: "planted by the test".into(),
-        markdown: "SCETINYTAKESPATH(3) - Library Functions Manual\n\n# NAME\n\n\
-                   **sceTinyTakesPath** - not described\n\n# SEE ALSO\n\n\
-                   > [sceTinyTakesPath(2)](man:sceTinyTakesPath.2)\n\
-                   > is FreeBSD's page for the function.\n"
-            .into(),
+        markdown: markdown.into(),
         trees: Vec::new(),
     });
     let i = paged(&r);
@@ -102,25 +115,6 @@ fn copied(h: &Harness<'_, AtlasUi>) -> Option<String> {
 }
 
 #[test]
-fn the_reader_follows_its_links_in_the_view_and_back() {
-    let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
-    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
-    assert!(has(&h, "sceTinyTakesPath(3)"));
-    click(&mut h, "sceTinyTakesPath(2)");
-    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "2"));
-    assert!(h
-        .query_all_by_label_contains("a synthetic function of the fixtures")
-        .next()
-        .is_some());
-    click(&mut h, atlas_ui::views::manual::BACK);
-    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
-    // Control: Back to the evidence puts the evidence back, and the reader is gone.
-    click(&mut h, "Back to the evidence");
-    assert!(!has(&h, atlas_ui::views::manual::BACK));
-    assert!(has(&h, "Evidence"));
-}
-
-#[test]
 fn freebsd_s_page_on_demand_shows_the_page_matched_section_by_section() {
     let mut h = open(tiny(), Tab::Freebsd);
     assert!(has(&h, "FreeBSD's page: sceTinyTakesPath(2)"), "the title");
@@ -161,9 +155,82 @@ fn freebsd_s_page_on_demand_shows_the_page_matched_section_by_section() {
     assert!(!has(&h, "FreeBSD's DESCRIPTION"));
 }
 
-/// How many pixels in the rect of the first node labelled `label` are near the link colour.
-fn link_pixels(h: &mut Harness<'_, AtlasUi>, label: &str) -> usize {
-    let rect = h.get_by_label(label).rect();
+#[test]
+fn the_reader_follows_its_links_in_the_view_and_back() {
+    let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
+    assert!(has(&h, "sceTinyTakesPath(3)"));
+    // An inline link, in the middle of DESCRIPTION's paragraph: a link of its own over the line.
+    assert!(has(
+        &h,
+        "It fails as sceTinyErrnoWrapper(2) does, never more."
+    ));
+    let link = h.get_by_role_and_label(Role::Link, "sceTinyErrnoWrapper(2)");
+    let line = h
+        .get_by_label("It fails as sceTinyErrnoWrapper(2) does, never more.")
+        .rect();
+    assert!(
+        line.contains_rect(link.rect()) && link.rect().area() < line.area() / 2.0,
+        "{line:?} {:?}",
+        link.rect()
+    );
+    link.click();
+    h.run_steps(3);
+    assert_eq!(h.state().freebsd.page, page("sceTinyErrnoWrapper", "2"));
+    assert!(has(&h, "sceTinyErrnoWrapper(2)"));
+    click(&mut h, atlas_ui::views::manual::BACK);
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
+    // SEE ALSO's link, inside a blockquote.
+    h.get_by_role_and_label(Role::Link, "sceTinyTakesPath(2)")
+        .click();
+    h.run_steps(3);
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "2"));
+    assert!(h
+        .query_all_by_label_contains("a synthetic function of the fixtures")
+        .next()
+        .is_some());
+    click(&mut h, atlas_ui::views::manual::BACK);
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
+    // Control: a click on the line beside the link, not on it, goes nowhere.
+    let line = h
+        .get_by_label("It fails as sceTinyErrnoWrapper(2) does, never more.")
+        .rect();
+    press_at(&mut h, line.left_top() + egui::vec2(4.0, 4.0));
+    h.run_steps(2);
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
+    // Control: links off, the same words are no link and nothing is followed.
+    h.state_mut().freebsd.links = false;
+    h.run_steps(3);
+    assert!(h
+        .query_by_role_and_label(Role::Link, "sceTinyErrnoWrapper(2)")
+        .is_none());
+    // Control: Back to the evidence puts the evidence back, and the reader is gone.
+    click(&mut h, "Back to the evidence");
+    assert!(!has(&h, atlas_ui::views::manual::BACK));
+    assert!(has(&h, "Evidence"));
+}
+
+#[test]
+fn the_reader_draws_a_tag_list_its_text_set_in_under_each_tag() {
+    let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
+    let tag = h.get_by_label("[EINVAL]").rect();
+    let text = h.get_by_label("The path argument is empty.").rect();
+    let next = h.get_by_label("[EFAULT]").rect();
+    assert!(text.top() >= tag.bottom(), "{tag:?} {text:?}");
+    assert!(text.left() > tag.left() + 10.0, "set in: {tag:?} {text:?}");
+    assert!(next.top() > text.bottom() && (next.left() - tag.left()).abs() < 1.0);
+    shot(&mut h, "reader-tags");
+    // Control: the same entries with their quotes taken away are paragraphs one under another,
+    // none set in.
+    let flat = PLANTED.replace("> The path", "The path");
+    let h = read(planted(&flat), page("sceTinyTakesPath", "3"));
+    let tag = h.get_by_label("[EINVAL]").rect();
+    let text = h.get_by_label("The path argument is empty.").rect();
+    assert!((text.left() - tag.left()).abs() < 1.0, "{tag:?} {text:?}");
+}
+
+/// How many pixels in `rect` are near the link colour.
+fn link_pixels(h: &mut Harness<'_, AtlasUi>, rect: egui::Rect) -> usize {
     let ppp = h.ctx.pixels_per_point();
     let image = h.render().expect("wgpu renders the page");
     let link = h.state().theme.colour.teal; // the boards' link colour (ATL-55.6)
@@ -185,19 +252,25 @@ fn link_pixels(h: &mut Harness<'_, AtlasUi>, label: &str) -> usize {
 
 #[test]
 fn a_link_inside_a_blockquote_is_drawn_in_the_link_colour() {
+    let quoted = "sceTinyTakesPath(2) is FreeBSD's page for the function.";
     let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
-    let drawn = link_pixels(&mut h, "sceTinyTakesPath(2)");
+    let rect = h.get_by_label(quoted).rect();
+    let drawn = link_pixels(&mut h, rect);
     assert!(
         drawn > 20,
         "the quoted link has {drawn} pixels of the link colour"
     );
     shot(&mut h, "manual-quote");
-    // Control: the quote drawn by egui_commonmark, as the spike had it: the link is weak.
+    // Control: links off, the link is drawn as the text around it.
     let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
-    h.state_mut().freebsd.own_quotes = false;
+    h.state_mut().freebsd.links = false;
     h.run_steps(3);
-    let weak = link_pixels(&mut h, "sceTinyTakesPath(2)");
-    assert!(weak < drawn / 4, "the control's link has {weak} of {drawn}");
+    let rect = h.get_by_label(quoted).rect();
+    let plain = link_pixels(&mut h, rect);
+    assert!(
+        plain < drawn / 4,
+        "the control's link has {plain} of {drawn}"
+    );
 }
 
 /// A press at `from`, a drag to `to` and a release there.

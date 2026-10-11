@@ -6,24 +6,90 @@
 //! then its text set in, as a blockquote). The tag is drawn bright, as the boards draw a name, its
 //! text set in under it; nothing is joined into the paragraph before it. A whole page is read as
 //! its blocks in order ([`page_blocks`]), which the result and the after-preview draw each with
-//! its mark ([`marked`]). It takes plain data and returns nothing.
+//! its mark ([`marked`]). A line keeps its `man:` links (`.Xr`) as spans ([`Line`]): drawn where
+//! [`Look::links`] says so in the link colour, each a link of its own over the line's text, and
+//! [`show`] returns the one clicked. Every line is a selectable label, so a drag selects across
+//! paragraphs and blocks (egui's selection across labels of one layer) and copies what is shown.
+//! It takes plain data and returns what the person did.
 
 use egui::{RichText, Ui};
 
 use crate::atoms::{DiffLine, Mark};
 use crate::theme::Tokens;
 
+/// A line of a page's text as it is shown, with the `man:` links in it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Line {
+    pub text: String,
+    pub links: Vec<Link>,
+}
+
+/// A link inside a [`Line`]: the bytes of the line's text it is drawn over, and where it leads
+/// (`man:chflags.2`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub at: std::ops::Range<usize>,
+    pub to: String,
+}
+
+impl Line {
+    /// `parts` joined by `sep`, their links kept where their text lands.
+    pub fn joined(parts: impl IntoIterator<Item = Line>, sep: &str) -> Line {
+        let mut out = Line::default();
+        for (k, p) in parts.into_iter().enumerate() {
+            if k > 0 {
+                out.text.push_str(sep);
+            }
+            let at = out.text.len();
+            out.text.push_str(&p.text);
+            out.links.extend(p.links.into_iter().map(|l| Link {
+                at: l.at.start + at..l.at.end + at,
+                to: l.to,
+            }));
+        }
+        out
+    }
+}
+
+impl std::ops::Deref for Line {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl From<String> for Line {
+    fn from(text: String) -> Line {
+        Line {
+            text,
+            links: Vec::new(),
+        }
+    }
+}
+
+impl From<&str> for Line {
+    fn from(text: &str) -> Line {
+        Line::from(text.to_string())
+    }
+}
+
+impl std::fmt::Display for Line {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
 /// One block of a page's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Prose {
     /// A paragraph: its lines, each wrapped; more than one where a hard break holds them apart.
-    Para(Vec<String>),
+    Para(Vec<Line>),
     /// A display, its lines as they are written (spaces kept, never joined).
-    Pre(Vec<String>),
+    Pre(Vec<Line>),
     /// A list item: its mark (`•`, `–`, `1.`) and what it holds.
     Item { mark: String, body: Vec<Prose> },
     /// A tagged entry: the tag's line, and its text set in under it.
-    Tag { tag: String, body: Vec<Prose> },
+    Tag { tag: Line, body: Vec<Prose> },
     /// Text set in with no tag above it (`.Bd -offset indent`).
     Indent(Vec<Prose>),
     /// A section's title, where several sections are read as one text.
@@ -34,7 +100,7 @@ impl Prose {
     /// Its words, as one line of plain text: what a search or a proposal quotes of it.
     pub fn words(&self) -> String {
         match self {
-            Prose::Para(l) | Prose::Pre(l) => l.join(" "),
+            Prose::Para(l) | Prose::Pre(l) => Line::joined(l.iter().cloned(), " ").text,
             Prose::Item { mark, body } => format!("{mark} {}", words(body)),
             Prose::Tag { tag, body } => format!("{tag} {}", words(body)),
             Prose::Indent(body) => words(body),
@@ -52,23 +118,8 @@ pub fn words(blocks: &[Prose]) -> String {
         .join(" ")
 }
 
-/// A line of mandoc's Markdown as the text it shows: no markup, links as their text, entities
-/// decoded. The line's structure (a quote, a heading, a list's mark) is the caller's.
-pub fn inline(line: &str) -> String {
-    let mut s = String::new();
-    let mut rest = line;
-    while let Some(open) = rest.find('[') {
-        let Some(close) = rest[open..].find("](").map(|c| open + c) else {
-            break;
-        };
-        let Some(end) = rest[close..].find(')').map(|e| close + e) else {
-            break;
-        };
-        s.push_str(&rest[..open]);
-        s.push_str(&rest[open + 1..close]);
-        rest = &rest[end + 1..];
-    }
-    s.push_str(rest);
+/// Markup and entities of mandoc's Markdown taken off a run of text with no link in it.
+fn clean(s: &str) -> String {
     s.replace("**", "")
         .replace('`', "")
         .replace("\\*", "\u{0}")
@@ -82,6 +133,36 @@ pub fn inline(line: &str) -> String {
         .replace('\\', "")
 }
 
+/// A line of mandoc's Markdown as the text it shows, its links kept as spans: no markup, a link
+/// as its text, entities decoded. The line's structure (a quote, a heading, a list's mark) is the
+/// caller's.
+pub fn line_of(line: &str) -> Line {
+    let mut out = Line::default();
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let Some(close) = rest[open..].find("](").map(|c| open + c) else {
+            break;
+        };
+        let Some(end) = rest[close..].find(')').map(|e| close + e) else {
+            break;
+        };
+        out.text.push_str(&clean(&rest[..open]));
+        let at = out.text.len();
+        out.text.push_str(&clean(&rest[open + 1..close]));
+        out.links.push(Link {
+            at: at..out.text.len(),
+            to: rest[close + 2..end].to_string(),
+        });
+        rest = &rest[end + 1..];
+    }
+    out.text.push_str(&clean(rest));
+    out
+}
+
+/// A line of mandoc's Markdown as the text it shows, its links as their text.
+pub fn inline(line: &str) -> String {
+    line_of(line).text
+}
 /// A heading's words (`# NAME`, `## Subsection`).
 fn heading(l: &str) -> Option<String> {
     let rest = l.trim_start_matches('#');
@@ -122,21 +203,20 @@ fn item(l: &str) -> Option<(usize, String, &str)> {
 }
 
 /// A paragraph's lines, one per hard break (a line ending in two spaces), the rest joined.
-fn para(lines: &[&str]) -> Vec<String> {
+fn para(lines: &[&str]) -> Vec<Line> {
     let mut out = Vec::new();
-    let mut now: Vec<String> = Vec::new();
+    let mut now: Vec<Line> = Vec::new();
     for l in lines {
-        let text = inline(l.trim());
+        let text = line_of(l.trim());
         if !text.is_empty() {
             now.push(text);
         }
         if l.ends_with("  ") && !now.is_empty() {
-            out.push(now.join(" "));
-            now.clear();
+            out.push(Line::joined(std::mem::take(&mut now), " "));
         }
     }
     if !now.is_empty() {
-        out.push(now.join(" "));
+        out.push(Line::joined(now, " "));
     }
     out
 }
@@ -180,7 +260,7 @@ fn chunk(out: &mut Vec<Prose>, lines: &[&str]) -> bool {
         return false;
     }
     if lines.iter().all(|l| l.starts_with('\t')) {
-        let shown: Vec<String> = lines.iter().map(|l| inline(&l[1..])).collect();
+        let shown: Vec<Line> = lines.iter().map(|l| line_of(&l[1..])).collect();
         out.push(Prose::Pre(shown));
         return false;
     }
@@ -335,7 +415,15 @@ pub fn marked(ui: &mut Ui, t: &Tokens, rows: &[(Mark, &Prose)], size: f32) {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         let sign = mark.sign();
                         if !sign.is_empty() {
-                            line(ui, t, sign, size, ink.unwrap_or(t.colour.soft), false);
+                            line(
+                                ui,
+                                t,
+                                &Line::from(sign),
+                                size,
+                                ink.unwrap_or(t.colour.soft),
+                                false,
+                                false,
+                            );
                         }
                         ui.vertical(|ui| {
                             ui.set_width(ui.available_width());
@@ -347,6 +435,7 @@ pub fn marked(ui: &mut Ui, t: &Tokens, rows: &[(Mark, &Prose)], size: f32) {
                                     size,
                                     lead: false,
                                     ink,
+                                    links: false,
                                 },
                             )
                         });
@@ -364,32 +453,126 @@ pub struct Look {
     pub lead: bool,
     /// One ink for every line, where a mark gives it (a block removed red, one added green).
     pub ink: Option<egui::Color32>,
+    /// Its `man:` links drawn in the link colour and followed (the page reader); off, a link is
+    /// drawn as the text around it.
+    pub links: bool,
 }
 
 /// Draws `blocks`: a paragraph's lines one under another, a space between blocks, a tag bright
-/// with its text set in under it, an item's mark beside its text.
-pub fn show(ui: &mut Ui, t: &Tokens, blocks: &[Prose], look: Look) {
+/// with its text set in under it, an item's mark beside its text. The `man:` link clicked, where
+/// [`Look::links`] draws them.
+pub fn show(ui: &mut Ui, t: &Tokens, blocks: &[Prose], look: Look) -> Option<String> {
     let gap = t.space.small;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = t.space.tight;
+        let mut clicked = None;
         for (k, b) in blocks.iter().enumerate() {
             if k > 0 {
                 ui.add_space(gap);
             }
             let lead = look.lead && k + 1 == blocks.len();
-            block(ui, t, b, Look { lead, ..look });
+            clicked = block(ui, t, b, Look { lead, ..look }).or(clicked);
         }
-    });
+        clicked
+    })
+    .inner
 }
 
-fn line(ui: &mut Ui, t: &Tokens, text: &str, size: f32, colour: egui::Color32, wrap: bool) {
-    let label = egui::Label::new(RichText::new(text).font(t.font(size)).color(colour));
-    ui.add(if wrap { label.wrap() } else { label.extend() });
+/// A line drawn as a selectable label. With its links shown (`links`), it is laid out as a job of
+/// its own, each link a span in the link colour, and each link a widget of its own over the span
+/// (a link to the person and to accessibility, by its text): the label under it still takes a drag,
+/// so a selection starts and runs across a link. The link clicked.
+fn line(
+    ui: &mut Ui,
+    t: &Tokens,
+    text: &Line,
+    size: f32,
+    colour: egui::Color32,
+    wrap: bool,
+    links: bool,
+) -> Option<String> {
+    if !links || text.links.is_empty() {
+        let label = egui::Label::new(RichText::new(&text.text).font(t.font(size)).color(colour));
+        ui.add(if wrap { label.wrap() } else { label.extend() });
+        return None;
+    }
+    let format = |colour| egui::TextFormat {
+        font_id: t.font(size),
+        color: colour,
+        valign: ui.text_valign(),
+        ..Default::default()
+    };
+    let mut job = egui::text::LayoutJob::default();
+    let mut at = 0;
+    for l in &text.links {
+        job.append(&text.text[at..l.at.start], 0.0, format(colour));
+        job.append(&text.text[l.at.clone()], 0.0, format(t.colour.teal));
+        at = l.at.end;
+    }
+    job.append(&text.text[at..], 0.0, format(colour));
+    job.wrap.max_width = if wrap {
+        ui.available_width()
+    } else {
+        f32::INFINITY
+    };
+    job.halign = egui::Align::LEFT;
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let shown = ui.add(egui::Label::new(galley.clone()));
+    let mut clicked = None;
+    for (k, l) in text.links.iter().enumerate() {
+        let chars = text.text[..l.at.start].chars().count()..text.text[..l.at.end].chars().count();
+        for (r, rect) in spans(&galley, chars).into_iter().enumerate() {
+            let rect = rect.translate(shown.rect.min.to_vec2());
+            let id = shown.id.with((k, r));
+            let link = ui.interact(rect, id, egui::Sense::click());
+            let words = &text.text[l.at.clone()];
+            link.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, words));
+            if link.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom() - 1.0,
+                    egui::Stroke::new(1.0, t.colour.teal),
+                );
+            }
+            if link.clicked() {
+                clicked = Some(l.to.clone());
+            }
+        }
+    }
+    clicked
+}
+
+/// The rects, relative to the galley, of the characters `chars` of its text, one per row they are
+/// on (a link the line wraps inside is two).
+fn spans(galley: &egui::Galley, chars: std::ops::Range<usize>) -> Vec<egui::Rect> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for row in &galley.rows {
+        let mut rect = egui::Rect::NOTHING;
+        for g in &row.glyphs {
+            if chars.contains(&at) {
+                let min = row.pos + egui::vec2(g.pos.x, 0.0);
+                rect = rect.union(egui::Rect::from_min_size(
+                    min,
+                    egui::vec2(g.advance_width, row.size.y),
+                ));
+            }
+            at += 1;
+        }
+        if row.ends_with_newline {
+            at += 1;
+        }
+        if rect.is_positive() {
+            out.push(rect);
+        }
+    }
+    out
 }
 
 /// `add` drawn set in by `by` points.
-pub fn set_in(ui: &mut Ui, by: f32, add: impl FnOnce(&mut Ui)) -> egui::Rect {
-    egui::Frame::new()
+pub fn set_in<R>(ui: &mut Ui, by: f32, add: impl FnOnce(&mut Ui) -> R) -> (egui::Rect, R) {
+    let shown = egui::Frame::new()
         .inner_margin(egui::Margin {
             left: by as i8,
             ..egui::Margin::ZERO
@@ -397,75 +580,56 @@ pub fn set_in(ui: &mut Ui, by: f32, add: impl FnOnce(&mut Ui)) -> egui::Rect {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui)
-        })
-        .response
-        .rect
+        });
+    (shown.response.rect, shown.inner)
 }
 
-fn block(ui: &mut Ui, t: &Tokens, b: &Prose, look: Look) {
+fn block(ui: &mut Ui, t: &Tokens, b: &Prose, look: Look) -> Option<String> {
     let c = &t.colour;
     // A tag's text, as mandoc sets it in (-width Er): three gaps.
     let tag_in = 3.0 * t.space.gap;
+    let inner = Look {
+        lead: false,
+        ..look
+    };
     match b {
         Prose::Para(lines) => {
+            let mut clicked = None;
             for (i, l) in lines.iter().enumerate() {
                 let bright = look.lead && i + 1 == lines.len();
-                line(
-                    ui,
-                    t,
-                    l,
-                    look.size,
-                    look.ink.unwrap_or(if bright { c.bright } else { c.soft }),
-                    true,
-                );
+                let ink = look.ink.unwrap_or(if bright { c.bright } else { c.soft });
+                clicked = line(ui, t, l, look.size, ink, true, look.links).or(clicked);
             }
+            clicked
         }
         Prose::Pre(lines) => {
+            let mut clicked = None;
             for l in lines {
-                line(ui, t, l, look.size, look.ink.unwrap_or(c.soft), false);
+                let ink = look.ink.unwrap_or(c.soft);
+                clicked = line(ui, t, l, look.size, ink, false, look.links).or(clicked);
             }
+            clicked
         }
-        Prose::Heading(h) => line(ui, t, h, look.size, look.ink.unwrap_or(c.bright), true),
+        Prose::Heading(h) => line(
+            ui,
+            t,
+            &Line::from(h.as_str()),
+            look.size,
+            look.ink.unwrap_or(c.bright),
+            true,
+            false,
+        ),
         Prose::Tag { tag, body } => {
-            line(ui, t, tag, look.size, look.ink.unwrap_or(c.bright), true);
-            set_in(ui, tag_in, |ui| {
-                show(
-                    ui,
-                    t,
-                    body,
-                    Look {
-                        lead: false,
-                        ..look
-                    },
-                )
-            });
+            let ink = look.ink.unwrap_or(c.bright);
+            let clicked = line(ui, t, tag, look.size, ink, true, look.links);
+            set_in(ui, tag_in, |ui| show(ui, t, body, inner))
+                .1
+                .or(clicked)
         }
-        Prose::Indent(body) => {
-            set_in(ui, tag_in, |ui| {
-                show(
-                    ui,
-                    t,
-                    body,
-                    Look {
-                        lead: false,
-                        ..look
-                    },
-                )
-            });
-        }
+        Prose::Indent(body) => set_in(ui, tag_in, |ui| show(ui, t, body, inner)).1,
         Prose::Item { mark, body } => {
             let width = 2.0 * t.space.gap + 8.0 * (mark.chars().count() as f32 - 1.0).max(0.0);
-            let rect = set_in(ui, width, |ui| {
-                show(
-                    ui,
-                    t,
-                    body,
-                    Look {
-                        lead: false,
-                        ..look
-                    },
-                )
-            });
+            let (rect, clicked) = set_in(ui, width, |ui| show(ui, t, body, inner));
             ui.painter().text(
                 rect.left_top(),
                 egui::Align2::LEFT_TOP,
@@ -473,6 +637,7 @@ fn block(ui: &mut Ui, t: &Tokens, b: &Prose, look: Look) {
                 t.font(look.size),
                 look.ink.unwrap_or(c.soft),
             );
+            clicked
         }
     }
 }
@@ -482,7 +647,7 @@ mod tests {
     use super::*;
 
     fn para(l: &[&str]) -> Prose {
-        Prose::Para(l.iter().map(|s| s.to_string()).collect())
+        Prose::Para(l.iter().map(|s| Line::from(*s)).collect())
     }
 
     /// mandoc 1.14.6's Markdown of `.Bl -tag`, two `.Pp` paragraphs, a display, SYNOPSIS and the

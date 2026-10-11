@@ -292,6 +292,7 @@ impl<'a> FreebsdPage<'a> {
                                     size: t.text.small,
                                     lead: false,
                                     ink: None,
+                                    links: false,
                                 },
                             );
                         }

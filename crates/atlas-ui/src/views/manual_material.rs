@@ -211,7 +211,7 @@ fn words_of(words: &str) -> Vec<Prose> {
     if words.is_empty() {
         Vec::new()
     } else {
-        vec![Prose::Para(vec![words.to_string()])]
+        vec![Prose::Para(vec![words.into()])]
     }
 }
 
@@ -403,7 +403,7 @@ impl FunctionView {
                         .into_iter()
                         .map(|b| match b {
                             Prose::Para(l) if !l.iter().all(|l| l.starts_with("#include")) => {
-                                Prose::Para(vec![l.join(" ")])
+                                Prose::Para(vec![crate::blocks::prose::Line::joined(l, " ")])
                             }
                             b => b,
                         })
@@ -1240,7 +1240,7 @@ mod tests {
              one\nline\n\ntwo\n\n# ERRORS\n\n`ORBIS_KERNEL_ERROR_EINVAL` (0x80020016)\n\n> bad.\n"
                 .to_string(),
         ];
-        let para = |l: &str| Prose::Para(vec![l.to_string()]);
+        let para = |l: &str| Prose::Para(vec![l.into()]);
         let expected = vec![
             ("NAME".to_string(), vec![para("f - does")]),
             (

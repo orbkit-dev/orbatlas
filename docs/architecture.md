@@ -262,13 +262,16 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   read at run time from its pinned checkout and never kept but as a name a person takes into
   names/ (`By::SceSymbols`, its commit). The queue lists such a function by its NID until then, and
   its search finds it by the name proposed.
-- **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
-  egui_commonmark in the Manual view. The material's page and FreeBSD's page on demand read that
-  Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)
+- **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown. Every page in the app
+  is drawn through one path: the page reader (`views::manual`, an evidence entry's page), the
+  material's page and FreeBSD's page on demand read that Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)
   and draw it with the structure mandoc gives it, the offered paragraphs of FreeBSD's page too; the
   result and the after-preview draw the page block by block (`prose::page_blocks`), each block
   marked as a difference marks a line (a paragraph, an entry, a display line changed, put in or
-  taken away), and fold by block.
+  taken away), and fold by block. A line keeps its `man:` links as spans (`prose::Line`); the
+  reader draws them in the link colour, each a link widget over its span, and follows them with
+  Back. Every line is a selectable label, so a selection runs across paragraphs and sections
+  (egui's selection across the labels of one layer) and copies what is shown.
   Flex or grid layout, where a form needs it, comes from egui_taffy.
 
 ## Tests

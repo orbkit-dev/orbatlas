@@ -14,7 +14,7 @@ use crate::theme::SourceKind;
 
 /// A paragraph of one line.
 fn para(line: &str) -> Prose {
-    Prose::Para(vec![line.to_string()])
+    Prose::Para(vec![line.into()])
 }
 
 fn section<'a>(

@@ -40,13 +40,11 @@ deny = [
     { crate = "atlas-shared", wrappers = ["atlas-format", "atlas-project", "atlas-testkit", "atlas-app", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate", "atlas-external", "atlas-image"] },
     # egui and eframe outside atlas-ui and orbatlas, and the egui crates between them;
     # decision-16: egui_dock left, and the allowances no edge of the graph used.
-    { crate = "egui", wrappers = ["atlas-ui", "orbatlas", "eframe", "egui-winit", "egui_commonmark", "egui_commonmark_backend", "egui_extras", "egui_glow", "egui_kittest"] },
+    { crate = "egui", wrappers = ["atlas-ui", "orbatlas", "eframe", "egui-winit", "egui_extras", "egui_glow", "egui_kittest"] },
     { crate = "eframe", wrappers = ["atlas-ui"] },
-    { crate = "egui_commonmark", wrappers = ["atlas-ui"] },
-    { crate = "egui_extras", wrappers = ["atlas-ui", "egui_commonmark", "egui_commonmark_backend"] },
+    { crate = "egui_extras", wrappers = ["atlas-ui"] },
     { crate = "egui_kittest", wrappers = ["atlas-ui"] },
     { crate = "egui-winit", wrappers = ["eframe"] },
     { crate = "egui_glow", wrappers = ["eframe"] },
     { crate = "egui-wgpu", wrappers = ["egui_kittest"] },
-    { crate = "egui_commonmark_backend", wrappers = ["egui_commonmark"] },
 ]
