@@ -973,6 +973,12 @@ pub enum Edit {
         name: String,
         source: Source,
     },
+    /// An image structure a function hands out moved to Structures (decision-18): names/ binds
+    /// the structure of the image laid where the function's returned pointer points to the layout
+    /// measured of what it returns, `layout` (`<library>:<nid>:ret`), under its name and with the
+    /// source it was laid with; its fields' names and types are proposed there, each with its
+    /// source; the function's return type becomes a pointer to it, sourced by the measurement.
+    MoveToStructures { layout: String },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// The last edit of the session since the last save taken back (ATL-2.8).
@@ -985,7 +991,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 50] = [
+    pub const FAMILIES: [&'static str; 51] = [
         "function_name",
         "param",
         "returns",
@@ -1032,6 +1038,7 @@ impl Edit {
         "remove_field",
         "take_freebsd",
         "merge_ranges",
+        "move_to_structures",
         "save",
         "undo",
         "redo",
@@ -1087,6 +1094,7 @@ impl Edit {
             Edit::RemoveField { .. } => "remove_field",
             Edit::TakeFreebsd { .. } => "take_freebsd",
             Edit::MergeRanges { .. } => "merge_ranges",
+            Edit::MoveToStructures { .. } => "move_to_structures",
             Edit::Save { .. } => "save",
             Edit::Undo => "undo",
             Edit::Redo => "redo",

@@ -146,6 +146,7 @@ impl Session {
             .and_then(|f| f.annotations().ok())
             .map(|a| a.globals)
             .unwrap_or_default();
+        let handed = atlas_format::handed_out::handed_out(measured);
         globals["candidates"]["ranges"]
             .as_array()
             .into_iter()
@@ -159,45 +160,205 @@ impl Session {
                     addresses: r["addresses"].as_u64().unwrap_or(0) as usize,
                     functions: r["functions"].as_array().map_or(0, Vec::len),
                     structure: laid.iter().find(|g| g.at == start).map(|g| g.name.clone()),
-                    api: self.range_hands_out(measured, start, end).is_some(),
+                    api: handed.iter().any(|h| h.range == (start, end)),
                 })
             })
             .collect()
     }
 
-    /// Where a pointer into `[start, end)` is handed out: a function returns it (ps4-abi ABI-136.9). An
-    /// address in the range is taken (`lea`) at an instruction that is the return-writer of the
-    /// function it lies in, so the callee returns a pointer into the module's own data. `Some` with
-    /// the function's name where one does; `None` where none is seen.
+    /// Where a pointer into `[start, end)` is handed out: a function returns it (ps4-abi ABI-136.9,
+    /// [`atlas_format::handed_out`]): an address in the range is taken (`lea`) at an instruction
+    /// that is the return-writer of the function it lies in. `Some` with the function's name where
+    /// one does; `None` where none is seen.
     pub fn range_hands_out(&self, measured: &Value, start: u64, end: u64) -> Option<String> {
-        let globals = &measured["globals"];
-        for (_, access) in accesses_touching(globals, start, end) {
-            if access["access"].as_str() != Some("address") {
-                continue;
-            }
-            let (Some(function), Some(at)) = (
-                access["function"].as_str().and_then(parse_address),
-                access["at"].as_str().and_then(parse_address),
-            ) else {
-                continue;
-            };
-            let key = format!("{function:#x}");
-            for export in globals["functions"][&key].as_array().into_iter().flatten() {
-                let Some(nid) = export.as_str().and_then(|e| e.split_once(':')) else {
-                    continue;
-                };
-                let returns = &measured["functions"][nid.1]["returns"];
-                let returned = returns.as_array().into_iter().flatten().any(|r| {
-                    r["by"].as_str() == Some("instruction")
-                        && r["at"].as_str().and_then(parse_address) == Some(at)
-                });
-                if returned {
-                    return Some(self.function_start_name(measured, function));
-                }
-            }
-        }
-        None
+        atlas_format::handed_out::handed_out(measured)
+            .into_iter()
+            .find(|h| h.range == (start, end))
+            .map(|h| self.function_start_name(measured, h.function))
     }
+
+    /// Where moving `[start, end)` to Structures stands (decision-18): the layout measured of what
+    /// the function that hands it out returns, the structure of the image laid where its pointer
+    /// points, and the API structure names/ binds to that layout already. `None` where nothing hands
+    /// it out, or the measurement has no such layout (measured before decision-18).
+    pub fn returned_of(&self, start: u64, end: u64) -> Option<atlas_api::Returned> {
+        let measured = self.measured();
+        let library = self.library().to_string();
+        let h = atlas_format::handed_out::handed_out(measured)
+            .into_iter()
+            .find(|h| {
+                h.range == (start, end)
+                    && measured["structures"][atlas_format::handed_out::ret_key(&library, &h.nid)]
+                        .is_object()
+            })?;
+        let layout = atlas_format::handed_out::ret_key(&library, &h.nid);
+        let unnamed = self.function_entry(&h.nid).is_none() && !self.lib.known.contains_key(&h.nid);
+        let structure = self
+            .laid_for_move(h.address)
+            .and_then(|s| s["name"].as_str().map(str::to_string));
+        let moved = self
+            .structure_entry(&layout)
+            .and_then(|i| self.list("structures")[i]["structure"].as_str())
+            .map(str::to_string);
+        Some(atlas_api::Returned {
+            layout,
+            function: atlas_api::FunctionId {
+                library,
+                function: h.nid,
+            },
+            address: h.address,
+            structure,
+            moved,
+            unnamed,
+        })
+    }
+
+    /// The structure of the image laid at `address`, one instance of it, as annotations/ writes
+    /// it (decision-18), where the image shown is the library's own measurement.
+    fn laid_for_move(&self, address: u64) -> Option<Value> {
+        let shown = self.shown_measured().ok()?;
+        if shown["image"]["sha256"] != self.measured()["image"]["sha256"] {
+            return None;
+        }
+        self.shown_file()?.structure_laid_at(address)
+    }
+
+    /// What moving the structure of the image the layout `key` points into takes (decision-18): the
+    /// function, the structure's name and the source it was laid with, the address and the lea
+    /// that hands it out. Refused, with why, where `key` is no measured return layout, nothing is
+    /// laid there, or names/ binds the layout already.
+    pub fn moving(&self, key: &str) -> Result<Moving, String> {
+        let record = &self.measured()["structures"][key];
+        let model = atlas_format::measured::read::<atlas_format::measured::Structure>(record)
+            .filter(|s| s.from.ret)
+            .ok_or_else(|| format!("{key} is no measured layout of what a function returns"))?;
+        let handed = model
+            .handed_out
+            .as_ref()
+            .ok_or_else(|| format!("{key} says nowhere its pointer points"))?;
+        let address = parse_address(&handed.address)
+            .ok_or_else(|| format!("{key}: {} is no address", handed.address))?;
+        if let Some(i) = self.structure_entry(key) {
+            return Err(format!(
+                "it is in Structures already, as {}",
+                self.list("structures")[i]["structure"]
+                    .as_str()
+                    .unwrap_or("?")
+            ));
+        }
+        let laid = self.laid_for_move(address).ok_or_else(|| {
+            format!(
+                "no structure of the image is laid at {address:#x}, where the pointer points: \
+                 name it as one structure first"
+            )
+        })?;
+        let name = laid["name"].as_str().unwrap_or("").to_string();
+        let source = sources_for(&laid, "structure")
+            .ok_or_else(|| format!("{name} was laid with no source for its name"))?;
+        let nid = model.from.function_nid.clone();
+        // Its return type is written on its entry, which hangs on its name: the name its NID hashes
+        // from, where one is known and names/ has none yet.
+        let function_name = match self.function_entry(&nid) {
+            Some(_) => None,
+            None => Some(
+                self.lib
+                    .known
+                    .get(&nid)
+                    .map(|k| k.name.clone())
+                    .ok_or_else(|| {
+                        format!("name {nid} first: its return type is written on its entry")
+                    })?,
+            ),
+        };
+        Ok(Moving {
+            nid,
+            function_name,
+            name,
+            source,
+            address,
+            at: handed.at.clone(),
+        })
+    }
+
+    /// The names and types the structure of the image a return layout `key` points into gives
+    /// its field at `offset` (decision-18), each with the source it was given with: what a move to
+    /// Structures proposes for the field. Empty for an argument's layout, or where nothing is laid.
+    pub fn reading_proposals(
+        &self,
+        key: &str,
+        offset: u64,
+    ) -> Vec<(String, Option<String>, Value)> {
+        let record = &self.measured()["structures"][key];
+        let Some(address) = record["handed_out"]["address"]
+            .as_str()
+            .and_then(parse_address)
+            .filter(|_| record["from"]["ret"] == true)
+        else {
+            return Vec::new();
+        };
+        let Some(laid) = self.laid_for_move(address) else {
+            return Vec::new();
+        };
+        laid["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|f| f["offset"].as_u64() == Some(offset))
+            .filter_map(|f| {
+                let name = f["name"].as_str()?.to_string();
+                let source = sources_for(f, "name")?;
+                let ty = f["type"]
+                    .as_str()
+                    .filter(|_| sources_for(f, "type").is_some())
+                    .map(str::to_string);
+                Some((name, ty, source))
+            })
+            .collect()
+    }
+
+    /// The structure name proposed for the return layout `key` (decision-18): the name of the
+    /// structure of the image laid where its pointer points, with its source.
+    pub fn reading_structure_proposal(&self, key: &str) -> Option<(String, Value)> {
+        let record = &self.measured()["structures"][key];
+        let address = record["handed_out"]["address"]
+            .as_str()
+            .and_then(parse_address)
+            .filter(|_| record["from"]["ret"] == true)?;
+        let laid = self.laid_for_move(address)?;
+        Some((
+            laid["name"].as_str()?.to_string(),
+            sources_for(&laid, "structure")?,
+        ))
+    }
+}
+
+/// What moving an image structure to Structures takes (decision-18), [`Session::moving`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moving {
+    pub nid: String,
+    /// The name the function is given first, where names/ has none: the one its NID hashes from.
+    pub function_name: Option<String>,
+    pub name: String,
+    /// The source the structure's name was laid with, as annotations/ writes it.
+    pub source: Value,
+    pub address: u64,
+    /// The lea that hands the pointer out.
+    pub at: String,
+}
+
+/// The first of `entry`'s sources that backs `part`, as a source of only that part.
+fn sources_for(entry: &Value, part: &str) -> Option<Value> {
+    let mut s = entry["sources"]
+        .as_array()?
+        .iter()
+        .find(|s| {
+            s["for"]
+                .as_array()
+                .is_some_and(|f| f.iter().any(|p| p == part))
+        })?
+        .clone();
+    s["for"] = serde_json::json!([part]);
+    Some(s)
 }
 
 /// A candidate range of `globals` (ps4-abi ABI-152) that holds `address`.

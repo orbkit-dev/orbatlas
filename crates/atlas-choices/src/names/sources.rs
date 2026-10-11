@@ -110,10 +110,13 @@ pub(super) fn is_mechanical(entry: &Map<String, Value>) -> bool {
     is_mechanical_name(name, offset)
 }
 
-/// Whether `name` is the one a field at `offset` gets from its offset alone, `field8` or
-/// `unmeasured8`: the measurement's, not a person's choice.
+/// Whether `name` is the one a field at `offset` gets from its offset alone, `field8`,
+/// `unmeasured8`, or padding's `pad_8` (the offset in hex, decision-18): the measurement's, not a
+/// person's choice.
 pub fn is_mechanical_name(name: &str, offset: u64) -> bool {
-    name == format!("field{offset}") || name == format!("unmeasured{offset}")
+    name == format!("field{offset}")
+        || name == format!("unmeasured{offset}")
+        || name == format!("pad_{offset:x}")
 }
 
 /// ps4-abi decision-21's refusal: a named field where no access began.

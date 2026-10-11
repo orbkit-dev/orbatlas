@@ -543,8 +543,8 @@ fn two_separate_things_are_cut_and_each_named() {
     assert_eq!(before + 2, revision(&h));
 }
 
-/// Memory a function hands out belongs in a header: its card says so, and that moving it is not
-/// offered yet. The control: a range nothing hands out has no such card.
+/// Memory a function hands out belongs in a header: its card says so, its button off while nothing
+/// is laid where the pointer points. The control: a range nothing hands out has no such card.
 #[test]
 fn memory_a_function_hands_out_belongs_in_a_header() {
     let h = open(tiny(), Some(Item::Range(0x10024, 0x1002c)));
@@ -858,4 +858,53 @@ fn untouched_bytes_left_as_they_are_change_nothing() {
 /// What a row of a step list says: its glyph and its value.
 fn row_value(h: &Harness<'_, AtlasUi>, label: &str) -> Option<String> {
     h.query_all_by_label(label).next().and_then(|n| n.value())
+}
+
+/// tiny's range sceTinyScales hands out, with TinyScaled laid where its pointer points and the
+/// function named, and the answer to the move, planted by the test (tiny lays nothing there).
+fn handed_out_and_laid() -> (Recording, String) {
+    let mut r = tiny();
+    let (_, d) = r
+        .range_details
+        .iter_mut()
+        .find(|((_, s, _), _)| *s == 0x10024)
+        .expect("tiny's handed-out range");
+    let ret = d.returned.as_mut().expect("a layout of what is returned");
+    ret.structure = Some("TinyScaled".into());
+    ret.unnamed = false;
+    let layout = ret.layout.clone();
+    r.commands
+        .retain(|(e, _)| !matches!(e, Edit::MoveToStructures { .. }));
+    r.commands.push((
+        Edit::MoveToStructures {
+            layout: layout.clone(),
+        },
+        Ok("planted by the test: moved".into()),
+    ));
+    (r, layout)
+}
+
+/// decision-18, board `Ranges`: Move it to Structures moves the structure laid where the
+/// function's pointer points; then the card says it is a structure in the header, and Open in
+/// Structures opens it there. The control: with nothing laid there the button is off, and says
+/// why.
+#[test]
+fn memory_a_function_hands_out_moves_to_structures() {
+    let h = open(tiny(), Some(Item::Range(0x10024, 0x1002c)));
+    let b = h
+        .query_all_by_role_and_label(Role::Button, ms::MOVE_IT)
+        .next()
+        .expect("its button");
+    assert!(b.accesskit_node().is_disabled(), "control");
+    assert!(contains(&h, "Lay one structure over it first"), "control");
+
+    let (r, layout) = handed_out_and_laid();
+    let mut h = open(r, Some(Item::Range(0x10024, 0x1002c)));
+    assert!(contains(&h, "the pointer"), "the measurement it rests on");
+    let before = revision(&h);
+    button(&mut h, ms::MOVE_IT);
+    assert_eq!(before + 1, revision(&h));
+    assert!(contains(&h, "now a structure in the header, TinyScaled"));
+    button(&mut h, ms::OPEN_IN_STRUCTURES);
+    assert_eq!(Some(layout), h.state().sel.layout);
 }

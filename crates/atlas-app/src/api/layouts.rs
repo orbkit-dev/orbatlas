@@ -402,6 +402,16 @@ pub fn propose(
     let open = |s: &StepItem| s.state != StepState::Done;
     let points = crate::layouts::split_points(m);
     for step in &mut list.steps {
+        // decision-18: filler nothing more splits, where the image structure a return layout
+        // moved from names a field of its size: that field, as read, with its source.
+        if step.kind == StepKind::Filler && !points.iter().any(|p| inside(step, *p)) {
+            if let Some(p) = reading_field(session, m, key, step) {
+                step.state = StepState::Todo;
+                step.why = format!("your reading in Module state names it {}", p.value);
+                step.proposal = Some(p);
+                continue;
+            }
+        }
         if !open(step) {
             continue;
         }
@@ -445,8 +455,25 @@ pub fn propose(
                     text: n.name.clone(),
                     source: source.clone(),
                 }];
+                // decision-18: a name read in Module state comes with the type read with it, and
+                // that reading's source.
+                let read = step.offset.and_then(|offset| {
+                    session
+                        .reading_proposals(key, offset)
+                        .into_iter()
+                        .find(|(name, _, s)| *name == n.name && *s == n.source)
+                        .and_then(|(_, ty, _)| ty)
+                });
                 let ty = types.first();
-                if let Some(t) = ty.filter(|t| t.ty != now) {
+                if let Some(t) = read.as_ref().filter(|t| t.as_str() != now) {
+                    edits.push(Edit::Field {
+                        layout: key.into(),
+                        index: i,
+                        part: Part::Type,
+                        text: t.clone(),
+                        source: source.clone(),
+                    });
+                } else if let Some(t) = ty.filter(|t| t.ty != now && read.is_none()) {
                     edits.push(Edit::Field {
                         layout: key.into(),
                         index: i,
@@ -457,9 +484,10 @@ pub fn propose(
                         },
                     });
                 }
-                let value = match ty {
-                    Some(t) => format!("{} {}", t.ty, n.name),
-                    None => n.name.clone(),
+                let value = match (&read, ty) {
+                    (Some(t), _) => format!("{t} {}", n.name),
+                    (None, Some(t)) => format!("{} {}", t.ty, n.name),
+                    (None, None) => n.name.clone(),
                 };
                 Some(StepProposal {
                     value,
@@ -504,4 +532,59 @@ pub fn propose(
             _ => None,
         };
     }
+}
+
+/// Whether `p` lies strictly inside the bytes of `step`.
+fn inside(step: &StepItem, p: u64) -> bool {
+    matches!((step.offset, step.size), (Some(o), Some(s)) if o < p && p < o + s)
+}
+
+/// The field the image structure a return layout `key` moved from gives the filler of `step`
+/// (decision-18): its name and type, where the type is the filler's size, each with the source it
+/// was read with, as one proposal of the edits that write them.
+fn reading_field(
+    session: &crate::Session,
+    m: &crate::layouts::Model,
+    key: &str,
+    step: &StepItem,
+) -> Option<atlas_api::StepProposal> {
+    use atlas_api::{Edit, Origin, Part, StepProposal};
+    let (offset, size) = (step.offset?, step.size?);
+    let i = m
+        .fields
+        .iter()
+        .position(|f| f["offset"].as_u64() == Some(offset))?;
+    let (name, ty, s) = session
+        .reading_proposals(key, offset)
+        .into_iter()
+        .find(|(_, ty, _)| {
+            ty.as_deref()
+                .and_then(|t| atlas_shared::types::type_size(t, &Default::default()))
+                .is_some_and(|n| n == size)
+        })?;
+    let (ty, source) = (ty?, source(&s).ok()?);
+    let edits = vec![
+        Edit::Field {
+            layout: key.into(),
+            index: i,
+            part: Part::Type,
+            text: ty.clone(),
+            source: source.clone(),
+        },
+        Edit::Field {
+            layout: key.into(),
+            index: i,
+            part: Part::Name,
+            text: name.clone(),
+            source: source.clone(),
+        },
+    ];
+    Some(StepProposal {
+        value: format!("{ty} {name}"),
+        edits,
+        origin: Origin::of(&source),
+        source: Some(source),
+        what: "your reading in Module state".into(),
+        also: Vec::new(),
+    })
 }

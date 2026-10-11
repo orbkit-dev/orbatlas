@@ -136,3 +136,24 @@ installs at the top of `sys/sys/`, `sys/amd64/include/`, `sys/x86/include/` and 
 | code | when |
 |---|---|
 | `freebsd-name` | a value's `name` that a pinned FreeBSD header `#define`s |
+
+## What a function returns (decision-18)
+
+A structure's `measured` may name a **return layout**, `<library>:<nid>:ret`, as it names an
+argument's, `<library>:<nid>:arg<N>`. measured/ records one where an export's last writer of rax
+before a return is an `lea` of an address of the image's own data that a candidate range of module
+state holds: the layout of that range from the returned pointer on, built from every access of
+every function of the image to it, by its offset from the pointer (`from: {"function_nid": ...,
+"ret": true}`, `handed_out`: the address, the `lea`, the function and the range). The globals scan
+reads no stored value, so a write's `zero` is `null` there. A structure bound to it is held to it
+by the same rules as to an argument's layout: fields where an access began, every byte of a named
+field touched, the size the write extent. **Move it to Structures** (Module state) binds the
+structure of the image laid where the pointer points to it, under its name and with its source,
+proposes its fields' names and types with theirs, and writes the function's `returns` as a pointer
+to it, the measurement its source.
+
+## Padding's name (decision-18)
+
+`pad_` followed by a field's offset in hex (`pad_34` at byte 52) is a mechanical name, like
+`field<offset>` and `unmeasured<offset>`: a measurement may back it. `pad_` and any other offset
+is a person's name and needs a source of a person's kind.

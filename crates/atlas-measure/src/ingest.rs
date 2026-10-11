@@ -38,6 +38,7 @@ mod ioctl;
 mod paths;
 mod record;
 mod render;
+mod returned;
 mod returns;
 mod stack;
 mod structures;
@@ -720,6 +721,8 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     if let Some(record) = crate::globals::record(&elf, &module, &image) {
         doc["globals"] = record;
     }
+    // decision-18: what an export hands out, laid out from the globals scan.
+    returned::return_layouts(&mut doc);
     compare_others(&mut doc, path, options)?;
     Ok(doc)
 }

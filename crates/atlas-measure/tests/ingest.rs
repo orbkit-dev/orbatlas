@@ -639,11 +639,16 @@ fn test_a_structure_is_keyed_by_where_it_was_observed_and_not_by_a_type_name() {
         let parts: Vec<&str> = key.split(':').collect();
         assert_eq!(3, parts.len(), "{key}");
         assert!(parts[0].chars().all(|c| c.is_ascii_alphanumeric()), "{key}");
-        let arg = parts[2].strip_prefix("arg").expect("argN");
-        assert!(
-            !arg.is_empty() && arg.chars().all(|c| c.is_ascii_digit()),
-            "{key}"
-        );
+        // decision-18: or what the function returns.
+        if parts[2] == "ret" {
+            assert_eq!(s["from"]["ret"], true, "{key}");
+        } else {
+            let arg = parts[2].strip_prefix("arg").expect("argN or ret");
+            assert!(
+                !arg.is_empty() && arg.chars().all(|c| c.is_ascii_digit()),
+                "{key}"
+            );
+        }
         assert_eq!(s["from"]["function_nid"], parts[1]);
     }
 }
@@ -1394,4 +1399,59 @@ fn a_ps5_image_is_refused_by_the_ps4_ingest() {
     let ps4 = build_module(&dir.join("ps4"), &[]).unwrap_or_else(|e| panic!("{e}"));
     assert!(ingest(&ps4, &options).is_ok());
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// decision-18: sceTinyScales leaves rax holding `&tiny_scaled`, an lea, at its return, so the
+/// run sees it hand out a pointer into module state (the run cannot tell a void function's
+/// scratch from a return value, ABI-18), and the file holds a return layout of it,
+/// `<library>:<nid>:ret`, from every function's accesses to that range (sceTinyScales' and
+/// sceTinyScalesConstant's writes) by their offset from the returned pointer, and validates.
+/// The controls: __error returns `&tiny_errno_slot`, a lone address and no candidate range, and
+/// sceTinyErrnoConstant a number: neither has a return layout.
+#[test]
+fn what_a_function_hands_out_is_a_return_layout() {
+    let Some(f) = fixture() else { return };
+    let doc = &f.first.doc;
+    let key = format!("{LIBRARY}:{}:ret", atlas_shared::nid("sceTinyScales"));
+    let layout = &doc["structures"][&key];
+    assert_eq!(layout["from"]["ret"], true, "{key}: {layout:#}");
+    assert!(layout["from"].get("arg").is_none(), "{layout:#}");
+    let handed = &layout["handed_out"];
+    let address = handed["address"].as_str().expect("an address");
+    assert_eq!(
+        handed["range"]["start"].as_str(),
+        Some(address),
+        "{handed:#}"
+    );
+    let accesses = layout["accesses"].as_array().expect("accesses");
+    assert!(
+        accesses
+            .iter()
+            .any(|a| a["offset"] == 0 && a["access"] == "write" && a["width"] == 4),
+        "tiny_scaled[0] is written, 4 bytes at +0: {layout:#}"
+    );
+    assert_eq!(
+        4,
+        accesses.len(),
+        "two functions write both words: {layout:#}"
+    );
+    assert_eq!(8, layout["write_extent"]["bytes"], "{layout:#}");
+    assert_eq!(8, layout["access_extent"]["bytes"], "{layout:#}");
+    assert!(accesses.iter().all(|a| a["zero"].is_null()), "{layout:#}");
+    assert!(
+        check_value(doc, true).is_empty(),
+        "{:?}",
+        check_value(doc, true)
+    );
+    for control in ["__error", "sceTinyErrnoConstant"] {
+        let key = format!("{LIBRARY}:{}:ret", atlas_shared::nid(control));
+        assert!(doc["structures"].get(&key).is_none(), "{control}");
+    }
+    let rets = doc["structures"]
+        .as_object()
+        .expect("structures")
+        .keys()
+        .filter(|k| k.ends_with(":ret"))
+        .count();
+    assert_eq!(1, rets, "only sceTinyScales hands module state out");
 }

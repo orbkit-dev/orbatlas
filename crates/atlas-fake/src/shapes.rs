@@ -133,6 +133,14 @@ impl Fake {
                 name,
                 ..
             } => name_range(r, &function.library, *start, name),
+            // decision-18: the range's image structure is now the API structure of the layout.
+            Edit::MoveToStructures { layout } => {
+                for (_, d) in r.range_details.iter_mut() {
+                    if let Some(ret) = d.returned.as_mut().filter(|t| t.layout == *layout) {
+                        ret.moved.clone_from(&ret.structure);
+                    }
+                }
+            }
             Edit::StructureReady { layout, ready } => {
                 for l in r.layout.iter_mut().filter(|l| l.key == *layout) {
                     l.ready = *ready;

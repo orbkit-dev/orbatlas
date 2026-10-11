@@ -351,7 +351,7 @@ pub fn against(
         .flatten()
         .filter_map(|(_, s)| Some((model::read::<Argument>(&s["from"])?, s)))
         .filter(|(from, _)| from.function_nid == nid)
-        .map(|(from, s)| (from.arg, s))
+        .filter_map(|(from, s)| Some((from.arg?, s)))
         .collect();
     layouts.sort_by_key(|(arg, _)| *arg);
     for (arg, s) in layouts {

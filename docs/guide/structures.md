@@ -87,7 +87,7 @@ What the tool proposes here is optional: **Accept** and **Dismiss** are equal, a
 dismissed stays dismissed, for you, until a new measurement. Bytes no field claims and no code
 touches, through any instance, that only round where they begin up to a multiple of 8, 4 or 2
 (the next field's offset, or the structure's size) are proposed as padding: `uint8_t [N]` under
-the name the bytes get from their offset (`unmeasured52`), the measurement its source. **Mark as
+the name the bytes get from their offset in hex (`pad_34`), the measurement its source. **Mark as
 padding** takes it, **Leave them untouched** leaves them as they are; the C does not change. A
 proposal of padding is listed by its bytes: `4 untouched bytes at +0x34`.
 
@@ -111,4 +111,10 @@ multiple of its fields' alignment, and says so when it is not.
 Memory an exported function returns a pointer into is part of what the library offers. Its card
 says so, and what moving it to Structures means: it gets a definition in the library's header,
 every field needs a source before it is ready, and the names you gave for reading come along as
-proposals. **Move it to Structures** waits where the tool cannot move it yet, and says why.
+proposals. **Move it to Structures** moves the structure you laid where the function's pointer
+points: Structures gets it under its name, bound to the layout measured of what the function
+returns, and the function's return type becomes a pointer to it, the measurement its source. Each
+field's name and type you gave for reading is proposed there, with the source you gave it, and
+still needs your OK. The card then says the memory is a structure in the header, with **Open in
+Structures**. Where the tool cannot move it yet (nothing laid there, a function with no name, a
+measurement older than return layouts), the button waits and says why.

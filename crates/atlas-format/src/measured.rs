@@ -1107,8 +1107,32 @@ pub struct Structure {
     /// ⚠ Laid over, as `image_write_extent`: a console's floor on what the call reads, never a size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub console_read_floor: Option<Extent>,
+    /// A return layout's (decision-18): where the function's returned pointer points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handed_out: Option<HandedOutRecord>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
+}
+
+/// Where a return layout's pointer points (decision-18): the address the function's `lea` took,
+/// that instruction, the function's start, and the candidate range of module state that holds it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandedOutRecord {
+    pub address: String,
+    pub at: String,
+    pub function: String,
+    pub range: HandedOutRange,
+    #[serde(flatten)]
+    pub basis: Basis,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// A candidate range of module state, `[start, end)`, as the files write addresses.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandedOutRange {
+    pub start: String,
+    pub end: String,
 }
 
 /// What a console's dump corroborates at an offset.
@@ -1157,11 +1181,17 @@ pub struct CallerWrite {
     pub rest: Map<String, Value>,
 }
 
-/// The argument a layout is of.
+/// What a layout is of: an argument of the function (`arg`), or what it returns (`ret`,
+/// decision-18): the range of module state it hands out.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Argument {
     pub function_nid: String,
-    pub arg: u64,
+    /// The argument, counted from 0; `None` for a return layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arg: Option<u64>,
+    /// A return layout (decision-18): what the function hands out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ret: bool,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

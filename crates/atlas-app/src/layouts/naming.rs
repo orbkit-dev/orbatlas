@@ -59,7 +59,7 @@ pub fn with_type(m: &Model, i: usize, s: &TypeSuggestion) -> Vec<Value> {
     };
     let old = &m.fields[i];
     let name = old["name"].as_str().unwrap_or("");
-    let mechanical = name == format!("field{offset}") || name == format!("unmeasured{offset}");
+    let mechanical = atlas_choices::names::is_mechanical_name(name, offset);
     let mut sources: Vec<Value> = Vec::new();
     let name = if mechanical {
         sources.push(json!({"for": ["name"], "kind": "measurement",

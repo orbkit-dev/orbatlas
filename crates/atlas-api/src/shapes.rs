@@ -373,4 +373,30 @@ pub struct RangeDetail {
     pub structure: Option<String>,
     /// The image its accesses are read from: `libSceTiny.sprx`.
     pub image: String,
+    /// What the function that hands it out returns, as measured (decision-18): where moving it
+    /// to Structures stands. `None` where nothing hands it out, or the measurement has no layout
+    /// of what is returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returned: Option<Returned>,
+}
+
+/// The layout measured of what a function returns into module state (decision-18), as a range's
+/// move to Structures needs it: its key, the address the returned pointer holds, the structure of
+/// the image laid there (what moves), and the API structure names/ binds to the layout already
+/// (what it moved as).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Returned {
+    /// `<library>:<nid>:ret`.
+    pub layout: String,
+    /// The function, by its identity.
+    pub function: FunctionId,
+    pub address: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<String>,
+    /// The function has no name in names/ and none its NID is known to hash from: its return type,
+    /// written on its entry, waits for one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unnamed: bool,
 }

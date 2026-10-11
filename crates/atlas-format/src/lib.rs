@@ -23,6 +23,7 @@ pub mod compare;
 pub mod conventions;
 pub mod facts;
 pub mod firmware;
+pub mod handed_out;
 pub mod hardware;
 pub mod images;
 pub mod measured;

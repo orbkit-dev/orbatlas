@@ -639,7 +639,7 @@ fn marks(record: &model::Function, measured: &Value, nid: &str) -> BTreeMap<u64,
         else {
             continue;
         };
-        let Some(register) = INT_REGS.get(from.arg as usize) else {
+        let Some(register) = from.arg.and_then(|a| INT_REGS.get(a as usize)) else {
             continue;
         };
         let layout = model::read::<Structure>(layout).unwrap_or_default();

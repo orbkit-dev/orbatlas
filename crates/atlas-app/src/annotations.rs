@@ -580,6 +580,15 @@ impl File {
         Some((i, j, size))
     }
 
+    /// The structure of this file one instance of which a person laid at `at` (decision-18): its
+    /// entry as written, with its sources and its fields'. `None` for a scalar, an array of
+    /// instances, or nothing laid there.
+    pub fn structure_laid_at(&self, at: u64) -> Option<Value> {
+        let (i, j, _) = self.instance_at(at)?;
+        let count = self.list("globals")[i]["count"].as_u64().unwrap_or(1);
+        (count == 1).then(|| self.list("structures")[j].clone())
+    }
+
     /// The structure or scalar a person laid at `at`: an instance's structure's name and its whole
     /// size (an array's every element), or a scalar's name and size.
     pub fn global(&self, at: u64) -> Option<(String, u64)> {

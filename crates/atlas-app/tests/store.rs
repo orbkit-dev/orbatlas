@@ -3230,7 +3230,7 @@ fn libkernel_s_sysctl_mib_cache_is_proposed_its_padding() {
     assert_eq!(1, padding.len(), "{:#?}", s.rows);
     let p = padding[0];
     assert_eq!(
-        (0x34, 4, "unmeasured52", Some("uint8_t [4]"), Some(8)),
+        (0x34, 4, "pad_34", Some("uint8_t [4]"), Some(8)),
         (
             p.offset,
             p.size,
@@ -3522,5 +3522,97 @@ fn libkernel_s_constants_reach_its_header() {
     assert!(
         h.files.iter().all(|f| !f.text.contains("--- constants")),
         "control"
+    );
+}
+
+// --- ATL-59.20, decision-18 -----------------------------------------------------------------------
+
+/// decision-18 on the console's own libkernel, measured here from the store (callee side, a few
+/// seconds) since the reference's measured/ predates return layouts: get_module_info_list
+/// (wwyXc68wvnA) hands out 0x58208, inside the candidate range 0x581f0..0x58238, so the file holds
+/// `libkernel:wwyXc68wvnA:ret` and validates; Module state says so of that range. Moving it is
+/// refused while nothing is laid at 0x58208 (the control), and with a structure laid there it is
+/// offered under that structure's name, the function named by the name its NID hashes from. Named
+/// over the layout, it is opaque: the image's code reads past its writes, so no size is measured,
+/// the rule an argument's layout is held to.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_get_module_info_list_hands_out_a_return_layout() {
+    use atlas_app::workbench::Target;
+    let s = Scratch::new("returned");
+    s.annotations("libkernel");
+    let image = modules().join("11.00/system/common/lib/libkernel.sprx");
+    let options = atlas_measure::ingest::Options {
+        library: "libkernel".into(),
+        firmware: Some("11.00".into()),
+        source_path: Some("/system/common/lib/libkernel.sprx".into()),
+        ..Default::default()
+    };
+    let started = Instant::now();
+    let doc = atlas_measure::ingest::ingest(&image, &options).expect("libkernel measures");
+    eprintln!(
+        "libkernel measured, callee side, in {:?}",
+        started.elapsed()
+    );
+    assert!(atlas_format::validate::check_value(&doc, true).is_empty());
+    let key = "libkernel:wwyXc68wvnA:ret";
+    assert_eq!(doc["structures"][key]["handed_out"]["address"], "0x58208");
+    std::fs::create_dir_all(s.0.join("measured")).expect("mkdir");
+    let measured = s.0.join("measured/libkernel.json");
+    std::fs::write(&measured, atlas_measure::ingest::render(&doc)).expect("written");
+
+    let path = NamesPath::new(s.names("libkernel")).expect("a names path");
+    let session = Session::open(path, &measured)
+        .expect("opens")
+        .with_tools(support::tools().clone())
+        .with_external(&root().join("external/ps4libdoc"))
+        .expect("external/ps4libdoc reads")
+        .with_annotations(&s.0.join("annotations"))
+        .expect("annotations/");
+    let code = Code::open(&modules(), session.measured()).with_ghidra(ghidra());
+    let mut wb = Workbench::new(session).with_code(code);
+    let returned = wb
+        .session
+        .returned_of(0x581f0, 0x58238)
+        .expect("the range is handed out");
+    assert_eq!(
+        (key, 0x58208, None, false),
+        (
+            returned.layout.as_str(),
+            returned.address,
+            returned.structure.as_deref(),
+            returned.unnamed
+        )
+    );
+    let refused = wb.session.moving(key).expect_err("nothing is laid there");
+    assert!(
+        refused.contains("no structure of the image is laid"),
+        "{refused}"
+    );
+
+    let at = wb.shown("libkernel", "wwyXc68wvnA").expect("it shows");
+    wb.commit_annotation(
+        &at,
+        Target::Global {
+            at: 0x58208,
+            size: 0x30,
+        },
+        "ModuleInfoList",
+        &reading_at(0x58208),
+    )
+    .unwrap_or_else(|e| panic!("laid: {e:?}"));
+    let moving = wb.session.moving(key).expect("it moves");
+    assert_eq!("ModuleInfoList", moving.name);
+    assert_eq!(
+        Some("get_module_info_list"),
+        moving.function_name.as_deref()
+    );
+    wb.session
+        .name_structure(key, &moving.name)
+        .expect("named over the layout");
+    let i = wb.session.structure_entry(key).expect("bound");
+    assert_eq!(
+        Some(&json!(true)),
+        wb.session.names()["structures"][i].get("opaque")
     );
 }

@@ -58,6 +58,8 @@ pub const NOTHING_OPEN_WHY: &str = "There is no \"ready\" to reach here. Edit a 
 pub const MOVE: &str = "Move to Structures…";
 pub const MOVE_IT: &str = "Move it to Structures";
 pub const NOT_NOW: &str = "Not now";
+/// After the move (board `Ranges`).
+pub const OPEN_IN_STRUCTURES: &str = "Open in Structures";
 /// The question a range asks, and its answers (board `Ranges`).
 pub const WHAT_IS_IT: &str = "What is it?";
 pub const ONE_STRUCTURE: &str = "One structure";
@@ -140,6 +142,8 @@ pub struct ModuleStateView {
     menu: Option<(usize, egui::Pos2, bool)>,
     /// The move card asked for the structure shown ("Move to Structures…").
     moving: bool,
+    /// Why the last Move it to Structures was refused (decision-18).
+    move_refused: Option<String>,
     /// The structure before the last edit made here, and the revision that edit made: what the
     /// map, the table and the C mark green.
     before: Option<(Revision, ImageStructure)>,
@@ -191,7 +195,7 @@ pub fn proposal_question(p: &FieldProposal) -> String {
 }
 
 /// What a proposal proposes, as the card shows it: `int32_t mib[10]`, `field_0x4`, `padding,
-/// uint8_t unmeasured52[4]`.
+/// uint8_t pad_34[4]`.
 pub fn proposal_value(p: &FieldProposal) -> String {
     let declared = match &p.ty {
         Some(t) => model::declaration(&t.replace(" [", "["), &p.name),
@@ -283,6 +287,7 @@ impl ModuleStateView {
         self.panel = None;
         self.menu = None;
         self.moving = false;
+        self.move_refused = None;
         self.refused = None;
     }
 
@@ -608,7 +613,7 @@ impl ModuleStateView {
                             &note,
                         );
                         strip(ui);
-                        if self.moving && move_card(ui, &s.at.name, None).is_some() {
+                        if self.moving && move_card(ui, &s.at.name, None, None, None).is_some() {
                             self.moving = false;
                         }
                         act = proposal_card(ui, &s, shown, trial.as_ref());
@@ -1080,11 +1085,24 @@ impl ModuleStateView {
                         );
                         strip(ui);
                         if let Some(f) = &d.hands_out {
-                            move_card(
+                            let what = format!("{:#x} to {:#x}", range.start, range.end);
+                            let refused = self.move_refused.clone();
+                            match move_card(
                                 ui,
-                                &format!("{:#x} to {:#x}", range.start, range.end),
+                                &what,
                                 Some(f),
-                            );
+                                d.returned.as_ref(),
+                                refused.as_deref(),
+                            ) {
+                                Some(MoveAction::Move(layout)) => {
+                                    self.move_refused =
+                                        send(atlas, Edit::MoveToStructures { layout })
+                                            .err()
+                                            .map(|r| crate::words::refusal(&r));
+                                }
+                                Some(MoveAction::Open(layout)) => sel.edit_api_structure(&layout),
+                                Some(MoveAction::NotNow) | None => {}
+                            }
                         }
                         let steps = atlas.range_steps(rev, library, range.start, range.end).ok();
                         let all = atlas.module_state(rev, library).unwrap_or_default();
@@ -1539,13 +1557,89 @@ fn answer_edits(
     }
 }
 
-/// The card of memory a function hands out (board `Ranges`): it belongs in a header. Moving it is
-/// not offered yet (no measured layout of what the function returns): the card says so beside the
-/// button. Whether Not now was pressed.
-fn move_card(ui: &mut Ui, what: &str, hands_out: Option<&str>) -> Option<()> {
+/// What the move card's person did (board `Ranges`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum MoveAction {
+    NotNow,
+    /// Move it to Structures: the layout of what the function returns.
+    Move(String),
+    /// Open the structure it moved as, in Structures.
+    Open(String),
+}
+
+/// Why the move card's button is off, where it is (decision-18): the measurement has no layout of
+/// what the function returns, no structure of the image is laid where its pointer points, or the
+/// function has no name yet.
+pub fn move_blocked(function: &str, returned: Option<&atlas_api::Returned>) -> Option<String> {
+    match returned {
+        None => Some(
+            "The tool cannot move it yet: this measurement has no layout of what the function \
+             returns. Regenerate the measurements (Project) to measure one."
+                .into(),
+        ),
+        Some(r) if r.structure.is_none() => Some(format!(
+            "Lay one structure over it first (below): the function's pointer points at {:#x}, and \
+             what is laid there is what moves.",
+            r.address
+        )),
+        Some(r) if r.unnamed => Some(format!(
+            "Name {function} first, in Functions: its return type is written beside its name."
+        )),
+        Some(_) => None,
+    }
+}
+
+/// The card of memory a function hands out (board `Ranges`): it belongs in a header, and Move it
+/// to Structures moves the structure laid where the function's pointer points (decision-18), or
+/// says beside the button why it cannot yet. Once moved, the card says it is a structure in the
+/// header, with Open in Structures.
+fn move_card(
+    ui: &mut Ui,
+    what: &str,
+    hands_out: Option<&str>,
+    returned: Option<&atlas_api::Returned>,
+    refused: Option<&str>,
+) -> Option<MoveAction> {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
-    let mut not_now = None;
+    let mut act = None;
+    if let Some((r, moved)) = returned.and_then(|r| r.moved.as_ref().map(|m| (r, m))) {
+        egui::Frame::new()
+            .fill(c.sunken)
+            .corner_radius(f32::from(tk.radius.card))
+            .inner_margin(egui::Margin::same(tk.space.card as i8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("{what} now a structure in the header, {moved}"))
+                            .font(tk.font(tk.text.body))
+                            .color(c.bright),
+                    );
+                    if ui
+                        .add(
+                            crate::atoms::Button::new(
+                                OPEN_IN_STRUCTURES,
+                                crate::atoms::ButtonKind::Secondary,
+                            )
+                            .small(),
+                        )
+                        .clicked()
+                    {
+                        act = Some(MoveAction::Open(r.layout.clone()));
+                    }
+                });
+            });
+        return act;
+    }
+    let blocked = match hands_out {
+        Some(f) => move_blocked(f, returned),
+        None => Some(
+            "The tool moves only what a function hands out: there is no layout of this one to \
+             bind it to."
+                .to_string(),
+        ),
+    };
     egui::Frame::new()
         .fill(c.amber_fill)
         .stroke(egui::Stroke::new(1.0, c.amber_line))
@@ -1595,6 +1689,19 @@ fn move_card(ui: &mut Ui, what: &str, hands_out: Option<&str>) -> Option<()> {
                 egui::Label::new(RichText::new(text).font(tk.font(tk.text.body)).color(c.fg))
                     .wrap(),
             );
+            if let (Some(f), Some(r)) = (hands_out, returned) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(crate::atoms::Tag::source(SourceKind::Measured));
+                    ui.label(
+                        RichText::new(format!(
+                            "the pointer {f} returns is computed from {:#x}",
+                            r.address
+                        ))
+                        .font(tk.font(tk.text.small))
+                        .color(c.muted),
+                    );
+                });
+            }
             egui::Frame::new()
                 .fill(c.sunken)
                 .corner_radius(f32::from(tk.radius.frame))
@@ -1606,10 +1713,14 @@ fn move_card(ui: &mut Ui, what: &str, hands_out: Option<&str>) -> Option<()> {
                             .font(tk.font(tk.text.small))
                             .color(c.muted),
                     );
+                    let returns = match hands_out {
+                        Some(f) => format!("The return type of {f} points at it."),
+                        None => "The names you gave for reading come along as proposals.".into(),
+                    };
                     for l in [
                         "It gets a definition in the library's header.",
                         "Every field needs a source before it is ready.",
-                        "The names you gave for reading come along as proposals.",
+                        returns.as_str(),
                     ] {
                         ui.label(
                             RichText::new(l)
@@ -1619,11 +1730,16 @@ fn move_card(ui: &mut Ui, what: &str, hands_out: Option<&str>) -> Option<()> {
                     }
                 });
             ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    crate::atoms::Button::new(MOVE_IT, crate::atoms::ButtonKind::Primary)
-                        .enabled(false),
-                );
-                ui.add(crate::atoms::KeyHint::new("Enter"));
+                let layout = returned.map(|r| r.layout.clone());
+                if ui
+                    .add(
+                        crate::atoms::Button::new(MOVE_IT, crate::atoms::ButtonKind::Primary)
+                            .enabled(blocked.is_none()),
+                    )
+                    .clicked()
+                {
+                    act = layout.map(MoveAction::Move);
+                }
                 if ui
                     .add(crate::atoms::Button::new(
                         NOT_NOW,
@@ -1631,22 +1747,26 @@ fn move_card(ui: &mut Ui, what: &str, hands_out: Option<&str>) -> Option<()> {
                     ))
                     .clicked()
                 {
-                    not_now = Some(());
+                    act = Some(MoveAction::NotNow);
                 }
             });
-            ui.add(
-                egui::Label::new(
-                    RichText::new(
-                        "The tool cannot move it yet: no layout of what the function returns is \
-                         measured, so nothing in the header can point at it.",
+            if let Some(r) = refused {
+                crate::blocks::Refused::new(r)
+                    .note(crate::words::NOTHING_CHANGED)
+                    .show(ui);
+            }
+            if let Some(why) = &blocked {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(why)
+                            .font(tk.font(tk.text.small))
+                            .color(c.muted),
                     )
-                    .font(tk.font(tk.text.small))
-                    .color(c.muted),
-                )
-                .wrap(),
-            );
+                    .wrap(),
+                );
+            }
         });
-    not_now
+    act
 }
 
 /// The proposal card (board `ModuleState`): optional, Accept and Dismiss equal; or that nothing
@@ -2462,13 +2582,13 @@ mod tests {
     /// next field. The control: the same bytes without `padding` are asked as an array.
     #[test]
     fn padding_is_asked_as_bytes_never_touched() {
-        let mut pad = proposal(0x34, 4, "unmeasured52", Some("uint8_t [4]"), "");
+        let mut pad = proposal(0x34, 4, "pad_34", Some("uint8_t [4]"), "");
         pad.padding = Some(8);
         assert_eq!(
             "4 bytes at +0x34 are never touched",
             proposal_question(&pad)
         );
-        assert_eq!("padding, uint8_t unmeasured52[4]", proposal_value(&pad));
+        assert_eq!("padding, uint8_t pad_34[4]", proposal_value(&pad));
         assert_eq!("4 untouched bytes at +0x34", proposal_label(&pad));
         let s = |size: u64, instances: usize| ImageStructure {
             at: StructureAt {

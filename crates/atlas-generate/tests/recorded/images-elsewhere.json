@@ -275,7 +275,7 @@
     "only_there": 57
    },
    "layouts": {
-    "only_there": 20
+    "only_there": 21
    },
    "method": "the base image exports no function of the library, so the library is ingested from this image in full, with every option given for the base, and every record is this image's",
    "module": "libSceTinySys",

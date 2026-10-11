@@ -538,7 +538,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4cbccd321edcc99987b17aa8d4da52045c75ccda8c8c5af3dabce4f40c78f1fc: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8e6bd8ce682441d498c5321f68ab48dca7bb72928675f9e3c1d2bc5781d302af: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -557,8 +557,8 @@
     "libraries": [
       {
         "library": "libSceTiny",
-        "entries": 85,
-        "mean_percent": 22.956017,
+        "entries": 86,
+        "mean_percent": 23.082273,
         "tally": {
           "groups": [
             [
@@ -799,7 +799,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4cbccd321edcc99987b17aa8d4da52045c75ccda8c8c5af3dabce4f40c78f1fc: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8e6bd8ce682441d498c5321f68ab48dca7bb72928675f9e3c1d2bc5781d302af: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -818,8 +818,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 85,
-                "mean_percent": 22.956017,
+                "entries": 86,
+                "mean_percent": 23.082273,
                 "tally": {
                   "groups": [
                     [
@@ -1016,7 +1016,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4cbccd321edcc99987b17aa8d4da52045c75ccda8c8c5af3dabce4f40c78f1fc: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8e6bd8ce682441d498c5321f68ab48dca7bb72928675f9e3c1d2bc5781d302af: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1035,8 +1035,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 85,
-                "mean_percent": 22.956017,
+                "entries": 86,
+                "mean_percent": 23.082273,
                 "tally": {
                   "groups": [
                     [
@@ -1223,7 +1223,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4cbccd321edcc99987b17aa8d4da52045c75ccda8c8c5af3dabce4f40c78f1fc: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8e6bd8ce682441d498c5321f68ab48dca7bb72928675f9e3c1d2bc5781d302af: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1239,8 +1239,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 85,
-                "mean_percent": 22.956017,
+                "entries": 86,
+                "mean_percent": 23.082273,
                 "tally": {
                   "groups": [
                     [
@@ -1379,11 +1379,11 @@
             "total": 2,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 2 file(s), made with measuring digest 4cbccd321edcc99987b17aa8d4da52045c75ccda8c8c5af3dabce4f40c78f1fc"
+              "message": "measured/ regenerated: 2 file(s), made with measuring digest 8e6bd8ce682441d498c5321f68ab48dca7bb72928675f9e3c1d2bc5781d302af"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 4cbccd321edcc99987b17aa8d4da52045c75ccda8c8c5af3dabce4f40c78f1fc"
+            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 8e6bd8ce682441d498c5321f68ab48dca7bb72928675f9e3c1d2bc5781d302af"
           },
           "project": {
             "root": "tiny-stale",
@@ -1437,8 +1437,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 85,
-                "mean_percent": 23.04005,
+                "entries": 86,
+                "mean_percent": 23.165329,
                 "tally": {
                   "groups": [
                     [

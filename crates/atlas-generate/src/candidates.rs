@@ -375,9 +375,10 @@ pub fn collect(measured: &Path, names_dir: &Path, external: &Path) -> Result<Rep
                 }
                 Layout::Candidate { basis, console } => (basis, console),
             };
+            // A return layout (decision-18) is the image's own: no call is probed for it.
             let Some(Argument {
                 function_nid: nid,
-                arg,
+                arg: Some(arg),
                 ..
             }) = records.first().and_then(|r| argument_of(r))
             else {

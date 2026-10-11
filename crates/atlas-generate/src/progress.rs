@@ -567,7 +567,7 @@ pub fn is_const_c_string(ty: &str) -> bool {
 /// the page is the only evidence asked. docs/progress.md.
 pub fn string_argument(facts: &Facts, record: &Value) -> Option<String> {
     let from = argument_of(record)?;
-    let (nid, arg) = (from.function_nid.as_str(), usize::try_from(from.arg).ok()?);
+    let (nid, arg) = (from.function_nid.as_str(), usize::try_from(from.arg?).ok()?);
     let function = facts.measured["functions"]
         .get(nid)
         .filter(|r| r.is_object())?;
@@ -716,7 +716,7 @@ fn past_the_arguments(
     let Some(arg) = layout_records(facts, key)
         .first()
         .and_then(|r| argument_of(r))
-        .map(|from| from.arg)
+        .and_then(|from| from.arg)
     else {
         return false;
     };

@@ -85,6 +85,11 @@ impl Session {
                 )});
                 add(word.to_string(), source, "Sony's log string".to_string());
             }
+            // decision-18: what a return layout's image structure names the field, read in
+            // Module state and moved along with it.
+            for (name, _, source) in self.reading_proposals(key, offset) {
+                add(name, source, "your reading in Module state".to_string());
+            }
         }
         out
     }
@@ -157,7 +162,8 @@ impl Session {
         let record = &self.lib.measured["structures"][key];
         let nid = record["from"]["function_nid"].as_str().unwrap_or("");
         let Some(arg) = record["from"]["arg"].as_u64() else {
-            return Vec::new();
+            // decision-18: what a function returns is named as the image structure it moved from.
+            return self.reading_structure_proposal(key).into_iter().collect();
         };
         let this = self.shown_name(nid);
         let mut out: Vec<(String, Value)> = Vec::new();

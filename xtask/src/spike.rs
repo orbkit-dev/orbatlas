@@ -476,6 +476,10 @@ fn structure_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Ve
         name: "atlas_merged".into(),
         source: read.clone(),
     }));
+    // decision-18: libSceRandom hands nothing out, so moving what its function returns is refused.
+    plans.push(plan(Edit::MoveToStructures {
+        layout: format!("{}:{}:ret", function.library, function.function),
+    }));
 
     plans
 }

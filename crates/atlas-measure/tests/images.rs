@@ -276,8 +276,9 @@ fn cut_like(mut doc: Value, like: &Value) -> Value {
 
 /// atlas-generate's tests read three measurements recorded from ps4-abi's ingest (digest 559afa7d)
 /// over the builds above (its tests/recorded/images-*.json): the other image as a variant, as a
-/// system image, and libSceTinySys, which only the system image exports. This ingest, cut the same
-/// way, gives each back but for the revision. The control: the variant's measurement is not the
+/// system image, and libSceTinySys, which only the system image exports. Their layouts' counts
+/// were raised by one by hand when decision-18 measured a return layout, the one change since.
+/// This ingest, cut the same way, gives each back but for the revision. The control: the variant's measurement is not the
 /// system image's recording, which differs from it in the role alone.
 #[test]
 fn atlas_generates_recorded_measurements_are_what_this_ingest_gives() {

@@ -835,13 +835,20 @@ impl App {
             layout.accesses = layouts::accesses(&m);
             layout.uses = layouts::uses(&wb.session, &m);
             layout.image = measured["image"]["name"].as_str().unwrap_or("").to_string();
-            layout.of = argument_of(key).map(|(nid, position)| atlas_api::LayoutOf {
+            // decision-18: or what it returns, `argument` None.
+            let of = argument_of(key)
+                .map(|(nid, position)| (nid, Some(position)))
+                .or_else(|| {
+                    atlas_format::handed_out::is_ret_key(key)
+                        .then(|| (key.split(':').nth(1).unwrap_or("").to_string(), None))
+                });
+            layout.of = of.map(|(nid, argument)| atlas_api::LayoutOf {
                 name: crate::layouts::function_name(&wb.session, &nid),
                 function: FunctionId {
                     library: lib.to_string(),
                     function: nid,
                 },
-                argument: Some(position),
+                argument,
             });
             Ok((layout, findings))
         })

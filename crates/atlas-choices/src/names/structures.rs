@@ -105,7 +105,8 @@ pub(super) fn check_structures(
                     "unknown-measured-key",
                     format!(
                         "{key:?} is in no measured structure of this library. The key is where a \
-                         layout was observed, `<library>:<nid>:arg<N>`; a name has no place in it"
+                         layout was observed, `<library>:<nid>:arg<N>`, or what a function returns, \
+                         `<library>:<nid>:ret`; a name has no place in it"
                     ),
                 );
                 continue;

@@ -14,6 +14,8 @@ pub fn definition_context(session: &Session, key: &str) -> Vec<String> {
     let mut parts = vec![key.to_string()];
     if let Some(arg) = record["from"]["arg"].as_u64() {
         parts.push(format!("arg {arg} of {}", function_name(session, nid)));
+    } else if record["from"]["ret"] == true {
+        parts.push(format!("what {} returns", function_name(session, nid)));
     }
     let size = &record["write_extent"];
     parts.push(match size["bytes"].as_u64() {
@@ -273,8 +275,7 @@ pub fn field_rows(session: &Session, faults: &[Fault], m: &Model) -> Vec<FieldRo
             let offset = f["offset"].as_u64().unwrap_or(0);
             let name = f["name"].as_str().unwrap_or("").to_string();
             let ty = f["type"].as_str().unwrap_or("").to_string();
-            let mechanical =
-                name == format!("field{offset}") || name == format!("unmeasured{offset}");
+            let mechanical = atlas_choices::names::is_mechanical_name(&name, offset);
             let here = format!("structures.{bound}.fields[{i}]");
             FieldRow {
                 index: i,

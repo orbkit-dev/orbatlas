@@ -549,11 +549,18 @@ impl Session {
         if !record.is_object() {
             return vec!["bound to no measured layout: opaque, a forward declaration".into()];
         }
-        let mut out = vec![format!(
-            "{key} — argument {} of {}",
-            fmt_value(&record["from"]["arg"]),
-            fmt_value(&record["from"]["function_nid"])
-        )];
+        let mut out = vec![match record["from"]["arg"].as_u64() {
+            Some(arg) => format!(
+                "{key} — argument {arg} of {}",
+                fmt_value(&record["from"]["function_nid"])
+            ),
+            // decision-18: what a function hands out.
+            None => format!(
+                "{key} — what {} returns, a pointer to {} in module state",
+                fmt_value(&record["from"]["function_nid"]),
+                fmt_value(&record["handed_out"]["address"])
+            ),
+        }];
         match &record["write_extent"] {
             Value::Object(size) => {
                 out.push(format!("write extent {} bytes", fmt_value(&size["bytes"])));

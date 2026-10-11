@@ -384,7 +384,7 @@ fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
     assert_eq!(1, padding.len(), "{:#?}", view.rows);
     let p = padding[0].clone();
     assert_eq!(
-        (0x34, 4, "unmeasured52", Some("uint8_t [4]"), Some(8)),
+        (0x34, 4, "pad_34", Some("uint8_t [4]"), Some(8)),
         (
             p.offset,
             p.size,
@@ -461,7 +461,7 @@ fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
     let file = dir.join("annotations/ps4/1.00/libSceInstances.yaml");
     let written =
         std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{e}: {}", saved.message));
-    assert!(written.contains("\"name\":\"unmeasured52\""), "{written}");
+    assert!(written.contains("\"name\":\"pad_34\""), "{written}");
     let doc = atlas_choices::annotations::read(&written).expect("reads");
     let report = atlas_choices::annotations::check(&doc, Some(&measured));
     assert!(report.faults.is_empty(), "{:?}", report.faults);

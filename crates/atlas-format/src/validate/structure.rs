@@ -22,6 +22,7 @@ impl Checker {
                 "field_logs",
                 "other_images",
                 "only_in",
+                "handed_out",
             ],
         ) else {
             return;
@@ -70,11 +71,7 @@ impl Checker {
                 );
             }
         }
-        let from_at = join(at, "from");
-        if let Some(from) = self.obj(&from_at, &s["from"], &["function_nid", "arg"], &[]) {
-            self.string_if(&from_at, from, "function_nid", Shape::Any);
-            self.integer(&join(&from_at, "arg"), from.get("arg"), 0);
-        }
+        let ret = self.layout_of(at, key, s, below);
         for extent in EXTENTS {
             if let Some(size) = s.get(extent) {
                 let at = join(at, extent);
@@ -101,7 +98,11 @@ impl Checker {
                 &at,
                 a,
                 &["offset", "width", "access", "zero", "evidence", "method"],
-                &["at", "task"],
+                if ret {
+                    &["at", "task", "function"]
+                } else {
+                    &["at", "task"]
+                },
             ) else {
                 continue;
             };
@@ -117,8 +118,10 @@ impl Checker {
             self.string_if(&at, a, "evidence", Shape::OneOf(EVIDENCE));
             // `null` says there was no stored value to ask about, which is true of a read and of
             // nothing else: a write whose value nobody recorded is a fact that went missing.
+            // A return layout's accesses are the globals scan's, which reads no stored value
+            // (decision-18): whether a write stored zero is not seen, so it is null.
             match &a["zero"] {
-                Value::Null if a["access"].as_str() != Some("read") => self.fault(
+                Value::Null if !ret && a["access"].as_str() != Some("read") => self.fault(
                     &join(&at, "zero"),
                     "bad-value",
                     "zero may be null only for a read, where no value was stored; a write was \
@@ -136,6 +139,7 @@ impl Checker {
             }
             self.string_if(&at, a, "method", Shape::Any);
             self.string_if(&at, a, "at", Shape::Address);
+            self.string_if(&at, a, "function", Shape::Address);
             // Each extent is the furthest byte its accesses reached, so none lies past it (ps4-abi ABI-97,
             // ps4-abi ABI-151): every access against access_extent, a write also against write_extent.
             let reach = a["offset"]
@@ -191,6 +195,108 @@ impl Checker {
             }
         }
         self.not_established(&join(at, "not_established"), &s["not_established"]);
+    }
+
+    /// What a layout is of (decision-18): an argument (`from.arg`), keyed `<library>:<nid>:arg<N>`,
+    /// or what the function returns (`from.ret`), keyed `<library>:<nid>:ret`, which says where its
+    /// pointer points (`handed_out`) and has nothing a caller passes or a pointer below itself.
+    /// Whether it is a return layout.
+    fn layout_of(&mut self, at: &str, key: &str, s: &Map<String, Value>, below: bool) -> bool {
+        let from_at = join(at, "from");
+        let mut ret = false;
+        if let Some(from) = self.obj(&from_at, &s["from"], &["function_nid"], &["arg", "ret"]) {
+            self.string_if(&from_at, from, "function_nid", Shape::Any);
+            match (from.get("arg"), from.get("ret")) {
+                (Some(arg), None) => self.integer(&join(&from_at, "arg"), Some(arg), 0),
+                (None, Some(Value::Bool(true))) => ret = true,
+                _ => self.fault(
+                    &from_at,
+                    "bad-from",
+                    "a layout is of an argument, `arg: <N>`, or of what the function returns, \
+                     `ret: true`: one of the two",
+                ),
+            }
+            let nid = from["function_nid"].as_str().unwrap_or("");
+            let of = match from.get("arg").and_then(Value::as_u64) {
+                _ if ret => "ret".to_string(),
+                Some(n) => format!("arg{n}"),
+                None => String::new(),
+            };
+            let parts: Vec<&str> = key.split(':').collect();
+            if !of.is_empty() && (parts.len() != 3 || parts[1] != nid || parts[2] != of) {
+                self.fault(
+                    at,
+                    "key-not-the-layout",
+                    format!(
+                        "{key:?} is not the key of what this layout is of, \
+                         `<library>:{nid}:{of}`"
+                    ),
+                );
+            }
+        }
+        let handed = join(at, "handed_out");
+        match (ret, s.get("handed_out")) {
+            (true, None) => self.fault(
+                &handed,
+                "missing-key",
+                "a return layout says where the returned pointer points",
+            ),
+            (false, Some(_)) => self.fault(
+                &handed,
+                "handed-out-not-returned",
+                "only a return layout (`from.ret`) says where a returned pointer points",
+            ),
+            (true, Some(h)) => self.handed_out(&handed, h),
+            (false, None) => {}
+        }
+        if ret {
+            for k in ["kind", "caller_writes", "shared_objects"] {
+                if s.contains_key(k) || (k == "kind" && below) {
+                    self.fault(
+                        &join(at, k),
+                        "not-of-a-return",
+                        "a return layout is read from the image's own code: no caller passes it \
+                         and nothing points below it",
+                    );
+                }
+            }
+        }
+        ret
+    }
+
+    /// Where a return layout's pointer points (decision-18): the address taken, the instruction
+    /// and the function that take it, and the candidate range that holds the address.
+    fn handed_out(&mut self, at: &str, h: &Value) {
+        let required = [
+            "address", "at", "function", "range", "method", "assumes", "task",
+        ];
+        let Some(h) = self.obj(at, h, &required, &[]) else {
+            return;
+        };
+        for key in ["address", "at", "function"] {
+            self.string_if(at, h, key, Shape::Address);
+        }
+        for key in ["method", "assumes", "task"] {
+            self.string_if(at, h, key, Shape::Any);
+        }
+        let range = join(at, "range");
+        let Some(r) = self.obj(&range, &h["range"], &["start", "end"], &[]) else {
+            return;
+        };
+        self.string_if(&range, r, "start", Shape::Address);
+        self.string_if(&range, r, "end", Shape::Address);
+        let hex = |v: &Value| v.as_str().and_then(crate::conventions::address);
+        if let (Some(start), Some(end), Some(address)) =
+            (hex(&r["start"]), hex(&r["end"]), hex(&h["address"]))
+        {
+            if !(start <= address && address < end) {
+                self.fault(
+                    &range,
+                    "handed-out-outside-its-range",
+                    format!("{address:#x} is not in the range {start:#x}..{end:#x}"),
+                );
+            }
+        }
     }
 
     /// ps4-abi ABI-151: the two extents, each held to its own rule. access_extent is exactly the furthest

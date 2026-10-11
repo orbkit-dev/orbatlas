@@ -309,6 +309,7 @@ impl App {
             | Edit::StructureUnsure { .. }
             | Edit::RemoveField { .. }
             | Edit::TakeFreebsd { .. } => self.layout_requests(edit),
+            Edit::MoveToStructures { layout } => self.move_requests(layout),
             Edit::Local(_)
             | Edit::Value { .. }
             | Edit::SplitLocal { .. }
@@ -733,6 +734,44 @@ impl App {
             }],
             _ => return Err(refused("not a layout's edit")),
         })
+    }
+
+    /// decision-18: an image structure a function hands out moved to Structures, as two edits of
+    /// their own: the structure named over the return layout `layout`, with the source it was laid
+    /// with, and the function's return type a pointer to it, sourced by the measurement.
+    fn move_requests(&self, layout: &str) -> Result<Vec<Req>, Refusal> {
+        let lib = layout_library(layout)?.library;
+        let m = self.on(&lib, |wb| wb.session.moving(layout).map_err(refused))?;
+        let source = layouts::source(&m.source).map_err(refused)?;
+        let function = FunctionId {
+            library: lib.clone(),
+            function: m.nid.clone(),
+        };
+        let mut out = Vec::new();
+        if let Some(name) = &m.function_name {
+            out.extend(self.function_requests(&Edit::FunctionName {
+                function: function.clone(),
+                name: name.clone(),
+            })?);
+        }
+        out.extend(self.layout_requests(&Edit::Structure {
+            layout: layout.to_string(),
+            name: m.name.clone(),
+            source,
+        })?);
+        out.extend(self.function_requests(&Edit::Returns {
+            function,
+            ty: format!("{} *", m.name),
+            source: Source::Measurement {
+                fact: format!(
+                    "the lea at {} last writes rax before its return: it returns {:#x}, where \
+                     {} is laid (measured/{lib}.json structures.{layout}, decision-18)",
+                    m.at, m.address, m.name
+                ),
+            },
+            also: Vec::new(),
+        })?);
+        Ok(out)
     }
 
     /// A structure's name: a proposal taken where it is one, else the line committed.

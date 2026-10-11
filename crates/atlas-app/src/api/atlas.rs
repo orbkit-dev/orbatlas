@@ -286,6 +286,7 @@ impl Atlas for App {
                     .find(|r| r.start == start && r.end == end)
                     .and_then(|r| r.structure),
                 image: measured["image"]["name"].as_str().unwrap_or("").to_string(),
+                returned: s.returned_of(start, end),
             })
         })
     }

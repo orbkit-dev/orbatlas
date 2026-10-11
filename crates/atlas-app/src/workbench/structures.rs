@@ -444,7 +444,7 @@ impl Workbench {
                     .filter(|t| !t.trim().is_empty())
                     .map(|_| vec!["type".to_string()])
                     .unwrap_or_default();
-                // ATL-59.21: the measurement backs a field's mechanical name (`unmeasured52`),
+                // ATL-59.21: the measurement backs a field's mechanical name (`pad_34`),
                 // as check has it, and its type: the padding Module state proposes.
                 let measured = pick.get("kind").and_then(|k| k.as_str()) == Some("measurement")
                     && atlas_choices::names::is_mechanical_name(&name, offset);
@@ -650,7 +650,8 @@ pub fn rounds_to(offset: u64, end: u64) -> Option<u64> {
 /// Padding for a gap (ATL-59.21): where no measured access to any instance of the structure
 /// touches its bytes and they only round its start up to a multiple of 8, 4 or 2 ([`rounds_to`]),
 /// the bytes as `uint8_t [n]` under the name a field gets from its offset alone
-/// (`unmeasured52`), the one name a measurement may back (`names::is_mechanical_name`). None for a gap the
+/// (`pad_34`, the offset in hex, decision-18), a name a measurement may back
+/// (`names::is_mechanical_name`). None for a gap the
 /// code touches, for a structure with no instance (a local's type is held to no access, so its
 /// bytes are not known to be untouched), or where the name is taken.
 fn padding(
@@ -664,7 +665,7 @@ fn padding(
     }
     let end = row.offset + row.size;
     let align = rounds_to(row.offset, end)?;
-    let name = format!("unmeasured{}", row.offset);
+    let name = format!("pad_{:x}", row.offset);
     if names.contains(&name) {
         return None;
     }
@@ -807,7 +808,7 @@ mod tests {
         ];
         let p = padding(&gap, &instances, &[], "libkernel.sprx").expect("padding");
         assert_eq!(
-            (52, 4, "unmeasured52", Some("uint8_t [4]"), Some(8)),
+            (52, 4, "pad_34", Some("uint8_t [4]"), Some(8)),
             (
                 p.offset,
                 p.size,
@@ -830,7 +831,7 @@ mod tests {
         assert_eq!(None, padding(&gap, &[], &[], "x"), "a local's type");
         assert_eq!(
             None,
-            padding(&gap, &instances, &["unmeasured52".to_string()], "x")
+            padding(&gap, &instances, &["pad_34".to_string()], "x")
         );
         let wide = Row {
             offset: 48,

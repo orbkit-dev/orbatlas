@@ -1662,6 +1662,29 @@ fn a_measurement_backs_only_a_mechanical_field_name() {
         &measured(),
         Some("structures.SceImeParam.fields[0]"),
     );
+    // decision-18: padding's `pad_<offset in hex>` is mechanical too; the control, a `pad_` of
+    // another offset, is a person's name, which the measurement does not back.
+    structure(&mut doc, "SceImeParam")["fields"][0]["name"] = json!("pad_0");
+    accept(&doc, &measured());
+    structure(&mut doc, "SceImeParam")["fields"][0]["name"] = json!("pad_1");
+    reject(
+        &doc,
+        "bad-source",
+        &measured(),
+        Some("structures.SceImeParam.fields[0]"),
+    );
+}
+
+/// decision-18: `pad_` and the offset in hex is a mechanical name, `pad_34` at 52; the controls:
+/// the offset in decimal, another offset, and another prefix are not.
+#[test]
+fn padding_is_named_by_its_offset_in_hex() {
+    use atlas_choices::names::is_mechanical_name;
+    assert!(is_mechanical_name("pad_34", 52));
+    assert!(is_mechanical_name("unmeasured52", 52));
+    assert!(!is_mechanical_name("pad_52", 52));
+    assert!(!is_mechanical_name("pad_34", 53));
+    assert!(!is_mechanical_name("padding_34", 52));
 }
 
 /// A source typed in the TUI reads into its keys, the last taking the rest of the line.
@@ -2370,4 +2393,74 @@ fn wide_typedefs(dir: &std::path::Path) -> BTreeSet<String> {
         }
     }
     found
+}
+
+// --- decision-18: a structure bound to what a function returns -------------------------------------
+
+/// The synthetic measurement with a return layout of PARAM_INIT: 4 bytes written at +0 by two
+/// functions and read at +4, as the globals scan records them (no value seen, `zero` null).
+fn with_return_layout() -> Value {
+    let mut doc = synthetic();
+    let access = |offset: u64, access: &str| {
+        json!({"offset": offset, "width": 4, "access": access, "zero": null,
+               "evidence": "static", "at": "0x5a0", "function": "0x590", "method": "m",
+               "task": "ATL-59.20"})
+    };
+    doc["structures"][format!("libSceIme:{PARAM_INIT}:ret")] = json!({
+        "from": {"function_nid": PARAM_INIT, "ret": true},
+        "handed_out": {"address": "0x1000", "at": "0x594", "function": "0x590",
+                       "range": {"start": "0x1000", "end": "0x1008"},
+                       "method": "m", "assumes": "a", "task": "ATL-59.20"},
+        "accesses": [access(0, "write"), access(4, "write"), access(4, "read")],
+        "write_extent": {"bytes": 8, "method": "m", "assumes": "a"},
+        "access_extent": {"bytes": 8, "method": "m", "assumes": "a"},
+        "holes": [],
+        "not_established": {"fields_complete": "a"},
+    });
+    doc
+}
+
+/// A structure binds a return layout as it binds an argument's (decision-18) and is held to it by
+/// the same rules: fields where an access began, its size the write extent. The controls: a field
+/// where no access began, and a size the layout does not have, are refused as for an argument's.
+#[test]
+fn a_structure_bound_to_what_a_function_returns_is_held_to_its_layout() {
+    let measured = with_return_layout();
+    assert!(
+        atlas_format::validate::check_value(&measured, false).is_empty(),
+        "{:#?}",
+        atlas_format::validate::check_value(&measured, false)
+    );
+    let entry = |fields: Value| {
+        synthetic_names(
+            json!([]),
+            json!([{"structure": "SceImeState", "measured": format!("libSceIme:{PARAM_INIT}:ret"),
+                    "fields": fields}]),
+        )
+    };
+    let field =
+        |offset: u64, name: &str, ty: &str| json!({"offset": offset, "name": name, "type": ty});
+    accept(
+        &entry(json!([
+            field(0, "first", "int32_t"),
+            field(4, "second", "int32_t")
+        ])),
+        &measured,
+    );
+    reject(
+        &entry(json!([
+            field(0, "first", "int16_t"),
+            field(2, "half", "int16_t"),
+            field(4, "second", "int32_t")
+        ])),
+        "field-not-at-an-access-start",
+        &measured,
+        Some("structures.SceImeState.fields[1]"),
+    );
+    reject(
+        &entry(json!([field(0, "first", "int32_t")])),
+        "size-differs-from-the-measured-extent",
+        &measured,
+        Some("structures.SceImeState.fields"),
+    );
 }

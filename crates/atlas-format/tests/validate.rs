@@ -1601,3 +1601,58 @@ fn a_kernel_table_is_accepted_and_each_broken_corroboration_is_refused() {
         json!([1]);
     reject(&short, "bad-value", at);
 }
+
+// --- decision-18: what a function hands out -------------------------------------------------------
+
+const RET: &str = "libSceExample:CCCCCCCCCCC:ret";
+
+/// A return layout is of `ret: true`, keyed `:ret`, and says where the pointer points; its writes'
+/// zero is null, as the scan reads no value. Each part taken away or contradicted is refused; the
+/// control is the worked example, which holds one and is accepted.
+#[test]
+fn a_return_layout_says_where_its_pointer_points() {
+    accept(&good(), false);
+    let mut doc = good();
+    remove(&mut doc["structures"][RET], "handed_out");
+    reject(&doc, "missing-key", "handed_out");
+    let mut doc = good();
+    doc["structures"][STRUCT]["handed_out"] = good()["structures"][RET]["handed_out"].clone();
+    reject(&doc, "handed-out-not-returned", "handed_out");
+    let mut doc = good();
+    doc["structures"][RET]["from"]["arg"] = json!(0);
+    reject(&doc, "bad-from", "from");
+    let mut doc = good();
+    remove(&mut doc["structures"][RET]["from"], "ret");
+    reject(&doc, "bad-from", "from");
+    let mut doc = good();
+    let record = remove(&mut doc["structures"], RET);
+    doc["structures"]["libSceExample:CCCCCCCCCCC:arg0"] = record;
+    reject(&doc, "key-not-the-layout", "CCCCCCCCCCC:arg0");
+    let mut doc = good();
+    doc["structures"][RET]["handed_out"]["address"] = json!("0x10030");
+    reject(&doc, "handed-out-outside-its-range", "handed_out.range");
+    let mut doc = good();
+    doc["structures"][RET]["kind"] = json!("below_pointer");
+    reject(&doc, "not-of-a-return", "kind");
+    // A write's unknown zero is a return layout's alone: an argument's write must say.
+    let mut doc = good();
+    let i = doc["structures"][STRUCT]["accesses"]
+        .as_array()
+        .and_then(|a| a.iter().position(|a| a["access"] == "write"))
+        .expect("the example's layout has a write");
+    doc["structures"][STRUCT]["accesses"][i]["zero"] = json!(null);
+    reject(&doc, "bad-value", "zero");
+}
+
+/// An argument's layout keyed by another argument is refused too; the control: its own key.
+#[test]
+fn a_layout_is_keyed_by_what_it_is_of() {
+    let mut doc = good();
+    let record = remove(&mut doc["structures"], STRUCT);
+    doc["structures"]["libSceExample:BBBBBBBBBBB:arg1"] = record.clone();
+    reject(&doc, "key-not-the-layout", "BBBBBBBBBBB:arg1");
+    let mut doc = good();
+    remove(&mut doc["structures"], STRUCT);
+    doc["structures"][STRUCT] = record;
+    accept(&doc, false);
+}

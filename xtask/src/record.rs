@@ -1047,6 +1047,13 @@ fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
 /// bytes; each with the reading of the image at the range, names the tests type.
 fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
     for ((library, start, end), d) in &r.range_details {
+        // decision-18: what a function hands out, moved to Structures (refused in tiny, where
+        // nothing is laid where the pointer points).
+        if let Some(ret) = &d.returned {
+            add(Edit::MoveToStructures {
+                layout: ret.layout.clone(),
+            });
+        }
         let Some((image, _)) = r.functions.iter().find(|(f, _)| f.library == *library) else {
             continue;
         };
@@ -2052,7 +2059,11 @@ pub fn shape_edits(r: &Recording, layout: &str) -> Vec<Edit> {
             });
         }
     }
-    if let Some(unbound) = r.layout.iter().find(|l| l.name.is_none()) {
+    if let Some(unbound) = r
+        .layout
+        .iter()
+        .find(|l| l.name.is_none() && !l.key.ends_with(":ret"))
+    {
         push(Edit::AddField {
             layout: unbound.key.clone(),
         });
@@ -2062,7 +2073,7 @@ pub fn shape_edits(r: &Recording, layout: &str) -> Vec<Edit> {
 
 /// ATL-8's edits of a recording: a structure judged ready and unsure, and back, each refused where
 /// it is so already; a field removed and one it has not; FreeBSD's layout taken where it proposes
-/// one; each of the first layout bound, the first unbound and `layout`; and two candidate ranges
+/// one; each of the first layout bound, the first unbound of an argument and `layout`; and two candidate ranges
 /// merged where they are adjacent, and two that are not.
 pub fn structure_edits(r: &Recording, layout: &str) -> Vec<Edit> {
     let mut out: Vec<Edit> = Vec::new();
@@ -2087,7 +2098,11 @@ pub fn structure_edits(r: &Recording, layout: &str) -> Vec<Edit> {
     };
     let shown = bound
         .into_iter()
-        .chain(r.layout.iter().find(|l| l.name.is_none()))
+        .chain(
+            r.layout
+                .iter()
+                .find(|l| l.name.is_none() && !l.key.ends_with(":ret")),
+        )
         .map(judged);
     let given = r
         .layout

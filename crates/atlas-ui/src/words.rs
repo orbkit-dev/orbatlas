@@ -26,6 +26,9 @@ pub use source::*;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";
+/// What a move to Structures did (board `Ranges`, decision-18).
+pub const MOVED: &str =
+    "Moved to Structures. The names you gave for reading came along as proposals.";
 
 /// A list group, by its id: `ready`, `exhausted`, `in_progress`, `untouched`, `contradicts`,
 /// `linked`, `system`, and the internal view's `named` and `unnamed`.
@@ -587,6 +590,7 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         Edit::RemoveField { index, .. } => format!("Field {index} removed"),
         Edit::TakeFreebsd { .. } => "FreeBSD's layout taken".into(),
         Edit::MergeRanges { name, .. } => format!("The ranges merged into {name}"),
+        Edit::MoveToStructures { .. } => MOVED.into(),
         Edit::Discard => "Every unsaved edit dropped".into(),
         Edit::TakeSuggestion { .. }
         | Edit::AcceptFlow { .. }
@@ -759,21 +763,59 @@ pub fn layout_key(key: &str) -> Option<String> {
     if parts.next().is_some() || library.is_empty() || nid.is_empty() {
         return None;
     }
+    // decision-18: what a function hands out.
+    if arg == "ret" {
+        return Some(format!("what {nid} returns"));
+    }
     let n: usize = arg.strip_prefix("arg")?.parse().ok()?;
     Some(format!("the structure of {nid}'s {}", argument(n)))
 }
 
 /// An API structure no name names, as a list's row says it, short: `pl1SObUN+Jg · argument 1`
-/// (the function, its argument counted from 1).
+/// (the function, its argument counted from 1), or `what pl1SObUN+Jg returns`.
 pub fn layout_row(key: &str) -> Option<String> {
     let mut parts = key.split(':');
     let (_, nid, arg) = (parts.next()?, parts.next()?, parts.next()?);
+    if arg == "ret" {
+        return Some(format!("what {nid} returns"));
+    }
     let n: usize = arg.strip_prefix("arg")?.parse().ok()?;
     Some(format!("{nid} · {}", argument(n)))
 }
 
-/// Every API structure's key in `s` said by [`layout_key`].
+/// Every API structure's key in `s` said by [`layout_key`], what a function returns too.
 fn layout_keys(s: &str) -> String {
+    ret_keys(&arg_keys(s))
+}
+
+/// Every `<library>:<nid>:ret` in `s` said by [`layout_key`] (decision-18).
+fn ret_keys(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(":ret") {
+        let end = i + 4;
+        let whole = rest[end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
+        let start = rest[..i]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || "_+-:".contains(c)))
+            .map_or(0, |k| k + 1);
+        match whole.then(|| layout_key(&rest[start..end])).flatten() {
+            Some(words) => {
+                out.push_str(&rest[..start]);
+                out.push_str(&words);
+            }
+            None => out.push_str(&rest[..end]),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Every argument's layout key in `s` said by [`layout_key`].
+fn arg_keys(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(i) = rest.find(":arg") {
@@ -1143,6 +1185,26 @@ fn tidy(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// decision-18: what a function returns is said as the board says it, in a list's row and in
+    /// the backend's words; the controls: an argument's key as before, and a word that only
+    /// begins with `ret` is no key.
+    #[test]
+    fn what_a_function_returns_is_said_in_words() {
+        assert_eq!(
+            Some("what fRXxGGDh09A returns".to_string()),
+            layout_key("libSceTiny:fRXxGGDh09A:ret")
+        );
+        assert_eq!(
+            Some("what fRXxGGDh09A returns".to_string()),
+            layout_row("libSceTiny:fRXxGGDh09A:ret")
+        );
+        assert_eq!(
+            "bound to what fRXxGGDh09A returns, and the structure of pl1SObUN+Jg's argument 1",
+            layout_keys("bound to libSceTiny:fRXxGGDh09A:ret, and libSceTiny:pl1SObUN+Jg:arg0")
+        );
+        assert_eq!("a:b:retry", layout_keys("a:b:retry"));
+    }
 
     fn l(kind: &str, position: Option<usize>, state: atlas_api::StepState) -> atlas_api::Left {
         atlas_api::Left {

@@ -187,13 +187,15 @@ API's structures, its reading names proposed. App: the move card drawn, its butt
 why. Stages ATL-55.1, ATL-55.9.
 Backend: a command that carries an image structure into names/ as an API structure.
 Proposed: *An image structure moves to Structures, its reading names proposed.*
-Covered: none.
+Covered: ATL-59.20, done (decision-18): measured/ `<lib>:<nid>:ret`, `Edit::MoveToStructures`, the card's
+button, the reading names proposed in Structures.
 
 **B21. Padding proposals.** Board Structures. Board: padding proposed for unclaimed bytes. App: none
 proposed. Stage ATL-55.9.
 Backend: a proposal (with its edit) for unclaimed bytes between fields.
 Proposed: *Structures proposes padding for the bytes no field claims.*
-Covered: none.
+Covered: ATL-59.21 and ATL-59.29, done: proposed in Module state as `uint8_t pad_34[4]`, a mechanical
+name (decision-18).
 
 **B22. Constants: a person signs off "ready"; a value left a number by choice.** Board Constants.
 Board: a ready step the person judges; "leave 19 a number, by your choice". App: ready is computed

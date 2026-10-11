@@ -262,7 +262,7 @@
    },
    "layouts": {
     "only_there": 2,
-    "same": 18
+    "same": 19
    },
    "method": "each image ingested from the callee alone, with no caller corpus, and every fact of each function (crate::facts::facts) and each layout accessed (crate::facts::layout) compared between the two",
    "module": "libSceTiny",
