@@ -68,6 +68,9 @@ struct Held {
     /// library), made once until a job or a selection: the measurements alone, no names.
     other_facts:
         std::collections::HashMap<(String, String), std::sync::Arc<crate::compare::PlatformFacts>>,
+    /// ATL-74: what each platform's measured/ exports, by platform, a set's members found in it,
+    /// every measured/ file read whole, read once until a job or a selection.
+    set_exports: std::collections::HashMap<String, std::sync::Arc<atlas_choices::sets::Exports>>,
 }
 
 /// A names file as read, shared.
@@ -380,6 +383,30 @@ impl Held {
         }
     }
 
+    /// Set `name`'s members on the session's platform, `(library, nid)` (ATL-74): the set's file
+    /// read each time, resolved against what measured/ holds, read once.
+    fn set_members(&mut self, name: &str) -> Result<BTreeSet<(String, String)>, String> {
+        let platform = self.inputs.platform().to_string();
+        let project = self.exports_on(atlas_format::conventions::DEFAULT_PLATFORM)?;
+        let on = self.exports_on(&platform)?;
+        let sets = crate::launch::under(&self.inputs.root, "sets");
+        crate::launch::members_on(&sets, name, &project, &on)
+    }
+
+    /// What `platform`'s measured/ exports, read once until a job or a selection (ATL-74).
+    fn exports_on(
+        &mut self,
+        platform: &str,
+    ) -> Result<std::sync::Arc<atlas_choices::sets::Exports>, String> {
+        if let Some(e) = self.set_exports.get(platform) {
+            return Ok(std::sync::Arc::clone(e));
+        }
+        let read = std::sync::Arc::new(crate::launch::exports_on(&self.inputs.root, platform)?);
+        self.set_exports
+            .insert(platform.to_string(), std::sync::Arc::clone(&read));
+        Ok(read)
+    }
+
     /// `library`'s measured/ file on the platform the workbench opens on.
     fn measured_file(&self, library: &str) -> PathBuf {
         let platform = self.inputs.platform();
@@ -395,6 +422,7 @@ impl Held {
         self.other_exports.clear();
         self.other_names.clear();
         self.other_facts.clear();
+        self.set_exports.clear();
     }
 
     /// `library`'s measurement on `platform`, as the generator reads it, read once (ATL-66.5);
@@ -544,6 +572,7 @@ impl App {
             other_exports: Default::default(),
             other_names: Default::default(),
             other_facts: Default::default(),
+            set_exports: Default::default(),
         };
         if let Some(library) = library {
             held.workbench(library).map_err(|r| match r {
@@ -1454,6 +1483,7 @@ impl App {
             tally,
             sets,
             groups: vec![group("named", named), group("unnamed", unnamed)],
+            libraries: Vec::new(),
         })
     }
 }

@@ -336,6 +336,8 @@ pub struct AtlasUi {
     /// A library asked to open (ATL-14), from the project view or the functions list: its first
     /// function is selected once its list has answered.
     pub opening: Option<String>,
+    /// ATL-74: the function of a set's queue the library is opened at, in place of its first.
+    opening_at: Option<FunctionId>,
     /// The opening notes, as the project last answered them, and whether the person put them away.
     notes: Vec<String>,
     /// What the notes offer (ATL-12): the digest note's Regenerate.
@@ -469,6 +471,7 @@ impl AtlasUi {
         AtlasUi {
             pick_first: function.is_none(),
             opening: None,
+            opening_at: None,
             asking,
             notes: Vec::new(),
             note_actions: Vec::new(),
@@ -1803,6 +1806,12 @@ impl AtlasUi {
             // ATL-55.5: the queue's own scope changed, not the item worked on: it stays open.
             self.reopen_queue = self.queue.open;
         }
+        // ATL-74: a row of a set's queue in another library: that library opened at it, the
+        // queue folded for it as for any row.
+        if let Some(f) = self.functions.open_at.take() {
+            self.opening = Some(f.library.clone());
+            self.opening_at = Some(f);
+        }
         // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it; a
         // structure of the image alone is Module state's (ATL-55.9).
         if std::mem::take(&mut self.sel.show_structures) {
@@ -1919,18 +1928,24 @@ impl AtlasUi {
 
 impl AtlasUi {
     /// The library asked to open made current (ATL-14): its first function selected, once its
-    /// list has answered. Opening one is no edit and bumps no revision: every query names the
+    /// list has answered, or the function of a set's queue it was opened from (ATL-74). Opening one is no edit and bumps no revision: every query names the
     /// library it is about, so the cache keeps each library's answers apart and none is stale.
     fn open_library(&mut self) {
         let Some(library) = self.opening.clone() else {
             return;
         };
-        match views::functions::first_of(self.atlas.as_ref(), &library) {
+        let at = self.opening_at.clone().filter(|f| f.library == library);
+        let first = match at {
+            Some(f) => Ok(f),
+            None => views::functions::first_of(self.atlas.as_ref(), &library),
+        };
+        match first {
             Err(Refusal::Loading) => {
                 self.status = Some(format!("opening {library}…"));
             }
             Ok(f) => {
                 self.opening = None;
+                self.opening_at = None;
                 self.functions.refused = None;
                 self.project.library_refused = None;
                 self.sel = Selection {
@@ -1947,6 +1962,7 @@ impl AtlasUi {
             }
             Err(r) => {
                 self.opening = None;
+                self.opening_at = None;
                 self.reopen_queue = false;
                 self.show_opened = false;
                 // ATL-55.3: beside the library picker and the project's Open, which asked it.

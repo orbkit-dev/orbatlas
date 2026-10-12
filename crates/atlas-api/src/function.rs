@@ -46,12 +46,16 @@ impl ListView {
     }
 }
 
-/// What the functions list is asked for: a library, a view, a set's members only, a search.
+/// What the functions list is asked for: a library, or a set's members from every library of the
+/// session's platform (ATL-74); a view, a search, where the functions are exported.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ListQuery {
+    /// The library listed; not read where a set is given, and left empty by a front end then, so
+    /// one answer serves the set from whichever library it is asked.
     pub library: String,
     pub view: ListView,
-    /// Only the members of this set (`sets/`), where one is given.
+    /// The members of this set (`sets/`) in every library of the session's platform that measures
+    /// one, where one is given: the same groups, each row of its own library (ATL-74).
     pub set: Option<String>,
     /// What a function's name or NID holds, ignoring case; empty for every function.
     pub search: String,
@@ -122,8 +126,10 @@ pub struct ListGroup {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FunctionList {
+    /// The library listed; empty for a set's list, which lists every library (ATL-74).
     pub library: String,
-    /// The progress line of the library, in the backend's words (`atlas-cli`'s).
+    /// The progress line of the library, in the backend's words (`atlas-cli`'s); empty for a
+    /// set's list.
     pub progress: String,
     /// The same progress by the groups' ids, for a front end to word (ATL-55.3).
     #[serde(default)]
@@ -131,6 +137,11 @@ pub struct FunctionList {
     /// The sets the list can be narrowed to.
     pub sets: Vec<String>,
     pub groups: Vec<ListGroup>,
+    /// ATL-74: a set's list, each library that measures a member of it, by name, with the tally
+    /// of its members listed (after the view, the search and the platforms); `tally` is theirs
+    /// together. Empty for a library's list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub libraries: Vec<(String, Tally)>,
 }
 
 /// How far a library is named, by its groups' ids (ATL-55.3): the numbers of its progress line,

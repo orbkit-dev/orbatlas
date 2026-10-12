@@ -11,12 +11,13 @@ ready.
 At the top:
 
 - **Show the functions of**: the queue's scope, `set: <set>` or `library: <library>`. The set is
-  the functions one application needs, from the project's sets; where there are several, the set
-  button's menu picks one. With the library chosen, its button's menu opens another library, just
-  as Open in the [Project](project.md) does; the queue stays open over the library's first
-  function. Under the buttons the queue says what it lists: `68 exported functions of
-  libSceTiny.`, or `2 functions of set tiny in libSceTiny.`; its hover is the library's tally,
-  `your move 2 · later 64 · ready 0 · not yours 2`.
+  the functions one application needs, from the project's sets, in every library; where there are
+  several, the set button's menu picks one. With the library chosen, its button's menu opens
+  another library, just as Open in the [Project](project.md) does; the queue stays open over the
+  library's first function. Under the buttons the queue says what it lists: `68 exported functions
+  of libSceTiny.`, its hover the library's tally, `your move 2 · later 64 · ready 0 · not yours
+  2`; or `3 functions of set tiny in 2 libraries.`, its hover each library's tally on a line of
+  its own, `libSceTiny: your move 1 · later 1 · ready 0`.
 - **Find a function or NID**: a search box. A search that finds nothing says so, with the close
   matches ([below](#when-the-queue-shows-nothing-to-do)).
 - **view**, at the search box's right (`all ▾`): `all`, `sce` (the functions with a known `sce`
@@ -48,8 +49,14 @@ FreeBSD page that could give the whole prototype, are on the row's hover.
 
 ![A conflict, the queue's first group](img/functions-conflict.png)
 
-When a set is picked, from here or from [Project](project.md), the queue shows only the set's
-functions, and its scope says so:
+When a set is picked, from here or from [Project](project.md), the queue shows the set's functions
+from every library of the platform you are on, in the same groups, and its scope says so. Each row
+names its library before what is left of it: `libSceTinyCaller · left: a name, then everything`.
+The note counts the libraries (`in libSceTiny.` where one holds them all), and the search and the
+view and platform filters apply to the whole set. Click a row of another library to open that
+library at it, as Open in [Project](project.md) does; the queue keeps the set. What you have not
+saved in the library you leave is kept, as whenever you open another library, and saved with the
+rest:
 
 ![The queue narrowed to the set tiny](img/functions-set.png)
 

@@ -70,6 +70,35 @@ pub fn tally(t: &atlas_api::Tally) -> String {
         .join(" · ")
 }
 
+/// ATL-74: what a set's queue lists, `41 functions of set orbsdk in 9 libraries.`, or `in
+/// libSceTiny.` where one library lists them all; `0 functions of set orbsdk.` where none does.
+pub fn set_note(n: usize, set: &str, libraries: &[&str]) -> String {
+    let functions = if n == 1 { "function" } else { "functions" };
+    match libraries {
+        [] => format!("{n} {functions} of set {set}."),
+        [one] => format!("{n} {functions} of set {set} in {one}."),
+        many => format!("{n} {functions} of set {set} in {} libraries.", many.len()),
+    }
+}
+
+/// ATL-74: the hover of a set's note, each library's tally on a line of its own:
+/// `libSceTiny: your move 2 · later 0 · ready 0`.
+pub fn library_tallies<'a>(
+    tallies: impl IntoIterator<Item = (&'a str, &'a atlas_api::Tally)>,
+) -> String {
+    tallies
+        .into_iter()
+        .map(|(library, t)| format!("{library}: {}", tally(t)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// ATL-74: a row of a set's queue, which names its library before what is left of it:
+/// `libSceTinyCaller · left: a name, then everything`.
+pub fn in_library(library: &str, note: &str) -> String {
+    format!("{library} · {note}")
+}
+
 /// The queue's groups (ATL-55.6, docs/ui/redesign.md 3, boards `Main` and `States`), in their
 /// order: each one's title, the list groups' ids it holds, and what it means.
 pub const QUEUE_GROUPS: [(&str, &[&str], &str); 5] = [

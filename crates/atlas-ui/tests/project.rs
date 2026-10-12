@@ -509,7 +509,7 @@ fn a_set_worked_on_in_the_project_filters_the_list_and_is_cleared_there() {
     let all = rows(&h);
     assert!(all > 2, "{all} rows");
     let library = atlas_ui::views::functions::library_choice("libSceTiny");
-    let narrowed = "2 functions of set tiny in libSceTiny.";
+    let narrowed = "3 functions of set tiny in 2 libraries.";
     assert!(!has(&h, narrowed));
     h.state_mut().show_tab(Tab::Project);
     h.run_steps(3);
@@ -520,7 +520,7 @@ fn a_set_worked_on_in_the_project_filters_the_list_and_is_cleared_there() {
     );
     assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
     assert!(has(&h, narrowed), "the queue's scope names the set");
-    assert_eq!(rows(&h), 2, "the set did not narrow the list");
+    assert_eq!(rows(&h), 3, "the set did not narrow the list");
     shot(&mut h, "project-set-filter");
     // Control: the library chosen in the queue's scope, every function is listed again.
     button(&mut h, &library);

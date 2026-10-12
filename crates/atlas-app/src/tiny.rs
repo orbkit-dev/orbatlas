@@ -68,8 +68,11 @@ pub const TINY_CLOCK: &str = "clock_gettime";
 /// whose ERRORS it carries as the values it returns (decision-17, ATL-57).
 pub const TINY_ERRNO: &str = "sceTinyErrnoWrapper";
 pub const TINY_ERRNO_PAGE: &str = TINY_ERRNO;
-/// The set of functions written for it, and the console run.
+/// The set of functions written for it (ATL-74: two of libSceTiny and one of libSceTinyCaller, a
+/// set across two libraries), and the console run.
 pub const SET: &str = "tiny";
+/// The set's member in libSceTinyCaller.
+pub const SET_CALLER: &str = "sceTinyCallerOne";
 pub const RUN: &str = "2026-09-28-tiny";
 /// The set of constants its names file holds.
 pub const CONSTANTS: &str = "clockid";
@@ -629,14 +632,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         &format!("annotations/ps4/11.00/{TINY}.yaml"),
         &tiny_annotations(&measured)?,
     )?;
-    write(
-        &format!("sets/{SET}.list"),
-        &format!(
-            "schema {}\n{TINY}:{TINY_FUNCTION}  written for the recording\n\
-             {TINY}:{TINY_PAGE}  written for the recording\n",
-            atlas_choices::sets::SCHEMA,
-        ),
-    )?;
+    write(&format!("sets/{SET}.list"), &set_list(true))?;
     let (record, log) = run();
     write(&format!("hardware/{RUN}.json"), &record)?;
     write(&format!("hardware/{RUN}.klog"), &log)?;
@@ -761,6 +757,9 @@ pub fn stale(scratch: &Path) -> Result<PathBuf, String> {
         let path = repo.join(format!("measured/{lib}.json"));
         std::fs::remove_file(&path).map_err(io(path.display()))?;
     }
+    // The set names what is measured: libSceTinyCaller's member left out with its measurement.
+    let set = repo.join(format!("sets/{SET}.list"));
+    std::fs::write(&set, set_list(false)).map_err(io(set.display()))?;
     // No console run: tiny's run is no record measure --all regenerates hardware/ from.
     let hardware = repo.join("hardware");
     std::fs::remove_dir_all(&hardware).map_err(io(hardware.display()))?;
@@ -1352,4 +1351,20 @@ pub fn open_both(both: &Path, settings: &Settings) -> Result<App, String> {
         TINY,
         BOTH_ROOT,
     )
+}
+
+/// The set tiny's file (ATL-74): two functions of libSceTiny and, `across` two libraries, one of
+/// libSceTinyCaller.
+fn set_list(across: bool) -> String {
+    let mut text = format!(
+        "schema {}\n{TINY}:{TINY_FUNCTION}  written for the recording\n\
+         {TINY}:{TINY_PAGE}  written for the recording\n",
+        atlas_choices::sets::SCHEMA,
+    );
+    if across {
+        text.push_str(&format!(
+            "{TINY_CALLER}:{SET_CALLER}  written for the recording\n"
+        ));
+    }
+    text
 }

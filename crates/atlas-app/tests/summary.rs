@@ -112,7 +112,7 @@ fn the_progress_is_computed_from_the_session_and_include_is_never_read() {
             .expect("the set counted")
     };
     let members: usize = set(&first).tally.groups.iter().map(|(_, n)| *n).sum();
-    assert_eq!((members, set(&first).libraries), (2, 1));
+    assert_eq!((members, set(&first).libraries), (3, 2));
     let (entries, _) = tiny_progress(&first);
     assert!(entries > 0, "progress is shown");
 

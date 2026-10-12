@@ -48,6 +48,59 @@ pub fn of_platform(dir: &str, platform: &str, relative: &str) -> PathBuf {
     p
 }
 
+/// What `platform`'s measured/ directory exports (ATL-74): every function it holds, with the
+/// libraries that measure it, and external/ps4libdoc's tables. Every file read whole, so the
+/// application keeps it until measured/ changes.
+pub fn exports_on(root: &Path, platform: &str) -> Result<atlas_choices::sets::Exports, String> {
+    let measured = under(root, of_platform("measured", platform, ""));
+    atlas_choices::sets::Exports::load(
+        &measured,
+        &atlas_generate::generate::measured_libraries(&measured),
+        &under(root, "external/ps4libdoc"),
+    )
+}
+
+/// Set `name` of `sets`, its entries resolved against `exports`; refused where an entry names no
+/// export measured there or listed by ps4libdoc.
+fn resolved(
+    sets: &Path,
+    name: &str,
+    exports: &atlas_choices::sets::Exports,
+) -> Result<Vec<atlas_choices::sets::Resolved>, String> {
+    let set = atlas_choices::sets::load(sets, name)?;
+    let (resolved, faults) = atlas_choices::sets::resolve(&set, exports);
+    if faults.is_empty() {
+        Ok(resolved)
+    } else {
+        Err(faults.join("\n"))
+    }
+}
+
+/// Set `name`'s members on a platform, `(library, nid)` (ATL-74: a set's list): its entries
+/// resolved against `project`, the default platform's exports, as every reader of a set resolves
+/// them (refused as [`set`] refuses), and each export among the libraries `on` measures, the
+/// entry's own where it names one; none where that platform measures nothing of it. On the
+/// default platform `on` is `project`, and the members are [`Set::members`].
+pub fn members_on(
+    sets: &Path,
+    name: &str,
+    project: &atlas_choices::sets::Exports,
+    on: &atlas_choices::sets::Exports,
+) -> Result<BTreeSet<(String, String)>, String> {
+    let resolved = resolved(sets, name, project)?;
+    Ok(resolved
+        .iter()
+        .flat_map(|r| {
+            on.measured
+                .get(&r.nid)
+                .into_iter()
+                .flatten()
+                .filter(|l| r.entry.library.as_ref().is_none_or(|want| want == *l))
+                .map(|l| (l.clone(), r.nid.clone()))
+        })
+        .collect())
+}
+
 /// What there is to open under `root` on `platform` (ATL-66.5): every library its measured/
 /// directory holds, whether its names directory has a file for it yet, and every set in `sets`.
 pub fn choices_on(root: &Path, sets: &Path, platform: &str) -> Choices {
@@ -81,17 +134,8 @@ pub struct Set {
 /// Set `name` of `sets`, resolved against `root`'s measured/ and external/ps4libdoc; refused where a
 /// function of it is not measured, or none is.
 pub fn set(root: &Path, sets: &Path, name: &str) -> Result<Set, String> {
-    let set = atlas_choices::sets::load(sets, name)?;
-    let measured = under(root, "measured");
-    let exports = atlas_choices::sets::Exports::load(
-        &measured,
-        &atlas_generate::generate::measured_libraries(&measured),
-        &under(root, "external/ps4libdoc"),
-    )?;
-    let (resolved, faults) = atlas_choices::sets::resolve(&set, &exports);
-    if !faults.is_empty() {
-        return Err(faults.join("\n"));
-    }
+    let exports = exports_on(root, atlas_format::conventions::DEFAULT_PLATFORM)?;
+    let resolved = resolved(sets, name, &exports)?;
     let mut counts = BTreeMap::<String, usize>::new();
     for r in &resolved {
         for library in &r.measured {

@@ -190,9 +190,10 @@ fn first_of(library: &str) -> FunctionId {
 /// list the place was checked against before: the window opened at the default.
 #[test]
 fn an_unexported_function_is_restored_whatever_the_set() {
+    // A set's list names no library (ATL-74).
     let set = ListQuery {
         set: Some("tiny".into()),
-        ..ListQuery::of("libSceTiny")
+        ..ListQuery::default()
     };
     for f in [tiny("fn_600"), tiny("fn_ac0")] {
         assert!(
@@ -246,9 +247,10 @@ fn an_unexported_function_is_restored_whatever_the_set() {
 /// decide whether the place exists.
 #[test]
 fn a_set_that_leaves_the_function_out_does_not_lose_the_place() {
+    // A set's list names no library (ATL-74).
     let set = ListQuery {
         set: Some("tiny".into()),
-        ..ListQuery::of("libSceTiny")
+        ..ListQuery::default()
     };
     assert!(!listed(&set).contains(&mode()), "the set holds it");
     assert!(listed(&ListQuery::of("libSceTiny")).contains(&mode()));

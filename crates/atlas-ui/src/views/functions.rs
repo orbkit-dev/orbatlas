@@ -1,7 +1,8 @@
 //! The functions queue (board `Main`'s left column, ATL-55.6): a library's functions, or a set's
-//! within it, in the queue's groups (conflicts, your move, later, ready, not yours), each row with
-//! what is left of it, found by a search; drawn by the [`crate::blocks::Queue`] block from
-//! atlas-api's list, worded by [`crate::words`].
+//! from every library, each row naming its library (ATL-74), in the queue's groups (conflicts,
+//! your move, later, ready, not yours), each row with what is left of it, found by a search;
+//! drawn by the [`crate::blocks::Queue`] block from atlas-api's list, worded by
+//! [`crate::words`].
 
 use egui::{RichText, Ui};
 
@@ -30,6 +31,9 @@ pub struct FunctionsView {
     /// A library picked in the list's own picker, for the shell to open (ATL-14), as the project
     /// view's Open does.
     pub open: Option<String>,
+    /// ATL-74: a row of a set's queue in another library clicked, for the shell to open that
+    /// library at it, as `open` opens one at its first function.
+    pub open_at: Option<FunctionId>,
     /// Why the library picked did not open: under the picker (ATL-55.3).
     pub refused: Option<String>,
     /// ATL-55.11, board `Firmware`: each function's short mark while another firmware is
@@ -49,6 +53,7 @@ impl Default for FunctionsView {
             on: None,
             to_project: false,
             open: None,
+            open_at: None,
             refused: None,
             marks: Vec::new(),
             sets: Vec::new(),
@@ -70,8 +75,31 @@ pub fn scope_note(list: &FunctionList, set: Option<&str>) -> String {
     let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
     let functions = if n == 1 { "function" } else { "functions" };
     match set {
-        Some(s) => format!("{n} {functions} of set {s} in {}.", list.library),
+        Some(s) => crate::words::set_note(n, s, &listing(list)),
         None => format!("{n} exported {functions} of {}.", list.library),
+    }
+}
+
+/// The libraries of a set's list that list a function, in its order (ATL-74).
+pub fn listing(list: &FunctionList) -> Vec<&str> {
+    list.libraries
+        .iter()
+        .filter(|(_, t)| t.groups.iter().any(|(_, n)| *n > 0))
+        .map(|(l, _)| l.as_str())
+        .collect()
+}
+
+/// The hover of the scope's note: the library's tally, or in a set's list each library's
+/// (ATL-74).
+pub fn note_hover(list: &FunctionList, set: Option<&str>) -> String {
+    match set {
+        Some(_) => crate::words::library_tallies(
+            list.libraries
+                .iter()
+                .filter(|(l, _)| listing(list).contains(&l.as_str()))
+                .map(|(l, t)| (l.as_str(), t)),
+        ),
+        None => format!("{}: {}", list.library, crate::words::tally(&list.tally)),
     }
 }
 
@@ -79,11 +107,18 @@ pub fn scope_note(list: &FunctionList, set: Option<&str>) -> String {
 /// move, later (in progress and untouched, one group), ready, and not yours where there are any;
 /// the internal view's groups as they come. `selected` is the function worked on.
 pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGroup> {
+    // ATL-74: a set's list, from every library, each row naming its own.
+    let of_set = !list.libraries.is_empty();
     let row = |r: &atlas_api::ListRow| {
         let note = match (&r.conflict, r.callers) {
             (_, Some(n)) => format!("called from {n} places"),
             (Some(c), _) => crate::words::plain(c),
             (None, _) => crate::words::left(&r.left),
+        };
+        let note = if of_set {
+            crate::words::in_library(&r.function.library, &note)
+        } else {
+            note
         };
         let mut hover = vec![r.function.function.clone()];
         hover.extend(r.tag.as_deref().map(crate::words::plain));
@@ -178,9 +213,15 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
 }
 
 impl FunctionsView {
+    /// The list asked for from `library`: its own, or the set's from every library, which names
+    /// none so that one answer serves it from whichever library (ATL-74).
     pub fn query(&self, library: &str) -> ListQuery {
         ListQuery {
-            library: library.into(),
+            library: if self.set.is_some() {
+                String::new()
+            } else {
+                library.into()
+            },
             view: self.view,
             set: self.set.clone(),
             search: self.search.trim().to_string(),
@@ -291,7 +332,7 @@ impl FunctionsView {
         let (note, hover) = match &list {
             Ok(l) => (
                 scope_note(l, self.set.as_deref()),
-                Some(format!("{}: {}", l.library, crate::words::tally(&l.tally))),
+                Some(note_hover(l, self.set.as_deref())).filter(|h| !h.is_empty()),
             ),
             Err(r) => (crate::words::refusal(r), None),
         };
@@ -414,13 +455,20 @@ impl FunctionsView {
         }
         match action {
             Some(QueueAction::Open(key)) => {
-                if let Some((library, function)) = key.split_once('/') {
-                    sel.function = Some(FunctionId {
-                        library: library.into(),
+                if let Some((of, function)) = key.split_once('/') {
+                    let f = FunctionId {
+                        library: of.into(),
                         function: function.into(),
-                    });
-                    sel.token = None;
-                    sel.step = None;
+                    };
+                    if of == library {
+                        sel.function = Some(f);
+                        sel.token = None;
+                        sel.step = None;
+                    } else {
+                        // ATL-74: a row of a set's queue in another library: the shell opens
+                        // that library, as the library's menu does, at this function.
+                        self.open_at = Some(f);
+                    }
                 }
             }
             Some(QueueAction::Search(text)) => self.search = text,
@@ -651,7 +699,11 @@ fn state_card(
     use crate::theme::Ink;
     match state {
         QueueState::NothingNamed { count, first } => {
-            let title = crate::words::nothing_named(library);
+            let scope = match set {
+                Some(s) => format!("set {s}"),
+                None => library.to_string(),
+            };
+            let title = crate::words::nothing_named(&scope);
             let body = crate::words::nothing_named_body(*count);
             let start = first
                 .as_ref()

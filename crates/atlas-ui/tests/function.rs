@@ -160,10 +160,16 @@ fn a_set_narrows_the_queue_and_a_search_finds_by_name() {
         set > 0 && set < all,
         "the set did not narrow the queue: {set} of {all}"
     );
-    assert!(has(
-        &h,
-        &format!("{set} functions of set orbsdk in libkernel.")
-    ));
+    // ATL-74: the set from every library, the note counting them.
+    let l = {
+        let app = h.state();
+        app.atlas
+            .function_list(app.atlas.revision(), &app.functions.query("libkernel"))
+            .expect("the set's list")
+    };
+    let listing = atlas_ui::views::functions::listing(&l);
+    assert!(!listing.is_empty(), "no library lists the set");
+    assert!(has(&h, &atlas_ui::words::set_note(set, "orbsdk", &listing)));
     // Control: the library chosen again shows every function.
     button(&mut h, &library_choice("libkernel"));
     assert_eq!(rows(&h), all);

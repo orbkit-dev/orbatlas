@@ -1104,3 +1104,68 @@ fn a_function_on_both_shows_its_c_side_by_side_aligned() {
         other => panic!("compared: {other:?}"),
     }
 }
+
+/// ATL-74: a set's list follows the platform the session is on: on PS5 the members PS5's
+/// measured/ holds, read from it, a member PS5 does not measure left out. The control: on PS4 the
+/// same set lists both.
+#[test]
+fn a_sets_list_is_of_the_platform_the_session_is_on() {
+    let w = World::new("set", BOTH);
+    for d in [
+        "external/ps4libdoc/system",
+        "external/ps4libdoc/system_ex",
+        "sets",
+    ] {
+        std::fs::create_dir_all(w.project.join(d)).expect("mkdir");
+    }
+    // ps4libdoc as a project with none of it holds it: no table, no known name.
+    std::fs::write(
+        w.project.join("external/ps4libdoc/known-names.json"),
+        r#"{"names": {}}"#,
+    )
+    .expect("written");
+    std::fs::write(
+        w.project.join("sets/two.list"),
+        format!(
+            "schema {}\nlibSceTiny:sceTinyTakesPath  the test\nlibSceTiny:sceTinyPassesSecond  \
+             the test\n",
+            atlas_choices::sets::SCHEMA
+        ),
+    )
+    .expect("written");
+    let passes = atlas_testkit::nid("sceTinyPassesSecond");
+    w.measure_ps5(|doc| {
+        doc["functions"]
+            .as_object_mut()
+            .expect("functions")
+            .remove(&passes);
+    });
+    let listed = |a: &App| {
+        let q = ListQuery {
+            set: Some("two".into()),
+            ..ListQuery::default()
+        };
+        let l = a
+            .function_list(a.revision(), &q)
+            .unwrap_or_else(|r| panic!("{r}"));
+        let libraries: Vec<String> = l.libraries.into_iter().map(|(n, _)| n).collect();
+        let mut rows: Vec<String> = l
+            .groups
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .map(|r| r.function.function)
+            .collect();
+        rows.sort();
+        (libraries, rows)
+    };
+    let mut a = w.open();
+    let takes = atlas_testkit::nid("sceTinyTakesPath");
+    let mut both = vec![takes.clone(), passes.clone()];
+    both.sort();
+    assert_eq!(listed(&a), (vec!["libSceTiny".to_string()], both.clone()));
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(listed(&a), (vec!["libSceTiny".to_string()], vec![takes]));
+    // Control: back on PS4, both again.
+    select(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(listed(&a), (vec!["libSceTiny".to_string()], both));
+}

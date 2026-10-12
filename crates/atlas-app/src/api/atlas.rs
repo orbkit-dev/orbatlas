@@ -296,114 +296,14 @@ impl Atlas for App {
     }
 
     fn function_list(&self, at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal> {
-        use crate::marks::View as V;
-        use atlas_generate::progress::Group;
         self.at(at)?;
         let root = self.root_path();
         let sets_dir = crate::launch::under(&root, "sets");
         let sets = crate::launch::choices(&root, &sets_dir).sets;
-        let lib = q.library.as_str();
-        let view = match q.view {
-            ListView::All => V::All,
-            ListView::Sce => V::Sce,
-            ListView::Named => V::Named,
-            ListView::Unnamed => V::Unnamed,
-            ListView::Contradiction => V::Contradiction,
-            // ATL-39: the starts the image does not export, apart from the naming queue.
-            ListView::Internal => return self.internal_list(q),
-        };
-        // A set narrows the list to its members.
-        let members: Option<Vec<String>> = match &q.set {
-            None => None,
-            Some(set) => Some(
-                crate::launch::set(&root, &sets_dir, set)
-                    .map_err(missing)?
-                    .members
-                    .into_iter()
-                    .filter(|(l, _)| l == lib)
-                    .map(|(_, n)| n)
-                    .collect(),
-            ),
-        };
-        // ATL-66.5: where each NID is exported, among the platforms the project holds, where the
-        // list is narrowed by it.
-        let on = self.platforms_of(lib, q.on.is_some());
-        let (marks, shown) = self.on(lib, |wb| {
-            let marks = wb.marks();
-            let lefts = wb.lefts();
-            // ATL-55.6: what the check says each function conflicts with, its first fault.
-            let mut conflicts: std::collections::BTreeMap<String, String> = Default::default();
-            for f in &marks.faults {
-                if let Some(crate::marks::Place::Function { nid, .. }) =
-                    crate::marks::place(&wb.session, &f.at)
-                {
-                    conflicts.entry(nid).or_insert_with(|| f.message.clone());
-                }
-            }
-            let admitted = marks.rows.iter().enumerate().filter(|(_, r)| {
-                view.admits(r)
-                    && (q.search.is_empty()
-                        || r.matches(&q.search)
-                        // decision-20: a row reads its NID until its name is taken (board
-                        // Unnamed), and is found by the name a list proposes for it.
-                        || wb.session.proposed_name(&r.nid).is_some_and(|p| {
-                            p.name.to_lowercase().contains(&q.search.to_lowercase())
-                        }))
-                    && members.as_ref().is_none_or(|m| m.contains(&r.nid))
-                    && q.on.as_ref().is_none_or(|o| on.admits(o, &r.nid))
-            });
-            let order = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {
-                (marks.rows[i].group, marks.rows[i].permille)
-            });
-            // What is left of each row shown, by the one path its steps are made by (ATL-55.6).
-            let shown: Vec<(usize, Vec<atlas_api::Left>, Option<String>)> = order
-                .into_iter()
-                .map(|i| {
-                    let r = &marks.rows[i];
-                    let left = lefts.get(&r.nid).map_or(&[][..], Vec::as_slice);
-                    (i, function::lefts(left), conflicts.get(&r.nid).cloned())
-                })
-                .collect();
-            Ok((marks.clone(), shown))
-        })?;
-        let groups = Group::ALL
-            .into_iter()
-            .map(|group| {
-                let id = function::group_id(group);
-                ListGroup {
-                    label: id.replace('_', " "),
-                    group: id.into(),
-                    rows: shown
-                        .iter()
-                        .filter(|(i, _, _)| marks.rows[*i].group == group)
-                        .map(|(i, left, conflict)| {
-                            let r = &marks.rows[*i];
-                            ListRow {
-                                function: FunctionId {
-                                    library: q.library.clone(),
-                                    function: r.nid.clone(),
-                                },
-                                name: r.shown().to_string(),
-                                named: r.name.is_some(),
-                                tag: r.tag.clone(),
-                                permille: r.permille,
-                                contradiction: r.contradiction,
-                                callers: None,
-                                left: left.clone(),
-                                conflict: conflict.clone(),
-                            }
-                        })
-                        .collect(),
-                }
-            })
-            .collect();
-        Ok(FunctionList {
-            library: q.library.clone(),
-            progress: marks.progress_line(),
-            tally: function::tally(&marks.progress),
-            sets,
-            groups,
-        })
+        match &q.set {
+            None => self.library_list(q, None, sets),
+            Some(set) => self.set_list(q, set, sets),
+        }
     }
 
     fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal> {
@@ -1985,6 +1885,186 @@ impl App {
                 "{current}'s entry taken to {to}: {}, with its sources (from: {current}){ready}",
                 holds_said(&offer.there.holds)
             ))
+        })
+    }
+}
+
+impl App {
+    /// `q.library`'s list (ATL-55.6), its rows narrowed to `members` where they are given: a
+    /// set's in that library, the one path a set's list reads each of its libraries by (ATL-74).
+    fn library_list(
+        &self,
+        q: &ListQuery,
+        members: Option<&BTreeSet<String>>,
+        sets: Vec<String>,
+    ) -> Result<FunctionList, Refusal> {
+        use crate::marks::View as V;
+        use atlas_generate::progress::Group;
+        let lib = q.library.as_str();
+        let view = match q.view {
+            ListView::All => V::All,
+            ListView::Sce => V::Sce,
+            ListView::Named => V::Named,
+            ListView::Unnamed => V::Unnamed,
+            ListView::Contradiction => V::Contradiction,
+            // ATL-39: the starts the image does not export, apart from the naming queue.
+            ListView::Internal => return self.internal_list(q),
+        };
+        // ATL-66.5: where each NID is exported, among the platforms the project holds, where the
+        // list is narrowed by it.
+        let on = self.platforms_of(lib, q.on.is_some());
+        let (marks, shown) = self.on(lib, |wb| {
+            let marks = wb.marks();
+            let lefts = wb.lefts();
+            // ATL-55.6: what the check says each function conflicts with, its first fault.
+            let mut conflicts: std::collections::BTreeMap<String, String> = Default::default();
+            for f in &marks.faults {
+                if let Some(crate::marks::Place::Function { nid, .. }) =
+                    crate::marks::place(&wb.session, &f.at)
+                {
+                    conflicts.entry(nid).or_insert_with(|| f.message.clone());
+                }
+            }
+            let admitted = marks.rows.iter().enumerate().filter(|(_, r)| {
+                view.admits(r)
+                    && (q.search.is_empty()
+                            || r.matches(&q.search)
+                            // decision-20: a row reads its NID until its name is taken (board
+                            // Unnamed), and is found by the name a list proposes for it.
+                            || wb.session.proposed_name(&r.nid).is_some_and(|p| {
+                                p.name.to_lowercase().contains(&q.search.to_lowercase())
+                            }))
+                    && members.as_ref().is_none_or(|m| m.contains(&r.nid))
+                    && q.on.as_ref().is_none_or(|o| on.admits(o, &r.nid))
+            });
+            let order = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {
+                (marks.rows[i].group, marks.rows[i].permille)
+            });
+            // What is left of each row shown, by the one path its steps are made by (ATL-55.6).
+            let shown: Vec<(usize, Vec<atlas_api::Left>, Option<String>)> = order
+                .into_iter()
+                .map(|i| {
+                    let r = &marks.rows[i];
+                    let left = lefts.get(&r.nid).map_or(&[][..], Vec::as_slice);
+                    (i, function::lefts(left), conflicts.get(&r.nid).cloned())
+                })
+                .collect();
+            Ok((marks.clone(), shown))
+        })?;
+        let groups = Group::ALL
+            .into_iter()
+            .map(|group| {
+                let id = function::group_id(group);
+                ListGroup {
+                    label: id.replace('_', " "),
+                    group: id.into(),
+                    rows: shown
+                        .iter()
+                        .filter(|(i, _, _)| marks.rows[*i].group == group)
+                        .map(|(i, left, conflict)| {
+                            let r = &marks.rows[*i];
+                            ListRow {
+                                function: FunctionId {
+                                    library: q.library.clone(),
+                                    function: r.nid.clone(),
+                                },
+                                name: r.shown().to_string(),
+                                named: r.name.is_some(),
+                                tag: r.tag.clone(),
+                                permille: r.permille,
+                                contradiction: r.contradiction,
+                                callers: None,
+                                left: left.clone(),
+                                conflict: conflict.clone(),
+                            }
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        Ok(FunctionList {
+            library: q.library.clone(),
+            progress: marks.progress_line(),
+            tally: function::tally(&marks.progress),
+            sets,
+            groups,
+            libraries: Vec::new(),
+        })
+    }
+
+    /// Set `set`'s list (ATL-74): its members in every library of the session's platform that
+    /// measures one, each library's read by [`Self::library_list`], their groups joined in the
+    /// list's order, a group's rows ordered as one library's are, the libraries in name order
+    /// between equals; each library's tally of what it lists beside it.
+    fn set_list(
+        &self,
+        q: &ListQuery,
+        set: &str,
+        sets: Vec<String>,
+    ) -> Result<FunctionList, Refusal> {
+        use atlas_generate::progress::Group;
+        let mut by_library: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (library, nid) in self.held.borrow_mut().set_members(set).map_err(missing)? {
+            by_library.entry(library).or_default().insert(nid);
+        }
+        if q.view == ListView::Internal {
+            // A set's members are exports: the view of what the image does not export lists none
+            // of them (ATL-39), whichever library it is asked of.
+            return Ok(FunctionList {
+                library: String::new(),
+                progress: String::new(),
+                tally: function::tally_of(&[]),
+                sets,
+                groups: ["named", "unnamed"]
+                    .into_iter()
+                    .map(|id| ListGroup {
+                        group: id.into(),
+                        label: format!("internal, {}", id.replace('_', " ")),
+                        rows: Vec::new(),
+                    })
+                    .collect(),
+                libraries: Vec::new(),
+            });
+        }
+        let mut groups: Vec<ListGroup> = Group::ALL
+            .into_iter()
+            .map(|g| {
+                let id = function::group_id(g);
+                ListGroup {
+                    label: id.replace('_', " "),
+                    group: id.into(),
+                    rows: Vec::new(),
+                }
+            })
+            .collect();
+        let mut libraries = Vec::new();
+        for (library, nids) in &by_library {
+            let one = ListQuery {
+                library: library.clone(),
+                set: None,
+                ..q.clone()
+            };
+            let listed = self.library_list(&one, Some(nids), Vec::new())?;
+            libraries.push((library.clone(), function::tally_of(&listed.groups)));
+            for g in listed.groups {
+                if let Some(h) = groups.iter_mut().find(|h| h.group == g.group) {
+                    h.rows.extend(g.rows);
+                }
+            }
+        }
+        // Each group's rows as one library's are ordered (in progress, the nearest to done first).
+        for (g, group) in groups.iter_mut().zip(Group::ALL) {
+            let order = crate::workbench::grouped(0..g.rows.len(), |i| (group, g.rows[i].permille));
+            let mut rows: Vec<Option<ListRow>> = g.rows.drain(..).map(Some).collect();
+            g.rows = order.into_iter().filter_map(|i| rows[i].take()).collect();
+        }
+        Ok(FunctionList {
+            library: String::new(),
+            progress: String::new(),
+            tally: function::tally_of(&groups),
+            sets,
+            groups,
+            libraries,
         })
     }
 }

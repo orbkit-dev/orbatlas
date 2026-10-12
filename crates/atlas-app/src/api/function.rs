@@ -61,6 +61,36 @@ pub fn group_id(g: atlas_generate::progress::Group) -> &'static str {
     }
 }
 
+/// The tally of what `groups` list (ATL-74: a set's members in a library, and in all of them):
+/// each group's id with its rows, those in the naming queue, and their mean progress.
+pub fn tally_of(groups: &[atlas_api::ListGroup]) -> atlas_api::Tally {
+    use atlas_generate::progress::Group;
+    let rows = |g: Group| {
+        groups
+            .iter()
+            .filter(move |l| l.group == group_id(g))
+            .flat_map(|l| &l.rows)
+    };
+    let queued: Vec<u32> = Group::ALL
+        .into_iter()
+        .filter(|g| g.queued())
+        .flat_map(|g| rows(g).map(|r| r.permille))
+        .collect();
+    let sum: u64 = queued.iter().map(|p| u64::from(*p)).sum();
+    atlas_api::Tally {
+        groups: Group::ALL
+            .into_iter()
+            .map(|g| (group_id(g).to_string(), rows(g).count()))
+            .collect(),
+        queued: queued.len(),
+        permille: if queued.is_empty() {
+            0
+        } else {
+            (sum as f64 / queued.len() as f64).round() as u32
+        },
+    }
+}
+
 /// A library's progress by its groups' ids (ATL-55.3): the numbers of its progress line.
 pub fn tally(p: &atlas_generate::progress::Library) -> atlas_api::Tally {
     use atlas_generate::progress::Group;

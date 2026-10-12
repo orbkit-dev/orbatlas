@@ -220,7 +220,8 @@ fn f(name: &str) -> FunctionId {
 /// protector the C folds (ATL-24), the one that passes a function by its address (ATL-25), and the
 /// one that runs tiny's device init by pthread_once (ATL-29, ATL-30), the two a person splits a
 /// local of (ATL-45), and the errno-wrapper whose ERRORS are carried as the values it returns
-/// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20).
+/// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20); and the set tiny's member in
+/// libSceTinyCaller (ATL-74).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -241,10 +242,17 @@ fn whole() -> Vec<FunctionId> {
     ]
     .iter()
     .map(|n| f(n))
-    .chain([FunctionId {
-        library: tiny::TINY.into(),
-        function: GLOBAL_READER.into(),
-    }])
+    .chain([
+        FunctionId {
+            library: tiny::TINY.into(),
+            function: GLOBAL_READER.into(),
+        },
+        // ATL-74: the set's member in libSceTinyCaller, which its queue opens there.
+        FunctionId {
+            library: tiny::TINY_CALLER.into(),
+            function: atlas_testkit::nid(tiny::SET_CALLER),
+        },
+    ])
     .collect()
 }
 
@@ -275,7 +283,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         recorded_from: "atlas-app over the synthetic project of atlas_app::tiny, built from \
                         tiny.c by atlas-testkit (`cargo xtask record`)"
             .into(),
-        versions: vec![lib.clone()],
+        versions: vec![lib.clone(), tiny::TINY_CALLER.into()],
         lists: vec![
             ListQuery::of(&lib),
             ListQuery {
@@ -283,9 +291,15 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 search: "Takes".into(),
                 ..ListQuery::of(&lib)
             },
+            // ATL-74: the set from every library, which names none; searched, a row of the other.
             ListQuery {
                 set: Some(tiny::SET.into()),
-                ..ListQuery::of(&lib)
+                ..ListQuery::default()
+            },
+            ListQuery {
+                set: Some(tiny::SET.into()),
+                search: atlas_testkit::nid(tiny::SET_CALLER)[..5].to_string(),
+                ..ListQuery::default()
             },
             // ATL-55.6: the queue's search, by a name and by a NID.
             ListQuery {
@@ -310,7 +324,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             ListQuery {
                 set: Some(tiny::SET.into()),
                 search: NO_MATCH.into(),
-                ..ListQuery::of(&lib)
+                ..ListQuery::default()
             },
             // ATL-14: a library opened beside the first, one with no names file yet.
             ListQuery::of(tiny::TINY_CALLER),

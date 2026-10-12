@@ -146,10 +146,11 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
                 ..ListQuery::of(l)
             });
         }
+        // ATL-74: a set's list names no library: the set from every library.
         for (_, set) in SETS.iter().filter(|(x, _)| x == l) {
             lists.push(ListQuery {
                 set: Some((*set).into()),
-                ..ListQuery::of(l)
+                ..ListQuery::default()
             });
         }
     }

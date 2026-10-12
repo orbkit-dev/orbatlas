@@ -176,7 +176,7 @@ fn the_scope_and_the_search_narrow_the_queue() {
     assert!(set > 0 && set < all, "{set} of {all}");
     assert!(has(
         &h,
-        &format!("{set} functions of set tiny in libSceTiny.")
+        &format!("{set} functions of set tiny in 2 libraries.")
     ));
     shot(&mut h, "queue-set");
     h.get_by_role_and_label(Role::Button, &library_choice("libSceTiny"))
@@ -241,4 +241,121 @@ fn a_function_sce_symbols_names_is_found_by_the_name_proposed() {
     h.run_steps(3);
     assert!(has(&h, "InSuHaB0TEk · no name yet"));
     assert!(!has(&h, "pl1SObUN+Jg · no name yet"), "the search kept it");
+}
+
+/// ATL-74: with the set chosen, its functions from both libraries in one queue, each row naming
+/// its library, the note counting the libraries and its hover each one's tally; the search over the
+/// whole set; a row of the other library opens that library at it, one of this library is only
+/// selected. The controls: the library chosen again lists its own alone, no row naming a library;
+/// the search cleared lists the whole set again.
+#[test]
+fn a_set_lists_its_functions_from_every_library_in_one_queue() {
+    use atlas_ui::views::functions::note_hover;
+    use atlas_ui::words;
+    let caller = "libSceTinyCaller";
+    let mut h = queue(tiny());
+    h.get_by_role_and_label(Role::Button, &set_choice("tiny"))
+        .click();
+    h.run_steps(3);
+    // Later opened: the rows clicked below are in it.
+    h.get_by_role_and_label(Role::Button, "Later").click();
+    h.run_steps(3);
+    let l = list(&h);
+    let names: Vec<&str> = l.libraries.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["libSceTiny", caller]);
+    let rows: Vec<&atlas_api::ListRow> = l.groups.iter().flat_map(|g| &g.rows).collect();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    let counted: usize = l
+        .libraries
+        .iter()
+        .flat_map(|(_, t)| &t.groups)
+        .map(|(_, n)| n)
+        .sum();
+    assert_eq!(counted, rows.len(), "the tallies count the rows listed");
+    assert!(has(&h, "3 functions of set tiny in 2 libraries."));
+    // Each row names its library before what is left of it.
+    for g in groups(&l, None) {
+        for r in &g.rows {
+            let (of, _) = r.key.split_once('/').expect("a key");
+            assert!(r.note.starts_with(&format!("{of} · ")), "{r:?}");
+        }
+    }
+    let other = rows
+        .iter()
+        .find(|r| r.function.library == caller)
+        .map(|r| (*r).clone())
+        .expect("a row of the caller");
+    assert!(has(
+        &h,
+        &words::in_library(caller, &words::left(&other.left))
+    ));
+    let hover = note_hover(&l, Some("tiny"));
+    let lines: Vec<&str> = hover.lines().collect();
+    assert_eq!(lines.len(), 2, "{hover}");
+    assert!(
+        lines[1].starts_with(&format!("{caller}: your move ")),
+        "{hover}"
+    );
+    // The search over the whole set, by a NID: the caller's row alone.
+    type_into(&mut h, SEARCH, &other.function.function[..5]);
+    let found = list(&h);
+    let found: Vec<&atlas_api::ListRow> = found.groups.iter().flat_map(|g| &g.rows).collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].function.library, caller);
+    assert!(has(&h, &format!("1 function of set tiny in {caller}.")));
+    // Control: the search cleared, the whole set again.
+    h.get_by_role_and_label(Role::TextInput, SEARCH).click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    assert!(has(&h, "3 functions of set tiny in 2 libraries."));
+    // A row of this library is selected, no library opened.
+    let here = rows
+        .iter()
+        .find(|r| r.function.library == "libSceTiny" && r.function != takes_path())
+        .expect("another row of libSceTiny");
+    h.get_by_role_and_label(
+        Role::Button,
+        &words::entry(&here.name, &here.function, here.named),
+    )
+    .click();
+    h.run_steps(5);
+    assert_eq!(h.state().sel.function.as_ref(), Some(&here.function));
+    assert!(h.state().opening.is_none());
+    assert_ne!(h.state().status.as_deref(), Some("libSceTiny opened"));
+    // A row of the other library opens that library at it, the set kept.
+    h.state_mut().queue.turn(true);
+    h.run_steps(3);
+    h.get_by_role_and_label(
+        Role::Button,
+        &words::entry(&other.name, &other.function, other.named),
+    )
+    .click();
+    h.run_steps(8);
+    assert_eq!(h.state().sel.function.as_ref(), Some(&other.function));
+    assert_eq!(h.state().status.as_deref(), Some("libSceTinyCaller opened"));
+    assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
+    assert_eq!(list(&h), l, "the set's queue changed with the library");
+    // Control: the library chosen, its own functions alone, no row naming a library.
+    h.state_mut().queue.turn(true);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, &library_choice(caller))
+        .click();
+    h.run_steps(3);
+    assert!(h.state().functions.set.is_none());
+    let own = h
+        .state()
+        .atlas
+        .function_list(
+            h.state().atlas.revision(),
+            &h.state().functions.query(caller),
+        )
+        .expect("the caller's list");
+    assert!(own.libraries.is_empty());
+    for g in groups(&own, None) {
+        for r in &g.rows {
+            assert!(!r.note.starts_with(&format!("{caller} · ")), "{r:?}");
+        }
+    }
 }

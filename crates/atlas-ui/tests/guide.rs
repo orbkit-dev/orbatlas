@@ -272,9 +272,11 @@ fn s_project() -> H {
     h
 }
 
+/// ATL-74: the set from both libraries, Later opened on the row of libSceTinyCaller.
 fn s_functions_set() -> H {
     let mut h = s_project();
     button(&mut h, "Work on tiny");
+    button(&mut h, "Later");
     h
 }
 

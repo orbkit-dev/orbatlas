@@ -154,8 +154,8 @@ firmware offers nothing else to read or compare.
 
 ## A set as a filter
 
-![The set tiny worked on: the Functions queue lists the two functions it names](img/functions-set.png)
+![The set tiny worked on: the Functions queue lists the three functions it names, from its two libraries](img/functions-set.png)
 
-**Work on it** for the set **tiny** narrows the Functions queue to its functions. The queue's scope
-says `2 functions of set tiny in libSceTiny.`, and choosing the library there lists every function
-again.
+**Work on it** for the set **tiny** narrows the Functions queue to its functions, from every library.
+The queue's scope says `3 functions of set tiny in 2 libraries.`, and choosing the library there
+lists every function of the library again.
