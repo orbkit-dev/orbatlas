@@ -306,6 +306,8 @@ pub enum Fact {
     Returns { bits: Vec<u64>, by_call: bool },
     /// A thin wrapper over system call `syscall` (FreeBSD's `name`, where known).
     Wrapper { syscall: u64, name: Option<String> },
+    /// Its code is a stub of system call `syscall`: a number only, no name (ATL-68, PS5).
+    SyscallStub { syscall: u64 },
     /// On failure it returns 0x80020000 | errno, through `callee`.
     ErrnoWrapper { callee: String },
     /// It hands the call on to `callee`.

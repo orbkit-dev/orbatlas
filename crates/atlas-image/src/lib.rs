@@ -14,3 +14,4 @@ pub mod callsites;
 pub mod ghidra_image;
 pub mod image;
 pub mod sce;
+pub mod self_size;

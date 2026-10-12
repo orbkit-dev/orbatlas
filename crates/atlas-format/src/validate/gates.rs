@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The SDK gates and arms a function's run branches on (ps4-abi ABI-112, ABI-121), and its stub calls
-//! (ps4-abi ABI-85).
+//! The SDK gates and arms a function's run branches on (ps4-abi ABI-112, ABI-121), its stub calls
+//! (ps4-abi ABI-85) and the syscall a PS5 stub makes (ATL-68).
 
 use super::*;
 
@@ -390,5 +390,25 @@ impl Checker {
             }
         }
         Some((bounds[0], bounds[1]))
+    }
+
+    /// `syscall_stub` (ATL-68): the number a stub puts in rax, which mov rax, imm32 can give only
+    /// below 0x80000000 (it sign-extends), with how it was read. A number only: a name or an arity
+    /// here is refused as an unknown key (decision-20).
+    pub(super) fn syscall_stub(&mut self, at: &str, value: &Value) {
+        let Some(s) = self.obj(at, value, &["nr", "method", "assumes", "task"], &[]) else {
+            return;
+        };
+        for key in ["method", "assumes", "task"] {
+            self.string_if(at, s, key, Shape::Any);
+        }
+        self.integer(&join(at, "nr"), s.get("nr"), 0);
+        if s["nr"].as_u64().is_some_and(|n| n >= 0x8000_0000) {
+            self.fault(
+                &join(at, "nr"),
+                "bad-syscall-number",
+                "mov rax, imm32 sign-extends: an imm32 of 0x80000000 or more is no syscall number",
+            );
+        }
     }
 }

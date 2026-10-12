@@ -933,7 +933,7 @@ pub(super) fn function_provenance(
 
 /// What the measurement of `record` says, a sentence each, as a named declaration's provenance
 /// comment carries it: the integer, float and stack bounds with their methods, the variadic and
-/// thin-wrapper verdicts, the return width, what was not established, the SDK gates, and the image
+/// thin-wrapper verdicts, the syscall a stub makes, the return width, what was not established, the SDK gates, and the image
 /// and tasks it all rests on.
 pub(super) fn measured_sentences(
     nid: &str,
@@ -1070,6 +1070,7 @@ pub(super) fn measured_sentences(
         )));
         tasks.insert(task);
     }
+    lines.extend(syscall_stub_lines(nid, record, &mut tasks)?);
     // The return width the names entry's return type is held to (ps4-abi ABI-97), where one is established.
     if let Some((_, basis)) = measured_return(record) {
         lines.extend(w(format!("return width held to: {basis}.")));

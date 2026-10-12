@@ -263,7 +263,8 @@ pub fn step_of(what: &str) -> (Kind, Option<usize>) {
 pub fn bears_on(f: &Finding) -> Vec<Kind> {
     match f.section() {
         Section::Fact => match f.label.as_str() {
-            "arity" | "float" | "stack" | "variadic" | "wrapper" | "pending" | "unknown" => {
+            "arity" | "float" | "stack" | "variadic" | "wrapper" | "syscall" | "pending"
+            | "unknown" => {
                 vec![Kind::Arity]
             }
             "classes" | "callers" | "widths" => vec![Kind::Param],

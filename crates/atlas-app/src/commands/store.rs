@@ -345,43 +345,13 @@ pub fn dump_at(dump: &Path) -> Result<atlas_api::DumpRead, String> {
 /// What a `.esbak` file is named for: a backup a tool leaves beside the file it changed (ATL-69).
 pub const BACKUP: &str = "esbak";
 
-/// The sha256 a SELF records of the ELF it was made from, in hex: the 32 bytes at +0x20 of the
-/// 0x40-byte block that follows the inner ELF's program headers, aligned to 16 (ATL-69: in each of
-/// PPSA01341's four SELFs these are the sha256 of the `.esbak` beside it, whose bytes it holds).
-/// `None` for a file that is not a SELF or is too short to hold the block. Read here, by the
-/// store's add, and not in atlas-image: it decides what is copied, never a measurement, so the
-/// measuring digest does not move with it.
-pub fn self_digest(raw: &[u8]) -> Option<String> {
-    let le16 = |at: usize| {
-        Some(usize::from(u16::from_le_bytes(
-            raw.get(at..at + 2)?.try_into().ok()?,
-        )))
-    };
-    let le64 =
-        |at: usize| usize::try_from(u64::from_le_bytes(raw.get(at..at + 8)?.try_into().ok()?)).ok();
-    if raw.get(..4) != Some([0x4f, 0x15, 0x3d, 0x1d].as_slice()) {
-        return None;
-    }
-    let base = 0x20 + le16(0x18)? * 0x20;
-    if raw.get(base..base + 4) != Some(b"\x7fELF".as_slice()) {
-        return None;
-    }
-    let (phoff, phentsize, phnum) = (le64(base + 0x20)?, le16(base + 0x36)?, le16(base + 0x38)?);
-    let end = base
-        .checked_add(phoff)?
-        .checked_add(phentsize.checked_mul(phnum)?)?;
-    let block = end.checked_add(15)? & !15;
-    let digest = raw.get(block + 0x20..block + 0x40)?;
-    Some(digest.iter().map(|b| format!("{b:02x}")).collect())
-}
-
 /// What the title at `dir` says of `keep`, the files below it [`Store::select`] keeps, filed under
 /// `platform` (ATL-69): what `store add-callers` and the add-title job hold a title to before it is
 /// copied.
 ///
 /// - A `<file>.esbak` is not copied: the sweep reads `eboot.bin`, `*.prx` and `*.sprx` only. Why is
 ///   said by what it is: the ELF `<file>` was made from where the SELF `<file>` records its sha256
-///   ([`self_digest`]); else an image other than the one `<file>` holds, which a note names with
+///   ([`atlas_image::sce::self_digest`]); else an image other than the one `<file>` holds, which a note names with
 ///   the param words of each, since the title was changed after the `.esbak` was made and the store
 ///   takes `<file>` as the title holds it; else (no SELF of its name) a backup nothing says more of.
 /// - An image that does not read, or is laid out for another platform than `platform`, is copied
@@ -415,7 +385,7 @@ pub fn read_title(
             let named = of.display().to_string();
             let backup = read(rel)?;
             let digest = if keep.contains(&of) {
-                self_digest(&read(&of)?)
+                sce::self_digest(&read(&of)?)
             } else {
                 None
             };

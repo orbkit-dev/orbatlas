@@ -22,6 +22,7 @@ pub mod hints;
 pub mod images;
 pub mod ingest;
 pub mod module_cache;
+pub mod syscall_stub;
 pub mod variadic;
 pub mod wrappers;
 pub mod xrefs;

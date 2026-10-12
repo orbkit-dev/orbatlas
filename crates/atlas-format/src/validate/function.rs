@@ -35,6 +35,7 @@ impl Checker {
                 "errno_conversion",
                 "forwarder",
                 "stub_calls",
+                "syscall_stub",
                 "sdk_gates",
                 "sdk_arms",
                 "flows",
@@ -110,6 +111,9 @@ impl Checker {
         }
         if let Some(stubs) = func.get("stub_calls") {
             self.stub_calls(&join(at, "stub_calls"), stubs);
+        }
+        if let Some(stub) = func.get("syscall_stub") {
+            self.syscall_stub(&join(at, "syscall_stub"), stub);
         }
         let declared_sdk = func
             .get("sdk_gates")

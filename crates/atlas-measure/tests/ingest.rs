@@ -1568,6 +1568,58 @@ fn a_ps5_image_is_measured_with_its_own_loader_and_borrows_nothing_of_ps4() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// ATL-68: an export of a PS5 module whose code is a syscall stub records the number the stub puts
+/// in rax at its NID, a number only, with how it was read; the file validates, and the number is
+/// the one its run reached. The controls: mov eax in place of mov rax, and the stub after a nop,
+/// record none, nor does a function that makes syscalls through no stub of its own
+/// (sceTinySyscalls); the same exports built as a PS4 module record none (PS4's files keep their
+/// bytes).
+#[test]
+fn a_ps5_exports_syscall_stub_records_its_number_at_its_nid() {
+    let dir = std::env::temp_dir().join(format!("atlas-measure-stub-{}", std::process::id()));
+    let stubs = [
+        "sceTinySyscallStub",
+        "sceTinySyscallMovEax",
+        "sceTinySyscallLate",
+    ];
+    let flags = ["-DTINY_SYSCALL_STUBS"];
+    let options = Options {
+        library: LIBRARY.into(),
+        firmware: Some("n/a".into()),
+        source_path: Some("tests/synthetic/tiny.c".into()),
+        ..Options::default()
+    };
+    let five = atlas_testkit::sce::build_ps5_exporting(&dir.join("ps5"), &flags, &stubs)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let five = ingest(&five, &options).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(check_value(&five, true), vec![]);
+    let record = |doc: &Value, name: &str| doc["functions"][atlas_shared::nid(name)].clone();
+    let stub = record(&five, "sceTinySyscallStub");
+    let read = &stub["syscall_stub"];
+    assert_eq!(read["nr"], 0x14, "{stub:#}");
+    assert_eq!(read["task"], "ATL-68");
+    assert!(read["method"].is_string() && read["assumes"].is_string());
+    let keys: Vec<&String> = read.as_object().expect("an object").keys().collect();
+    assert_eq!(keys, ["assumes", "method", "nr", "task"], "a number only");
+    assert_eq!(stub["syscalls"][0]["nr"], 0x14, "the run reached the same");
+    for control in [
+        "sceTinySyscallMovEax",
+        "sceTinySyscallLate",
+        "sceTinySyscalls",
+    ] {
+        let r = record(&five, control);
+        assert!(r.is_object(), "{control} is measured");
+        assert!(r.get("syscall_stub").is_none(), "{control}: {r:#}");
+    }
+    let four = atlas_testkit::sce::build_exporting(&dir.join("ps4"), &flags, &stubs)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let four = ingest(&four, &options).unwrap_or_else(|e| panic!("{e}"));
+    let on_ps4 = record(&four, "sceTinySyscallStub");
+    assert_eq!(on_ps4["syscalls"][0]["nr"], 0x14);
+    assert!(on_ps4.get("syscall_stub").is_none(), "{on_ps4:#}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// decision-18: sceTinyScales leaves rax holding `&tiny_scaled`, an lea, at its return, so the
 /// run sees it hand out a pointer into module state (the run cannot tell a void function's
 /// scratch from a return value, ABI-18), and the file holds a return layout of it,

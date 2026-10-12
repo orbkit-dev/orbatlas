@@ -8,7 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
-use atlas_app::commands::store::{read_title, self_digest};
+use atlas_app::commands::store::read_title;
+use atlas_image::sce::self_digest;
 use atlas_project::store::sha256_hex;
 
 struct Scratch(PathBuf);

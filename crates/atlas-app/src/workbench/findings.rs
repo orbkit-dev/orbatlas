@@ -110,7 +110,7 @@ impl Workbench {
         ];
         for (label, text) in self.session.function_findings(&nid) {
             match label {
-                "wrapper" => parts.push(text),
+                "wrapper" | "syscall" => parts.push(text),
                 "F" => parts.push(format!("F {text}")),
                 _ => {}
             }

@@ -315,6 +315,9 @@ pub struct Function {
     /// The calls through a syscall stub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stub_calls: Option<StubCalls>,
+    /// The syscall number a PS5 export's stub makes, read from its bytes (ATL-68).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub syscall_stub: Option<SyscallStub>,
     /// What the function forwards to, by its shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwarder: Option<Forwarder>,
@@ -467,6 +470,17 @@ pub struct Syscall {
 pub struct StubCalls {
     #[serde(default)]
     pub calls: Vec<StubCall>,
+    #[serde(flatten)]
+    pub basis: Basis,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// An export that is a syscall stub, and the number it puts in rax (ATL-68): a number only, no
+/// name and no arity (decision-20).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyscallStub {
+    pub nr: u64,
     #[serde(flatten)]
     pub basis: Basis,
     #[serde(flatten)]

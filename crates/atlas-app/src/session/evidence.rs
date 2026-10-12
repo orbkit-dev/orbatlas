@@ -124,6 +124,12 @@ impl Session {
                 .unwrap_or_default();
             out.push(format!("thin wrapper over syscall {nr} (ABI-5): {proto}"));
         }
+        if let Some(nr) = record["syscall_stub"]["nr"].as_u64() {
+            out.push(format!(
+                "syscall stub (ATL-68): makes syscall {nr}, read from its first twelve bytes; no \
+                 name and no arity are measured"
+            ));
+        }
         if let Some(callee) = record["errno_wrapper"]["callee_nid"].as_str() {
             let name = self
                 .lib
@@ -373,6 +379,9 @@ impl Session {
                 })
                 .map_or(String::new(), |n| format!(" ({n})"));
             out.push(("wrapper", format!("thin wrapper over syscall {nr}{name}")));
+        }
+        if let Some(nr) = record["syscall_stub"]["nr"].as_u64() {
+            out.push(("syscall", format!("syscall stub {nr}")));
         }
         if let Some(callee) = record["errno_wrapper"]["callee_nid"].as_str() {
             let name = self

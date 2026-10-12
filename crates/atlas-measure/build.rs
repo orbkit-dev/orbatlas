@@ -62,6 +62,7 @@ pub const MODULES: &[&str] = &[
     "atlas-measure/ingest/structures",
     "atlas-measure/ingest/syscalls",
     "atlas-measure/ingest/uses",
+    "atlas-measure/syscall_stub",
     "atlas-measure/variadic",
     "atlas-measure/wrappers",
     "atlas-shared/ioccom",

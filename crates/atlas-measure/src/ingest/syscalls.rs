@@ -212,6 +212,40 @@ pub(super) const A_STUB_CALLS: &str =
     still arrive unchanged by a form not read here; what the kernel reads of it is not measured";
 pub(super) const TASK_STUB_CALLS: &str = "ABI-85";
 
+pub(super) const M_SYSCALL_STUB: &str =
+    "the export's first twelve bytes read, not run: exactly 48 c7 c0 \
+    <imm32> 49 89 ca 0f 05 (mov rax,imm32; mov r10,rcx; syscall) from its address on, the number \
+    being the imm32 below 0x80000000 (crate::syscall_stub). No other encoding and no stub after \
+    any other byte is read as one";
+pub(super) const A_SYSCALL_STUB: &str =
+    "that the export is entered at its address, so the syscall its \
+    stub makes is the number it puts in rax. Only the number: which syscall it is, what it is \
+    named and how many arguments the kernel reads for it are not measured here (decision-20)";
+pub(super) const TASK_SYSCALL_STUB: &str = "ATL-68";
+
+/// The syscall number an export of a PS5 image makes when its code is a stub (ATL-68,
+/// decision-20), read from its bytes by the reading [`crate::wrappers::stub_number`] gives the stub
+/// calls: a number only, at the export's NID. PS4 is left as it is, so its files keep their bytes:
+/// its stubs' numbers are in `syscalls`, `stub_calls` and the thin-wrapper verdict.
+pub(super) fn syscall_stub(
+    record: &mut Value,
+    module: &Module,
+    address: u64,
+    platform: sce::Platform,
+) {
+    if platform == sce::Platform::Ps4 {
+        return;
+    }
+    if let Some(nr) = crate::wrappers::stub_number(module, address) {
+        record["syscall_stub"] = json!({
+            "nr": nr,
+            "method": M_SYSCALL_STUB,
+            "assumes": A_SYSCALL_STUB,
+            "task": TASK_SYSCALL_STUB,
+        });
+    }
+}
+
 /// A wrapper (ps4-abi ABI-43) or a forwarder (ps4-abi ABI-71) and its callee take the same arguments: each takes
 /// the other's floor where that is higher, the other's ceiling where that is lower, and the other's
 /// class of a position it has none for, marked `via`, and keeps its own source. Where the

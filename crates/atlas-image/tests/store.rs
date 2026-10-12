@@ -530,3 +530,53 @@ fn the_ps5_dump_states_freebsd_but_not_which_and_its_callers_carry_no_process_pa
     );
     assert_eq!(522, module);
 }
+
+/// Every SELF among the store's caller corpora (by its first four bytes, `4f 15 3d 1d`).
+fn selfs(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            selfs(&path, out);
+        } else if std::fs::File::open(&path)
+            .and_then(|mut f| {
+                let mut magic = [0u8; 4];
+                std::io::Read::read_exact(&mut f, &mut magic).map(|_| magic)
+            })
+            .is_ok_and(|m| m == [0x4f, 0x15, 0x3d, 0x1d])
+        {
+            out.push(path);
+        }
+    }
+}
+
+/// ATL-68: every SELF of the store's caller corpora unwraps, its size from its own program
+/// headers: the PS5 title's right.sprx to 66,704 bytes, more than four times its file, which the
+/// 4x guard refused. The control: each cut short after its headers is refused, the bytes its
+/// headers claim being more than the file holds.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn every_self_of_the_store_unwraps_by_its_own_headers() {
+    let mut found = Vec::new();
+    for platform in ["ps4", "ps5"] {
+        selfs(&store().join(platform).join("callers"), &mut found);
+    }
+    assert!(found.len() >= 22, "{found:?}");
+    for path in &found {
+        let raw = std::fs::read(path).expect("read");
+        let elf = unwrap_self(raw.clone()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        if path.ends_with("ps5/callers/ppsa-01341/sce_sys/about/right.sprx") {
+            assert_eq!(elf.len(), 66_704);
+            assert!(elf.len() > 4 * raw.len());
+        }
+        let base = 0x20 + 0x20 * usize::from(u16::from_le_bytes([raw[0x18], raw[0x19]]));
+        let why = unwrap_self(raw[..base + 0x1000].to_vec())
+            .expect_err("cut short, it claims more than it holds");
+        assert!(!why.is_empty(), "{}", path.display());
+    }
+    assert!(
+        found
+            .iter()
+            .any(|p| p.ends_with("ps5/callers/ppsa-01341/sce_sys/about/right.sprx")),
+        "the PS5 title's right.sprx is in the store"
+    );
+}

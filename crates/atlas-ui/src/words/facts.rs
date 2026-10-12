@@ -409,6 +409,7 @@ pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
             Some(n) => format!("A thin wrapper over system call {syscall} ({n})."),
             None => format!("A thin wrapper over system call {syscall}."),
         },
+        Fact::SyscallStub { syscall } => format!("A stub of system call {syscall}."),
         Fact::ErrnoWrapper { callee: c } => format!(
             "On failure it returns 0x80020000 | errno, the error {} sets.",
             callee(c)
@@ -1401,6 +1402,10 @@ mod tests {
                 name: Some("rename".into())
             }),
             "A thin wrapper over system call 128 (rename)."
+        );
+        assert_eq!(
+            fact(&Fact::SyscallStub { syscall: 20 }),
+            "A stub of system call 20."
         );
     }
 

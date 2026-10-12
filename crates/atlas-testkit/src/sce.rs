@@ -1036,6 +1036,13 @@ pub fn build_exporting_as(
 /// as the 7.00 dump's modules are (no `PT_SCE_DYNLIBDATA`, the standard tables, PS5's module and
 /// library tags; see `make_ps5`). `extra` goes to the compiler.
 pub fn build_ps5(out: &Path, extra: &[&str]) -> Result<PathBuf, String> {
+    build_ps5_exporting(out, extra, &[])
+}
+
+/// As [`build_ps5`], exporting `also` beside [`EXPORTS`]: functions a `-D` flag adds to tiny.c, as
+/// [`build_exporting`] does on PS4.
+pub fn build_ps5_exporting(out: &Path, extra: &[&str], also: &[&str]) -> Result<PathBuf, String> {
+    let exports: Vec<&str> = EXPORTS.iter().chain(also).copied().collect();
     build_laid_out(
         out,
         extra,
@@ -1043,7 +1050,7 @@ pub fn build_ps5(out: &Path, extra: &[&str]) -> Result<PathBuf, String> {
             source: "tiny.c",
             stem: "tiny",
             module: MODULE,
-            exports: EXPORTS,
+            exports: &exports,
             imports_from: None,
         },
         true,

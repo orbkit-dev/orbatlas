@@ -46,6 +46,18 @@ for a firmware other than the reference (11.00); on PS5, `measured/ps5/<name>.js
   Nothing of PS4's table is borrowed. The 7.00 dump holds no kernel and states no table: its
   libkernel's stubs pair a syscall number with an exported NID only, with no name and no arity, and
   no image says which FreeBSD it is built on (no ABI tag note, no symbol versions; ATL-66.4).
+- **A PS5 export that is a syscall stub** records the number it makes at its NID (ATL-68,
+  decision-20): `syscall_stub: {nr, method, assumes, task}`, read from the export's first twelve
+  bytes, exactly `48 c7 c0 <imm32> 49 89 ca 0f 05` (mov rax, imm32; mov r10, rcx; syscall), `nr`
+  the imm32 below 0x80000000. A number only: no name and no arity, and `kernel_arity` stays not
+  established. The same reading gives the stubs a function calls (`stub_calls`). A PS4 file
+  carries none, so its bytes do not change: its numbers are in `syscalls`, `stub_calls` and the
+  thin-wrapper verdict. The header comment, the manual's EVIDENCE and the step card say the
+  number.
+- **A SELF** is unwrapped to the ELF it holds, as long as the furthest bytes its program headers
+  place; it is refused only where they do not account for that length (a gap of a 16 KiB page or
+  more before a segment, or more bytes claimed than the file holds), never by its ratio to the
+  file (ATL-68: a PS5 title's `right.sprx` rebuilds 66,704 bytes from 12,512).
 - **The callers** are the system modules of that directory, named
   `system modules, /system/common/lib, firmware <fw>` (on PS5, `… PS5 firmware <fw>`). A caller
   laid out for the other platform is refused by the sweep and listed as unreadable (ps4-abi

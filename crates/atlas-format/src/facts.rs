@@ -64,6 +64,10 @@ pub fn facts(record: &impl FunctionRecord) -> BTreeMap<String, String> {
             .as_ref()
             .map(|s| s.calls.iter().map(|c| c.nr).collect::<Vec<_>>())),
     );
+    put(
+        "syscall stub",
+        json!(record.syscall_stub.as_ref().map(|s| s.nr)),
+    );
     // The SDK gates on the run, by threshold (ps4-abi ABI-112): whether gates differ between firmwares is
     // open (ps4-abi decision-29 §9), and a difference is recorded, not assumed away.
     put(
@@ -122,4 +126,30 @@ pub fn layout(layout: &impl StructureRecord) -> BTreeMap<String, String> {
         format!("[{}]", extents.into_iter().collect::<Vec<_>>().join(", ")),
     );
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stub(nr: Option<u64>) -> Value {
+        match nr {
+            Some(nr) => json!({"syscall_stub": {"nr": nr, "method": "read", "task": "ATL-68"}}),
+            None => json!({}),
+        }
+    }
+
+    /// ATL-68: two measurements whose stubs make different syscalls differ, and say so. The
+    /// controls: the same number is no difference, nor is a stub one side did not read.
+    #[test]
+    fn a_syscall_stub_of_another_number_is_a_difference() {
+        let differ = |a, b| differences(&facts(&stub(a)), &facts(&stub(b)));
+        assert_eq!(
+            vec!["syscall stub 21 (declared: 20)".to_string()],
+            differ(Some(20), Some(21))
+        );
+        assert!(differ(Some(20), Some(20)).is_empty());
+        assert!(differ(Some(20), None).is_empty());
+        assert!(differ(None, Some(20)).is_empty());
+    }
 }

@@ -1309,6 +1309,44 @@ fn each_wrapper_declaration_carries_its_commit_and_its_limit() {
     assert!(!block_of("sceKernelUsleep").contains("thin wrapper: YES"));
 }
 
+/// ATL-68: a function whose stub makes a syscall says its number in its comment, with how it was
+/// read, and no name: the synthetic libkernel's sceKernelUsleep (declared from the measurement
+/// alone) and sceKernelStat (named) each given a PS5 stub's record. The controls: without the
+/// record the comment says nothing of a stub, and a record with no method gives no declaration.
+#[test]
+fn a_syscall_stub_is_named_by_its_number_only() {
+    for name in ["sceKernelUsleep", "sceKernelStat"] {
+        let block_of = |measured: &Value| {
+            evidence_blocks(measured, &kernel::names(), &kernel::known())
+                .into_iter()
+                .find(|(_, d)| d.contains(&format!(" {name}(")))
+                .map(|(c, _)| c.replace("\n * ", " "))
+        };
+        let nid = atlas_shared::nid(name);
+        let mut measured = kernel::measured();
+        let plain = block_of(&measured).expect("declared");
+        assert!(!plain.contains("syscall stub"), "{name}: {plain}");
+        measured["functions"][&nid]["syscall_stub"] = serde_json::json!({
+            "nr": 240, "method": "its first twelve bytes read",
+            "assumes": "entered at its address", "task": "ATL-68",
+        });
+        let joined = block_of(&measured).expect("declared");
+        assert!(
+            joined.contains(
+                "syscall stub: makes syscall 240; its name and the kernel's arity are not measured."
+            ),
+            "{name}: {joined}"
+        );
+        assert!(joined.contains("syscall stub method: its first twelve bytes read"));
+        assert!(joined.contains("ATL-68"), "{name}: {joined}");
+        measured["functions"][&nid]["syscall_stub"]
+            .as_object_mut()
+            .expect("an object")
+            .remove("method");
+        assert_eq!(None, block_of(&measured), "{name}: refused with no method");
+    }
+}
+
 /// `struct stat` is declared as a tag so the prototype and a consumer mean one type, and it is
 /// never defined: its layout is the platform's.
 #[test]

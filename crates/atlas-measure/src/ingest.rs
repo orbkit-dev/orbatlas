@@ -913,6 +913,7 @@ fn measure_export(
     );
     syscall_facts(&mut record, &report, m.kernel_table);
     no_kernel_table(&mut record, m.image.platform);
+    syscall_stub(&mut record, m.module, export.address, m.image.platform);
     flow_facts(&mut record, &report, m.callees);
     constants.extend(internal_constants(
         &report,

@@ -40,6 +40,8 @@ const STT_FUNC: u8 = 2;
 /// Sony's base64 alphabet; the library and module ids in a symbol's `#lib#mod` suffix use it.
 use atlas_shared::SCE_ALPHABET as ALPHABET;
 
+use crate::self_size::{rebuilt_size, FileRange, ELF_HEADER};
+
 /// The PS4 loader's `LoadSpec` ([`Platform::load_spec`] is either platform's): also map `PT_SCE_RELRO`, and apply the relocation tables that
 /// `DT_SCE_RELA` and `DT_SCE_JMPREL` name inside `PT_SCE_DYNLIBDATA`.
 pub fn load_spec() -> LoadSpec {
@@ -620,6 +622,8 @@ fn le16(d: &[u8], at: usize) -> Option<u16> {
 /// The ELF inside a **decrypted** SELF, rebuilt from the container's segment table; a plain ELF
 /// comes back as it is (ps4-abi ABI-35). ⚠ Nothing here decrypts: a SELF whose inner ELF header is not
 /// plaintext is refused, as is a compressed segment.
+/// The rebuilt image is as long as the furthest bytes its program headers place, and is refused
+/// only where they do not account for it ([`crate::self_size::rebuilt_size`], ATL-68).
 pub fn unwrap_self(raw: Vec<u8>) -> Result<Vec<u8>, String> {
     let magic = raw
         .get(..4)
@@ -653,28 +657,21 @@ pub fn unwrap_self(raw: Vec<u8>) -> Result<Vec<u8>, String> {
         .ok_or("phdr table overflow")?;
     let mut phdrs = Vec::with_capacity(phnum);
     for i in 0..phnum {
-        let at = base + phoff + i * phentsize;
+        let at = base
+            .checked_add(phoff + i * phentsize)
+            .ok_or("phdr table overflow")?;
         let offset = le64(&raw, at + 0x08).ok_or("a program header is truncated")?;
         let filesz = le64(&raw, at + 0x20).ok_or("a program header is truncated")?;
-        if filesz > raw.len() as u64 {
-            return Err(format!(
-                "a program header's size {filesz:#x} exceeds the file"
-            ));
-        }
-        phdrs.push((offset, filesz));
+        phdrs.push(FileRange { offset, filesz });
     }
-    let size = phdrs
-        .iter()
-        .map(|(o, n)| o.saturating_add(*n) as usize)
-        .chain([headers_end, 0x40])
-        .max()
-        .unwrap_or(0x40);
-    if size > raw.len().saturating_mul(4) {
-        return Err(format!("the rebuilt image would be {size:#x} bytes"));
-    }
+    // ATL-68: as long as the furthest bytes the headers place, refused only where they do not
+    // account for it (crate::self_size), never by a ratio to the file.
+    let size = rebuilt_size(&phdrs, headers_end as u64, raw.len() as u64)?;
+    let size = usize::try_from(size).map_err(|_| format!("the rebuilt image {size:#x} bytes"))?;
+    let head = headers_end.max(ELF_HEADER as usize);
     let mut out = vec![0u8; size];
-    out[..headers_end.max(0x40)].copy_from_slice(
-        raw.get(base..base + headers_end.max(0x40))
+    out[..head].copy_from_slice(
+        raw.get(base..base + head)
             .ok_or("the inner ELF headers are truncated")?,
     );
     for i in 0..count {
@@ -690,17 +687,51 @@ pub fn unwrap_self(raw: Vec<u8>) -> Result<Vec<u8>, String> {
             return Err(format!("SELF segment {i} is compressed, which is not read"));
         }
         let id = ((flags >> 20) & 0xfff) as usize;
-        let &(dest, filesz) = phdrs
+        let &FileRange {
+            offset: dest,
+            filesz,
+        } = phdrs
             .get(id)
             .ok_or_else(|| format!("SELF segment {i} names program header {id}, out of range"))?;
         let len = plain.min(filesz) as usize;
-        let src = raw
-            .get(offset..offset + len)
+        let src = offset
+            .checked_add(len)
+            .and_then(|end| raw.get(offset..end))
             .ok_or_else(|| format!("SELF segment {i} lies outside the file"))?;
-        let dst = out
-            .get_mut(dest as usize..dest as usize + len)
+        let dest = dest as usize;
+        let dst = dest
+            .checked_add(len)
+            .and_then(|end| out.get_mut(dest..end))
             .ok_or_else(|| format!("SELF segment {i} lies outside the rebuilt image"))?;
         dst.copy_from_slice(src);
     }
     Ok(out)
+}
+
+/// The sha256 a SELF records of the ELF it was made from, in hex: the 32 bytes at +0x20 of the
+/// 0x40-byte block that follows the inner ELF's program headers, aligned to 16 (ATL-69: in each of
+/// PPSA01341's four SELFs these are the sha256 of the `.esbak` beside it, whose bytes it holds).
+/// `None` for a file that is not a SELF or is too short to hold the block. Read beside
+/// [`unwrap_self`], from the same header (ATL-68); the store's add reads it to say what a `.esbak`
+/// is.
+pub fn self_digest(raw: &[u8]) -> Option<String> {
+    let magic = u32::from_le_bytes(raw.get(..4)?.try_into().ok()?);
+    if magic != SELF_MAGIC {
+        return None;
+    }
+    let base = SELF_HEADER + usize::from(le16(raw, 0x18)?) * SELF_ENTRY;
+    if raw.get(base..base + 4) != Some(b"\x7fELF".as_slice()) {
+        return None;
+    }
+    let phoff = usize::try_from(le64(raw, base + 0x20)?).ok()?;
+    let (phentsize, phnum) = (
+        usize::from(le16(raw, base + 0x36)?),
+        usize::from(le16(raw, base + 0x38)?),
+    );
+    let end = base
+        .checked_add(phoff)?
+        .checked_add(phentsize.checked_mul(phnum)?)?;
+    let block = end.checked_add(15)? & !15;
+    let digest = raw.get(block.checked_add(0x20)?..block.checked_add(0x40)?)?;
+    Some(digest.iter().map(|b| format!("{b:02x}")).collect())
 }

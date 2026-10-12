@@ -337,6 +337,7 @@ pub fn fact_words(fact: &str) -> String {
         "returns" => "what it returns".into(),
         "syscalls" => "the system calls it makes".into(),
         "stub calls" => "the calls it makes".into(),
+        "syscall stub" => "the system call its stub makes".into(),
         "sdk gates" => "the SDK versions it checks".into(),
         other => crate::words::plain(other),
     }

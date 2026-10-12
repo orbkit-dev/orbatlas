@@ -360,18 +360,12 @@ pub fn forwarder(module: &Module, address: u64) -> Option<Forwarder> {
     None
 }
 
-/// The number of a syscall stub at `address`, when the code there is exactly `mov rax, imm32 ;
-/// mov r10, rcx ; syscall` (ps4-abi ABI-85), the shape of every one of libkernel's `__sys_*` exports. Any
-/// other code is not a stub, and gives nothing.
+/// The number of a syscall stub at `address`, when the code there starts with `mov rax, imm32 ;
+/// mov r10, rcx ; syscall` (ps4-abi ABI-85), the shape of every one of libkernel's `__sys_*` exports,
+/// read by [`crate::syscall_stub::syscall_stub`] (ATL-68: one reading for PS4's stub calls and PS5's
+/// stubs). Any other code is not a stub, and gives nothing.
 pub fn stub_number(module: &Module, address: u64) -> Option<u64> {
-    let bytes = module.bytes_from(address).ok()?;
-    let mut d = Decoder::with_ip(64, &bytes, address, DecoderOptions::NONE);
-    let (a, b, c) = (d.decode(), d.decode(), d.decode());
-    let number = (a.code() == Code::Mov_rm64_imm32
-        && a.op0_kind() == OpKind::Register
-        && a.op0_register() == Register::RAX)
-        .then(|| a.immediate(1))?;
-    (mov_reg(&b, Register::R10, Register::RCX) && c.code() == Code::Syscall).then_some(number)
+    crate::syscall_stub::syscall_stub(&module.bytes_from(address).ok()?).map(u64::from)
 }
 
 /// The integer argument registers, in the order of the System V convention and of a syscall's

@@ -199,6 +199,74 @@ fn a_misread_self_is_seen_and_an_unreadable_one_refused() {
     assert!(why.contains("neither an ELF nor a SELF"), "{why}");
 }
 
+/// PS5's right.sprx's program headers, (p_offset, p_filesz) only: segments 16 KiB apart, the
+/// furthest ending at 66,704 (ATL-68). No byte of the file.
+const RIGHT_SPRX: [(usize, usize); 13] = [
+    (0x4000, 0x1008),
+    (0x8000, 0x10f0),
+    (0xc000, 0x60),
+    (0xc000, 0x60),
+    (0x10000, 0x4),
+    (0xc040, 0x20),
+    (0x10298, 0x1b0),
+    (0, 0),
+    (0x9094, 0x5c),
+    (0x10020, 0x428),
+    (0x10450, 0x40),
+    (0, 0),
+    (0x10270, 0x24),
+];
+
+/// An ELF of `phdrs`' shape: its header, the program header table at 0x40, and each range filled
+/// with bytes of its own (a range's bytes overlapping another's are the later one's, as the SELF
+/// lays them).
+fn elf_of(phdrs: &[(usize, usize)]) -> Vec<u8> {
+    let end = phdrs.iter().map(|(o, n)| o + n).max().unwrap_or(0);
+    let mut elf = vec![0u8; end.max(0x40 + phdrs.len() * 0x38)];
+    elf[..4].copy_from_slice(b"\x7fELF");
+    elf[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+    elf[0x36..0x38].copy_from_slice(&0x38u16.to_le_bytes());
+    elf[0x38..0x3a].copy_from_slice(&(phdrs.len() as u16).to_le_bytes());
+    for (i, &(offset, size)) in phdrs.iter().enumerate() {
+        let at = 0x40 + i * 0x38;
+        elf[at + 0x08..at + 0x10].copy_from_slice(&(offset as u64).to_le_bytes());
+        elf[at + 0x20..at + 0x28].copy_from_slice(&(size as u64).to_le_bytes());
+    }
+    for (i, &(offset, size)) in phdrs.iter().enumerate() {
+        for (k, b) in elf[offset..offset + size].iter_mut().enumerate() {
+            *b = (i * 31 + k) as u8 | 1;
+        }
+    }
+    elf
+}
+
+/// ATL-68: a SELF of PS5's right.sprx's shape, in the layout the PS5 titles ship
+/// (`atlas_testkit::sce::in_self`), rebuilds to its furthest segment, 66,704 bytes, every byte where
+/// the ELF had it: more than four times the SELF, which the 4× guard refused. The controls: the
+/// same SELF with one program header's bytes moved a page further (a gap of 16 KiB) is refused, and
+/// so is one whose header claims more bytes than the file holds.
+#[test]
+fn a_self_whose_segments_lie_pages_apart_rebuilds_to_its_furthest_segment() {
+    let elf = elf_of(&RIGHT_SPRX);
+    assert_eq!(elf.len(), 66_704);
+    let wrapped = atlas_testkit::sce::in_self(&elf, [0; 32]);
+    assert!(elf.len() > 4 * wrapped.len(), "{} bytes", wrapped.len());
+    assert_eq!(unwrap_self(wrapped.clone()).expect("unwraps"), elf);
+    // The controls, on the SELF's own copy of the program headers.
+    let base = 0x20 + 0x20 * usize::from(u16::from_le_bytes([wrapped[0x18], wrapped[0x19]]));
+    let phdr = |i: usize| base + 0x40 + i * 0x38;
+    let mut gap = wrapped.clone();
+    let at = phdr(4) + 0x08;
+    gap[at..at + 8].copy_from_slice(&(0x10000u64 + 0x4000 + 0x4000).to_le_bytes());
+    let why = unwrap_self(gap).expect_err("a page of gap");
+    assert!(why.contains("16 KiB page"), "{why}");
+    let mut claims = wrapped.clone();
+    let at = phdr(0) + 0x20;
+    claims[at..at + 8].copy_from_slice(&(wrapped.len() as u64).to_le_bytes());
+    let why = unwrap_self(claims).expect_err("more than the file");
+    assert!(why.contains("claim"), "{why}");
+}
+
 /// The SCE layout, as the fixture builder takes it: `PT_SCE_RELRO`, `PT_SCE_DYNLIBDATA`,
 /// `DT_SCE_RELA` and `DT_SCE_RELASZ`. Written out here so that the test checks `load_spec` against
 /// them rather than against itself.

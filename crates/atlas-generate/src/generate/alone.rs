@@ -267,6 +267,33 @@ pub(super) fn library_of(measured: &Value) -> String {
     measured["library"].as_str().unwrap_or("").to_string()
 }
 
+/// What a comment says of the syscall a PS5 export's stub makes (ATL-68): its number, how it was
+/// read and what that assumes, and no name and no arity (decision-20); nothing where it is no
+/// stub. Its task goes into `tasks`.
+pub(super) fn syscall_stub_lines(
+    nid: &str,
+    record: &Function,
+    tasks: &mut BTreeSet<String>,
+) -> Result<Vec<String>, Refused> {
+    let Some(stub) = &record.syscall_stub else {
+        return Ok(Vec::new());
+    };
+    let (method, task) = fact(
+        &format!("{nid}.syscall_stub"),
+        Some(&stub.basis),
+        "the syscall stub",
+    )?;
+    tasks.insert(task);
+    Ok(vec![
+        format!(
+            "syscall stub: makes syscall {}; its name and the kernel's arity are not measured.",
+            stub.nr
+        ),
+        format!("syscall stub method: {method}"),
+        format!("syscall stub assumes: {}", said(&stub.basis.assumes)),
+    ])
+}
+
 pub(super) fn measured_provenance(
     name: &str,
     nid: &str,
@@ -380,6 +407,7 @@ pub(super) fn measured_provenance(
             from_callers.join(", ")
         )));
     }
+    lines.extend(syscall_stub_lines(nid, record, &mut tasks)?);
     if let Some(gate) = gate_lines(record) {
         tasks.insert("ABI-112".to_string());
         lines.extend(gate.into_iter().flat_map(w));

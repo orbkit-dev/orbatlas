@@ -365,6 +365,44 @@ __asm__(".text\n"
 	TINY_STUB_BODY("sceTinyStubClobbered", "%r15", "	add $8, %r14\n", "tiny_stub_659")
 	TINY_STUB_BODY("sceTinyStubNotAStub", "%r15", "", "tiny_not_a_stub"));
 
+#ifdef TINY_SYSCALL_STUBS
+/* ATL-68: syscall stubs exported, as PS5's libkernel exports them, in assembly because each is an
+ * exact sequence.
+ *
+ *   sceTinySyscallStub     mov rax, 0x14; mov r10, rcx; syscall; jb; ret: the stub of syscall 0x14.
+ *   sceTinySyscallMovEax   the control: mov eax, 0x14 in place of mov rax: no stub.
+ *   sceTinySyscallLate     the control: the stub after a nop, so not from its first byte: no stub.
+ */
+__asm__(".text\n"
+	".globl sceTinySyscallStub\n"
+	".type sceTinySyscallStub, @function\n"
+	"sceTinySyscallStub:\n"
+	"	mov $0x14, %rax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	jb 1f\n"
+	"	ret\n"
+	"1:	ret\n"
+	".size sceTinySyscallStub, .-sceTinySyscallStub\n"
+	".globl sceTinySyscallMovEax\n"
+	".type sceTinySyscallMovEax, @function\n"
+	"sceTinySyscallMovEax:\n"
+	"	mov $0x14, %eax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	ret\n"
+	".size sceTinySyscallMovEax, .-sceTinySyscallMovEax\n"
+	".globl sceTinySyscallLate\n"
+	".type sceTinySyscallLate, @function\n"
+	"sceTinySyscallLate:\n"
+	"	nop\n"
+	"	mov $0x14, %rax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	ret\n"
+	".size sceTinySyscallLate, .-sceTinySyscallLate\n");
+#endif
+
 /* ps4-abi ABI-112: SDK gates, each an exact sequence. sceKernelGetCompiledSdkVersion is exported here, as
  * libkernel exports it, and called by a local label so the call is direct; run for real it stores
  * 0x01000051.

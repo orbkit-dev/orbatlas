@@ -234,6 +234,11 @@ fn facts(record: &Value, label: &str, short: &str) -> Vec<atlas_api::Fact> {
                 .rsplit_once(" (")
                 .map(|(_, n)| n.trim_end_matches(')').to_string()),
         }],
+        "syscall" => record["syscall_stub"]["nr"]
+            .as_u64()
+            .map(|syscall| Fact::SyscallStub { syscall })
+            .into_iter()
+            .collect(),
         "wrapper" if short.starts_with("errno template") => vec![Fact::ErrnoWrapper {
             callee: after_arrow(),
         }],
@@ -374,6 +379,7 @@ pub fn of(session: &Session, nid: &str) -> Vec<Finding> {
                 );
                 b
             }
+            "syscall" => vec![basis("syscall stub".into(), &record["syscall_stub"], None)],
             "wrapper" => vec![basis(
                 "errno template".into(),
                 &record["errno_wrapper"],
@@ -864,4 +870,25 @@ pub fn linked(lines: &[Line], cursor: usize, findings: &[Finding]) -> Vec<usize>
         .filter(|(_, f)| f.at.contains(&at))
         .map(|(i, _)| i)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ATL-68: the line of a PS5 export's syscall stub says the number its record holds, as the
+    /// one fact the card words; the control: a record with no stub says no stub, whatever the line.
+    #[test]
+    fn a_syscall_stub_line_is_its_number() {
+        let record =
+            serde_json::json!({"syscall_stub": {"nr": 20, "method": "m", "task": "ATL-68"}});
+        assert_eq!(
+            vec![atlas_api::Fact::SyscallStub { syscall: 20 }],
+            facts(&record, "syscall", "syscall stub 20")
+        );
+        assert_eq!(
+            Vec::<atlas_api::Fact>::new(),
+            facts(&serde_json::json!({}), "syscall", "syscall stub 20")
+        );
+    }
 }

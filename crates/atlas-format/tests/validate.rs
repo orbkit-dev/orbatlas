@@ -993,6 +993,52 @@ fn stub_calls_without_a_call_or_a_method_are_refused() {
     reject(&doc, "missing-method", "stub_calls.method");
 }
 
+// --- a PS5 export's syscall stub (ATL-68) --------------------------------------------------------
+
+fn with_syscall_stub(nr: Value) -> Value {
+    let mut doc = good();
+    doc["functions"][FN2]["syscall_stub"] = json!({"nr": nr, "method": "read",
+        "assumes": "entered at its address", "task": "ATL-68"});
+    doc
+}
+
+/// The control: a number from 0 to the largest positive imm32 is accepted.
+#[test]
+fn a_syscall_stubs_number_is_accepted() {
+    for nr in [json!(0), json!(0x14), json!(0x7fff_ffff_u64)] {
+        accept(&with_syscall_stub(nr), false);
+    }
+}
+
+/// What mov rax, imm32 cannot put in rax, a number that is no integer, a name or an arity beside
+/// the number, and a stub with no number are refused.
+#[test]
+fn a_syscall_stub_that_is_no_number_or_says_more_is_refused() {
+    reject(
+        &with_syscall_stub(json!(0x8000_0000_u64)),
+        "bad-syscall-number",
+        "syscall_stub.nr",
+    );
+    reject(
+        &with_syscall_stub(json!("0x14")),
+        "bad-type",
+        "syscall_stub.nr",
+    );
+    reject(
+        &with_syscall_stub(json!(-1)),
+        "bad-value",
+        "syscall_stub.nr",
+    );
+    for extra in ["name", "kernel_arity"] {
+        let mut doc = with_syscall_stub(json!(0x14));
+        doc["functions"][FN2]["syscall_stub"][extra] = json!("x");
+        reject(&doc, "unknown-key", "syscall_stub");
+    }
+    let mut doc = with_syscall_stub(json!(0x14));
+    remove(&mut doc["functions"][FN2]["syscall_stub"], "nr");
+    reject(&doc, "missing-key", "syscall_stub");
+}
+
 // --- SDK gates (ps4-abi ABI-112) ---------------------------------------------------------------------------
 
 fn with_sdk_gates() -> Value {
