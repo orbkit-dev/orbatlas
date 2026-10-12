@@ -347728,7 +347728,7 @@
             },
             {
               "kind": "added",
-              "text": "/* arity >=0: no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */"
+              "text": "/* arity 1: a person's choice; no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */"
             },
             {
               "kind": "added",
@@ -348173,7 +348173,7 @@
             "file": "libSceTiny.h",
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
-              "/* arity >=0: no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */",
+              "/* arity 1: a person's choice; no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */",
               "int32_t sceTinyErrnoWrapper(int32_t x);"
             ],
             "none": null,
@@ -357524,7 +357524,7 @@
             },
             {
               "kind": "added",
-              "text": "/* arity >=1: no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */"
+              "text": "/* arity 1: a person's choice; no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */"
             },
             {
               "kind": "added",
@@ -357985,7 +357985,7 @@
             "file": "libSceTiny.h",
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
-              "/* arity >=1: no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */",
+              "/* arity 1: a person's choice; no caller bounds it; no float or stack argument: the chosen parameter list's, not measured */",
               "int32_t sceTinyTakesMode(int32_t mode);"
             ],
             "none": null,

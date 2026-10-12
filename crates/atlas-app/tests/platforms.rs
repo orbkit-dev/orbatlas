@@ -684,6 +684,66 @@ fn an_entry_whose_source_changed_since_it_was_taken_is_taken_again_both_ways() {
     }
 }
 
+/// `entry` with its arity chosen `n`, from a reading at 0x0 of libSceTiny.sprx.
+fn with_arity(entry: &str, n: u64) -> String {
+    entry.replacen(
+        "- function: \"sceTinyTakesMode\"\n",
+        &format!(
+            "- function: \"sceTinyTakesMode\"\n  arity: {{\"value\": {n}, \"sources\": [{{\"for\": \
+             [\"arity\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \
+             \"0x0\"}}]}}\n"
+        ),
+        1,
+    )
+}
+
+fn arity_step(a: &App) -> atlas_api::Step {
+    a.steps(a.revision(), &three())
+        .unwrap_or_else(|r| panic!("{r}"))
+        .steps
+        .into_iter()
+        .find(|s| s.kind == "arity")
+        .expect("the arity step")
+}
+
+/// A count chosen with its source settles the argument count where no caller bounds it, as on
+/// PS5, whose library no corpus reaches (sceKernelGetDirectMemorySize taken from PS4, 0 chosen
+/// from a reading, stayed open on PS5 on the integer ceiling nothing there measures): the entry
+/// taken from PS4 with its arity chosen is settled on PS5, and so is the same entry PS5's own.
+/// The test's store has no caller, so neither platform measures a ceiling. The control: with no
+/// arity chosen the step stays open on that ceiling; without the fix the two others stay open too.
+#[test]
+fn a_chosen_count_taken_from_ps4_settles_the_count_where_ps5_measures_no_ceiling() {
+    let w = World::new("take-arity", BOTH);
+    let nid = atlas_testkit::nid("sceTinyTakesMode");
+    w.measure_ps5(|doc| {
+        // No caller of the test's store reaches it: nothing bounds it from above.
+        assert!(
+            doc["functions"][&nid]["arity"]["ceiling"].is_null(),
+            "a ceiling measured"
+        );
+    });
+    w.names("ps4", &with_arity(&takes_mode(MODE, None), 1));
+    for (what, entry) in [
+        ("taken", with_arity(&taken_from("ps4", MODE, None), 1)),
+        ("own", with_arity(&takes_mode(MODE, None), 1)),
+        ("control", taken_from("ps4", MODE, None)),
+    ] {
+        w.names("ps5", &entry);
+        let mut a = w.open();
+        select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+        let s = arity_step(&a);
+        let open: Vec<&str> = s.open.iter().map(|o| o.what.as_str()).collect();
+        if what == "control" {
+            assert_ne!(s.state, atlas_api::StepState::Done, "{what}: {s:?}");
+            assert!(open.contains(&"integer ceiling"), "{what}: {open:?}");
+        } else {
+            assert_eq!(s.state, atlas_api::StepState::Done, "{what}: {s:?}");
+            assert!(open.is_empty(), "{what}: {open:?}");
+        }
+    }
+}
+
 /// AC #1: an edit in the session of a part a take wrote makes the entry this platform's own (its
 /// `from` dropped, counted as the same edit of an entry never taken), so the other platform's
 /// unchanged entry is not said to have changed; Undo puts the take back. The control: an edit of

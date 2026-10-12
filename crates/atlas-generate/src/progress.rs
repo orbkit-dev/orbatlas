@@ -831,20 +831,25 @@ fn function_elements(
             _ => bounds.ceiling.as_ref().map(|c| c.value),
         }
     };
-    out.push(Element::measured(
-        "integer ceiling",
-        value("arity", "ceiling").is_some(),
-        vec![bound()],
-    ));
+    // ps4-abi decision-39: where the measurement leaves the number open, a person may choose it within the
+    // bounds, with a source; a sourced choice settles it as a person's part, not a measurement.
+    let settled = entry.and_then(|e| names::settled_arity(e, function));
+    let ceiling = value("arity", "ceiling").is_some();
+    // The chosen number settles what the integer ceiling leaves open too (decision-39): with no
+    // ceiling measured, a count chosen within the floor .. MAX_INTEGER_ARITY with its source is the
+    // person's part, not one still waiting on a caller (a PS5 library with no corpus:
+    // sceKernelGetDirectMemorySize chosen 0 stayed open there).
+    out.push(if !ceiling && ours && settled.is_some() {
+        Element::chosen("integer ceiling", true, Vec::new())
+    } else {
+        Element::measured("integer ceiling", ceiling, vec![bound()])
+    });
     let exact = generate::exact_integer_arity(function);
     let measuring = match exact {
         Err("no arity ceiling") => Method::Follows("integer ceiling".into()),
         Err(why) => Method::NoneKnown(why.into()),
         Ok(_) => Method::NoneKnown(String::new()),
     };
-    // ps4-abi decision-39: where the measurement leaves the number open, a person may choose it within the
-    // bounds, with a source; a sourced choice settles it as a person's part, not a measurement.
-    let settled = entry.and_then(|e| names::settled_arity(e, function));
     out.push(if exact.is_ok() || !ours {
         Element::measured("exact integer arity", exact.is_ok(), vec![measuring])
     } else {

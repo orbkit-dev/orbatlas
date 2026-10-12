@@ -724,3 +724,79 @@ fn a_stack_ceiling_above_zero_alone_leaves_the_count_to_a_person() {
         assert!(!e.person && e.established, "{e:?}");
     }
 }
+
+/// The rename-like record with no integer ceiling measured (a library no caller corpus reaches, as
+/// a PS5 one is today), its floor of 2 kept, and float and stack ceilings 0.
+fn no_integer_ceiling() -> Value {
+    let mut doc = measured();
+    let record = &mut doc["functions"][nid(RENAME)];
+    record["arity"]
+        .as_object_mut()
+        .expect("arity")
+        .remove("ceiling");
+    doc
+}
+
+fn integer_ceiling(measured: &Value, names: &Map<String, Value>) -> progress::Element {
+    progress::library(&Inputs {
+        measured,
+        corpora: &[],
+        hardware: None,
+        names,
+        known: &BTreeMap::new(),
+        pages: &[],
+        headers: support::pinned().headers(),
+        others: &atlas_generate::flows::Nothing,
+    })
+    .entries
+    .into_iter()
+    .find(|e| e.row.key == nid(RENAME))
+    .expect("the row")
+    .row
+    .progress
+    .elements
+    .into_iter()
+    .find(|e| e.what == "integer ceiling")
+    .expect("the element")
+}
+
+/// decision-39: the chosen number settles what the integer floor and ceiling leave open. With no
+/// integer ceiling measured, a count chosen within the floor .. MAX with its source settles the
+/// ceiling as the person's part: nothing waits on a caller any more (sceKernelGetDirectMemorySize
+/// on PS5 7.00, chosen 0 from a reading, stayed open on the ceiling no corpus there measures). The
+/// controls: no count chosen, and one below the measured floor, leave the ceiling a measurement's,
+/// open; a measured ceiling is a measurement's whatever is chosen.
+#[test]
+fn a_chosen_count_settles_an_unmeasured_integer_ceiling() {
+    let open = no_integer_ceiling();
+    let e = integer_ceiling(&open, &names_with(const_entry(Some(chosen(2)))));
+    assert!(e.person && e.established, "{e:?}");
+    for control in [None, Some(chosen(1))] {
+        let e = integer_ceiling(&open, &names_with(const_entry(control.clone())));
+        assert!(!e.person && !e.established, "{control:?}: {e:?}");
+    }
+    let e = integer_ceiling(&measured(), &names_with(const_entry(Some(chosen(2)))));
+    assert!(!e.person && e.established, "{e:?}");
+}
+
+/// The header's note beside a count chosen where no caller bounds it says the count is the
+/// person's, never "arity >=N" as though nothing were chosen. The controls: with no count chosen
+/// nothing fixes the list, so no note claims a choice; with a ceiling measured the note names the
+/// bounds the choice was made within.
+#[test]
+fn the_note_beside_a_count_chosen_with_no_ceiling_says_the_choice() {
+    let open = no_integer_ceiling();
+    let header = header_over(&open, &names_with(const_entry(Some(chosen(2)))));
+    assert!(
+        header.contains("/* arity 2: a person's choice; no caller bounds it */"),
+        "{header}"
+    );
+    assert!(!header.contains("arity >="), "{header}");
+    let control = header_over(&open, &names_with(const_entry(None)));
+    assert!(!control.contains("/* arity"), "{control}");
+    let bounded = header_over(&measured(), &names_with(const_entry(Some(chosen(2)))));
+    assert!(
+        bounded.contains("arity 2: a person's choice within the measured floor 2 .. ceiling 3"),
+        "{bounded}"
+    );
+}

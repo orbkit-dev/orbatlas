@@ -703,7 +703,11 @@ pub fn claim_note(
         let floor = arity.and_then(|a| a.floor.as_ref()).map_or(0, |f| f.value);
         let ceiling = arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value);
         match (ceiling, names::chosen_arity(entry)) {
-            (None, _) => notes.push(format!("arity ≥{floor}: no caller bounds it")),
+            // A count chosen with no ceiling is the person's, said as such, never "≥0" beside it.
+            (None, Some(n)) => {
+                notes.push(format!("arity {n}: a person's choice; no caller bounds it"))
+            }
+            (None, None) => notes.push(format!("arity ≥{floor}: no caller bounds it")),
             (Some(c), Some(n)) if floor < c => notes.push(format!(
                 "arity {n}: a person's choice within the measured floor {floor} .. ceiling {c}"
             )),
