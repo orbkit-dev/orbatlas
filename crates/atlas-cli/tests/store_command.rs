@@ -434,3 +434,42 @@ fn verify_accepts_a_hand_made_manifest_and_fails_on_a_planted_changed_byte() {
     assert_eq!(Some(1), out.status.code());
     assert!(text(&out).contains("listed and missing"), "{}", text(&out));
 }
+
+/// ATL-69: a PS5 title with no param.sfo is named by its `sce_sys/param.json`, which is copied with
+/// its images; the `.esbak` beside its eboot.bin is not copied, and is listed as skipped with why.
+/// The control: the same title without its param.json is refused for want of an id.
+#[test]
+fn add_callers_names_a_ps5_title_by_its_param_json_and_leaves_its_esbak() {
+    let s = Scratch::new("ps5-title");
+    s.init();
+    let title = s.0.join("PPSA00001-app0");
+    write(&title.join("eboot.bin"), &self_file(96));
+    write(&title.join("eboot.bin.esbak"), &elf_file(100));
+    let t = title.to_string_lossy().into_owned();
+    let refused = s.run(&["store", "add-callers", &t], None);
+    assert_eq!(Some(1), refused.status.code(), "{}", text(&refused));
+    assert!(
+        text(&refused).contains("give the corpus an id"),
+        "{}",
+        text(&refused)
+    );
+    write(
+        &title.join("sce_sys/param.json"),
+        b"{\"titleId\": \"PPSA00001\", \"contentVersion\": \"01.000.000\"}",
+    );
+    let out = s.run(&["store", "add-callers", &t], None);
+    let said = text(&out);
+    assert_eq!(Some(0), out.status.code(), "{said}");
+    assert_eq!(
+        vec![
+            "ps5/callers/ppsa-00001/eboot.bin",
+            "ps5/callers/ppsa-00001/sce_sys/param.json",
+        ],
+        listed(&s.store())
+    );
+    assert!(
+        said.contains("eboot.bin.esbak (a backup: no SELF eboot.bin beside it says what it is)"),
+        "{said}"
+    );
+    assert_eq!(Some(0), s.run(&["store", "verify"], None).status.code());
+}

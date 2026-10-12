@@ -136,3 +136,19 @@ pub fn says(
         })
     }
 }
+
+/// A title's reader that leaves nothing and says nothing (atlas-app holds the real one, over the
+/// images, ATL-69).
+pub fn as_is(_: &Path, _: &[PathBuf], _: &str) -> Result<atlas_project::Titled, String> {
+    Ok(atlas_project::Titled::default())
+}
+
+/// A PS5 title's param.json naming `title`, with the other fields a title's holds invented.
+pub fn param_json(title: &str) -> Vec<u8> {
+    format!(
+        "{{\"applicationCategoryType\": 0, \"contentId\": \"XX0000-{title}_00-INVENTEDTITLE000\", \
+         \"contentVersion\": \"01.000.000\", \"sdkVersion\": \"0x0100000000000000\", \
+         \"titleId\": \"{title}\"}}"
+    )
+    .into_bytes()
+}

@@ -138,10 +138,19 @@ The commands, each a function of `Store`:
   - the platform and the firmware given must be the ones read, or the add is refused naming both. An
     image that does not read is copied all the same, and named with why.
 - **add-callers** `<dir> [id] [platform]`: a caller corpus into `<platform>/callers/<id>/`, its ELF
-  and SELF files and `sce_sys/param.sfo`. The id is the param.sfo's `TITLE_ID` (`CUSA03173` becomes
-  `cusa-03173`); a directory with no param.sfo, such as Sony's applications, needs one given (`npxs`),
-  and a given id must agree with the param.sfo. A `ppsa-` title goes to `ps5` unless the platform
-  is given.
+  and SELF files and its param, `sce_sys/param.sfo` or a PS5 title's `sce_sys/param.json`. The id is
+  the param.sfo's `TITLE_ID`, else the param.json's `titleId` (`CUSA03173` becomes `cusa-03173`;
+  where a title has both they must agree); a directory with neither, such as Sony's applications,
+  needs one given (`npxs`), and a given id must agree with the param. A `ppsa-` title goes to `ps5`
+  unless the platform is given. Before anything is copied the title is read (ATL-69, atlas-app's
+  `read_title`, the same reading the add-title job makes):
+  - a `<file>.esbak` (a plain ELF a tool leaves beside a SELF it rewrote) is not copied, since the
+    sweep reads `eboot.bin`, `*.prx` and `*.sprx` only; it is listed as skipped with what it is: the
+    ELF `<file>` was made from, where the SELF records its sha256 (the 32 bytes at +0x20 of the
+    0x40-byte block after the inner ELF's program headers); else an image other than the one
+    `<file>` holds, which a note names with both sha256s and both param words; else a backup no SELF
+    of its name says more of;
+  - an image that does not read, or is laid out for the other platform, is copied and named.
 - **add-hardware** `<log>`: a raw capture into `hardware/` under its own name. The same bytes again
   are no change; other bytes under that name are refused.
 - **verify**: every file listed and missing, of another size or sha256, listed twice, or present and

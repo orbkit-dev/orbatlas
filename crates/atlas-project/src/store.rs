@@ -145,6 +145,56 @@ pub fn sfo_title_id(bytes: &[u8]) -> Result<String> {
     Err("no TITLE_ID".into())
 }
 
+/// Where a title holds its param: PS4's `param.sfo`, PS5's `param.json` (ATL-69).
+pub const PARAM_SFO: &str = "sce_sys/param.sfo";
+/// [`PARAM_SFO`]'s PS5 counterpart: a JSON object whose `titleId` names the title.
+pub const PARAM_JSON: &str = "sce_sys/param.json";
+
+/// The value of `titleId` in a `param.json` (a PS5 title's, ATL-69).
+pub fn json_title_id(bytes: &[u8]) -> Result<String> {
+    let doc: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|e| Error(format!("not a param.json (no JSON object): {e}")))?;
+    match doc.get("titleId") {
+        Some(serde_json::Value::String(t)) => Ok(t.clone()),
+        Some(_) => Err("titleId is not text".into()),
+        None if doc.is_object() => Err("no titleId".into()),
+        None => Err("not a param.json (no JSON object)".into()),
+    }
+}
+
+/// The title id the param of the title at `dir` names, as the store names it, and the file it was
+/// read from: its `sce_sys/param.sfo`'s `TITLE_ID`, else its `sce_sys/param.json`'s `titleId`
+/// (ATL-69: a PS5 title has no param.sfo); where it has both they must agree. `None`: it has
+/// neither. A param that does not read, or names no title id, is refused naming the file.
+pub fn title_id(dir: &Path) -> Result<Option<(String, &'static str)>> {
+    let mut found: Option<(String, &'static str)> = None;
+    for (file, read) in [
+        (PARAM_SFO, sfo_title_id as fn(&[u8]) -> Result<String>),
+        (PARAM_JSON, json_title_id),
+    ] {
+        let path = dir.join(file);
+        if !path.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(io(&path))?;
+        let id = read(&bytes)
+            .and_then(|t| corpus_id(&t))
+            .map_err(|e| Error(format!("{}: {e}", path.display())))?;
+        match &found {
+            Some((other, at)) if *other != id => {
+                return Err(Error(format!(
+                    "{} says {other}, and {} says {id}",
+                    dir.join(at).display(),
+                    path.display()
+                )))
+            }
+            Some(_) => {}
+            None => found = Some((id, file)),
+        }
+    }
+    Ok(found)
+}
+
 /// A title id as the store names it: `CUSA03173` is `cusa-03173`.
 pub fn corpus_id(title: &str) -> Result<String> {
     let t = title.trim();
@@ -222,6 +272,19 @@ pub struct Dumped {
 /// Reads a dump (its directory, and the files below it [`Store::select`] keeps) for
 /// [`Store::add_firmware`]: atlas-app's, which holds the images' reader and the firmware table.
 pub type ReadDump<'a> = &'a dyn Fn(&Path, &[PathBuf]) -> std::result::Result<Dumped, String>;
+
+/// What a title says of its files, read before they are copied (ATL-69): the files [`Store::select`]
+/// keeps that are not copied after all, each with why (a `.esbak` beside the SELF it was made from),
+/// and what is worth saying of the rest.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Titled {
+    pub left: Vec<(PathBuf, String)>,
+    pub notes: Vec<String>,
+}
+
+/// Reads a caller corpus (its directory, the files below it [`Store::select`] keeps, and the platform
+/// it is filed under) for [`Store::add_callers`]: atlas-app's, which holds the images' reader.
+pub type ReadTitle<'a> = &'a dyn Fn(&Path, &[PathBuf], &str) -> std::result::Result<Titled, String>;
 
 /// What an add is told before each file it copies, `(copied, of)`; false cancels it (ATL-12).
 pub type Watch<'a> = &'a dyn Fn(usize, usize) -> bool;
@@ -463,14 +526,16 @@ impl Store {
         Ok(rows)
     }
 
-    /// Split the files below `dir` into what the tool reads (an ELF or a SELF, by magic; and
-    /// `sce_sys/param.sfo` when `sfo`) and what it does not, largest first.
-    pub fn select(dir: &Path, sfo: bool) -> Result<(Vec<PathBuf>, Skipped)> {
+    /// Split the files below `dir` into what the tool reads (an ELF or a SELF, by magic; and the
+    /// title's param, `sce_sys/param.sfo` or `sce_sys/param.json`, when `params`) and what it does
+    /// not, largest first.
+    pub fn select(dir: &Path, params: bool) -> Result<(Vec<PathBuf>, Skipped)> {
         let (files, links) = walk(dir)?;
         let (mut keep, mut skipped) = (Vec::new(), Vec::new());
         for rel in files {
             let path = dir.join(&rel);
-            if is_executable(&path)? || (sfo && rel == Path::new("sce_sys/param.sfo")) {
+            let param = rel == Path::new(PARAM_SFO) || rel == Path::new(PARAM_JSON);
+            if is_executable(&path)? || (params && param) {
                 keep.push(rel);
             } else {
                 let len = std::fs::metadata(&path).map_err(io(&path))?.len();
@@ -551,16 +616,20 @@ impl Store {
     }
 
     /// `add-callers`: a caller corpus into `<platform>/callers/<id>/`: every ELF and SELF in it, by
-    /// magic, and its `sce_sys/param.sfo`. The id is the param.sfo's `TITLE_ID`; `id` gives one
-    /// where there is no param.sfo (Sony's applications, `npxs`), and must agree with it where
-    /// there is. The platform is PS5 for a PPSA title, else PS4, unless `platform_` says.
+    /// magic, and its param (`sce_sys/param.sfo`, a PS5 title's `sce_sys/param.json`). The id is the
+    /// param's title id ([`title_id`]); `id` gives one where there is no param (Sony's
+    /// applications, `npxs`), and must agree with it where there is. The platform is PS5 for a PPSA
+    /// title, else PS4, unless `platform_` says. Before anything is copied the title is read
+    /// (`read`, ATL-69): a file it leaves is not copied and is listed as skipped with why, and its
+    /// notes are kept; a reader that fails refuses the add.
     pub fn add_callers(
         &self,
         dir: &Path,
         id: Option<&str>,
         platform_: Option<&str>,
+        read: ReadTitle<'_>,
     ) -> Result<Added> {
-        self.add_callers_watched(dir, id, platform_, &|_, _| true)
+        self.add_callers_watched(dir, id, platform_, read, &|_, _| true)
     }
 
     /// [`Self::add_callers`], `watch` told how far the copy is and asked whether to go on.
@@ -569,29 +638,22 @@ impl Store {
         dir: &Path,
         id: Option<&str>,
         platform_: Option<&str>,
+        read: ReadTitle<'_>,
         watch: Watch<'_>,
     ) -> Result<Added> {
         let dir = std::fs::canonicalize(dir).map_err(io(dir))?;
-        let sfo = dir.join("sce_sys/param.sfo");
-        let from_sfo = if sfo.is_file() {
-            let bytes = std::fs::read(&sfo).map_err(io(&sfo))?;
-            let named = sfo_title_id(&bytes).and_then(|t| corpus_id(&t));
-            Some(named.map_err(|e| Error(format!("{}: {e}", sfo.display())))?)
-        } else {
-            None
-        };
-        let id = match (from_sfo, id.map(given_id).transpose()?) {
-            (Some(a), Some(b)) if a != b => {
+        let id = match (title_id(&dir)?, id.map(given_id).transpose()?) {
+            (Some((a, file)), Some(b)) if a != b => {
                 return Err(Error(format!(
                     "{} says {a}, and the id given says {b}",
-                    sfo.display()
+                    dir.join(file).display()
                 )))
             }
-            (Some(a), _) => a,
+            (Some((a, _)), _) => a,
             (None, Some(b)) => b,
             (None, None) => {
                 return Err(Error(format!(
-                    "{}: no sce_sys/param.sfo, so no title id; give the corpus an id",
+                    "{}: no {PARAM_SFO} or {PARAM_JSON}, so no title id; give the corpus an id",
                     dir.display()
                 )))
             }
@@ -605,16 +667,27 @@ impl Store {
         if self.root.join(&dest).exists() {
             return Err(Error(format!("{dest} is in the store already")));
         }
-        let (keep, skipped) = Self::select(&dir, true)?;
-        if !keep.iter().any(|p| p != Path::new("sce_sys/param.sfo")) {
+        let (mut keep, mut skipped) = Self::select(&dir, true)?;
+        let is_param = |p: &PathBuf| p == Path::new(PARAM_SFO) || p == Path::new(PARAM_JSON);
+        if keep.iter().all(is_param) {
             return Err(Error(format!("{}: no ELF or SELF in it", dir.display())));
         }
+        let titled =
+            read(&dir, &keep, platform_).map_err(|e| Error(format!("{}: {e}", dir.display())))?;
+        for (rel, why) in &titled.left {
+            if let Some(at) = keep.iter().position(|k| k == rel) {
+                let path = dir.join(keep.remove(at));
+                let len = std::fs::metadata(&path).map_err(io(&path))?.len();
+                skipped.push((format!("{} ({why})", slashed(rel)), len));
+            }
+        }
+        skipped.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let copied = self.copy_in(&dir, &keep, &dest, watch)?;
         Ok(Added {
             copied,
             skipped,
             dest: self.root.join(dest),
-            notes: Vec::new(),
+            notes: titled.notes,
         })
     }
 

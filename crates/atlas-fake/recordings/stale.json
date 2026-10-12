@@ -979,7 +979,7 @@
         "Err": {
           "refused": {
             "field": "id",
-            "why": "../apps: no sce_sys/param.sfo, so no title id; give the corpus an id"
+            "why": "../apps: no sce_sys/param.sfo or sce_sys/param.json, so no title id; give the corpus an id"
           }
         }
       }

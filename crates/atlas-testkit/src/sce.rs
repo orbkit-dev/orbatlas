@@ -1062,6 +1062,57 @@ pub fn build_caller_ps5(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// `elf` in a SELF laid out as the PS5 titles' are (ATL-69, the survey of PPSA01341 and PPSA15552):
+/// PS4's 0x20-byte header (magic 4f153d1d, 0, 1, 1, 0x12, key type 0x101), one 0x20-byte entry per
+/// program header with bytes in the file (flags: signed, bit 11, the header's index from bit 20; not
+/// encrypted, not compressed), the ELF header and program headers in plaintext, aligned to 16 a
+/// 0x40-byte block (0x3100000000000002, 1, 0, 0, then `digest`, the 32 bytes where such a SELF
+/// records the sha256 of the ELF it was made from), then each entry's bytes, aligned to 16. The
+/// test gives the digest, so a recorded sha256 that is not the ELF's is built as easily.
+pub fn in_self(elf: &[u8], digest: [u8; 32]) -> Vec<u8> {
+    let u16_at = |at: usize| usize::from(u16::from_le_bytes([elf[at], elf[at + 1]]));
+    let u64_at = |at: usize| {
+        usize::try_from(u64::from_le_bytes(
+            elf[at..at + 8].try_into().expect("8 bytes"),
+        ))
+        .expect("an offset")
+    };
+    let (phoff, phentsize, phnum) = (u64_at(0x20), u16_at(0x36), u16_at(0x38));
+    let segments: Vec<(usize, usize, usize)> = (0..phnum)
+        .map(|i| {
+            let at = phoff + i * phentsize;
+            (i, u64_at(at + 0x08), u64_at(at + 0x20))
+        })
+        .filter(|s| s.2 > 0)
+        .collect();
+    let mut out = vec![0u8; 0x20 + segments.len() * 0x20];
+    out[..12].copy_from_slice(&[0x4f, 0x15, 0x3d, 0x1d, 0, 1, 1, 0x12, 1, 1, 0, 0]);
+    out[0x18..0x1a].copy_from_slice(&(segments.len() as u16).to_le_bytes());
+    out[0x1a..0x1c].copy_from_slice(&0x22u16.to_le_bytes());
+    out.extend_from_slice(&elf[..phoff + phnum * phentsize]);
+    out.resize(out.len().next_multiple_of(16), 0);
+    for word in [0x3100_0000_0000_0002u64, 1, 0, 0] {
+        out.extend_from_slice(&word.to_le_bytes());
+    }
+    out.extend_from_slice(&digest);
+    for (n, &(id, offset, size)) in segments.iter().enumerate() {
+        out.resize(out.len().next_multiple_of(16), 0);
+        let at = out.len();
+        out.extend_from_slice(&elf[offset..offset + size]);
+        let entry = 0x20 + n * 0x20;
+        let flags = 4u64 | (1 << 11) | ((id as u64) << 20);
+        for (k, v) in [flags, at as u64, size as u64, size as u64]
+            .iter()
+            .enumerate()
+        {
+            out[entry + k * 8..entry + k * 8 + 8].copy_from_slice(&v.to_le_bytes());
+        }
+    }
+    let len = out.len() as u64;
+    out[0x10..0x18].copy_from_slice(&len.to_le_bytes());
+    out
+}
+
 /// tiny_caller.c built into `<out>/tiny_caller.oelf`: module libSceTinyCaller, importing tiny.c's
 /// exports from libSceTiny by NID (ps4-abi ABI-65).
 pub fn build_caller(out: &Path) -> Result<PathBuf, String> {

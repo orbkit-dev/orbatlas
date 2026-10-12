@@ -13,7 +13,7 @@ pub mod store;
 
 pub use locate::Locator;
 pub use project::{Finding, Pin, Project, ProjectFile, Tool, PROJECT_FILE};
-pub use store::{Added, Dumped, ReadDump, Row, Store};
+pub use store::{Added, Dumped, ReadDump, ReadTitle, Row, Store, Titled};
 
 /// Why something was refused or could not be read. Its text names the file and what to do.
 #[derive(Debug, Clone, PartialEq, Eq)]

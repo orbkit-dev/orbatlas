@@ -4,7 +4,7 @@
 mod support;
 
 use atlas_project::store::{hash_file, Store};
-use support::{elf, listed, param_sfo, says, self_file, write, Scratch};
+use support::{as_is, elf, listed, param_json, param_sfo, says, self_file, write, Scratch};
 
 #[test]
 fn init_makes_an_empty_store_and_the_controls_refuse_a_second_and_a_full_directory() {
@@ -192,7 +192,7 @@ fn a_cancelled_add_takes_back_every_file_it_copied_and_the_manifest_is_as_it_was
     );
     assert!(!s.store().join("ps4/firmware/1.00").exists());
     let e = store
-        .add_callers_watched(&title, Some("tinyapps"), None, &stop_at(1))
+        .add_callers_watched(&title, Some("tinyapps"), None, &as_is, &stop_at(1))
         .expect_err("cancelled");
     assert!(e.0.contains("cancelled after 1 of 2"), "{}", e.0);
     assert!(!s.store().join("ps4/callers/tinyapps").exists());
@@ -212,7 +212,7 @@ fn a_cancelled_add_takes_back_every_file_it_copied_and_the_manifest_is_as_it_was
         )
         .expect("added");
     store
-        .add_callers_watched(&title, Some("tinyapps"), None, &stop_at(usize::MAX))
+        .add_callers_watched(&title, Some("tinyapps"), None, &as_is, &stop_at(usize::MAX))
         .expect("added");
     assert_eq!(Ok((6, vec![])), store.verify());
     assert!(store
@@ -230,7 +230,9 @@ fn add_callers_reads_the_id_from_param_sfo_copies_only_executables_and_lists_wha
     write(&title.join("sce_sys/param.sfo"), &param_sfo("CUSA12345"));
     write(&title.join("sce_sys/icon0.png"), &[0x89; 4000]);
     write(&title.join("data/level.prx"), &[0u8; 300]);
-    let added = store.add_callers(&title, None, None).expect("added");
+    let added = store
+        .add_callers(&title, None, None, &as_is)
+        .expect("added");
     assert_eq!(
         vec![
             "ps4/callers/cusa-12345/eboot.bin",
@@ -248,7 +250,7 @@ fn add_callers_reads_the_id_from_param_sfo_copies_only_executables_and_lists_wha
     );
     // An id that disagrees with the param.sfo is refused.
     let other = store
-        .add_callers(&title, Some("CUSA99999"), None)
+        .add_callers(&title, Some("CUSA99999"), None, &as_is)
         .expect_err("disagrees");
     assert!(other.0.contains("cusa-99999"), "{other}");
 
@@ -256,25 +258,25 @@ fn add_callers_reads_the_id_from_param_sfo_copies_only_executables_and_lists_wha
     let apps = s.0.join("npxs");
     write(&apps.join("NPXS20001/eboot.bin"), &elf(b"npxs"));
     assert!(store
-        .add_callers(&apps, None, None)
+        .add_callers(&apps, None, None, &as_is)
         .expect_err("no id")
         .0
         .contains("give the corpus an id"));
     store
-        .add_callers(&apps, Some("npxs"), None)
+        .add_callers(&apps, Some("npxs"), None, &as_is)
         .expect("with an id");
     assert!(listed(&s.store()).contains(&"ps4/callers/npxs/NPXS20001/eboot.bin".to_string()));
     // A PPSA title is a PS5 caller unless the platform is given.
     let ps5 = s.0.join("PPSA01234");
     write(&ps5.join("eboot.bin"), &elf(b"ps5"));
     write(&ps5.join("sce_sys/param.sfo"), &param_sfo("PPSA01234"));
-    store.add_callers(&ps5, None, None).expect("added");
+    store.add_callers(&ps5, None, None, &as_is).expect("added");
     assert!(listed(&s.store()).contains(&"ps5/callers/ppsa-01234/eboot.bin".to_string()));
     // A param.sfo alone is not a corpus.
     let bare = s.0.join("CUSA00001");
     write(&bare.join("sce_sys/param.sfo"), &param_sfo("CUSA00001"));
     assert!(store
-        .add_callers(&bare, None, None)
+        .add_callers(&bare, None, None, &as_is)
         .expect_err("no executable")
         .0
         .contains("no ELF or SELF"));
@@ -484,4 +486,163 @@ fn add_firmware_holds_what_the_dump_says_to_what_was_given() {
         .add_firmware(&other, "ps4", "11.00", &says("ps4", Some("11.00")))
         .expect("added");
     assert_eq!(2, listed(&s.store()).len());
+}
+
+/// ATL-69: a PS5 title has no param.sfo; its `sce_sys/param.json` names it by `titleId`, is copied
+/// with its images, and files it as a PS5 caller. An id given must agree with it, and so must a
+/// param.sfo beside it. The controls: a param.json that is no JSON object, or names no title id, is
+/// refused naming the file; the same JSON under another name gives no id, so the add asks for one.
+#[test]
+fn a_ps5_title_is_named_by_its_param_json_where_it_has_no_param_sfo() {
+    let s = Scratch::new("param-json");
+    let store = Store::init(&s.store()).expect("made");
+    let title = s.0.join("PPSA00001-app0");
+    write(&title.join("eboot.bin"), &self_file(96));
+    write(&title.join("sce_module/libc.prx"), &self_file(64));
+    write(&title.join("sce_sys/param.json"), &param_json("PPSA00001"));
+    write(&title.join("sce_sys/icon0.png"), &[0x89; 100]);
+    let e = store
+        .add_callers(&title, Some("PPSA00002"), None, &as_is)
+        .expect_err("disagrees");
+    assert!(
+        e.0.contains("param.json says ppsa-00001, and the id given says ppsa-00002"),
+        "{e}"
+    );
+    write(&title.join("sce_sys/param.sfo"), &param_sfo("PPSA00003"));
+    let e = store
+        .add_callers(&title, None, None, &as_is)
+        .expect_err("the two params disagree");
+    assert!(
+        e.0.contains("param.sfo says ppsa-00003, and")
+            && e.0.contains("param.json says ppsa-00001"),
+        "{e}"
+    );
+    std::fs::remove_file(title.join("sce_sys/param.sfo")).expect("removed");
+    assert!(
+        listed(&s.store()).is_empty(),
+        "a refused add recorded something"
+    );
+    let added = store
+        .add_callers(&title, None, None, &as_is)
+        .expect("added");
+    assert_eq!(s.store().join("ps5/callers/ppsa-00001"), added.dest);
+    assert_eq!(
+        vec![
+            "ps5/callers/ppsa-00001/eboot.bin",
+            "ps5/callers/ppsa-00001/sce_module/libc.prx",
+            "ps5/callers/ppsa-00001/sce_sys/param.json",
+        ],
+        listed(&s.store())
+    );
+    assert_eq!(vec![("sce_sys/icon0.png".to_string(), 100)], added.skipped);
+
+    // The controls.
+    for (n, (bytes, says)) in [
+        (b"[1, 2]".to_vec(), "not a param.json"),
+        (b"{\"titleId\": ".to_vec(), "not a param.json"),
+        (b"{\"contentId\": \"x\"}".to_vec(), "no titleId"),
+        (b"{\"titleId\": 1341}".to_vec(), "titleId is not text"),
+        (b"{\"titleId\": \"PPSA1\"}".to_vec(), "is not a title id"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bad = s.0.join(format!("bad{n}"));
+        write(&bad.join("eboot.bin"), &self_file(96));
+        write(&bad.join("sce_sys/param.json"), &bytes);
+        let e = store
+            .add_callers(&bad, None, None, &as_is)
+            .expect_err("refused");
+        assert!(
+            e.0.contains("param.json: ") && e.0.contains(says),
+            "{says}: {e}"
+        );
+    }
+    let elsewhere = s.0.join("elsewhere");
+    write(&elsewhere.join("eboot.bin"), &self_file(96));
+    write(
+        &elsewhere.join("sce_sys/param2.json"),
+        &param_json("PPSA00004"),
+    );
+    let e = store
+        .add_callers(&elsewhere, None, None, &as_is)
+        .expect_err("no id");
+    assert!(e.0.contains("give the corpus an id"), "{e}");
+    assert_eq!(Ok((3, vec![])), store.verify());
+}
+
+/// ATL-69: the title is read before anything is copied. A file the reader leaves (a `.esbak`
+/// beside the SELF it was made from) is not copied and is listed as skipped with the reader's why;
+/// its notes are the add's; the reader is told what would be copied and the platform it is filed
+/// under; a reader that fails refuses the add and nothing is recorded. The control: read as it is,
+/// the `.esbak` is an ELF and is copied, by its magic.
+#[test]
+fn what_the_title_reader_leaves_is_not_copied_and_a_failing_reader_refuses_the_add() {
+    use std::path::{Path, PathBuf};
+    let s = Scratch::new("read-title");
+    let store = Store::init(&s.store()).expect("made");
+    let title = s.0.join("PPSA00001-app0");
+    write(&title.join("eboot.bin"), &self_file(96));
+    write(
+        &title.join("eboot.bin.esbak"),
+        &elf(b"the ELF it was made from"),
+    );
+    write(&title.join("sce_sys/param.json"), &param_json("PPSA00001"));
+    let fails = |_: &Path, _: &[PathBuf], _: &str| -> Result<atlas_project::Titled, String> {
+        Err("eboot.bin does not read".into())
+    };
+    let e = store
+        .add_callers(&title, None, None, &fails)
+        .expect_err("refused");
+    assert!(e.0.contains("eboot.bin does not read"), "{e}");
+    assert!(
+        listed(&s.store()).is_empty(),
+        "a refused add recorded something"
+    );
+    let told = std::sync::Mutex::new(Vec::new());
+    let read = |_: &Path, keep: &[PathBuf], platform: &str| {
+        told.lock()
+            .expect("lock")
+            .push((keep.to_vec(), platform.to_string()));
+        Ok(atlas_project::Titled {
+            left: vec![(PathBuf::from("eboot.bin.esbak"), "what it is".into())],
+            notes: vec!["a note".into()],
+        })
+    };
+    let added = store.add_callers(&title, None, None, &read).expect("added");
+    assert_eq!(
+        vec![(
+            vec![
+                PathBuf::from("eboot.bin"),
+                PathBuf::from("eboot.bin.esbak"),
+                PathBuf::from("sce_sys/param.json"),
+            ],
+            "ps5".to_string()
+        )],
+        *told.lock().expect("lock")
+    );
+    assert_eq!(
+        vec![
+            "ps5/callers/ppsa-00001/eboot.bin",
+            "ps5/callers/ppsa-00001/sce_sys/param.json",
+        ],
+        listed(&s.store())
+    );
+    assert_eq!(
+        vec![("eboot.bin.esbak (what it is)".to_string(), 88)],
+        added.skipped
+    );
+    assert_eq!(vec!["a note".to_string()], added.notes);
+    // The control.
+    let again = s.0.join("PPSA00002-app0");
+    write(&again.join("eboot.bin"), &self_file(96));
+    write(
+        &again.join("eboot.bin.esbak"),
+        &elf(b"the ELF it was made from"),
+    );
+    write(&again.join("sce_sys/param.json"), &param_json("PPSA00002"));
+    store
+        .add_callers(&again, None, None, &as_is)
+        .expect("added");
+    assert!(listed(&s.store()).contains(&"ps5/callers/ppsa-00002/eboot.bin.esbak".to_string()));
 }

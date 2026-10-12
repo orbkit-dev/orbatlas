@@ -26,7 +26,8 @@ in the result column's place:
   where the dump says another platform or firmware than the one it is added as. It copies every
   executable at the path it has on the console, and names an image that does not read.
 - **Add a title…** (also **Add a title to the store…** in the palette, `atlas-cli store add-callers`) takes a title's
-  directory, and a corpus id where the title's `param.sfo` gives none.
+  directory, and a corpus id where the title's `param.sfo` (a PS5 title's `param.json`) gives none. A
+  `.esbak` beside a file is not copied; the result says what it is.
 
 **Copy it into the store** starts it, and its row under the store says how far it is (`3 of 4
 files copied`), with Cancel, then what it did. Cancel stops before the next file, removes what was

@@ -62,7 +62,7 @@ pub fn store(command: &StoreCommand, locator: &Locator, io: &mut Io<'_>) -> i32 
             firmware,
         } => s.add_firmware(dump, platform, firmware, &read_dump),
         StoreCommand::AddCallers { dir, id, platform } => {
-            s.add_callers(dir, id.as_deref(), platform.as_deref())
+            s.add_callers(dir, id.as_deref(), platform.as_deref(), &read_title)
         }
         StoreCommand::AddHardware(log) => s.add_hardware(log),
         StoreCommand::List => {
@@ -126,7 +126,7 @@ pub fn report(a: &Added, io: &mut Io<'_>) {
     if !a.skipped.is_empty() {
         let total: u64 = a.skipped.iter().map(|(_, n)| n).sum();
         io.out(&format!(
-            "skipped {} file(s), {total} bytes: neither an ELF nor a SELF, largest first",
+            "skipped {} file(s), {total} bytes: neither an ELF nor a SELF unless said why, largest first",
             a.skipped.len()
         ));
         for (path, n) in a.skipped.iter().take(40) {
@@ -340,4 +340,133 @@ pub fn dump_at(dump: &Path) -> Result<atlas_api::DumpRead, String> {
         bytes,
         notes: read.notes,
     })
+}
+
+/// What a `.esbak` file is named for: a backup a tool leaves beside the file it changed (ATL-69).
+pub const BACKUP: &str = "esbak";
+
+/// The sha256 a SELF records of the ELF it was made from, in hex: the 32 bytes at +0x20 of the
+/// 0x40-byte block that follows the inner ELF's program headers, aligned to 16 (ATL-69: in each of
+/// PPSA01341's four SELFs these are the sha256 of the `.esbak` beside it, whose bytes it holds).
+/// `None` for a file that is not a SELF or is too short to hold the block. Read here, by the
+/// store's add, and not in atlas-image: it decides what is copied, never a measurement, so the
+/// measuring digest does not move with it.
+pub fn self_digest(raw: &[u8]) -> Option<String> {
+    let le16 = |at: usize| {
+        Some(usize::from(u16::from_le_bytes(
+            raw.get(at..at + 2)?.try_into().ok()?,
+        )))
+    };
+    let le64 =
+        |at: usize| usize::try_from(u64::from_le_bytes(raw.get(at..at + 8)?.try_into().ok()?)).ok();
+    if raw.get(..4) != Some([0x4f, 0x15, 0x3d, 0x1d].as_slice()) {
+        return None;
+    }
+    let base = 0x20 + le16(0x18)? * 0x20;
+    if raw.get(base..base + 4) != Some(b"\x7fELF".as_slice()) {
+        return None;
+    }
+    let (phoff, phentsize, phnum) = (le64(base + 0x20)?, le16(base + 0x36)?, le16(base + 0x38)?);
+    let end = base
+        .checked_add(phoff)?
+        .checked_add(phentsize.checked_mul(phnum)?)?;
+    let block = end.checked_add(15)? & !15;
+    let digest = raw.get(block + 0x20..block + 0x40)?;
+    Some(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// What the title at `dir` says of `keep`, the files below it [`Store::select`] keeps, filed under
+/// `platform` (ATL-69): what `store add-callers` and the add-title job hold a title to before it is
+/// copied.
+///
+/// - A `<file>.esbak` is not copied: the sweep reads `eboot.bin`, `*.prx` and `*.sprx` only. Why is
+///   said by what it is: the ELF `<file>` was made from where the SELF `<file>` records its sha256
+///   ([`self_digest`]); else an image other than the one `<file>` holds, which a note names with
+///   the param words of each, since the title was changed after the `.esbak` was made and the store
+///   takes `<file>` as the title holds it; else (no SELF of its name) a backup nothing says more of.
+/// - An image that does not read, or is laid out for another platform than `platform`, is copied
+///   all the same and named in a note with why (the sweep lists the one unreadable and refuses the
+///   other).
+pub fn read_title(
+    dir: &Path,
+    keep: &[PathBuf],
+    platform: &str,
+) -> Result<atlas_project::Titled, String> {
+    use atlas_image::sce;
+    let read = |rel: &Path| {
+        let path = dir.join(rel);
+        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let words = |elf: &[u8]| match sce::param(elf) {
+        Some(p) => p
+            .words
+            .iter()
+            .map(|(at, w)| format!("0x{w:08x} at +0x{at:x}"))
+            .collect::<Vec<_>>()
+            .join(" and "),
+        None => "no param".to_string(),
+    };
+    let mut titled = atlas_project::Titled::default();
+    let (mut unread, mut other) = (Vec::new(), Vec::new());
+    for rel in keep {
+        let shown = rel.display().to_string();
+        if rel.extension().is_some_and(|e| e == BACKUP) {
+            let of = rel.with_extension("");
+            let named = of.display().to_string();
+            let backup = read(rel)?;
+            let digest = if keep.contains(&of) {
+                self_digest(&read(&of)?)
+            } else {
+                None
+            };
+            let sha = atlas_project::store::sha256_hex(&backup);
+            let why = match digest {
+                Some(d) if d == sha => {
+                    format!("the ELF {named} was made from: {named} records its sha256")
+                }
+                Some(d) => {
+                    let held = sce::unwrap_self(read(&of)?).map(|e| words(&e));
+                    titled.notes.push(format!(
+                        "{named} holds an image other than {shown}: {named} records sha256 {d}, \
+                         {shown} has {sha}; {named}'s param holds {}, {shown}'s {}. The title was \
+                         changed after {shown} was made; {named} is copied, as the title holds it",
+                        held.unwrap_or_else(|e| format!("nothing read ({e})")),
+                        words(&backup)
+                    ));
+                    format!("not the ELF {named} holds: see the note")
+                }
+                None => format!("a backup: no SELF {named} beside it says what it is"),
+            };
+            titled.left.push((rel.clone(), why));
+            continue;
+        }
+        if rel == Path::new(atlas_project::store::PARAM_SFO)
+            || rel == Path::new(atlas_project::store::PARAM_JSON)
+        {
+            continue;
+        }
+        match sce::unwrap_self(read(rel)?)
+            .and_then(|elf| sce::platform(&elf).map_err(|e| e.to_string()))
+        {
+            Ok(p) if p.name() == platform => {}
+            Ok(p) => other.push(format!("{shown} ({})", p.name())),
+            Err(why) => unread.push(format!("{shown} ({why})")),
+        }
+    }
+    if !unread.is_empty() {
+        titled.notes.push(format!(
+            "{} image(s) do not read and are copied unread: {}",
+            unread.len(),
+            unread.join(", ")
+        ));
+    }
+    if !other.is_empty() {
+        titled.notes.push(format!(
+            "{} image(s) are laid out for another platform than {platform}: {}; they are copied, \
+             and refused where they would be measured as {platform}'s",
+            other.len(),
+            other.join(", ")
+        ));
+    }
+    Ok(titled)
 }

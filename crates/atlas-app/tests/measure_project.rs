@@ -79,8 +79,13 @@ impl World {
             &atlas_app::commands::store::read_dump,
         )
         .expect("added");
-        st.add_callers(&s.0.join("apps"), Some("tinyapps"), None)
-            .expect("added");
+        st.add_callers(
+            &s.0.join("apps"),
+            Some("tinyapps"),
+            None,
+            &atlas_app::commands::store::read_title,
+        )
+        .expect("added");
 
         let project = s.0.join("project");
         std::fs::create_dir_all(&project).expect("mkdir");

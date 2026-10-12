@@ -11,5 +11,7 @@ publish = false
 [dependencies]
 atlas-shared = { path = "../atlas-shared" }
 serde.workspace = true
+# ATL-69: a PS5 title's sce_sys/param.json, its titleId.
+serde_json.workspace = true
 sha2 = "0.10"
 toml = "1"

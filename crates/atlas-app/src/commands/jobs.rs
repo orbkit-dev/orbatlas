@@ -586,11 +586,16 @@ fn started(
                 ),
                 None => None,
             };
-            let sfo = Path::new(&dir).join("sce_sys/param.sfo");
-            if given.is_none() && !sfo.is_file() {
+            let param = atlas_project::store::title_id(Path::new(&dir))
+                .map_err(|e| refused(Some("dir"), e.to_string()))?;
+            if given.is_none() && param.is_none() {
                 return Err(refused(
                     Some("id"),
-                    format!("{dir}: no sce_sys/param.sfo, so no title id; give the corpus an id"),
+                    format!(
+                        "{dir}: no {} or {}, so no title id; give the corpus an id",
+                        atlas_project::store::PARAM_SFO,
+                        atlas_project::store::PARAM_JSON
+                    ),
                 ));
             }
             if let Some(g) = &given {
@@ -608,7 +613,13 @@ fn started(
                     !shared.cancelled()
                 };
                 let added = store
-                    .add_callers_watched(Path::new(&dir), given.as_deref(), None, &watch)
+                    .add_callers_watched(
+                        Path::new(&dir),
+                        given.as_deref(),
+                        None,
+                        &super::store::read_title,
+                        &watch,
+                    )
                     .map_err(|e| e.to_string())?;
                 super::store::report(&added, io);
                 let group = added
