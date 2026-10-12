@@ -19,6 +19,9 @@ use atlas_shared::sce::{PT_SCE_MODULEPARAM, PT_SCE_PROCPARAM};
 
 const ORBI: u32 = 0x4942_524f;
 
+/// tiny.c with sceTinySdkSame, a gate whose arms differ in nothing measured (decision-23).
+const SAME: &[&str] = &["-DTINY_SDK_SAME"];
+
 /// A process param block: size, magic, the word at +0xc, the SDK.
 fn block(size: u64, magic: u32, word: u32, sdk: u32) -> Vec<u8> {
     let mut b = size.to_le_bytes().to_vec();
@@ -119,7 +122,8 @@ fn fixture() -> Fixture {
         N.fetch_add(1, Ordering::Relaxed)
     ));
     let scratch = Scratch(dir.clone());
-    let tiny = atlas_testkit::sce::build(&dir.join("tiny"), &[]).expect("tiny builds");
+    let tiny = atlas_testkit::sce::build_exporting(&dir.join("tiny"), SAME, &["sceTinySdkSame"])
+        .expect("tiny builds");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),
         firmware: Some("n/a: built from tests/synthetic/tiny.c".into()),
@@ -186,7 +190,8 @@ fn ids(v: &Value) -> Vec<String> {
 /// AC1 and AC2 over one corpus: each caller entry names its image's SDK; at the gated function the
 /// site below the threshold counts only toward the lower arm, the one above only as the record's
 /// own, and the module and the image with a wrong magic toward neither, which not_established says.
-/// The control for the division: an ungated function keeps every site.
+/// The control for the division: an ungated function keeps every site, and so does a gated one
+/// whose arms differ in nothing measured (decision-23).
 #[test]
 fn a_site_at_a_gated_function_counts_toward_the_arm_its_image_selects() {
     let f = fixture();
@@ -247,15 +252,40 @@ fn a_site_at_a_gated_function_counts_toward_the_arm_its_image_selects() {
             .is_some_and(|s| s.contains("2 call site(s)")),
         "{gated:#}"
     );
+    // decision-23 (owner, 2026-10-12): a gate whose arms differ in nothing measured keeps every
+    // site, whatever its image's SDK; sceTinySdkGate, whose arms differ, is the control above.
+    let same = &functions[atlas_shared::nid("sceTinySdkSame")];
+    assert_eq!(
+        json!([]),
+        f.measured["functions"][atlas_shared::nid("sceTinySdkSame")]["sdk_gates"]["differs"]
+    );
+    assert!(same.get("sdk_arms").is_none(), "{same:#}");
+    assert_eq!(
+        vec![
+            "BAD/eboot.bin".to_string(),
+            "HIGH/eboot.bin".to_string(),
+            "LOW/eboot.bin".to_string(),
+            "lib/tiny_caller.sprx".to_string()
+        ],
+        ids(&json!(same["callers"]
+            .as_array()
+            .expect("callers")
+            .iter()
+            .map(|c| c["id"].clone())
+            .collect::<Vec<_>>())),
+        "{same:#}"
+    );
 }
 
 /// A system module's site at a gated function counts toward no arm, in the callee's own file; the
-/// control, the same module's site at an ungated function, still counts.
+/// controls, the same module's sites at an ungated function and at a gate whose arms differ in
+/// nothing measured (decision-23), still count.
 #[test]
 fn a_system_module_site_counts_toward_no_arm() {
     let f = fixture();
     let dir = f._scratch.0.join("again");
-    let tiny = atlas_testkit::sce::build(&dir, &[]).expect("tiny builds");
+    let tiny =
+        atlas_testkit::sce::build_exporting(&dir, SAME, &["sceTinySdkSame"]).expect("tiny builds");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),
         firmware: Some("n/a: built from tests/synthetic/tiny.c".into()),
@@ -282,6 +312,11 @@ fn a_system_module_site_counts_toward_no_arm() {
         "{gated:#}"
     );
     assert!(gated["not_established"]["sdk_arm"].is_string(), "{gated:#}");
+    // decision-23: the module's site at a gate whose arms differ in nothing measured still counts.
+    let same = &doc["functions"][atlas_shared::nid("sceTinySdkSame")];
+    assert!(same["sdk_gates"].is_object(), "{same:#}");
+    assert!(same["callers"].is_array(), "{same:#}");
+    assert!(same.get("sdk_arms").is_none(), "{same:#}");
     let takes = &doc["functions"][atlas_shared::nid("sceTinyTakesPath")];
     assert!(takes["callers"].is_array(), "{takes:#}");
     assert!(takes["callers"][0].get("sdk").is_none(), "{takes:#}");

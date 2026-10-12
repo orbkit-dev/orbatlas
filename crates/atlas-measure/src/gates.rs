@@ -468,3 +468,39 @@ pub fn sdk_entries(
     }
     out
 }
+
+/// A direct transfer out of a function (ATL-60.1): a `call rel32`, or a `jmp` whose target lies
+/// outside the function's extent (a tail jump when it lands where another function starts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transfer {
+    /// The instruction, and its target.
+    pub from: u64,
+    pub to: u64,
+    /// A `jmp`, not a `call`.
+    pub jump: bool,
+}
+
+/// Every direct call and every direct jump out of the function `[address, address + size)`, in
+/// order. `None` when the function cannot be decoded. An indirect call or jump is not read.
+pub fn transfers(module: &Module, address: u64, size: u64) -> Option<Vec<Transfer>> {
+    let end = address.checked_add(size)?;
+    let insns = decode(module, address, size)?;
+    Some(
+        insns
+            .iter()
+            .filter_map(|i| {
+                let to = i.near_branch_target();
+                let jump = match i.code() {
+                    Code::Call_rel32_64 => false,
+                    Code::Jmp_rel32_64 | Code::Jmp_rel8_64 if !(address..end).contains(&to) => true,
+                    _ => return None,
+                };
+                Some(Transfer {
+                    from: i.ip(),
+                    to,
+                    jump,
+                })
+            })
+            .collect(),
+    )
+}

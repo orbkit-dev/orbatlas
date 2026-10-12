@@ -113,7 +113,7 @@ impl Checker {
         }
         let declared_sdk = func
             .get("sdk_gates")
-            .and_then(|g| self.sdk_gates(&join(at, "sdk_gates"), g));
+            .and_then(|g| self.sdk_gates(&join(at, "sdk_gates"), g, func["address"].as_str()));
         if let Some(arms) = func.get("sdk_arms") {
             self.sdk_arms(&join(at, "sdk_arms"), arms);
             if !func.contains_key("sdk_gates") {

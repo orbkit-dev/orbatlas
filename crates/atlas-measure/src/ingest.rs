@@ -874,7 +874,7 @@ fn measure_export(
         .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
     // ps4-abi ABI-112: a function whose run reaches an SDK gate is measured on the newest arm, the one
     // the headers declare (ps4-abi decision-29 §3), and each arm is run apart.
-    let found = m.reader.read(m.module, export, &first);
+    let found = m.reader.read(m.module, export);
     let gated_config;
     let (sig, base) = if found.is_empty() {
         (first, m.config)

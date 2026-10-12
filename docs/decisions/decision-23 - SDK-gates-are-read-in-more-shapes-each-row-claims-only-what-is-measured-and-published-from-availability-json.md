@@ -23,6 +23,11 @@ The owner settled each proposal, 2026-10-12 (E1–E8 in
 - **A row claims only what is measured.** Each row states its reading kind and, for an arm the
   probe never ran, "not run". It never claims behaviour. Each arm carries only the measured facts:
   floor, syscalls, stub_calls, end.
+- **A gate whose arms differ in nothing measured keeps its callers** (owner, 2026-10-12): each
+  site counts toward every arm, and the record's ceilings are made from all of them. Where the arms
+  differ in a measured fact (sceKernelGetModuleList), ps4-abi ABI-121's rule stays: a site counts
+  only toward the arm its image's SDK selects. The depth bound of six calls, and reading a gate from
+  the code whether or not the run reaches it (ATL-60.1), are the owner's too (2026-10-12).
 - **A statically linked copy is one entry** (sce::Json in libSceJson2 and 15 images): the code is
   listed once, with every image that carries it.
 - **A gate reached by no export** is listed apart, as unreachable from an export, never on a

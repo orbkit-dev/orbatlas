@@ -57,6 +57,37 @@ for a firmware other than the reference (11.00); on PS5, `measured/ps5/<name>.js
 
 `--check` compares the result with the file instead of writing it.
 
+## SDK gates
+
+A function's `sdk_gates` are the compares of the compiled SDK (`sceKernelGetCompiledSdkVersion`'s
+answer) with a constant, in the one shape `atlas-measure`'s gates.rs reads (decision-23), each arm
+run apart with the value planted. They are read from the code, not from the run: in the
+function's own code, and in every function of the image its code reaches through direct calls and
+tail jumps (ATL-60.1). A tail jump is a direct `jmp` out of the function it is in, to where another
+function starts (an export's `st_size` or an `.eh_frame` entry); a jump to anywhere else is not
+followed, nor is an indirect call or jump. A function whose gates cannot be read (an indirect jump
+in it) is passed through to the functions it calls.
+
+Each gate says in `reached` how its function is reached first: `own` (the function's own code),
+`call` or `tail_jump` (the last step), `depth`, the calls between the function's entry and it (a
+tail jump adds none), and `from`, the instruction that went in. The fewest calls win, then a call
+before a tail jump, then the lowest instruction.
+
+A function more than six calls deep is not read: six is the deepest any gate lies from an export
+in ATL-60's survey of the 11.00 store, which walked no deeper. The walk costs little (each
+function is read once per image); what a gate costs is its arms' runs, and those grow with the
+gated exports, not with the depth. In the 22 libraries measured today the deepest
+gate is three calls down on PS4 (sceAudioOutExPtOpen's) and one on PS5.
+
+A gate the run does not reach is read all the same, and its arms are run: where nothing measured
+differs between them, `differs` is empty. A gate written before ATL-60.1 has no `reached`.
+
+A gate's callers (ps4-abi ABI-121) are divided by arm only where its arms differ in a measured
+fact: a site then counts toward the arm its image's SDK selects, and a system module's site, which
+states no SDK, toward none (`sdk_arms`). A gate whose arms differ in nothing measured keeps its
+callers: each site counts toward every arm, and the record's ceilings are made from all of them, as
+at a function with no gate (decision-23, owner 2026-10-12).
+
 ## `--all`: measured/ regenerated
 
 `measure --all` regenerates every file of measured/, the way ps4-abi's ingest regenerated its own,

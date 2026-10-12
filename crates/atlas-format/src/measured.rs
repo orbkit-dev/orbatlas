@@ -1038,6 +1038,22 @@ pub struct Gate {
     pub call: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// How the record's run went into the function that holds the gate (ATL-60.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reached: Option<Reached>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// How a record's run went into the function that holds a gate (ATL-60.1): `own`, `call` or
+/// `tail_jump`; the calls between the record's entry and that function (a tail jump adds none);
+/// the instruction that went in, `None` for `own`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reached {
+    pub how: String,
+    pub depth: u64,
+    #[serde(default)]
+    pub from: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

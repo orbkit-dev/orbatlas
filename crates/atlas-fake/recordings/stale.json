@@ -516,7 +516,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 353904
+          "bytes": 354128
         },
         {
           "group": "ps5/firmware/7.00",
@@ -543,7 +543,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 9fb4a21ff0099ee6e9c74f7d58d251483efc1f7521afa4dc4c90fa444499ebfe: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4fcb379aeddc0af9d1a5da6c331326bce697c12db51a49a92178e6f35bf336ac: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -569,7 +569,7 @@
       {
         "library": "libSceTiny",
         "entries": 86,
-        "mean_percent": 23.857468,
+        "mean_percent": 23.83262,
         "tally": {
           "groups": [
             [
@@ -654,7 +654,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 353904
+          "bytes": 354128
         },
         {
           "group": "ps5/firmware/7.00",
@@ -669,7 +669,7 @@
       "dump": "../dump",
       "platform": "ps4",
       "files": 4,
-      "bytes": 353904,
+      "bytes": 354128,
       "notes": [
         "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
       ]
@@ -775,7 +775,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 353904 bytes copied and recorded in MANIFEST.tsv",
+              "<store>/ps4/firmware/9.00: 4 file(s), 354128 bytes copied and recorded in MANIFEST.tsv",
               "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "done": 4,
@@ -796,12 +796,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -832,7 +832,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 9fb4a21ff0099ee6e9c74f7d58d251483efc1f7521afa4dc4c90fa444499ebfe: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4fcb379aeddc0af9d1a5da6c331326bce697c12db51a49a92178e6f35bf336ac: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -858,7 +858,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.857468,
+                "mean_percent": 23.83262,
                 "tally": {
                   "groups": [
                     [
@@ -999,7 +999,7 @@
               "id": "tinyapps"
             },
             "lines": [
-              "<store>/ps4/callers/tinyapps: 1 file(s), 85480 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/callers/tinyapps: 1 file(s), 85600 bytes copied and recorded in MANIFEST.tsv"
             ],
             "done": 1,
             "total": 1,
@@ -1019,17 +1019,17 @@
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85480
+                  "bytes": 85600
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1060,7 +1060,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 9fb4a21ff0099ee6e9c74f7d58d251483efc1f7521afa4dc4c90fa444499ebfe: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4fcb379aeddc0af9d1a5da6c331326bce697c12db51a49a92178e6f35bf336ac: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1086,7 +1086,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.857468,
+                "mean_percent": 23.83262,
                 "tally": {
                   "groups": [
                     [
@@ -1233,17 +1233,17 @@
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85480
+                  "bytes": 85600
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1278,7 +1278,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 9fb4a21ff0099ee6e9c74f7d58d251483efc1f7521afa4dc4c90fa444499ebfe: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4fcb379aeddc0af9d1a5da6c331326bce697c12db51a49a92178e6f35bf336ac: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1301,7 +1301,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.857468,
+                "mean_percent": 23.83262,
                 "tally": {
                   "groups": [
                     [
@@ -1340,7 +1340,7 @@
               {
                 "library": "libSceTinyCaller",
                 "entries": 4,
-                "mean_percent": 15.975365,
+                "mean_percent": 17.898441,
                 "tally": {
                   "groups": [
                     [
@@ -1440,11 +1440,11 @@
             "total": 2,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 2 file(s), made with measuring digest 9fb4a21ff0099ee6e9c74f7d58d251483efc1f7521afa4dc4c90fa444499ebfe"
+              "message": "measured/ regenerated: 2 file(s), made with measuring digest 4fcb379aeddc0af9d1a5da6c331326bce697c12db51a49a92178e6f35bf336ac"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 9fb4a21ff0099ee6e9c74f7d58d251483efc1f7521afa4dc4c90fa444499ebfe"
+            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 4fcb379aeddc0af9d1a5da6c331326bce697c12db51a49a92178e6f35bf336ac"
           },
           "project": {
             "root": "tiny-stale",
@@ -1454,17 +1454,17 @@
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85480
+                  "bytes": 85600
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353904
+                  "bytes": 354128
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1510,7 +1510,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.940523,
+                "mean_percent": 23.915678,
                 "tally": {
                   "groups": [
                     [
@@ -1549,7 +1549,7 @@
               {
                 "library": "libSceTinyCaller",
                 "entries": 4,
-                "mean_percent": 15.975365,
+                "mean_percent": 17.898441,
                 "tally": {
                   "groups": [
                     [

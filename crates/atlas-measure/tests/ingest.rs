@@ -1246,7 +1246,6 @@ fn sdk_gates_are_read_and_each_arm_is_run_apart() {
         "sceTinySdkOtherCallee",
         "sceTinySdkCmpRegister",
         "sceTinySdkNoBranch",
-        "sceTinySdkUnreached",
     ] {
         let r = record(control);
         assert!(r.get("sdk_gates").is_none(), "{control}: {r:#}");
@@ -1256,6 +1255,113 @@ fn sdk_gates_are_read_and_each_arm_is_run_apart() {
         );
     }
     assert_eq!(check_value(&f.first.doc, true), Vec::new());
+}
+
+/// tiny.c built with -DTINY_SDK_REACH and an `.eh_frame_hdr` (ATL-60.1), measured.
+fn reach_fixture() -> &'static Value {
+    static REACH: OnceLock<Result<Value, String>> = OnceLock::new();
+    let built = REACH.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("ps4-abi-ingest-reach-{}", std::process::id()));
+        let built = atlas_testkit::sce::build_exporting(
+            &dir,
+            &[
+                "-DTINY_SDK_REACH",
+                "-fasynchronous-unwind-tables",
+                "-Wl,--eh-frame-hdr",
+            ],
+            &[
+                "sceTinySdkTailJump",
+                "sceTinySdkCallJump",
+                "sceTinySdkDeep",
+                "sceTinySdkDeepest",
+                "sceTinySdkPassThrough",
+                "sceTinySdkTooDeep",
+                "sceTinySdkJumpInto",
+                "sceTinySdkIndirect",
+            ],
+        )
+        .map(|module| run_ingest(&module).doc);
+        std::fs::remove_dir_all(&dir).ok();
+        built
+    });
+    match built {
+        Ok(doc) => doc,
+        Err(why) => panic!("atlas-testkit could not build tiny.c with -DTINY_SDK_REACH:\n{why}"),
+    }
+}
+
+/// ATL-60.1: a gate is read in every function the export's code reaches through direct calls and
+/// tail jumps, at most six calls deep, each with how it is reached, and its arms are run as a
+/// gate's own. The controls: one call deeper than the bound, and a jump that lands where no
+/// function starts, and a call through a register give no gate, though the run reaches the same
+/// one. A function whose own gates cannot be read (an indirect jump) is passed through.
+#[test]
+fn sdk_gates_are_read_through_tail_jumps_and_deeper_calls() {
+    let doc = reach_fixture();
+    let record = |name: &str| &doc["functions"][atlas_shared::nid(name)];
+    let gated = record("sceTinySdkGatedCallee")["address"].clone();
+    for (name, how, depth) in [
+        ("sceTinySdkGatedCallee", "own", 0),
+        ("sceTinySdkViaCallee", "call", 1),
+        ("sceTinySdkTailJump", "tail_jump", 0),
+        ("sceTinySdkCallJump", "tail_jump", 1),
+        ("sceTinySdkDeep", "call", 2),
+        ("sceTinySdkDeepest", "call", 6),
+        ("sceTinySdkPassThrough", "call", 2),
+    ] {
+        let r = record(name);
+        let g = &r["sdk_gates"];
+        let gates = g["gates"].as_array().expect("gates");
+        assert_eq!(1, gates.len(), "{name}: {r:#}");
+        assert_eq!(gated, gates[0]["in"], "{name}");
+        assert_eq!("0x05000000", gates[0]["threshold"], "{name}");
+        assert_eq!(serde_json::json!(how), gates[0]["reached"]["how"], "{name}");
+        assert_eq!(
+            serde_json::json!(depth),
+            gates[0]["reached"]["depth"],
+            "{name}"
+        );
+        assert_eq!(
+            how == "own",
+            gates[0]["reached"]["from"].is_null(),
+            "{name}"
+        );
+        // Each arm run apart, as at a gate of the export's own code: the run reaches the gate,
+        // and the arms differ in the stub each side calls.
+        let arms = g["arms"].as_array().expect("arms");
+        assert_eq!(2, arms.len(), "{name}");
+        assert_eq!(serde_json::json!([592]), arms[0]["syscalls"], "{name}");
+        assert_eq!(serde_json::json!([659]), arms[1]["syscalls"], "{name}");
+        assert_eq!(
+            "0x05000000", r["assumptions"]["compiled_sdk_version"],
+            "{name}"
+        );
+    }
+    // The call that went into the gate's function, named by its address.
+    let deep = &record("sceTinySdkDeep")["sdk_gates"]["gates"][0]["reached"]["from"];
+    assert!(deep.as_str().is_some_and(|a| a.starts_with("0x")), "{deep}");
+    // Read from the code, not from the ordinary run: a gate that run never reaches is read, and
+    // its arms are run; the path of ps4-abi ABI-30 that plants 0 reaches it, so the floors differ.
+    let unreached = &record("sceTinySdkUnreached")["sdk_gates"];
+    assert_eq!("call", unreached["gates"][0]["reached"]["how"]);
+    assert_eq!(serde_json::json!(["floor"]), unreached["differs"]);
+    for control in [
+        "sceTinySdkTooDeep",
+        "sceTinySdkJumpInto",
+        "sceTinySdkIndirect",
+    ] {
+        let r = record(control);
+        assert!(r.get("sdk_gates").is_none(), "{control}: {r:#}");
+        // The run went through the gate all the same: it reached the 659 stub's syscall.
+        let own: Vec<u64> = r["syscalls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s["nr"].as_u64())
+            .collect();
+        assert!(!own.is_empty(), "{control}: {r:#}");
+    }
+    assert_eq!(check_value(doc, true), Vec::new());
 }
 
 // --- stub calls (ps4-abi ABI-85, decision-27) --------------------------------------------------------------

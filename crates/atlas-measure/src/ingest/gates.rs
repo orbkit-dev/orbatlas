@@ -4,10 +4,16 @@
 //! SDK gates, read from the instruction stream, and each arm run (ps4-abi ABI-112, decision-29 §5).
 
 use super::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(super) const TASK_GATES: &str = "ABI-112";
-pub(super) const M_GATES: &str = "read from the instruction stream over the function's extent (its st_size, or \
-    for a function its run called, the .eh_frame entry starting there): lea rdi of a slot ([rbp+d], \
+pub(super) const M_GATES: &str = "read from the instruction stream over the extent (its st_size, else the \
+    .eh_frame entry starting there) of the function and of every function of the image its code \
+    reaches through a direct call, or a tail jump (a direct jmp out of the function it is in, to \
+    where another starts), at most 6 calls deep (a tail jump adds none), each with how it \
+    is reached first (reached: the fewest calls, a call before a tail jump, the lowest instruction); \
+    a function whose gates cannot be read is passed through: lea rdi of a slot ([rbp+d], \
     [rsp+d] or a rip-relative word); a direct call to sceKernelGetCompiledSdkVersion (its export or \
     its PLT entry, by NID); cmp dword [slot],imm, or mov r32,[slot] and cmp r32,imm; then jb, jae, \
     ja or jbe. The compare is reached only through the call, and on every path from the call to it \
@@ -22,12 +28,65 @@ pub(super) const A_GATES: &str =
     an SDK's version string is claimed. Each arm is the function run with \
     sceKernelGetCompiledSdkVersion answered instead of run: planted stored through its first \
     argument, 0 returned. The record's own facts are the declared arm's, the newest (decision-29 \
-    §3). A gate in a function the run called counts; one deeper does not, and one the run did not \
-    reach is not read";
+    §3). A gate is read from the code, whether or not the run reaches it; one deeper than 6 calls, \
+    or reached only through an indirect call or jump, is not read";
 pub(super) const M_ARMS: &str = "per arm, the run with that arm's value planted: its floor (over that run \
     and the paths of ABI-30 taken with the same value planted), the syscalls it reached and how it \
     ended; and the stub_calls of the function's own code (decision-27) that a path through that arm's side of each of its own gates reaches. differs names every one of these \
     that is not the same on every arm";
+
+/// The deepest call level from the export at which a gate is read (ATL-60.1): the deepest any
+/// gate lies from an export in the survey of the 11.00 store (ATL-60), which walked no deeper. The
+/// walk itself costs little; a deeper bound only adds gates no survey has seen. M_GATES and
+/// A_GATES state it (a test holds them to it).
+pub(super) const MAX_DEPTH: u32 = 6;
+
+/// How the export's run went into the function that holds a gate (ATL-60.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Reach {
+    /// The export's own code.
+    Own,
+    /// A direct call.
+    Call,
+    /// A direct jump out of the function it is in, to where another starts.
+    TailJump,
+}
+
+/// Where the run first went into a gate's function: the calls between the export's entry and it
+/// (a tail jump adds none), how, and from which instruction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Reached {
+    pub(super) depth: u32,
+    pub(super) how: Reach,
+    pub(super) from: Option<u64>,
+}
+
+impl Reached {
+    const OWN: Reached = Reached {
+        depth: 0,
+        how: Reach::Own,
+        from: None,
+    };
+
+    fn to_json(self) -> Value {
+        json!({
+            "how": match self.how {
+                Reach::Own => "own",
+                Reach::Call => "call",
+                Reach::TailJump => "tail_jump",
+            },
+            "depth": self.depth,
+            "from": self.from.map(|a| format!("{a:#x}")),
+        })
+    }
+}
+
+/// A gate, and how the export's run reached its function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Found {
+    pub(super) gate: crate::gates::Gate,
+    pub(super) reached: Reached,
+}
 
 /// Where a call to the SDK function goes in this image, and the extents of its functions.
 pub(super) struct SdkReader {
@@ -36,6 +95,16 @@ pub(super) struct SdkReader {
     functions: BTreeMap<u64, u64>,
     /// `st_size` of every export with one, by address.
     sizes: BTreeMap<u64, u64>,
+    /// Each function's direct transfers out and its gates, read once per image (`None`: the
+    /// function does not decode).
+    read: RefCell<BTreeMap<u64, Rc<Option<Read>>>>,
+}
+
+/// What [`SdkReader`] reads of one function.
+struct Read {
+    transfers: Vec<crate::gates::Transfer>,
+    /// `None` where the gates cannot be read (an indirect jump): its transfers are still followed.
+    gates: Option<Vec<crate::gates::Gate>>,
 }
 
 impl SdkReader {
@@ -59,40 +128,94 @@ impl SdkReader {
             entries,
             functions,
             sizes,
+            read: RefCell::default(),
         }
     }
 
-    /// The gates in the function's own code and in every function of this image its run called
-    /// directly, sorted.
-    pub(super) fn read(
-        &self,
-        module: &Module,
-        export: &sce::Export,
-        run: &atlas_probe::Signature,
-    ) -> Vec<crate::gates::Gate> {
+    /// The extent of the function starting at `at`: an export's `st_size`, else its `.eh_frame`
+    /// entry. `None` where no function starts there.
+    fn extent(&self, at: u64) -> Option<u64> {
+        self.sizes
+            .get(&at)
+            .copied()
+            .or_else(|| self.functions.get(&at).map(|end| end.saturating_sub(at)))
+            .filter(|&size| size > 0)
+    }
+
+    fn function(&self, module: &Module, at: u64, size: u64) -> Rc<Option<Read>> {
+        if let Some(r) = self.read.borrow().get(&at) {
+            return Rc::clone(r);
+        }
+        let r = Rc::new(
+            crate::gates::transfers(module, at, size).map(|transfers| Read {
+                transfers,
+                gates: crate::gates::gates(module, at, size, &self.entries),
+            }),
+        );
+        self.read.borrow_mut().insert(at, Rc::clone(&r));
+        r
+    }
+
+    /// Every function of this image the export's code reaches through direct calls and tail jumps,
+    /// its own first, each with how it is reached: the fewest calls, then a call before a tail
+    /// jump, then the lowest instruction (ATL-60.1). A transfer goes into a function when its
+    /// target is where one starts (an export's `st_size` or an `.eh_frame` entry); a jump does so
+    /// only from outside the function it is in. A function deeper than [`MAX_DEPTH`] calls, or
+    /// reached only through one that does not decode, is not reached; one whose gates cannot be
+    /// read (an indirect jump) is passed through.
+    fn reached(&self, module: &Module, export: &sce::Export) -> BTreeMap<u64, Reached> {
+        let mut out = BTreeMap::new();
+        let mut queue = BTreeSet::from([(Reached::OWN, export.address, export.size)]);
+        while let Some((reached, at, size)) = queue.pop_first() {
+            if out.contains_key(&at) {
+                continue;
+            }
+            out.insert(at, reached);
+            let read = self.function(module, at, size);
+            for t in read.iter().flat_map(|r| &r.transfers) {
+                if self.entries.contains(&t.to) || out.contains_key(&t.to) {
+                    continue;
+                }
+                let Some(to_size) = self.extent(t.to) else {
+                    continue;
+                };
+                let depth = reached.depth + u32::from(!t.jump);
+                if depth > MAX_DEPTH {
+                    continue;
+                }
+                let how = if t.jump { Reach::TailJump } else { Reach::Call };
+                let next = Reached {
+                    depth,
+                    how,
+                    from: Some(t.from),
+                };
+                queue.insert((next, t.to, to_size));
+            }
+        }
+        out
+    }
+
+    /// The gates in the export's own code and in every function of this image it reaches
+    /// ([`Self::reached`]), each with how its function is reached, sorted.
+    pub(super) fn read(&self, module: &Module, export: &sce::Export) -> Vec<Found> {
         if self.entries.is_empty() {
             return Vec::new();
         }
-        let mut extents = BTreeMap::from([(export.address, export.size)]);
-        for target in run.calls.iter().filter_map(|c| c.target) {
-            if self.entries.contains(&target) {
-                continue;
-            }
-            let size = self.sizes.get(&target).copied().or_else(|| {
-                self.functions
-                    .get(&target)
-                    .map(|end| end.saturating_sub(target))
-            });
-            if let Some(size) = size {
-                extents.entry(target).or_insert(size);
+        let mut out: Vec<Found> = Vec::new();
+        for (at, reached) in self.reached(module, export) {
+            let size = if at == export.address {
+                export.size
+            } else {
+                self.extent(at).unwrap_or(0)
+            };
+            if let Some(r) = self.function(module, at, size).as_ref() {
+                out.extend(r.gates.iter().flatten().map(|gate| Found {
+                    gate: gate.clone(),
+                    reached,
+                }));
             }
         }
-        let mut out: Vec<crate::gates::Gate> = extents
-            .iter()
-            .filter_map(|(&at, &size)| crate::gates::gates(module, at, size, &self.entries))
-            .flatten()
-            .collect();
-        out.sort_by_key(|g| (g.function, g.compare, g.call));
+        out.sort_by_key(|f| (f.gate.function, f.gate.compare, f.gate.call));
         out
     }
 
@@ -110,8 +233,8 @@ impl SdkReader {
     }
 }
 
-pub(super) fn thresholds(gates: &[crate::gates::Gate]) -> BTreeSet<u32> {
-    gates.iter().map(|g| g.threshold).collect()
+pub(super) fn thresholds(found: &[Found]) -> BTreeSet<u32> {
+    found.iter().map(|f| f.gate.threshold).collect()
 }
 
 pub(super) fn arm_key(arm: (Option<u32>, Option<u32>)) -> Value {
@@ -125,7 +248,7 @@ pub(super) fn arm_key(arm: (Option<u32>, Option<u32>)) -> Value {
 pub(super) fn sdk_gate_facts(
     module: &Module,
     export: &sce::Export,
-    found: &[crate::gates::Gate],
+    found: &[Found],
     reader: &SdkReader,
     prober: &mut Prober,
     config: &ProbeConfig,
@@ -134,7 +257,7 @@ pub(super) fn sdk_gate_facts(
     let sdk_nid = sce::nid(crate::gates::SDK_FUNCTION);
     let gates: Vec<Value> = found
         .iter()
-        .map(|g| {
+        .map(|Found { gate: g, reached }| {
             json!({
                 "in": format!("{:#x}", g.function),
                 "call": format!("{:#x}", g.call),
@@ -148,11 +271,13 @@ pub(super) fn sdk_gate_facts(
                 "substituted": g.substituted.iter().map(|(at, v)| json!({
                     "at": format!("{at:#x}"), "value": atlas_format::conventions::hex32(*v),
                 })).collect::<Vec<_>>(),
+                "reached": reached.to_json(),
             })
         })
         .collect();
     let own: Vec<&crate::gates::Gate> = found
         .iter()
+        .map(|f| &f.gate)
         .filter(|g| g.function == export.address)
         .collect();
     let stubs =
@@ -251,4 +376,16 @@ pub(super) fn sdk_gate_facts(
             newest
         ))),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The method and the assumptions state the bound the reading applies.
+    #[test]
+    fn the_method_states_the_depth_bound() {
+        assert!(M_GATES.contains(&format!("at most {MAX_DEPTH} calls deep")));
+        assert!(A_GATES.contains(&format!("deeper than {MAX_DEPTH} calls")));
+    }
 }

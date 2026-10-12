@@ -12,7 +12,9 @@ pub(super) const M_ARM_CALLERS: &str = "each caller image's SDK read from its pr
     whose interval holds its image's SDK, and each arm's ceiling is decision-7's over its own sites \
     alone. The record's own callers and ceilings are the declared arm's";
 pub(super) const A_ARM_CALLERS: &str =
-    "that a process runs the arm its own image's SDK selects. A module has \
+    "that a process runs the arm its own image's SDK selects. Callers are divided only at a gate \
+    whose arms differ in a measured fact: where they differ in none, every site counts toward \
+    every arm (decision-23). A module has \
     no process param: it runs in whichever process loaded it, so its sites count toward no arm";
 
 /// A half-open interval of the raw SDK value, `None` for an open end (ps4-abi decision-29 §5).
@@ -24,10 +26,18 @@ pub(super) fn sdk_bound(v: &Value) -> Option<u32> {
         .and_then(|h| u32::from_str_radix(h, 16).ok())
 }
 
-/// The arms of every gated function, lowest first, from its `sdk_gates` (ps4-abi ABI-112).
+/// The arms of every gated function whose callers are divided by arm, lowest first, from its
+/// `sdk_gates` (ps4-abi ABI-112). A gate whose arms differ in no measured fact (`differs` empty)
+/// keeps its callers: each counts toward every arm, so none is divided (owner, 2026-10-12,
+/// decision-23).
 pub(crate) fn gated_arms(functions: &Map<String, Value>) -> BTreeMap<String, Vec<Arm>> {
     functions
         .iter()
+        .filter(|(_, r)| {
+            r["sdk_gates"]["differs"]
+                .as_array()
+                .is_some_and(|d| !d.is_empty())
+        })
         .filter_map(|(nid, r)| {
             let arms: Vec<Arm> = r["sdk_gates"]["arms"]
                 .as_array()?

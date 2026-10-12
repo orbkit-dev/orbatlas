@@ -373,8 +373,9 @@ __asm__(".text\n"
  *   sceTinySdkCmpRegister   the control: the constant compared from a register.
  *   sceTinySdkNoBranch      the control: setae on the compare, so no branch follows it; the
  *                           function still branches later, on what setae left.
- *   sceTinySdkUnreached     the control: calls tiny_sdk_gated only when its first argument is 0,
- *                           which the ordinary run never plants.
+ *   sceTinySdkUnreached     calls tiny_sdk_gated only when its first argument is 0, which the
+ *                           ordinary run never plants: the gate is read from the code all the same
+ *                           (ATL-60.1), and the path that plants 0 tells its arms apart by floor.
  */
 #define TINY_GATE_BODY(name, callee, read)                                                          \
 	name ":\n"                                                                                   \
@@ -447,6 +448,61 @@ __asm__(".text\n"
 	"1:	pop %rbp\n"
 	"	ret\n"
 	".size sceTinySdkUnreached, .-sceTinySdkUnreached\n");
+
+#ifdef TINY_SDK_REACH
+/* ATL-60.1: a gate reached through a tail jump and more than one call deep. Built with
+ * -fasynchronous-unwind-tables and --eh-frame-hdr, so that the unexported functions below have the
+ * extents .eh_frame gives the firmware's. Every tiny_sdk_mid<n> calls tiny_sdk_mid<n-1>, and
+ * tiny_sdk_mid1 calls tiny_sdk_gated (sceTinySdkGatedCallee's gate).
+ *
+ *   sceTinySdkTailJump    jmp tiny_sdk_gated: the gate reached by a tail jump, no call deep.
+ *   sceTinySdkCallJump    calls tiny_sdk_jumps, which jumps to tiny_sdk_gated: one call deep, the
+ *                         last step a tail jump.
+ *   sceTinySdkDeep        calls tiny_sdk_mid1: two calls deep.
+ *   sceTinySdkDeepest     calls tiny_sdk_mid5: six calls deep, the deepest read.
+ *   sceTinySdkPassThrough calls tiny_sdk_switch, which holds an indirect jump (so its own gates are
+ *                         not read) and calls tiny_sdk_gated: two calls deep, passed through.
+ *   sceTinySdkTooDeep     the control: calls tiny_sdk_mid6, seven calls deep, so no gate is read.
+ *   sceTinySdkIndirect    the control: calls tiny_sdk_gated through a register, so no gate is read,
+ *                         though the run reaches it.
+ *   sceTinySdkJumpInto    the control: jumps into tiny_sdk_jumps past its start, where no function
+ *                         starts, so no gate is read, though the run reaches the same gate.
+ */
+#define TINY_REACH_FN(name, body)                                                                   \
+	".type " name ", @function\n" name ":\n"                                                     \
+	"	.cfi_startproc\n" body "	.cfi_endproc\n"                                           \
+	".size " name ", .-" name "\n"
+#define TINY_REACH_CALLS(name, callee)                                                              \
+	TINY_REACH_FN(name, "	push %rbp\n	mov %rsp, %rbp\n	call " callee "\n	pop %rbp\n	ret\n")
+
+__asm__(".text\n"
+	TINY_REACH_CALLS("tiny_sdk_mid1", "tiny_sdk_gated")
+	TINY_REACH_CALLS("tiny_sdk_mid2", "tiny_sdk_mid1")
+	TINY_REACH_CALLS("tiny_sdk_mid3", "tiny_sdk_mid2")
+	TINY_REACH_CALLS("tiny_sdk_mid4", "tiny_sdk_mid3")
+	TINY_REACH_CALLS("tiny_sdk_mid5", "tiny_sdk_mid4")
+	TINY_REACH_CALLS("tiny_sdk_mid6", "tiny_sdk_mid5")
+	TINY_REACH_FN("tiny_sdk_switch", "	push %rbp\n	mov %rsp, %rbp\n	lea 1f(%rip), %rax\n"
+		"	jmp *%rax\n1:	call tiny_sdk_gated\n	pop %rbp\n	ret\n")
+	TINY_REACH_FN("tiny_sdk_jumps", "	nop\ntiny_sdk_jumps_inside:\n	jmp tiny_sdk_gated\n")
+	".globl sceTinySdkTailJump\n"
+	TINY_REACH_FN("sceTinySdkTailJump", "	jmp tiny_sdk_gated\n")
+	".globl sceTinySdkCallJump\n"
+	TINY_REACH_CALLS("sceTinySdkCallJump", "tiny_sdk_jumps")
+	".globl sceTinySdkDeep\n"
+	TINY_REACH_CALLS("sceTinySdkDeep", "tiny_sdk_mid1")
+	".globl sceTinySdkDeepest\n"
+	TINY_REACH_CALLS("sceTinySdkDeepest", "tiny_sdk_mid5")
+	".globl sceTinySdkPassThrough\n"
+	TINY_REACH_CALLS("sceTinySdkPassThrough", "tiny_sdk_switch")
+	".globl sceTinySdkTooDeep\n"
+	TINY_REACH_CALLS("sceTinySdkTooDeep", "tiny_sdk_mid6")
+	".globl sceTinySdkIndirect\n"
+	TINY_REACH_FN("sceTinySdkIndirect", "	push %rbp\n	mov %rsp, %rbp\n	lea tiny_sdk_gated(%rip), %rax\n"
+		"	call *%rax\n	pop %rbp\n	ret\n")
+	".globl sceTinySdkJumpInto\n"
+	TINY_REACH_FN("sceTinySdkJumpInto", "	jmp tiny_sdk_jumps_inside\n"));
+#endif
 
 /* ps4-abi ABI-77: where a field's contents go, each beside a control.
  *
@@ -1186,6 +1242,28 @@ int32_t sceTinySplitsSlot(int32_t fd)
 {
 	return tiny_split_slot(fd) + 1; /* not a tail call */
 }
+#endif
+
+#ifdef TINY_SDK_SAME
+/* decision-23 (owner, 2026-10-12): sceTinySdkSame holds an exact gate (cmp with 0x05000000, jb)
+ * whose two sides do the same, so its arms differ in no measured fact and it keeps its callers. */
+__asm__(".text\n"
+	".globl sceTinySdkSame\n"
+	".type sceTinySdkSame, @function\n"
+	"sceTinySdkSame:\n"
+	"	push %rbp\n"
+	"	mov %rsp, %rbp\n"
+	"	sub $16, %rsp\n"
+	"	lea -0x4(%rbp), %rdi\n"
+	"	call tiny_sdk_version\n"
+	"	cmpl $0x5000000, -0x4(%rbp)\n"
+	"	jb 1f\n"
+	"	nop\n"
+	"1:	xor %eax, %eax\n"
+	"	add $16, %rsp\n"
+	"	pop %rbp\n"
+	"	ret\n"
+	".size sceTinySdkSame, .-sceTinySdkSame\n");
 #endif
 
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */

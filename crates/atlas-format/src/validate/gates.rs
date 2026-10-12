@@ -48,7 +48,13 @@ impl Checker {
 
     /// `sdk_gates` (ps4-abi ABI-112, decision-29 §5): the gates read from the instruction stream, and the
     /// facts of each arm apart. Returns the declared arm's planted value when the record is whole.
-    pub(super) fn sdk_gates(&mut self, at: &str, value: &Value) -> Option<String> {
+    /// `address` is the record's own: a gate reached `own` lies in it, and no other.
+    pub(super) fn sdk_gates(
+        &mut self,
+        at: &str,
+        value: &Value,
+        address: Option<&str>,
+    ) -> Option<String> {
         let g = self.obj(
             at,
             value,
@@ -67,7 +73,7 @@ impl Checker {
         for key in ["method", "arms_method", "assumes", "task"] {
             self.string_if(at, g, key, Shape::Any);
         }
-        let thresholds = self.sdk_gate_list(&join(at, "gates"), g.get("gates"));
+        let thresholds = self.sdk_gate_list(&join(at, "gates"), g.get("gates"), address);
         // The arms tile the raw values, cut at exactly the gates' thresholds, lowest first.
         let base = join(at, "arms");
         let arms = self.array(&base, g.get("arms"), true)?;
@@ -180,7 +186,12 @@ impl Checker {
 
     /// `sdk_gates.gates`, each gate's threshold the cut its constant and branch make. Returns the
     /// thresholds.
-    pub(super) fn sdk_gate_list(&mut self, base: &str, value: Option<&Value>) -> BTreeSet<u32> {
+    pub(super) fn sdk_gate_list(
+        &mut self,
+        base: &str,
+        value: Option<&Value>,
+        address: Option<&str>,
+    ) -> BTreeSet<u32> {
         let mut thresholds = BTreeSet::new();
         for (i, gate) in self
             .array(base, value, true)
@@ -204,7 +215,7 @@ impl Checker {
                     "threshold",
                     "substituted",
                 ],
-                &[],
+                &["reached"],
             ) else {
                 continue;
             };
@@ -239,6 +250,10 @@ impl Checker {
                 }
                 thresholds.insert(t);
             }
+            if let Some(r) = gate.get("reached") {
+                let own = address.is_some() && gate["in"].as_str() == address;
+                self.sdk_reached(&join(&at, "reached"), r, own);
+            }
             let sub = join(&at, "substituted");
             for (k, s) in self
                 .array(&sub, gate.get("substituted"), false)
@@ -254,6 +269,36 @@ impl Checker {
             }
         }
         thresholds
+    }
+
+    /// A gate's `reached` (ATL-60.1): how the record's run went into the function that holds it.
+    /// `own` is the record's own function, at depth 0 and from no instruction; `call` is at least
+    /// one call deep; a `tail_jump` adds no call. `own` says the gate lies in the record's
+    /// function, and every other way says it does not.
+    fn sdk_reached(&mut self, at: &str, value: &Value, in_own: bool) {
+        let Some(r) = self.obj(at, value, &["how", "depth", "from"], &[]) else {
+            return;
+        };
+        self.string_if(at, r, "how", Shape::OneOf(&["own", "call", "tail_jump"]));
+        self.integer(&join(at, "depth"), r.get("depth"), 0);
+        if !r["from"].is_null() {
+            self.string_if(at, r, "from", Shape::Address);
+        }
+        let (how, depth) = (r["how"].as_str(), r["depth"].as_u64());
+        let ok = match how {
+            Some("own") => in_own && depth == Some(0) && r["from"].is_null(),
+            Some("call") => !in_own && depth.is_some_and(|d| d >= 1) && r["from"].is_string(),
+            Some("tail_jump") => !in_own && depth.is_some() && r["from"].is_string(),
+            _ => true,
+        };
+        if !ok {
+            self.fault(
+                at,
+                "bad-reached",
+                "own: the record's function, depth 0, from null; call: another function, depth 1 \
+                 or more, from the call; tail_jump: another function, from the jump",
+            );
+        }
     }
 
     /// `sdk_arms` (ps4-abi ABI-121): a gated function's call sites of the arms below the declared one, each

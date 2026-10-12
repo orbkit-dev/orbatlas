@@ -1016,6 +1016,56 @@ fn with_sdk_gates() -> Value {
     doc
 }
 
+/// ATL-60.1: how a gate's function is reached, `own` in the record's function and every other way
+/// in another. Each control breaks one rule of it and is refused; a gate written before ATL-60.1,
+/// with no `reached`, is still read.
+#[test]
+fn an_sdk_gates_reached_is_accepted_and_a_broken_one_refused() {
+    let with = |reached: Value, own: bool| {
+        let mut doc = with_sdk_gates();
+        let address = doc["functions"][FN2]["address"].clone();
+        let gate = &mut doc["functions"][FN2]["sdk_gates"]["gates"][0];
+        gate["in"] = if own { address } else { json!("0x9990") };
+        gate["reached"] = reached;
+        doc
+    };
+    accept(
+        &with(json!({"how": "own", "depth": 0, "from": null}), true),
+        false,
+    );
+    accept(
+        &with(json!({"how": "call", "depth": 2, "from": "0x2c7d0"}), false),
+        false,
+    );
+    accept(
+        &with(
+            json!({"how": "tail_jump", "depth": 0, "from": "0x2c7d0"}),
+            false,
+        ),
+        false,
+    );
+    let at = "sdk_gates.gates[0].reached";
+    for (reached, own) in [
+        // own, but the gate lies in another function
+        (json!({"how": "own", "depth": 0, "from": null}), false),
+        // own, deeper than the record's own code
+        (json!({"how": "own", "depth": 1, "from": null}), true),
+        // a call into the record's own function
+        (json!({"how": "call", "depth": 1, "from": "0x2c7d0"}), true),
+        // a call that adds no call
+        (json!({"how": "call", "depth": 0, "from": "0x2c7d0"}), false),
+        // a tail jump from no instruction
+        (json!({"how": "tail_jump", "depth": 0, "from": null}), false),
+    ] {
+        reject(&with(reached.clone(), own), "bad-reached", at);
+    }
+    reject(
+        &with(json!({"how": "jump", "depth": 0, "from": "0x2c7d0"}), false),
+        "bad-value",
+        "sdk_gates.gates[0].reached.how",
+    );
+}
+
 /// ps4-abi ABI-125: an arm whose floor only a use through memory gave says which arguments. The controls:
 /// an argument at or above the arm's floor, and an empty list, are refused.
 #[test]

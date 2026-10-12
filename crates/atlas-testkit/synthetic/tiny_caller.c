@@ -7,7 +7,8 @@
  *
  *   sceTinyCallerOne  calls sceTinyTakesPath once.
  *   sceTinyCallerTwo  calls sceTinyPassesSecond, then sceTinyTakesPath.
- *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ps4-abi ABI-121).
+ *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ps4-abi ABI-121), and
+ *                       sceTinySdkSame, whose arms differ in nothing measured.
  *   sceTinyCallerNone  calls sceTinyStateGet twice with no argument: at the second, every
  *                     argument register still holds what the first call clobbered, so it is
  *                     measured with exactly 0 arguments (ATL-76).
@@ -45,12 +46,14 @@ int32_t sceTinyCallerTwo(int32_t a, const char *p)
 	return r + sceTinyTakesPath(p) + gCallerCounter;
 }
 
-/* ps4-abi ABI-121: a call to sceTinySdkGate, which branches on the calling process's SDK. */
+/* ps4-abi ABI-121: a call to sceTinySdkGate, which branches on the calling process's SDK, and one to
+ * sceTinySdkSame, whose gate's arms differ in nothing measured (decision-23). */
 extern int32_t sceTinySdkGate(int32_t a, int32_t *p);
+extern int32_t sceTinySdkSame(void);
 
 int32_t sceTinyCallerGated(int32_t *p)
 {
-	return sceTinySdkGate(1, p) + gCallerCounter; /* not a tail call */
+	return sceTinySdkGate(1, p) + sceTinySdkSame() + gCallerCounter; /* not a tail call */
 }
 
 /* ATL-76: a call passing nothing after a call, so sceTinyStateGet is measured with exactly 0
