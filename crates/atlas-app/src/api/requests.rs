@@ -159,6 +159,13 @@ pub(crate) enum Req {
         from: String,
         offer: Box<crate::take::Offer>,
     },
+    /// ATL-73: this platform's entry taken into `to`'s names, as it was offered.
+    TakeThere {
+        lib: String,
+        nid: String,
+        to: String,
+        offer: Box<crate::take::Offer>,
+    },
     /// A data object's name or type, in names/ by its NID (ATL-16).
     Object {
         lib: String,
@@ -256,6 +263,7 @@ impl Req {
             | Req::Paragraph { lib, .. }
             | Req::Ready { lib, .. }
             | Req::Take { lib, .. }
+            | Req::TakeThere { lib, .. }
             | Req::Constant { lib, .. }
             | Req::TakeSuggestion { lib, .. }
             | Req::AcceptFlow { lib, .. }
@@ -319,6 +327,7 @@ impl App {
             | Edit::TakeFreebsd { .. } => self.layout_requests(edit),
             Edit::MoveToStructures { layout } => self.move_requests(layout),
             Edit::Take { function, from } => self.take_requests(function, from),
+            Edit::TakeThere { function, to } => self.take_there_requests(function, to),
             Edit::Local(_)
             | Edit::Value { .. }
             | Edit::SplitLocal { .. }

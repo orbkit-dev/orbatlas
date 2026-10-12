@@ -17334,6 +17334,24 @@
     ],
     [
       {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "to",
+            "why": "ps5 does not measure every fact of Zvyo9tPRsR8 the same: its entry is taken there from ps5's own side"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "take",
         "function": {
           "library": "libSceTiny",
@@ -17360,6 +17378,19 @@
     ],
     [
       {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "to": "ps5"
+      },
+      {
+        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its sources (from: ps4)"
+      }
+    ],
+    [
+      {
         "edit": "take",
         "function": {
           "library": "libSceTiny",
@@ -17369,6 +17400,55 @@
       },
       {
         "Ok": "ps5's entry taken: the return type, 1 parameter, with its sources (from: ps5)"
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "to": "ps5"
+      },
+      {
+        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its sources (from: ps4)"
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "to",
+            "why": "nothing to take to ps5: this entry holds nothing past its name, or ps5 holds an entry of its own or this one already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "to",
+            "why": "nothing to take to ps5: this entry holds nothing past its name, or ps5 holds an entry of its own or this one already"
+          }
+        }
       }
     ],
     [
@@ -17435,6 +17515,28 @@
     ],
     [
       {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "to": "ps5"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g from"
+            ],
+            "platform": "ps5"
+          }
+        ]
+      }
+    ],
+    [
+      {
         "edit": "take",
         "function": {
           "library": "libSceTiny",
@@ -17450,6 +17552,28 @@
             "parts": [
               "functions Fy0Ob1yWhY8 from"
             ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "to": "ps5"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Fy0Ob1yWhY8 from"
+            ],
+            "platform": "ps5"
           }
         ]
       }
@@ -106037,6 +106161,24 @@
     ],
     [
       {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "a take_there edit changes no function's entry: nothing to preview"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "take",
         "function": {
           "library": "libSceTiny",
@@ -107330,6 +107472,24 @@
     ],
     [
       {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "a take_there edit changes no function's entry: nothing to preview"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "take",
         "function": {
           "library": "libSceTiny",
@@ -107973,6 +108133,60 @@
                 }
               ]
             }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "a take_there edit changes no function's entry: nothing to preview"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "a take_there edit changes no function's entry: nothing to preview"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "a take_there edit changes no function's entry: nothing to preview"
           }
         }
       }
@@ -108830,7 +109044,14 @@
           {
             "platform": "ps5",
             "firmware": "7.00",
-            "is": "same"
+            "is": "same",
+            "send": {
+              "holds": {
+                "returns": true,
+                "params": 1
+              },
+              "there": "nothing"
+            }
           }
         ]
       }
@@ -108852,6 +109073,13 @@
                 "params": 1
               },
               "here": "own"
+            },
+            "send": {
+              "holds": {
+                "returns": true,
+                "params": 1
+              },
+              "there": "changed"
             }
           }
         ]
@@ -128398,6 +128626,24 @@
           ],
           [
             {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Zvyo9tPRsR8"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": "to",
+                  "why": "ps4 does not measure every fact of Zvyo9tPRsR8 the same: its entry is taken there from ps4's own side"
+                }
+              }
+            }
+          ],
+          [
+            {
               "edit": "take",
               "function": {
                 "library": "libSceTiny",
@@ -128407,6 +128653,19 @@
             },
             {
               "Ok": "ps4's entry taken: the return type, 1 parameter, with its sources (from: ps4)"
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "daSK3+x2RDQ"
+              },
+              "to": "ps4"
+            },
+            {
+              "Ok": "ps5's entry taken to ps4: the return type, 1 parameter, with its sources (from: ps5)"
             }
           ],
           [
@@ -128437,6 +128696,24 @@
           ],
           [
             {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "y8KQ-PJxzxI"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": "to",
+                  "why": "nothing to take to ps4: this entry holds nothing past its name, or ps4 holds an entry of its own or this one already"
+                }
+              }
+            }
+          ],
+          [
+            {
               "edit": "take",
               "function": {
                 "library": "libSceTiny",
@@ -128449,6 +128726,42 @@
                 "refused": {
                   "field": "from",
                   "why": "ps4 has no entry of daSK3+x2RDQ to take: an entry is offered where the function is measured there and its entry there holds more than its name"
+                }
+              }
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "MJ0kZzetO8g"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": "to",
+                  "why": "nothing to take to ps4: this entry holds nothing past its name, or ps4 holds an entry of its own or this one already"
+                }
+              }
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": "to",
+                  "why": "nothing to take to ps4: this entry holds nothing past its name, or ps4 holds an entry of its own or this one already"
                 }
               }
             }
@@ -128472,6 +128785,28 @@
                   "parts": [
                     "functions y8KQ-PJxzxI from"
                   ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "daSK3+x2RDQ"
+              },
+              "to": "ps4"
+            },
+            {
+              "files": [
+                {
+                  "library": "libSceTiny",
+                  "file": "names",
+                  "parts": [
+                    "functions daSK3+x2RDQ from"
+                  ],
+                  "platform": "ps4"
                 }
               ]
             }
@@ -204749,6 +205084,24 @@
           ],
           [
             {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Zvyo9tPRsR8"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": null,
+                  "why": "a take_there edit changes no function's entry: nothing to preview"
+                }
+              }
+            }
+          ],
+          [
+            {
               "edit": "take",
               "function": {
                 "library": "libSceTiny",
@@ -205412,6 +205765,24 @@
                       }
                     ]
                   }
+                }
+              }
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "daSK3+x2RDQ"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": null,
+                  "why": "a take_there edit changes no function's entry: nothing to preview"
                 }
               }
             }
@@ -206727,6 +207098,24 @@
           ],
           [
             {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "y8KQ-PJxzxI"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": null,
+                  "why": "a take_there edit changes no function's entry: nothing to preview"
+                }
+              }
+            }
+          ],
+          [
+            {
               "edit": "take",
               "function": {
                 "library": "libSceTiny",
@@ -206739,6 +207128,42 @@
                 "refused": {
                   "field": "from",
                   "why": "ps4 has no entry of daSK3+x2RDQ to take: an entry is offered where the function is measured there and its entry there holds more than its name"
+                }
+              }
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "MJ0kZzetO8g"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": null,
+                  "why": "a take_there edit changes no function's entry: nothing to preview"
+                }
+              }
+            }
+          ],
+          [
+            {
+              "edit": "take_there",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "to": "ps4"
+            },
+            {
+              "Err": {
+                "refused": {
+                  "field": null,
+                  "why": "a take_there edit changes no function's entry: nothing to preview"
                 }
               }
             }
@@ -207279,7 +207704,14 @@
                 {
                   "platform": "ps4",
                   "firmware": "11.00",
-                  "is": "same"
+                  "is": "same",
+                  "send": {
+                    "holds": {
+                      "returns": true,
+                      "params": 1
+                    },
+                    "there": "nothing"
+                  }
                 }
               ]
             }

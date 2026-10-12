@@ -179,3 +179,39 @@ fn an_entry_changed_since_it_was_taken_is_offered_again_as_one_edit() {
     assert!(!again(&h) && !take_button(&h, "ps4"));
     assert!(!says(&h, "changed since it was taken"));
 }
+
+fn send_button(h: &H, platform: &str) -> bool {
+    h.query_all_by_role_and_label(Role::Button, &words::send_button(platform))
+        .next()
+        .is_some()
+}
+
+/// ATL-73 (decision-20, a take sent from this side): PS4's sceTinyTakesPath, which PS5 measures
+/// the same and holds no entry of, is offered to take there from PS4's card; one click writes it
+/// into PS5's names without switching, one unsaved edit of PS5's file, and it is offered no more;
+/// the other way, PS5's sceTinyStateSet is taken to PS4 from PS5's card. The control: PS4's
+/// sceTinyTakesMode, which PS5 measures otherwise, is not offered there.
+#[test]
+fn this_entry_is_taken_to_the_other_platform_from_its_card() {
+    let mut h = card(PAGE, "ps4");
+    assert!(send_button(&h, "ps5"), "the take there is not offered");
+    assert!(says(&h, "Written into PS5's names without switching"));
+    shot(&mut h, "take-there-offered");
+    h.query_all_by_role_and_label(Role::Button, &words::send_button("ps5"))
+        .next()
+        .expect("the button")
+        .click();
+    h.run_steps(8);
+    assert!(!send_button(&h, "ps5"), "offered again once taken there");
+    let a = &h.state().atlas;
+    let u = a.unsaved(a.revision()).expect("unsaved");
+    assert_eq!(u.edits(), 1, "{u:?}");
+    assert_eq!(u.files[0].platform.as_deref(), Some("ps5"));
+    assert_eq!(a.project(a.revision()).expect("project").platform, "ps4");
+    shot(&mut h, "take-there-taken");
+    let h = card(FROM_PS5, "ps5");
+    assert!(send_button(&h, "ps4"), "not offered from PS5");
+    // Control: a fact differs on PS5, nothing is offered there.
+    let h = card(REFUSED, "ps4");
+    assert!(!send_button(&h, "ps5"));
+}

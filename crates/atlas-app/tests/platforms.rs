@@ -743,6 +743,131 @@ fn an_edit_of_a_taken_part_makes_the_entry_this_platform_s_own() {
     assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Taken));
 }
 
+// --- ATL-73: a take sent from this side -----------------------------------------------------------
+
+/// `takes_mode`'s entry with a chosen arity of one and, if `ready`, marked ready: an entry that
+/// can be ready.
+fn settled(ready: bool) -> String {
+    let mut text = takes_mode(MODE, Some("this side's words"));
+    text.push_str(
+        "  arity: {\"value\": 1, \"sources\": [{\"for\": [\"arity\"], \"kind\": \"reading\", \"image\": \
+         \"libSceTiny.sprx\", \"at\": \"0x0\"}]}\n",
+    );
+    if ready {
+        text.push_str("  ready: true\n");
+    }
+    text
+}
+
+fn send_there(a: &App) -> Option<atlas_api::EntrySend> {
+    a.other_sides(a.revision(), &three())
+        .unwrap_or_else(|r| panic!("{r}"))
+        .into_iter()
+        .next()
+        .and_then(|s| s.send)
+}
+
+fn take_there(a: &mut App, to: &str) -> Result<atlas_api::Applied, Refusal> {
+    let against = a.revision();
+    a.command(Command {
+        against,
+        edit: Edit::TakeThere {
+            function: three(),
+            to: to.into(),
+        },
+    })
+}
+
+/// AC #1, both ways: where the other platform measures every fact the same and holds nothing of
+/// the function, this side's entry is offered there and taken in one step without switching, ready
+/// there as it is here, one unsaved edit of the other platform's file; Undo takes it back and
+/// Redo makes it again; Save writes that file, `from` naming this side. The controls: once taken
+/// there it is offered no more, and an entry not ready here is not ready there.
+#[test]
+fn an_entry_is_taken_to_the_other_platform_from_this_side_both_ways() {
+    let w = World::new("take-there", BOTH);
+    w.measure_ps5(|_| {});
+    for (here, there) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        w.names(here, &settled(true));
+        w.names(there, "");
+        let mut a = w.open();
+        if here != "ps4" {
+            select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+        }
+        let offered = send_there(&a).unwrap_or_else(|| panic!("{here}: not offered"));
+        assert!(offered.ready, "{here}: not ready there");
+        assert_eq!(offered.there, HereHolds::Nothing);
+        let applied = take_there(&mut a, there).unwrap_or_else(|r| panic!("{here}: {r}"));
+        assert!(
+            applied.message.contains("ready there"),
+            "{}",
+            applied.message
+        );
+        assert!(
+            send_there(&a).is_none(),
+            "{here}: offered again once taken there"
+        );
+        let u = a.unsaved(a.revision()).expect("unsaved");
+        assert_eq!(u.edits(), 1, "{here}: {u:?}");
+        assert_eq!(u.files[0].platform.as_deref(), Some(there), "{u:?}");
+        for (edit, sent) in [(Edit::Undo, true), (Edit::Redo, false)] {
+            let against = a.revision();
+            a.command(Command { against, edit })
+                .unwrap_or_else(|r| panic!("{r}"));
+            assert_eq!(send_there(&a).is_some(), sent, "{here}");
+        }
+        save(&mut a);
+        let text = w.names_text(there);
+        assert!(text.contains(&format!("from: \"{here}\"")), "{text}");
+        assert!(
+            text.contains("ready: true") && text.contains("\"mode\""),
+            "{text}"
+        );
+        assert!(
+            !text.contains("this side's words"),
+            "its note was taken: {text}"
+        );
+        assert!(w.names_text(here).contains("this side's words"));
+        // Control: not ready here, not ready there.
+        w.names(here, &settled(false));
+        w.names(there, "");
+        let mut a = w.open();
+        if here != "ps4" {
+            select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+        }
+        assert!(!send_there(&a).expect("offered").ready);
+        take_there(&mut a, there).unwrap_or_else(|r| panic!("{r}"));
+        save(&mut a);
+        assert!(!w.names_text(there).contains("ready: true"));
+    }
+}
+
+/// AC #1: not offered, and refused, where a fact differs there (PS5's floor planted at two) or the
+/// other platform holds an entry of its own. The control is the test above, where both hold.
+#[test]
+fn an_entry_is_not_taken_there_where_a_fact_differs_or_there_is_one_of_its_own() {
+    let w = World::new("take-there-not", BOTH);
+    let nid = atlas_testkit::nid("sceTinyTakesMode");
+    w.measure_ps5(|doc| {
+        doc["functions"][&nid]["arity"]["floor"]["value"] = 2.into();
+    });
+    w.names("ps4", &settled(true));
+    let mut a = w.open();
+    assert!(send_there(&a).is_none(), "offered over a differing fact");
+    assert!(take_there(&mut a, "ps5").is_err());
+    let w = World::new("take-there-own", BOTH);
+    w.measure_ps5(|_| {});
+    w.names("ps4", &settled(true));
+    w.names("ps5", &takes_mode(&[("how", "int32_t")], None));
+    let mut a = w.open();
+    assert!(send_there(&a).is_none(), "offered over PS5's own entry");
+    assert!(take_there(&mut a, "ps5").is_err());
+    // Control: the same with nothing there is offered.
+    w.names("ps5", "");
+    let a = w.open();
+    assert!(send_there(&a).is_some());
+}
+
 // --- ATL-66.8: a library on PS4 beside PS5 -----------------------------------------------------
 
 fn tiny(nid: &str) -> FunctionId {

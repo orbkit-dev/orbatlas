@@ -374,6 +374,8 @@ pub struct SideWords {
     pub differs: bool,
     pub facts: Vec<String>,
     pub take: Option<TakeWords>,
+    /// ATL-73: this platform's entry offered to take there.
+    pub send: Option<TakeWords>,
 }
 
 /// ATL-66.7: the entry on another platform offered to take, in words: what it holds, the button
@@ -399,7 +401,16 @@ pub fn take_button(platform: &str) -> String {
 /// What an entry on another platform holds: `its entry there: the return type, 1 parameter`, and
 /// whether it is ready on its own platform (ATL-70: a take of an entry not ready there is marked).
 pub fn entry_holds(platform: &str, e: &atlas_api::EntryThere) -> String {
-    let h = &e.holds;
+    let ready = if e.ready {
+        "; judged ready there".to_string()
+    } else {
+        format!("; not ready on {}", crate::words::platform_words(platform))
+    };
+    format!("its entry there: {}{ready}", holds_words(&e.holds))
+}
+
+/// What a take carries: `the return type, 1 parameter`.
+fn holds_words(h: &atlas_api::EntryHolds) -> String {
     let count = |n: usize, one: &str, many: &str| match n {
         0 => None,
         1 => Some(format!("1 {one}")),
@@ -415,12 +426,7 @@ pub fn entry_holds(platform: &str, e: &atlas_api::EntryThere) -> String {
     .into_iter()
     .flatten()
     .collect();
-    let ready = if e.ready {
-        "; judged ready there".to_string()
-    } else {
-        format!("; not ready on {}", crate::words::platform_words(platform))
-    };
-    format!("its entry there: {}{ready}", parts.join(", "))
+    parts.join(", ")
 }
 
 /// The entry offered to take, worded (ATL-66.7).
@@ -489,6 +495,7 @@ pub fn other_side(s: &atlas_api::OtherSide) -> SideWords {
         differs,
         facts,
         take: s.entry.as_ref().map(|e| take_words(&s.platform, e)),
+        send: s.send.as_ref().map(|e| send_words(&s.platform, e)),
     }
 }
 
@@ -527,6 +534,42 @@ pub const NEEDS_A_MATCH: &str = "needs a name that matches";
 pub const HASH_IS_PROOF: &str =
     "It hashes to the code. A matching name needs no other source: the \
                                  hash is the proof.";
+
+/// ATL-73: the button that takes this platform's entry into `platform`'s names: `Same on PS5:
+/// take it there`.
+pub fn send_button(platform: &str) -> String {
+    format!(
+        "Same on {}: take it there",
+        crate::words::platform_words(platform)
+    )
+}
+
+/// ATL-73: this platform's entry offered to take there, worded: what it holds, whether it is
+/// ready there too, the button, a note.
+pub fn send_words(platform: &str, e: &atlas_api::EntrySend) -> TakeWords {
+    let p = crate::words::platform_words(platform);
+    let ready = if e.ready {
+        ", ready there too: every fact is the same and it is ready here"
+    } else {
+        ""
+    };
+    let note = match e.there {
+        atlas_api::HereHolds::Changed => format!(
+            "Taken to {p} before and changed here since: taken again, {p}'s copy is this entry \
+             as it is now{ready}."
+        ),
+        _ => format!(
+            "Written into {p}'s names without switching, its sources kept, recorded as taken \
+             from this platform{ready}."
+        ),
+    };
+    TakeWords {
+        holds: format!("this entry: {}", holds_words(&e.holds)),
+        button: Some(send_button(platform)),
+        replaces: false,
+        note: Some(note),
+    }
+}
 
 #[cfg(test)]
 mod tests {

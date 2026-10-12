@@ -25,6 +25,8 @@ const REFUSED: &str = "Zvyo9tPRsR8";
 const FROM_PS5: &str = "daSK3+x2RDQ";
 /// ATL-70: TAKE_CHANGED, sceTinyErrnoWrapper, taken by PS5 before PS4's entry changed.
 const CHANGED: &str = "Fy0Ob1yWhY8";
+/// ATL-73: TINY_PAGE, sceTinyTakesPath, named on PS4 alone and measured the same on PS5.
+const PAGE: &str = "MJ0kZzetO8g";
 
 fn id(nid: &str) -> FunctionId {
     FunctionId {
@@ -263,4 +265,24 @@ fn the_palette_opens_the_comparison_with_the_other_platform() {
     assert!(!h.state().enabled("view.compare-ps5"));
     palette(&mut h, "Compare with PS5");
     assert_eq!(h.state().platform_compare, None);
+}
+
+/// ATL-73: the comparison offers PS4's entry to take to PS5 as the step card does, and takes it
+/// in one step. The control: once taken there, it is offered no more.
+#[test]
+fn this_entry_is_taken_to_the_other_platform_from_the_comparison() {
+    let mut h = window("ps4", PAGE, Some("ps5"));
+    let button = words::send_button("ps5");
+    assert!(has(&h, &button), "not offered");
+    click(&mut h, &button);
+    assert!(says(&h, "This entry taken to PS5"), "the take is not said");
+    let a = &h.state().atlas;
+    assert_eq!(a.unsaved(a.revision()).expect("unsaved").edits(), 1);
+    assert!(
+        h.query_all_by_role_and_label(Role::Button, &button)
+            .next()
+            .is_none(),
+        "offered again once taken"
+    );
+    shot(&mut h, "platforms-taken-there");
 }

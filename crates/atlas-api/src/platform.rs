@@ -65,6 +65,24 @@ pub struct OtherSide {
     /// entry holds more than its name: what a take writes here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<EntryThere>,
+    /// ATL-73 (decision-20, a take sent from this side): this platform's entry, offered to take
+    /// there in one step ([`crate::Edit::TakeThere`]), where that platform measures every fact the
+    /// same and holds no entry of its own of the function.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send: Option<EntrySend>,
+}
+
+/// ATL-73: what a take of this platform's entry into the other platform's names writes there.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct EntrySend {
+    /// What of this entry would be taken there.
+    pub holds: EntryHolds,
+    /// Ready there too: every fact is the same and the entry is ready here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ready: bool,
+    /// How the other platform's entry stands to this one: nothing, or this one taken there before
+    /// and changed here since.
+    pub there: HereHolds,
 }
 
 /// ATL-66.7 (decision-20, an entry taken across platforms in one step): what the other

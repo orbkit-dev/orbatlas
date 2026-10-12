@@ -987,6 +987,11 @@ pub enum Edit {
     /// of ([`OtherSide::entry`]). Its own judgement (ready) and words (note) are not taken.
     /// Refused where a measurement of this platform contradicts it, naming the measurement.
     Take { function: FunctionId, from: String },
+    /// ATL-73 (decision-20, a take sent from this side): this platform's entry of `function` taken
+    /// into the platform `to`'s names in one step, without switching, by the take's own path
+    /// ([`OtherSide::send`]): `from` naming this platform, ready there where every measured fact
+    /// is the same and it is ready here. Refused where `to`'s measurement contradicts it.
+    TakeThere { function: FunctionId, to: String },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// The last edit of the session since the last save taken back (ATL-2.8).
@@ -999,7 +1004,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 52] = [
+    pub const FAMILIES: [&'static str; 53] = [
         "function_name",
         "param",
         "returns",
@@ -1048,6 +1053,7 @@ impl Edit {
         "merge_ranges",
         "move_to_structures",
         "take",
+        "take_there",
         "save",
         "undo",
         "redo",
@@ -1105,6 +1111,7 @@ impl Edit {
             Edit::MergeRanges { .. } => "merge_ranges",
             Edit::MoveToStructures { .. } => "move_to_structures",
             Edit::Take { .. } => "take",
+            Edit::TakeThere { .. } => "take_there",
             Edit::Save { .. } => "save",
             Edit::Undo => "undo",
             Edit::Redo => "redo",

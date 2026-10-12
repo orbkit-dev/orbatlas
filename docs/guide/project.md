@@ -104,7 +104,10 @@ button, saying what it measures; nothing is taken. Undo takes a take back, and a
 unsaved edit. An entry not ready on its own platform is said so (*not ready on PS4*). A take is a
 copy: when the other platform's entry changes later, yours stays as it was taken and the card
 says *PS4's entry changed since it was taken* with **Take it again**. Once you edit a part of a
-taken entry yourself, it is your own. The queue's search field narrows the
+taken entry yourself, it is your own. Where the other platform measures every fact the same and has no entry of
+its own, the card (and the done card, and the comparison) offers **Same on PS5: take it there**:
+one click writes your entry into PS5's names without switching, ready there if it is ready here;
+it is one unsaved edit of PS5's file, and Save writes it. The queue's search field narrows the
 queue by where a function is exported: *every platform*, *PS4 only*, *PS5 only*, *on both*.
 
 **PS4 beside PS5.** Under the platforms, **Compare with** *nothing* or the other platform (*a

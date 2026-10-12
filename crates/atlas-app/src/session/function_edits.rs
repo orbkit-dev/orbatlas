@@ -83,6 +83,12 @@ impl Session {
             names: self.lib.names.clone(),
             annotations: self.lib.annotations.clone(),
             dirty: self.lib.dirty,
+            across: self
+                .across
+                .iter()
+                .filter(|((_, l), _)| l == self.library())
+                .map(|((p, _), lib)| (p.clone(), lib.names.clone(), lib.dirty))
+                .collect(),
         }
     }
 
@@ -100,6 +106,22 @@ impl Session {
         self.lib.annotations = edits.annotations;
         self.lib.dirty = edits.dirty;
         self.lib.revision = next_revision();
+        // ATL-73: the other platforms' files of this library as they were; one opened since is
+        // as it is on disk.
+        let library = self.library().to_string();
+        for ((platform, l), lib) in self.across.iter_mut() {
+            if *l != library {
+                continue;
+            }
+            match edits.across.iter().find(|(p, _, _)| p == platform) {
+                Some((_, names, dirty)) => {
+                    lib.names = names.clone();
+                    lib.dirty = *dirty;
+                    lib.revision = next_revision();
+                }
+                None => lib.discard()?,
+            }
+        }
         Ok(())
     }
 

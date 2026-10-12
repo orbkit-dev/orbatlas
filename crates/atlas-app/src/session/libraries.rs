@@ -34,6 +34,7 @@ impl Session {
                 .borrow()
                 .values()
                 .any(|l| l.as_ref().is_ok_and(dirty))
+            || self.across.values().any(|l| l.dirty)
     }
 
     /// `library` read from the catalog, with its export names and hints.
@@ -172,7 +173,14 @@ impl Session {
                     )
                 })
         };
-        of(&self.lib).or_else(|| self.others.borrow().values().flatten().find_map(of))
+        of(&self.lib)
+            .or_else(|| self.others.borrow().values().flatten().find_map(of))
+            .or_else(|| {
+                self.across
+                    .iter()
+                    .find(|(_, l)| l.path.as_path() == path)
+                    .map(|((p, n), _)| (n.clone(), FileOf::Across(p.clone())))
+            })
     }
 
     /// As [`Self::save_all`], overwriting the files in `confirmed` even where they changed on disk:
@@ -200,6 +208,14 @@ impl Session {
                 faults.insert(name.clone(), self.faults_of(lib));
             }
         }
+        // ATL-73: another platform's file of a library, held to its own measurement.
+        let mut across_faults: std::collections::BTreeMap<
+            (String, String),
+            Result<Vec<Fault>, String>,
+        > = Default::default();
+        for (key, lib) in self.across.iter().filter(|(_, l)| l.dirty) {
+            across_faults.insert(key.clone(), self.faults_of(lib));
+        }
         let mut out = Vec::new();
         let mut save = |lib: &mut Library| {
             if let Some(faults) = faults.remove(lib.name()) {
@@ -211,6 +227,13 @@ impl Session {
         save(&mut self.lib);
         for lib in self.others.get_mut().values_mut().flatten() {
             save(lib);
+        }
+        for (key, lib) in self.across.iter_mut() {
+            if let Some(faults) = across_faults.remove(key) {
+                let path = lib.path.as_path().to_path_buf();
+                let overwrite = confirmed.contains(&path);
+                out.push((path, lib.save_checked(overwrite, faults)));
+            }
         }
         // ps4-abi decision-38: each image's annotations with an edit, held to check as names/ is.
         let libs =
@@ -236,6 +259,11 @@ impl Session {
             if lib.dirty {
                 files.push(lib.unsaved());
             }
+        }
+        for ((platform, _), lib) in self.across.iter().filter(|(_, l)| l.dirty) {
+            let mut file = lib.unsaved();
+            file.platform = Some(platform.clone());
+            files.push(file);
         }
         for a in self.lib.annotations.iter().filter(|a| a.dirty) {
             files.push(a.unsaved());
@@ -266,6 +294,10 @@ impl Session {
                 lib.discard()?;
                 out.push(lib.path.as_path().to_path_buf());
             }
+        }
+        for lib in self.across.values_mut().filter(|l| l.dirty) {
+            lib.discard()?;
+            out.push(lib.path.as_path().to_path_buf());
         }
         let libs =
             std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten());
@@ -706,5 +738,55 @@ impl Session {
             pages: &self.freebsd,
             syscalls: self.syscalls.as_ref().map(|(c, t)| (c.as_str(), t)),
         }
+    }
+}
+
+/// ATL-73 (decision-20, a take sent from this side): another platform's names file of a library.
+impl Session {
+    /// The current library's names file on `platform`, at `names` beside its measurement in
+    /// `measured_dir`, opened if it is not yet; the session's own platform is no other.
+    pub fn open_across(
+        &mut self,
+        platform: &str,
+        names: PathBuf,
+        measured_dir: &Path,
+    ) -> Result<(), String> {
+        if platform == self.lib.platform {
+            return Err(format!("the session is on {platform}"));
+        }
+        let key = (platform.to_string(), self.library().to_string());
+        if !self.across.contains_key(&key) {
+            let lib = Library::open(NamesPath::new(names)?, measured_dir, self.library())?;
+            self.across.insert(key, lib);
+        }
+        Ok(())
+    }
+
+    /// The current library's names on `platform` as the session holds them, unsaved edits
+    /// included, where it opened that file.
+    pub fn across_names(&self, platform: &str) -> Option<&Map<String, Value>> {
+        self.across
+            .get(&(platform.to_string(), self.library().to_string()))
+            .map(|l| &l.names)
+    }
+
+    /// `f` over the current library's file on `platform`, opened ([`Self::open_across`]), as if it
+    /// were the current library: every edit and check of a library is the session's own, so a
+    /// take sent there is the take's path, held to that platform's measurement.
+    pub(crate) fn on_across<R>(
+        &mut self,
+        platform: &str,
+        f: impl FnOnce(&mut Session) -> R,
+    ) -> Result<R, String> {
+        let key = (platform.to_string(), self.library().to_string());
+        let mut lib = self
+            .across
+            .remove(&key)
+            .ok_or_else(|| format!("{platform}'s names of {} are not open", key.1))?;
+        std::mem::swap(&mut self.lib, &mut lib);
+        let out = f(self);
+        std::mem::swap(&mut self.lib, &mut lib);
+        self.across.insert(key, lib);
+        Ok(out)
     }
 }

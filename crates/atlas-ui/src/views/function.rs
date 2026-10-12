@@ -71,7 +71,7 @@ pub struct FunctionView {
     advance: Option<FunctionId>,
     /// ATL-66.7: a take refused, beside the side it was pressed on: the function, the platform
     /// taken from, and why.
-    take_refused: Option<(FunctionId, String, String)>,
+    take_refused: Option<(FunctionId, String, bool, String)>,
     /// The steps skipped for now (the viewer's own, kept with the app's settings).
     pub skipped: Skipped,
     pub refused: Option<CardRefused>,
@@ -133,7 +133,7 @@ pub(crate) struct Card {
     pub(crate) notes: Vec<String>,
     /// ATL-66.5: the function on each other platform: its label, words, whether it differs, each
     /// fact that differs, and (ATL-66.7) its entry there offered to take, with a take's refusal.
-    pub(crate) sides: Vec<(crate::words::SideWords, Option<String>)>,
+    pub(crate) sides: Vec<(crate::words::SideWords, Option<(bool, String)>)>,
     pub(crate) source: Option<(Option<SourceKind>, String, bool, bool)>,
     pub(crate) input_title: String,
     pub(crate) inputs: Vec<(String, String, Option<String>)>,
@@ -183,8 +183,8 @@ impl Card {
 fn sides_of(
     atlas: &dyn Atlas,
     f: &FunctionId,
-    refused: Option<&(FunctionId, String, String)>,
-) -> Vec<(crate::words::SideWords, Option<String>)> {
+    refused: Option<&(FunctionId, String, bool, String)>,
+) -> Vec<(crate::words::SideWords, Option<(bool, String)>)> {
     atlas
         .other_sides(atlas.revision(), f)
         .map(|sides| {
@@ -192,8 +192,8 @@ fn sides_of(
                 .iter()
                 .map(|s| {
                     let why = refused
-                        .filter(|(g, p, _)| g == f && *p == s.platform)
-                        .map(|(_, _, why)| why.clone());
+                        .filter(|(g, p, _, _)| g == f && *p == s.platform)
+                        .map(|(_, _, send, why)| (*send, why.clone()));
                     (crate::words::other_side(s), why)
                 })
                 .collect()
@@ -492,10 +492,11 @@ impl FunctionView {
                         let mut card = self.done_card(&steps);
                         card.sides = sides_of(atlas, &f, self.take_refused.as_ref());
                         // ATL-66.7: a take is the card's one action once every step is done.
-                        if let Some(StepCardAction::Take(k)) =
-                            draw(ui, &card, egui::Id::new(("step-card", &f, "done")))
-                        {
-                            self.take(&f, k, atlas);
+                        match draw(ui, &card, egui::Id::new(("step-card", &f, "done"))) {
+                            Some(StepCardAction::Take(k)) => self.take(&f, k, false, atlas),
+                            // ATL-73: this entry taken there, from the done card too.
+                            Some(StepCardAction::Send(k)) => self.take(&f, k, true, atlas),
+                            _ => {}
                         }
                         None
                     }
@@ -1453,7 +1454,8 @@ impl FunctionView {
                     self.refused = None;
                 }
             }
-            StepCardAction::Take(k) => self.take(&steps.function, k, atlas),
+            StepCardAction::Take(k) => self.take(&steps.function, k, false, atlas),
+            StepCardAction::Send(k) => self.take(&steps.function, k, true, atlas),
             StepCardAction::Pick(k) => self.picked = Some((key, k)),
             StepCardAction::Fix(k) => {
                 let takes = fill.take.is_some();
@@ -1472,8 +1474,9 @@ impl FunctionView {
     }
 
     /// ATL-66.7: the entry of the other platform at `k` of `f`'s sides taken, one command against
-    /// the revision now; refused, the refusal stays beside that side.
-    fn take(&mut self, f: &FunctionId, k: usize, atlas: &mut dyn Atlas) {
+    /// the revision now; with `send` (ATL-73), this entry taken there. Refused, the refusal stays
+    /// beside that side.
+    fn take(&mut self, f: &FunctionId, k: usize, send: bool, atlas: &mut dyn Atlas) {
         let Some(side) = atlas
             .other_sides(atlas.revision(), f)
             .ok()
@@ -1482,14 +1485,22 @@ impl FunctionView {
             return;
         };
         let against = atlas.revision();
-        let edit = Edit::Take {
-            function: f.clone(),
-            from: side.platform.clone(),
+        let edit = if send {
+            Edit::TakeThere {
+                function: f.clone(),
+                to: side.platform.clone(),
+            }
+        } else {
+            Edit::Take {
+                function: f.clone(),
+                from: side.platform.clone(),
+            }
         };
         match atlas.command(Command { against, edit }) {
             Ok(_) => self.take_refused = None,
             Err(r) => {
-                self.take_refused = Some((f.clone(), side.platform, crate::words::refusal(&r)));
+                self.take_refused =
+                    Some((f.clone(), side.platform, send, crate::words::refusal(&r)));
             }
         }
     }
@@ -2009,7 +2020,20 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
                 button: t.button.as_deref(),
                 replaces: t.replaces,
                 note: t.note.as_deref(),
-                refusal: refused.as_deref(),
+                refusal: refused
+                    .as_ref()
+                    .filter(|(send, _)| !send)
+                    .map(|(_, w)| w.as_str()),
+            }),
+            send: s.send.as_ref().map(|t| crate::blocks::SideTake {
+                holds: &t.holds,
+                button: t.button.as_deref(),
+                replaces: false,
+                note: t.note.as_deref(),
+                refusal: refused
+                    .as_ref()
+                    .filter(|(send, _)| *send)
+                    .map(|(_, w)| w.as_str()),
             }),
         })
         .collect();

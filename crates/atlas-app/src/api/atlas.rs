@@ -1408,12 +1408,25 @@ impl Atlas for App {
                     _ => (atlas_api::OtherIs::Absent, Vec::new()),
                 },
             };
+            drop(held);
+            // ATL-73: this entry offered to take there, where every fact is the same.
+            let send = if is == atlas_api::OtherIs::Same {
+                self.send_of(function, &platform, true)?
+                    .map(|o| atlas_api::EntrySend {
+                        holds: o.there.holds,
+                        ready: o.there.ready,
+                        there: o.there.here,
+                    })
+            } else {
+                None
+            };
             out.push(atlas_api::OtherSide {
                 platform,
                 firmware,
                 is,
                 facts,
                 entry,
+                send,
             });
         }
         Ok(out)
@@ -1706,14 +1719,15 @@ impl App {
                 .unwrap_or_default();
             Ok((entry, structures))
         })?;
-        let mut held = self.held.borrow_mut();
-        let Some(measured) = held.measured_on(from, lib) else {
+        // ATL-73: what the session holds of that platform's file, a take sent there unsaved.
+        let there = self.names_there(lib, from);
+        let Some(measured) = self.held.borrow_mut().measured_on(from, lib) else {
             return Ok(None);
         };
         if !measured["functions"][nid].is_object() {
             return Ok(None);
         }
-        let Some(there) = held.names_on(from, lib) else {
+        let Some(there) = there else {
             return Ok(None);
         };
         Ok(crate::take::offer(
@@ -1789,30 +1803,187 @@ impl App {
                     r.0
                 ))
             })?;
-            let h = &offer.there.holds;
-            let mut parts = Vec::new();
-            if h.returns {
-                parts.push("the return type".to_string());
-            }
-            match h.params {
-                0 => {}
-                1 => parts.push("1 parameter".into()),
-                n => parts.push(format!("{n} parameters")),
-            }
-            if h.arity {
-                parts.push("the arity chosen".into());
-            }
-            if h.documentation {
-                parts.push("the documentation".into());
-            }
-            match h.structures {
-                0 => {}
-                1 => parts.push("1 structure".into()),
-                n => parts.push(format!("{n} structures")),
-            }
             Ok(format!(
                 "{from}'s entry taken: {}, with its sources (from: {from})",
-                parts.join(", ")
+                holds_said(&offer.there.holds)
+            ))
+        })
+    }
+}
+
+/// What a take carries, said: `the return type, 1 parameter`.
+fn holds_said(h: &atlas_api::EntryHolds) -> String {
+    let mut parts = Vec::new();
+    if h.returns {
+        parts.push("the return type".to_string());
+    }
+    match h.params {
+        0 => {}
+        1 => parts.push("1 parameter".into()),
+        n => parts.push(format!("{n} parameters")),
+    }
+    if h.arity {
+        parts.push("the arity chosen".into());
+    }
+    if h.documentation {
+        parts.push("the documentation".into());
+    }
+    match h.structures {
+        0 => {}
+        1 => parts.push("1 structure".into()),
+        n => parts.push(format!("{n} structures")),
+    }
+    parts.join(", ")
+}
+
+/// ATL-73 (decision-20, a take sent from this side): this platform's entry taken into another
+/// platform's names without switching, by the take's own path: [`crate::take::offer`] with this
+/// platform as the source, and [`crate::Session::take_entry`] over that platform's file and
+/// measurement ([`crate::Session::on_across`]).
+impl App {
+    /// The other platform `to`'s names of `lib`: the session's, unsaved edits included, where it
+    /// opened that file, else as it is on disk.
+    fn names_there(&self, lib: &str, to: &str) -> Option<crate::api::NamesDoc> {
+        let held = self.on(lib, |wb| Ok(wb.session.across_names(to).cloned()));
+        match held {
+            Ok(Some(doc)) => Some(std::sync::Arc::new(doc)),
+            _ => self.held.borrow_mut().names_on(to, lib),
+        }
+    }
+
+    /// What taking this platform's entry of `function` into `to`'s names writes, where it is
+    /// offered: `to` holds nothing of its own of it (nothing past its name, or this entry taken
+    /// there before and changed here since), and `same`, every fact `to` measures the same, makes
+    /// it ready there where it is ready here.
+    pub(crate) fn send_of(
+        &self,
+        function: &FunctionId,
+        to: &str,
+        same: bool,
+    ) -> Result<Option<crate::take::Offer>, Refusal> {
+        let (lib, nid) = (function.library.as_str(), function.function.as_str());
+        let current = self.held.borrow().inputs.platform().to_string();
+        let (names, measured) = self.on(lib, |wb| {
+            Ok((wb.session.names().clone(), wb.session.measured().clone()))
+        })?;
+        let there = self.names_there(lib, to);
+        let entry = there
+            .as_deref()
+            .and_then(|d| crate::entry_of(d, nid).cloned());
+        let structures = there
+            .as_deref()
+            .and_then(|d| d.get("structures"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let Some(mut offer) = crate::take::offer(
+            nid,
+            &current,
+            &names,
+            &measured,
+            entry.as_ref(),
+            &structures,
+        ) else {
+            return Ok(None);
+        };
+        if !matches!(
+            offer.there.here,
+            atlas_api::HereHolds::Nothing | atlas_api::HereHolds::Changed
+        ) {
+            return Ok(None);
+        }
+        offer.there.ready = same && offer.there.ready;
+        if offer.there.ready {
+            offer.entry.insert("ready".into(), Value::Bool(true));
+        }
+        Ok(Some(offer))
+    }
+
+    /// The request [`Edit::TakeThere`] is: refused for the session's own platform, one the
+    /// project does not hold, where a fact differs there or it is not measured there, and where
+    /// there is nothing to take.
+    pub(crate) fn take_there_requests(
+        &self,
+        function: &FunctionId,
+        to: &str,
+    ) -> Result<Vec<Req>, Refusal> {
+        let at_to = |why: String| Refusal::Refused {
+            field: Some("to".into()),
+            why,
+        };
+        let current = self.held.borrow().inputs.platform().to_string();
+        if to == current {
+            return Err(at_to(format!(
+                "the session is on {to}: an entry is taken to another platform"
+            )));
+        }
+        let sides = self.other_sides(self.history.revision(), function)?;
+        let Some(side) = sides.into_iter().find(|s| s.platform == to) else {
+            return Err(at_to(format!("the project holds no {to}")));
+        };
+        if side.is != atlas_api::OtherIs::Same {
+            return Err(at_to(format!(
+                "{to} does not measure every fact of {} the same: its entry is taken there from \
+                 {to}'s own side",
+                function.function
+            )));
+        }
+        let offer = self.send_of(function, to, true)?.ok_or_else(|| {
+            at_to(format!(
+                "nothing to take to {to}: this entry holds nothing past its name, or {to} holds \
+                 an entry of its own or this one already"
+            ))
+        })?;
+        Ok(vec![Req::TakeThere {
+            lib: function.library.clone(),
+            nid: function.function.clone(),
+            to: to.to_string(),
+            offer: Box::new(offer),
+        }])
+    }
+
+    /// The take sent: `to`'s names file of `lib` opened beside the session, the entry taken
+    /// there held to `to`'s measurement; a refusal names it.
+    pub(crate) fn take_there(
+        &self,
+        lib: &str,
+        nid: &str,
+        to: &str,
+        offer: &crate::take::Offer,
+    ) -> Result<String, Refusal> {
+        let (names, measured_dir) = {
+            let held = self.held.borrow();
+            let root = &held.inputs.root;
+            (
+                crate::launch::under(
+                    root,
+                    crate::launch::of_platform("names", to, &format!("{lib}.yaml")),
+                ),
+                crate::launch::under(root, crate::launch::of_platform("measured", to, "")),
+            )
+        };
+        let current = self.held.borrow().inputs.platform().to_string();
+        self.on_function(lib, nid, |wb| {
+            wb.session
+                .open_across(to, names, &measured_dir)
+                .map_err(refused)?;
+            wb.session
+                .on_across(to, |s| s.take_entry(nid, offer))
+                .map_err(refused)?
+                .map_err(|r| {
+                    refused(format!(
+                        "{current}'s entry is not taken to {to}: {to}'s measurement refuses it: {}",
+                        r.0
+                    ))
+                })?;
+            let ready = if offer.there.ready {
+                ", ready there"
+            } else {
+                ""
+            };
+            Ok(format!(
+                "{current}'s entry taken to {to}: {}, with its sources (from: {current}){ready}",
+                holds_said(&offer.there.holds)
             ))
         })
     }

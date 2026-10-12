@@ -598,6 +598,11 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             platform_words(from),
             platform_words(from)
         ),
+        // ATL-73: this platform's entry taken into the other's names.
+        Edit::TakeThere { to, .. } => format!(
+            "This entry taken to {}, its sources kept, recorded as taken from here",
+            platform_words(to)
+        ),
         Edit::AddField { .. } => "A field added after the last".into(),
         Edit::Opaque { opaque, .. } => {
             if *opaque {

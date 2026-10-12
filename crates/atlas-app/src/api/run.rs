@@ -11,7 +11,7 @@ impl App {
     /// no take and changes a taken part of an entry recorded as taken makes it this platform's own
     /// ([`crate::take::settle`]).
     pub(crate) fn run(&self, req: &Req) -> Result<String, Refusal> {
-        if matches!(req, Req::Take { .. }) {
+        if matches!(req, Req::Take { .. } | Req::TakeThere { .. }) {
             return self.run_one(req);
         }
         let lib = req.library().to_string();
@@ -224,6 +224,12 @@ impl App {
                 from,
                 offer,
             } => self.take(lib, nid, from, offer),
+            Req::TakeThere {
+                lib,
+                nid,
+                to,
+                offer,
+            } => self.take_there(lib, nid, to, offer),
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }

@@ -343,6 +343,9 @@ pub struct Edits {
     names: Map<String, Value>,
     annotations: Vec<annotations::File>,
     dirty: bool,
+    /// ATL-73: the other platforms' names of this library the session holds, by platform, each
+    /// with whether it is unsaved: a take sent there is undone as any edit.
+    across: Vec<(String, Map<String, Value>, bool)>,
 }
 
 impl Edits {
@@ -359,6 +362,22 @@ impl Edits {
                 Some(n) => entry_of(&self.names, n) != entry_of(&after.names, n),
                 None => self.names != after.names,
             },
+            FileOf::Across(platform) => {
+                let doc = |e: &Edits| {
+                    e.across
+                        .iter()
+                        .find(|(p, _, _)| p == platform)
+                        .map(|(_, d, _)| d.clone())
+                };
+                match nid {
+                    Some(n) => {
+                        let (b, a) = (doc(self), doc(after));
+                        b.as_ref().and_then(|d| entry_of(d, n))
+                            != a.as_ref().and_then(|d| entry_of(d, n))
+                    }
+                    None => doc(self) != doc(after),
+                }
+            }
             FileOf::Annotations(path) => {
                 let doc = |e: &Edits| {
                     e.annotations
@@ -379,6 +398,12 @@ impl Edits {
                 FileOf::Names => {
                     self.names = now.names.clone();
                     self.dirty = now.dirty;
+                }
+                FileOf::Across(platform) => {
+                    self.across.retain(|(p, _, _)| p != platform);
+                    if let Some(a) = now.across.iter().find(|(p, _, _)| p == platform) {
+                        self.across.push(a.clone());
+                    }
                 }
                 FileOf::Annotations(path) => {
                     let current = now
@@ -408,13 +433,15 @@ impl Edits {
 pub enum FileOf {
     Names,
     Annotations(PathBuf),
+    /// ATL-73: the library's names file on another platform, a take sent there.
+    Across(String),
 }
 
 impl FileOf {
     /// As [`atlas_api::UnsavedFile::file`] says it.
     pub fn word(&self) -> &'static str {
         match self {
-            FileOf::Names => "names",
+            FileOf::Names | FileOf::Across(_) => "names",
             FileOf::Annotations(_) => "annotations",
         }
     }
@@ -973,6 +1000,10 @@ pub struct Session {
     annotations_root: Option<PathBuf>,
     /// The pinned tools: the headers and constant families check holds the names to.
     tools: Tools,
+    /// ATL-73 (decision-20, a take sent from this side): another platform's names file of a
+    /// library, by (platform, library), opened to take this platform's entry there without
+    /// switching; held to its own platform's measurement, saved with the rest.
+    across: std::collections::BTreeMap<(String, String), Library>,
 }
 
 const NO_DOCS: &str =
@@ -1133,6 +1164,7 @@ impl Session {
         Ok(Session {
             lib,
             others: Default::default(),
+            across: Default::default(),
             catalog: Some(Catalog {
                 base,
                 names_dir,
@@ -1166,6 +1198,7 @@ impl Session {
         Ok(Session {
             lib: Library::new(path, measured, names_text)?,
             others: Default::default(),
+            across: Default::default(),
             catalog: None,
             freebsd: Vec::new(),
             freebsd_roots: Vec::new(),

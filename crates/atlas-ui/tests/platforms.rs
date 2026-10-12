@@ -204,6 +204,7 @@ fn the_step_card_shows_the_function_on_the_other_platform() {
                 there: Some("3".into()),
             }],
             entry: None,
+            send: None,
         }]),
     ));
     let mut h = card(r);

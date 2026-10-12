@@ -106,6 +106,7 @@ pub fn no_proposal(ui: &mut Ui) -> Option<String> {
             ),
             refusal: None,
         }),
+        send: None,
     }])
     .source(Some(Source {
         kind: None,

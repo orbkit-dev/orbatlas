@@ -1454,6 +1454,7 @@ impl File {
             path: self.path.as_path().to_path_buf(),
             entries,
             other: Vec::new(),
+            platform: None,
         }
     }
 }

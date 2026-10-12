@@ -507,6 +507,17 @@ impl Fake {
                         function.function, s.platform
                     ));
                 }
+                // ATL-73: and each entry offered to take there.
+                let there = Edit::TakeThere {
+                    function: function.clone(),
+                    to: s.platform.clone(),
+                };
+                if s.send.is_some() && !r.commands.iter().any(|(e, _)| *e == there) {
+                    gaps.push(format!(
+                        "no answer to the take of {} to {}",
+                        function.function, s.platform
+                    ));
+                }
             }
         }
         // ATL-66.8: a project holding two platforms has each library with versions compared with
@@ -529,10 +540,9 @@ impl Fake {
                 }
             }
         }
-        for family in Edit::FAMILIES
-            .iter()
-            .filter(|f| !["undo", "redo"].contains(f) && (platforms > 1 || **f != "take"))
-        {
+        for family in Edit::FAMILIES.iter().filter(|f| {
+            !["undo", "redo"].contains(f) && (platforms > 1 || !["take", "take_there"].contains(f))
+        }) {
             if !r.commands.iter().any(|(e, _)| e.family() == *family) {
                 gaps.push(format!("no answer to a {family} command"));
             }
@@ -586,6 +596,17 @@ impl Fake {
                         if let Some(e) = s.entry.as_mut() {
                             e.here = atlas_api::HereHolds::Taken;
                         }
+                    }
+                }
+            }
+            // ATL-73: taken there, this entry is offered there no more.
+            Edit::TakeThere { function, to } => {
+                for (f, sides) in &mut self.recording.other_sides {
+                    if f != function {
+                        continue;
+                    }
+                    for s in sides.iter_mut().flatten().filter(|s| s.platform == *to) {
+                        s.send = None;
                     }
                 }
             }
@@ -1976,16 +1997,17 @@ mod tests {
         assert!(!gaps.contains(&"no answer to a undo command".to_string()));
         // ATL-20: the local edit is applied, but what it leaves unsaved is not recorded.
         assert!(gaps.contains(&"no unsaved answer to a local command".to_string()));
-        // ATL-66.7: nor is a take, of a project that holds one platform.
+        // ATL-66.7: nor is a take, of a project that holds one platform; ATL-73: nor a take there.
         assert!(!gaps.contains(&"no answer to a take command".to_string()));
-        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 5 + 1, "{gaps:?}");
+        assert!(!gaps.contains(&"no answer to a take_there command".to_string()));
+        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 6 + 1, "{gaps:?}");
         // Control: a project holding two platforms needs one.
         let mut r = one_local();
         r.project = Fake::tiny().recording().project.clone();
         assert_eq!(r.project.as_ref().map(|p| p.platforms.len()), Some(2));
-        assert!(Fake::new(r)
-            .gaps()
-            .contains(&"no answer to a take command".to_string()));
+        let two = Fake::new(r).gaps();
+        assert!(two.contains(&"no answer to a take command".to_string()));
+        assert!(two.contains(&"no answer to a take_there command".to_string()));
         // Control: recorded, it is no gap.
         let mut r = one_local();
         r.unsaved.push((

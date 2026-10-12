@@ -25,7 +25,8 @@ use crate::words;
 pub struct PlatformsView {
     pub picked: Option<FunctionId>,
     pub inline: bool,
-    pub refused: Option<(FunctionId, String)>,
+    /// A take refused: its function, the edit, the refusal.
+    pub refused: Option<(FunctionId, Edit, String)>,
     /// What the last take did, said above the function it was made of.
     pub taken: Option<(FunctionId, String)>,
 }
@@ -250,24 +251,41 @@ impl PlatformsView {
     }
 
     /// The other platform's entry of `function`, where it offers one: what it holds and the one
-    /// button that takes it (`Edit::Take`), a refusal in place.
+    /// button that takes it (`Edit::Take`); ATL-73: this platform's entry offered to take there
+    /// (`Edit::TakeThere`); a refusal in place of the one refused.
     fn take(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, function: &FunctionId, other: &str) {
         let Ok(sides) = atlas.other_sides(atlas.revision(), function) else {
             return;
         };
-        let Some(entry) = sides
-            .into_iter()
-            .find(|s| s.platform == other)
-            .and_then(|s| s.entry)
-        else {
+        let Some(side) = sides.into_iter().find(|s| s.platform == other) else {
             return;
         };
-        let w = words::take_words(other, &entry);
-        let refusal = self
-            .refused
+        let offers: Vec<(Edit, words::TakeWords)> = side
+            .entry
             .as_ref()
-            .filter(|(f, _)| f == function)
-            .map(|(_, r)| r.clone());
+            .map(|e| {
+                (
+                    Edit::Take {
+                        function: function.clone(),
+                        from: other.to_string(),
+                    },
+                    words::take_words(other, e),
+                )
+            })
+            .into_iter()
+            .chain(side.send.as_ref().map(|e| {
+                (
+                    Edit::TakeThere {
+                        function: function.clone(),
+                        to: other.to_string(),
+                    },
+                    words::send_words(other, e),
+                )
+            }))
+            .collect();
+        if offers.is_empty() {
+            return;
+        }
         let t = Tokens::of(ui.ctx());
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = t.space.tight;
@@ -276,18 +294,22 @@ impl PlatformsView {
                     .font(t.bold_in(ui.ctx(), t.text.body))
                     .color(t.colour.bright),
             );
-            let block = crate::blocks::SideTake {
-                holds: &w.holds,
-                button: w.button.as_deref(),
-                replaces: w.replaces,
-                note: w.note.as_deref(),
-                refusal: refusal.as_deref(),
-            };
-            if block.show(ui) {
-                let edit = Edit::Take {
-                    function: function.clone(),
-                    from: other.to_string(),
+            for (edit, w) in offers {
+                let refusal = self
+                    .refused
+                    .as_ref()
+                    .filter(|(f, e, _)| f == function && e.family() == edit.family())
+                    .map(|(_, _, r)| r.clone());
+                let block = crate::blocks::SideTake {
+                    holds: &w.holds,
+                    button: w.button.as_deref(),
+                    replaces: w.replaces,
+                    note: w.note.as_deref(),
+                    refusal: refusal.as_deref(),
                 };
+                if !block.show(ui) {
+                    continue;
+                }
                 let against = atlas.revision();
                 match atlas.command(Command {
                     against,
@@ -299,7 +321,7 @@ impl PlatformsView {
                     }
                     Err(r) => {
                         self.taken = None;
-                        self.refused = Some((function.clone(), words::refusal(&r)));
+                        self.refused = Some((function.clone(), edit, words::refusal(&r)));
                     }
                 }
             }

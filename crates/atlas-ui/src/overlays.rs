@@ -235,7 +235,11 @@ impl AtlasUi {
                     .iter()
                     .filter(|f| !f.parts.is_empty())
                     .map(|f| match f.file.as_str() {
-                        "names" => format!("names/{}.yaml", f.library),
+                        "names" => match &f.platform {
+                            // ATL-73: another platform's file, a take sent there.
+                            Some(p) => format!("names/{p}/{}.yaml", f.library),
+                            None => format!("names/{}.yaml", f.library),
+                        },
                         _ => format!("{}'s names for reading", f.library),
                     })
                     .collect()

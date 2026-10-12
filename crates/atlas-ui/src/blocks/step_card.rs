@@ -119,6 +119,8 @@ pub enum StepCardAction {
     Way(usize),
     /// ATL-66.7: the entry of the other platform at `index` of the sides taken.
     Take(usize),
+    /// ATL-73: this platform's entry taken into the platform at `index` of the sides.
+    Send(usize),
 }
 
 /// ATL-66.5 (decision-20): the function on another platform the project holds, as the card shows
@@ -132,6 +134,8 @@ pub struct Side<'a> {
     pub facts: &'a [String],
     /// ATL-66.7: what its entry there offers to take, where it offers any.
     pub take: Option<SideTake<'a>>,
+    /// ATL-73: this platform's entry offered to take there, where it is.
+    pub send: Option<SideTake<'a>>,
 }
 
 /// ATL-66.7 (decision-20): the entry of the function on another platform, taken in one step:
@@ -401,6 +405,11 @@ impl<'a> StepCard<'a> {
                     if let Some(tk) = &s.take {
                         if side_take(ui, &t, tk) {
                             action = Some(StepCardAction::Take(k));
+                        }
+                    }
+                    if let Some(tk) = &s.send {
+                        if side_take(ui, &t, tk) {
+                            action = Some(StepCardAction::Send(k));
                         }
                     }
                 }

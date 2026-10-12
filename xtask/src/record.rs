@@ -2234,7 +2234,8 @@ fn unexported_at(f: &FunctionId) -> Option<u64> {
 }
 
 /// ATL-66.7: the first function's take from each other platform, offered or not (tiny's PS5
-/// measures nothing, so it is refused there), and every take an entry on another platform offers.
+/// measures nothing, so it is refused there), and every take an entry on another platform offers;
+/// ATL-73: the same of a take there.
 fn take_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
     for (k, (function, sides)) in r.other_sides.iter().enumerate() {
         for s in sides.iter().flatten() {
@@ -2242,6 +2243,13 @@ fn take_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                 add(Edit::Take {
                     function: function.clone(),
                     from: s.platform.clone(),
+                });
+            }
+            // ATL-73: the first function's take there, offered or not, and every one a side offers.
+            if k == 0 || s.send.is_some() {
+                add(Edit::TakeThere {
+                    function: function.clone(),
+                    to: s.platform.clone(),
                 });
             }
         }
@@ -2315,14 +2323,22 @@ fn both_questions(a: &dyn Atlas) -> Result<Questions, String> {
     let answered = replay::ask_queries(&q, a);
     let mut commands = Vec::new();
     take_commands(&answered, &mut |e| commands.push(e));
-    // Every function's take, offered or not.
+    // Every function's take, and take there, offered or not.
     for function in take_functions() {
         for s in a.other_sides(a.revision(), &function).unwrap_or_default() {
             once(
                 &mut commands,
                 Edit::Take {
                     function: function.clone(),
-                    from: s.platform,
+                    from: s.platform.clone(),
+                },
+            );
+            // ATL-73: and the take there, offered or not.
+            once(
+                &mut commands,
+                Edit::TakeThere {
+                    function: function.clone(),
+                    to: s.platform,
                 },
             );
         }

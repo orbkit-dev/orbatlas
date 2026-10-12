@@ -184,6 +184,11 @@ records the moment of the take: an entry is compared part by part with the other
 entry taken before ATL-70 is read the same way. An entry edited by hand outside orbatlas that keeps
 its `from` reads as changed on the other side.
 
+An entry taken *there* from this side (ATL-73) is written the same way into the other platform's
+file, `from` naming this platform. Where the other platform measures every fact the same and the
+entry is ready here, it is written `ready: true` there too: the person's click is that platform's
+judgement in this case alone (decision-20).
+
 | code | when |
 |---|---|
 | `bad-from` | a `from` that names no platform, or the file's own (a PS4 file's `"ps4"`, a PS5 file's `"ps5"`); it replaces `from-outside-ps5` |

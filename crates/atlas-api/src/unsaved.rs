@@ -18,6 +18,10 @@ pub struct UnsavedFile {
     /// Each part that differs from the file, as `<list> <id> <part>` (`functions <nid>
     /// params.0.name`), or a top-level key of the file alone.
     pub parts: Vec<String>,
+    /// ATL-73: the platform whose names file it is, where it is not the session's: an entry taken
+    /// there from this side (`names/<platform>/<library>.yaml`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
 }
 
 impl Unsaved {
@@ -63,7 +67,7 @@ impl Unsaved {
             match self
                 .files
                 .iter_mut()
-                .find(|g| g.library == f.library && g.file == f.file)
+                .find(|g| g.library == f.library && g.file == f.file && g.platform == f.platform)
             {
                 Some(g) => {
                     for p in &f.parts {
@@ -150,6 +154,7 @@ mod tests {
             library: library.into(),
             file: "names".into(),
             parts: parts.iter().map(|p| p.to_string()).collect(),
+            platform: None,
         }
     }
 

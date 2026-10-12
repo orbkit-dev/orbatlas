@@ -310,6 +310,16 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   platform's own. One take is one unsaved edit: `unsaved::file` counts every part a take wrote,
   the structures with it, as one part `from`. `check` fills a PS5 entry from no PS4 entry (its
   `--ps4-names` is gone). A take of an entry not ready on its own platform is marked so.
+- **A take sent from this side** (ATL-73, decision-20): where the other platform measures every
+  fact of a function the same (`OtherIs::Same`) and holds nothing of its own of it (nothing past
+  its name, or this entry taken there before and changed here since), `OtherSide::send` offers
+  this entry there and `Edit::TakeThere` writes it into that platform's names file without
+  switching: `take::offer` with this platform as the source, ready there where it is ready here,
+  and `Session::take_entry` run over that file and its platform's measurement (`Session::across`,
+  opened beside the session and swapped in for the take by `Session::on_across`), so check holds
+  it there. That file is the session's like any other: its unsaved parts (one take, one edit,
+  `UnsavedFile::platform` naming it), Undo and Redo (`Edits::across`), Save and Discard. The step
+  card, the done card and the comparison draw it as a `SideTake` beside the take.
 - **A tree per platform** (ATL-66.6, decision-20): atlas-generate's `platform::Target` is a
   platform's tree (`orbis`, `prospero`: its include/ and man/ directory, its macros' prefix, its
   `.Os`, whether it has a kernel error map), read from what a measurement names

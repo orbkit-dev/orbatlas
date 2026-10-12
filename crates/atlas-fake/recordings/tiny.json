@@ -67133,6 +67133,24 @@
     ],
     [
       {
+        "edit": "take_there",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "to": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "to",
+            "why": "ps5 does not measure every fact of 1ZoQ5gVVHjk the same: its entry is taken there from ps5's own side"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "constant_new",
         "library": "libSceTiny",
         "set": "atlas_set",

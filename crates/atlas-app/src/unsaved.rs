@@ -27,6 +27,8 @@ pub struct File {
     pub entries: Vec<Entry>,
     /// Top-level keys of the file that changed, besides its functions and structures.
     pub other: Vec<String>,
+    /// ATL-73: the platform of a names file of another platform than the session's.
+    pub platform: Option<String>,
 }
 
 /// One entry of `functions` or `structures` that differs from the file.
@@ -110,17 +112,18 @@ fn parts(list: &str, before: Option<&Value>, now: Option<&Value>) -> Vec<String>
 }
 
 /// ATL-70 (decision-20): one take counts as one unsaved edit. In an entry recorded as taken
-/// (`from`), every part the take writes is one part, `from`: the entry's own `note` and `when`,
-/// which a take keeps, stay parts of their own, as `ready` does unless the take dropped it. In an
-/// entry an edit made its own (its `from` dropped, [`crate::take::settle`]), the edit's parts are
-/// counted and the `from` dropped with them is not.
+/// (`from`), every part the take writes is one part, `from`, its readiness with it (a take drops
+/// it, or, sent from the other side, marks it, ATL-73); the entry's own `note` and `when`, which a
+/// take keeps, stay parts of their own, as `ready` does where nothing else changed. In an entry an
+/// edit made its own (its `from` dropped, [`crate::take::settle`]), the edit's parts are counted
+/// and the `from` dropped with them is not.
 fn folded(p: Vec<String>, now: &Value) -> Vec<String> {
     if now.get("from").is_some() {
-        let ready_dropped = now.get("ready").is_none();
-        let (mut kept, taken): (Vec<String>, Vec<String>) = p.into_iter().partition(|q| {
-            matches!(q.as_str(), "note" | "when") || (q == "ready" && !ready_dropped)
-        });
+        let (mut kept, taken): (Vec<String>, Vec<String>) = p
+            .into_iter()
+            .partition(|q| matches!(q.as_str(), "note" | "when" | "ready"));
         if !taken.is_empty() {
+            kept.retain(|q| q != "ready");
             kept.push("from".into());
             kept.sort();
         }
@@ -226,6 +229,7 @@ pub fn file(
         path,
         entries,
         other,
+        platform: None,
     }
 }
 
@@ -263,6 +267,7 @@ impl Unsaved {
                     library: f.library.clone(),
                     file: if annotations { "annotations" } else { "names" }.into(),
                     parts,
+                    platform: f.platform.clone(),
                 }
             })
             .collect();
