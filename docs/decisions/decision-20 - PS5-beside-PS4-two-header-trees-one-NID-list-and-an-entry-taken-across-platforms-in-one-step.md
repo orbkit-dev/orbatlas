@@ -45,6 +45,27 @@ other way: "Jeżeli coś sprawdzę na ps5 to powinienem móc to przyjąć też n
 - **FreeBSD 11 as the PS5 base is expected, not assumed.** Until the dump shows it (the syscall
   table, the kernel errors), PS5 carries no syscall table and no kernel error map.
 
+## Settled after ATL-66 (owner, 2026-10-12)
+
+- **A take is a copy.** `from: "<platform>"` records a whole copy of the other platform's entry,
+  taken at that moment. A later change of the source entry never reaches the taking side by
+  itself: the taking side says "the other platform's entry changed since it was taken" and offers
+  taking it again. `check --ps4-names` stops filling a PS5 entry from PS4's. This replaces ps4-abi
+  decision-29 §2b's reference reading.
+- **`from` names the other platform** (`bad-from`, replacing `from-outside-ps5`), so a PS4 file
+  may carry `from: "ps5"`.
+- **What a take carries.** Every key but `ready`, `note`, `when` and `from`, with its sources; the
+  taking side's `note` and `when` stay. It is offered for any entry that holds more than its name,
+  marked when the entry is not ready on its own platform. One take counts as one unsaved edit.
+- **PS5's syscall numbers** are recorded as a measured fact at the exported NID whose stub makes
+  the syscall, with no name and no arity; `kernel_arity` stays not established.
+- **PS5's SDK word.** Which process-param word is the SDK (+0x10 or +0x14) stays unknown until a
+  console run settles it (decision-23); a PS5 caller's SDK is "unknown" until then.
+- **A dump whose words match no firmware row** is added at the firmware the owner typed, with a note
+  that the table does not confirm it, shown in Project.
+- **The other platform's C** in the PS4-vs-PS5 view is decompiled with this platform's names. A
+  difference of a layout alone counts as a difference.
+
 ## Consequences
 
 - Work: a PS5 image reader beside the PS4 one, measuring by platform, the platform through projects
