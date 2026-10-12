@@ -57,6 +57,10 @@ other way: "Jeżeli coś sprawdzę na ps5 to powinienem móc to przyjąć też n
 - **What a take carries.** Every key but `ready`, `note`, `when` and `from`, with its sources; the
   taking side's `note` and `when` stay. It is offered for any entry that holds more than its name,
   marked when the entry is not ready on its own platform. One take counts as one unsaved edit.
+- **A take sent from this side** (owner, 2026-10-12, ATL-73): where the other platform measures every
+  fact the same and holds no entry of its own, this side offers taking the entry there in one click;
+  an entry ready here is ready there too, the click being the owner's. Where a fact differs it is
+  not offered.
 - **PS5's syscall numbers** are recorded as a measured fact at the exported NID whose stub makes
   the syscall, with no name and no arity; `kernel_arity` stays not established.
 - **PS5's SDK word.** Which process-param word is the SDK (+0x10 or +0x14) stays unknown until a
