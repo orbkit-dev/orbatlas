@@ -88,7 +88,11 @@ pub fn file_named(library: &str, file: &str) -> String {
 /// Why a file was not written, in plain words: its first contradiction, a change on disk, or the
 /// save's own words.
 pub fn not_written(r: &atlas_api::FileRefused) -> String {
-    let file = file_named(&r.library, &r.file);
+    // ATL-73: another platform's file, a take sent there, by its own path.
+    let file = match (&r.platform, r.file.as_str()) {
+        (Some(p), "names") => format!("names/{p}/{}.yaml", r.library),
+        _ => file_named(&r.library, &r.file),
+    };
     if r.changed_on_disk {
         return format!(
             "{file} changed on disk since it was read: what is there now is another version than \
@@ -386,6 +390,11 @@ pub struct TakeWords {
     pub button: Option<String>,
     pub replaces: bool,
     pub note: Option<String>,
+    /// ATL-73: the take waits on functions the platform taken to does not declare yet: its
+    /// button is shown and cannot be pressed.
+    pub waits: bool,
+    /// ATL-73: a button opening each function it waits on that this library measures.
+    pub opens: Vec<String>,
 }
 
 /// ATL-70: the button that takes an entry again whose source changed since it was taken.
@@ -459,12 +468,50 @@ pub fn take_words(platform: &str, e: &atlas_api::EntryThere) -> TakeWords {
             )),
         ),
     };
-    TakeWords {
-        holds: entry_holds(platform, e),
-        button,
-        replaces: e.here == HereHolds::Own,
-        note,
+    waiting(
+        TakeWords {
+            holds: entry_holds(platform, e),
+            button,
+            replaces: e.here == HereHolds::Own,
+            note,
+            waits: false,
+            opens: Vec::new(),
+        },
+        &e.needs,
+        "this platform",
+        "here first",
+    )
+}
+
+/// ATL-73 (decision-20): `w` waiting on `needs`, where there are any: its button says what it
+/// needs `first` and cannot be pressed, the note names each function and the platform `on`
+/// that does not declare it, and each this library measures has a button that opens it.
+fn waiting(mut w: TakeWords, needs: &[atlas_api::Needed], on: &str, first: &str) -> TakeWords {
+    if needs.is_empty() {
+        return w;
     }
+    let names: Vec<&str> = needs.iter().map(|n| n.name.as_str()).collect();
+    let pages: Vec<&str> = needs.iter().map(|n| n.page.as_str()).collect();
+    w.button = w
+        .button
+        .map(|b| format!("{b} \u{2014} needs {} {first}", names.join(", ")));
+    w.waits = true;
+    w.note = Some(format!(
+        "Not taken yet: its see also names {}, which {on} does not declare yet. Take {} {first}.",
+        pages.join(", "),
+        names.join(", ")
+    ));
+    w.opens = needs
+        .iter()
+        .filter(|n| n.function.is_some())
+        .map(|n| open_needed(&n.name))
+        .collect();
+    w
+}
+
+/// ATL-73: the button that opens a function a take waits on.
+pub fn open_needed(name: &str) -> String {
+    format!("Open {name}")
 }
 
 pub fn other_side(s: &atlas_api::OtherSide) -> SideWords {
@@ -563,12 +610,19 @@ pub fn send_words(platform: &str, e: &atlas_api::EntrySend) -> TakeWords {
              from this platform{ready}."
         ),
     };
-    TakeWords {
-        holds: format!("this entry: {}", holds_words(&e.holds)),
-        button: Some(send_button(platform)),
-        replaces: false,
-        note: Some(note),
-    }
+    waiting(
+        TakeWords {
+            holds: format!("this entry: {}", holds_words(&e.holds)),
+            button: Some(send_button(platform)),
+            replaces: false,
+            note: Some(note),
+            waits: false,
+            opens: Vec::new(),
+        },
+        &e.needs,
+        &p,
+        "there first",
+    )
 }
 
 #[cfg(test)]
@@ -591,5 +645,24 @@ mod tests {
         assert_eq!(ago(150), "2 minutes ago");
         // Control: nothing to write says nothing.
         assert_eq!(saving_writes(&[]), None);
+    }
+
+    /// ATL-73: a file refused of another platform is named by its own path. The control: the
+    /// session's own file.
+    #[test]
+    fn a_refused_file_of_another_platform_is_named_by_its_path() {
+        let mut r = atlas_api::FileRefused {
+            library: "libkernel".into(),
+            file: "names".into(),
+            platform: Some("ps5".into()),
+            path: "names/ps5/libkernel.yaml".into(),
+            why: "not saved".into(),
+            changed_on_disk: false,
+            faults: Vec::new(),
+            edit: None,
+        };
+        assert!(not_written(&r).starts_with("names/ps5/libkernel.yaml was not written"));
+        r.platform = None;
+        assert!(not_written(&r).starts_with("names/libkernel.yaml was not written"));
     }
 }

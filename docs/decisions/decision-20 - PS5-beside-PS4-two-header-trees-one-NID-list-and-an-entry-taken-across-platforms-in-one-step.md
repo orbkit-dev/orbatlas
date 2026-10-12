@@ -60,7 +60,10 @@ other way: "Jeżeli coś sprawdzę na ps5 to powinienem móc to przyjąć też n
 - **A take sent from this side** (owner, 2026-10-12, ATL-73): where the other platform measures every
   fact the same and holds no entry of its own, this side offers taking the entry there in one click;
   an entry ready here is ready there too, the click being the owner's. Where a fact differs it is
-  not offered.
+  not offered. A take whose see also names a function the platform taken to does not
+  declare yet is refused when it is made, and shows the person which function it depends on, to
+  take there first (owner, 2026-10-12: "trzeba odmówić i pokazać userowi od której funkcji
+  przeniesienia zależy"); the same of a take from the other side.
 - **PS5's syscall numbers** are recorded as a measured fact at the exported NID whose stub makes
   the syscall, with no name and no arity; `kernel_arity` stays not established.
 - **PS5's SDK word.** Which process-param word is the SDK (+0x10 or +0x14) stays unknown until a

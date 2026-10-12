@@ -193,6 +193,7 @@ impl Session {
         // other than one written (ATL-38: a save of the library edited alone keeps it).
         let written: Vec<String> = std::iter::once(&self.lib)
             .chain(self.others.get_mut().values().flatten())
+            .chain(self.across.values())
             .filter(|l| l.dirty)
             .map(|l| l.name().to_string())
             .collect();

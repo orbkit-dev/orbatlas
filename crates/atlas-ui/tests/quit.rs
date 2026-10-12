@@ -448,6 +448,7 @@ fn a_save_that_leaves_edits_unsaved_keeps_the_window_open() {
     r.save_refused = vec![atlas_api::FileRefused {
         library: f.library.clone(),
         file: f.file.clone(),
+        platform: None,
         path: format!("names/{}.yaml", f.library),
         why: "not saved".into(),
         changed_on_disk: false,

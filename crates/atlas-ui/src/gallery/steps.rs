@@ -105,6 +105,8 @@ pub fn no_proposal(ui: &mut Ui) -> Option<String> {
                  platform's measurement.",
             ),
             refusal: None,
+            waits: false,
+            opens: &[],
         }),
         send: None,
     }])

@@ -201,6 +201,39 @@ fn sides_of(
         .unwrap_or_default()
 }
 
+/// ATL-73: the function a take of `f`'s side `side` (`send`: its take there) waits on at `index`
+/// of those that can be opened, made the subject.
+fn open_needed(
+    atlas: &dyn Atlas,
+    f: &FunctionId,
+    side: usize,
+    send: bool,
+    index: usize,
+    sel: &mut Selection,
+) {
+    let Some(s) = atlas
+        .other_sides(atlas.revision(), f)
+        .ok()
+        .and_then(|s| s.into_iter().nth(side))
+    else {
+        return;
+    };
+    let needs = if send {
+        s.send.map(|e| e.needs)
+    } else {
+        s.entry.map(|e| e.needs)
+    };
+    if let Some(g) = needs
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|n| n.function)
+        .nth(index)
+    {
+        sel.function = Some(g);
+        sel.step = None;
+    }
+}
+
 /// What the card's after-preview shows: its title, its lines, a note.
 pub(crate) type CardPreview = (String, Vec<(Mark, String)>, Option<String>);
 
@@ -496,6 +529,9 @@ impl FunctionView {
                             Some(StepCardAction::Take(k)) => self.take(&f, k, false, atlas),
                             // ATL-73: this entry taken there, from the done card too.
                             Some(StepCardAction::Send(k)) => self.take(&f, k, true, atlas),
+                            Some(StepCardAction::OpenNeeded { side, send, index }) => {
+                                open_needed(atlas, &f, side, send, index, sel);
+                            }
                             _ => {}
                         }
                         None
@@ -1456,6 +1492,9 @@ impl FunctionView {
             }
             StepCardAction::Take(k) => self.take(&steps.function, k, false, atlas),
             StepCardAction::Send(k) => self.take(&steps.function, k, true, atlas),
+            StepCardAction::OpenNeeded { side, send, index } => {
+                open_needed(atlas, &steps.function, side, send, index, sel);
+            }
             StepCardAction::Pick(k) => self.picked = Some((key, k)),
             StepCardAction::Fix(k) => {
                 let takes = fill.take.is_some();
@@ -2024,6 +2063,8 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
                     .as_ref()
                     .filter(|(send, _)| !send)
                     .map(|(_, w)| w.as_str()),
+                waits: t.waits,
+                opens: &t.opens,
             }),
             send: s.send.as_ref().map(|t| crate::blocks::SideTake {
                 holds: &t.holds,
@@ -2034,6 +2075,8 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
                     .as_ref()
                     .filter(|(send, _)| *send)
                     .map(|(_, w)| w.as_str()),
+                waits: t.waits,
+                opens: &t.opens,
             }),
         })
         .collect();

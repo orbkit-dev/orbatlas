@@ -141,7 +141,12 @@ pub fn offer(
     Some(Offer {
         entry,
         structures,
-        there: EntryThere { holds, ready, here },
+        there: EntryThere {
+            holds,
+            ready,
+            here,
+            needs: Vec::new(),
+        },
     })
 }
 

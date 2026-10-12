@@ -320,6 +320,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   it there. That file is the session's like any other: its unsaved parts (one take, one edit,
   `UnsavedFile::platform` naming it), Undo and Redo (`Edits::across`), Save and Discard. The step
   card, the done card and the comparison draw it as a `SideTake` beside the take.
+  A take, either way, is held to the save's own check of the file it writes (`Session::save_check`),
+  so it is refused when it is made, never at the save; a `see_also` naming a function that file's
+  platform does not declare yet is said before the click (`EntryThere::needs`, `EntrySend::needs`:
+  the button says what it needs first and cannot be pressed, each function opens from the card)
+  and refuses the take naming it. What another platform's file declares beside it is read from
+  that platform's libraries.
 - **A tree per platform** (ATL-66.6, decision-20): atlas-generate's `platform::Target` is a
   platform's tree (`orbis`, `prospero`: its include/ and man/ directory, its macros' prefix, its
   `.Os`, whether it has a kernel error map), read from what a measurement names

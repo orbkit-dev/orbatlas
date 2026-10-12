@@ -327,18 +327,27 @@ impl Session {
     /// once for `lib` and again after a save (ATL-13). It reads the files on disk and leaves `lib`
     /// out, so an edit, which changes `lib` and writes nothing, cannot change it.
     fn beside_of(&self, lib: &Library) -> std::sync::Arc<std::collections::BTreeSet<String>> {
-        let key = lib.name().to_string();
-        if let Some((k, d)) = &*self.beside.borrow() {
-            if *k == key {
-                return d.clone();
-            }
+        let key = (lib.platform.clone(), lib.name().to_string());
+        if let Some(d) = self.beside.borrow().get(&key) {
+            return d.clone();
         }
         let mut read = std::collections::BTreeSet::new();
         if let (Some(catalog), Some(external)) = (&self.catalog, &self.external) {
             self.beside_read.set(self.beside_read.get() + 1);
+            // ATL-73: another platform's file of the library, its own platform's libraries.
+            let (names_dir, measured_dir) = if lib.platform == self.selection.platform {
+                (catalog.names_dir.clone(), catalog.measured_dir.clone())
+            } else if lib.platform == atlas_format::conventions::DEFAULT_PLATFORM {
+                (catalog.base.1.clone(), catalog.base.0.clone())
+            } else {
+                (
+                    catalog.base.1.join(&lib.platform),
+                    catalog.base.0.join(&lib.platform),
+                )
+            };
             if let Ok(d) = atlas_generate::manuals::declared_beside(
-                &catalog.names_dir,
-                &catalog.measured_dir,
+                &names_dir,
+                &measured_dir,
                 external,
                 Some(lib.name()),
             ) {
@@ -346,7 +355,7 @@ impl Session {
             }
         }
         let read = std::sync::Arc::new(read);
-        *self.beside.borrow_mut() = Some((key, read.clone()));
+        self.beside.borrow_mut().insert(key, read.clone());
         read
     }
 
@@ -354,13 +363,9 @@ impl Session {
     /// save of `written` changes what every other library reads beside it, and nothing it reads
     /// beside itself.
     pub fn forget_beside(&mut self, written: &[String]) {
-        let beside = self.beside.get_mut();
-        if beside
-            .as_ref()
-            .is_some_and(|(k, _)| written.iter().any(|w| w != k))
-        {
-            *beside = None;
-        }
+        self.beside
+            .get_mut()
+            .retain(|(_, k), _| written.iter().all(|w| w == k));
     }
 
     /// As [`Self::declared_functions_of`] the current library.
@@ -780,12 +785,6 @@ impl Session {
 }
 
 impl Session {
-    /// ATL-66.7 (decision-20): `offer`, the other platform's entry of the function at `nid`
-    /// ([`crate::take::offer`]), written as this platform's entry, this entry's note and versions
-    /// kept, and the structures taken with it added. ⚠ Taken back and refused where check, over
-    /// this platform's measurement, finds a contradiction in what was taken that it did not find
-    /// before: a measurement refuses a take as it refuses any choice. The refusal is check's code
-    /// and sentence; the caller names the measurement.
     /// ATL-70: after an edit that is no take, an entry recorded as taken whose taken parts it
     /// changed is this platform's own ([`crate::take::settle`]); `before` the names before it.
     pub fn settle_takes(&mut self, before: &Map<String, Value>) {
@@ -794,6 +793,12 @@ impl Session {
         }
     }
 
+    /// ATL-66.7 (decision-20): `offer`, the other platform's entry of the function at `nid`
+    /// ([`crate::take::offer`]), written as this platform's entry, this entry's note and versions
+    /// kept, and the structures taken with it added. ⚠ Taken back and refused where check, over
+    /// this platform's measurement, finds a contradiction in what was taken that it did not find
+    /// before: a measurement refuses a take as it refuses any choice. The refusal is check's code
+    /// and sentence; the caller names the measurement.
     pub fn take_entry(&mut self, nid: &str, offer: &crate::take::Offer) -> Result<(), Refusal> {
         let name = offer.entry["function"]
             .as_str()
@@ -808,7 +813,13 @@ impl Session {
                 .map(|s| format!("structures.{s}")),
         );
         let under = |f: &Fault| prefixes.iter().any(|p| names::is_under(&f.at, p));
-        let mut had: Vec<Fault> = self.faults().into_iter().filter(|f| under(f)).collect();
+        // ATL-73: the save's own check (check, the see_also, the pages carried), so a take is
+        // refused when it is made, never when its file is saved.
+        let mut had: Vec<Fault> = self
+            .save_check()?
+            .into_iter()
+            .filter(|f| under(f))
+            .collect();
         let before = self.snapshot();
         let mut entry = offer.entry.clone();
         match self.function_entry(nid) {
@@ -841,7 +852,14 @@ impl Session {
             }
         }
         self.lib.touch();
-        let new = self.faults().into_iter().filter(|f| under(f)).find(|f| {
+        let now = match self.save_check() {
+            Ok(f) => f,
+            Err(r) => {
+                self.restore(before);
+                return Err(r);
+            }
+        };
+        let new = now.into_iter().filter(|f| under(f)).find(|f| {
             match had
                 .iter()
                 .position(|h| h.code == f.code && h.message == f.message)
@@ -858,5 +876,42 @@ impl Session {
             return refuse(format!("{}: {}", f.code, f.message));
         }
         Ok(())
+    }
+}
+
+/// ATL-73 (decision-20): what a take is held to, the save's own check.
+impl Session {
+    /// What a save of the current library holds it to ([`Self::faults_of`]): check, and the
+    /// `see_also` and the pages carried where the file has them; refused where they cannot be
+    /// checked, as the save refuses it.
+    pub(crate) fn save_check(&self) -> Result<Vec<Fault>, Refusal> {
+        self.faults_of(&self.lib).map_err(Refusal)
+    }
+
+    /// Each `see_also` of `entry` naming neither a function this library's platform declares nor
+    /// a page in a pinned FreeBSD tree, as `(page, name)`, by the save's own rule
+    /// (`atlas_choices::see_also::see_also_fault`): what a take of `entry` into this library
+    /// waits on. None where FreeBSD's descriptions are not loaded: the take's check says so.
+    pub(crate) fn see_also_needs(&self, entry: &Map<String, Value>) -> Vec<(String, String)> {
+        let Some(list) = entry.get("see_also").and_then(Value::as_array) else {
+            return Vec::new();
+        };
+        let Ok(docs) = self.docs.as_ref() else {
+            return Vec::new();
+        };
+        let declared = self.declared_functions_of(&self.lib);
+        list.iter()
+            .filter_map(Value::as_str)
+            .filter_map(|s| {
+                let (name, section) = atlas_external::page_ref(s)?;
+                atlas_choices::see_also::see_also_fault(
+                    name,
+                    section,
+                    &|n| declared.contains(n),
+                    &|n, s| docs.has_page(n, s),
+                )
+                .map(|_| (s.to_string(), name.to_string()))
+            })
+            .collect()
     }
 }

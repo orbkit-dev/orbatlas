@@ -868,6 +868,92 @@ fn an_entry_is_not_taken_there_where_a_fact_differs_or_there_is_one_of_its_own()
     assert!(send_there(&a).is_some());
 }
 
+/// sceTinyTakesBuffer's entry, which `settled_seeing` names in its see also.
+const BUFFER_ENTRY: &str = "- function: \"sceTinyTakesBuffer\"\n  returns: \"int32_t\"\n  \
+    sources:\n  - {\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \
+    \"at\": \"0x0\"}\n";
+
+/// [`settled`]'s entry, ready, whose see also names sceTinyTakesBuffer(3).
+fn settled_seeing() -> String {
+    format!("{}  see_also: [\"sceTinyTakesBuffer(3)\"]\n", settled(true))
+}
+
+/// ATL-73 (decision-20, owner 2026-10-12): a take whose see also names a function the platform
+/// taken to does not declare yet is refused when it is made, never at the save, naming the
+/// function, and the offer says so before the click; both ways, and the take from the other side
+/// too. The control: that function declared there, the same take is taken and its file saved.
+#[test]
+fn a_take_waits_on_the_functions_its_see_also_names_there() {
+    let w = World::new("take-needs", BOTH);
+    w.measure_ps5(|_| {});
+    // FreeBSD's descriptions as external/ holds them, a row of ours for each pinned tree and
+    // no text of FreeBSD's: a see also is held to them.
+    let docs = w
+        .project
+        .join(atlas_external::freebsd_doc::DIR)
+        .join(atlas_external::freebsd_doc::FILE);
+    std::fs::create_dir_all(docs.parent().expect("a parent")).expect("mkdir");
+    let mut rows = format!("{}\n", atlas_external::freebsd_doc::COLUMNS);
+    for t in atlas_testkit::pins::trees::<atlas_external::Tree>() {
+        rows.push_str(&format!(
+            "sceTinyTakesPath\t2\ta synthetic function\tlib/libc/sys/sceTinyTakesPath.2\t{}\n",
+            t.commit
+        ));
+    }
+    std::fs::write(&docs, rows).expect("written");
+    for (here, there) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        let open = || {
+            let mut a = w.open();
+            if here != "ps4" {
+                select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+            }
+            a
+        };
+        w.names(here, &format!("{}{BUFFER_ENTRY}", settled_seeing()));
+        w.names(there, "");
+        let mut a = open();
+        let offered = send_there(&a).unwrap_or_else(|| panic!("{here}: not offered"));
+        assert_eq!(offered.needs.len(), 1, "{here}: {offered:?}");
+        assert_eq!(offered.needs[0].name, "sceTinyTakesBuffer");
+        assert!(offered.needs[0].function.is_some(), "it cannot be opened");
+        let at = a.revision();
+        match take_there(&mut a, there) {
+            Err(Refusal::Refused { why, .. }) => assert!(
+                why.contains("its see also names sceTinyTakesBuffer(3)")
+                    && why.contains(&format!(
+                        "which {} does not declare yet",
+                        there.to_uppercase()
+                    ))
+                    && why.contains("Take sceTinyTakesBuffer there first"),
+                "{why}"
+            ),
+            other => panic!("{here}: taken over what {there} does not declare: {other:?}"),
+        }
+        assert_eq!(a.revision(), at, "a refused take moved");
+        // The take from the other side, on that platform, waits the same way.
+        let mut b = w.open();
+        if there != "ps4" {
+            select(&mut b, there).unwrap_or_else(|r| panic!("{r}"));
+        }
+        let e = entry_there(&b).expect("offered from the other side");
+        assert_eq!(e.needs.len(), 1, "{e:?}");
+        match take(&mut b, here) {
+            Err(Refusal::Refused { why, .. }) => {
+                assert!(why.contains("Take sceTinyTakesBuffer here first"), "{why}")
+            }
+            other => panic!("taken over what {there} does not declare: {other:?}"),
+        }
+        // Control: declared there, the take is taken and its file saved.
+        w.names(here, &format!("{}{BUFFER_ENTRY}", settled_seeing()));
+        w.names(there, BUFFER_ENTRY);
+        let mut a = open();
+        assert!(send_there(&a).expect("offered").needs.is_empty());
+        take_there(&mut a, there).unwrap_or_else(|r| panic!("{here}: {r}"));
+        save(&mut a);
+        assert!(w.names_text(there).contains("sceTinyTakesBuffer(3)"));
+    }
+}
+
 // --- ATL-66.8: a library on PS4 beside PS5 -----------------------------------------------------
 
 fn tiny(nid: &str) -> FunctionId {

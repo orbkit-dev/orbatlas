@@ -215,3 +215,67 @@ fn this_entry_is_taken_to_the_other_platform_from_its_card() {
     let h = card(REFUSED, "ps4");
     assert!(!send_button(&h, "ps5"));
 }
+
+/// ATL-73 (decision-20, owner 2026-10-12): a take that waits on a function its see also names,
+/// which PS5 does not declare yet, says so on its button before the click, cannot be pressed, and
+/// opens that function from its card. The control: the same offer waiting on nothing takes.
+#[test]
+fn a_take_there_that_waits_on_a_function_says_which_and_opens_it() {
+    let needs = vec![atlas_api::Needed {
+        page: "sceTinyTakesBuffer(3)".into(),
+        name: "sceTinyTakesBuffer".into(),
+        function: Some(id(BUFFER)),
+    }];
+    let mut r = Fake::both().recording().clone();
+    for (f, sides) in &mut r.other_sides {
+        if f.function == PAGE {
+            for s in sides.iter_mut().flatten() {
+                if let Some(e) = s.send.as_mut() {
+                    e.needs = needs.clone();
+                }
+            }
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.show_tab(Tab::Code);
+    app.sel.function = Some(id(PAGE));
+    let mut h = harness_of(app);
+    h.run_steps(6);
+    h.state_mut().show_tab(Tab::Steps);
+    h.run_steps(8);
+    let waiting = format!(
+        "{} \u{2014} needs sceTinyTakesBuffer there first",
+        words::send_button("ps5")
+    );
+    assert!(
+        h.query_all_by_role_and_label(Role::Button, &waiting)
+            .next()
+            .is_some(),
+        "the button does not say what it waits on"
+    );
+    assert!(says(&h, "which PS5 does not declare yet"));
+    shot(&mut h, "take-there-waits");
+    let at = h.state().atlas.revision();
+    h.query_all_by_role_and_label(Role::Button, &waiting)
+        .next()
+        .expect("the button")
+        .click();
+    h.run_steps(6);
+    assert_eq!(h.state().atlas.revision(), at, "a waiting take was made");
+    h.query_all_by_role_and_label(Role::Button, &words::open_needed("sceTinyTakesBuffer"))
+        .next()
+        .expect("no button opens the function it waits on")
+        .click();
+    h.run_steps(6);
+    assert_eq!(h.state().sel.function, Some(id(BUFFER)));
+    // Control: waiting on nothing, the same offer takes.
+    let mut h = card(PAGE, "ps4");
+    assert!(send_button(&h, "ps5"));
+    let at = h.state().atlas.revision();
+    h.query_all_by_role_and_label(Role::Button, &words::send_button("ps5"))
+        .next()
+        .expect("the button")
+        .click();
+    h.run_steps(8);
+    assert_ne!(h.state().atlas.revision(), at);
+}

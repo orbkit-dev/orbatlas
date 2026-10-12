@@ -118,6 +118,10 @@ pub struct FileRefused {
     pub library: String,
     /// `names` or `annotations`, as [`UnsavedFile::file`].
     pub file: String,
+    /// ATL-73: the platform whose file it is, where it is not the session's, as
+    /// [`UnsavedFile::platform`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
     /// Where it is, as the save names it.
     pub path: String,
     /// The save's own words.

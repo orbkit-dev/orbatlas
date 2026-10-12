@@ -121,6 +121,13 @@ pub enum StepCardAction {
     Take(usize),
     /// ATL-73: this platform's entry taken into the platform at `index` of the sides.
     Send(usize),
+    /// ATL-73: the function a take waits on at `index`, of the side at `side` (`send`: of its take
+    /// there), opened.
+    OpenNeeded {
+        side: usize,
+        send: bool,
+        index: usize,
+    },
 }
 
 /// ATL-66.5 (decision-20): the function on another platform the project holds, as the card shows
@@ -148,6 +155,18 @@ pub struct SideTake<'a> {
     pub replaces: bool,
     pub note: Option<&'a str>,
     pub refusal: Option<&'a str>,
+    /// ATL-73: it waits on functions not declared there yet: the button cannot be pressed.
+    pub waits: bool,
+    /// ATL-73: a button for each function it waits on that can be opened.
+    pub opens: &'a [String],
+}
+
+/// ATL-73: what was pressed of a [`SideTake`]: its button, or the button opening the function at
+/// that index of its `opens`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SideTaken {
+    Take,
+    Open(usize),
 }
 
 /// The card's tone: the next step, a step that cannot go on yet, or nothing left.
@@ -402,14 +421,21 @@ impl<'a> StepCard<'a> {
                             .wrap(),
                         );
                     }
-                    if let Some(tk) = &s.take {
-                        if side_take(ui, &t, tk) {
-                            action = Some(StepCardAction::Take(k));
-                        }
-                    }
-                    if let Some(tk) = &s.send {
-                        if side_take(ui, &t, tk) {
-                            action = Some(StepCardAction::Send(k));
+                    for (send, tk) in [(false, &s.take), (true, &s.send)] {
+                        let Some(tk) = tk else { continue };
+                        match side_take(ui, &t, tk) {
+                            Some(SideTaken::Take) if send => {
+                                action = Some(StepCardAction::Send(k));
+                            }
+                            Some(SideTaken::Take) => action = Some(StepCardAction::Take(k)),
+                            Some(SideTaken::Open(index)) => {
+                                action = Some(StepCardAction::OpenNeeded {
+                                    side: k,
+                                    send,
+                                    index,
+                                });
+                            }
+                            None => {}
                         }
                     }
                 }
@@ -518,8 +544,8 @@ impl<'a> StepCard<'a> {
 
 impl SideTake<'_> {
     /// ATL-66.8: drawn on its own, where a library is compared on two platforms, as the step
-    /// card draws it beside its side; whether its button was pressed.
-    pub fn show(&self, ui: &mut Ui) -> bool {
+    /// card draws it beside its side; what was pressed.
+    pub fn show(&self, ui: &mut Ui) -> Option<SideTaken> {
         let t = Tokens::of(ui.ctx());
         side_take(ui, &t, self)
     }
@@ -528,9 +554,9 @@ impl SideTake<'_> {
 /// ATL-66.7: a side's entry offered to take: what it holds and the button on one line, the note
 /// under them, a refusal in place; whether the button was pressed. Taking a proposal is the
 /// proposal's button; one that replaces this platform's own parts is the caution's.
-fn side_take(ui: &mut Ui, t: &Tokens, tk: &SideTake<'_>) -> bool {
+fn side_take(ui: &mut Ui, t: &Tokens, tk: &SideTake<'_>) -> Option<SideTaken> {
     let c = &t.colour;
-    let mut pressed = false;
+    let mut pressed = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = t.space.small;
         ui.label(
@@ -544,7 +570,13 @@ fn side_take(ui: &mut Ui, t: &Tokens, tk: &SideTake<'_>) -> bool {
             } else {
                 ButtonKind::Proposal
             };
-            pressed = ui.add(Button::new(b, kind).small()).clicked();
+            if ui
+                .add(Button::new(b, kind).small().enabled(!tk.waits))
+                .clicked()
+                && !tk.waits
+            {
+                pressed = Some(SideTaken::Take);
+            }
         }
     });
     if let Some(n) = tk.note {
@@ -556,6 +588,19 @@ fn side_take(ui: &mut Ui, t: &Tokens, tk: &SideTake<'_>) -> bool {
             )
             .wrap(),
         );
+    }
+    if !tk.opens.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.small;
+            for (i, o) in tk.opens.iter().enumerate() {
+                if ui
+                    .add(Button::new(o, ButtonKind::Proposal).small())
+                    .clicked()
+                {
+                    pressed = Some(SideTaken::Open(i));
+                }
+            }
+        });
     }
     if let Some(r) = tk.refusal {
         super::Refused::new(r).note("Nothing was taken.").show(ui);

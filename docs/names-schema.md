@@ -188,6 +188,8 @@ An entry taken *there* from this side (ATL-73) is written the same way into the 
 file, `from` naming this platform. Where the other platform measures every fact the same and the
 entry is ready here, it is written `ready: true` there too: the person's click is that platform's
 judgement in this case alone (decision-20).
+A take, either way, is refused while the entry's `see_also` names a function the platform it is
+written to does not declare yet: that function is taken there first (decision-20).
 
 | code | when |
 |---|---|

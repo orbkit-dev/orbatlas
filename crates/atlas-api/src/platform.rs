@@ -83,6 +83,9 @@ pub struct EntrySend {
     /// How the other platform's entry stands to this one: nothing, or this one taken there before
     /// and changed here since.
     pub there: HereHolds,
+    /// What the take there waits on ([`EntryThere::needs`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<Needed>,
 }
 
 /// ATL-66.7 (decision-20, an entry taken across platforms in one step): what the other
@@ -98,6 +101,22 @@ pub struct EntryThere {
     pub ready: bool,
     /// How this platform's entry stands to it.
     pub here: HereHolds,
+    /// ATL-73 (decision-20): what the take waits on: each function its `see_also` names that this
+    /// platform does not declare yet. The take is refused until each is taken first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<Needed>,
+}
+
+/// ATL-73: a function a take depends on, which the platform taken to does not declare yet.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Needed {
+    /// The `see_also` that names it: `sceKernelGetProcessTimeCounter(3)`.
+    pub page: String,
+    /// Its name.
+    pub name: String,
+    /// The function, where this library measures it on the session's platform: what opens it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<crate::FunctionId>,
 }
 
 /// What an entry holds, part by part, as a take writes it: no part's text, only what there is.

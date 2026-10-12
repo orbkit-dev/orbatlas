@@ -1316,6 +1316,7 @@ impl Atlas for App {
                         holds: o.there.holds,
                         ready: o.there.ready,
                         there: o.there.here,
+                        needs: o.there.needs,
                     })
             } else {
                 None
@@ -1630,14 +1631,65 @@ impl App {
         let Some(there) = there else {
             return Ok(None);
         };
-        Ok(crate::take::offer(
+        let Some(mut offer) = crate::take::offer(
             nid,
             from,
             &there,
             &measured,
             here_entry.as_ref(),
             &here_structures,
-        ))
+        ) else {
+            return Ok(None);
+        };
+        // ATL-73: what this platform must declare first, by the save's own see_also rule.
+        offer.there.needs = self.needs_of(lib, |s| s.see_also_needs(&offer.entry))?;
+        Ok(Some(offer))
+    }
+
+    /// ATL-73: the functions `needs` says a take waits on, each opened where the session's
+    /// platform measures it in `lib`.
+    fn needs_of(
+        &self,
+        lib: &str,
+        needs: impl FnOnce(&mut crate::Session) -> Vec<(String, String)>,
+    ) -> Result<Vec<atlas_api::Needed>, Refusal> {
+        self.on(lib, |wb| {
+            let found = needs(&mut wb.session);
+            let measured = wb.session.measured();
+            Ok(found
+                .into_iter()
+                .map(|(page, name)| {
+                    let nid = atlas_shared::nid(&name);
+                    atlas_api::Needed {
+                        function: measured["functions"][&nid].is_object().then(|| FunctionId {
+                            library: lib.to_string(),
+                            function: nid,
+                        }),
+                        page,
+                        name,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    /// ATL-73: a take refused while it waits on `needs`, naming each: "Not taken: its see also
+    /// names f(3), which PS5 does not declare yet. Take f there first."
+    fn waits_on(needs: &[atlas_api::Needed], on: &str, first: &str) -> Option<Refusal> {
+        if needs.is_empty() {
+            return None;
+        }
+        let pages: Vec<&str> = needs.iter().map(|n| n.page.as_str()).collect();
+        let names: Vec<&str> = needs.iter().map(|n| n.name.as_str()).collect();
+        Some(Refusal::Refused {
+            field: Some("needs".into()),
+            why: format!(
+                "Not taken: its see also names {}, which {} does not declare yet. Take {} {first}.",
+                pages.join(", "),
+                on.to_uppercase(),
+                names.join(", ")
+            ),
+        })
     }
 
     /// The request [`Edit::Take`] is: refused for a platform the project does not hold or the
@@ -1672,6 +1724,9 @@ impl App {
             return Err(at_from(format!(
                 "{current}'s entry holds {from}'s already: there is nothing to take"
             )));
+        }
+        if let Some(r) = Self::waits_on(&offer.there.needs, &current, "here first") {
+            return Err(r);
         }
         Ok(vec![Req::Take {
             lib: function.library.clone(),
@@ -1796,7 +1851,30 @@ impl App {
         if offer.there.ready {
             offer.entry.insert("ready".into(), Value::Bool(true));
         }
+        // ATL-73: what `to` must declare first, by the save's own see_also rule over its file.
+        let (names_path, measured_dir) = self.across_paths(lib, to);
+        let entry = offer.entry.clone();
+        offer.there.needs = self.needs_of(lib, |s| {
+            if s.open_across(to, names_path, &measured_dir).is_err() {
+                return Vec::new();
+            }
+            s.on_across(to, |s| s.see_also_needs(&entry))
+                .unwrap_or_default()
+        })?;
         Ok(Some(offer))
+    }
+
+    /// `to`'s names file of `lib` and its measured directory, in the project.
+    fn across_paths(&self, lib: &str, to: &str) -> (PathBuf, PathBuf) {
+        let held = self.held.borrow();
+        let root = &held.inputs.root;
+        (
+            crate::launch::under(
+                root,
+                crate::launch::of_platform("names", to, &format!("{lib}.yaml")),
+            ),
+            crate::launch::under(root, crate::launch::of_platform("measured", to, "")),
+        )
     }
 
     /// The request [`Edit::TakeThere`] is: refused for the session's own platform, one the
@@ -1834,6 +1912,9 @@ impl App {
                  an entry of its own or this one already"
             ))
         })?;
+        if let Some(r) = Self::waits_on(&offer.there.needs, to, "there first") {
+            return Err(r);
+        }
         Ok(vec![Req::TakeThere {
             lib: function.library.clone(),
             nid: function.function.clone(),
@@ -1851,17 +1932,7 @@ impl App {
         to: &str,
         offer: &crate::take::Offer,
     ) -> Result<String, Refusal> {
-        let (names, measured_dir) = {
-            let held = self.held.borrow();
-            let root = &held.inputs.root;
-            (
-                crate::launch::under(
-                    root,
-                    crate::launch::of_platform("names", to, &format!("{lib}.yaml")),
-                ),
-                crate::launch::under(root, crate::launch::of_platform("measured", to, "")),
-            )
-        };
+        let (names, measured_dir) = self.across_paths(lib, to);
         let current = self.held.borrow().inputs.platform().to_string();
         self.on_function(lib, nid, |wb| {
             wb.session

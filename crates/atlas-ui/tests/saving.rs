@@ -122,6 +122,7 @@ fn refusing(edit: Option<usize>) -> atlas_fake::Recording {
     r.save_refused = vec![atlas_api::FileRefused {
         library: "libSceTiny".into(),
         file: "names".into(),
+        platform: None,
         path: "names/libSceTiny.yaml".into(),
         why: "not saved names/libSceTiny.yaml: 1 contradiction(s)".into(),
         changed_on_disk: false,

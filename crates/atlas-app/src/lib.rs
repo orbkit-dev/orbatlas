@@ -977,9 +977,10 @@ pub struct Session {
     /// ps4libdoc's names for the exports of each library of libc's own nothing measures, read once
     /// (ps4-abi ABI-163).
     unmeasured_known: std::cell::RefCell<Known>,
-    /// Every function the other libraries' headers declare, for the library it was read for
-    /// (ATL-13): read again after a save, never per query.
-    beside: std::cell::RefCell<Option<Beside>>,
+    /// Every function the other libraries' headers declare, for the library it was read for, by
+    /// its platform and name (ATL-13; ATL-73: another platform's file reads its own platform's
+    /// libraries): read again after a save, never per query.
+    beside: std::cell::RefCell<Beside>,
     /// How many times [`Self::beside`] was read: what a test counts.
     pub beside_read: std::cell::Cell<usize>,
     /// The pinned FreeBSD trees whose headers propose a layout's fields, in pins.toml's order, and
@@ -1086,7 +1087,10 @@ fn fmt_value(v: &Value) -> String {
 
 /// What the other libraries declare, as [`Session::declared_functions_of`] reads it, by the library
 /// it was read for.
-type Beside = (String, std::sync::Arc<std::collections::BTreeSet<String>>);
+type Beside = std::collections::BTreeMap<
+    (String, String),
+    std::sync::Arc<std::collections::BTreeSet<String>>,
+>;
 
 /// ps4libdoc's names by library, then by NID.
 type Known = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;

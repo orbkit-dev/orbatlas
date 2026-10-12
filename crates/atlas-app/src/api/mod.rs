@@ -1336,6 +1336,10 @@ impl App {
                     refused_files.push(atlas_api::FileRefused {
                         library: library.clone(),
                         file: file.word().into(),
+                        platform: match &file {
+                            crate::FileOf::Across(p) => Some(p.clone()),
+                            _ => None,
+                        },
                         path: path.display().to_string(),
                         why: why.clone(),
                         changed_on_disk: changed,

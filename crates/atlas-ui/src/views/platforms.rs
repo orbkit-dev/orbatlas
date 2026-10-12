@@ -260,7 +260,11 @@ impl PlatformsView {
         let Some(side) = sides.into_iter().find(|s| s.platform == other) else {
             return;
         };
-        let offers: Vec<(Edit, words::TakeWords)> = side
+        // ATL-73: each with the functions it waits on that can be opened.
+        let opened = |needs: &[atlas_api::Needed]| -> Vec<FunctionId> {
+            needs.iter().filter_map(|n| n.function.clone()).collect()
+        };
+        let offers: Vec<(Edit, words::TakeWords, Vec<FunctionId>)> = side
             .entry
             .as_ref()
             .map(|e| {
@@ -270,6 +274,7 @@ impl PlatformsView {
                         from: other.to_string(),
                     },
                     words::take_words(other, e),
+                    opened(&e.needs),
                 )
             })
             .into_iter()
@@ -280,6 +285,7 @@ impl PlatformsView {
                         to: other.to_string(),
                     },
                     words::send_words(other, e),
+                    opened(&e.needs),
                 )
             }))
             .collect();
@@ -294,7 +300,7 @@ impl PlatformsView {
                     .font(t.bold_in(ui.ctx(), t.text.body))
                     .color(t.colour.bright),
             );
-            for (edit, w) in offers {
+            for (edit, w, needs) in offers {
                 let refusal = self
                     .refused
                     .as_ref()
@@ -306,9 +312,18 @@ impl PlatformsView {
                     replaces: w.replaces,
                     note: w.note.as_deref(),
                     refusal: refusal.as_deref(),
+                    waits: w.waits,
+                    opens: &w.opens,
                 };
-                if !block.show(ui) {
-                    continue;
+                match block.show(ui) {
+                    Some(crate::blocks::SideTaken::Take) => {}
+                    Some(crate::blocks::SideTaken::Open(i)) => {
+                        if let Some(g) = needs.get(i) {
+                            self.picked = Some(g.clone());
+                        }
+                        continue;
+                    }
+                    None => continue,
                 }
                 let against = atlas.revision();
                 match atlas.command(Command {
