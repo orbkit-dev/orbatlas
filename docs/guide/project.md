@@ -60,7 +60,8 @@ away.
 ![Start a new one: its folder, its store, and the firmware its names are for](img/project-new.png)
 
 - **Open another project, or start one.** The projects you opened recently, each a button; a
-  folder to open; and to start a new one, its folder, its store and the firmware its names are for,
+  folder to open (`~/…` is below your home; a folder typed relative is below where the window
+  started); and to start a new one, its folder, its store and the firmware its names are for,
   picked from those the store holds (`PS4 11.00`, `PS5 7.00`: the platform is picked with it). The
   firmware cannot be changed later, only compared. A new project needs that firmware of the store
   (its `store.needs`), and lists the store's libraries of it as not measured yet. **Create

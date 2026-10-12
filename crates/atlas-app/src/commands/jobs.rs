@@ -515,6 +515,7 @@ fn started(
             platform,
             firmware,
         } => {
+            let dump = typed(place, &dump);
             let store = place.store()?;
             if dump.trim().is_empty() {
                 return Err(refused(Some("dump"), "the directory of the dump"));
@@ -570,6 +571,7 @@ fn started(
             (body, None, None)
         }
         Job::AddTitle { dir, id } => {
+            let dir = typed(place, &dir);
             let store = place.store()?;
             if dir.trim().is_empty() || !Path::new(&dir).is_dir() {
                 return Err(refused(
@@ -839,6 +841,16 @@ fn swap(made: &Path, measured: &Path, root: &Path) -> Result<(), String> {
         return Err(e.to_string());
     }
     std::fs::remove_dir_all(&old).map_err(io(&old))
+}
+
+/// A directory typed in a job's dialog, `~` read as the home and a relative one below the project.
+fn typed(place: &Place, dir: &str) -> String {
+    if dir.trim().is_empty() {
+        return String::new();
+    }
+    atlas_project::locate::typed_path(dir, place.home.as_deref(), &place.root)
+        .display()
+        .to_string()
 }
 
 #[cfg(test)]

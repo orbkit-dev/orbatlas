@@ -375,3 +375,23 @@ fn with_no_project_every_question_says_so_and_a_store_is_still_read() {
     );
     assert_eq!(f.as_deref(), Some("store"));
 }
+
+#[test]
+fn a_project_typed_below_the_home_with_a_tilde_opens() {
+    let w = World::new("tilde");
+    // The home is the scratch directory and the window started elsewhere, so only the tilde finds
+    // the project.
+    let elsewhere = w.s.0.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).expect("mkdir");
+    let locator = Locator {
+        home: Some(w.s.0.clone()),
+        store_var: Some(w.store.clone().into_os_string()),
+    };
+    let mut projects = AppProjects::new(locator, Ok(support::settings()), &elsewhere);
+    let a = projects.open("~/project").unwrap_or_else(|r| panic!("{r}"));
+    assert!(project_of(a.as_ref()).root.ends_with("project"));
+    // Control: typed with no tilde it is looked for where the window started, and is not there.
+    let (f, why) = field(projects.open("project").err().expect("refused"));
+    assert_eq!(f.as_deref(), Some("directory"));
+    assert!(why.contains("elsewhere/project is not a project"), "{why}");
+}

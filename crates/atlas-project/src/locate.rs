@@ -133,3 +133,20 @@ impl Locator {
         Ok(config)
     }
 }
+
+/// A directory as a person types it in a dialog: `~` and `~/…` are below `home` (a shell's
+/// meaning, which nothing else gives a typed path), an absolute path is itself, and any other is
+/// below `base`. Without a home, `~` is an ordinary name.
+pub fn typed_path(typed: &str, home: Option<&Path>, base: &Path) -> PathBuf {
+    let typed = typed.trim();
+    let below_home = match typed.strip_prefix('~') {
+        Some("") => Some(""),
+        Some(rest) => rest.strip_prefix('/'),
+        None => None,
+    };
+    match (below_home, home) {
+        (Some(rest), Some(home)) => home.join(rest.trim_start_matches('/')),
+        _ if Path::new(typed).is_absolute() => PathBuf::from(typed),
+        _ => base.join(typed),
+    }
+}

@@ -69,12 +69,7 @@ impl AppProjects {
     }
 
     fn path(&self, typed: &str) -> PathBuf {
-        let p = Path::new(typed);
-        if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            self.base.join(p)
-        }
+        atlas_project::locate::typed_path(typed, self.locator.home.as_deref(), &self.base)
     }
 
     /// The project at `dir` opened over the store `locator` finds, its session on `platform` where
