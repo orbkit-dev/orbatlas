@@ -603,7 +603,7 @@ impl Session {
                 .get("params")
                 .and_then(Value::as_array)
                 .is_some_and(Vec::is_empty);
-            if empty && atlas_generate::generate::exact_integer_arity(&record) != Ok(0) {
+            if empty && !names::measured_none(&record) {
                 entry.remove("params");
             }
             self.lib.touch();
@@ -641,7 +641,7 @@ impl Session {
         entry.insert("arity".into(), json!({ "value": n }));
         // ATL-76: 0 chosen is no argument, declared `(void)` with the arity's source; another
         // count takes back the empty list a 0 chosen wrote, unless the measurement says 0.
-        let measured_none = atlas_generate::generate::exact_integer_arity(&record) == Ok(0);
+        let measured_none = names::measured_none(&record);
         match entry.get("params").and_then(Value::as_array) {
             None if n == 0 => {
                 entry.insert("params".into(), json!([]));
@@ -655,14 +655,14 @@ impl Session {
         Ok(true)
     }
 
-    /// ATL-76: whether the count of arguments of `nid` is settled at 0: measured exactly 0 (the
-    /// floor and the ceiling), or 0 chosen within the bounds with its source
-    /// ([`Self::settled_arity`]). What `(void)` rests on.
+    /// ATL-76: whether the count of arguments of `nid` is settled at 0: measured exactly 0 of
+    /// every kind (the integer, float and stack ceilings 0, [`names::measured_none`]), or 0 chosen
+    /// within the bounds with its source ([`Self::settled_arity`]). What `(void)` rests on. An
+    /// integer count measured 0 beside a float or stack count left open is the person's to
+    /// choose (ATL-78 follow-up).
     pub fn settled_at_none(&self, nid: &str) -> bool {
         let record = &self.lib.measured["functions"][nid];
-        record.is_object()
-            && (atlas_generate::generate::exact_integer_arity(record) == Ok(0)
-                || self.settled_arity(nid) == Some(0))
+        record.is_object() && (names::measured_none(record) || self.settled_arity(nid) == Some(0))
     }
 
     /// ATL-76: the function at `nid` takes no argument, declared `(void)`: `params: []` written.
@@ -675,17 +675,18 @@ impl Session {
         if !record.is_object() {
             return refuse("nothing measured this function, so nothing backs `(void)`");
         }
-        if !self.settled_at_none(nid) {
-            return refuse(format!(
-                "the count of arguments is not settled at 0, {}: `(void)` claims none, which \
-                 only a measured count of 0, or 0 chosen within the bounds with its source, backs",
-                names::bounds_phrase(record)
-            ));
-        }
         if let Some(seen) = names::arguments_seen(record) {
             return refuse(format!(
                 "`(void)` claims no argument, which {seen} contradicts: the function was seen \
                  using it (decision-15)"
+            ));
+        }
+        if !self.settled_at_none(nid) {
+            return refuse(format!(
+                "the count of arguments is not settled at 0, {}: `(void)` claims none, which \
+                 only a measured count of 0 of every kind, or 0 chosen within the bounds with its \
+                 source, backs",
+                names::bounds_phrase(record)
             ));
         }
         let entry = self.function_mut(nid)?;

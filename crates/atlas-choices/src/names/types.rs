@@ -234,6 +234,17 @@ pub fn list_settles(
     }
 }
 
+/// Whether `record` measures the function taking no argument of any kind: its integer, float and
+/// stack ceilings each 0 (and so no floor above them). What `(void)` rests on with no count chosen
+/// (ATL-76); an integer count measured 0 beside a float or stack count left open is a count a
+/// person chooses (ATL-78 follow-up), as check holds the list to it ([`not_exact`]).
+pub fn measured_none(record: &impl FunctionRecord) -> bool {
+    let record = record.function();
+    ["arity", "float_arity", "stack_arity"]
+        .into_iter()
+        .all(|key| ceiling_of(&record, key) == Some(0) && floor_of(&record, key).unwrap_or(0) == 0)
+}
+
 /// The float or stack arguments `record` measures the function using, which no argument at all
 /// contradicts (ATL-78): `the measured float floor 1`, as a refusal of `(void)` names it.
 pub fn arguments_seen(record: &impl FunctionRecord) -> Option<String> {

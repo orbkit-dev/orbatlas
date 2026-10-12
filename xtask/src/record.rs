@@ -1200,6 +1200,36 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
     }
 }
 
+/// The first count the arity step of `function` offers, settled as the person's own reading (the
+/// default pick of the form's `reading` kind), as the step card sends it.
+fn arity_as_read(
+    r: &Recording,
+    function: &FunctionId,
+    sf: &atlas_api::SourceForm,
+    add: &mut dyn FnMut(Edit),
+) {
+    let reading = sf
+        .kinds
+        .iter()
+        .find(|k| k.kind == "reading")
+        .map(default_pick)
+        .and_then(|p| Source::from_pick(&p).ok());
+    let first = r
+        .function_views
+        .fill_ins
+        .iter()
+        .filter(|(at, _)| at.function == *function)
+        .find_map(|(_, f)| f.as_ref().ok()?.arity.as_ref()?.values.first().copied());
+    if let (Some(reading), Some(n)) = (reading, first) {
+        add(Edit::Arity {
+            function: function.clone(),
+            arity: n,
+            source: reading,
+            also: vec![],
+        });
+    }
+}
+
 /// The function view's edits: its parts, its name and FreeBSD's page, the sections carried, see
 /// also and ready.
 fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
@@ -1208,6 +1238,12 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
         let (FormFor::Part { function, part }, Ok(sf)) = (of, sf) else {
             continue;
         };
+        // ATL-55.4: the count the code shows at least, settled as the person's own reading, as
+        // the step card offers it, whatever the form offers first (ATL-78 follow-up: a function
+        // no FreeBSD page proposes, sceTinyDeviceSize, settled at 0 so).
+        if part == "arity" {
+            arity_as_read(r, function, sf, add);
+        }
         let Some(pick) = first_pick(sf) else { continue };
         let Ok(source) = Source::from_pick(&pick) else {
             continue;
@@ -1266,28 +1302,6 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
                         function: function.clone(),
                         arity: *n,
                         source: source.clone(),
-                        also: vec![],
-                    });
-                }
-                // ATL-55.4: the count the code shows at least, settled as the person's own
-                // reading, as the step card offers it where the tool cannot finish the step.
-                let reading = sf
-                    .kinds
-                    .iter()
-                    .find(|k| k.kind == "reading")
-                    .map(default_pick)
-                    .and_then(|p| Source::from_pick(&p).ok());
-                let floor = r
-                    .function_views
-                    .fill_ins
-                    .iter()
-                    .filter(|(at, _)| at.function == *function)
-                    .find_map(|(_, f)| f.as_ref().ok()?.arity.as_ref()?.values.first().copied());
-                if let (Some(reading), Some(n)) = (reading, floor) {
-                    add(Edit::Arity {
-                        function: function.clone(),
-                        arity: n,
-                        source: reading,
                         also: vec![],
                     });
                 }

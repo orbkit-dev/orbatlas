@@ -865,8 +865,11 @@ fn function_elements(
             ],
         )
     });
-    // decision-15: where no ceiling is measured, the parameter list chosen with the arity settles
-    // the float and the stack ceilings as a person's part, its types the integer class, sourced.
+    // decision-15: where the measurement leaves the float or the stack count open (no ceiling, or
+    // a ceiling above 0 that its floor does not meet: what check calls not exact), the parameter
+    // list chosen with the arity settles it as a person's part, its types the integer class,
+    // sourced, or the arity chosen 0 (ATL-78). A ceiling above 0 alone settles nothing: the header
+    // writes no fixed list on it.
     let sizes = names::structure_sizes(facts.names, facts.measured);
     let list = entry
         .map(|e| names::settled_list(e, function, &sizes))
@@ -877,21 +880,33 @@ fn function_elements(
             "float_arity",
             list.float,
             "an arity chosen and every parameter typed, with a source, as an integer or a \
-             pointer: no float argument (orbatlas decision-15)",
+             pointer, or the arity chosen 0: no float argument (orbatlas decision-15)",
         ),
         (
             "stack ceiling",
             "stack_arity",
             list.stack,
             "an arity of at most 6 chosen and every parameter typed, with a source, as an \
-             integer or a pointer: no stack argument (orbatlas decision-15)",
+             integer or a pointer, or the arity chosen 0: no stack argument (orbatlas \
+             decision-15)",
         ),
     ] {
-        let measured = value(key, "ceiling").is_some();
-        out.push(if measured || !ours {
-            Element::measured(what, measured, vec![bound()])
+        let ceiling = value(key, "ceiling");
+        let exact = match ceiling {
+            Some(0) => true,
+            Some(c) => value(key, "floor") == Some(c),
+            None => false,
+        };
+        out.push(if exact || !ours {
+            Element::measured(what, ceiling.is_some(), vec![bound()])
         } else {
-            Element::chosen(what, settled, vec![bound(), Method::Person(person.into())])
+            // A ceiling measured above 0 is no bound still to come: only the person's part.
+            let mut methods = Vec::new();
+            if ceiling.is_none() {
+                methods.push(bound());
+            }
+            methods.push(Method::Person(person.into()));
+            Element::chosen(what, settled, methods)
         });
     }
     out.push(Element::measured(

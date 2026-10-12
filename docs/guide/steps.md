@@ -97,6 +97,16 @@ yourself, as your own reading, marked so in the header (the card says what you r
 *You read the code at 0x610 and it uses one argument.*, the address of the line you cited); measure it on the console later (the run
 command is not offered yet); or park it, which skips it for now.
 
+![sceTinyDeviceSize: no argument in registers, at most 3 on the stack, settled as your reading](img/steps-stack-open.png)
+
+The same holds where the callers bound the floating-point or the stack arguments only from above
+(at most 3 on the stack, and nothing shows how many the function uses), even where they pass no
+argument in registers: the count is not *measured*, it is yours, and its row reads open until you
+settle it. The card says so (*The code shows no argument in use. Its callers bound how many
+arguments reach it on the stack only from above, and nothing measures how many it uses.*), offers
+the counts the bounds allow, the first typed in, and settles it as your reading: 0 so chosen
+declares it `f(void)` (below).
+
 ### Ready
 
 ![Ready blocked: the argument count was skipped](img/steps-not-ready.png)
@@ -111,7 +121,8 @@ reports such a mark as `ready-but-unspecified`.
 ![sceTinyStateGet, measured with no argument: its one button declares it (void)](img/steps-void.png)
 
 A function that takes no argument is declared `(void)`, written `params: []` into names/. Where
-the argument count is 0, measured so (the floor and the ceiling) or chosen 0 within the bounds,
+the argument count is 0, measured so (no argument of any kind: the integer, floating-point and
+stack ceilings each 0) or chosen 0 within the bounds,
 and that empty list is all the header waits for, the card says *The argument count is 0, and the
 header still claims nothing of the arguments.* and its one button is **It takes no argument:
 declare it (void)**: one edit, after which the header writes `f(void)` and ready is taken.

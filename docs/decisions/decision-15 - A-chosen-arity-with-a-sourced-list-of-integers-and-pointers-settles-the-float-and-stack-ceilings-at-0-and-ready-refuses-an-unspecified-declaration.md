@@ -78,3 +78,17 @@ This extends ps4-abi decision-39.
   float or the stack ceiling is not measured 0, `(void)` waits on it.
 - The header's note says the bounds follow the chosen count 0, and the evidence that they follow
   from the argument count chosen, 0, not from a measurement.
+
+## Amendment (ATL-78 follow-up, 2026-10-12): progress counts what check holds the list to
+
+- "Where the measurement leaves it open" is check's own condition (`float-arity-not-exact`,
+  `stack-arity-not-exact`): no ceiling, or a ceiling above 0 that no floor meets. Progress counts
+  the float and the stack ceilings as a person's elements in both cases, settled by the chosen list
+  or the chosen 0; a ceiling above 0 alone no longer counts as established, since the header
+  writes no fixed list on it. sceKernelGetDirectMemorySize (libkernel 0x16fd0: callers pass at
+  most 0 integer and 0 float arguments, at most 3 on the stack, no floor) showed the cost: its
+  argument count was done, "measured 0", with nothing to choose, while the header claimed nothing
+  of its arguments.
+- A count measured 0 with the float or the stack count so open is the person's to choose: `(void)`
+  rests on a measured 0 only where the integer, float and stack ceilings are each 0
+  (`names::measured_none`), and otherwise on the chosen 0.

@@ -73,11 +73,26 @@ fn scratch() -> &'static Path {
         });
         assert_eq!(0, code, "{err}");
         std::fs::create_dir_all(repo.join("names/ps5")).expect("mkdir");
-        std::fs::copy(
-            repo.join(format!("names/{}.yaml", tiny::TINY)),
-            repo.join(format!("names/ps5/{}.yaml", tiny::TINY)),
-        )
-        .expect("PS5's names");
+        // PS4's names, but for the entry of an export PS5's build does not export (tiny's flags'
+        // exports are PS4's: sceTinyDeviceSize, named for ATL-78's follow-up).
+        let ps4 = std::fs::read_to_string(repo.join(format!("names/{}.yaml", tiny::TINY)))
+            .expect("PS4's names");
+        let at = ps4
+            .find(&format!("- function: \"{}\"", tiny::TINY_DEVICE))
+            .expect("its entry");
+        let rest = &ps4[at..];
+        // To the next entry, or the end of the list, whichever comes first.
+        let len = [
+            rest[1..].find("\n- ").map(|i| i + 2),
+            rest.find("\n\n").map(|i| i + 1),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(rest.len());
+        let ps5 = format!("{}{}", &ps4[..at], &rest[len..]);
+        std::fs::write(repo.join(format!("names/ps5/{}.yaml", tiny::TINY)), ps5)
+            .expect("PS5's names");
         dir
     })
 }

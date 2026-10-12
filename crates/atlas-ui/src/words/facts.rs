@@ -1148,18 +1148,49 @@ pub fn no_measurement(floor: Option<u32>, s: &Step) -> String {
         Some(0) | None => "The code shows no argument in use.".to_string(),
         Some(f) => format!("The code shows at least {f}."),
     };
-    let ways: Vec<&Way> = s
-        .open
-        .iter()
-        .filter(|o| o.element == Element::MostArguments)
-        .flat_map(|o| &o.ways)
-        .collect();
-    let why = if ways.contains(&&Way::NewCallers) {
-        "because nothing in the store calls this function"
-    } else {
-        "because its callers do not show one"
+    let why = |ways: &[&Way]| {
+        if ways.contains(&&Way::NewCallers) {
+            "because nothing in the store calls this function"
+        } else {
+            "because its callers do not show one"
+        }
     };
-    format!("{least} The tool cannot find the upper limit, {why}. Waiting will not change that.")
+    let ways_of = |e: &Element| -> Vec<&Way> {
+        s.open
+            .iter()
+            .filter(|o| o.element == *e)
+            .flat_map(|o| &o.ways)
+            .collect()
+    };
+    if s.open.iter().any(|o| o.element == Element::MostArguments) {
+        let why = why(&ways_of(&Element::MostArguments));
+        return format!(
+            "{least} The tool cannot find the upper limit, {why}. Waiting will not change that."
+        );
+    }
+    // ATL-78 follow-up: the float or the stack count is what is open.
+    let open: Vec<&Element> = [Element::MostFloat, Element::MostStack]
+        .iter()
+        .filter(|e| s.open.iter().any(|o| o.element == **e))
+        .collect();
+    let place = match open.as_slice() {
+        [Element::MostFloat] => "in floating-point registers",
+        [Element::MostStack] => "on the stack",
+        _ => "in floating-point registers or on the stack",
+    };
+    let ways: Vec<&Way> = open.iter().flat_map(|e| ways_of(e)).collect();
+    if ways.iter().all(|w| **w == Way::You) {
+        format!(
+            "{least} Its callers bound how many arguments reach it {place} only from above, and \
+             nothing measures how many it uses. Waiting will not change that."
+        )
+    } else {
+        format!(
+            "{least} The tool cannot find how many arguments reach it {place}, {}. Waiting will \
+             not change that.",
+            why(&ways)
+        )
+    }
 }
 
 /// What the card's no-proposal box says after "No proposal." (boards `StepVariants`, `Unnamed`):

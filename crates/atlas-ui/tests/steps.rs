@@ -433,3 +433,70 @@ fn the_status_line_says_what_ready_says() {
 /// The function of tiny's measured with no argument and named with no list (atlas-app's
 /// `tiny::TINY_NO_ARGUMENTS`).
 const NO_ARGUMENTS: &str = "sceTinyStateGet";
+
+/// ATL-78 follow-up (sceKernelGetDirectMemorySize's shape): sceTinyDeviceSize's callers pass at
+/// most 0 integer and 0 float arguments and at most 3 on the stack, with no floor. Its argument
+/// count is the step to do, its row never ticked as measured; the card offers the count 0 as the
+/// person's reading, with the after-preview's `(void)`, and settles it in one click, the header
+/// then writing `(void)`. The controls: sceTinyStateGet, measured 0 of every kind, has its row
+/// ticked with nothing to choose; sceTinyTakesMode, its floor 1, never offers 0.
+#[test]
+fn a_count_measured_zero_beside_an_open_stack_count_is_settled_as_yours() {
+    let mut h = harness(TAKES_NONE_UNMEASURED);
+    let row = |h: &H| {
+        h.query_all_by_role_and_label(Role::Button, "step argument count")
+            .next()
+            .and_then(|n| n.value())
+            .unwrap_or_default()
+    };
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("How many arguments does it take?")
+    ));
+    assert!(!row(&h).contains("measured"), "{}", row(&h));
+    assert!(!has(&h, "Nothing of it is open."));
+    assert_eq!(support::value_of(&h, "count").as_deref(), Some("0"));
+    assert!(
+        h.query_all_by_label_contains("+ uint64_t sceTinyDeviceSize(void);")
+            .next()
+            .is_some(),
+        "no after-preview"
+    );
+    let before = h.state().atlas.revision();
+    h.get_by_role_and_label(Role::Button, "Settle as 0 arguments")
+        .click();
+    h.run_steps(6);
+    assert_eq!(
+        h.state().atlas.revision().0,
+        before.0 + 1,
+        "nothing was sent"
+    );
+    assert!(
+        h.query_all_by_label_contains("uint64_t sceTinyDeviceSize(void);")
+            .next()
+            .is_some(),
+        "the header does not write (void)"
+    );
+
+    let mut h = harness(NO_ARGUMENTS);
+    h.get_by_role_and_label(Role::Button, "step argument count")
+        .click();
+    h.run_steps(4);
+    assert!(row(&h).contains("measured"), "{}", row(&h));
+    assert!(has(&h, "Nothing of it is open."));
+    assert!(h
+        .query_all_by_label_contains("Settle as 0 arguments")
+        .next()
+        .is_none());
+
+    let h = harness("sceTinyTakesMode");
+    assert_eq!(support::value_of(&h, "count").as_deref(), Some("1"));
+    assert!(h
+        .query_all_by_label_contains("Settle as 0 arguments")
+        .next()
+        .is_none());
+}
+
+/// The function of tiny's whose integer count is measured 0 and whose stack count is not
+/// (atlas-app's `tiny`, ATL-78 follow-up).
+const TAKES_NONE_UNMEASURED: &str = "sceTinyDeviceSize";

@@ -302,14 +302,22 @@ fn tiny_functions() -> String {
          [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the synthetic module's own \
          source\"}}\n"
     );
+    // ATL-78 follow-up: no list either, its integer count measured 0 and its stack count open
+    // (build's ceilings): the count is the person's to choose.
+    let device = format!(
+        "- function: \"{TINY_DEVICE}\"\n  returns: \"uint64_t\"\n  sources:\n  - {{\"for\": \
+         [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the synthetic module's own \
+         source\"}}\n"
+    );
     format!(
-        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}{}{}",
+        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}{}{}{}",
         atlas_choices::names::SCHEMA,
         entry(TINY_PAGE, "path", "const char *"),
         entry("sceTinyTakesMode", "mode", "int32_t"),
         entry("sceTinyTakesBuffer", "buffer", "const char *"),
         wrapper,
         none,
+        device,
     )
 }
 
@@ -581,6 +589,19 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     r["arity"]["ceiling"] = bound(1);
     r["float_arity"] = serde_json::json!({"ceiling": bound(0)});
     r["stack_arity"] = serde_json::json!({"ceiling": bound(0)});
+    // ATL-78 follow-up: sceTinyDeviceSize (void), bounded as a caller corpus may bound such a
+    // function: no integer and no float argument, at most 3 on the stack (a caller's own locals
+    // above rsp raise that bound, ABI-31), and no floor of any kind. The integer count is so
+    // measured 0 and the stack count is not: a person's to choose.
+    let ceiling = |v: u64| {
+        serde_json::json!({"value": v, "callers": ["tiny.c"], "source": "written by the test",
+                           "assumes": "a caller's locals above rsp count too",
+                           "method": "written by the test", "task": "ATL-78"})
+    };
+    let d = &mut measured["functions"][nid(TINY_DEVICE)];
+    d["arity"] = serde_json::json!({"ceiling": ceiling(0)});
+    d["float_arity"] = serde_json::json!({"ceiling": ceiling(0)});
+    d["stack_arity"] = serde_json::json!({"ceiling": ceiling(3)});
     // decision-17: sceTinyErrnoWrapper is the errno-wrapper template, whose failure path reads a
     // hidden errno of tiny.c's own (ABI-74's control), which the measurement admits only as __error
     // (ABI-92). The record the template gives where it is __error, written by the test.

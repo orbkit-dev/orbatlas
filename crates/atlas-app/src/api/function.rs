@@ -505,7 +505,10 @@ pub fn origin_of(x: &crate::steps::Step, r: &Reads) -> Option<Origin> {
         Kind::Name => Some(Origin::Measured),
         Kind::Returns => by(head.sourced.get("returns")).or(Some(Origin::Measured)),
         Kind::Arity => match r.arity.as_ref().ok() {
-            Some(a) if a.exact.is_none() => by(a.sourced.get("arity")).or(Some(Origin::Measured)),
+            // A chosen count's source says who, the integer count measured or not (ATL-78).
+            Some(a) if a.exact.is_none() || a.chosen.is_some() => {
+                by(a.sourced.get("arity")).or(Some(Origin::Measured))
+            }
             _ => Some(Origin::Measured),
         },
         Kind::Param => {

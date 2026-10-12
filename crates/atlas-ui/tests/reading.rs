@@ -202,10 +202,10 @@ fn an_instruction_s_note_is_in_a_column_of_its_own() {
 }
 
 /// Board `Main`: each page proposed for SEE ALSO says what it shares with the function: the
-/// FreeBSD page matched to it, the caller that calls both (ATL-63; tiny's names share no start
-/// longer than the prefix they share, sceTinyTakes, so no start is proposed there, and the
-/// start's words are held in `words::reading`). The control: an answer that does not say why
-/// says only that it is proposed.
+/// FreeBSD page matched to it, the start of its name longer than the library's prefix (ATL-63;
+/// tiny's six names share sceTiny, so sceTinyTakes is a start of its own), the caller that calls
+/// both (over a recording that says so: tiny's start ranks first). The control: an answer that
+/// does not say why says only that it is proposed.
 #[test]
 fn a_proposed_see_also_page_says_what_it_shares() {
     let open = |r: Recording, name: &str| {
@@ -213,38 +213,55 @@ fn a_proposed_see_also_page_says_what_it_shares() {
         click(&mut h, "step see also");
         h
     };
+    // Every reason a page is proposed for, rewritten by `why` (None: unsaid).
+    let rewritten = |why: Option<atlas_api::SeeAlsoWhy>| {
+        let mut r = tiny();
+        for s in r.steps.iter_mut().flat_map(|s| &mut s.steps) {
+            for b in s.take.iter_mut().flat_map(|t| &mut t.by) {
+                if let atlas_api::By::Shares { why: w } = b {
+                    *w = why.clone();
+                }
+            }
+        }
+        let list = |w: &mut Vec<atlas_api::SeeAlsoProposal>| match &why {
+            Some(why) => w.iter_mut().for_each(|p| p.why = why.clone()),
+            None => w.clear(),
+        };
+        for (_, e) in &mut r.function_views.evidence {
+            for e in e.iter_mut().flatten() {
+                if let atlas_api::Fact::SeeAlso { why, .. } = &mut e.fact {
+                    list(why);
+                }
+            }
+        }
+        for (_, fill) in &mut r.function_views.fill_ins {
+            if let Ok(fill) = fill {
+                if let Some(s) = fill.see_also.as_mut() {
+                    list(&mut s.why);
+                }
+                for b in fill.take.iter_mut().flat_map(|t| &mut t.by) {
+                    if let atlas_api::By::Shares { why: w } = b {
+                        *w = why.clone();
+                    }
+                }
+            }
+        }
+        r
+    };
+    let start = "shares the start of its name: sceTinyTakes";
     let caller = "called with it by system/libSceTiny.sprx fn_640";
     let h = open(tiny(), "sceTinyTakesPath");
     assert!(says(&h, "the FreeBSD page matched to it"));
     let h = open(tiny(), "sceTinyTakesMode");
+    assert!(says(&h, start));
+    let h = open(
+        rewritten(Some(atlas_api::SeeAlsoWhy::Caller {
+            caller: "system/libSceTiny.sprx fn_640".into(),
+        })),
+        "sceTinyTakesMode",
+    );
     assert!(says(&h, caller));
-    let mut r = tiny();
-    for s in r.steps.iter_mut().flat_map(|s| &mut s.steps) {
-        for b in s.take.iter_mut().flat_map(|t| &mut t.by) {
-            if let atlas_api::By::Shares { why } = b {
-                *why = None;
-            }
-        }
-    }
-    for (_, e) in &mut r.function_views.evidence {
-        for e in e.iter_mut().flatten() {
-            if let atlas_api::Fact::SeeAlso { why, .. } = &mut e.fact {
-                why.clear();
-            }
-        }
-    }
-    for (_, fill) in &mut r.function_views.fill_ins {
-        if let Ok(fill) = fill {
-            if let Some(s) = fill.see_also.as_mut() {
-                s.why.clear();
-            }
-            for b in fill.take.iter_mut().flat_map(|t| &mut t.by) {
-                if let atlas_api::By::Shares { why } = b {
-                    *why = None;
-                }
-            }
-        }
-    }
-    let h = open(r, "sceTinyTakesMode");
+    let h = open(rewritten(None), "sceTinyTakesMode");
     assert!(!says(&h, caller));
+    assert!(!says(&h, start));
 }

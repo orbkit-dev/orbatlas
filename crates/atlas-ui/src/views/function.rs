@@ -1876,12 +1876,20 @@ impl FunctionView {
 }
 
 /// Whether the step is one the tool cannot finish (board `NoMeasurement`, rule 4): the argument
-/// count, a measurement of it still open that nothing can still make, and no page proposing it.
+/// count, a measurement of it still open that nothing can still make, or the float or stack count
+/// its callers bound only from above (ATL-78 follow-up: a person's count settles it), and no page
+/// proposing it.
 fn no_measurement(s: &Step, fill: &FillIn) -> bool {
     s.kind == "arity"
         && s.state != StepState::Waiting
         && s.state != StepState::Done
-        && s.open.iter().any(|o| !o.person)
+        && s.open.iter().any(|o| {
+            !o.person
+                || matches!(
+                    o.element,
+                    atlas_api::Element::MostFloat | atlas_api::Element::MostStack
+                )
+        })
         && fill.take.is_none()
 }
 

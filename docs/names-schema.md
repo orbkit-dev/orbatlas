@@ -98,8 +98,11 @@ elements a ready entry still misses (`ready-but-missing`) are listed and do not 
 ## No argument: `params: []` from the app (ATL-76)
 
 `params: []` declares `(void)` (ps4-abi decision-14). Nothing is added to the file: the list
-carries no source of its own, its source is what settles the count at 0, the measured floor and
-ceiling, or a chosen `arity: {value: 0, sources: [...]}`. The app writes it in one edit
+carries no source of its own, its source is what settles the count at 0, the measured ceilings
+(the integer, float and stack ceilings each 0), or a chosen `arity: {value: 0, sources: [...]}`.
+An integer count measured 0 beside a float or stack ceiling above 0 that no floor meets is
+not so settled: the argument count step is the person's, and the chosen 0 settles it (ATL-78
+follow-up). The app writes it in one edit
 (`Edit::NoArguments`) only where the count is so settled, and with the chosen 0 itself; it
 takes it away again where another count is chosen or the choice is cleared, unless the
 measurement says 0. check holds it to the measured bounds as any fixed list: below a floor it

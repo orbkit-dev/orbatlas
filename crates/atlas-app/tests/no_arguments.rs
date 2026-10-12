@@ -327,3 +327,114 @@ fn zero_chosen_settles_every_kind_of_argument() {
         );
     }
 }
+
+/// The arity step of `n`, by the steps' one path.
+fn arity_step(wb: &Workbench, n: &str) -> atlas_app::steps::Step {
+    let progress = wb.function_progress(n);
+    atlas_app::steps::of(&wb.session, n, progress.as_ref(), &[])
+        .steps
+        .into_iter()
+        .find(|s| s.kind == atlas_app::steps::Kind::Arity)
+        .expect("an arity step")
+}
+
+/// The record with `stack` as its stack bounds, the float ceiling 0 as the file measures it.
+fn stack(bounds: Value) -> impl FnOnce(&mut Value) {
+    move |record: &mut Value| record["stack_arity"] = bounds
+}
+
+/// ATL-78 follow-up (sceKernelGetDirectMemorySize's shape): callers pass at most 0 integer and 0
+/// float arguments and at most 3 on the stack, and nothing measures a floor. The integer count is
+/// measured 0, the stack count is not: the arity step is the person's, its count open (never held
+/// as measured), offering 0 and no `(void)` before it; 0 chosen with the person's reading settles
+/// the float and stack counts too, so the header writes `(void)`, ready is taken and check is
+/// clean, the step holding the chosen 0. The controls: measured exactly 0 of every kind, the step
+/// is done with no form and `(void)` offered; an integer floor 1 offers no 0 and refuses it.
+#[test]
+fn an_open_stack_count_beside_a_measured_zero_is_the_persons_to_choose() {
+    let open = || stack(json!({"ceiling": bound(3, "ABI-31")}));
+    let ceiling_zero = json!({"ceiling": bound(0, "ABI-7")});
+    let tree = Tree::with("stack-open", ceiling_zero.clone(), None, open());
+    let mut wb = tree.wb();
+    let n = nid(F);
+    let step = arity_step(&wb, &n);
+    assert_eq!(atlas_app::steps::State::Current, step.state, "{step:?}");
+    assert!(step.form, "no form: nothing to choose");
+    assert_eq!(None, step.held, "the count is held as settled");
+    assert!(
+        step.open
+            .iter()
+            .any(|o| o.person && o.what == "stack ceiling"),
+        "{:?}",
+        step.open
+    );
+    let choice = wb.session.arity_choice(&n).expect("measured");
+    assert_eq!(vec![0], choice.values);
+    assert!(!wb.session.settled_at_none(&n));
+    assert!(!writes_less(&wb, &n).expect("unspecified").takes_none);
+    assert!(wb.session.declare_no_arguments(&n).is_err());
+    assert_eq!(
+        "int sceKernelRename();",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+
+    let committed = wb
+        .commit(On::Function(&n), Target::Arity, "0")
+        .expect("within");
+    assert_eq!(
+        Some(&json!([])),
+        wb.session.names()["functions"][0].get("params")
+    );
+    let (then, _) = committed.then.expect("its source is asked for");
+    // The person's reading of the code: it returns before using any argument.
+    wb.commit(On::Function(&n), then, "reading libSceIme.sprx 0x162e0")
+        .expect("sourced");
+    assert!(wb.session.settled_at_none(&n));
+    assert_eq!(
+        "int sceKernelRename(void);",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+    assert_eq!(None, writes_less(&wb, &n));
+    let step = arity_step(&wb, &n);
+    assert_eq!(atlas_app::steps::State::Done, step.state, "{step:?}");
+    assert_eq!(
+        Some(atlas_api::Held::Count {
+            count: 0,
+            measured: false
+        }),
+        step.held
+    );
+    wb.toggle_ready(&n).expect("the header writes all of it");
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+
+    // Control: measured exactly 0 of every kind, nothing to choose and (void) offered.
+    let tree = Tree::new("stack-zero", none_measured(), None);
+    let wb = tree.wb();
+    let step = arity_step(&wb, &n);
+    assert_eq!(atlas_app::steps::State::Done, step.state, "{step:?}");
+    assert!(!step.form);
+    assert_eq!(
+        Some(atlas_api::Held::Count {
+            count: 0,
+            measured: true
+        }),
+        step.held
+    );
+    assert!(writes_less(&wb, &n).expect("no list yet").takes_none);
+
+    // Control: an integer floor 1 beside the same open stack count offers no 0, and refuses it.
+    let floor = json!({"floor": {"value": 1, "source": "a test", "assumes": "a test",
+                                 "method": "a test", "task": "ABI-1"},
+                       "ceiling": bound(1, "ABI-7")});
+    let tree = Tree::with("stack-floor", floor, None, open());
+    let mut wb = tree.wb();
+    assert_eq!(
+        vec![1],
+        wb.session.arity_choice(&n).expect("measured").values
+    );
+    assert!(arity_step(&wb, &n).form, "the 1 is still to choose");
+    let refused = wb
+        .commit(On::Function(&n), Target::Arity, "0")
+        .expect_err("below the floor");
+    assert!(refused.contains("floor 1"), "{refused}");
+}

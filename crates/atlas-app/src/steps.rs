@@ -705,7 +705,7 @@ impl FunctionSteps<'_> {
             state,
             why,
             reason,
-            held: self.held(kind, position),
+            held: self.held(kind, position, open.is_empty()),
             open,
             notes,
             form,
@@ -728,7 +728,8 @@ impl FunctionSteps<'_> {
 
     /// What the step of `kind` holds now, as its row says it (ATL-55.12b): the names entry's
     /// value, a known name not taken yet, the count measured or chosen, a section pulled.
-    fn held(&self, kind: Kind, position: Option<usize>) -> Option<atlas_api::Held> {
+    /// `settled`: nothing of the step is open.
+    fn held(&self, kind: Kind, position: Option<usize>, settled: bool) -> Option<atlas_api::Held> {
         use atlas_api::{CarrySection, Held};
         let entry = self.names_entry;
         let text = |v: &Value| {
@@ -773,16 +774,18 @@ impl FunctionSteps<'_> {
             Kind::Returns => entry
                 .and_then(|e| text(&e["returns"]))
                 .map(|ty| Held::Type { ty }),
+            // A choice made is the person's; a measured count is held only where nothing of the
+            // step is open (`settled`), so the row never reads a count to choose as settled.
             Kind::Arity => {
                 let c = self.session.arity_choice(self.nid)?;
-                match (c.exact, c.chosen) {
+                match (c.chosen, c.exact) {
                     (Some(n), _) => Some(Held::Count {
                         count: n,
-                        measured: true,
-                    }),
-                    (None, Some(n)) => Some(Held::Count {
-                        count: n,
                         measured: false,
+                    }),
+                    (None, Some(n)) if settled => Some(Held::Count {
+                        count: n,
+                        measured: true,
                     }),
                     _ => None,
                 }
@@ -946,10 +949,13 @@ impl FunctionSteps<'_> {
                 let choice = self.session.arity_choice(self.nid);
                 let text = match &choice {
                     None => "not measured".to_string(),
-                    Some(c) => match (c.exact, c.chosen) {
-                        (Some(n), _) => format!("measured {n}"),
-                        (None, Some(n)) => format!("{n}, chosen within {}", c.bounds),
-                        (None, None) => format!("measured {}: choose it", c.bounds),
+                    // A choice made is the person's, the integer count measured or not; a
+                    // measured integer count with the float or stack count still open is a count
+                    // to choose (ATL-78 follow-up), never "measured" as if settled.
+                    Some(c) => match (c.chosen, c.exact) {
+                        (Some(n), _) => format!("{n}, chosen within {}", c.bounds),
+                        (None, Some(n)) if open.is_empty() => format!("measured {n}"),
+                        (None, _) => format!("measured {}: choose it", c.bounds),
                     },
                 };
                 from_elements(open, person_open, has_person, text, can(kind, has_person))

@@ -349,6 +349,20 @@ fn s_steps_no_measurement() -> H {
     h
 }
 
+/// ATL-78 follow-up: sceTinyDeviceSize, no argument in registers and at most 3 on the stack, its
+/// count offered as the person's reading, 0 typed in, the after-preview's (void).
+fn s_steps_stack_open() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyDeviceSize")));
+    show(&mut h, Tab::Steps);
+    assert!(
+        h.query_all_by_label("Settle as 0 arguments")
+            .next()
+            .is_some(),
+        "the count 0 is not offered"
+    );
+    h
+}
+
 /// Board Refused: a name typed that does not hash to the NID, refused in the card.
 fn s_steps_refused() -> H {
     let mut h = s_steps_take();
@@ -1026,6 +1040,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("store-check", s_store_check),
     ("steps-take", s_steps_take),
     ("steps-no-measurement", s_steps_no_measurement),
+    ("steps-stack-open", s_steps_stack_open),
     ("steps-refused", s_steps_refused),
     ("steps-not-ready", s_steps_not_ready),
     ("steps-void", s_steps_void),

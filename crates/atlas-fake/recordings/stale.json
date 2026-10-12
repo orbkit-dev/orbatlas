@@ -462,7 +462,7 @@
         "library": "libSceTiny",
         "function": "m9DUHFBdE5c"
       },
-      "m9DUHFBdE5c"
+      "sceTinyDeviceSize"
     ],
     [
       {
@@ -569,7 +569,7 @@
       {
         "library": "libSceTiny",
         "entries": 90,
-        "mean_percent": 23.141914,
+        "mean_percent": 23.585238,
         "tally": {
           "groups": [
             [
@@ -578,7 +578,7 @@
             ],
             [
               "exhausted",
-              3
+              4
             ],
             [
               "in_progress",
@@ -586,7 +586,7 @@
             ],
             [
               "untouched",
-              59
+              58
             ],
             [
               "contradicts",
@@ -602,7 +602,7 @@
             ]
           ],
           "queued": 66,
-          "permille": 244
+          "permille": 250
         }
       }
     ],
@@ -858,7 +858,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 90,
-                "mean_percent": 23.141914,
+                "mean_percent": 23.585238,
                 "tally": {
                   "groups": [
                     [
@@ -867,7 +867,7 @@
                     ],
                     [
                       "exhausted",
-                      3
+                      4
                     ],
                     [
                       "in_progress",
@@ -875,7 +875,7 @@
                     ],
                     [
                       "untouched",
-                      59
+                      58
                     ],
                     [
                       "contradicts",
@@ -891,7 +891,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 244
+                  "permille": 250
                 }
               }
             ],
@@ -1086,7 +1086,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 90,
-                "mean_percent": 23.141914,
+                "mean_percent": 23.585238,
                 "tally": {
                   "groups": [
                     [
@@ -1095,7 +1095,7 @@
                     ],
                     [
                       "exhausted",
-                      3
+                      4
                     ],
                     [
                       "in_progress",
@@ -1103,7 +1103,7 @@
                     ],
                     [
                       "untouched",
-                      59
+                      58
                     ],
                     [
                       "contradicts",
@@ -1119,7 +1119,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 244
+                  "permille": 250
                 }
               }
             ],
@@ -1301,7 +1301,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 90,
-                "mean_percent": 23.141914,
+                "mean_percent": 23.585238,
                 "tally": {
                   "groups": [
                     [
@@ -1310,7 +1310,7 @@
                     ],
                     [
                       "exhausted",
-                      3
+                      4
                     ],
                     [
                       "in_progress",
@@ -1318,7 +1318,7 @@
                     ],
                     [
                       "untouched",
-                      59
+                      58
                     ],
                     [
                       "contradicts",
@@ -1334,7 +1334,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 244
+                  "permille": 250
                 }
               },
               {
@@ -1510,7 +1510,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 90,
-                "mean_percent": 23.22128,
+                "mean_percent": 23.294231,
                 "tally": {
                   "groups": [
                     [
@@ -1523,11 +1523,11 @@
                     ],
                     [
                       "in_progress",
-                      4
+                      5
                     ],
                     [
                       "untouched",
-                      59
+                      58
                     ],
                     [
                       "contradicts",
@@ -1543,7 +1543,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 245
+                  "permille": 246
                 }
               },
               {

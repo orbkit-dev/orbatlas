@@ -670,3 +670,57 @@ fn the_header_names_each_parameter_it_would_leave_out() {
         whole.header.params()
     );
 }
+
+/// ATL-78 follow-up: a stack ceiling measured above 0 that no floor meets leaves the stack count
+/// open, as check holds a fixed list to it (`stack-arity-not-exact`): progress counts it a
+/// person's part, open until the chosen list settles it, never established by the ceiling alone.
+/// The controls: a stack ceiling of 0, and a floor that meets the ceiling, are measured and
+/// established, nobody's to choose.
+#[test]
+fn a_stack_ceiling_above_zero_alone_leaves_the_count_to_a_person() {
+    let bounds = |b: Value| unbounded(move |r| drop(r.insert("stack_arity".into(), b)));
+    let bound = |value: u64| {
+        json!({"value": value, "callers": ["a test"], "source": "a test", "assumes": "a test",
+               "method": "a test", "task": "ABI-31"})
+    };
+    let stack = |measured: &Value, names: &Map<String, Value>| {
+        progress::library(&Inputs {
+            measured,
+            corpora: &[],
+            hardware: None,
+            names,
+            known: &BTreeMap::new(),
+            pages: &[],
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        })
+        .entries
+        .into_iter()
+        .find(|e| e.row.key == nid(RENAME))
+        .expect("the row")
+        .row
+        .progress
+        .elements
+        .into_iter()
+        .find(|e| e.what == "stack ceiling")
+        .expect("the element")
+    };
+    let open = bounds(json!({"ceiling": bound(3)}));
+    let e = stack(&open, &names_with(const_entry(None)));
+    assert!(e.person && !e.established, "{e:?}");
+    assert!(
+        e.methods_text().contains("chosen 0"),
+        "{}",
+        e.methods_text()
+    );
+    let e = stack(&open, &names_with(const_entry(Some(chosen(2)))));
+    assert!(e.person && e.established, "{e:?}");
+    for exact in [
+        json!({"ceiling": bound(0)}),
+        json!({"ceiling": bound(3), "floor": {"value": 3, "source": "a test",
+               "assumes": "a test", "method": "a test", "task": "ABI-38"}}),
+    ] {
+        let e = stack(&bounds(exact), &names_with(const_entry(None)));
+        assert!(!e.person && e.established, "{e:?}");
+    }
+}
