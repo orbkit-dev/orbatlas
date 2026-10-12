@@ -131,6 +131,7 @@ impl Edit {
             | Edit::Error { function, .. }
             | Edit::FreebsdPage { function, .. }
             | Edit::Arity { function, .. }
+            | Edit::NoArguments { function }
             | Edit::Carry { function, .. }
             | Edit::Paragraph { function, .. }
             | Edit::SeeAlso { function, .. }

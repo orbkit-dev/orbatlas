@@ -8,6 +8,9 @@
  *   sceTinyCallerOne  calls sceTinyTakesPath once.
  *   sceTinyCallerTwo  calls sceTinyPassesSecond, then sceTinyTakesPath.
  *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ps4-abi ABI-121).
+ *   sceTinyCallerNone  calls sceTinyStateGet twice with no argument: at the second, every
+ *                     argument register still holds what the first call clobbered, so it is
+ *                     measured with exactly 0 arguments (ATL-76).
  *
  * So sceTinyTakesPath has two sites here, sceTinyPassesSecond one, and fnNoArgs none: the control,
  * an export nothing in either module calls.
@@ -48,6 +51,16 @@ extern int32_t sceTinySdkGate(int32_t a, int32_t *p);
 int32_t sceTinyCallerGated(int32_t *p)
 {
 	return sceTinySdkGate(1, p) + gCallerCounter; /* not a tail call */
+}
+
+/* ATL-76: a call passing nothing after a call, so sceTinyStateGet is measured with exactly 0
+ * arguments: a first call proves no ceiling (decision-7). */
+extern int32_t sceTinyStateGet(void);
+
+int32_t sceTinyCallerNone(void)
+{
+	int32_t first = sceTinyStateGet();
+	return first + sceTinyStateGet() + gCallerCounter; /* not a tail call */
 }
 
 void _init(void) {}

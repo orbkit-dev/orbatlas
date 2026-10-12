@@ -103,7 +103,7 @@ fn tiny_c_builds_into_a_module_that_reads_back_as_it_claims() {
     assert!(is_function && size > 0);
 }
 
-/// The caller is its own module, under its own library, exporting its three functions.
+/// The caller is its own module, under its own library, exporting its four functions.
 #[test]
 fn the_caller_builds_as_its_own_module() {
     let out = scratch("caller");
@@ -111,7 +111,7 @@ fn the_caller_builds_as_its_own_module() {
     let module = read(&std::fs::read(&path).expect("written"));
     std::fs::remove_dir_all(&out).ok();
     assert_eq!(module.module, "libSceTinyCaller");
-    assert_eq!(module.exports.len(), 3, "{module:?}");
+    assert_eq!(module.exports.len(), 4, "{module:?}");
     assert!(module
         .exports
         .contains_key(&atlas_testkit::nid("sceTinyCallerOne")));

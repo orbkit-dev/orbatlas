@@ -735,6 +735,11 @@ pub enum Edit {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         also: Vec<String>,
     },
+    /// ATL-76: the function takes no argument, declared `(void)`: `params: []` written, where the
+    /// count is settled at 0, measured exactly (the floor and the ceiling its source) or chosen 0
+    /// within the bounds (the chosen arity's source). Refused where it is not, a floor above 0
+    /// among them.
+    NoArguments { function: FunctionId },
     /// A section of the matched FreeBSD page carried, or no longer. It rests on the match, whose
     /// source is the page's own (`FreebsdPage`, or the measurement that matched it).
     Carry {
@@ -1004,7 +1009,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 53] = [
+    pub const FAMILIES: [&'static str; 54] = [
         "function_name",
         "param",
         "returns",
@@ -1013,6 +1018,7 @@ impl Edit {
         "error",
         "freebsd_page",
         "arity",
+        "no_arguments",
         "carry",
         "paragraph",
         "structure",
@@ -1071,6 +1077,7 @@ impl Edit {
             Edit::Error { .. } => "error",
             Edit::FreebsdPage { .. } => "freebsd_page",
             Edit::Arity { .. } => "arity",
+            Edit::NoArguments { .. } => "no_arguments",
             Edit::Carry { .. } => "carry",
             Edit::Paragraph { .. } => "paragraph",
             Edit::Structure { .. } => "structure",

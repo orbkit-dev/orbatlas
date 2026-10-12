@@ -153,7 +153,34 @@ pub(crate) fn writes_less(
             })
             .collect(),
         left_out: left_out(session, nid, open, false, Some(&in_header)),
+        takes_none: takes_none(session, nid),
     })
+}
+
+/// ATL-76: whether declaring `nid` `(void)` ([`atlas_api::Edit::NoArguments`]) is the one thing
+/// the header waits on: the count settled at 0, no list written, and with `params: []` the
+/// generator's own verdict finds nothing the header would write less of.
+fn takes_none(session: &crate::Session, nid: &str) -> bool {
+    let Some(entry) = session
+        .function_entry(nid)
+        .map(|i| &session.names()["functions"][i])
+    else {
+        return false;
+    };
+    if entry.get("params").is_some() || !session.settled_at_none(nid) {
+        return false;
+    }
+    let mut tried = entry.clone();
+    tried["params"] = serde_json::json!([]);
+    let mut doc = serde_json::Map::new();
+    doc.insert("functions".into(), serde_json::json!([tried]));
+    atlas_generate::generate::carried_declaration(
+        session.measured(),
+        &doc,
+        nid,
+        session.known_name(nid).map(|k| k.name.as_str()),
+    )
+    .is_ok_and(|c| c.writes_less().is_none())
 }
 
 /// A refusal of ready in the precise words (ATL-61): the header's declaration, each argument it
@@ -171,8 +198,13 @@ pub(crate) fn writes_less_words(less: &atlas_api::WritesLess, why: &str) -> Stri
     };
     format!(
         "not marked ready: the header would write `{}`, leaving out {what}: {why}. Ready says the \
-         header says all the entry does; settle what it waits on first (ready-but-unspecified)",
-        less.header
+         header says all the entry does; {first} (ready-but-unspecified)",
+        less.header,
+        first = if less.takes_none {
+            "it takes no argument: declare it (void) first"
+        } else {
+            "settle what it waits on first"
+        }
     )
 }
 

@@ -413,6 +413,10 @@ fn name_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Pla
             also: vec![],
         }));
     }
+    // ATL-76: declared (void), accepted where the count is settled at 0 and refused elsewhere.
+    plans.push(plan(Edit::NoArguments {
+        function: function.clone(),
+    }));
     plans.push(plan(Edit::Carry {
         function: function.clone(),
         section: CarrySection::Description,

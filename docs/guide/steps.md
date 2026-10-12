@@ -105,6 +105,18 @@ offers to go to it; a skipped description, errors or see also does not. The proj
 with why, while the header declares the function with unspecified arguments; `atlas-cli check`
 reports such a mark as `ready-but-unspecified`.
 
+![sceTinyStateGet, measured with no argument: its one button declares it (void)](img/steps-void.png)
+
+A function that takes no argument is declared `(void)`, written `params: []` into names/. Where
+the argument count is 0, measured so (the floor and the ceiling) or chosen 0 within the bounds,
+and that empty list is all the header waits for, the card says *The argument count is 0, and the
+header still claims nothing of the arguments.* and its one button is **It takes no argument:
+declare it (void)**: one edit, after which the header writes `f(void)` and ready is taken.
+Choosing 0 in the argument count step writes the empty list with the count, its source the
+count's. A function whose floor is above 0 is never offered it, and `atlas-cli check` refuses a
+`params: []` written by hand below a floor (`fewer-than-the-floor`). Taking away the last argument
+leaves no list, which claims nothing, unless the count is 0: then it leaves `(void)`.
+
 ### The errors of a function inherited from FreeBSD
 
 A function measured as an errno-wrapper returns `0x80020000 | errno` where FreeBSD would set

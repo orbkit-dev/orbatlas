@@ -387,6 +387,25 @@ fn s_steps_not_ready() -> H {
     h
 }
 
+/// ATL-76: a function measured with no argument and named with no list: its Not-ready card's one
+/// button declares it (void).
+fn s_steps_void() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyStateGet")));
+    show(&mut h, Tab::Steps);
+    // The description, the return values and see also skipped, as the card reaches ready.
+    for _ in 0..3 {
+        steps_button(&mut h, "Skip for now");
+    }
+    support::into_view_of(&mut h, Tab::Steps, atlas_ui::words::DECLARE_VOID);
+    assert!(
+        h.query_all_by_label(atlas_ui::words::DECLARE_VOID)
+            .next()
+            .is_some(),
+        "no (void) offered"
+    );
+    h
+}
+
 fn s_evidence() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     show(&mut h, Tab::Steps);
@@ -1009,6 +1028,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("steps-no-measurement", s_steps_no_measurement),
     ("steps-refused", s_steps_refused),
     ("steps-not-ready", s_steps_not_ready),
+    ("steps-void", s_steps_void),
     ("evidence", s_evidence),
     ("code-summary", s_code_summary),
     ("code-listing", s_code_listing),

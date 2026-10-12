@@ -943,10 +943,15 @@ impl FunctionView {
                     model::result_lines(std::slice::from_ref(&w.header), None, None, None),
                     None,
                 ));
-                card.primary = model::settles(steps, w).map(|b| {
-                    let what = model::row_label(&steps.steps[b]).to_lowercase();
-                    (format!("Go to {what}"), None)
-                });
+                // ATL-76: the count is 0 and nothing but the empty list is missing: one edit.
+                card.primary = if w.takes_none {
+                    Some((crate::words::DECLARE_VOID.into(), None))
+                } else {
+                    model::settles(steps, w).map(|b| {
+                        let what = model::row_label(&steps.steps[b]).to_lowercase();
+                        (format!("Go to {what}"), None)
+                    })
+                };
                 card.secondary = Some("Leave it for later".into());
                 card.footnote = Some(
                     "Ready says the header carries everything you entered. Until it does, ready \
@@ -1442,6 +1447,11 @@ impl FunctionView {
                 // ATL-61: refused while the header would write less; the button goes to the
                 // step that settles it, and never sends the mark.
                 if let Some(w) = model::writes_less(steps) {
+                    if w.takes_none {
+                        return Accepted::Edits(vec![Edit::NoArguments {
+                            function: steps.function.clone(),
+                        }]);
+                    }
                     return model::settles(steps, w).map_or(Accepted::Nothing, Accepted::Go);
                 }
                 let open = steps

@@ -806,6 +806,12 @@ pub fn left_out(l: &LeftOut) -> String {
 /// says less than you entered. The argument list is left out until the argument count is
 /// settled.`
 pub fn writes_less(w: &atlas_api::WritesLess) -> String {
+    // ATL-76: the count is 0, and the empty list is all the header waits for.
+    if w.takes_none {
+        return "The argument count is 0, and the header still claims nothing of the arguments. \
+                Declared (void), it says the function takes none."
+            .to_string();
+    }
     let named: Vec<String> = w
         .arguments
         .iter()

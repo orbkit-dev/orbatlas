@@ -560,6 +560,14 @@ impl Session {
         let entry = self.function_mut(nid)?;
         if text.is_empty() {
             entry.remove("arity");
+            // ATL-76: the empty list a 0 chosen wrote goes with it, unless the measurement says 0.
+            let empty = entry
+                .get("params")
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty);
+            if empty && atlas_generate::generate::exact_integer_arity(&record) != Ok(0) {
+                entry.remove("params");
+            }
             self.lib.touch();
             return Ok(false);
         }
@@ -584,8 +592,61 @@ impl Session {
             ));
         }
         entry.insert("arity".into(), json!({ "value": n }));
+        // ATL-76: 0 chosen is no argument, declared `(void)` with the arity's source; another
+        // count takes back the empty list a 0 chosen wrote, unless the measurement says 0.
+        let measured_none = atlas_generate::generate::exact_integer_arity(&record) == Ok(0);
+        match entry.get("params").and_then(Value::as_array) {
+            None if n == 0 => {
+                entry.insert("params".into(), json!([]));
+            }
+            Some(list) if list.is_empty() && n != 0 && !measured_none => {
+                entry.remove("params");
+            }
+            _ => {}
+        }
         self.lib.touch();
         Ok(true)
+    }
+
+    /// ATL-76: whether the count of arguments of `nid` is settled at 0: measured exactly 0 (the
+    /// floor and the ceiling), or 0 chosen within the bounds with its source
+    /// ([`Self::settled_arity`]). What `(void)` rests on.
+    pub fn settled_at_none(&self, nid: &str) -> bool {
+        let record = &self.lib.measured["functions"][nid];
+        record.is_object()
+            && (atlas_generate::generate::exact_integer_arity(record) == Ok(0)
+                || self.settled_arity(nid) == Some(0))
+    }
+
+    /// ATL-76: the function at `nid` takes no argument, declared `(void)`: `params: []` written.
+    /// Its source is what settles the count at 0 ([`Self::settled_at_none`]): the measured floor
+    /// and ceiling, or the chosen arity's own sources; the list carries none of its own. ⚠ Refused
+    /// where the count is not settled at 0 (a floor above 0 among them), and where the entry lists
+    /// parameters or is declared `(void)` already.
+    pub fn declare_no_arguments(&mut self, nid: &str) -> Result<(), Refusal> {
+        let record = &self.lib.measured["functions"][nid];
+        if !record.is_object() {
+            return refuse("nothing measured this function, so nothing backs `(void)`");
+        }
+        if !self.settled_at_none(nid) {
+            return refuse(format!(
+                "the count of arguments is not settled at 0, {}: `(void)` claims none, which \
+                 only a measured count of 0, or 0 chosen within the bounds with its source, backs",
+                names::bounds_phrase(record)
+            ));
+        }
+        let entry = self.function_mut(nid)?;
+        match entry.get("params").and_then(Value::as_array).map(Vec::len) {
+            Some(0) => refuse("declared (void) already"),
+            Some(n) => refuse(format!(
+                "the entry lists {n} parameter(s): take them away first, and the last taken \
+                 leaves it declared (void)"
+            )),
+            None => {
+                entry.insert("params".into(), json!([]));
+                Ok(())
+            }
+        }
     }
 
     /// The count of arguments a person settled for `nid` with a source, within the measured
@@ -719,7 +780,10 @@ impl Session {
         Ok(())
     }
 
+    /// Parameter `i` taken away. The last taken leaves no list, which claims nothing, unless the
+    /// count is settled at 0 ([`Self::settled_at_none`]): then `params: []`, `(void)` (ATL-76).
     pub fn remove_param(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
+        let none = self.settled_at_none(nid);
         let entry = self.function_mut(nid)?;
         let declared = entry
             .get("params")
@@ -733,7 +797,7 @@ impl Session {
         }
         if let Some(list) = entry.get_mut("params").and_then(Value::as_array_mut) {
             list.remove(i);
-            if list.is_empty() {
+            if list.is_empty() && !none {
                 // An empty list would generate `(void)`; no list claims nothing.
                 entry.remove("params");
             }

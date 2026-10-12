@@ -74,7 +74,7 @@ fn the_queue_folds_to_its_rail_and_opens_by_its_button_and_by_cmd_l() {
     assert!(has_button(&h, &show_label(LIST)));
     // ATL-55.6: the functions the queue lists as the person's move (tiny's tally counts its
     // structures too).
-    assert!(has(&h, "libSceTiny · 2 your move"), "no rail text");
+    assert!(has(&h, "libSceTiny · 3 your move"), "no rail text");
     let rail = h
         .get_by_role_and_label(Role::Button, &show_label(LIST))
         .rect();

@@ -343,7 +343,7 @@
         "library": "libSceTiny",
         "function": "8IQEsfSk1oo"
       },
-      "8IQEsfSk1oo"
+      "sceTinyStateGet"
     ],
     [
       {
@@ -516,7 +516,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 353520
+          "bytes": 353904
         },
         {
           "group": "ps5/firmware/7.00",
@@ -569,7 +569,7 @@
       {
         "library": "libSceTiny",
         "entries": 86,
-        "mean_percent": 23.082273,
+        "mean_percent": 23.857468,
         "tally": {
           "groups": [
             [
@@ -578,7 +578,7 @@
             ],
             [
               "exhausted",
-              1
+              2
             ],
             [
               "in_progress",
@@ -586,7 +586,7 @@
             ],
             [
               "untouched",
-              56
+              55
             ],
             [
               "contradicts",
@@ -654,7 +654,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 353520
+          "bytes": 353904
         },
         {
           "group": "ps5/firmware/7.00",
@@ -669,7 +669,7 @@
       "dump": "../dump",
       "platform": "ps4",
       "files": 4,
-      "bytes": 353520,
+      "bytes": 353904,
       "notes": [
         "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
       ]
@@ -775,7 +775,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 353520 bytes copied and recorded in MANIFEST.tsv",
+              "<store>/ps4/firmware/9.00: 4 file(s), 353904 bytes copied and recorded in MANIFEST.tsv",
               "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "done": 4,
@@ -796,12 +796,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -858,7 +858,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.082273,
+                "mean_percent": 23.857468,
                 "tally": {
                   "groups": [
                     [
@@ -867,7 +867,7 @@
                     ],
                     [
                       "exhausted",
-                      1
+                      2
                     ],
                     [
                       "in_progress",
@@ -875,7 +875,7 @@
                     ],
                     [
                       "untouched",
-                      56
+                      55
                     ],
                     [
                       "contradicts",
@@ -999,7 +999,7 @@
               "id": "tinyapps"
             },
             "lines": [
-              "<store>/ps4/callers/tinyapps: 1 file(s), 85288 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/callers/tinyapps: 1 file(s), 85480 bytes copied and recorded in MANIFEST.tsv"
             ],
             "done": 1,
             "total": 1,
@@ -1019,17 +1019,17 @@
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85288
+                  "bytes": 85480
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1086,7 +1086,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.082273,
+                "mean_percent": 23.857468,
                 "tally": {
                   "groups": [
                     [
@@ -1095,7 +1095,7 @@
                     ],
                     [
                       "exhausted",
-                      1
+                      2
                     ],
                     [
                       "in_progress",
@@ -1103,7 +1103,7 @@
                     ],
                     [
                       "untouched",
-                      56
+                      55
                     ],
                     [
                       "contradicts",
@@ -1213,7 +1213,7 @@
             },
             "lines": [
               "inputs: measure --image <store>/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx --library libSceTinyCaller --callers <store>/ps4/firmware/11.00/system/common/lib --callers-name 'system modules, /system/common/lib, firmware 11.00'",
-              "measured/libSceTinyCaller.json: 3 function(s), 0 structure(s), orbatlas/1"
+              "measured/libSceTinyCaller.json: 4 function(s), 0 structure(s), orbatlas/1"
             ],
             "done": 0,
             "total": null,
@@ -1233,17 +1233,17 @@
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85288
+                  "bytes": 85480
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1301,7 +1301,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.082273,
+                "mean_percent": 23.857468,
                 "tally": {
                   "groups": [
                     [
@@ -1310,7 +1310,7 @@
                     ],
                     [
                       "exhausted",
-                      1
+                      2
                     ],
                     [
                       "in_progress",
@@ -1318,7 +1318,7 @@
                     ],
                     [
                       "untouched",
-                      56
+                      55
                     ],
                     [
                       "contradicts",
@@ -1339,8 +1339,8 @@
               },
               {
                 "library": "libSceTinyCaller",
-                "entries": 3,
-                "mean_percent": 13.893079,
+                "entries": 4,
+                "mean_percent": 15.975365,
                 "tally": {
                   "groups": [
                     [
@@ -1357,7 +1357,7 @@
                     ],
                     [
                       "untouched",
-                      3
+                      4
                     ],
                     [
                       "contradicts",
@@ -1372,7 +1372,7 @@
                       0
                     ]
                   ],
-                  "queued": 3,
+                  "queued": 4,
                   "permille": 0
                 }
               }
@@ -1454,17 +1454,17 @@
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85288
+                  "bytes": 85480
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 353520
+                  "bytes": 353904
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1510,7 +1510,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 86,
-                "mean_percent": 23.165329,
+                "mean_percent": 23.940523,
                 "tally": {
                   "groups": [
                     [
@@ -1519,7 +1519,7 @@
                     ],
                     [
                       "exhausted",
-                      1
+                      2
                     ],
                     [
                       "in_progress",
@@ -1527,7 +1527,7 @@
                     ],
                     [
                       "untouched",
-                      56
+                      55
                     ],
                     [
                       "contradicts",
@@ -1548,8 +1548,8 @@
               },
               {
                 "library": "libSceTinyCaller",
-                "entries": 3,
-                "mean_percent": 13.893079,
+                "entries": 4,
+                "mean_percent": 15.975365,
                 "tally": {
                   "groups": [
                     [
@@ -1566,7 +1566,7 @@
                     ],
                     [
                       "untouched",
-                      3
+                      4
                     ],
                     [
                       "contradicts",
@@ -1581,7 +1581,7 @@
                       0
                     ]
                   ],
-                  "queued": 3,
+                  "queued": 4,
                   "permille": 0
                 }
               }

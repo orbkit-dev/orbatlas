@@ -28,6 +28,9 @@ pub use platforms::*;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";
+/// The Not-ready card's one button where the count is 0 and the header waits only for the empty
+/// list (ATL-76, `Edit::NoArguments`).
+pub const DECLARE_VOID: &str = "It takes no argument: declare it (void)";
 /// What a move to Structures did (board `Ranges`, decision-18).
 pub const MOVED: &str =
     "Moved to Structures. The names you gave for reading came along as proposals.";
@@ -479,6 +482,7 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             format!("Matched to FreeBSD's {}({})", page.name, page.section)
         }
         Edit::Arity { arity, .. } => format!("Argument count is {arity}"),
+        Edit::NoArguments { .. } => "Declared (void): it takes no argument".into(),
         Edit::Carry {
             section, carried, ..
         } => {

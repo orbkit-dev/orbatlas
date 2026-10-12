@@ -411,6 +411,44 @@ pub fn take_of(
                 .iter()
                 .filter(|s| prototype_kind(s.kind))
                 .all(|s| s.state == crate::steps::State::Done);
+            let less = match &x.reason {
+                atlas_api::Reason::NotReady { writes_less, .. } => writes_less.as_ref(),
+                _ => None,
+            };
+            // ATL-76: the count is 0 and the empty list is all the header waits for: (void)
+            // first, resting on what settled the count. Never the mark while it would be refused.
+            if let Some(w) = less {
+                if !w.takes_none {
+                    return None;
+                }
+                let measured = all.steps.iter().any(|s| {
+                    s.kind == Kind::Arity
+                        && matches!(s.held, Some(atlas_api::Held::Count { measured: true, .. }))
+                });
+                return Some(StepTake {
+                    by: vec![if measured {
+                        atlas_api::By::Measured
+                    } else {
+                        atlas_api::By::Judgement
+                    }],
+                    ..proposed(
+                        "(void)".into(),
+                        if measured {
+                            "measured: no caller passes an argument, floor and ceiling 0".into()
+                        } else {
+                            "the argument count you chose, 0, with its source".into()
+                        },
+                        Edit::NoArguments {
+                            function: function.clone(),
+                        },
+                        if measured {
+                            Origin::Measured
+                        } else {
+                            Origin::Person
+                        },
+                    )
+                });
+            }
             prototype_done.then(|| StepTake {
                 by: vec![atlas_api::By::Judgement],
                 ..proposed(

@@ -233,6 +233,10 @@ impl App {
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }
+            Req::NoArguments { lib, nid } => self.on_session(lib, nid, |s| {
+                s.declare_no_arguments(nid)?;
+                Ok("declared (void): it takes no argument".into())
+            }),
             Req::TakeSuggestion {
                 lib,
                 nid,

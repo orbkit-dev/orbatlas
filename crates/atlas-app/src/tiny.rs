@@ -68,6 +68,9 @@ pub const TINY_CLOCK: &str = "clock_gettime";
 /// whose ERRORS it carries as the values it returns (decision-17, ATL-57).
 pub const TINY_ERRNO: &str = "sceTinyErrnoWrapper";
 pub const TINY_ERRNO_PAGE: &str = TINY_ERRNO;
+/// ATL-76: the export a caller calls with no argument, measured exactly 0, named with its return
+/// type and no list: its ready step offers to declare it (void).
+pub const TINY_NO_ARGUMENTS: &str = "sceTinyStateGet";
 /// The set of functions written for it (ATL-74: two of libSceTiny and one of libSceTinyCaller, a
 /// set across two libraries), and the console run.
 pub const SET: &str = "tiny";
@@ -287,13 +290,20 @@ fn tiny_functions() -> String {
     };
     // The errno-wrapper, matched by its name to the page written for it (decision-17).
     let wrapper = entry(TINY_ERRNO, "x", "int32_t");
+    // ATL-76: no list, though it is measured with no argument.
+    let none = format!(
+        "- function: \"{TINY_NO_ARGUMENTS}\"\n  returns: \"int32_t\"\n  sources:\n  - {{\"for\": \
+         [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the synthetic module's own \
+         source\"}}\n"
+    );
     format!(
-        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}{}",
+        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}{}{}",
         atlas_choices::names::SCHEMA,
         entry(TINY_PAGE, "path", "const char *"),
         entry("sceTinyTakesMode", "mode", "int32_t"),
         entry("sceTinyTakesBuffer", "buffer", "const char *"),
         wrapper,
+        none,
     )
 }
 

@@ -92,7 +92,12 @@ pub const EXPORTS: &[&str] = &[
 const MODULE: &str = "libSceTiny";
 
 /// What tiny_caller.c publishes (ps4-abi ABI-65).
-const CALLER_EXPORTS: &[&str] = &["sceTinyCallerOne", "sceTinyCallerTwo", "sceTinyCallerGated"];
+const CALLER_EXPORTS: &[&str] = &[
+    "sceTinyCallerOne",
+    "sceTinyCallerTwo",
+    "sceTinyCallerGated",
+    "sceTinyCallerNone",
+];
 const CALLER_MODULE: &str = "libSceTinyCaller";
 
 /// One module to build: its source, its name, what it exports, and the library its undefined

@@ -95,6 +95,17 @@ elements a ready entry still misses (`ready-but-missing`) are listed and do not 
 |---|---|
 | `ready-but-unspecified` | an entry marked ready that the header declares with unspecified arguments |
 
+## No argument: `params: []` from the app (ATL-76)
+
+`params: []` declares `(void)` (ps4-abi decision-14). Nothing is added to the file: the list
+carries no source of its own, its source is what settles the count at 0, the measured floor and
+ceiling, or a chosen `arity: {value: 0, sources: [...]}`. The app writes it in one edit
+(`Edit::NoArguments`) only where the count is so settled, and with the chosen 0 itself; it
+takes it away again where another count is chosen or the choice is cleared, unless the
+measurement says 0. check holds it to the measured bounds as any fixed list: below a floor it
+is `fewer-than-the-floor`, and where the float or the stack ceiling is not measured 0 it waits
+(option D: an empty list settles neither, decision-15).
+
 ## An errno-wrapper's ERRORS, entry by entry (ATL-57, decision-17)
 
 A function whose measurement records the errno-wrapper template (ps4-abi ABI-43) returns

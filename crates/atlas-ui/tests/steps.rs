@@ -343,3 +343,54 @@ fn ready_names_each_part_the_header_would_leave_out_and_goes_to_its_fix() {
     h.run_steps(4);
     assert!(!has(&h, SAID));
 }
+
+/// ATL-76: a function measured with no argument and named with no list: its Not-ready card says
+/// the count is 0 and offers one button, which declares it (void) and leaves the header writing
+/// `(void)` and ready no longer refused. The control: a function whose floor is above 0
+/// (sceTinyTakesMode) is offered the step that settles it, never (void).
+#[test]
+fn a_function_with_no_argument_is_declared_void_from_its_not_ready_card() {
+    let declare = atlas_ui::words::DECLARE_VOID;
+    let mut h = harness(NO_ARGUMENTS);
+    let before = h.state().atlas.revision();
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("Not ready yet")
+    ));
+    assert!(
+        h.query_all_by_label_contains("The argument count is 0")
+            .next()
+            .is_some(),
+        "the card does not say the count is 0"
+    );
+    h.get_by_role_and_label(Role::Button, declare).click();
+    h.run_steps(6);
+    assert_ne!(h.state().atlas.revision(), before, "nothing was sent");
+    assert!(
+        h.query_all_by_label_contains("sceTinyStateGet(void);")
+            .next()
+            .is_some(),
+        "the header does not write (void)"
+    );
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(!has(
+        &h,
+        &atlas_ui::blocks::step_card::label("Not ready yet")
+    ));
+
+    let mut h = harness("sceTinyTakesMode");
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("Not ready yet")
+    ));
+    assert!(h.query_all_by_label_contains(declare).next().is_none());
+}
+
+/// The function of tiny's measured with no argument and named with no list (atlas-app's
+/// `tiny::TINY_NO_ARGUMENTS`).
+const NO_ARGUMENTS: &str = "sceTinyStateGet";

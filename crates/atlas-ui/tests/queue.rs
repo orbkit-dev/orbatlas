@@ -210,7 +210,7 @@ fn the_rail_counts_the_person_s_move_in_the_scope() {
     app.sel.function = Some(takes_path());
     let mut h = harness_of(app);
     h.run_steps(3);
-    assert!(has(&h, "libSceTiny · 2 your move"));
+    assert!(has(&h, "libSceTiny · 3 your move"));
     h.state_mut().functions.set = Some("tiny".into());
     h.run_steps(3);
     let n = list(&h)
@@ -220,7 +220,7 @@ fn the_rail_counts_the_person_s_move_in_the_scope() {
         .map(|g| g.rows.len())
         .sum::<usize>();
     assert!(has(&h, &format!("set tiny · {n} your move")));
-    assert!(!has(&h, "libSceTiny · 2 your move"));
+    assert!(!has(&h, "libSceTiny · 3 your move"));
 }
 
 /// ATL-65, board Unnamed: a function only sce_symbols names reads its NID in the queue until its

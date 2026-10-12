@@ -220,8 +220,8 @@ fn f(name: &str) -> FunctionId {
 /// protector the C folds (ATL-24), the one that passes a function by its address (ATL-25), and the
 /// one that runs tiny's device init by pthread_once (ATL-29, ATL-30), the two a person splits a
 /// local of (ATL-45), and the errno-wrapper whose ERRORS are carried as the values it returns
-/// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20); and the set tiny's member in
-/// libSceTinyCaller (ATL-74).
+/// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20); the one measured with no
+/// argument and named with no list (ATL-76); and the set tiny's member in libSceTinyCaller (ATL-74).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -239,6 +239,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_SPLIT_SLOT,
         tiny::TINY_ERRNO,
         tiny::TINY_LONE,
+        tiny::TINY_NO_ARGUMENTS,
     ]
     .iter()
     .map(|n| f(n))
@@ -1318,6 +1319,27 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
             }
         }
     }
+    // ATL-76: a function its ready step offers to declare (void), declared so as the card's one
+    // button sends it; the control, one whose floor is above 0, refused.
+    for steps in &r.steps {
+        let offered = steps.steps.iter().any(|s| {
+            matches!(
+                &s.reason,
+                atlas_api::Reason::NotReady {
+                    writes_less: Some(w),
+                    ..
+                } if w.takes_none
+            )
+        });
+        if offered {
+            add(Edit::NoArguments {
+                function: steps.function.clone(),
+            });
+        }
+    }
+    add(Edit::NoArguments {
+        function: f(tiny::TINY_PAGE),
+    });
     // ATL-29: every name proposed for a global taken.
     for (_, g) in &r.code_views.globals {
         for n in g.iter().flat_map(|g| &g.names) {

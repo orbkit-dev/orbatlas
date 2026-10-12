@@ -663,6 +663,22 @@ impl Fake {
                 }
             }
         }
+        // ATL-76: declared (void), the header writes all the entry says: ready is refused for it
+        // no longer.
+        if let Edit::NoArguments { function } = edit {
+            for s in self
+                .recording
+                .steps
+                .iter_mut()
+                .filter(|s| s.function == *function)
+            {
+                for step in &mut s.steps {
+                    if let atlas_api::Reason::NotReady { writes_less, .. } = &mut step.reason {
+                        *writes_less = None;
+                    }
+                }
+            }
+        }
         self.took(edit);
         self.result_after(edit);
     }

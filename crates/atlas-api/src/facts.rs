@@ -500,4 +500,8 @@ pub struct WritesLess {
     pub arguments: Vec<(usize, String)>,
     /// What the list waits on, as the result's status line says it, where it says.
     pub left_out: Option<LeftOut>,
+    /// ATL-76: the count is settled at 0, the entry lists no parameter, and declared `(void)`
+    /// ([`crate::Edit::NoArguments`]) the header writes all the entry says: the one way on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub takes_none: bool,
 }
