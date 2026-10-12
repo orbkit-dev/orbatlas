@@ -551,14 +551,29 @@ impl Atlas for App {
         if self.library.is_none() {
             return Ok(ProjectProgress::default());
         }
-        // ATL-31: from the session's names as they are now, unsaved edits included, by the
-        // preview's one path; each library computed again, on a thread of its own, only when its
-        // revision moved, and no generated header read from disk (orbdata holds none).
-        let summary = self.with_preview(|p, g| p.summary(g))?.map_err(refused)?;
-        // ATL-55.10: the project's sets, resolved once (as measured/ is read), counted over it.
+        // ATL-55.10: the project's sets on the session's platform, resolved once (as measured/ is
+        // read); ATL-77: each counted by its list, the queue's own path, so that its tally is the
+        // queue's groups.
         let root = self.root_path();
         let sets_dir = crate::launch::under(&root, "sets");
-        let (sets, resolving) = self.with_preview(|p, _| p.sets(&root, &sets_dir))?;
+        let platform = self.held.borrow().inputs.platform().to_string();
+        let (sets, resolving) = self.with_preview(|p, _| p.sets(&root, &sets_dir, &platform))?;
+        let sets: Vec<(String, Result<FunctionList, String>)> = sets
+            .into_iter()
+            .map(|(set, on)| {
+                let listed = on.and_then(|on| {
+                    self.members_list(&ListQuery::default(), &on, Vec::new())
+                        .map_err(|r| r.to_string())
+                });
+                (set, listed)
+            })
+            .collect();
+        // ATL-31: from the session's names as they are now, unsaved edits included, by the
+        // preview's one path; each library computed again, on a thread of its own, only when its
+        // revision moved, and no generated header read from disk (orbdata holds none). Asked after
+        // the sets' lists, which open the libraries they list, so that each is computed at the
+        // revision it is open at.
+        let summary = self.with_preview(|p, g| p.summary(g))?.map_err(refused)?;
         let mut p = project::progress(&summary, &sets);
         // Asked again while a set is still being resolved, as a library still being computed is.
         p.computing.extend(resolving);
@@ -2060,23 +2075,41 @@ impl App {
             sets,
             groups,
             libraries: Vec::new(),
+            unmeasured: Vec::new(),
         })
     }
 
-    /// Set `set`'s list (ATL-74): its members in every library of the session's platform that
-    /// measures one, each library's read by [`Self::library_list`], their groups joined in the
-    /// list's order, a group's rows ordered as one library's are, the libraries in name order
-    /// between equals; each library's tally of what it lists beside it.
+    /// Set `set`'s list (ATL-74): the set's members on the session's platform, read again, listed
+    /// by [`Self::members_list`].
     fn set_list(
         &self,
         q: &ListQuery,
         set: &str,
         sets: Vec<String>,
     ) -> Result<FunctionList, Refusal> {
+        let on = self.held.borrow_mut().set_members(set).map_err(missing)?;
+        self.members_list(q, &on, sets)
+    }
+
+    /// A set's list of its members `on` the session's platform (ATL-74), the one path the queue
+    /// and the project's count of a set read (ATL-77): its members in every library that measures
+    /// one, each library's read by [`Self::library_list`], their groups joined in the list's
+    /// order, a group's rows ordered as one library's are, the libraries in name order between
+    /// equals; each library's tally of what it lists beside it, and the members no library
+    /// measures.
+    fn members_list(
+        &self,
+        q: &ListQuery,
+        on: &crate::launch::SetOn,
+        sets: Vec<String>,
+    ) -> Result<FunctionList, Refusal> {
         use atlas_generate::progress::Group;
         let mut by_library: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (library, nid) in self.held.borrow_mut().set_members(set).map_err(missing)? {
-            by_library.entry(library).or_default().insert(nid);
+        for (library, nid) in &on.members {
+            by_library
+                .entry(library.clone())
+                .or_default()
+                .insert(nid.clone());
         }
         if q.view == ListView::Internal {
             // A set's members are exports: the view of what the image does not export lists none
@@ -2095,6 +2128,7 @@ impl App {
                     })
                     .collect(),
                 libraries: Vec::new(),
+                unmeasured: on.unmeasured.clone(),
             });
         }
         let mut groups: Vec<ListGroup> = Group::ALL
@@ -2136,6 +2170,7 @@ impl App {
             sets,
             groups,
             libraries,
+            unmeasured: on.unmeasured.clone(),
         })
     }
 }

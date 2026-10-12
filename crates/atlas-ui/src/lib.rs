@@ -1089,13 +1089,30 @@ impl AtlasUi {
             .flat_map(|g| &g.rows)
             .find(|r| format!("{}/{}", r.function.library, r.function.function) == next.key)
             .map(|r| r.function.clone());
-        if let Some(f) = function {
-            self.sel = Selection {
-                function: Some(f),
-                ..Selection::default()
-            };
-            self.show_tab(Tab::Steps);
+        match function {
+            Some(f) if f.library == library => {
+                self.sel = Selection {
+                    function: Some(f),
+                    ..Selection::default()
+                };
+                self.show_tab(Tab::Steps);
+            }
+            // ATL-77: in another library of the set, by the open path a row of the set's queue
+            // takes; its steps shown once it opened.
+            Some(f) => {
+                self.open_at(f);
+                self.show_opened = true;
+            }
+            None => {}
         }
+    }
+
+    /// ATL-74, ATL-77: function `f` of another library opened: that library made current at it
+    /// by [`Self::open_library`], the one path a row of a set's queue and the palette's next
+    /// function take.
+    fn open_at(&mut self, f: FunctionId) {
+        self.opening = Some(f.library.clone());
+        self.opening_at = Some(f);
     }
 
     /// The library looked at: the function selected's, else the project's first.
@@ -1809,8 +1826,7 @@ impl AtlasUi {
         // ATL-74: a row of a set's queue in another library: that library opened at it, the
         // queue folded for it as for any row.
         if let Some(f) = self.functions.open_at.take() {
-            self.opening = Some(f.library.clone());
-            self.opening_at = Some(f);
+            self.open_at(f);
         }
         // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it; a
         // structure of the image alone is Module state's (ATL-55.9).

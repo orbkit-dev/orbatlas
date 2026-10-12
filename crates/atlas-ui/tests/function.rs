@@ -169,7 +169,10 @@ fn a_set_narrows_the_queue_and_a_search_finds_by_name() {
     };
     let listing = atlas_ui::views::functions::listing(&l);
     assert!(!listing.is_empty(), "no library lists the set");
-    assert!(has(&h, &atlas_ui::words::set_note(set, "orbsdk", &listing)));
+    assert!(has(
+        &h,
+        &atlas_ui::words::set_note(set, "orbsdk", &listing, l.unmeasured.len())
+    ));
     // Control: the library chosen again shows every function.
     button(&mut h, &library_choice("libkernel"));
     assert_eq!(rows(&h), all);

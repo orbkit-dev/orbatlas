@@ -75,13 +75,25 @@ pub fn tally(t: &atlas_api::Tally) -> String {
 
 /// ATL-74: what a set's queue lists, `41 functions of set orbsdk in 9 libraries.`, or `in
 /// libSceTiny.` where one library lists them all; `0 functions of set orbsdk.` where none does.
-pub fn set_note(n: usize, set: &str, libraries: &[&str]) -> String {
+/// ATL-77: and how many of its members no library measures, `34 functions of set orbsdk in 6
+/// libraries, 2 not measured.`
+pub fn set_note(n: usize, set: &str, libraries: &[&str], unmeasured: usize) -> String {
     let functions = if n == 1 { "function" } else { "functions" };
-    match libraries {
-        [] => format!("{n} {functions} of set {set}."),
-        [one] => format!("{n} {functions} of set {set} in {one}."),
-        many => format!("{n} {functions} of set {set} in {} libraries.", many.len()),
+    let listed = match libraries {
+        [] => format!("{n} {functions} of set {set}"),
+        [one] => format!("{n} {functions} of set {set} in {one}"),
+        many => format!("{n} {functions} of set {set} in {} libraries", many.len()),
+    };
+    match unmeasured {
+        0 => format!("{listed}."),
+        u => format!("{listed}, {u} not measured."),
     }
+}
+
+/// ATL-77: the line of a set's note's hover that names its members no library measures:
+/// `not measured: sceTinyCallerOne, sceTinyPassesSecond`.
+pub fn not_measured(names: &[String]) -> String {
+    format!("not measured: {}", names.join(", "))
 }
 
 /// ATL-74: the hover of a set's note, each library's tally on a line of its own:

@@ -75,7 +75,7 @@ pub fn scope_note(list: &FunctionList, set: Option<&str>) -> String {
     let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
     let functions = if n == 1 { "function" } else { "functions" };
     match set {
-        Some(s) => crate::words::set_note(n, s, &listing(list)),
+        Some(s) => crate::words::set_note(n, s, &listing(list), list.unmeasured.len()),
         None => format!("{n} exported {functions} of {}.", list.library),
     }
 }
@@ -90,15 +90,24 @@ pub fn listing(list: &FunctionList) -> Vec<&str> {
 }
 
 /// The hover of the scope's note: the library's tally, or in a set's list each library's
-/// (ATL-74).
+/// (ATL-74), and the members no library measures by name (ATL-77).
 pub fn note_hover(list: &FunctionList, set: Option<&str>) -> String {
     match set {
-        Some(_) => crate::words::library_tallies(
-            list.libraries
-                .iter()
-                .filter(|(l, _)| listing(list).contains(&l.as_str()))
-                .map(|(l, t)| (l.as_str(), t)),
-        ),
+        Some(_) => {
+            let tallies = crate::words::library_tallies(
+                list.libraries
+                    .iter()
+                    .filter(|(l, _)| listing(list).contains(&l.as_str()))
+                    .map(|(l, t)| (l.as_str(), t)),
+            );
+            let unmeasured =
+                (!list.unmeasured.is_empty()).then(|| crate::words::not_measured(&list.unmeasured));
+            [Some(tallies).filter(|t| !t.is_empty()), unmeasured]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
         None => format!("{}: {}", list.library, crate::words::tally(&list.tally)),
     }
 }

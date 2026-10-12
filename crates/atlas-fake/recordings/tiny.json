@@ -237344,11 +237344,11 @@
             ],
             [
               "exhausted",
-              0
+              1
             ],
             [
               "in_progress",
-              1
+              0
             ],
             [
               "untouched",
@@ -237368,7 +237368,7 @@
             ]
           ],
           "queued": 3,
-          "permille": 0
+          "permille": 565
         },
         "libraries": 2
       }
@@ -373324,6 +373324,99 @@
                   "not_found": {
                     "why": "no library libSceTiny is measured"
                   }
+                }
+              }
+            ],
+            [
+              {
+                "library": "",
+                "view": "all",
+                "set": "tiny",
+                "search": ""
+              },
+              {
+                "Ok": {
+                  "library": "",
+                  "progress": "",
+                  "tally": {
+                    "groups": [
+                      [
+                        "ready",
+                        0
+                      ],
+                      [
+                        "exhausted",
+                        0
+                      ],
+                      [
+                        "in_progress",
+                        0
+                      ],
+                      [
+                        "untouched",
+                        0
+                      ],
+                      [
+                        "contradicts",
+                        0
+                      ],
+                      [
+                        "linked",
+                        0
+                      ],
+                      [
+                        "system",
+                        0
+                      ]
+                    ],
+                    "queued": 0,
+                    "permille": 0
+                  },
+                  "sets": [
+                    "tiny"
+                  ],
+                  "groups": [
+                    {
+                      "group": "ready",
+                      "label": "ready",
+                      "rows": []
+                    },
+                    {
+                      "group": "exhausted",
+                      "label": "exhausted",
+                      "rows": []
+                    },
+                    {
+                      "group": "in_progress",
+                      "label": "in progress",
+                      "rows": []
+                    },
+                    {
+                      "group": "untouched",
+                      "label": "untouched",
+                      "rows": []
+                    },
+                    {
+                      "group": "contradicts",
+                      "label": "contradicts",
+                      "rows": []
+                    },
+                    {
+                      "group": "linked",
+                      "label": "linked",
+                      "rows": []
+                    },
+                    {
+                      "group": "system",
+                      "label": "system",
+                      "rows": []
+                    }
+                  ],
+                  "unmeasured": [
+                    "sceTinyPassesSecond",
+                    "sceTinyTakesPath",
+                    "sceTinyCallerOne"
+                  ]
                 }
               }
             ]

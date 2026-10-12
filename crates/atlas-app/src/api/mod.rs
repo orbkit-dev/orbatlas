@@ -383,9 +383,9 @@ impl Held {
         }
     }
 
-    /// Set `name`'s members on the session's platform, `(library, nid)` (ATL-74): the set's file
-    /// read each time, resolved against what measured/ holds, read once.
-    fn set_members(&mut self, name: &str) -> Result<BTreeSet<(String, String)>, String> {
+    /// Set `name`'s members on the session's platform (ATL-74), and those it measures nothing of
+    /// (ATL-77): the set's file read each time, resolved against what measured/ holds, read once.
+    fn set_members(&mut self, name: &str) -> Result<crate::launch::SetOn, String> {
         let platform = self.inputs.platform().to_string();
         let project = self.exports_on(atlas_format::conventions::DEFAULT_PLATFORM)?;
         let on = self.exports_on(&platform)?;
@@ -1488,6 +1488,7 @@ impl App {
             sets,
             groups: vec![group("named", named), group("unnamed", unnamed)],
             libraries: Vec::new(),
+            unmeasured: Vec::new(),
         })
     }
 }

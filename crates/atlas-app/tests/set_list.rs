@@ -172,3 +172,68 @@ fn a_sets_file_is_read_each_time_it_is_listed() {
     assert!(app.function_list(app.revision(), &set("one")).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The progress once nothing is computing.
+fn settled(app: &atlas_app::api::App) -> atlas_api::ProjectProgress {
+    for _ in 0..10 {
+        let p = app.progress(app.revision()).expect("the progress");
+        if p.computing.is_empty() {
+            return p;
+        }
+        app.settle_progress();
+    }
+    panic!("the progress is still computing");
+}
+
+/// The project's count of set `name`.
+fn counted(p: &atlas_api::ProjectProgress, name: &str) -> atlas_api::SetProgress {
+    p.sets
+        .iter()
+        .find(|s| s.set == name)
+        .cloned()
+        .expect("the set counted")
+}
+
+/// ATL-77: the project's count of a set is its queue's: the tally of the groups its list shows,
+/// group by group, and the libraries it lists; an edit not saved that moves a member moves both.
+/// The control: the count before the edit is not the queue's after it.
+#[test]
+fn the_projects_count_of_a_set_is_its_queues_groups() {
+    let dir = project("count");
+    let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    let same = |app: &atlas_app::api::App| {
+        let p = settled(app);
+        let l = list(app, &set(tiny::SET));
+        let shown: Vec<(String, usize)> = l
+            .groups
+            .iter()
+            .map(|g| (g.group.clone(), g.rows.len()))
+            .collect();
+        let count = counted(&p, tiny::SET);
+        assert_eq!(count.tally.groups, shown, "the count is not the queue's");
+        assert_eq!(count.tally, l.tally);
+        assert_eq!(count.libraries as usize, l.libraries.len());
+        assert_eq!(count.refused, None);
+        count
+    };
+    let before = same(&app);
+    // Your move holds a member, as the queue shows it.
+    assert!(
+        before.tally.groups.contains(&("exhausted".to_string(), 1)),
+        "{before:?}"
+    );
+    let named = nid(tiny::TINY, tiny::TINY_FUNCTION);
+    let against = app.revision();
+    app.command(atlas_api::Command {
+        against,
+        edit: atlas_api::Edit::FunctionName {
+            function: named,
+            name: tiny::TINY_FUNCTION.into(),
+        },
+    })
+    .unwrap_or_else(|r| panic!("{r}"));
+    let after = same(&app);
+    // Control: the edit moved a member, and the count before it is not the queue's now.
+    assert_ne!(before.tally.groups, after.tally.groups);
+    std::fs::remove_dir_all(&dir).ok();
+}

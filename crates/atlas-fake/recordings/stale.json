@@ -617,11 +617,11 @@
             ],
             [
               "exhausted",
-              0
+              1
             ],
             [
               "in_progress",
-              1
+              0
             ],
             [
               "untouched",
@@ -641,7 +641,7 @@
             ]
           ],
           "queued": 2,
-          "permille": 0
+          "permille": 737
         },
         "libraries": 1
       }
@@ -906,11 +906,11 @@
                     ],
                     [
                       "exhausted",
-                      0
+                      1
                     ],
                     [
                       "in_progress",
-                      1
+                      0
                     ],
                     [
                       "untouched",
@@ -930,7 +930,7 @@
                     ]
                   ],
                   "queued": 2,
-                  "permille": 0
+                  "permille": 737
                 },
                 "libraries": 1
               }
@@ -1134,11 +1134,11 @@
                     ],
                     [
                       "exhausted",
-                      0
+                      1
                     ],
                     [
                       "in_progress",
-                      1
+                      0
                     ],
                     [
                       "untouched",
@@ -1158,7 +1158,7 @@
                     ]
                   ],
                   "queued": 2,
-                  "permille": 0
+                  "permille": 737
                 },
                 "libraries": 1
               }
@@ -1388,11 +1388,11 @@
                     ],
                     [
                       "exhausted",
-                      0
+                      1
                     ],
                     [
                       "in_progress",
-                      1
+                      0
                     ],
                     [
                       "untouched",
@@ -1412,7 +1412,7 @@
                     ]
                   ],
                   "queued": 2,
-                  "permille": 0
+                  "permille": 737
                 },
                 "libraries": 1
               }
@@ -1597,11 +1597,11 @@
                     ],
                     [
                       "exhausted",
-                      0
+                      1
                     ],
                     [
                       "in_progress",
-                      1
+                      0
                     ],
                     [
                       "untouched",
@@ -1621,7 +1621,7 @@
                     ]
                   ],
                   "queued": 2,
-                  "permille": 0
+                  "permille": 737
                 },
                 "libraries": 1
               }

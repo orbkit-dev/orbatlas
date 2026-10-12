@@ -15,8 +15,9 @@ orbsdk gets, what you are looking at and where the files are fill the result col
   may be out of date. **Regenerate measurements** runs in the card ([Jobs](jobs.md)); **show the
   two build digests** says which two. Any other note of opening the project is a card of its own.
 - **Sets.** Each set (the functions one application needs) with how many functions it has, how
-  many of them are **ready**, **your move**, **later**, and how many libraries they are in. **Work
-  on it** narrows the Functions queue to its functions. **A new set from an application…** is not
+  many of them are **ready**, **your move**, **later**, and how many libraries they are in, counted
+  as the queue groups them when the set is worked on. **Work on it** narrows the Functions queue to
+  its functions. **A new set from an application…** is not
   built yet: orbatlas cannot read which functions a program imports, and the button says so.
 - **Libraries.** Each library the project measures becomes one header. Its row counts its
   functions, ready, your move, later and not yours (libc's and the system processes'), and **Open**

@@ -419,7 +419,8 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         }
     }
     // ATL-66.5: each function recorded whole, on the other platform; and the project with its
-    // session on PS5, where tiny measures nothing.
+    // session on PS5, where tiny measures nothing: ATL-77, its set's list there, every member not
+    // measured.
     q.other_sides = whole();
     q.platforms = vec![(
         "ps5".to_string(),
@@ -427,7 +428,13 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             recorded_from: q.recorded_from.clone(),
             project: true,
             progress: true,
-            lists: vec![ListQuery::of(&lib)],
+            lists: vec![
+                ListQuery::of(&lib),
+                ListQuery {
+                    set: Some(tiny::SET.into()),
+                    ..ListQuery::default()
+                },
+            ],
             versions: vec![lib.clone()],
             ..Questions::default()
         },

@@ -17,7 +17,10 @@ At the top:
   library's first function. Under the buttons the queue says what it lists: `68 exported functions
   of libSceTiny.`, its hover the library's tally, `your move 2 · later 64 · ready 0 · not yours
   2`; or `3 functions of set tiny in 2 libraries.`, its hover each library's tally on a line of
-  its own, `libSceTiny: your move 1 · later 1 · ready 0`.
+  its own, `libSceTiny: your move 1 · later 1 · ready 0`. A function of the set that no library of
+  the platform measures is counted after them, and named on the hover's last line: on PS5, where
+  tiny measures nothing, `0 functions of set tiny, 3 not measured.`, its hover `not measured:
+  sceTinyPassesSecond, sceTinyTakesPath, sceTinyCallerOne`.
 - **Find a function or NID**: a search box. A search that finds nothing says so, with the close
   matches ([below](#when-the-queue-shows-nothing-to-do)).
 - **view**, at the search box's right (`all ▾`): `all`, `sce` (the functions with a known `sce`
@@ -54,9 +57,10 @@ from every library of the platform you are on, in the same groups, and its scope
 names its library before what is left of it: `libSceTinyCaller · left: a name, then everything`.
 The note counts the libraries (`in libSceTiny.` where one holds them all), and the search and the
 view and platform filters apply to the whole set. Click a row of another library to open that
-library at it, as Open in [Project](project.md) does; the queue keeps the set. What you have not
-saved in the library you leave is kept, as whenever you open another library, and saved with the
-rest:
+library at it, as Open in [Project](project.md) does; the queue keeps the set. The palette's **The
+next function in your queue** opens another library the same way when the next one of your move is
+there, and the status says the library opened. What you have not saved in the library you
+leave is kept, as whenever you open another library, and saved with the rest:
 
 ![The queue narrowed to the set tiny](img/functions-set.png)
 

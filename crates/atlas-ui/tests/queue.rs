@@ -359,3 +359,44 @@ fn a_set_lists_its_functions_from_every_library_in_one_queue() {
         }
     }
 }
+
+/// ATL-77: a set's members no library measures are counted in the note and named on its hover.
+/// The control: the same set with every member measured says neither.
+#[test]
+fn a_sets_members_not_measured_are_counted_and_named() {
+    use atlas_ui::views::functions::note_hover;
+    let missing = [
+        "sceTinyMissingOne".to_string(),
+        "sceTinyMissingTwo".to_string(),
+    ];
+    let mut r = tiny();
+    for (q, answer) in &mut r.function_views.lists {
+        if let (Ok(l), Some("tiny")) = (answer, q.set.as_deref()) {
+            l.unmeasured = missing.to_vec();
+        }
+    }
+    let mut h = queue(r);
+    h.get_by_role_and_label(Role::Button, &set_choice("tiny"))
+        .click();
+    h.run_steps(3);
+    assert!(
+        has(
+            &h,
+            "3 functions of set tiny in 2 libraries, 2 not measured."
+        ),
+        "the note does not count them"
+    );
+    let hover = note_hover(&list(&h), Some("tiny"));
+    assert_eq!(
+        hover.lines().last(),
+        Some("not measured: sceTinyMissingOne, sceTinyMissingTwo"),
+        "{hover}"
+    );
+    // Control: the set as recorded, every member measured.
+    let mut h = queue(tiny());
+    h.get_by_role_and_label(Role::Button, &set_choice("tiny"))
+        .click();
+    h.run_steps(3);
+    assert!(has(&h, "3 functions of set tiny in 2 libraries."));
+    assert!(!note_hover(&list(&h), Some("tiny")).contains("not measured"));
+}

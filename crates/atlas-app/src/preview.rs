@@ -197,8 +197,9 @@ pub struct Preview {
 /// A library's functions by NID, each with its group.
 pub type FunctionGroups = BTreeMap<String, atlas_generate::progress::Group>;
 
-/// A set's members, as `(library, NID)`, or why it does not resolve.
-pub type SetMembers = Result<BTreeSet<(String, String)>, String>;
+/// A set's members on the session's platform, and those it measures nothing of (ATL-77), or why
+/// it does not resolve.
+pub type SetMembers = Result<crate::launch::SetOn, String>;
 
 /// The project's sets once resolved, shared with the thread that resolves them.
 type KeptSets = Arc<Mutex<Option<Vec<(String, SetMembers)>>>>;
@@ -447,35 +448,53 @@ impl Preview {
         self.transpositions.settle();
     }
 
-    /// The project's sets as resolved, and while they are not yet, the names of those still being
-    /// resolved, on a thread started the first time they are asked (ATL-55.10): the progress
-    /// answers at once.
+    /// The project's sets as resolved on `platform`, by the path a set's list resolves them by
+    /// ([`crate::launch::members_on`], ATL-77), and while they are not yet, the names of those
+    /// still being resolved, on a thread started the first time they are asked (ATL-55.10): the
+    /// progress answers at once. A selection of another platform makes a new preview.
     pub fn sets(
         &mut self,
         root: &std::path::Path,
         sets_dir: &std::path::Path,
+        platform: &str,
     ) -> (Vec<(String, SetMembers)>, Vec<String>) {
         if let Some(s) = lock(&self.sets).as_ref() {
             return (s.clone(), Vec::new());
         }
         let names = crate::launch::choices(root, sets_dir).sets;
         if self.resolving.is_none() {
-            let (root, dir, kept) = (
+            let (root, dir, kept, platform) = (
                 root.to_path_buf(),
                 sets_dir.to_path_buf(),
                 self.sets.clone(),
+                platform.to_string(),
             );
             let all = names.clone();
-            self.resolving = Some(std::thread::spawn(move || {
-                let resolved = all
-                    .into_iter()
-                    .map(|s| {
-                        let members = crate::launch::set(&root, &dir, &s).map(|set| set.members);
-                        (s, members)
-                    })
-                    .collect();
-                *lock(&kept) = Some(resolved);
-            }));
+            self.resolving =
+                Some(std::thread::spawn(move || {
+                    use atlas_format::conventions::DEFAULT_PLATFORM;
+                    let read = |platform: &str| crate::launch::exports_on(&root, platform);
+                    let exports = read(DEFAULT_PLATFORM).and_then(|project| {
+                        let on = match platform.as_str() {
+                            DEFAULT_PLATFORM => None,
+                            other => Some(read(other)?),
+                        };
+                        Ok((project, on))
+                    });
+                    let resolved =
+                        all.into_iter()
+                            .map(|s| {
+                                let members = exports.as_ref().map_err(Clone::clone).and_then(
+                                    |(project, on)| {
+                                        let on = on.as_ref().unwrap_or(project);
+                                        crate::launch::members_on(&dir, &s, project, on)
+                                    },
+                                );
+                                (s, members)
+                            })
+                            .collect();
+                    *lock(&kept) = Some(resolved);
+                }));
         }
         (Vec::new(), names)
     }

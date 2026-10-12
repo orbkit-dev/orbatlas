@@ -88697,11 +88697,11 @@
             ],
             [
               "exhausted",
-              0
+              1
             ],
             [
               "in_progress",
-              1
+              0
             ],
             [
               "untouched",
@@ -88721,7 +88721,7 @@
             ]
           ],
           "queued": 3,
-          "permille": 0
+          "permille": 565
         },
         "libraries": 2
       }
@@ -188180,9 +188180,9 @@
                   ]
                 ],
                 "queued": 2,
-                "permille": 0
+                "permille": 318
               },
-              "libraries": 2
+              "libraries": 1
             }
           ]
         },

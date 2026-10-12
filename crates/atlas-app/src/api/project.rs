@@ -97,10 +97,11 @@ fn tally_of(groups: impl Iterator<Item = atlas_generate::progress::Group>) -> at
 }
 
 /// The project's progress in atlas-api's types: each library computed, a refusal as a note, and
-/// each of `sets` (its members, or why it does not resolve) counted over the libraries computed.
+/// each of `sets` counted as its list counts it (ATL-77: the tally of the queue's groups), or why
+/// it does not resolve.
 pub fn progress(
     summary: &crate::preview::Summary,
-    sets: &[(String, crate::preview::SetMembers)],
+    sets: &[(String, Result<atlas_api::FunctionList, String>)],
 ) -> ProjectProgress {
     use crate::preview::Progress;
     let mut p = ProjectProgress {
@@ -124,30 +125,20 @@ pub fn progress(
             )),
         }
     }
-    for (set, members) in sets {
-        let members = match members {
-            Ok(m) => m,
-            Err(why) => {
-                p.sets.push(atlas_api::SetProgress {
-                    set: set.clone(),
-                    tally: atlas_api::Tally::default(),
-                    libraries: 0,
-                    refused: Some(why.clone()),
-                });
-                continue;
-            }
-        };
-        let group = |(library, nid): &(String, String)| match summary.libraries.get(library) {
-            Some(Progress::Shown { groups, .. }) => groups.get(nid).copied(),
-            _ => None,
-        };
-        let libraries: std::collections::BTreeSet<&str> =
-            members.iter().map(|(l, _)| l.as_str()).collect();
-        p.sets.push(atlas_api::SetProgress {
-            set: set.clone(),
-            tally: tally_of(members.iter().filter_map(group)),
-            libraries: libraries.len() as u32,
-            refused: None,
+    for (set, listed) in sets {
+        p.sets.push(match listed {
+            Ok(l) => atlas_api::SetProgress {
+                set: set.clone(),
+                tally: l.tally.clone(),
+                libraries: l.libraries.len() as u32,
+                refused: None,
+            },
+            Err(why) => atlas_api::SetProgress {
+                set: set.clone(),
+                tally: atlas_api::Tally::default(),
+                libraries: 0,
+                refused: Some(why.clone()),
+            },
         });
     }
     p

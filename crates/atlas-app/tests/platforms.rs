@@ -1192,8 +1192,9 @@ fn a_function_on_both_shows_its_c_side_by_side_aligned() {
 }
 
 /// ATL-74: a set's list follows the platform the session is on: on PS5 the members PS5's
-/// measured/ holds, read from it, a member PS5 does not measure left out. The control: on PS4 the
-/// same set lists both.
+/// measured/ holds, read from it, a member PS5 does not measure left out, and (ATL-77) counted
+/// among those not measured, by its name; the project's count of the set is the list's on each
+/// platform. The control: on PS4 the same set lists both, and none is not measured.
 #[test]
 fn a_sets_list_is_of_the_platform_the_session_is_on() {
     let w = World::new("set", BOTH);
@@ -1242,16 +1243,29 @@ fn a_sets_list_is_of_the_platform_the_session_is_on() {
             .map(|r| r.function.function)
             .collect();
         rows.sort();
-        (libraries, rows)
+        // The project's count of the set: its list's.
+        let p = loop {
+            let p = a.progress(a.revision()).unwrap_or_else(|r| panic!("{r}"));
+            if p.computing.is_empty() {
+                break p;
+            }
+            a.settle_progress();
+        };
+        let count = p.sets.iter().find(|s| s.set == "two").expect("counted");
+        assert_eq!(count.tally, l.tally, "{count:?}");
+        assert_eq!(count.libraries as usize, libraries.len());
+        (libraries, rows, l.unmeasured)
     };
     let mut a = w.open();
     let takes = atlas_testkit::nid("sceTinyTakesPath");
     let mut both = vec![takes.clone(), passes.clone()];
     both.sort();
-    assert_eq!(listed(&a), (vec!["libSceTiny".to_string()], both.clone()));
+    let lib = || vec!["libSceTiny".to_string()];
+    assert_eq!(listed(&a), (lib(), both.clone(), vec![]));
     select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
-    assert_eq!(listed(&a), (vec!["libSceTiny".to_string()], vec![takes]));
-    // Control: back on PS4, both again.
+    let unmeasured = vec!["sceTinyPassesSecond".to_string()];
+    assert_eq!(listed(&a), (lib(), vec![takes], unmeasured));
+    // Control: back on PS4, both again, none not measured.
     select(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
-    assert_eq!(listed(&a), (vec!["libSceTiny".to_string()], both));
+    assert_eq!(listed(&a), (lib(), both, vec![]));
 }

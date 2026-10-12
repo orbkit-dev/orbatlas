@@ -121,3 +121,49 @@ fn the_next_function_of_your_move_is_opened() {
         .flat_map(|g| &g.rows)
         .any(|r| Some(&r.function) == after.as_ref()));
 }
+
+/// ATL-77: in a set's queue, the next function of your move in another library opens that
+/// library at it by the open path a row click takes: the library switched, the status says so,
+/// its steps shown, the set kept. The control: in this library's own queue it stays in it.
+#[test]
+fn the_next_function_in_another_library_of_the_set_opens_that_library() {
+    // sceTinyCallerOne, the member of libSceTinyCaller.
+    let caller = atlas_api::FunctionId {
+        library: "libSceTinyCaller".into(),
+        function: "ojRZtAEqu7w".into(),
+    };
+    // The caller's member planted in your move.
+    let mut r = Fake::tiny().recording().clone();
+    for (q, answer) in &mut r.function_views.lists {
+        let (Ok(l), Some("tiny")) = (answer, q.set.as_deref()) else {
+            continue;
+        };
+        let mut moved = Vec::new();
+        for g in l.groups.iter_mut() {
+            moved.extend(g.rows.extract_if(.., |row| row.function == caller));
+        }
+        if let Some(g) = l.groups.iter_mut().find(|g| g.group == "exhausted") {
+            g.rows.extend(moved);
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.show_tab(Tab::Code);
+    app.sel.function = Some(named("sceTinyTakesPath"));
+    app.functions.set = Some("tiny".into());
+    let mut h = support::harness_of(app);
+    h.run_steps(6);
+    support::command(&mut h, "The next function in your queue");
+    h.run_steps(6);
+    assert_eq!(h.state().sel.function.as_ref(), Some(&caller));
+    assert_eq!(h.state().status.as_deref(), Some("libSceTinyCaller opened"));
+    assert!(h.state().opening.is_none());
+    assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
+    assert!(h.state().shown(Tab::Steps), "not at its steps");
+    // Control: the library's own queue, its next function is of this library, none opened.
+    let mut h = window("sceTinyTakesPath");
+    support::command(&mut h, "The next function in your queue");
+    h.run_steps(6);
+    let after = h.state().sel.function.clone().expect("a function");
+    assert_eq!(after.library, "libSceTiny");
+    assert_ne!(h.state().status.as_deref(), Some("libSceTiny opened"));
+}

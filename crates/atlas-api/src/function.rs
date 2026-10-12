@@ -142,6 +142,11 @@ pub struct FunctionList {
     /// together. Empty for a library's list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub libraries: Vec<(String, Tally)>,
+    /// ATL-77: a set's list, each member no library of the session's platform measures, by the
+    /// name that hashes to it (else its NID), in the set's order, whatever the view and the
+    /// search: listed nowhere, counted in the note. Empty for a library's list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmeasured: Vec<String>,
 }
 
 /// How far a library is named, by its groups' ids (ATL-55.3): the numbers of its progress line,

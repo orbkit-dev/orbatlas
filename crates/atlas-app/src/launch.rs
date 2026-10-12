@@ -76,29 +76,46 @@ fn resolved(
     }
 }
 
-/// Set `name`'s members on a platform, `(library, nid)` (ATL-74: a set's list): its entries
-/// resolved against `project`, the default platform's exports, as every reader of a set resolves
-/// them (refused as [`set`] refuses), and each export among the libraries `on` measures, the
-/// entry's own where it names one; none where that platform measures nothing of it. On the
-/// default platform `on` is `project`, and the members are [`Set::members`].
+/// A set's members on a platform (ATL-74), and the entries none of its libraries measures
+/// (ATL-77).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SetOn {
+    /// `(library, nid)`.
+    pub members: BTreeSet<(String, String)>,
+    /// Each entry no library of the platform measures, by the name that hashes to it, else its
+    /// NID, in the set's order.
+    pub unmeasured: Vec<String>,
+}
+
+/// Set `name`'s members on a platform (ATL-74: a set's list): its entries resolved against
+/// `project`, the default platform's exports, as every reader of a set resolves them (refused as
+/// [`set`] refuses), and each export among the libraries `on` measures, the entry's own where it
+/// names one; an entry that platform measures nothing of is counted among `unmeasured`
+/// (ATL-77). On the default platform `on` is `project`, and the members are [`Set::members`].
 pub fn members_on(
     sets: &Path,
     name: &str,
     project: &atlas_choices::sets::Exports,
     on: &atlas_choices::sets::Exports,
-) -> Result<BTreeSet<(String, String)>, String> {
+) -> Result<SetOn, String> {
     let resolved = resolved(sets, name, project)?;
-    Ok(resolved
-        .iter()
-        .flat_map(|r| {
-            on.measured
-                .get(&r.nid)
-                .into_iter()
-                .flatten()
-                .filter(|l| r.entry.library.as_ref().is_none_or(|want| want == *l))
-                .map(|l| (l.clone(), r.nid.clone()))
-        })
-        .collect())
+    let mut set = SetOn::default();
+    for r in &resolved {
+        let measured: Vec<&String> = on
+            .measured
+            .get(&r.nid)
+            .into_iter()
+            .flatten()
+            .filter(|l| r.entry.library.as_ref().is_none_or(|want| want == *l))
+            .collect();
+        if measured.is_empty() {
+            set.unmeasured
+                .push(r.name.clone().unwrap_or_else(|| r.nid.clone()));
+        }
+        set.members
+            .extend(measured.into_iter().map(|l| (l.clone(), r.nid.clone())));
+    }
+    Ok(set)
 }
 
 /// What there is to open under `root` on `platform` (ATL-66.5): every library its measured/
