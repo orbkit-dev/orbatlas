@@ -616,6 +616,133 @@ fn a_measurement_that_disagrees_refuses_the_take_naming_the_measurement() {
     take(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
 }
 
+// --- ATL-70: a take is a copy -------------------------------------------------------------------
+
+/// `takes_mode`'s entry recorded as taken from `from`, in the shape ATL-66.7's take wrote it
+/// (today's: `from` after the name, no other key of the take's).
+fn taken_from(from: &str, params: &[(&str, &str)], note: Option<&str>) -> String {
+    takes_mode(params, note).replacen(
+        "- function: \"sceTinyTakesMode\"\n",
+        &format!("- function: \"sceTinyTakesMode\"\n  from: \"{from}\"\n"),
+        1,
+    )
+}
+
+fn unsaved(a: &App) -> usize {
+    a.unsaved(a.revision())
+        .unwrap_or_else(|r| panic!("{r}"))
+        .edits()
+}
+
+/// AC #1, both ways: an entry taken before (written as today's take writes it, no new key) is
+/// Taken while the other platform's entry is what was taken, Changed once that entry changed;
+/// taken again it is the other's as it is now, Taken, and the take is one unsaved edit. The
+/// controls: unchanged there, the take is refused as having nothing to take; the same entry
+/// without `from` is this platform's own.
+#[test]
+fn an_entry_whose_source_changed_since_it_was_taken_is_taken_again_both_ways() {
+    let w = World::new("take-again", BOTH);
+    w.measure_ps5(|_| {});
+    for (here, there) in [("ps5", "ps4"), ("ps4", "ps5")] {
+        let mode = &[("mode", "int32_t")];
+        w.names(there, &takes_mode(mode, Some("their words")));
+        w.names(here, &taken_from(there, mode, Some("our words")));
+        let open = || {
+            let mut a = w.open();
+            if here != "ps4" {
+                select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+            }
+            a
+        };
+        let mut a = open();
+        assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Taken));
+        // Control: unchanged there, there is nothing to take.
+        assert!(take(&mut a, there).is_err(), "{here}: taken twice");
+        // The other platform's entry changes on disk: this one says so.
+        w.names(
+            there,
+            &takes_mode(&[("how", "int32_t")], Some("their words")),
+        );
+        let mut a = open();
+        let e = entry_there(&a).expect("offered");
+        assert_eq!(e.here, HereHolds::Changed, "{here}");
+        assert!(!e.ready, "{here}: the entry there is not ready");
+        take(&mut a, there).unwrap_or_else(|r| panic!("{here}: {r}"));
+        assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Taken));
+        assert_eq!(unsaved(&a), 1, "{here}: a take is one unsaved edit");
+        save(&mut a);
+        let text = w.names_text(here);
+        assert!(
+            text.contains("\"how\"") && text.contains("our words"),
+            "{text}"
+        );
+        assert!(text.contains(&format!("from: \"{there}\"")), "{text}");
+        // Control: the same entry without from is this platform's own.
+        w.names(here, &takes_mode(mode, Some("our words")));
+        let a = open();
+        assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Own));
+    }
+}
+
+/// AC #1: an edit in the session of a part a take wrote makes the entry this platform's own (its
+/// `from` dropped, counted as the same edit of an entry never taken), so the other platform's
+/// unchanged entry is not said to have changed; Undo puts the take back. The control: an edit of
+/// another function keeps it taken.
+#[test]
+fn an_edit_of_a_taken_part_makes_the_entry_this_platform_s_own() {
+    let w = World::new("take-edited", BOTH);
+    w.measure_ps5(|_| {});
+    let mode = &[("mode", "int32_t")];
+    w.names("ps4", &takes_mode(mode, None));
+    w.names(
+        "ps5",
+        &format!(
+            "{}- function: \"sceTinyTakesBuffer\"\n  params:\n  - {{\"name\": \"b\"}}\n",
+            taken_from("ps4", mode, None)
+        ),
+    );
+    let mut a = w.open();
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    let edit = |a: &mut App, edit: Edit| {
+        let against = a.revision();
+        a.command(Command { against, edit })
+            .unwrap_or_else(|r| panic!("{r}"));
+    };
+    let param = |function: FunctionId, to: &str| Edit::Param {
+        function,
+        index: 0,
+        part: atlas_api::Part::Name,
+        text: to.into(),
+        source: atlas_api::Source::Reading {
+            image: "libSceTiny.sprx".into(),
+            at: "0x0".into(),
+        },
+        also: vec![],
+    };
+    let buffer = FunctionId {
+        library: "libSceTiny".into(),
+        function: atlas_testkit::nid("sceTinyTakesBuffer"),
+    };
+    // Control: an edit of another function keeps this one taken.
+    edit(&mut a, param(buffer, "data"));
+    assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Taken));
+    let one = unsaved(&a);
+    edit(&mut a, param(three(), "how"));
+    assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Own));
+    // Counted as the same edit of the other function is, the `from` dropped not at all.
+    assert_eq!(unsaved(&a), 2 * one);
+    let parts: Vec<String> = a
+        .unsaved(a.revision())
+        .expect("unsaved")
+        .files
+        .into_iter()
+        .flat_map(|f| f.parts)
+        .collect();
+    assert!(!parts.iter().any(|p| p.ends_with(" from")), "{parts:?}");
+    edit(&mut a, Edit::Undo);
+    assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Taken));
+}
+
 // --- ATL-66.8: a library on PS4 beside PS5 -----------------------------------------------------
 
 fn tiny(nid: &str) -> FunctionId {

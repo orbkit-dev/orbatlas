@@ -2250,13 +2250,15 @@ fn take_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
 
 /// The functions of the recording of tiny measured on both platforms (ATL-66.7): the one PS5's
 /// measurement refuses PS4's entry of, the one each platform names otherwise, the one PS5 alone
-/// names, and the one PS4 alone names.
+/// names, the one PS4 alone names, and (ATL-70) the one PS5 took from PS4 before PS4's entry
+/// changed.
 fn take_functions() -> Vec<FunctionId> {
     [
         tiny::TAKE_REFUSED,
         "sceTinyTakesBuffer",
         tiny::TAKE_FROM_PS5,
         tiny::TINY_PAGE,
+        tiny::TAKE_CHANGED,
     ]
     .iter()
     .map(|n| f(n))

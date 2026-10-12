@@ -26,8 +26,6 @@ pub struct Check {
     pub no_corpora: bool,
     pub no_hardware: bool,
     pub older: Vec<String>,
-    pub ps4_names: Option<String>,
-    pub ps4_measured: Option<String>,
 }
 
 /// The exit code of a usage error; its text is written to `err`, and the caller adds its usage.
@@ -79,7 +77,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         }
     }
     let checked = read_inputs(c).and_then(|inputs| {
-        let report = report(c, &inputs, settings)?;
+        let report = report(&inputs, settings);
         for d in &report.differs {
             io.out(&format!(
                 "{}:{}: pending: {}: {}",
@@ -113,8 +111,8 @@ fn read_inputs(c: &Check) -> Result<Inputs, Stop> {
         }
     };
     // ps4-abi ABI-128: what generate and the workbench read beside the measured file, read here too unless
-    // named or left out, so the three cannot disagree. A PS5 file is held to its PS4 entries.
-    if let (Some(m), None) = (measured_path.as_deref(), c.ps4_names.as_deref()) {
+    // named or left out, so the three cannot disagree.
+    if let Some(m) = measured_path.as_deref() {
         let (dir, library) = beside(m);
         if hardware_path.is_none() && !c.no_hardware {
             let path = dir.join("hardware").join(format!("{library}.json"));
@@ -163,45 +161,24 @@ fn read_inputs(c: &Check) -> Result<Inputs, Stop> {
     })
 }
 
-/// The check's report over `inputs`: a PS4 file's, or (ps4-abi decision-29 §2b) a PS5 file's, its
-/// from: "ps4" entries taken from the PS4 file.
-fn report(c: &Check, inputs: &Inputs, settings: &Settings) -> Result<names::Report, Stop> {
+/// The check's report over `inputs`, a file of either platform. ATL-70 (decision-20, a take is a
+/// copy): a PS5 file is checked as it is, an entry taken from PS4 (`from: "ps4"`) filled from
+/// nothing; ps4-abi decision-29 §2b's reading of the PS4 entry is gone.
+fn report(inputs: &Inputs, settings: &Settings) -> names::Report {
     let pinned = settings.pinned();
     let families = atlas_choices::names::FamiliesOf(pinned.headers());
     let readiness = atlas_generate::progress::Checklist {
         families: &families,
     };
-    match (c.ps4_names.as_deref(), c.ps4_measured.as_deref()) {
-        (None, None) => Ok(atlas_choices::scopes::report_versions(
-            &inputs.names,
-            inputs.measured.as_ref(),
-            inputs.hardware.as_ref(),
-            &inputs.corpora,
-            &inputs.older,
-            pinned.headers(),
-            &readiness,
-        )),
-        (Some(ps4_names), Some(ps4_measured)) => {
-            let ps4 = read_names(ps4_names).map_err(|e| (e, 1))?;
-            let ps4_measured = read_json(ps4_measured).map_err(|e| (e, 1))?;
-            let Some(declared) = inputs.measured.as_ref() else {
-                return Err((
-                    "a PS5 names file is checked against its <measured.json>".into(),
-                    USAGE,
-                ));
-            };
-            Ok(atlas_choices::scopes::report_ps5(
-                &inputs.names,
-                &ps4,
-                &ps4_measured,
-                declared,
-                &inputs.older,
-                pinned.headers(),
-                &readiness,
-            ))
-        }
-        _ => Err(("--ps4-names and --ps4-measured go together".into(), USAGE)),
-    }
+    atlas_choices::scopes::report_versions(
+        &inputs.names,
+        inputs.measured.as_ref(),
+        inputs.hardware.as_ref(),
+        &inputs.corpora,
+        &inputs.older,
+        pinned.headers(),
+        &readiness,
+    )
 }
 
 /// The report's faults, and what the file's see_also and carried pages contradict.

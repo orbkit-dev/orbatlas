@@ -300,6 +300,16 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   selection). The step card draws the take beside the side (`blocks::SideTake`); atlas-fake marks
   the side taken, and its recording `both.json` (tiny measured on both platforms,
   `atlas_app::tiny::both`) holds the takes each way and one PS5's measurement refuses.
+- **A take is a copy** (ATL-70, decision-20): an entry naming `from` is what was taken, compared
+  part by part with what a take of the other platform's entry writes now, its structures taken
+  with it included (`take::offer`): unchanged it is `HereHolds::Taken`, else `Changed`, the step
+  card and the comparison saying the other platform's entry changed since it was taken with Take
+  it again (a take replacing the copy and the structures it took). No key records the take, so an
+  entry taken before is read the same way. An edit that is no take and changes a part a take
+  writes drops `from` (`take::settle`, run after every request in `App::run`), the entry this
+  platform's own. One take is one unsaved edit: `unsaved::file` counts every part a take wrote,
+  the structures with it, as one part `from`. `check` fills a PS5 entry from no PS4 entry (its
+  `--ps4-names` is gone). A take of an entry not ready on its own platform is marked so.
 - **A tree per platform** (ATL-66.6, decision-20): atlas-generate's `platform::Target` is a
   platform's tree (`orbis`, `prospero`: its include/ and man/ directory, its macros' prefix, its
   `.Os`, whether it has a kernel error map), read from what a measurement names

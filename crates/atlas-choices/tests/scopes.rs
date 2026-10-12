@@ -459,7 +459,7 @@ fn control_a_when_over_one_root_and_a_file_not_written_back_are_refused() {
     );
 }
 
-// --- AC2: PS5's from: "ps4" ---------------------------------------------------------------------------
+// --- PS5's from: "ps4" ---------------------------------------------------------------------------
 
 /// A PS5 entry for sceTinyGrows, with `from` if given and nothing else of its own but a note.
 fn ps5_entry(from: Option<&str>) -> String {
@@ -471,77 +471,27 @@ fn ps5_entry(from: Option<&str>) -> String {
     t
 }
 
+/// ATL-70 (decision-20, a take is a copy): a PS5 entry recorded as taken from PS4 is checked as
+/// it is, filled from nothing: the entry of a note alone lacks its return type, as it does with
+/// no `from`. The control: the entry whole (as a take writes it) passes.
 #[test]
-fn from_ps4_is_held_to_the_ps5_measurement() {
-    let (older, newer) = docs();
-    let ps5 = doc(&[ps5_entry(Some("ps4"))]);
-    // Accepted: the PS4 entry's four parameters fit the PS5 build's floor of 4.
-    let ps4 = doc(&[entry(GROWS, Some(4), None)]);
-    let report = scopes::report_ps5(&ps5, &ps4, newer, newer, &[], headers(), &NotAssessed);
-    assert!(report.faults.is_empty(), "{:?}", report.faults);
-    // Refused: the PS4 entry has three, for a PS4 build of 3, and the PS5 build reads four.
-    let ps4 = doc(&[entry(GROWS, Some(3), None)]);
-    let report = scopes::report_ps5(&ps5, &ps4, older, newer, &[], headers(), &NotAssessed);
-    let f = report
-        .faults
-        .iter()
-        .find(|f| f.at.starts_with(&format!("functions.{GROWS}")))
-        .unwrap_or_else(|| panic!("{:?}", report.faults));
-    assert!(
-        f.message.contains("ps4 9.00 measures arity floor 3")
-            && f.message.contains("ps5 11.00 measures arity floor 4"),
-        "{f:?}"
-    );
-}
-
-#[test]
-fn a_ps5_entry_without_from_inherits_nothing() {
+fn a_ps5_entry_from_ps4_is_filled_from_nothing() {
     let (_, newer) = docs();
-    let ps4 = doc(&[entry(GROWS, Some(4), None)]);
-    let ps5 = doc(&[ps5_entry(None)]);
-    let (filled, faults, inherited) = scopes::inherit(&ps5, &ps4);
-    assert!(faults.is_empty() && inherited.is_empty());
-    assert!(filled["functions"][0].get("params").is_none());
-    let report = scopes::report_ps5(&ps5, &ps4, newer, newer, &[], headers(), &NotAssessed);
+    let mut ps5 = newer.clone();
+    ps5["image"]["platform"] = "ps5".into();
+    let report = support::report(&doc(&[ps5_entry(Some("ps4"))]), Some(&ps5), None, &[]);
     assert!(has(&report, "missing-returns"), "{:?}", report.faults);
-    // The control: with from, the same entry takes the PS4 entry's return type and parameters.
-    let (filled, _, inherited) = scopes::inherit(&doc(&[ps5_entry(Some("ps4"))]), &ps4);
-    assert_eq!(1, inherited.len());
-    assert_eq!(
-        4,
-        filled["functions"][0]["params"]
-            .as_array()
-            .expect("params")
-            .len()
-    );
-    assert_eq!("the PS5 entry", filled["functions"][0]["note"]);
+    let report = support::report(&doc(&[ps5_entry(None)]), Some(&ps5), None, &[]);
+    assert!(has(&report, "missing-returns"), "{:?}", report.faults);
+    // Control: whole, it passes.
+    let report = support::report(&doc(&[taken(Some("ps4"))]), Some(&ps5), None, &[]);
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
 }
 
 #[test]
-fn a_from_that_is_not_ps4_or_names_nothing_or_sits_in_a_ps4_file_is_refused() {
+fn a_from_in_a_ps4_file_names_the_other_platform() {
     let (_, newer) = docs();
     let ps4 = doc(&[entry(GROWS, Some(4), None)]);
-    let report = scopes::report_ps5(
-        &doc(&[ps5_entry(Some("ps5"))]),
-        &ps4,
-        newer,
-        newer,
-        &[],
-        headers(),
-        &NotAssessed,
-    );
-    assert!(has(&report, "bad-from"), "{:?}", report.faults);
-    let empty = doc(&[]);
-    let report = scopes::report_ps5(
-        &doc(&[ps5_entry(Some("ps4"))]),
-        &empty,
-        newer,
-        newer,
-        &[],
-        headers(),
-        &NotAssessed,
-    );
-    assert!(has(&report, "from-nothing"), "{:?}", report.faults);
     // A PS4 file has no PS4 entry to take from: its from names the other platform (ATL-66.7).
     let report = support::report(&doc(&[taken(Some("ps4"))]), Some(newer), None, &[]);
     assert!(has(&report, "bad-from"), "{:?}", report.faults);

@@ -7,8 +7,26 @@ use super::requests::*;
 use super::*;
 
 impl App {
-    /// One of the workbench's edits, made: its message, or its refusal.
+    /// One of the workbench's edits, made: its message, or its refusal. ATL-70: an edit that is
+    /// no take and changes a taken part of an entry recorded as taken makes it this platform's own
+    /// ([`crate::take::settle`]).
     pub(crate) fn run(&self, req: &Req) -> Result<String, Refusal> {
+        if matches!(req, Req::Take { .. }) {
+            return self.run_one(req);
+        }
+        let lib = req.library().to_string();
+        let before = self.on(&lib, |wb| Ok(wb.session.names().clone())).ok();
+        let answer = self.run_one(req)?;
+        if let Some(before) = before {
+            self.on(&lib, |wb| {
+                wb.session.settle_takes(&before);
+                Ok(())
+            })?;
+        }
+        Ok(answer)
+    }
+
+    fn run_one(&self, req: &Req) -> Result<String, Refusal> {
         let answer = match req {
             Req::Commit {
                 lib,

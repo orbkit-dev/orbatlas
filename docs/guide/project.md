@@ -100,7 +100,11 @@ of the function, the card says what it holds and offers **Take PS5's entry** (or
 writes it here whole, its sources kept, recorded as taken from there; your note stays, its note
 and its *ready* do not come with it. Where your entry has parts of its own, the card says the
 take replaces them. A measurement of this platform that disagrees refuses the take, beside the
-button, saying what it measures; nothing is taken. Undo takes a take back. The queue's search field narrows the
+button, saying what it measures; nothing is taken. Undo takes a take back, and a take is one
+unsaved edit. An entry not ready on its own platform is said so (*not ready on PS4*). A take is a
+copy: when the other platform's entry changes later, yours stays as it was taken and the card
+says *PS4's entry changed since it was taken* with **Take it again**. Once you edit a part of a
+taken entry yourself, it is your own. The queue's search field narrows the
 queue by where a function is exported: *every platform*, *PS4 only*, *PS5 only*, *on both*.
 
 **PS4 beside PS5.** Under the platforms, **Compare with** *nothing* or the other platform (*a

@@ -1259,9 +1259,16 @@ pub const TAKE_FROM_PS5: &str = "sceTinyStateSet";
 /// The function PS5's measurement exports alone (ATL-66.8): a record the test writes there, a
 /// copy of [`TAKE_FROM_PS5`]'s, so the platforms' comparison has a function on PS5 only.
 pub const ONLY_ON_PS5: &str = "sceTinyOnlyOnPs5";
+/// The function PS5 took from PS4 before PS4's entry changed (ATL-70, a take is a copy): PS5's
+/// entry is PS4's as ATL-66.7's take wrote it, but for its parameter's name, which PS4's entry
+/// changed since.
+pub const TAKE_CHANGED: &str = TINY_ERRNO;
+/// The parameter's name PS4's entry of [`TAKE_CHANGED`] had when PS5 took it.
+pub const TAKE_CHANGED_WAS: &str = "y";
 
 /// tiny's PS5 names (ATL-66.7): [`TAKE_FROM_PS5`], which PS4 has no entry of, and
-/// sceTinyTakesBuffer with a parameter of its own name, which PS4 names otherwise.
+/// sceTinyTakesBuffer with a parameter of its own name, which PS4 names otherwise, and
+/// [`TAKE_CHANGED`] as taken from PS4, in the shape today's take writes it.
 fn tiny_ps5_names() -> String {
     let entry = |function: &str, name: &str, ty: &str| {
         format!(
@@ -1272,8 +1279,16 @@ fn tiny_ps5_names() -> String {
              \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}}\n"
         )
     };
+    // ATL-70: PS4's entry as it was taken, `from` after the name, its note and readiness not taken.
+    let changed = format!(
+        "- function: \"{TAKE_CHANGED}\"\n  from: \"ps4\"\n  returns: \"int32_t\"\n  params:\n  - \
+         {{\"name\": \"{TAKE_CHANGED_WAS}\", \"type\": \"int32_t\", \"sources\": [{{\"for\": [\"name\", \
+         \"type\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}}]}}\n  \
+         sources:\n  - {{\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the \
+         synthetic module's own source\"}}\n"
+    );
     format!(
-        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}",
+        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{changed}",
         atlas_choices::names::SCHEMA,
         entry("sceTinyTakesBuffer", "data", "const char *"),
         entry(TAKE_FROM_PS5, "v", "int32_t"),

@@ -386,13 +386,19 @@ pub struct TakeWords {
     pub note: Option<String>,
 }
 
+/// ATL-70: the button that takes an entry again whose source changed since it was taken.
+pub fn take_again_button() -> &'static str {
+    "Take it again"
+}
+
 /// The button that takes `platform`'s entry: `Take PS4's entry`.
 pub fn take_button(platform: &str) -> String {
     format!("Take {}'s entry", crate::words::platform_words(platform))
 }
 
-/// What an entry on another platform holds: `its entry there: the return type, 1 parameter`.
-pub fn entry_holds(e: &atlas_api::EntryThere) -> String {
+/// What an entry on another platform holds: `its entry there: the return type, 1 parameter`, and
+/// whether it is ready on its own platform (ATL-70: a take of an entry not ready there is marked).
+pub fn entry_holds(platform: &str, e: &atlas_api::EntryThere) -> String {
     let h = &e.holds;
     let count = |n: usize, one: &str, many: &str| match n {
         0 => None,
@@ -409,7 +415,11 @@ pub fn entry_holds(e: &atlas_api::EntryThere) -> String {
     .into_iter()
     .flatten()
     .collect();
-    let ready = if e.ready { "; judged ready there" } else { "" };
+    let ready = if e.ready {
+        "; judged ready there".to_string()
+    } else {
+        format!("; not ready on {}", crate::words::platform_words(platform))
+    };
     format!("its entry there: {}{ready}", parts.join(", "))
 }
 
@@ -435,9 +445,16 @@ pub fn take_words(platform: &str, e: &atlas_api::EntryThere) -> TakeWords {
             None,
             Some(format!("This platform's entry is {p}'s, taken.")),
         ),
+        HereHolds::Changed => (
+            Some(take_again_button().to_string()),
+            Some(format!(
+                "{p}'s entry changed since it was taken: taken again, it is written as it is \
+                 now, its note kept."
+            )),
+        ),
     };
     TakeWords {
-        holds: entry_holds(e),
+        holds: entry_holds(platform, e),
         button,
         replaces: e.here == HereHolds::Own,
         note,

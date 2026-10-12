@@ -23,6 +23,8 @@ const FROM_PS5: &str = "daSK3+x2RDQ";
 const REFUSED: &str = "Zvyo9tPRsR8";
 const PAGE: &str = "MJ0kZzetO8g";
 const BUFFER: &str = "y8KQ-PJxzxI";
+/// ATL-70: TAKE_CHANGED, sceTinyErrnoWrapper, which PS5 took from PS4 before PS4's entry changed.
+const CHANGED: &str = "Fy0Ob1yWhY8";
 
 fn id(nid: &str) -> FunctionId {
     FunctionId {
@@ -139,4 +141,41 @@ fn a_take_the_measurement_refuses_is_said_in_place_and_nothing_is_taken() {
     press(&mut h, "ps4");
     assert_eq!(here(&h, PAGE), Some(atlas_api::HereHolds::Taken));
     assert!(!says(&h, "measured integer lower bound"));
+}
+
+/// ATL-70 (decision-20, a take is a copy): PS5's entry of sceTinyErrnoWrapper was taken from PS4
+/// before PS4's entry changed; PS5's card says so, marks PS4's entry not ready there, and offers
+/// Take it again; taken again it is PS4's as it is now, one unsaved edit. The control: an entry
+/// taken and unchanged since says it is taken and offers nothing.
+#[test]
+fn an_entry_changed_since_it_was_taken_is_offered_again_as_one_edit() {
+    let mut h = card(CHANGED, "ps5");
+    assert_eq!(here(&h, CHANGED), Some(atlas_api::HereHolds::Changed));
+    assert!(
+        says(&h, "PS4's entry changed since it was taken"),
+        "the change is not said"
+    );
+    assert!(says(&h, "not ready on PS4"), "not marked not ready");
+    let again = |h: &H| {
+        h.query_all_by_role_and_label(Role::Button, words::take_again_button())
+            .next()
+            .is_some()
+    };
+    assert!(again(&h), "Take it again is not offered");
+    shot(&mut h, "take-changed");
+    h.query_all_by_role_and_label(Role::Button, words::take_again_button())
+        .next()
+        .expect("the button")
+        .click();
+    h.run_steps(8);
+    assert_eq!(here(&h, CHANGED), Some(atlas_api::HereHolds::Taken));
+    assert!(!again(&h), "offered again once taken");
+    let a = &h.state().atlas;
+    let edits = a.unsaved(a.revision()).expect("unsaved").edits();
+    assert_eq!(edits, 1, "a take is one unsaved edit");
+    // Control: taken and unchanged, nothing is offered.
+    let mut h = card(PAGE, "ps5");
+    press(&mut h, "ps4");
+    assert!(!again(&h) && !take_button(&h, "ps4"));
+    assert!(!says(&h, "changed since it was taken"));
 }

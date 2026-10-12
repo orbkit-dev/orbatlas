@@ -63,24 +63,54 @@ pub fn offer(
     if entry.keys().all(|k| k == "function" || k == "from") {
         return None;
     }
-    let named = |name: &str| here_structures.iter().any(|s| s["structure"] == name);
+    // ATL-70: a structure this platform took from there is the take's own, and taken again.
+    let of_take = |s: &Value| s["from"] == from;
+    let bound_to = |s: &Value| {
+        names::bound_keys(s)
+            .iter()
+            .any(|k| k.split(':').nth(1) == Some(nid))
+    };
+    let named = |name: &str| {
+        here_structures
+            .iter()
+            .any(|s| !of_take(s) && s["structure"] == name)
+    };
     let bound_here = |key: &str| {
         here_structures
             .iter()
-            .any(|s| names::bound_keys(s).contains(&key))
+            .any(|s| !of_take(s) && names::bound_keys(s).contains(&key))
     };
     let structures: Vec<Map<String, Value>> = list(&resolved, "structures")
         .iter()
         .filter(|s| {
-            let keys = names::bound_keys(s);
-            keys.iter().any(|k| k.split(':').nth(1) == Some(nid))
-                && !keys.iter().any(|k| bound_here(k))
+            bound_to(s)
+                && !names::bound_keys(s).iter().any(|k| bound_here(k))
                 && !s["structure"].as_str().is_some_and(named)
         })
         .filter_map(|s| s.as_object().map(|o| taken(o, from)))
         .collect();
+    let mut taken_here: Vec<Map<String, Value>> = here_structures
+        .iter()
+        .filter(|s| of_take(s) && bound_to(s))
+        .filter_map(|s| s.as_object().map(own))
+        .collect();
+    let mut offered: Vec<Map<String, Value>> = structures.iter().map(own).collect();
+    let by_name = |a: &Map<String, Value>, b: &Map<String, Value>| {
+        a["structure"].to_string().cmp(&b["structure"].to_string())
+    };
+    taken_here.sort_by(by_name);
+    offered.sort_by(by_name);
     let here = match here_entry.and_then(Value::as_object) {
-        Some(h) if own(h) == own(&entry) => HereHolds::Taken,
+        // ATL-70 (decision-20): a take is a copy. An entry that still names `from` is what was
+        // taken (an edit of a taken part in the session drops `from`, [`settle`]), so where it is
+        // no longer what a take writes now, the other platform's entry changed since.
+        Some(h) if h.get("from").and_then(Value::as_str) == Some(from) => {
+            if own(h) == own(&entry) && taken_here == offered {
+                HereHolds::Taken
+            } else {
+                HereHolds::Changed
+            }
+        }
         Some(h)
             if h.keys()
                 .any(|k| k != "function" && !NOT_TAKEN.contains(&k.as_str())) =>
@@ -133,6 +163,39 @@ fn own(entry: &Map<String, Value>) -> Map<String, Value> {
         .filter(|(k, _)| !["ready", "note", "when"].contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
+}
+
+/// ATL-70 (decision-20, a take is a copy): an edit made in the session that changes a taken part
+/// of an entry recorded as taken (`from`) makes it this platform's own, so `from` is dropped: an
+/// entry that names `from` is the copy as it was taken, and what differs from the other
+/// platform's entry is the other's change since. Its judgement, words and versions (`ready`,
+/// `note`, `when`) are this platform's and drop nothing. `before` is the names before the edit,
+/// `now` after; a take itself is not settled. Whether anything was dropped.
+pub fn settle(before: &Map<String, Value>, now: &mut Map<String, Value>) -> bool {
+    let mut dropped = false;
+    for (section, key) in [("functions", "function"), ("structures", "structure")] {
+        let was = before
+            .get(section)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let Some(list) = now.get_mut(section).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for entry in list.iter_mut().filter_map(Value::as_object_mut) {
+            if !entry.contains_key("from") {
+                continue;
+            }
+            let same = |e: &&Value| e[key] == entry[key] && e.get("when") == entry.get("when");
+            let Some(old) = was.iter().find(same).and_then(Value::as_object) else {
+                continue;
+            };
+            if old.get("from") == entry.get("from") && own(old) != own(entry) {
+                entry.remove("from");
+                dropped = true;
+            }
+        }
+    }
+    dropped
 }
 
 #[cfg(test)]
@@ -204,7 +267,8 @@ mod tests {
     }
 
     /// How this platform's entry stands: nothing past its name, its own parts, or what a take
-    /// wrote (its note and readiness its own). The control: one part changed is its own again.
+    /// wrote (its note and readiness its own). The control: one part changed, its `from` dropped, is
+    /// its own again.
     #[test]
     fn here_is_nothing_its_own_or_taken() {
         let there = doc(json!([entry()]), json!([]));
@@ -224,6 +288,98 @@ mod tests {
         taken["ready"] = true.into();
         assert_eq!(here_of(taken.clone()), HereHolds::Taken);
         taken["returns"] = "int64_t".into();
+        // ATL-70: still naming `from`, what differs is the other platform's change since.
+        assert_eq!(here_of(taken.clone()), HereHolds::Changed);
+        taken.as_object_mut().expect("an object").remove("from");
         assert_eq!(here_of(taken), HereHolds::Own);
+    }
+
+    /// ATL-70 (decision-20, a take is a copy), both ways: an entry taken from the other platform,
+    /// in the shape ATL-66.7 wrote it (`from` and the parts, no other key), is Taken while the
+    /// other's entry is what it was, and Changed once that entry changed; the take offered then
+    /// writes it as it is now. The controls: the same change with no `from` here is this
+    /// platform's own, and a `from` naming the other platform of the two is not this one's take.
+    #[test]
+    fn a_take_whose_source_changed_since_is_changed_both_ways() {
+        for (from, other) in [("ps4", "ps5"), ("ps5", "ps4")] {
+            let there = doc(json!([entry()]), json!([]));
+            let o = offer(&nid(), from, &there, &measured(), None, &[]).expect("offered");
+            // As ATL-66.7 wrote it, with this platform's own note.
+            let mut here = Value::Object(o.entry.clone());
+            here["note"] = "here".into();
+            let here_of = |there: &Map<String, Value>, here: &Value| {
+                offer(&nid(), from, there, &measured(), Some(here), &[])
+                    .expect("offered")
+                    .there
+                    .here
+            };
+            assert_eq!(here_of(&there, &here), HereHolds::Taken, "{from}");
+            let mut changed = entry();
+            changed["params"][0]["name"] = "how".into();
+            let there2 = doc(json!([changed]), json!([]));
+            assert_eq!(here_of(&there2, &here), HereHolds::Changed, "{from}");
+            let again = offer(&nid(), from, &there2, &measured(), Some(&here), &[]).expect("o");
+            assert_eq!(again.entry["params"][0]["name"], "how");
+            // Control: no `from` here, the same parts are this platform's own.
+            let mut own_here = here.clone();
+            own_here.as_object_mut().expect("an object").remove("from");
+            assert_eq!(here_of(&there2, &own_here), HereHolds::Own, "{from}");
+            // Control: a `from` naming another platform is no take from this one.
+            here["from"] = other.into();
+            assert_eq!(here_of(&there2, &here), HereHolds::Own, "{from}");
+        }
+    }
+
+    /// ATL-70: a structure taken with the function is part of the take: changed there, the take is
+    /// Changed and offers it again, to replace it. The control: unchanged, the take is Taken and
+    /// offers no structure twice.
+    #[test]
+    fn a_structure_taken_with_it_that_changed_there_is_offered_again() {
+        let key = format!("libSceTiny:{}:arg0", nid());
+        let there = doc(json!([entry()]), json!([bound("Mode", &key)]));
+        let o = offer(&nid(), "ps4", &there, &measured(), None, &[]).expect("offered");
+        let here = Value::Object(o.entry.clone());
+        let mine: Vec<Value> = o.structures.iter().cloned().map(Value::Object).collect();
+        let at = |there: &Map<String, Value>| {
+            offer(&nid(), "ps4", there, &measured(), Some(&here), &mine).expect("offered")
+        };
+        let same = at(&there);
+        assert_eq!(same.there.here, HereHolds::Taken);
+        assert_eq!(same.structures.len(), 1, "not offered to replace");
+        let mut changed = bound("Mode", &key);
+        changed["fields"] = json!([{"offset": 0, "name": "m", "type": "int32_t"}]);
+        let there2 = doc(json!([entry()]), json!([changed]));
+        let again = at(&there2);
+        assert_eq!(again.there.here, HereHolds::Changed);
+        assert_eq!(again.structures[0]["fields"][0]["name"], "m");
+    }
+
+    /// ATL-70: an edit of a taken part drops `from`, the entry this platform's own; an edit of its
+    /// note or readiness does not. The control: an entry without `from` is left as it is.
+    #[test]
+    fn an_edit_of_a_taken_part_makes_the_entry_this_platform_s_own() {
+        let o = offer(
+            &nid(),
+            "ps4",
+            &doc(json!([entry()]), json!([])),
+            &measured(),
+            None,
+            &[],
+        )
+        .expect("offered");
+        let before = doc(json!([Value::Object(o.entry.clone())]), json!([]));
+        let mut now = before.clone();
+        now["functions"][0]["note"] = "mine".into();
+        now["functions"][0]["ready"] = true.into();
+        assert!(!settle(&before, &mut now));
+        assert_eq!(now["functions"][0]["from"], "ps4");
+        now["functions"][0]["params"][0]["name"] = "how".into();
+        assert!(settle(&before, &mut now));
+        assert!(now["functions"][0].get("from").is_none());
+        // Control: nothing to drop where nothing was taken.
+        let plain = doc(json!([entry()]), json!([]));
+        let mut edited = plain.clone();
+        edited["functions"][0]["returns"] = "int64_t".into();
+        assert!(!settle(&plain, &mut edited));
     }
 }

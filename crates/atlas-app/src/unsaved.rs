@@ -40,7 +40,8 @@ pub struct Entry {
     pub when: Option<Value>,
     /// What differs: a key (`function`, `returns`, `doc`, `sources`, …), a parameter's or field's
     /// key (`params.0.name`), a whole parameter or field added or removed (`params.1`), or
-    /// `removed` for an entry the file has and the session no longer does.
+    /// `removed` for an entry the file has and the session no longer does; ATL-70: `from` for every
+    /// part a take wrote, the structures taken with it included ([`folded`]).
     pub parts: Vec<String>,
 }
 
@@ -108,6 +109,53 @@ fn parts(list: &str, before: Option<&Value>, now: Option<&Value>) -> Vec<String>
     out
 }
 
+/// ATL-70 (decision-20): one take counts as one unsaved edit. In an entry recorded as taken
+/// (`from`), every part the take writes is one part, `from`: the entry's own `note` and `when`,
+/// which a take keeps, stay parts of their own, as `ready` does unless the take dropped it. In an
+/// entry an edit made its own (its `from` dropped, [`crate::take::settle`]), the edit's parts are
+/// counted and the `from` dropped with them is not.
+fn folded(p: Vec<String>, now: &Value) -> Vec<String> {
+    if now.get("from").is_some() {
+        let ready_dropped = now.get("ready").is_none();
+        let (mut kept, taken): (Vec<String>, Vec<String>) = p.into_iter().partition(|q| {
+            matches!(q.as_str(), "note" | "when") || (q == "ready" && !ready_dropped)
+        });
+        if !taken.is_empty() {
+            kept.push("from".into());
+            kept.sort();
+        }
+        kept
+    } else if p.len() > 1 {
+        p.into_iter().filter(|q| q != "from").collect()
+    } else {
+        p
+    }
+}
+
+/// The NIDs of the functions whose entry a take made since the file was read, each with the
+/// platform it names: the structures taken with them are parts of the same take.
+fn takes(before: &Map<String, Value>, now: &Map<String, Value>) -> Vec<(String, Value)> {
+    let none = Vec::new();
+    let b = before
+        .get("functions")
+        .and_then(Value::as_array)
+        .unwrap_or(&none);
+    now.get("functions")
+        .and_then(Value::as_array)
+        .unwrap_or(&none)
+        .iter()
+        .filter_map(|entry| {
+            let from = entry.get("from")?;
+            let who = identity("functions", entry);
+            let was = b.iter().find(|e| identity("functions", e) == who);
+            folded(parts("functions", was, Some(entry)), entry)
+                .iter()
+                .any(|q| q == "from")
+                .then(|| (who.0, from.clone()))
+        })
+        .collect()
+}
+
 /// What differs between `before`, the names file as read, and `now`, the session's names.
 pub fn file(
     library: &str,
@@ -115,6 +163,17 @@ pub fn file(
     before: &Map<String, Value>,
     now: &Map<String, Value>,
 ) -> File {
+    let taken = takes(before, now);
+    let of_a_take = |list: &str, entry: &Value| {
+        list == "structures"
+            && entry.get("from").is_some_and(|from| {
+                atlas_choices::names::bound_keys(entry).iter().any(|k| {
+                    taken
+                        .iter()
+                        .any(|(nid, f)| f == from && k.split(':').nth(1) == Some(nid))
+                })
+            })
+    };
     let mut entries = Vec::new();
     for list in ["functions", "structures"] {
         let none = Vec::new();
@@ -127,7 +186,10 @@ pub fn file(
                 .iter()
                 .position(|e| identity(list, e) == who)
                 .map(|i| unmatched.remove(i));
-            let p = parts(list, was, Some(entry));
+            if of_a_take(list, entry) {
+                continue;
+            }
+            let p = folded(parts(list, was, Some(entry)), entry);
             if !p.is_empty() {
                 entries.push(Entry {
                     list: list.into(),
@@ -138,6 +200,9 @@ pub fn file(
             }
         }
         for gone in unmatched {
+            if of_a_take(list, gone) {
+                continue;
+            }
             let (id, when) = identity(list, gone);
             entries.push(Entry {
                 list: list.into(),
@@ -202,5 +267,51 @@ impl Unsaved {
             })
             .collect();
         atlas_api::Unsaved { files }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn count(before: &Value, now: &Value) -> usize {
+        let (b, n) = (before.as_object().expect("b"), now.as_object().expect("n"));
+        Unsaved::of(vec![file("libSceTiny", PathBuf::new(), b, n)]).edits
+    }
+
+    /// ATL-70 (decision-20): one take counts as one unsaved edit, the structure taken with it,
+    /// the parts it replaced and the readiness it dropped included; this entry's own note, edited
+    /// beside it, is one more. The control: the same parts written with no `from` count by parts.
+    #[test]
+    fn one_take_is_one_unsaved_edit() {
+        let nid = atlas_shared::nid("sceTinyTakesMode");
+        let key = format!("libSceTiny:{nid}:arg0");
+        let before = json!({"functions": [{"function": "sceTinyTakesMode", "ready": true,
+            "returns": "int64_t", "note": "mine"}]});
+        let taken = |from: Option<&str>, note: &str| {
+            let mut f = json!({"function": "sceTinyTakesMode", "returns": "int32_t",
+                "params": [{"name": "mode", "type": "struct Mode *"}],
+                "sources": [{"for": ["returns"], "kind": "reading"}], "note": note});
+            let mut s = json!({"structure": "Mode", "measured": key, "fields": []});
+            if let Some(from) = from {
+                f["from"] = from.into();
+                s["from"] = from.into();
+            }
+            json!({"functions": [f], "structures": [s]})
+        };
+        assert_eq!(count(&before, &taken(Some("ps4"), "mine")), 1);
+        assert_eq!(count(&before, &taken(Some("ps4"), "other words")), 2);
+        // Control: the same parts, no take, count by parts.
+        assert!(count(&before, &taken(None, "mine")) > 2);
+        // An edit that made the taken entry its own counts its own parts, not the `from` dropped.
+        let saved = taken(Some("ps4"), "mine");
+        let mut edited = saved.clone();
+        edited["functions"][0]
+            .as_object_mut()
+            .expect("an object")
+            .remove("from");
+        edited["functions"][0]["params"][0]["name"] = "how".into();
+        assert_eq!(count(&saved, &edited), 1);
     }
 }

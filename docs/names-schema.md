@@ -170,10 +170,19 @@ platform's entry as it applies at that platform's declared version, every key bu
 taken from: `from: "ps4"` in `names/ps5/<lib>.yaml`, its mirror `from: "ps5"` in
 `names/<lib>.yaml`. The structures bound to the function that this platform has no entry of are
 taken with it, written the same way. Being whole, the entry is checked as any entry is, against
-this platform's measurement; `from` records where it came from and takes nothing at check time
-in a PS4 file. In a PS5 file `ps4-abi check --ps4-names` still fills from the PS4 entry what the
-entry lacks (ps4-abi decision-29 §2b); a taken entry lacks nothing of it when it is taken, and a key
-the PS4 entry gains later is filled there alone (a question for the owner, ATL-66.7).
+this platform's measurement; `from` records where it came from and takes nothing at check time,
+on either platform: `check` fills a PS5 entry from no PS4 entry (decision-20 settled after ATL-66,
+ATL-70; ps4-abi decision-29 §2b's reading and its `--ps4-names` are gone).
+
+**A take is a copy** (ATL-70). A later change of the other platform's entry never reaches this one
+by itself. An entry that names `from` is the copy as it was taken: an edit made in orbatlas that
+changes a part a take writes (any key but `ready`, `note` and `when`) drops `from`, the entry
+this platform's own from then on. Where an entry naming `from` is no longer what a take of the
+other platform's entry writes now (the entry, or the structures taken with it), the other
+platform's entry changed since it was taken, and the step card offers to take it again. No key
+records the moment of the take: an entry is compared part by part with the other platform's, so an
+entry taken before ATL-70 is read the same way. An entry edited by hand outside orbatlas that keeps
+its `from` reads as changed on the other side.
 
 | code | when |
 |---|---|

@@ -118,6 +118,9 @@ pub enum HereHolds {
     Own,
     /// What the other holds, as a take wrote it: there is nothing to take.
     Taken,
+    /// ATL-70 (decision-20, a take is a copy): taken from the other platform (`from` names it),
+    /// and the other's entry changed since: taken again, the take writes it as it is now.
+    Changed,
 }
 
 /// ATL-66.8 (decision-20, PS4 and PS5 compared): one measured fact of a function on the

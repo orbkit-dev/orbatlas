@@ -764,6 +764,14 @@ impl Session {
     /// this platform's measurement, finds a contradiction in what was taken that it did not find
     /// before: a measurement refuses a take as it refuses any choice. The refusal is check's code
     /// and sentence; the caller names the measurement.
+    /// ATL-70: after an edit that is no take, an entry recorded as taken whose taken parts it
+    /// changed is this platform's own ([`crate::take::settle`]); `before` the names before it.
+    pub fn settle_takes(&mut self, before: &Map<String, Value>) {
+        if crate::take::settle(before, &mut self.lib.names) {
+            self.lib.touch();
+        }
+    }
+
     pub fn take_entry(&mut self, nid: &str, offer: &crate::take::Offer) -> Result<(), Refusal> {
         let name = offer.entry["function"]
             .as_str()
@@ -795,8 +803,20 @@ impl Session {
             }
             None => self.list_mut("functions")?.push(Value::Object(entry)),
         }
-        for s in &offer.structures {
-            self.list_mut("structures")?.push(Value::Object(s.clone()));
+        // ATL-70: taken again, the structures the last take wrote are written as they are there now.
+        let from = offer.entry.get("from").cloned();
+        let of_last = |s: &Value| {
+            s.get("from") == from.as_ref()
+                && names::bound_keys(s)
+                    .iter()
+                    .any(|k| k.split(':').nth(1) == Some(nid))
+        };
+        if !offer.structures.is_empty() || self.list("structures").iter().any(of_last) {
+            let structures = self.list_mut("structures")?;
+            structures.retain(|s| !of_last(s));
+            for s in &offer.structures {
+                structures.push(Value::Object(s.clone()));
+            }
         }
         self.lib.touch();
         let new = self.faults().into_iter().filter(|f| under(f)).find(|f| {

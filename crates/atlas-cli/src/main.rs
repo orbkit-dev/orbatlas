@@ -42,7 +42,6 @@ const USAGE: &str = "usage:
   atlas-cli check <names.yaml> [<measured.json>] [--hardware <measured/hardware/lib.json>]
                 [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
                 [--older <measured/firmware/fw/lib.json>]...
-                [--ps4-names <names/lib.yaml> --ps4-measured <measured/lib.json>]   a PS5 file
   atlas-cli check <annotations/platform/fw/lib.yaml> [<measured.json>]
                  reads external/ps4libdoc and external/freebsd-man in the working directory
   atlas-cli generate [--library <name>]... [--out <dir>] [--measured <dir>] [--names <dir>]
@@ -129,7 +128,7 @@ const VALIDATE: Spec = Spec {
 const CHECK: Spec = Spec {
     name: "check",
     switches: &["--no-corpora", "--no-hardware"],
-    values: &["--hardware", "--ps4-names", "--ps4-measured"],
+    values: &["--hardware"],
     repeated: &["--corpus", "--older"],
     exclusive: &[
         ("--no-corpora", "--corpus"),
@@ -561,8 +560,6 @@ fn check(p: &Parsed) -> Check {
         no_corpora: p.has("--no-corpora"),
         no_hardware: p.has("--no-hardware"),
         older: p.all("--older").to_vec(),
-        ps4_names: owned(p, "--ps4-names"),
-        ps4_measured: owned(p, "--ps4-measured"),
     }
 }
 

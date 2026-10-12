@@ -23,6 +23,8 @@ type H = Harness<'static, AtlasUi>;
 /// TAKE_FROM_PS5, sceTinyStateSet). atlas-ui hashes no name.
 const REFUSED: &str = "Zvyo9tPRsR8";
 const FROM_PS5: &str = "daSK3+x2RDQ";
+/// ATL-70: TAKE_CHANGED, sceTinyErrnoWrapper, taken by PS5 before PS4's entry changed.
+const CHANGED: &str = "Fy0Ob1yWhY8";
 
 fn id(nid: &str) -> FunctionId {
     FunctionId {
@@ -206,4 +208,21 @@ fn the_other_platform_s_entry_is_taken_from_the_comparison_in_one_step() {
     assert!(has(&h, "Nothing was taken."));
     assert_eq!(h.state().atlas.revision(), at);
     shot(&mut h, "platforms-refused");
+}
+
+/// ATL-70: the comparison says the same as the step card of an entry PS4 changed since PS5 took
+/// it, and takes it again in one step. The control: once taken, Take it again is gone.
+#[test]
+fn an_entry_changed_since_it_was_taken_is_taken_again_from_the_comparison() {
+    let mut h = window("ps5", CHANGED, Some("ps4"));
+    assert!(says(&h, "PS4's entry changed since it was taken"));
+    shot(&mut h, "platforms-changed");
+    click(&mut h, words::take_again_button());
+    assert!(says(&h, "PS4's entry taken"), "the take is not said");
+    assert!(
+        h.query_all_by_role_and_label(Role::Button, words::take_again_button())
+            .next()
+            .is_none(),
+        "offered again once taken"
+    );
 }
