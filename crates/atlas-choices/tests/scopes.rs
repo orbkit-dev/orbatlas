@@ -542,12 +542,50 @@ fn a_from_that_is_not_ps4_or_names_nothing_or_sits_in_a_ps4_file_is_refused() {
         &NotAssessed,
     );
     assert!(has(&report, "from-nothing"), "{:?}", report.faults);
-    // A PS4 file has no PS4 entry to take from.
-    let mut in_ps4 = entry(GROWS, Some(4), None);
-    in_ps4.insert_str(in_ps4.find('\n').expect("a line") + 1, "  from: \"ps4\"\n");
-    let report = support::report(&doc(&[in_ps4]), Some(newer), None, &[]);
-    assert!(has(&report, "from-outside-ps5"), "{:?}", report.faults);
+    // A PS4 file has no PS4 entry to take from: its from names the other platform (ATL-66.7).
+    let report = support::report(&doc(&[taken(Some("ps4"))]), Some(newer), None, &[]);
+    assert!(has(&report, "bad-from"), "{:?}", report.faults);
     // The control: the PS4 file without it.
     let report = support::report(&ps4, Some(newer), None, &[]);
     assert!(report.faults.is_empty(), "{:?}", report.faults);
+}
+
+/// sceTinyGrows' PS4 entry of four parameters, with `from` if given (ATL-66.7: an entry taken
+/// from the other platform records it, its content its own).
+fn taken(from: Option<&str>) -> String {
+    let mut text = entry(GROWS, Some(4), None);
+    if let Some(f) = from {
+        text.insert_str(
+            text.find('\n').expect("a line") + 1,
+            &format!("  from: \"{f}\"\n"),
+        );
+    }
+    text
+}
+
+#[test]
+fn a_ps4_entry_taken_from_ps5_records_it_and_is_held_to_ps4_s_measurement() {
+    let (_, newer) = docs();
+    // ATL-66.7: from: "ps5" in a PS4 file is the record of a take, refused by nothing.
+    let report = support::report(&doc(&[taken(Some("ps5"))]), Some(newer), None, &[]);
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+    // Control: a platform that is none, and the file's own, are refused.
+    for from in ["ps3", "ps4"] {
+        let report = support::report(&doc(&[taken(Some(from))]), Some(newer), None, &[]);
+        assert!(has(&report, "bad-from"), "{from}: {:?}", report.faults);
+    }
+}
+
+#[test]
+fn a_ps5_entry_taken_from_ps4_whole_passes_the_ps5_check_with_no_ps4_file() {
+    let (_, newer) = docs();
+    let mut ps5 = newer.clone();
+    ps5["image"]["platform"] = "ps5".into();
+    // ATL-66.7: a take writes the entry whole, so a PS5 session's check, which reads no PS4 file,
+    // holds it as it is.
+    let report = support::report(&doc(&[taken(Some("ps4"))]), Some(&ps5), None, &[]);
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+    // Control: from naming PS5 itself is refused there.
+    let report = support::report(&doc(&[taken(Some("ps5"))]), Some(&ps5), None, &[]);
+    assert!(has(&report, "bad-from"), "{:?}", report.faults);
 }

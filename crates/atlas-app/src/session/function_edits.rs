@@ -756,3 +756,65 @@ impl Session {
         }
     }
 }
+
+impl Session {
+    /// ATL-66.7 (decision-20): `offer`, the other platform's entry of the function at `nid`
+    /// ([`crate::take::offer`]), written as this platform's entry, this entry's note and versions
+    /// kept, and the structures taken with it added. ⚠ Taken back and refused where check, over
+    /// this platform's measurement, finds a contradiction in what was taken that it did not find
+    /// before: a measurement refuses a take as it refuses any choice. The refusal is check's code
+    /// and sentence; the caller names the measurement.
+    pub fn take_entry(&mut self, nid: &str, offer: &crate::take::Offer) -> Result<(), Refusal> {
+        let name = offer.entry["function"]
+            .as_str()
+            .ok_or_else(|| Refusal("the entry taken has no name".into()))?
+            .to_string();
+        let mut prefixes = vec![format!("functions.{name}")];
+        prefixes.extend(
+            offer
+                .structures
+                .iter()
+                .filter_map(|s| s["structure"].as_str())
+                .map(|s| format!("structures.{s}")),
+        );
+        let under = |f: &Fault| prefixes.iter().any(|p| names::is_under(&f.at, p));
+        let mut had: Vec<Fault> = self.faults().into_iter().filter(|f| under(f)).collect();
+        let before = self.snapshot();
+        let mut entry = offer.entry.clone();
+        match self.function_entry(nid) {
+            Some(i) => {
+                let list = self.list_mut("functions")?;
+                if let Some(Value::Object(here)) = list.get(i) {
+                    for key in ["note", "when"] {
+                        if let Some(v) = here.get(key) {
+                            entry.insert(key.into(), v.clone());
+                        }
+                    }
+                }
+                list[i] = Value::Object(entry);
+            }
+            None => self.list_mut("functions")?.push(Value::Object(entry)),
+        }
+        for s in &offer.structures {
+            self.list_mut("structures")?.push(Value::Object(s.clone()));
+        }
+        self.lib.touch();
+        let new = self.faults().into_iter().filter(|f| under(f)).find(|f| {
+            match had
+                .iter()
+                .position(|h| h.code == f.code && h.message == f.message)
+            {
+                Some(i) => {
+                    had.remove(i);
+                    false
+                }
+                None => f.code != "missing-source",
+            }
+        });
+        if let Some(f) = new {
+            self.restore(before);
+            return refuse(format!("{}: {}", f.code, f.message));
+        }
+        Ok(())
+    }
+}

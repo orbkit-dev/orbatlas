@@ -87,7 +87,7 @@ pub use source_panel::{
     BackBox, Record, SourceAction, SourceField, SourceLevel, SourceOption, SourcePanel,
     SourceRowItem,
 };
-pub use step_card::{Side, StepCard, StepCardAction};
+pub use step_card::{Side, SideTake, StepCard, StepCardAction};
 pub use step_list::{RowState, StepList, StepRow};
 pub use tally_table::{CountRow, TallyTable};
 pub use token_menu::{Chosen, MenuAside, MenuGroup, TokenMenu};

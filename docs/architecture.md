@@ -284,6 +284,20 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   line (`PlatformPick`) and Project's platform select both call `AtlasUi::select_platform`; the
   platform chosen last is the viewer's (`reopen::Chosen`). A job takes its project's directory as it
   was when the project opened, so a project entered later never receives what it writes.
+- **An entry taken across platforms** (ATL-66.7, decision-20): `OtherSide::entry` says what the
+  other platform's entry of a function holds (`EntryHolds`), whether it is judged ready there,
+  and how this platform's entry stands to it (`HereHolds`: nothing, its own, taken), where the
+  function is measured there and its entry holds more than its name; `Edit::Take { function, from }`
+  writes it here in one edit (one path, `atlas_app::take::offer`, makes both): the entry as it
+  applies at that platform's declared version, its sources kept, `from` naming the platform, its
+  `ready`, `note` and `when` not taken (this entry's note and `when` stay), with the structures
+  bound to the function that this platform has no entry of. The session holds it to this
+  platform's measurement by check's rules and takes it back where check finds a contradiction it
+  did not find before, the refusal naming the measurement; Undo takes it back whole. The other
+  platform's names are read from its file on disk (`Held::names_on`, once until a job or a
+  selection). The step card draws the take beside the side (`blocks::SideTake`); atlas-fake marks
+  the side taken, and its recording `both.json` (tiny measured on both platforms,
+  `atlas_app::tiny::both`) holds the takes each way and one PS5's measurement refuses.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown. Every page in the app
   is drawn through one path: the page reader (`views::manual`, an evidence entry's page), the
   material's page and FreeBSD's page on demand read that Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)

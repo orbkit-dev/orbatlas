@@ -1166,3 +1166,90 @@ pub fn review_jobs() -> Vec<atlas_api::Job> {
         },
     ]
 }
+
+/// The directory of tiny's project measured on both platforms below the scratch directory
+/// (ATL-66.7), and what it is shown as.
+pub const BOTH: &str = "both";
+pub const BOTH_ROOT: &str = "tiny-both";
+
+/// The function whose PS4 entry PS5's measurement refuses (ATL-66.7), and the floor of integer
+/// arguments the test writes into PS5's measurement of it.
+pub const TAKE_REFUSED: &str = "sceTinyTakesMode";
+pub const TAKE_REFUSED_FLOOR: u64 = 2;
+/// The function PS5 names and PS4 does not, which PS4 takes (ATL-66.7).
+pub const TAKE_FROM_PS5: &str = "sceTinyStateSet";
+
+/// tiny's PS5 names (ATL-66.7): [`TAKE_FROM_PS5`], which PS4 has no entry of, and
+/// sceTinyTakesBuffer with a parameter of its own name, which PS4 names otherwise.
+fn tiny_ps5_names() -> String {
+    let entry = |function: &str, name: &str, ty: &str| {
+        format!(
+            "- function: \"{function}\"\n  returns: \"int32_t\"\n  params:\n  - {{\"name\": \
+             \"{name}\", \"type\": \"{ty}\", \"sources\": [{{\"for\": [\"name\", \"type\"], \
+             \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}}]}}\n  \
+             note: \"PS5's own words\"\n  sources:\n  - {{\"for\": [\"returns\"], \"kind\": \
+             \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}}\n"
+        )
+    };
+    format!(
+        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}",
+        atlas_choices::names::SCHEMA,
+        entry("sceTinyTakesBuffer", "data", "const char *"),
+        entry(TAKE_FROM_PS5, "v", "int32_t"),
+    )
+}
+
+/// tiny's project made again at `<scratch>/both` from the one [`build`] made there, which must
+/// hold PS5 7.00 (ATL-66.7, decision-20): libSceTiny measured on PS5 too, from the store's PS5
+/// image (no callers), [`TAKE_REFUSED`]'s floor there written by the test as
+/// [`TAKE_REFUSED_FLOOR`], and PS5's names ([`tiny_ps5_names`]) beside PS4's. Made afresh each
+/// time.
+pub fn both(scratch: &Path) -> Result<PathBuf, String> {
+    let to = scratch.join(BOTH);
+    if to.exists() {
+        std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
+    }
+    for dir in [
+        REPO,
+        "store",
+        "freebsd",
+        "freebsd-older",
+        "sce-symbols",
+        "dump",
+        "dump5",
+    ] {
+        copy_tree(&scratch.join(dir), &to.join(dir))?;
+    }
+    let repo = to.join(REPO);
+    let image = to.join("store/ps5/firmware/7.00/system/common/lib/libSceTiny.sprx");
+    let options = atlas_measure::ingest::Options {
+        library: TINY.into(),
+        firmware: Some("7.00".into()),
+        ..Default::default()
+    };
+    let mut measured =
+        atlas_measure::ingest::ingest(&image, &options).map_err(|e| format!("{e:?}"))?;
+    measured["functions"][nid(TAKE_REFUSED)]["arity"]["floor"] = serde_json::json!({
+        "value": TAKE_REFUSED_FLOOR, "source": "tiny.c, by construction",
+        "method": "written by the test", "assumes": "PS5's build, as the take's refusal needs it",
+        "task": "ATL-66.7"});
+    let file = repo.join(format!("measured/ps5/{TINY}.json"));
+    std::fs::create_dir_all(repo.join("measured/ps5")).map_err(io("measured/ps5"))?;
+    std::fs::write(&file, atlas_measure::ingest::render(&measured)).map_err(io(file.display()))?;
+    let file = repo.join(format!("names/ps5/{TINY}.yaml"));
+    std::fs::create_dir_all(repo.join("names/ps5")).map_err(io("names/ps5"))?;
+    std::fs::write(&file, tiny_ps5_names()).map_err(io(file.display()))?;
+    Ok(to)
+}
+
+/// tiny's project measured on both platforms, open on PS4.
+pub fn open_both(both: &Path, settings: &Settings) -> Result<App, String> {
+    let repo = both.join(REPO);
+    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
+    App::open(
+        inputs(settings),
+        Some(PathBuf::from(STORE)),
+        TINY,
+        BOTH_ROOT,
+    )
+}

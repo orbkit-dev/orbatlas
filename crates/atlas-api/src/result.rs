@@ -136,7 +136,8 @@ impl Edit {
             | Edit::SeeAlso { function, .. }
             | Edit::Ready { function, .. }
             | Edit::TakeSuggestion { function, .. }
-            | Edit::AcceptFlow { function, .. } => Some(function),
+            | Edit::AcceptFlow { function, .. }
+            | Edit::Take { function, .. } => Some(function),
             _ => None,
         }
     }

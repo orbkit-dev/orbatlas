@@ -315,6 +315,19 @@ pub fn resolve_declared(
 }
 
 /// The firmware a measurement is of.
+/// The platform a measurement is of: its image's `platform`, PS4 where it has none.
+pub fn platform_of(measured: &Value) -> String {
+    model::read::<Image>(&measured["image"])
+        .and_then(|i| i.platform)
+        .unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.to_string())
+}
+
+/// Whether `from` names a platform other than `platform` (ATL-66.7).
+fn is_other_platform(from: &Value, platform: &str) -> bool {
+    from.as_str()
+        .is_some_and(|f| atlas_shared::platforms::is_platform(f) && f != platform)
+}
+
 pub fn firmware_of(measured: &Value) -> String {
     model::read::<Image>(&measured["image"])
         .and_then(|i| i.firmware)
@@ -437,12 +450,18 @@ fn agrees(seen: &[(bool, BTreeMap<String, String>)]) -> bool {
 /// its library's measurement): a malformed `when`, a firmware no root measured, an SDK bound that is
 /// no gate's threshold on the function's run, two variants whose scopes overlap, two unscoped
 /// entries of one thing, a `when` covering no measured version or over facts every version agrees
-/// on, and a `from` (only a PS5 file carries one, and [`inherit`] takes it off).
+/// on, and a `from` that names no other platform than the file's own (ATL-66.7, decision-20: an
+/// entry taken from the other platform records it; the file's platform is its declared
+/// measurement's, [`platform_of`]).
 pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -> Vec<Fault> {
     let mut out = Vec::new();
     let mut add =
         |at: String, code: &'static str, message: String| out.push(Fault { at, code, message });
     let measured: BTreeSet<&str> = versions.iter().map(|(f, _)| f.as_str()).collect();
+    let platform = versions.last().map_or(
+        atlas_format::conventions::DEFAULT_PLATFORM.to_string(),
+        |(_, d)| platform_of(d),
+    );
     for section in ["functions", "structures"] {
         let list = names
             .get(section)
@@ -454,14 +473,17 @@ pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -
                 continue;
             };
             let at = at_of(section, &name);
-            if entry.get("from").is_some() {
-                add(
-                    format!("{at}.from"),
-                    "from-outside-ps5",
-                    "from is a PS5 entry's, in names/ps5/<lib>.yaml, and names the PS4 entry it \
-                     takes its parameters, types and fields from (decision-29 §2b)"
-                        .into(),
-                );
+            if let Some(from) = entry.get("from") {
+                if !is_other_platform(from, &platform) {
+                    add(
+                        format!("{at}.from"),
+                        "bad-from",
+                        format!(
+                            "from names the other platform the entry was taken from, not \
+                             {from}: this is a {platform} file (decision-20)"
+                        ),
+                    );
+                }
             }
             let Some(when) = entry.get("when") else {
                 groups.entry(name).or_default().push((i, None));

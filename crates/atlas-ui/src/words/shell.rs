@@ -349,9 +349,87 @@ pub fn differs_at(other: &str, facts: &[atlas_api::FactDiffers]) -> String {
 }
 
 /// A function on another platform the project holds, as the step card says it (ATL-66.5): the
-/// platform and its firmware, how it stands there, whether that differs, and each fact that
-/// differs (`the least argument count: 2 there, here 1`).
-pub fn other_side(s: &atlas_api::OtherSide) -> (String, String, bool, Vec<String>) {
+/// platform and its firmware, how it stands there, whether that differs, each fact that differs
+/// (`the least argument count: 2 there, here 1`), and (ATL-66.7) what its entry there offers to
+/// take.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SideWords {
+    pub label: String,
+    pub words: String,
+    pub differs: bool,
+    pub facts: Vec<String>,
+    pub take: Option<TakeWords>,
+}
+
+/// ATL-66.7: the entry on another platform offered to take, in words: what it holds, the button
+/// (none once taken), whether taking it replaces this platform's own, and a note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakeWords {
+    pub holds: String,
+    pub button: Option<String>,
+    pub replaces: bool,
+    pub note: Option<String>,
+}
+
+/// The button that takes `platform`'s entry: `Take PS4's entry`.
+pub fn take_button(platform: &str) -> String {
+    format!("Take {}'s entry", crate::words::platform_words(platform))
+}
+
+/// What an entry on another platform holds: `its entry there: the return type, 1 parameter`.
+pub fn entry_holds(e: &atlas_api::EntryThere) -> String {
+    let h = &e.holds;
+    let count = |n: usize, one: &str, many: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {many}")),
+    };
+    let parts: Vec<String> = [
+        h.returns.then(|| "the return type".to_string()),
+        count(h.params, "parameter", "parameters"),
+        h.arity.then(|| "the argument count chosen".to_string()),
+        h.documentation.then(|| "the documentation".to_string()),
+        count(h.structures, "structure", "structures"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let ready = if e.ready { "; judged ready there" } else { "" };
+    format!("its entry there: {}{ready}", parts.join(", "))
+}
+
+/// The entry offered to take, worded (ATL-66.7).
+pub fn take_words(platform: &str, e: &atlas_api::EntryThere) -> TakeWords {
+    use atlas_api::HereHolds;
+    let p = crate::words::platform_words(platform);
+    let (button, note) = match e.here {
+        HereHolds::Nothing => (
+            Some(take_button(platform)),
+            Some(format!(
+                "Taken whole, its sources kept, recorded as taken from {p}; held to this \
+                 platform's measurement."
+            )),
+        ),
+        HereHolds::Own => (
+            Some(take_button(platform)),
+            Some(format!(
+                "Replaces this platform's own entry with {p}'s, its note kept."
+            )),
+        ),
+        HereHolds::Taken => (
+            None,
+            Some(format!("This platform's entry is {p}'s, taken.")),
+        ),
+    };
+    TakeWords {
+        holds: entry_holds(e),
+        button,
+        replaces: e.here == HereHolds::Own,
+        note,
+    }
+}
+
+pub fn other_side(s: &atlas_api::OtherSide) -> SideWords {
     use atlas_api::OtherIs;
     let label = crate::words::held_platform(&s.platform, s.firmware.as_deref());
     let (words, differs) = match s.is {
@@ -373,7 +451,13 @@ pub fn other_side(s: &atlas_api::OtherSide) -> (String, String, bool, Vec<String
             )
         })
         .collect();
-    (label, words, differs, facts)
+    SideWords {
+        label,
+        words,
+        differs,
+        facts,
+        take: s.entry.as_ref().map(|e| take_words(&s.platform, e)),
+    }
 }
 
 /// The C compared: `differs from 9.00 in 1 place`, or the same.

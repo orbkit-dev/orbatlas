@@ -14,8 +14,8 @@ mod support;
 use std::path::PathBuf;
 
 use atlas_api::{
-    Atlas, Configure, FunctionId, ListQuery, OnPlatforms, OtherIs, ProjectChange, Refusal, Select,
-    Selection,
+    Atlas, Command, Configure, Edit, FunctionId, HereHolds, ListQuery, OnPlatforms, OtherIs,
+    ProjectChange, Refusal, Select, Selection,
 };
 use atlas_app::api::App;
 use atlas_app::commands::in_project::{in_project, InProject, SYSTEM_LIB};
@@ -410,4 +410,208 @@ fn measured_on_ps5_a_side_is_same_or_differs() {
     );
     assert!(measured.contains(&OtherIs::Same), "{measured:?}");
     assert!(sides(&a, &ps4).iter().all(|s| *s == OtherIs::Absent));
+}
+
+// --- ATL-66.7: an entry taken from the other platform in one step ----------------------------------
+
+/// sceTinyTakesMode's entry as a person settles it: the return type and `params`, each with its
+/// source, and `note` where given.
+fn takes_mode(params: &[(&str, &str)], note: Option<&str>) -> String {
+    let p = |name: &str, ty: &str| {
+        format!(
+            "  - {{\"name\": \"{name}\", \"type\": \"{ty}\", \"sources\": [{{\"for\": [\"name\", \
+             \"type\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}}]}}\n"
+        )
+    };
+    let mut text =
+        "- function: \"sceTinyTakesMode\"\n  returns: \"int32_t\"\n  params:\n".to_string();
+    for (name, ty) in params {
+        text.push_str(&p(name, ty));
+    }
+    if let Some(n) = note {
+        text.push_str(&format!("  note: \"{n}\"\n"));
+    }
+    text.push_str(
+        "  sources:\n  - {\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \
+         \"libSceTiny.sprx\", \"at\": \"0x0\"}\n",
+    );
+    text
+}
+
+impl World {
+    /// `entries` as `platform`'s names file of libSceTiny.
+    fn names(&self, platform: &str, entries: &str) {
+        let dir = if platform == "ps4" {
+            self.project.join("names")
+        } else {
+            self.project.join("names").join(platform)
+        };
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(
+            dir.join("libSceTiny.yaml"),
+            format!(
+                "schema: \"{}\"\nlibrary: \"libSceTiny\"\n\nfunctions:\n{entries}",
+                atlas_choices::names::SCHEMA
+            ),
+        )
+        .expect("written");
+    }
+
+    fn names_text(&self, platform: &str) -> String {
+        let file = if platform == "ps4" {
+            self.project.join("names/libSceTiny.yaml")
+        } else {
+            self.project
+                .join("names")
+                .join(platform)
+                .join("libSceTiny.yaml")
+        };
+        std::fs::read_to_string(file).unwrap_or_default()
+    }
+}
+
+const MODE: &[(&str, &str)] = &[("mode", "int32_t")];
+
+fn three() -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: atlas_testkit::nid("sceTinyTakesMode"),
+    }
+}
+
+fn take(a: &mut App, from: &str) -> Result<atlas_api::Applied, Refusal> {
+    let against = a.revision();
+    a.command(Command {
+        against,
+        edit: Edit::Take {
+            function: three(),
+            from: from.into(),
+        },
+    })
+}
+
+fn save(a: &mut App) {
+    let against = a.revision();
+    a.command(Command {
+        against,
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .map(|m| assert!(!m.message.contains("not saved"), "{}", m.message))
+    .unwrap_or_else(|r| panic!("not saved: {r}"));
+}
+
+fn entry_there(a: &App) -> Option<atlas_api::EntryThere> {
+    a.other_sides(a.revision(), &three())
+        .unwrap_or_else(|r| panic!("{r}"))
+        .into_iter()
+        .next()
+        .and_then(|s| s.entry)
+}
+
+/// AC #1: a PS4 entry offered on PS5 and taken in one step, recorded `from: "ps4"` with its
+/// sources, saved; and a PS5 entry taken on PS4 the same way, `from: "ps5"`. Controls: nothing
+/// is offered where the other platform has no entry, a second take is refused once it is taken,
+/// and the session's own platform is refused as a source.
+#[test]
+fn an_entry_is_taken_from_the_other_platform_in_one_step_both_ways() {
+    let w = World::new("take", BOTH);
+    w.measure_ps5(|_| {});
+    w.names("ps4", &takes_mode(MODE, Some("PS4's own words")));
+    let mut a = w.open();
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    let offered = entry_there(&a).expect("PS4's entry is offered on PS5");
+    assert_eq!(offered.here, HereHolds::Nothing);
+    assert_eq!(offered.holds.params, 1);
+    assert!(offered.holds.returns);
+    let applied = take(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
+    assert!(
+        applied.message.contains("1 parameter"),
+        "{}",
+        applied.message
+    );
+    assert_eq!(
+        entry_there(&a).map(|e| e.here),
+        Some(HereHolds::Taken),
+        "the side does not say it is taken"
+    );
+    // Control: taken once, a second take has nothing to take.
+    assert!(
+        matches!(take(&mut a, "ps4"), Err(Refusal::Refused { field: Some(f), .. }) if f == "from")
+    );
+    // Control: the session's own platform is no other platform.
+    assert!(take(&mut a, "ps5").is_err());
+    // One edit: Undo takes it back whole, Redo makes it again.
+    for (edit, here) in [
+        (Edit::Undo, HereHolds::Nothing),
+        (Edit::Redo, HereHolds::Taken),
+    ] {
+        let against = a.revision();
+        a.command(Command { against, edit })
+            .unwrap_or_else(|r| panic!("{r}"));
+        assert_eq!(entry_there(&a).map(|e| e.here), Some(here));
+    }
+    save(&mut a);
+    let ps5 = w.names_text("ps5");
+    assert!(ps5.contains("from: \"ps4\""), "{ps5}");
+    assert!(
+        ps5.contains("\"kind\": \"reading\""),
+        "its sources are not kept: {ps5}"
+    );
+    assert!(
+        !ps5.contains("PS4's own words"),
+        "PS4's note was taken: {ps5}"
+    );
+    // The mirror: an entry settled on PS5 (its own words) taken on PS4, which has none.
+    w.names("ps5", &takes_mode(MODE, Some("PS5's own words")));
+    w.names("ps4", "");
+    let mut a = w.open();
+    assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Nothing));
+    take(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    save(&mut a);
+    let ps4 = w.names_text("ps4");
+    assert!(ps4.contains("from: \"ps5\""), "{ps4}");
+    assert!(ps4.contains("\"mode\""), "{ps4}");
+    // Control: with no PS5 entry, nothing is offered on PS4 and a take is refused.
+    w.names("ps5", "");
+    let mut a = w.open();
+    assert!(entry_there(&a).is_none());
+    assert!(take(&mut a, "ps5").is_err());
+}
+
+/// AC #1: a measurement of the taking platform that disagrees refuses the take, naming the
+/// measurement: PS5's sceTinyTakesMode planted with a floor of 2 arguments refuses PS4's one, and
+/// nothing is taken. The control: an entry of two parameters is taken over the same floor.
+#[test]
+fn a_measurement_that_disagrees_refuses_the_take_naming_the_measurement() {
+    let w = World::new("take-refused", BOTH);
+    let nid = atlas_testkit::nid("sceTinyTakesMode");
+    w.measure_ps5(|doc| {
+        doc["functions"][&nid]["arity"]["floor"]["value"] = 2.into();
+    });
+    w.names("ps4", &takes_mode(MODE, None));
+    let mut a = w.open();
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    assert!(entry_there(&a).is_some(), "nothing offered");
+    let at = a.revision();
+    match take(&mut a, "ps4") {
+        Err(Refusal::Refused { why, .. }) => {
+            assert!(why.contains("ps5 7.00's measurement refuses it"), "{why}");
+            assert!(why.contains("measured integer floor is 2"), "{why}");
+        }
+        other => panic!("taken over a floor of 2: {other:?}"),
+    }
+    assert_eq!(a.revision(), at, "a refused take moved the revision");
+    assert_eq!(
+        entry_there(&a).map(|e| e.here),
+        Some(HereHolds::Nothing),
+        "something was taken"
+    );
+    // Control: two parameters fit the floor, and are taken.
+    w.names(
+        "ps4",
+        &takes_mode(&[("mode", "int32_t"), ("also", "int32_t")], None),
+    );
+    let mut a = w.open();
+    select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
+    take(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
 }

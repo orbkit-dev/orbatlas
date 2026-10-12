@@ -590,6 +590,12 @@ pub fn applied(edit: &Edit, message: &str) -> String {
                 "No longer marked unsure".into()
             }
         }
+        // ATL-66.7: the entry of the other platform taken.
+        Edit::Take { from, .. } => format!(
+            "{}'s entry taken, its sources kept, recorded as taken from {}",
+            platform_words(from),
+            platform_words(from)
+        ),
         Edit::AddField { .. } => "A field added after the last".into(),
         Edit::Opaque { opaque, .. } => {
             if *opaque {

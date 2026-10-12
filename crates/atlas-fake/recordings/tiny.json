@@ -67115,6 +67115,24 @@
     ],
     [
       {
+        "edit": "take",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "from": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "from",
+            "why": "ps5 has no entry of 1ZoQ5gVVHjk to take: an entry is offered where the function is measured there and its entry there holds more than its name"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "constant_new",
         "library": "libSceTiny",
         "set": "atlas_set",
@@ -352725,6 +352743,24 @@
           "refused": {
             "field": null,
             "why": "no flow proposes a name for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "from": "ps5"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "from",
+            "why": "ps5 has no entry of 1ZoQ5gVVHjk to take: an entry is offered where the function is measured there and its entry there holds more than its name"
           }
         }
       }

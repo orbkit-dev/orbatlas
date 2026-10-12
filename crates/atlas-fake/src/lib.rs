@@ -279,6 +279,10 @@ pub const TINY: &str = include_str!("../recordings/tiny.json");
 /// measuring digest and a library of the store not measured, and the jobs that set it right.
 pub const STALE: &str = include_str!("../recordings/stale.json");
 
+/// recordings/both.json, as committed (ATL-66.7): tiny's project measured on PS4 and PS5, names on
+/// both, and the entries taken across.
+pub const BOTH: &str = include_str!("../recordings/both.json");
+
 pub struct Fake {
     /// The recording as it was read: what Discard goes back to.
     base: Recording,
@@ -347,6 +351,15 @@ impl Fake {
         match serde_json::from_str::<Recording>(REVIEW) {
             Ok(r) => Fake::new(r),
             Err(e) => panic!("recordings/review.json does not read as atlas-api's types: {e}"),
+        }
+    }
+
+    /// tiny's project measured on PS4 and PS5 with names on both (ATL-66.7), committed as
+    /// recordings/both.json and made by `cargo xtask record`.
+    pub fn both() -> Fake {
+        match serde_json::from_str::<Recording>(BOTH) {
+            Ok(r) => Fake::new(r),
+            Err(e) => panic!("recordings/both.json does not read as atlas-api's types: {e}"),
         }
     }
 
@@ -462,10 +475,31 @@ impl Fake {
                 gaps.push(format!("no code comparison in {}", v.library));
             }
         }
-        // Undo and Redo are the fake's own, over its history: serve has none to record.
+        // Undo and Redo are the fake's own, over its history: serve has none to record. ATL-66.7:
+        // a take is a command of a project holding two platforms alone, and each entry offered
+        // to take has its own answer.
+        let platforms = r.project.as_ref().map_or(0, |p| p.platforms.len());
+        for (function, sides) in &r.other_sides {
+            for s in sides.iter().flatten() {
+                let offered = s
+                    .entry
+                    .as_ref()
+                    .is_some_and(|e| e.here != atlas_api::HereHolds::Taken);
+                let take = Edit::Take {
+                    function: function.clone(),
+                    from: s.platform.clone(),
+                };
+                if offered && !r.commands.iter().any(|(e, _)| *e == take) {
+                    gaps.push(format!(
+                        "no answer to the take of {} from {}",
+                        function.function, s.platform
+                    ));
+                }
+            }
+        }
         for family in Edit::FAMILIES
             .iter()
-            .filter(|f| !["undo", "redo"].contains(f))
+            .filter(|f| !["undo", "redo"].contains(f) && (platforms > 1 || **f != "take"))
         {
             if !r.commands.iter().any(|(e, _)| e.family() == *family) {
                 gaps.push(format!("no answer to a {family} command"));
@@ -510,6 +544,19 @@ impl Fake {
                 }
             }
             Edit::Discard => self.recording = self.base.clone(),
+            // ATL-66.7: taken, the other side's entry is what this platform's holds.
+            Edit::Take { function, from } => {
+                for (f, sides) in &mut self.recording.other_sides {
+                    if f != function {
+                        continue;
+                    }
+                    for s in sides.iter_mut().flatten().filter(|s| s.platform == *from) {
+                        if let Some(e) = s.entry.as_mut() {
+                            e.here = atlas_api::HereHolds::Taken;
+                        }
+                    }
+                }
+            }
             Edit::Value {
                 function,
                 storage,
@@ -1863,7 +1910,16 @@ mod tests {
         assert!(!gaps.contains(&"no answer to a undo command".to_string()));
         // ATL-20: the local edit is applied, but what it leaves unsaved is not recorded.
         assert!(gaps.contains(&"no unsaved answer to a local command".to_string()));
-        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 4 + 1, "{gaps:?}");
+        // ATL-66.7: nor is a take, of a project that holds one platform.
+        assert!(!gaps.contains(&"no answer to a take command".to_string()));
+        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 5 + 1, "{gaps:?}");
+        // Control: a project holding two platforms needs one.
+        let mut r = one_local();
+        r.project = Fake::tiny().recording().project.clone();
+        assert_eq!(r.project.as_ref().map(|p| p.platforms.len()), Some(2));
+        assert!(Fake::new(r)
+            .gaps()
+            .contains(&"no answer to a take command".to_string()));
         // Control: recorded, it is no gap.
         let mut r = one_local();
         r.unsaved.push((

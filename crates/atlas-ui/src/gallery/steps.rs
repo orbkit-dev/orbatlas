@@ -95,6 +95,17 @@ pub fn no_proposal(ui: &mut Ui) -> Option<String> {
         words: "measured there otherwise",
         differs: true,
         facts: &["the size of argument 2: 8 there, here 4".to_string()],
+        // ATL-66.7: and its entry there, offered to take.
+        take: Some(crate::blocks::SideTake {
+            holds: "its entry there: the return type, 2 parameters",
+            button: Some("Take PS5's entry"),
+            replaces: false,
+            note: Some(
+                "Taken whole, its sources kept, recorded as taken from PS5; held to this \
+                 platform's measurement.",
+            ),
+            refusal: None,
+        }),
     }])
     .source(Some(Source {
         kind: None,

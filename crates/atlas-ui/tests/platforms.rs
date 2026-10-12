@@ -203,6 +203,7 @@ fn the_step_card_shows_the_function_on_the_other_platform() {
                 here: Some("2".into()),
                 there: Some("3".into()),
             }],
+            entry: None,
         }]),
     ));
     let mut h = card(r);

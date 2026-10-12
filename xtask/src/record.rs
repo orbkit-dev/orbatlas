@@ -34,6 +34,11 @@ pub fn review_file() -> PathBuf {
     crate::tools::root().join("crates/atlas-fake/recordings/review.json")
 }
 
+/// The recording of tiny's project measured on both platforms (ATL-66.7).
+pub fn both_file() -> PathBuf {
+    crate::tools::root().join("crates/atlas-fake/recordings/both.json")
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let check = match args {
         [] => false,
@@ -44,11 +49,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&scratch);
     let made = render(&scratch);
     let _ = std::fs::remove_dir_all(&scratch);
-    let (text, stale, review, gaps) = made?;
+    let (text, stale, review, both, gaps) = made?;
     let files = [
         (recording_file(), text),
         (stale_file(), stale),
         (review_file(), review),
+        (both_file(), both),
     ];
     if check {
         for (path, text) in &files {
@@ -110,9 +116,10 @@ pub fn project(scratch: &Path) -> Result<impl FnMut() -> Result<Box<dyn Atlas>, 
     )
 }
 
-/// The recordings' texts, as committed (tiny's, the stale project's and the review project's),
-/// and the fake's gaps in them.
-pub fn render(scratch: &Path) -> Result<(String, String, String, Vec<String>), String> {
+/// The recordings' texts, as committed (tiny's, the stale project's, the review project's and the
+/// one measured on both platforms), and the fake's gaps in them.
+#[allow(clippy::type_complexity)]
+pub fn render(scratch: &Path) -> Result<(String, String, String, String, Vec<String>), String> {
     let mut open = project(scratch)?;
     let q = {
         let a = open()?;
@@ -121,14 +128,22 @@ pub fn render(scratch: &Path) -> Result<(String, String, String, Vec<String>), S
     let r = replay::ask(&q, &mut open)?;
     let s = stale(scratch)?;
     let v = review(scratch)?;
+    let b = both(scratch)?;
     let mut gaps = atlas_fake::Fake::new(r.clone()).gaps();
+    // ATL-66.7: every entry offered to take there has its answer.
+    gaps.extend(
+        atlas_fake::Fake::new(b.clone())
+            .gaps()
+            .into_iter()
+            .filter(|g| g.starts_with("no answer to the take")),
+    );
     gaps.extend(atlas_fake::job_gaps(&[&r, &s, &v]));
     let text = |r: &Recording| -> Result<String, String> {
         let mut text = serde_json::to_string_pretty(r).map_err(|e| e.to_string())?;
         text.push('\n');
         Ok(text)
     };
-    Ok((text(&r)?, text(&s)?, text(&v)?, gaps))
+    Ok((text(&r)?, text(&s)?, text(&v)?, text(&b)?, gaps))
 }
 
 /// The review project's questions (ATL-51): the project, and each job of `tiny::review_jobs`.
@@ -981,6 +996,7 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     module_state_commands(r, &mut add);
     constant_step_commands(r, &mut add);
     annotation_commands(r, &read, &mut add)?;
+    take_commands(r, &mut add);
     set_commands(&read, &mut add);
     let _ = at;
     Ok(out)
@@ -2202,4 +2218,100 @@ pub fn structure_edits(r: &Recording, layout: &str) -> Vec<Edit> {
 /// export.
 fn unexported_at(f: &FunctionId) -> Option<u64> {
     u64::from_str_radix(f.function.strip_prefix("fn_")?, 16).ok()
+}
+
+/// ATL-66.7: the first function's take from each other platform, offered or not (tiny's PS5
+/// measures nothing, so it is refused there), and every take an entry on another platform offers.
+fn take_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
+    for (k, (function, sides)) in r.other_sides.iter().enumerate() {
+        for s in sides.iter().flatten() {
+            if k == 0 || s.entry.is_some() {
+                add(Edit::Take {
+                    function: function.clone(),
+                    from: s.platform.clone(),
+                });
+            }
+        }
+    }
+}
+
+/// The functions of the recording of tiny measured on both platforms (ATL-66.7): the one PS5's
+/// measurement refuses PS4's entry of, the one each platform names otherwise, the one PS5 alone
+/// names, and the one PS4 alone names.
+fn take_functions() -> Vec<FunctionId> {
+    [
+        tiny::TAKE_REFUSED,
+        "sceTinyTakesBuffer",
+        tiny::TAKE_FROM_PS5,
+        tiny::TINY_PAGE,
+    ]
+    .iter()
+    .map(|n| f(n))
+    .collect()
+}
+
+/// The questions of the recording of tiny measured on both platforms, found by asking `a`: the
+/// functions of [`take_functions`] whole, their side on the other platform, and every take it
+/// offers, with its after-preview.
+fn both_questions(a: &dyn Atlas) -> Result<Questions, String> {
+    let lib = tiny::TINY.to_string();
+    let plan = Plan {
+        library: lib.clone(),
+        whole: take_functions(),
+        callees_of: vec![],
+        recorded_from: "atlas-app over tiny's project measured on PS4 and PS5 with names on both \
+                        (atlas_app::tiny::both), built from tiny.c by atlas-testkit (`cargo xtask \
+                        record`)"
+            .into(),
+        versions: vec![lib.clone()],
+        lists: vec![ListQuery::of(&lib)],
+    };
+    let mut q = found(a, &plan, &|_, _| {}, &|_, _| {})?;
+    q.other_sides = take_functions();
+    let answered = replay::ask_queries(&q, a);
+    let mut commands = Vec::new();
+    take_commands(&answered, &mut |e| commands.push(e));
+    // Every function's take, offered or not.
+    for function in take_functions() {
+        for s in a.other_sides(a.revision(), &function).unwrap_or_default() {
+            once(
+                &mut commands,
+                Edit::Take {
+                    function: function.clone(),
+                    from: s.platform,
+                },
+            );
+        }
+    }
+    q.edit_previews = commands.clone();
+    q.commands = commands;
+    Ok(q)
+}
+
+/// The recording of tiny's project measured on both platforms (ATL-66.7), made afresh from the
+/// one in `scratch`: on PS4, and with its session on PS5.
+pub fn both(scratch: &Path) -> Result<Recording, String> {
+    let settings = settings()?;
+    let dir = tiny::both(scratch)?;
+    let mut open = move || -> Result<Box<dyn Atlas>, String> {
+        Ok(Box::new(tiny::open_both(&dir, &settings)?))
+    };
+    let mut q = {
+        let a = open()?;
+        both_questions(a.as_ref())?
+    };
+    let sub = {
+        let mut a = open()?;
+        let against = a.revision();
+        a.select(atlas_api::Select {
+            against,
+            selection: atlas_api::Selection {
+                platform: "ps5".into(),
+            },
+        })
+        .map_err(|e| format!("ps5 not selected: {e}"))?;
+        both_questions(a.as_ref())?
+    };
+    q.platforms = vec![("ps5".to_string(), sub)];
+    replay::ask(&q, &mut open)
 }

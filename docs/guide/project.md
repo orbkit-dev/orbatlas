@@ -94,7 +94,12 @@ holds. On a platform nothing of which is measured yet, Functions says *Nothing o
 measured yet* and leads to Project. An edit not saved keeps you on your platform until it is
 saved. Where a function's NID is on the other platform too, its step card says how it stands
 there: *exported there too, not measured yet*, *measured there too, every fact the same*, or
-*measured there otherwise* with each fact that differs. The queue's search field narrows the
+*measured there otherwise* with each fact that differs. Where the other platform has an entry
+of the function, the card says what it holds and offers **Take PS5's entry** (or PS4's): one click
+writes it here whole, its sources kept, recorded as taken from there; your note stays, its note
+and its *ready* do not come with it. Where your entry has parts of its own, the card says the
+take replaces them. A measurement of this platform that disagrees refuses the take, beside the
+button, saying what it measures; nothing is taken. Undo takes a take back. The queue's search field narrows the
 queue by where a function is exported: *every platform*, *PS4 only*, *PS5 only*, *on both*.
 
 The firmwares:

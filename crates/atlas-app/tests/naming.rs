@@ -511,9 +511,17 @@ fn the_crate_writes_one_file_and_it_is_the_names_file() {
         .1;
     assert!(annotations.contains("crate::write_atomically(self.path.as_path(), &text)"));
     assert!(annotations.contains("pub path: AnnotationsPath,"));
-    // The one directory made: the annotations file's own, under annotations/.
-    assert_eq!(1, count("create_dir_all("), "one directory made");
+    // The directories made: the annotations file's own, under annotations/, and (ATL-66.7) the
+    // names file's own, names/<platform>/ before a platform's first save, each where the save
+    // writes, each by its file's parent.
+    assert_eq!(2, count("create_dir_all("), "two directories made");
     assert!(annotations.contains("std::fs::create_dir_all(dir)"));
+    let lib = sources()
+        .into_iter()
+        .find(|(p, _)| p.ends_with("atlas-app/src/lib.rs"))
+        .expect("lib.rs")
+        .1;
+    assert!(lib.contains("if let Some(dir) = self.path.as_path().parent() {\n            std::fs::create_dir_all(dir)"));
     let (path, text) = sources()
         .into_iter()
         .find(|(_, t)| t.contains("fn write_atomically("))

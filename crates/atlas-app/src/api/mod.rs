@@ -61,7 +61,13 @@ struct Held {
     /// other platform's store exports by library, read once each until a job or a selection.
     others: std::collections::HashMap<(String, String), Option<std::sync::Arc<Value>>>,
     other_exports: std::collections::HashMap<String, Option<BTreeMap<String, BTreeSet<String>>>>,
+    /// ATL-66.7: a library's names on another platform, by (platform, library), as its file is on
+    /// disk, read once until a job or a selection: what is offered to take from there.
+    other_names: std::collections::HashMap<(String, String), Option<NamesDoc>>,
 }
+
+/// A names file as read, shared.
+type NamesDoc = std::sync::Arc<Map<String, Value>>;
 
 /// The application: one project's session behind the Atlas trait.
 pub struct App {
@@ -383,6 +389,7 @@ impl Held {
         self.store_libraries = None;
         self.others.clear();
         self.other_exports.clear();
+        self.other_names.clear();
     }
 
     /// `library`'s measurement on `platform`, as the generator reads it, read once (ATL-66.5);
@@ -399,6 +406,25 @@ impl Held {
                     return None;
                 }
                 atlas_generate::generate::measured_for(&dir, library)
+                    .ok()
+                    .map(std::sync::Arc::new)
+            })
+            .clone()
+    }
+
+    /// `library`'s names on `platform` as its file is on disk, read once (ATL-66.7); none where
+    /// there is no file, or it does not read.
+    fn names_on(&mut self, platform: &str, library: &str) -> Option<NamesDoc> {
+        let path = crate::launch::under(
+            &self.inputs.root,
+            crate::launch::of_platform("names", platform, &format!("{library}.yaml")),
+        );
+        self.other_names
+            .entry((platform.to_string(), library.to_string()))
+            .or_insert_with(|| {
+                // Read as the session reads its own names file (crate::on_disk_at).
+                let text = crate::on_disk_at(&path).ok().flatten()?;
+                atlas_choices::names::read(&text)
                     .ok()
                     .map(std::sync::Arc::new)
             })
@@ -511,6 +537,7 @@ impl App {
             store_libraries: None,
             others: Default::default(),
             other_exports: Default::default(),
+            other_names: Default::default(),
         };
         if let Some(library) = library {
             held.workbench(library).map_err(|r| match r {

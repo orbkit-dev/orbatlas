@@ -39,6 +39,7 @@ pub mod sets;
 pub mod settings;
 pub mod source_form;
 pub mod steps;
+pub mod take;
 #[cfg(feature = "tiny")]
 pub mod tiny;
 pub mod transposition;
@@ -705,6 +706,12 @@ impl Library {
         if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
             self.reported = Some(now);
             return Err(SaveRefusal::ChangedOnDisk { shown });
+        }
+        // ATL-66.7: a platform's first names file (names/ps5/, a take's first entry there) is
+        // written into its directory, made where there is none yet, as annotations/ makes its own.
+        if let Some(dir) = self.path.as_path().parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| Refusal(format!("not saved {shown}: {}: {e}", dir.display())))?;
         }
         write_atomically(self.path.as_path(), &text)
             .map_err(|e| Refusal(format!("not saved {shown}: {e}")))?;

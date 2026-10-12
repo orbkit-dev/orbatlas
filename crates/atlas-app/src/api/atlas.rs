@@ -3,6 +3,7 @@
 
 //! atlas-api's `Atlas` over the application: every query and command.
 
+use super::requests::Req;
 use super::*;
 
 impl Atlas for App {
@@ -1327,13 +1328,15 @@ impl Atlas for App {
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         let here = self.on(lib, |wb| Ok(wb.session.record(nid).clone()))?;
         let root = self.root_path();
-        let mut held = self.held.borrow_mut();
-        let current = held.inputs.platform().to_string();
+        let current = self.held.borrow().inputs.platform().to_string();
         let mut out = Vec::new();
         for (platform, firmware) in crate::commands::project::held_platforms(&root) {
             if platform == current {
                 continue;
             }
+            // ATL-66.7: what its entry there offers to take, by the take's own path.
+            let entry = self.offer_of(function, &platform)?.map(|o| o.there);
+            let mut held = self.held.borrow_mut();
             let (is, facts) = match held.measured_on(&platform, lib) {
                 Some(doc) => {
                     let there = &doc["functions"][nid];
@@ -1360,6 +1363,7 @@ impl Atlas for App {
                 firmware,
                 is,
                 facts,
+                entry,
             });
         }
         Ok(out)
@@ -1525,5 +1529,141 @@ impl App {
         let message = messages.join(" · ");
         self.history.edited(before, after, message.clone());
         self.applied(message)
+    }
+}
+
+/// ATL-66.7 (decision-20): an entry taken from the other platform in one step.
+impl App {
+    /// What the platform `from` offers to take for `function` ([`crate::take::offer`]): its
+    /// entry there, as its file is on disk, where the function is measured there and the entry
+    /// holds more than its name; `None` otherwise.
+    pub(crate) fn offer_of(
+        &self,
+        function: &FunctionId,
+        from: &str,
+    ) -> Result<Option<crate::take::Offer>, Refusal> {
+        let (lib, nid) = (function.library.as_str(), function.function.as_str());
+        let (here_entry, here_structures) = self.on(lib, |wb| {
+            let s = &wb.session;
+            let entry = s
+                .function_entry(nid)
+                .and_then(|i| s.names().get("functions")?.get(i).cloned());
+            let structures = s
+                .names()
+                .get("structures")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            Ok((entry, structures))
+        })?;
+        let mut held = self.held.borrow_mut();
+        let Some(measured) = held.measured_on(from, lib) else {
+            return Ok(None);
+        };
+        if !measured["functions"][nid].is_object() {
+            return Ok(None);
+        }
+        let Some(there) = held.names_on(from, lib) else {
+            return Ok(None);
+        };
+        Ok(crate::take::offer(
+            nid,
+            from,
+            &there,
+            &measured,
+            here_entry.as_ref(),
+            &here_structures,
+        ))
+    }
+
+    /// The request [`Edit::Take`] is: refused for a platform the project does not hold or the
+    /// session is on, and where there is nothing to take.
+    pub(crate) fn take_requests(
+        &self,
+        function: &FunctionId,
+        from: &str,
+    ) -> Result<Vec<Req>, Refusal> {
+        let at_from = |why: String| Refusal::Refused {
+            field: Some("from".into()),
+            why,
+        };
+        let current = self.held.borrow().inputs.platform().to_string();
+        if from == current {
+            return Err(at_from(format!(
+                "the session is on {from}: an entry is taken from another platform"
+            )));
+        }
+        let held = crate::commands::project::held_platforms(&self.root_path());
+        if !held.iter().any(|(p, _)| p == from) {
+            return Err(at_from(format!("the project holds no {from}")));
+        }
+        let offer = self.offer_of(function, from)?.ok_or_else(|| {
+            at_from(format!(
+                "{from} has no entry of {} to take: an entry is offered where the function is \
+                 measured there and its entry there holds more than its name",
+                function.function
+            ))
+        })?;
+        if offer.there.here == atlas_api::HereHolds::Taken {
+            return Err(at_from(format!(
+                "{current}'s entry holds {from}'s already: there is nothing to take"
+            )));
+        }
+        Ok(vec![Req::Take {
+            lib: function.library.clone(),
+            nid: function.function.clone(),
+            from: from.to_string(),
+            offer: Box::new(offer),
+        }])
+    }
+
+    /// The take made on the session ([`crate::Session::take_entry`]); a refusal names the
+    /// measurement of this platform that refuses it.
+    pub(crate) fn take(
+        &self,
+        lib: &str,
+        nid: &str,
+        from: &str,
+        offer: &crate::take::Offer,
+    ) -> Result<String, Refusal> {
+        let platform = self.held.borrow().inputs.platform().to_string();
+        let here = match &self.firmware {
+            Some(fw) => format!("{platform} {fw}"),
+            None => platform.clone(),
+        };
+        self.on_function(lib, nid, |wb| {
+            // Check's own sentence names the measurement it holds the entry to.
+            wb.session.take_entry(nid, offer).map_err(|r| {
+                refused(format!(
+                    "{from}'s entry is not taken: {here}'s measurement refuses it: {}",
+                    r.0
+                ))
+            })?;
+            let h = &offer.there.holds;
+            let mut parts = Vec::new();
+            if h.returns {
+                parts.push("the return type".to_string());
+            }
+            match h.params {
+                0 => {}
+                1 => parts.push("1 parameter".into()),
+                n => parts.push(format!("{n} parameters")),
+            }
+            if h.arity {
+                parts.push("the arity chosen".into());
+            }
+            if h.documentation {
+                parts.push("the documentation".into());
+            }
+            match h.structures {
+                0 => {}
+                1 => parts.push("1 structure".into()),
+                n => parts.push(format!("{n} structures")),
+            }
+            Ok(format!(
+                "{from}'s entry taken: {}, with its sources (from: {from})",
+                parts.join(", ")
+            ))
+        })
     }
 }

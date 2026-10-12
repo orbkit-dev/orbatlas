@@ -52,7 +52,7 @@ pub enum OtherIs {
 }
 
 /// A function's side on another platform the project holds (decision-20: the step card shows it
-/// where the NID is on both; taking an entry across is ATL-66.7's).
+/// where the NID is on both; ATL-66.7: the entry there, taken across in one step).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct OtherSide {
     pub platform: String,
@@ -61,4 +61,61 @@ pub struct OtherSide {
     /// Each fact that differs, this platform's value as `here`; none unless `is` is `Differs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facts: Vec<FactDiffers>,
+    /// ATL-66.7: the other platform's entry of the function, where it is measured there and its
+    /// entry holds more than its name: what a take writes here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<EntryThere>,
+}
+
+/// ATL-66.7 (decision-20, an entry taken across platforms in one step): what the other
+/// platform's entry of a function holds, which [`crate::Edit::Take`] writes as this platform's
+/// entry, recorded as taken from there, its sources kept. Offered where the NID is measured on
+/// both and the other platform's entry holds more than its name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct EntryThere {
+    /// What of it would be taken.
+    pub holds: EntryHolds,
+    /// Judged ready there: a judgement of that platform's, never taken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ready: bool,
+    /// How this platform's entry stands to it.
+    pub here: HereHolds,
+}
+
+/// What an entry holds, part by part, as a take writes it: no part's text, only what there is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct EntryHolds {
+    /// The return type.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returns: bool,
+    /// How many parameters it lists.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub params: usize,
+    /// A chosen integer arity.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub arity: bool,
+    /// The function's documentation, its manual page's text beyond the prototype: the doc, what
+    /// it returns, its errors, SEE ALSO, a FreeBSD page matched and what is carried of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub documentation: bool,
+    /// The structures bound to its arguments or what it returns that this platform has no entry
+    /// of yet, taken with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub structures: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// This platform's entry of the function beside the other platform's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HereHolds {
+    /// Nothing but, at most, its name: the take adds what the other holds.
+    Nothing,
+    /// Its own parts, which the take replaces.
+    Own,
+    /// What the other holds, as a take wrote it: there is nothing to take.
+    Taken,
 }

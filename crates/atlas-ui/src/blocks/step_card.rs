@@ -117,6 +117,8 @@ pub enum StepCardAction {
     Fix(usize),
     /// Way on `index` chosen.
     Way(usize),
+    /// ATL-66.7: the entry of the other platform at `index` of the sides taken.
+    Take(usize),
 }
 
 /// ATL-66.5 (decision-20): the function on another platform the project holds, as the card shows
@@ -128,6 +130,20 @@ pub struct Side<'a> {
     pub words: &'a str,
     pub differs: bool,
     pub facts: &'a [String],
+    /// ATL-66.7: what its entry there offers to take, where it offers any.
+    pub take: Option<SideTake<'a>>,
+}
+
+/// ATL-66.7 (decision-20): the entry of the function on another platform, taken in one step:
+/// what it holds, the button that takes it (none once taken), whether taking it replaces this
+/// platform's own, a note, and the refusal of a take in place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SideTake<'a> {
+    pub holds: &'a str,
+    pub button: Option<&'a str>,
+    pub replaces: bool,
+    pub note: Option<&'a str>,
+    pub refusal: Option<&'a str>,
 }
 
 /// The card's tone: the next step, a step that cannot go on yet, or nothing left.
@@ -361,7 +377,7 @@ impl<'a> StepCard<'a> {
                         }
                     }
                 }
-                for s in self.sides {
+                for (k, s) in self.sides.iter().enumerate() {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = t.space.small;
                         ui.label(
@@ -381,6 +397,11 @@ impl<'a> StepCard<'a> {
                             )
                             .wrap(),
                         );
+                    }
+                    if let Some(tk) = &s.take {
+                        if side_take(ui, &t, tk) {
+                            action = Some(StepCardAction::Take(k));
+                        }
                     }
                 }
                 if let Some(s) = self.source {
@@ -484,6 +505,44 @@ impl<'a> StepCard<'a> {
         }
         action
     }
+}
+
+/// ATL-66.7: a side's entry offered to take: what it holds and the button on one line, the note
+/// under them, a refusal in place; whether the button was pressed. Taking a proposal is the
+/// proposal's button; one that replaces this platform's own parts is the caution's.
+fn side_take(ui: &mut Ui, t: &Tokens, tk: &SideTake<'_>) -> bool {
+    let c = &t.colour;
+    let mut pressed = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = t.space.small;
+        ui.label(
+            RichText::new(format!("  {}", tk.holds))
+                .font(t.font(t.text.small))
+                .color(c.soft),
+        );
+        if let Some(b) = tk.button {
+            let kind = if tk.replaces {
+                ButtonKind::Caution
+            } else {
+                ButtonKind::Proposal
+            };
+            pressed = ui.add(Button::new(b, kind).small()).clicked();
+        }
+    });
+    if let Some(n) = tk.note {
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("  {n}"))
+                    .font(t.font(t.text.small))
+                    .color(c.muted),
+            )
+            .wrap(),
+        );
+    }
+    if let Some(r) = tk.refusal {
+        super::Refused::new(r).note("Nothing was taken.").show(ui);
+    }
+    pressed
 }
 
 /// The proposal: a value in a box, the box that says there is none, or the choices to pick from.

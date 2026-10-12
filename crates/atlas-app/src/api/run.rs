@@ -200,6 +200,12 @@ impl App {
             }),
             Req::Carry { lib, nid, slug, .. } => self.carry(lib, nid, slug, None),
             Req::Paragraph { lib, nid, slug, id } => self.carry(lib, nid, slug, Some(id)),
+            Req::Take {
+                lib,
+                nid,
+                from,
+                offer,
+            } => self.take(lib, nid, from, offer),
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }

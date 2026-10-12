@@ -161,3 +161,20 @@ to it, the measurement its source.
 `pad_` followed by a field's offset in hex (`pad_34` at byte 52) is a mechanical name, like
 `field<offset>` and `unmeasured<offset>`: a measurement may back it. `pad_` and any other offset
 is a person's name and needs a source of a person's kind.
+
+## An entry taken from the other platform (ATL-66.7, decision-20)
+
+An entry taken from the other platform in one step (`Edit::Take`) is written whole: the other
+platform's entry as it applies at that platform's declared version, every key but `ready`,
+`note`, `when` and `from`, its sources as they were, and `from` naming the platform it was
+taken from: `from: "ps4"` in `names/ps5/<lib>.yaml`, its mirror `from: "ps5"` in
+`names/<lib>.yaml`. The structures bound to the function that this platform has no entry of are
+taken with it, written the same way. Being whole, the entry is checked as any entry is, against
+this platform's measurement; `from` records where it came from and takes nothing at check time
+in a PS4 file. In a PS5 file `ps4-abi check --ps4-names` still fills from the PS4 entry what the
+entry lacks (ps4-abi decision-29 §2b); a taken entry lacks nothing of it when it is taken, and a key
+the PS4 entry gains later is filled there alone (a question for the owner, ATL-66.7).
+
+| code | when |
+|---|---|
+| `bad-from` | a `from` that names no platform, or the file's own (a PS4 file's `"ps4"`, a PS5 file's `"ps5"`); it replaces `from-outside-ps5` |

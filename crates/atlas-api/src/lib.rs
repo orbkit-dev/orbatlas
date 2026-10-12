@@ -981,6 +981,12 @@ pub enum Edit {
     /// source it was laid with; its fields' names and types are proposed there, each with its
     /// source; the function's return type becomes a pointer to it, sourced by the measurement.
     MoveToStructures { layout: String },
+    /// ATL-66.7 (decision-20): the entry of `function` on the platform `from` the project holds,
+    /// as it applies there, written as this platform's entry, recorded as taken from `from`, its
+    /// sources kept, with the structures bound to its arguments that this platform has no entry
+    /// of ([`OtherSide::entry`]). Its own judgement (ready) and words (note) are not taken.
+    /// Refused where a measurement of this platform contradicts it, naming the measurement.
+    Take { function: FunctionId, from: String },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// The last edit of the session since the last save taken back (ATL-2.8).
@@ -993,7 +999,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 51] = [
+    pub const FAMILIES: [&'static str; 52] = [
         "function_name",
         "param",
         "returns",
@@ -1041,6 +1047,7 @@ impl Edit {
         "take_freebsd",
         "merge_ranges",
         "move_to_structures",
+        "take",
         "save",
         "undo",
         "redo",
@@ -1097,6 +1104,7 @@ impl Edit {
             Edit::TakeFreebsd { .. } => "take_freebsd",
             Edit::MergeRanges { .. } => "merge_ranges",
             Edit::MoveToStructures { .. } => "move_to_structures",
+            Edit::Take { .. } => "take",
             Edit::Save { .. } => "save",
             Edit::Undo => "undo",
             Edit::Redo => "redo",

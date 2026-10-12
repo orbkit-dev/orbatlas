@@ -69,6 +69,9 @@ pub struct FunctionView {
     pub see_also: String,
     /// An edit made from the card: once the steps after it answer, the card moves to the next step.
     advance: Option<FunctionId>,
+    /// ATL-66.7: a take refused, beside the side it was pressed on: the function, the platform
+    /// taken from, and why.
+    take_refused: Option<(FunctionId, String, String)>,
     /// The steps skipped for now (the viewer's own, kept with the app's settings).
     pub skipped: Skipped,
     pub refused: Option<CardRefused>,
@@ -128,9 +131,9 @@ pub(crate) struct Card {
     pub(crate) proposal: CardProposal,
     pub(crate) reason: String,
     pub(crate) notes: Vec<String>,
-    /// ATL-66.5: the function on each other platform: its label, words, whether it differs, and
-    /// each fact that differs.
-    pub(crate) sides: Vec<(String, String, bool, Vec<String>)>,
+    /// ATL-66.5: the function on each other platform: its label, words, whether it differs, each
+    /// fact that differs, and (ATL-66.7) its entry there offered to take, with a take's refusal.
+    pub(crate) sides: Vec<(crate::words::SideWords, Option<String>)>,
     pub(crate) source: Option<(Option<SourceKind>, String, bool, bool)>,
     pub(crate) input_title: String,
     pub(crate) inputs: Vec<(String, String, Option<String>)>,
@@ -174,12 +177,27 @@ impl Card {
     }
 }
 
-/// ATL-66.5: `f` on each other platform the project holds, as the card draws it; nothing while it
-/// is asked or where it is refused.
-fn sides_of(atlas: &dyn Atlas, f: &FunctionId) -> Vec<(String, String, bool, Vec<String>)> {
+/// ATL-66.5: `f` on each other platform the project holds, as the card draws it, with the refusal
+/// of a take from it (ATL-66.7) where one was refused; nothing while it is asked or where it is
+/// refused.
+fn sides_of(
+    atlas: &dyn Atlas,
+    f: &FunctionId,
+    refused: Option<&(FunctionId, String, String)>,
+) -> Vec<(crate::words::SideWords, Option<String>)> {
     atlas
         .other_sides(atlas.revision(), f)
-        .map(|sides| sides.iter().map(crate::words::other_side).collect())
+        .map(|sides| {
+            sides
+                .iter()
+                .map(|s| {
+                    let why = refused
+                        .filter(|(g, p, _)| g == f && *p == s.platform)
+                        .map(|(_, _, why)| why.clone());
+                    (crate::words::other_side(s), why)
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -246,6 +264,7 @@ impl FunctionView {
             self.advance = None;
             self.refused = None;
             self.picked = None;
+            self.take_refused = None;
             self.before = None;
             self.ticks = None;
             self.point_at.clear();
@@ -425,7 +444,7 @@ impl FunctionView {
                             &evidence,
                             pull.as_ref().filter(|_| !typed_one),
                         );
-                        card.sides = sides_of(atlas, &f);
+                        card.sides = sides_of(atlas, &f, self.take_refused.as_ref());
                         // ATL-55.11: what the palette offers of the card, and what it asked.
                         self.offered = crate::views::palette::Here {
                             function: Some(steps.name.clone()),
@@ -471,8 +490,13 @@ impl FunctionView {
                         };
                         self.asked = None;
                         let mut card = self.done_card(&steps);
-                        card.sides = sides_of(atlas, &f);
-                        draw(ui, &card, egui::Id::new(("step-card", &f, "done")));
+                        card.sides = sides_of(atlas, &f, self.take_refused.as_ref());
+                        // ATL-66.7: a take is the card's one action once every step is done.
+                        if let Some(StepCardAction::Take(k)) =
+                            draw(ui, &card, egui::Id::new(("step-card", &f, "done")))
+                        {
+                            self.take(&f, k, atlas);
+                        }
                         None
                     }
                 };
@@ -1429,6 +1453,7 @@ impl FunctionView {
                     self.refused = None;
                 }
             }
+            StepCardAction::Take(k) => self.take(&steps.function, k, atlas),
             StepCardAction::Pick(k) => self.picked = Some((key, k)),
             StepCardAction::Fix(k) => {
                 let takes = fill.take.is_some();
@@ -1442,6 +1467,29 @@ impl FunctionView {
                     self.editing = None;
                     self.refused = None;
                 }
+            }
+        }
+    }
+
+    /// ATL-66.7: the entry of the other platform at `k` of `f`'s sides taken, one command against
+    /// the revision now; refused, the refusal stays beside that side.
+    fn take(&mut self, f: &FunctionId, k: usize, atlas: &mut dyn Atlas) {
+        let Some(side) = atlas
+            .other_sides(atlas.revision(), f)
+            .ok()
+            .and_then(|s| s.into_iter().nth(k))
+        else {
+            return;
+        };
+        let against = atlas.revision();
+        let edit = Edit::Take {
+            function: f.clone(),
+            from: side.platform.clone(),
+        };
+        match atlas.command(Command { against, edit }) {
+            Ok(_) => self.take_refused = None,
+            Err(r) => {
+                self.take_refused = Some((f.clone(), side.platform, crate::words::refusal(&r)));
             }
         }
     }
@@ -1951,11 +1999,18 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
     let sides: Vec<crate::blocks::Side> = c
         .sides
         .iter()
-        .map(|(platform, words, differs, facts)| crate::blocks::Side {
-            platform,
-            words,
-            differs: *differs,
-            facts,
+        .map(|(s, refused)| crate::blocks::Side {
+            platform: &s.label,
+            words: &s.words,
+            differs: s.differs,
+            facts: &s.facts,
+            take: s.take.as_ref().map(|t| crate::blocks::SideTake {
+                holds: &t.holds,
+                button: t.button.as_deref(),
+                replaces: t.replaces,
+                note: t.note.as_deref(),
+                refusal: refused.as_deref(),
+            }),
         })
         .collect();
     let mut card = StepCard::new(&c.kicker, &c.question, &c.reason)

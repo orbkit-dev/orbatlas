@@ -1,0 +1,142 @@
+//! ATL-66.7 (decision-20, an entry taken across platforms in one step) over the recording of
+//! tiny's project measured on PS4 and PS5 (atlas_fake::Fake::both): where the other platform's
+//! entry of a function is offered, the step card says what it holds beside that side, and one
+//! button takes it; taken, the side says so and offers it no more; a take PS5's measurement
+//! refuses is said in place, nothing taken. Every check with its control.
+
+mod support;
+
+use atlas_api::FunctionId;
+use atlas_fake::Fake;
+use atlas_ui::{words, AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use support::{harness_of, has, shot};
+
+type H = Harness<'static, AtlasUi>;
+
+/// The functions the recording is about, by their NIDs (atlas_app::tiny's TAKE_FROM_PS5,
+/// sceTinyStateSet; TAKE_REFUSED, sceTinyTakesMode; TINY_PAGE, sceTinyTakesPath; and
+/// sceTinyTakesBuffer, which both platforms name otherwise). atlas-ui hashes no name.
+const FROM_PS5: &str = "daSK3+x2RDQ";
+const REFUSED: &str = "Zvyo9tPRsR8";
+const PAGE: &str = "MJ0kZzetO8g";
+const BUFFER: &str = "y8KQ-PJxzxI";
+
+fn id(nid: &str) -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: nid.into(),
+    }
+}
+
+/// The step card of `name`, on `platform`.
+fn card(name: &str, platform: &str) -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::both()));
+    if platform != "ps4" {
+        app.select_platform(platform);
+    }
+    let mut h = harness_of(app);
+    h.run_steps(6);
+    h.state_mut().show_tab(Tab::Code);
+    h.state_mut().sel.function = Some(id(name));
+    h.run_steps(6);
+    h.state_mut().show_tab(Tab::Steps);
+    h.run_steps(8);
+    h
+}
+
+fn take_button(h: &H, platform: &str) -> bool {
+    h.query_all_by_role_and_label(Role::Button, &words::take_button(platform))
+        .next()
+        .is_some()
+}
+
+fn press(h: &mut H, platform: &str) {
+    h.query_all_by_role_and_label(Role::Button, &words::take_button(platform))
+        .next()
+        .unwrap_or_else(|| panic!("no {platform:?} take offered"))
+        .click();
+    h.run_steps(8);
+}
+
+fn says(h: &H, words: &str) -> bool {
+    h.query_all_by_label_contains(words).next().is_some()
+}
+
+fn here(h: &H, name: &str) -> Option<atlas_api::HereHolds> {
+    let a = &h.state().atlas;
+    a.other_sides(a.revision(), &id(name))
+        .ok()?
+        .into_iter()
+        .find_map(|s| s.entry)
+        .map(|e| e.here)
+}
+
+/// AC #1, PS5 to PS4: the entry PS5 settled for sceTinyStateSet, which PS4 has none of, is offered
+/// on PS4's card and taken by its one button; taken, the side says so and offers no button. The
+/// control: sceTinyTakesMode, which PS5 has no entry of, offers nothing.
+#[test]
+fn the_other_platform_s_entry_is_taken_from_the_step_card_in_one_click() {
+    let mut h = card(FROM_PS5, "ps4");
+    assert!(has(&h, "PS5 7.00"), "no other platform on the card");
+    assert!(
+        says(&h, "its entry there: the return type, 1 parameter"),
+        "what the entry holds is not said"
+    );
+    assert!(take_button(&h, "ps5"), "the take is not offered");
+    shot(&mut h, "take-offered");
+    press(&mut h, "ps5");
+    shot(&mut h, "take-taken");
+    assert_eq!(here(&h, FROM_PS5), Some(atlas_api::HereHolds::Taken));
+    assert!(!take_button(&h, "ps5"), "offered again once taken");
+    assert!(
+        says(&h, "This platform's entry is PS5's, taken"),
+        "the side does not say it is taken"
+    );
+    assert!(
+        says(&h, "PS5's entry taken, its sources kept"),
+        "the strip does not say what the take did"
+    );
+    // Control: no entry there, nothing offered.
+    let h = card(REFUSED, "ps4");
+    assert!(has(&h, "PS5 7.00"));
+    assert!(!take_button(&h, "ps5"));
+}
+
+/// Where this platform has an entry of its own, the take says it replaces it. The control is the
+/// card above, whose take adds to nothing.
+#[test]
+fn a_take_over_this_platform_s_own_entry_says_it_replaces_it() {
+    let mut h = card(BUFFER, "ps4");
+    assert!(take_button(&h, "ps5"));
+    shot(&mut h, "take-replaces");
+    assert!(says(&h, "Replaces this platform's own entry with PS5's"));
+    let h = card(FROM_PS5, "ps4");
+    assert!(!says(&h, "Replaces this platform's own entry"));
+}
+
+/// AC #1, PS4 to PS5, refused: PS5 measures sceTinyTakesMode with a floor of two arguments, so
+/// PS4's entry of one is refused, in place beside the side, naming the measurement, and nothing
+/// is taken. The control: PS4's sceTinyTakesPath is taken on PS5.
+#[test]
+fn a_take_the_measurement_refuses_is_said_in_place_and_nothing_is_taken() {
+    let mut h = card(REFUSED, "ps5");
+    assert!(has(&h, "PS4 11.00"), "no other platform on the PS5 card");
+    let at = h.state().atlas.revision();
+    press(&mut h, "ps4");
+    shot(&mut h, "take-refused");
+    assert!(
+        says(&h, "measured integer lower bound is 2"),
+        "the refusal does not name the measurement"
+    );
+    assert!(has(&h, "Nothing was taken."));
+    assert_eq!(h.state().atlas.revision(), at, "a refused take moved");
+    assert_eq!(here(&h, REFUSED), Some(atlas_api::HereHolds::Nothing));
+    // Control: an entry PS5's measurement holds is taken.
+    let mut h = card(PAGE, "ps5");
+    press(&mut h, "ps4");
+    assert_eq!(here(&h, PAGE), Some(atlas_api::HereHolds::Taken));
+    assert!(!says(&h, "measured integer lower bound"));
+}
