@@ -163,7 +163,7 @@ Covered: ATL-59.16, done: `ListingLine::note_at` and `notes`, the column beside 
 App: only "shares a structure, a family of names or a caller". Stage ATL-55.8.
 Backend: the reason per proposed page as a fact naming what is shared.
 Proposed: *A proposed SEE ALSO page says what it shares, by name.*
-Covered: ATL-59.17, done: `SeeAlsoWhy`, the page matched or the start of the name shared; the tool proposes by name, not by caller, as the board says.
+Covered: ATL-59.17, done: `SeeAlsoWhy`, the page matched or the start of the name shared; ATL-63, done: a start longer than the prefix the library shares, to a word boundary, and the functions a caller calls with it, the caller named (`SeeAlsoWhy::Caller`, redesign.md 12.10-12.11).
 
 ### Wording from facts
 

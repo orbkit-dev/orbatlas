@@ -6,9 +6,11 @@
 //! The index is atlas-measure's `xrefs`, built on first use and cached outside the repository. ⚠ Nothing
 //! here is written anywhere: a caller's code, like the function's own, is shown and dropped.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use atlas_choices::see_also::callers::SharedCaller;
 use atlas_decomp::listing::{Line, Naming};
 use atlas_measure::xrefs::{self, Index, Run, Site};
 use serde::Serialize;
@@ -134,11 +136,16 @@ fn labels_in(
     labels: &BTreeMap<u64, String>,
     image: &xrefs::Image,
 ) -> BTreeMap<u64, String> {
-    if !own_image.is_empty() && image.sha256 == own_image {
+    if is_own(own_image, image) {
         labels.clone()
     } else {
         BTreeMap::new()
     }
+}
+
+/// Whether `image` is the library's own, the one it was measured from (`own_image`, its sha256).
+fn is_own(own_image: &str, image: &xrefs::Image) -> bool {
+    !own_image.is_empty() && image.sha256 == own_image
 }
 
 /// The function `start` of an image as a row or a title shows it: its label, or `fn_<start>`.
@@ -147,6 +154,23 @@ fn function_name(labels: &BTreeMap<u64, String>, start: u64) -> String {
         .get(&start)
         .cloned()
         .unwrap_or_else(|| format!("fn_{start:x}"))
+}
+
+/// Each function of a library, by NID, to the callers that call it, each named as a caller's title
+/// names it (`<corpus>/<image> <function>`): what SEE ALSO's shared caller is chosen from (ATL-63).
+pub type Callers = BTreeMap<String, BTreeSet<String>>;
+
+/// A caller as [`Callers`] names it: the function the site lies in, in its image of its corpus.
+fn caller_id(image: &xrefs::Image, function: &str) -> String {
+    format!("{}/{} {function}", image.corpus, image.label)
+}
+
+/// The callers read for a library, by the library, its own image and the labels naming its callers
+/// in it, and the shared callers chosen from them for each function asked.
+struct CallersRead {
+    key: (String, String, BTreeMap<u64, String>),
+    map: Callers,
+    proposed: BTreeMap<String, Arc<Vec<SharedCaller>>>,
 }
 
 /// The run file of each corpus: its id, its path and its document.
@@ -163,6 +187,8 @@ pub struct Xrefs {
     /// The run files of the library they were read for, by its image's sha256 (ATL-38): read once,
     /// not for every site listed; measured/ changed under the session opens another workbench.
     runs: Option<((String, String), Runs)>,
+    /// The callers of the library's functions and what was chosen from them (ATL-63).
+    callers: Option<CallersRead>,
 }
 
 impl Xrefs {
@@ -171,6 +197,7 @@ impl Xrefs {
             config,
             index: None,
             runs: None,
+            callers: None,
         }
     }
 
@@ -227,17 +254,92 @@ impl Xrefs {
         Ok((files, own_image, session.labels_of(session.measured())))
     }
 
-    /// Every site of `nid` of `session`'s current library, or why there is none.
-    pub fn sites(&mut self, session: &Session, nid: &str) -> Result<Sites, String> {
-        let library = session.library().to_string();
+    /// The index for the platform and firmware `session`'s image was measured on.
+    fn index_of(&mut self, session: &Session) -> Result<(&Index, Option<f64>), String> {
         let image = &session.measured()["image"];
         let firmware = image["firmware"].as_str().unwrap_or("").to_string();
         let platform = image["platform"]
             .as_str()
             .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
             .to_string();
+        self.index(&platform, &firmware)
+    }
+
+    /// Each function `session`'s current library measures, by NID, to the callers whose sites
+    /// call it (ATL-63), a caller named as its code's title names it; a site in no function is
+    /// no caller. Read once for the library and the labels that name its callers, from the index
+    /// [`Self::sites`] lists, so an edit that leaves them is answered from what was read.
+    fn callers(&mut self, session: &Session) -> Result<&mut CallersRead, String> {
+        let (_, own_image, labels) = self.context(session)?;
+        let key = (session.library().to_string(), own_image, labels);
+        if self.callers.as_ref().is_none_or(|c| c.key != key) {
+            let (index, _) = self.index_of(session)?;
+            let (library, own_image, labels) = (&key.0, &key.1, &key.2);
+            let none = BTreeMap::new();
+            let mut named: BTreeMap<(u32, u64), String> = BTreeMap::new();
+            let mut map = Callers::new();
+            for nid in session.measured()["functions"]
+                .as_object()
+                .into_iter()
+                .flat_map(|f| f.keys())
+            {
+                let mut set = BTreeSet::new();
+                for s in index.sites.get(nid).into_iter().flatten() {
+                    if index.library(s).is_some_and(|l| l != library) {
+                        continue;
+                    }
+                    let Some((start, _)) = s.function() else {
+                        continue;
+                    };
+                    let id = named.entry((s.image, start)).or_insert_with(|| {
+                        let image = &index.images[s.image as usize];
+                        let labels = if is_own(own_image, image) {
+                            labels
+                        } else {
+                            &none
+                        };
+                        caller_id(image, &function_name(labels, start))
+                    });
+                    set.insert(id.clone());
+                }
+                map.insert(nid.clone(), set);
+            }
+            self.callers = Some(CallersRead {
+                key,
+                map,
+                proposed: BTreeMap::new(),
+            });
+        }
+        self.callers.as_mut().ok_or_else(|| "no callers".into())
+    }
+
+    /// The functions of `session`'s current library that share a caller with `nid`, the narrowest
+    /// shared caller named, most shared first (`atlas_choices::see_also::callers`, ATL-63): every
+    /// one, uncut, for SEE ALSO to keep those it may name. Chosen once per function for the
+    /// callers read.
+    pub fn shared_callers(
+        &mut self,
+        session: &Session,
+        nid: &str,
+    ) -> Result<Arc<Vec<SharedCaller>>, String> {
+        let read = self.callers(session)?;
+        if let Some(p) = read.proposed.get(nid) {
+            return Ok(Arc::clone(p));
+        }
+        let p = Arc::new(atlas_choices::see_also::callers::shared_caller_proposals(
+            nid,
+            &read.map,
+            usize::MAX,
+        ));
+        read.proposed.insert(nid.to_string(), Arc::clone(&p));
+        Ok(p)
+    }
+
+    /// Every site of `nid` of `session`'s current library, or why there is none.
+    pub fn sites(&mut self, session: &Session, nid: &str) -> Result<Sites, String> {
+        let library = session.library().to_string();
         let (files, own_image, labels) = self.context(session)?;
-        let (index, took) = self.index(&platform, &firmware)?;
+        let (index, took) = self.index_of(session)?;
         let shown = session
             .functions()
             .into_iter()
@@ -341,11 +443,13 @@ impl Xrefs {
             .and_then(|l| l.iter().position(|l| l.address == Some(site.at)));
         Ok(Caller {
             title: format!(
-                "{}/{} {} — the call at {:#x}, from your own image, never saved",
-                image.corpus,
-                image.label,
-                site.function()
-                    .map_or_else(String::new, |(f, _)| function_name(&labels, f)),
+                "{} — the call at {:#x}, from your own image, never saved",
+                caller_id(
+                    image,
+                    &site
+                        .function()
+                        .map_or_else(String::new, |(f, _)| function_name(&labels, f))
+                ),
                 site.at
             ),
             run,

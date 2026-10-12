@@ -272,8 +272,12 @@ pub enum SeeAlsoWhy {
     /// person pointed at it.
     Matched { tree: String, by_person: bool },
     /// A function the headers declare whose name starts as the function's does: the start they
-    /// share, empty where they share none.
+    /// share, to a word boundary and longer than the prefix the library's names share (ATL-63).
     NameStart { start: String },
+    /// A function the headers declare that a caller calls with the function (ATL-63): of the
+    /// callers both share, the one that calls the fewest of the library's functions, named as
+    /// its code's title names it (`<corpus>/<image> <function>`).
+    Caller { caller: String },
 }
 
 /// ATL-59.17: a page proposed for SEE ALSO (`sceKernelRmdir(3)`) and why.

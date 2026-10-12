@@ -1543,11 +1543,11 @@ fn see_also_said(why: &atlas_api::SeeAlsoWhy) -> String {
         atlas_api::SeeAlsoWhy::Matched { tree, .. } => {
             format!("the FreeBSD page a person pointed at for it, in {tree}")
         }
-        atlas_api::SeeAlsoWhy::NameStart { start } if start.is_empty() => {
-            "a declared function, one of those whose names start most like its own".into()
-        }
         atlas_api::SeeAlsoWhy::NameStart { start } => {
             format!("a declared function whose name starts as its own does: {start}")
+        }
+        atlas_api::SeeAlsoWhy::Caller { caller } => {
+            format!("a declared function that {caller} calls with it")
         }
     }
 }

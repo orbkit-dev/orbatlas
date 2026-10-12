@@ -902,7 +902,7 @@ impl App {
                     .as_ref()
                     .map(atlas_generate::reader::entry_view))
             }),
-            see_also: self.on_function(lib, nid, |wb| Ok(wb.session.see_also_why(nid))),
+            see_also: self.on_function(lib, nid, |wb| Ok(wb.see_also_why(nid))),
             freebsd: self.on_function(lib, nid, |wb| Ok(wb.freebsd_pages(nid, MAN_WIDTH))),
             arity: self.on_function(lib, nid, |wb| {
                 wb.session

@@ -17,6 +17,11 @@ use atlas_shared::nid;
 /// tiny and its caller in a module cache and a corpus under `dir`, tiny measured with its callers
 /// swept over the system modules, and the workbench over it with the cross-references looking there.
 fn wb(dir: &Path) -> Workbench {
+    wb_named(dir, None)
+}
+
+/// [`wb`], with the names file `names`.
+fn wb_named(dir: &Path, names: Option<&str>) -> Workbench {
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let tiny = support::sce_module::build(&dir.join("build"), &flags).expect("tiny.c builds");
     let caller = support::sce_module::build_caller(&dir.join("build")).expect("the caller builds");
@@ -37,7 +42,7 @@ fn wb(dir: &Path) -> Workbench {
         atlas_measure::ingest::ingest(&lib.join("libSceTiny.sprx"), &options).expect("ingests");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    let session = Session::from_parts(path, measured, None)
+    let session = Session::from_parts(path, measured, names)
         .expect("opens")
         .with_tools(support::tools().clone());
     Workbench::new(session).with_xrefs(Xrefs::new(Config {
@@ -128,5 +133,70 @@ fn the_sites_are_listed_and_a_callers_code_opens_at_the_call() {
     let none = wb.sites(&nid("fnNoArgs")).expect("lists");
     assert!(none.rows.is_empty());
     assert!(none.title().starts_with("0 site(s) of"), "{}", none.title());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// tiny's names file WRITTEN FOR THE TEST: two of the functions tiny_caller.c's second caller
+/// calls together, and one nothing calls.
+const NAMES: &str = r#"schema: "ps4-abi-names/1"
+library: "libSceTiny"
+
+functions:
+- function: "sceTinyTakesPath"
+- function: "sceTinyPassesSecond"
+- function: "fnNoArgs"
+"#;
+
+/// ATL-63: SEE ALSO proposes a declared function a caller calls with this one, the caller named as
+/// the sites name it. The controls: without the cross-references nothing is proposed by a caller,
+/// and a function nothing calls shares no caller.
+#[test]
+fn see_also_proposes_a_function_that_shares_a_caller_the_caller_named() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-see-also-callers-{}", std::process::id()));
+    let mut wb = wb_named(&dir, Some(NAMES));
+    let why = wb.see_also_why(&nid("sceTinyTakesPath"));
+    let by_caller: Vec<(&str, &str)> = why
+        .iter()
+        .filter_map(|p| match &p.why {
+            atlas_api::SeeAlsoWhy::Caller { caller } => Some((p.page.as_str(), caller.as_str())),
+            _ => None,
+        })
+        .collect();
+    let [(page, caller)] = by_caller.as_slice() else {
+        panic!("{why:?}");
+    };
+    assert_eq!("sceTinyPassesSecond(3)", *page);
+    // The caller is a function that calls both, as their sites name it.
+    let named = |f: &str, wb: &mut Workbench| -> Vec<String> {
+        wb.sites(&nid(f))
+            .expect("lists")
+            .rows
+            .iter()
+            .map(|r| format!("{}/{} {}", r.corpus, r.image, r.function))
+            .collect()
+    };
+    assert!(
+        named("sceTinyTakesPath", &mut wb)
+            .iter()
+            .any(|c| c == caller),
+        "{caller}"
+    );
+    assert!(
+        named("sceTinyPassesSecond", &mut wb)
+            .iter()
+            .any(|c| c == caller),
+        "{caller}"
+    );
+    // The control: a function nothing calls is proposed by no caller.
+    assert!(!wb
+        .see_also_why(&nid("fnNoArgs"))
+        .iter()
+        .any(|p| matches!(p.why, atlas_api::SeeAlsoWhy::Caller { .. })));
+    // The control: without the cross-references, no caller is named.
+    wb.xrefs = None;
+    assert!(!wb
+        .see_also_why(&nid("sceTinyTakesPath"))
+        .iter()
+        .any(|p| matches!(p.why, atlas_api::SeeAlsoWhy::Caller { .. })));
     std::fs::remove_dir_all(&dir).ok();
 }

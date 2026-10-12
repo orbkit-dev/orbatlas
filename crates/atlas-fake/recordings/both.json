@@ -15092,7 +15092,7 @@
           "take": {
             "value": "sceTinyTakesBuffer(3)",
             "from": [
-              "a declared function whose name starts as its own does: sceTinyTakes"
+              "a declared function that system/libSceTiny.sprx fn_640 calls with it"
             ],
             "edit": {
               "edit": "see_also",
@@ -15107,8 +15107,8 @@
               {
                 "by": "shares",
                 "why": {
-                  "why": "name_start",
-                  "start": "sceTinyTakes"
+                  "why": "caller",
+                  "caller": "system/libSceTiny.sprx fn_640"
                 }
               }
             ],
@@ -15459,7 +15459,7 @@
           "take": {
             "value": "sceTinyTakesMode(3)",
             "from": [
-              "a declared function whose name starts as its own does: sceTinyTakes"
+              "a declared function that system/libSceTiny.sprx fn_640 calls with it"
             ],
             "edit": {
               "edit": "see_also",
@@ -15474,8 +15474,8 @@
               {
                 "by": "shares",
                 "why": {
-                  "why": "name_start",
-                  "start": "sceTinyTakes"
+                  "why": "caller",
+                  "caller": "system/libSceTiny.sprx fn_640"
                 }
               }
             ],
@@ -29797,38 +29797,14 @@
               "fact": {
                 "fact": "see_also",
                 "pages": [
-                  "sceTinyTakesBuffer(3)",
-                  "sceTinyTakesPath(3)",
-                  "sceTinyErrnoWrapper(3)",
-                  "sceTinyStateGet(3)"
+                  "sceTinyTakesBuffer(3)"
                 ],
                 "why": [
                   {
                     "page": "sceTinyTakesBuffer(3)",
                     "why": {
-                      "why": "name_start",
-                      "start": "sceTinyTakes"
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesPath(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTinyTakes"
-                    }
-                  },
-                  {
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
+                      "why": "caller",
+                      "caller": "system/libSceTiny.sprx fn_640"
                     }
                   }
                 ]
@@ -30361,38 +30337,14 @@
               "fact": {
                 "fact": "see_also",
                 "pages": [
-                  "sceTinyTakesMode(3)",
-                  "sceTinyTakesPath(3)",
-                  "sceTinyErrnoWrapper(3)",
-                  "sceTinyStateGet(3)"
+                  "sceTinyTakesMode(3)"
                 ],
                 "why": [
                   {
                     "page": "sceTinyTakesMode(3)",
                     "why": {
-                      "why": "name_start",
-                      "start": "sceTinyTakes"
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesPath(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTinyTakes"
-                    }
-                  },
-                  {
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
+                      "why": "caller",
+                      "caller": "system/libSceTiny.sprx fn_640"
                     }
                   }
                 ]
@@ -30788,50 +30740,7 @@
             {
               "fact": {
                 "fact": "see_also",
-                "pages": [
-                  "sceTinyErrnoWrapper(3)",
-                  "sceTinyStateGet(3)",
-                  "sceTinyTakesBuffer(3)",
-                  "sceTinyTakesMode(3)",
-                  "sceTinyTakesPath(3)"
-                ],
-                "why": [
-                  {
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesBuffer(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesMode(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesPath(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  }
-                ]
+                "pages": []
               },
               "origin": "measured"
             },
@@ -31490,11 +31399,7 @@
               "fact": {
                 "fact": "see_also",
                 "pages": [
-                  "sceTinyTakesPath(2)",
-                  "sceTinyTakesBuffer(3)",
-                  "sceTinyTakesMode(3)",
-                  "sceTinyErrnoWrapper(3)",
-                  "sceTinyStateGet(3)"
+                  "sceTinyTakesPath(2)"
                 ],
                 "why": [
                   {
@@ -31503,34 +31408,6 @@
                       "why": "matched",
                       "tree": "synthetic",
                       "by_person": false
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesBuffer(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTinyTakes"
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesMode(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTinyTakes"
-                    }
-                  },
-                  {
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
                     }
                   }
                 ]
@@ -32065,11 +31942,7 @@
               "fact": {
                 "fact": "see_also",
                 "pages": [
-                  "sceTinyErrnoWrapper(2)",
-                  "sceTinyStateGet(3)",
-                  "sceTinyTakesBuffer(3)",
-                  "sceTinyTakesMode(3)",
-                  "sceTinyTakesPath(3)"
+                  "sceTinyErrnoWrapper(2)"
                 ],
                 "why": [
                   {
@@ -32078,34 +31951,6 @@
                       "why": "matched",
                       "tree": "synthetic",
                       "by_person": false
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesBuffer(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesMode(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesPath(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": "sceTiny"
                     }
                   }
                 ]
@@ -32612,50 +32457,7 @@
             {
               "fact": {
                 "fact": "see_also",
-                "pages": [
-                  "sceTinyErrnoWrapper(3)",
-                  "sceTinyStateGet(3)",
-                  "sceTinyTakesBuffer(3)",
-                  "sceTinyTakesMode(3)",
-                  "sceTinyTakesPath(3)"
-                ],
-                "why": [
-                  {
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesBuffer(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesMode(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesPath(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  }
-                ]
+                "pages": []
               },
               "origin": "measured"
             },
@@ -33170,50 +32972,7 @@
             {
               "fact": {
                 "fact": "see_also",
-                "pages": [
-                  "sceTinyErrnoWrapper(3)",
-                  "sceTinyStateGet(3)",
-                  "sceTinyTakesBuffer(3)",
-                  "sceTinyTakesMode(3)",
-                  "sceTinyTakesPath(3)"
-                ],
-                "why": [
-                  {
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyStateGet(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesBuffer(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesMode(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  },
-                  {
-                    "page": "sceTinyTakesPath(3)",
-                    "why": {
-                      "why": "name_start",
-                      "start": ""
-                    }
-                  }
-                ]
+                "pages": []
               },
               "origin": "measured"
             },
@@ -33771,38 +33530,14 @@
             "see_also": {
               "listed": [],
               "proposed": [
-                "sceTinyTakesBuffer(3)",
-                "sceTinyTakesPath(3)",
-                "sceTinyErrnoWrapper(3)",
-                "sceTinyStateGet(3)"
+                "sceTinyTakesBuffer(3)"
               ],
               "why": [
                 {
                   "page": "sceTinyTakesBuffer(3)",
                   "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
-                  }
-                },
-                {
-                  "page": "sceTinyTakesPath(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
-                  }
-                },
-                {
-                  "page": "sceTinyErrnoWrapper(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
+                    "why": "caller",
+                    "caller": "system/libSceTiny.sprx fn_640"
                   }
                 }
               ]
@@ -33813,7 +33548,7 @@
             "take": {
               "value": "sceTinyTakesBuffer(3)",
               "from": [
-                "a declared function whose name starts as its own does: sceTinyTakes"
+                "a declared function that system/libSceTiny.sprx fn_640 calls with it"
               ],
               "edit": {
                 "edit": "see_also",
@@ -33828,8 +33563,8 @@
                 {
                   "by": "shares",
                   "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
+                    "why": "caller",
+                    "caller": "system/libSceTiny.sprx fn_640"
                   }
                 }
               ],
@@ -34213,38 +33948,14 @@
             "see_also": {
               "listed": [],
               "proposed": [
-                "sceTinyTakesMode(3)",
-                "sceTinyTakesPath(3)",
-                "sceTinyErrnoWrapper(3)",
-                "sceTinyStateGet(3)"
+                "sceTinyTakesMode(3)"
               ],
               "why": [
                 {
                   "page": "sceTinyTakesMode(3)",
                   "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
-                  }
-                },
-                {
-                  "page": "sceTinyTakesPath(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
-                  }
-                },
-                {
-                  "page": "sceTinyErrnoWrapper(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
+                    "why": "caller",
+                    "caller": "system/libSceTiny.sprx fn_640"
                   }
                 }
               ]
@@ -34255,7 +33966,7 @@
             "take": {
               "value": "sceTinyTakesMode(3)",
               "from": [
-                "a declared function whose name starts as its own does: sceTinyTakes"
+                "a declared function that system/libSceTiny.sprx fn_640 calls with it"
               ],
               "edit": {
                 "edit": "see_also",
@@ -34270,8 +33981,8 @@
                 {
                   "by": "shares",
                   "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
+                    "why": "caller",
+                    "caller": "system/libSceTiny.sprx fn_640"
                   }
                 }
               ],
@@ -34579,50 +34290,7 @@
             "carry": [],
             "see_also": {
               "listed": [],
-              "proposed": [
-                "sceTinyErrnoWrapper(3)",
-                "sceTinyStateGet(3)",
-                "sceTinyTakesBuffer(3)",
-                "sceTinyTakesMode(3)",
-                "sceTinyTakesPath(3)"
-              ],
-              "why": [
-                {
-                  "page": "sceTinyErrnoWrapper(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesBuffer(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesMode(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesPath(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                }
-              ]
+              "proposed": []
             },
             "ready": null,
             "suggestions": [],
@@ -35011,11 +34679,7 @@
             "see_also": {
               "listed": [],
               "proposed": [
-                "sceTinyTakesPath(2)",
-                "sceTinyTakesBuffer(3)",
-                "sceTinyTakesMode(3)",
-                "sceTinyErrnoWrapper(3)",
-                "sceTinyStateGet(3)"
+                "sceTinyTakesPath(2)"
               ],
               "why": [
                 {
@@ -35024,34 +34688,6 @@
                     "why": "matched",
                     "tree": "synthetic",
                     "by_person": false
-                  }
-                },
-                {
-                  "page": "sceTinyTakesBuffer(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
-                  }
-                },
-                {
-                  "page": "sceTinyTakesMode(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTinyTakes"
-                  }
-                },
-                {
-                  "page": "sceTinyErrnoWrapper(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
                   }
                 }
               ]
@@ -35584,11 +35220,7 @@
             "see_also": {
               "listed": [],
               "proposed": [
-                "sceTinyErrnoWrapper(2)",
-                "sceTinyStateGet(3)",
-                "sceTinyTakesBuffer(3)",
-                "sceTinyTakesMode(3)",
-                "sceTinyTakesPath(3)"
+                "sceTinyErrnoWrapper(2)"
               ],
               "why": [
                 {
@@ -35597,34 +35229,6 @@
                     "why": "matched",
                     "tree": "synthetic",
                     "by_person": false
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
-                  }
-                },
-                {
-                  "page": "sceTinyTakesBuffer(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
-                  }
-                },
-                {
-                  "page": "sceTinyTakesMode(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
-                  }
-                },
-                {
-                  "page": "sceTinyTakesPath(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": "sceTiny"
                   }
                 }
               ]
@@ -36015,50 +35619,7 @@
             "carry": [],
             "see_also": {
               "listed": [],
-              "proposed": [
-                "sceTinyErrnoWrapper(3)",
-                "sceTinyStateGet(3)",
-                "sceTinyTakesBuffer(3)",
-                "sceTinyTakesMode(3)",
-                "sceTinyTakesPath(3)"
-              ],
-              "why": [
-                {
-                  "page": "sceTinyErrnoWrapper(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesBuffer(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesMode(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesPath(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                }
-              ]
+              "proposed": []
             },
             "ready": null,
             "suggestions": [],
@@ -36439,50 +36000,7 @@
             "carry": [],
             "see_also": {
               "listed": [],
-              "proposed": [
-                "sceTinyErrnoWrapper(3)",
-                "sceTinyStateGet(3)",
-                "sceTinyTakesBuffer(3)",
-                "sceTinyTakesMode(3)",
-                "sceTinyTakesPath(3)"
-              ],
-              "why": [
-                {
-                  "page": "sceTinyErrnoWrapper(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyStateGet(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesBuffer(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesMode(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                },
-                {
-                  "page": "sceTinyTakesPath(3)",
-                  "why": {
-                    "why": "name_start",
-                    "start": ""
-                  }
-                }
-              ]
+              "proposed": []
             },
             "ready": null,
             "suggestions": [],
@@ -127006,32 +126524,7 @@
                 "position": null,
                 "form": true,
                 "open": [],
-                "notes": [],
-                "take": {
-                  "value": "sceTinyErrnoWrapper(3)",
-                  "from": [
-                    "a declared function whose name starts as its own does: sceTiny"
-                  ],
-                  "edit": {
-                    "edit": "see_also",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "y8KQ-PJxzxI"
-                    },
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "listed": true
-                  },
-                  "by": [
-                    {
-                      "by": "shares",
-                      "why": {
-                        "why": "name_start",
-                        "start": "sceTiny"
-                      }
-                    }
-                  ],
-                  "origin": "measured"
-                }
+                "notes": []
               },
               {
                 "label": "ready",
@@ -127363,32 +126856,7 @@
                 "position": null,
                 "form": true,
                 "open": [],
-                "notes": [],
-                "take": {
-                  "value": "sceTinyErrnoWrapper(3)",
-                  "from": [
-                    "a declared function whose name starts as its own does: sceTiny"
-                  ],
-                  "edit": {
-                    "edit": "see_also",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "daSK3+x2RDQ"
-                    },
-                    "page": "sceTinyErrnoWrapper(3)",
-                    "listed": true
-                  },
-                  "by": [
-                    {
-                      "by": "shares",
-                      "why": {
-                        "why": "name_start",
-                        "start": "sceTiny"
-                      }
-                    }
-                  ],
-                  "origin": "measured"
-                }
+                "notes": []
               },
               {
                 "label": "ready",
@@ -138841,30 +138309,14 @@
                     "fact": {
                       "fact": "see_also",
                       "pages": [
-                        "sceTinyErrnoWrapper(3)",
-                        "sceTinyStateSet(3)",
                         "sceTinyTakesBuffer(3)"
                       ],
                       "why": [
                         {
-                          "page": "sceTinyErrnoWrapper(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        },
-                        {
-                          "page": "sceTinyStateSet(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        },
-                        {
                           "page": "sceTinyTakesBuffer(3)",
                           "why": {
-                            "why": "name_start",
-                            "start": ""
+                            "why": "caller",
+                            "caller": "system/libSceTiny.sprx fn_640"
                           }
                         }
                       ]
@@ -139501,26 +138953,7 @@
                   {
                     "fact": {
                       "fact": "see_also",
-                      "pages": [
-                        "sceTinyErrnoWrapper(3)",
-                        "sceTinyStateSet(3)"
-                      ],
-                      "why": [
-                        {
-                          "page": "sceTinyErrnoWrapper(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": "sceTiny"
-                          }
-                        },
-                        {
-                          "page": "sceTinyStateSet(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": "sceTiny"
-                          }
-                        }
-                      ]
+                      "pages": []
                     },
                     "origin": "measured"
                   },
@@ -139956,26 +139389,7 @@
                   {
                     "fact": {
                       "fact": "see_also",
-                      "pages": [
-                        "sceTinyErrnoWrapper(3)",
-                        "sceTinyTakesBuffer(3)"
-                      ],
-                      "why": [
-                        {
-                          "page": "sceTinyErrnoWrapper(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": "sceTiny"
-                          }
-                        },
-                        {
-                          "page": "sceTinyTakesBuffer(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": "sceTiny"
-                          }
-                        }
-                      ]
+                      "pages": []
                     },
                     "origin": "measured"
                   },
@@ -140489,34 +139903,7 @@
                   {
                     "fact": {
                       "fact": "see_also",
-                      "pages": [
-                        "sceTinyErrnoWrapper(3)",
-                        "sceTinyStateSet(3)",
-                        "sceTinyTakesBuffer(3)"
-                      ],
-                      "why": [
-                        {
-                          "page": "sceTinyErrnoWrapper(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        },
-                        {
-                          "page": "sceTinyStateSet(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        },
-                        {
-                          "page": "sceTinyTakesBuffer(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        }
-                      ]
+                      "pages": []
                     },
                     "origin": "measured"
                   },
@@ -141211,9 +140598,7 @@
                     "fact": {
                       "fact": "see_also",
                       "pages": [
-                        "sceTinyErrnoWrapper(2)",
-                        "sceTinyStateSet(3)",
-                        "sceTinyTakesBuffer(3)"
+                        "sceTinyErrnoWrapper(2)"
                       ],
                       "why": [
                         {
@@ -141222,20 +140607,6 @@
                             "why": "matched",
                             "tree": "synthetic",
                             "by_person": false
-                          }
-                        },
-                        {
-                          "page": "sceTinyStateSet(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": "sceTiny"
-                          }
-                        },
-                        {
-                          "page": "sceTinyTakesBuffer(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": "sceTiny"
                           }
                         }
                       ]
@@ -141742,34 +141113,7 @@
                   {
                     "fact": {
                       "fact": "see_also",
-                      "pages": [
-                        "sceTinyErrnoWrapper(3)",
-                        "sceTinyStateSet(3)",
-                        "sceTinyTakesBuffer(3)"
-                      ],
-                      "why": [
-                        {
-                          "page": "sceTinyErrnoWrapper(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        },
-                        {
-                          "page": "sceTinyStateSet(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        },
-                        {
-                          "page": "sceTinyTakesBuffer(3)",
-                          "why": {
-                            "why": "name_start",
-                            "start": ""
-                          }
-                        }
-                      ]
+                      "pages": []
                     },
                     "origin": "measured"
                   },
@@ -142420,30 +141764,14 @@
                   "see_also": {
                     "listed": [],
                     "proposed": [
-                      "sceTinyErrnoWrapper(3)",
-                      "sceTinyStateSet(3)",
                       "sceTinyTakesBuffer(3)"
                     ],
                     "why": [
                       {
-                        "page": "sceTinyErrnoWrapper(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      },
-                      {
-                        "page": "sceTinyStateSet(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      },
-                      {
                         "page": "sceTinyTakesBuffer(3)",
                         "why": {
-                          "why": "name_start",
-                          "start": ""
+                          "why": "caller",
+                          "caller": "system/libSceTiny.sprx fn_640"
                         }
                       }
                     ]
@@ -142828,55 +142156,11 @@
                   "carry": [],
                   "see_also": {
                     "listed": [],
-                    "proposed": [
-                      "sceTinyErrnoWrapper(3)",
-                      "sceTinyStateSet(3)"
-                    ],
-                    "why": [
-                      {
-                        "page": "sceTinyErrnoWrapper(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      },
-                      {
-                        "page": "sceTinyStateSet(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      }
-                    ]
+                    "proposed": []
                   },
                   "ready": null,
                   "suggestions": [],
-                  "flow": null,
-                  "take": {
-                    "value": "sceTinyErrnoWrapper(3)",
-                    "from": [
-                      "a declared function whose name starts as its own does: sceTiny"
-                    ],
-                    "edit": {
-                      "edit": "see_also",
-                      "function": {
-                        "library": "libSceTiny",
-                        "function": "y8KQ-PJxzxI"
-                      },
-                      "page": "sceTinyErrnoWrapper(3)",
-                      "listed": true
-                    },
-                    "by": [
-                      {
-                        "by": "shares",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      }
-                    ],
-                    "origin": "measured"
-                  }
+                  "flow": null
                 }
               }
             ],
@@ -143256,55 +142540,11 @@
                   "carry": [],
                   "see_also": {
                     "listed": [],
-                    "proposed": [
-                      "sceTinyErrnoWrapper(3)",
-                      "sceTinyTakesBuffer(3)"
-                    ],
-                    "why": [
-                      {
-                        "page": "sceTinyErrnoWrapper(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      },
-                      {
-                        "page": "sceTinyTakesBuffer(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      }
-                    ]
+                    "proposed": []
                   },
                   "ready": null,
                   "suggestions": [],
-                  "flow": null,
-                  "take": {
-                    "value": "sceTinyErrnoWrapper(3)",
-                    "from": [
-                      "a declared function whose name starts as its own does: sceTiny"
-                    ],
-                    "edit": {
-                      "edit": "see_also",
-                      "function": {
-                        "library": "libSceTiny",
-                        "function": "daSK3+x2RDQ"
-                      },
-                      "page": "sceTinyErrnoWrapper(3)",
-                      "listed": true
-                    },
-                    "by": [
-                      {
-                        "by": "shares",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      }
-                    ],
-                    "origin": "measured"
-                  }
+                  "flow": null
                 }
               }
             ],
@@ -143662,34 +142902,7 @@
                   "carry": [],
                   "see_also": {
                     "listed": [],
-                    "proposed": [
-                      "sceTinyErrnoWrapper(3)",
-                      "sceTinyStateSet(3)",
-                      "sceTinyTakesBuffer(3)"
-                    ],
-                    "why": [
-                      {
-                        "page": "sceTinyErrnoWrapper(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      },
-                      {
-                        "page": "sceTinyStateSet(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      },
-                      {
-                        "page": "sceTinyTakesBuffer(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      }
-                    ]
+                    "proposed": []
                   },
                   "ready": null,
                   "suggestions": [],
@@ -144172,9 +143385,7 @@
                   "see_also": {
                     "listed": [],
                     "proposed": [
-                      "sceTinyErrnoWrapper(2)",
-                      "sceTinyStateSet(3)",
-                      "sceTinyTakesBuffer(3)"
+                      "sceTinyErrnoWrapper(2)"
                     ],
                     "why": [
                       {
@@ -144183,20 +143394,6 @@
                           "why": "matched",
                           "tree": "synthetic",
                           "by_person": false
-                        }
-                      },
-                      {
-                        "page": "sceTinyStateSet(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
-                        }
-                      },
-                      {
-                        "page": "sceTinyTakesBuffer(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": "sceTiny"
                         }
                       }
                     ]
@@ -144587,34 +143784,7 @@
                   "carry": [],
                   "see_also": {
                     "listed": [],
-                    "proposed": [
-                      "sceTinyErrnoWrapper(3)",
-                      "sceTinyStateSet(3)",
-                      "sceTinyTakesBuffer(3)"
-                    ],
-                    "why": [
-                      {
-                        "page": "sceTinyErrnoWrapper(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      },
-                      {
-                        "page": "sceTinyStateSet(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      },
-                      {
-                        "page": "sceTinyTakesBuffer(3)",
-                        "why": {
-                          "why": "name_start",
-                          "start": ""
-                        }
-                      }
-                    ]
+                    "proposed": []
                   },
                   "ready": null,
                   "suggestions": [],

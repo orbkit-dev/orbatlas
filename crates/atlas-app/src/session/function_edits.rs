@@ -301,6 +301,15 @@ impl Session {
         lib: &Library,
     ) -> std::collections::BTreeSet<String> {
         let mut out: std::collections::BTreeSet<String> = (*self.beside_of(lib)).clone();
+        out.extend(Self::declared_in(lib));
+        out
+    }
+
+    /// The functions `lib` itself declares, by name: its names as edited, and those the generator
+    /// declares from the measurement alone (ATL-63: the library's names, whose shared prefix a
+    /// name-start SEE ALSO must be longer than).
+    fn declared_in(lib: &Library) -> std::collections::BTreeSet<String> {
+        let mut out = std::collections::BTreeSet::new();
         let names: std::collections::BTreeMap<String, String> = lib
             .known
             .iter()
@@ -421,25 +430,33 @@ impl Session {
         })
     }
 
-    /// What `see_also` is offered for `nid`, each accepted only by a keypress (ps4-abi decision-33): the
-    /// FreeBSD page the header's doc block matches, then the declared functions whose names share
-    /// the longest start with this one's; none already listed, and never the function itself.
+    /// What `see_also` is offered for `nid`, each accepted only by a keypress (ps4-abi decision-33), as
+    /// [`Self::see_also_why`] gives them without the callers.
     pub fn see_also_proposals(&self, nid: &str) -> Vec<String> {
-        self.see_also_why(nid).into_iter().map(|p| p.page).collect()
+        self.see_also_why(nid, None)
+            .into_iter()
+            .map(|p| p.page)
+            .collect()
     }
 
-    /// [`Self::see_also_proposals`], each page with why it is proposed (ATL-59.17): the FreeBSD
-    /// page matched, in its tree, or the start of the name it shares.
-    pub fn see_also_why(&self, nid: &str) -> Vec<atlas_api::SeeAlsoProposal> {
+    /// What `see_also` is offered for `nid`, each page with why it is proposed (ATL-59.17): the
+    /// FreeBSD page matched, in its tree; the functions the library declares whose names share a
+    /// start with this one's longer than the prefix the library's names share, to a word boundary
+    /// (`atlas_choices::see_also::name_start_proposals`, ATL-63); then those it declares that a
+    /// caller calls with it, from `shared` (the cross-references' choice,
+    /// `crate::xrefs::Xrefs::shared_callers`, ATL-63), the narrowest shared caller named. None
+    /// already listed or proposed, and never the function itself.
+    pub fn see_also_why(
+        &self,
+        nid: &str,
+        shared: Option<&[atlas_choices::see_also::callers::SharedCaller]>,
+    ) -> Vec<atlas_api::SeeAlsoProposal> {
         use atlas_api::{SeeAlsoProposal, SeeAlsoWhy};
+        use atlas_choices::see_also::{self, SECTION};
         let entry = self
             .function_entry(nid)
             .map(|i| &self.lib.names["functions"][i]);
-        let own = entry
-            .and_then(|e| e["function"].as_str())
-            .map(str::to_string)
-            .or_else(|| self.lib.known.get(nid).map(|k| k.name.clone()))
-            .unwrap_or_default();
+        let own = self.function_name(nid).unwrap_or_default();
         let listed: Vec<&str> = entry
             .and_then(|e| e["see_also"].as_array())
             .into_iter()
@@ -457,27 +474,48 @@ impl Session {
                 },
             });
         }
-        let common = |n: &str| {
-            own.chars()
-                .zip(n.chars())
-                .take_while(|(a, b)| a == b)
-                .count()
-        };
-        let mut declared: Vec<String> = self
-            .declared_functions()
+        // The library's own declared names: the prefix is the one the whole library shares, which
+        // what other libraries declare would dilute (ATL-63).
+        let declared = Self::declared_in(&self.lib);
+        let names: Vec<&str> = declared.iter().map(String::as_str).collect();
+        out.extend(
+            see_also::name_start_proposals(&own, &names, 8)
+                .into_iter()
+                .map(|(n, start)| SeeAlsoProposal {
+                    page: format!("{n}({SECTION})"),
+                    why: SeeAlsoWhy::NameStart { start },
+                }),
+        );
+        // By NID, so a caller's breadth counts every function of the library, named or not; only
+        // a declared one is a page.
+        let by_caller: Vec<SeeAlsoProposal> = shared
             .into_iter()
-            .filter(|n| *n != own)
+            .flatten()
+            .filter_map(|p| {
+                let name = self.function_name(&p.function)?;
+                let page = format!("{name}({SECTION})");
+                (declared.contains(&name) && !out.iter().any(|o| o.page == page)).then_some(
+                    SeeAlsoProposal {
+                        page,
+                        why: SeeAlsoWhy::Caller {
+                            caller: p.caller.clone(),
+                        },
+                    },
+                )
+            })
+            .take(8)
             .collect();
-        declared.sort_by_key(|n| std::cmp::Reverse(common(n)));
-        out.extend(declared.into_iter().take(8).map(|n| {
-            let start: String = own.chars().take(common(&n)).collect();
-            SeeAlsoProposal {
-                page: format!("{n}({})", atlas_choices::see_also::SECTION),
-                why: SeeAlsoWhy::NameStart { start },
-            }
-        }));
+        out.extend(by_caller);
         out.retain(|p| !listed.contains(&p.page.as_str()));
         out
+    }
+
+    /// Function `nid`'s name: names/'s, else the one a list of known names gives.
+    pub(crate) fn function_name(&self, nid: &str) -> Option<String> {
+        self.function_entry(nid)
+            .and_then(|i| self.lib.names["functions"][i]["function"].as_str())
+            .map(str::to_string)
+            .or_else(|| self.lib.known.get(nid).map(|k| k.name.clone()))
     }
 
     /// The console runs recorded in hardware/ beside names/ (`hardware/<run>.json` or

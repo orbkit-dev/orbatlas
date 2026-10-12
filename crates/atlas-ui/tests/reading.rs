@@ -202,18 +202,22 @@ fn an_instruction_s_note_is_in_a_column_of_its_own() {
 }
 
 /// Board `Main`: each page proposed for SEE ALSO says what it shares with the function: the
-/// FreeBSD page matched to it, the start of its name. The control: an answer that does not say
-/// why says only that it is proposed.
+/// FreeBSD page matched to it, the caller that calls both (ATL-63; tiny's names share no start
+/// longer than the prefix they share, sceTinyTakes, so no start is proposed there, and the
+/// start's words are held in `words::reading`). The control: an answer that does not say why
+/// says only that it is proposed.
 #[test]
 fn a_proposed_see_also_page_says_what_it_shares() {
-    let open = |r: Recording| {
-        let mut h = window(r, "sceTinyTakesPath");
+    let open = |r: Recording, name: &str| {
+        let mut h = window(r, name);
         click(&mut h, "step see also");
         h
     };
-    let h = open(tiny());
+    let caller = "called with it by system/libSceTiny.sprx fn_640";
+    let h = open(tiny(), "sceTinyTakesPath");
     assert!(says(&h, "the FreeBSD page matched to it"));
-    assert!(says(&h, "shares the start of its name: sceTinyTakes"));
+    let h = open(tiny(), "sceTinyTakesMode");
+    assert!(says(&h, caller));
     let mut r = tiny();
     for s in r.steps.iter_mut().flat_map(|s| &mut s.steps) {
         for b in s.take.iter_mut().flat_map(|t| &mut t.by) {
@@ -234,8 +238,13 @@ fn a_proposed_see_also_page_says_what_it_shares() {
             if let Some(s) = fill.see_also.as_mut() {
                 s.why.clear();
             }
+            for b in fill.take.iter_mut().flat_map(|t| &mut t.by) {
+                if let atlas_api::By::Shares { why } = b {
+                    *why = None;
+                }
+            }
         }
     }
-    let h = open(r);
-    assert!(!says(&h, "shares the start of its name"));
+    let h = open(r, "sceTinyTakesMode");
+    assert!(!says(&h, caller));
 }

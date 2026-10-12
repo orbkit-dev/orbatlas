@@ -20,6 +20,17 @@ impl Workbench {
         xrefs.sites(&self.session, nid)
     }
 
+    /// What SEE ALSO proposes for `nid`, and why ([`Session::see_also_why`]), with the callers of
+    /// the cross-references where an index is built; without them where none can be (ATL-63).
+    pub fn see_also_why(&mut self, nid: &str) -> Vec<atlas_api::SeeAlsoProposal> {
+        let shared = self
+            .xrefs
+            .as_mut()
+            .and_then(|x| x.shared_callers(&self.session, nid).ok());
+        self.session
+            .see_also_why(nid, shared.as_deref().map(Vec::as_slice))
+    }
+
     /// What the parameters show of function `nid`: its entry's head, then one row per parameter
     /// declared or measured, each with its measurement and its suggestions (ps4-abi doc-5 §3.4).
     pub fn parameters(&self, nid: &str) -> (Head, Vec<Param>) {

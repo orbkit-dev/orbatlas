@@ -22,8 +22,13 @@ until the step changes.
   errno`), FreeBSD's list of errors, each as the value a caller gets back (*EINVAL 0x80020016*),
   ticked; the step card pulls what is ticked. An error of your own is added with a source. For any
   other function nothing is proposed: what it returns is yours to name.
-- **SEE ALSO**: the pages listed, ticked, and those proposed, a tick away; **Add the page** adds one
-  typed.
+- **SEE ALSO**: the pages listed, ticked, and those proposed, a tick away, each with why: the
+  FreeBSD page matched to the function; a declared function whose name shares a start with this
+  one's, up to a word boundary and longer than the start most of the library's names share, so
+  never the prefix every function of the library has; a declared function some caller calls with
+  this one, that caller named, of those they share the one that calls the fewest of the library's
+  functions (on sceTinyTakesMode, sceTinyTakesBuffer, *called with it by system/libSceTiny.sprx
+  fn_640*). **Add the page** adds one typed.
 
 ![sceTinyErrnoWrapper's errors step: its errors as the values it returns](img/errors.png)
 
