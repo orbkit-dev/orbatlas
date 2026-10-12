@@ -4,13 +4,14 @@
 //! Headers, manual pages and the site, from measured/, external/ and names/ (ps4-abi decision-14,
 //! -17, -33, -34).
 //!
-//! - [`generate`]: include/orbis, every declaration with its provenance and its asserts, and a
+//! - [`platform`]: the tree of each platform, include/orbis and include/prospero (decision-20).
+//! - [`generate`]: include/<tree>, every declaration with its provenance and its asserts, and a
 //!   library's constant sets after its prototypes (decision-19): FreeBSD's family by its header, a
 //!   person's names as `#define`.
-//! - [`kernel_error`]: include/orbis/kernel_error.h, Sony's kernel errors as FreeBSD's error numbers
+//! - [`kernel_error`]: include/<tree>/kernel_error.h, Sony's kernel errors as FreeBSD's error numbers
 //!   (decision-17).
-//! - [`availability`]: include/orbis/availability.json, every export by firmware (ps4-abi decision-29).
-//! - [`manuals`]: man/man3, a page for every declared function, linted by mandoc (ps4-abi decision-33).
+//! - [`availability`]: include/<tree>/availability.json, every export by firmware (ps4-abi decision-29).
+//! - [`manuals`]: man/<tree>/man3, a page for every declared function, linted by mandoc (ps4-abi decision-33).
 //! - [`libc_report`], [`libc_versions`]: include/libc-report.md, the unprefixed exports against
 //!   FreeBSD's pages (ps4-abi decision-17).
 //! - [`progress`], [`versions`], [`candidates`], [`flows`]: what is left to name, and why.
@@ -39,6 +40,7 @@ pub mod libc_versions;
 pub mod manuals;
 pub mod names_dir;
 pub mod outputs;
+pub mod platform;
 pub mod progress;
 pub mod reader;
 pub mod roots;

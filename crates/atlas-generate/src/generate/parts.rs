@@ -36,10 +36,10 @@ impl<'m> HeaderOf<'m> {
     }
 
     /// The header, as `#include` names it, of `library`'s functions of this part.
-    pub fn header(self, library: &str) -> String {
+    pub fn header(self, target: crate::platform::Target, library: &str) -> String {
         match self {
-            HeaderOf::Base => format!("orbis/{library}.h"),
-            HeaderOf::System(image) => crate::roots::system_header(image),
+            HeaderOf::Base => target.header(&format!("{library}.h")),
+            HeaderOf::System(image) => crate::roots::system_header(target, image),
         }
     }
 }

@@ -340,7 +340,7 @@ fn a_small_project_generates_its_libraries_only() {
     let o = cli(&s.0, &["generate", "--out", into.to_str().unwrap()]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
     let wanted: Vec<String> = libraries.iter().map(|l| format!("{l}.h")).collect();
-    assert_eq!(library_headers(&into), wanted);
+    assert_eq!(library_headers(&into.join("orbis")), wanted);
     let whole = files_in(&support::project().join("measured"))
         .iter()
         .filter(|f| f.extension().is_some_and(|e| e == "json"))
@@ -401,7 +401,7 @@ fn generate_manuals_and_libc_report_write_outputs_each_check_then_passes() {
     let into = s.join("written");
     let o = cli(&s.0, &["generate", "--out", into.to_str().unwrap()]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    let written = files_in(&into);
+    let written = files_in(&into.join("orbis"));
     assert_eq!(written.len(), files_in(&s.join("include/orbis")).len());
     for f in written {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
@@ -438,7 +438,7 @@ fn control_a_changed_names_file_or_a_stale_header_is_reported() {
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
     assert!(err(&o).contains("planted.h: generate writes no such file"));
     std::fs::remove_file(s.join("include/orbis/planted.h")).expect("removed");
-    let pages = files_ending(&s.join("man/man3"), &s.0, ".3");
+    let pages = files_ending(&s.join("man/orbis/man3"), &s.0, ".3");
     let page = s.join(&pages[0]);
     std::fs::write(&page, "changed\n").expect("changed");
     let o = cli(&s.0, &["manuals", "--check"]);
@@ -698,7 +698,7 @@ fn cut_from_writes_and_so_refuses_check() {
     assert_eq!(Some(2), o.status.code(), "{}", err(&o));
 }
 
-/// ATL-9.4: an outputs tree laid out as orbabi's (include/orbis, include/libc-report.md, man/,
+/// ATL-9.4: an outputs tree laid out as orbabi's (include/<tree>, include/libc-report.md, man/,
 /// site/) written from a project ([`small`]'s) with `--out` is what the four `--check` lines, pointed
 /// at that tree, call current; nothing is written into the project. This is how orbabi's
 /// freshness is checked when it is regenerated (decision-22), never by a test of orbabi's tree.
@@ -715,7 +715,7 @@ fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
     let include = at("include");
     let lines = |check: bool| {
         let mut lines: Vec<Vec<String>> = vec![
-            vec!["generate".into(), "--out".into(), at("include/orbis")],
+            vec!["generate".into(), "--out".into(), at("include")],
             vec![
                 "libc-report".into(),
                 "--out".into(),
@@ -793,7 +793,7 @@ fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
     );
     std::fs::write(&archive, &saved).expect("restored");
     // A manual page changed.
-    let pages = files_ending(&tree.join("man/man3"), &tree, ".3");
+    let pages = files_ending(&tree.join("man/orbis/man3"), &tree, ".3");
     let page = tree.join(&pages[0]);
     let saved = std::fs::read(&page).expect("a page");
     std::fs::write(&page, b"changed\n").expect("w");

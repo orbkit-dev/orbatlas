@@ -1061,9 +1061,13 @@ impl Atlas for App {
                         .find(|f| f.name == own)
                         .map(|f| f.text.clone())
                         .unwrap_or_default();
-                    super::header::function_spans(library, &text, declared, |nid| {
-                        p.header_block(g, library, nid)
-                    })
+                    super::header::function_spans(
+                        atlas_generate::platform::Target::of_dir(&g.paths.measured),
+                        library,
+                        &text,
+                        declared,
+                        |nid| p.header_block(g, library, nid),
+                    )
                 }
                 _ => Vec::new(),
             };

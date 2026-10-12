@@ -3,27 +3,82 @@
 
 //! Every output over a whole data directory, as `ps4-abi generate`, `manuals`, `libc-report`,
 //! `site` and `external-freebsd-man` made it: each file by its path, nothing written. Where each goes, and whether a stale file
-//! beside it is removed or reported, is the caller's (atlas-app).
+//! beside it is removed or reported, is the caller's (atlas-app). decision-20: the headers and the
+//! manual pages are a tree per platform ([`trees`], [`manual_trees`]), the site one for both.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::names_dir::NamesDir;
+use crate::platform::Target;
 use crate::reader::Paths;
 use crate::roots::Root;
 
 /// The platform's roots under `paths.measured`, oldest first, and the newest's directory.
 fn roots(paths: &Paths) -> Result<(Vec<Root>, std::path::PathBuf), String> {
-    let roots = crate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
+    let roots = crate::roots::of_root(&paths.measured)?;
     let newest = roots
         .last()
         .map_or_else(|| paths.measured.clone(), |r| r.dir.clone());
     Ok((roots, newest))
 }
 
-/// `include/orbis`: a header for every library names/ names or the newest root measures, their
-/// names headers, `types.h`, `kernel_error.h` (decision-17) and the availability of every measured
-/// export (ps4-abi decision-29 §4), by file name. `rows` is the firmware table ([`atlas_format::firmware::ROWS`]).
+/// `include/`: each platform's tree that `paths` (PS4's trees, [`Paths::targets`]) holds anything
+/// of, as [`headers`] writes it, by its path under include/ (`orbis/libkernel.h`,
+/// `prospero/libkernel.h`), PS4's first. Refused where one tree is, naming its platform.
+pub fn trees(
+    paths: &Paths,
+    pinned: &crate::Pinned,
+    rows: &[atlas_format::firmware::Row],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for target in paths.targets() {
+        let written = headers(&paths.on(target), pinned, rows)
+            .map_err(|e| format!("{} ({}): {e}", target.os, target.tree))?;
+        out.extend(
+            written
+                .into_iter()
+                .map(|(name, text)| (target.header(&name), text)),
+        );
+    }
+    Ok(out)
+}
+
+/// What every tree holds beside its libraries' headers, which no names file changes:
+/// `availability.json` of every export the newest of `roots` measures (ps4-abi decision-29 §4)
+/// and `kernel_error.h` (decision-17; decision-20: PS5's names none), by file name. The platform is
+/// the roots'.
+pub fn tree_files(
+    roots: &[Root],
+    external: &Path,
+    pinned: &crate::Pinned,
+    rows: &[atlas_format::firmware::Row],
+) -> Result<BTreeMap<String, String>, String> {
+    let newest = roots.last().ok_or("no root to read")?;
+    let target = Target::of_dir(&newest.dir);
+    let doc = crate::availability::availability(
+        roots,
+        &crate::generate::measured_libraries(&newest.dir),
+        Some(external),
+        rows,
+        target.platform,
+    )?;
+    Ok(BTreeMap::from([
+        (
+            crate::availability::FILE.to_string(),
+            crate::availability::render(&doc),
+        ),
+        (
+            crate::kernel_error::FILE.to_string(),
+            crate::kernel_error::of_target(target, &pinned.trees)?,
+        ),
+    ]))
+}
+
+/// One platform's tree (`include/orbis`, `include/prospero`, the platform `paths.measured` is of):
+/// a header for every library names/ names or the newest root measures, their names headers,
+/// `types.h`, `kernel_error.h` (decision-17) and the availability of every measured export (ps4-abi
+/// decision-29 §4), by file name. `rows` is the firmware table ([`atlas_format::firmware::ROWS`]).
 pub fn headers(
     paths: &Paths,
     pinned: &crate::Pinned,
@@ -54,26 +109,28 @@ pub fn headers(
         &wanted,
     )
     .map_err(|e| e.0)?;
-    let doc = crate::availability::availability(
-        &roots,
-        &crate::generate::measured_libraries(&newest),
-        Some(&paths.external),
-        rows,
-        atlas_format::conventions::DEFAULT_PLATFORM,
-    )?;
-    written.insert(
-        crate::availability::FILE.to_string(),
-        crate::availability::render(&doc),
-    );
-    // decision-17: Sony's kernel errors as the pinned FreeBSD's error numbers.
-    written.insert(
-        crate::kernel_error::FILE.to_string(),
-        crate::kernel_error::of_trees(&pinned.trees)?,
-    );
+    written.extend(tree_files(&roots, &paths.external, pinned, rows)?);
     Ok(written)
 }
 
-/// `man/`: a manual page for every declared function, and the notices of what they carry, by path
+/// `man/`: each platform's tree that `paths` holds anything of ([`Paths::targets`]), as
+/// [`manuals`] writes it, by path under `man/` (`orbis/man3/<name>.3`, `prospero/man3/<name>.3`),
+/// and every message the lint gave on any of them.
+pub fn manual_trees(
+    paths: &Paths,
+    pinned: &crate::Pinned,
+) -> Result<(BTreeMap<String, String>, Vec<String>), String> {
+    let (mut pages, mut messages) = (BTreeMap::new(), Vec::new());
+    for target in paths.targets() {
+        let (p, m) = manuals(&paths.on(target), pinned)
+            .map_err(|e| format!("{} ({}): {e}", target.os, target.tree))?;
+        pages.extend(p);
+        messages.extend(m);
+    }
+    Ok((pages, messages))
+}
+
+/// One platform's `man/<tree>/`: a manual page for every declared function, and the notices of what they carry, by path
 /// under `man/`, each page linted by the pinned mandoc (ps4-abi decision-33). The second part is every
 /// message the lint gave: a page with one is not clean.
 pub fn manuals(
@@ -217,8 +274,8 @@ pub fn libc_report(paths: &Paths, pinned: &crate::Pinned) -> Result<String, Stri
     crate::libc_report::current(&paths.measured, &paths.external, pinned)
 }
 
-/// The public site, by path (ps4-abi decision-34), from `paths` (whose `include` holds the headers it
-/// offers). ⚠ Refused, naming each, where a file would carry what the site may not publish: a path
+/// The public site, by path (ps4-abi decision-34), from `paths` (PS4's trees; `include` holds the
+/// headers it offers): one site of every platform they hold (decision-20, [`crate::reader::sites`]). ⚠ Refused, naming each, where a file would carry what the site may not publish: a path
 /// of this host (its home, `stores`, the directory it runs in, its scratch directory) or FreeBSD's
 /// prose beyond what a manual page carries under its notice.
 pub fn site(
@@ -226,9 +283,9 @@ pub fn site(
     pinned: &crate::Pinned,
     stores: &[&Path],
 ) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let site = crate::reader::site(paths, pinned)?;
-    let forbidden = crate::site::Forbidden::load(&site, stores)?;
-    crate::site::build(&site, pinned.mandoc(), Some(&forbidden))
+    let sites = crate::reader::sites(paths, pinned)?;
+    let forbidden = crate::site::Forbidden::load_all(&sites, stores)?;
+    crate::site::build_all(&sites, pinned.mandoc(), Some(&forbidden))
 }
 
 #[cfg(test)]

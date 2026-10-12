@@ -118,7 +118,7 @@ fn first_entry() -> (&'static Read, String) {
         .expect("a names entry the reference declares")
 }
 
-/// Every page of man/man3, each the page [`manuals::function_manual`] writes for its function alone
+/// Every page of man/orbis/man3, each the page [`manuals::function_manual`] writes for its function alone
 /// once its library's refusal is held; the control, a doc planted otherwise, writes another page.
 #[test]
 fn every_page_written_alone_is_the_librarys_page() {
@@ -136,7 +136,7 @@ fn every_page_written_alone_is_the_librarys_page() {
         };
         manuals::library_refusal(&pages, r).unwrap_or_else(|e| panic!("{e}"));
         for (name, nid) in manuals::declared_in(r) {
-            let file = manuals::file(&name);
+            let file = manuals::file(atlas_generate::platform::ORBIS, &name);
             let alone = manuals::function_manual(r, docs(), name.clone(), nid)
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
             let whole = std::fs::read_to_string(root().join(manuals::DIR).join(&file))
@@ -145,17 +145,21 @@ fn every_page_written_alone_is_the_librarys_page() {
             written.insert(file);
         }
     }
-    let on_disk: BTreeSet<String> = std::fs::read_dir(root().join(manuals::DIR).join("man3"))
-        .expect("man/man3")
+    let on_disk: BTreeSet<String> = std::fs::read_dir(root().join(manuals::DIR).join("orbis/man3"))
+        .expect("man/orbis/man3")
         .flatten()
-        .map(|e| format!("man3/{}", e.file_name().to_string_lossy()))
+        .map(|e| format!("orbis/man3/{}", e.file_name().to_string_lossy()))
         .collect();
     assert_eq!(written, on_disk, "every page, each once");
 
     // Control: the doc of one entry planted otherwise writes a page that is not the library's.
     let (r, name) = first_entry();
-    let whole = std::fs::read_to_string(root().join(manuals::DIR).join(manuals::file(&name)))
-        .expect("its page");
+    let whole = std::fs::read_to_string(
+        root()
+            .join(manuals::DIR)
+            .join(manuals::file(atlas_generate::platform::ORBIS, &name)),
+    )
+    .expect("its page");
     let planted = manuals::function_manual(
         &planted(r, &name, PLANTED),
         docs(),

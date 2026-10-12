@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `measured/` plus `names/` in, `include/orbis/<lib>.h` out. ps4-abi ABI-4, ported in ps4-abi ABI-15.
+//! `measured/` plus `names/` in, `include/<tree>/<lib>.h` out (decision-20: `orbis`, `prospero`). ps4-abi ABI-4, ported in ps4-abi ABI-15.
 //!
 //! 1. **Every generated header asserts what it was generated from.** Each measured size and offset
 //!    becomes a `_Static_assert` naming its method, so a wrong regeneration fails the build. ⚠ The
@@ -62,6 +62,14 @@ pub const TYPES_H: &str = "\
 
 #endif /* ORBIS_TYPES_H */
 ";
+
+/// [`TYPES_H`] as `target`'s tree holds it (decision-20): its own file, guard and all, so nothing of
+/// one platform's tree includes the other's. PS4's is [`TYPES_H`] itself.
+pub fn types_h(target: crate::platform::Target) -> String {
+    TYPES_H
+        .replace("include/orbis/", &format!("include/{}/", target.tree))
+        .replace("ORBIS_TYPES_H", &format!("{}_TYPES_H", target.prefix))
+}
 
 // ⚠ A declaration with unspecified arguments is exactly what -Wstrict-prototypes exists to find, and
 // clang's suggested fix — `(void)` — is the one thing this repository refuses to say. The warning is

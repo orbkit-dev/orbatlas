@@ -96,20 +96,21 @@ fn paths(repo: &Path) -> Paths {
     }
 }
 
-/// include/ (the headers and availability.json under include/orbis, include/libc-report.md), man/
+/// include/ (each platform's headers and availability.json under include/<tree>, include/libc-report.md), man/
 /// and the site over those headers, generated from `repo` with the pinned tools, each by its path
 /// with its sha256. The headers are written into `repo`'s include/ for the site to offer.
 fn outputs(repo: &Path) -> BTreeMap<String, String> {
     let paths = paths(repo);
     let pinned = support::settings().pinned();
     let mut out = BTreeMap::new();
-    let headers = atlas_generate::outputs::headers(&paths, &pinned, atlas_format::firmware::ROWS)
+    let headers = atlas_generate::outputs::trees(&paths, &pinned, atlas_format::firmware::ROWS)
         .unwrap_or_else(|e| panic!("{e}"));
-    std::fs::create_dir_all(repo.join("include/orbis")).expect("mkdir");
     for (name, text) in &headers {
-        std::fs::write(repo.join("include/orbis").join(name), text).expect("written");
+        let to = repo.join("include").join(name);
+        std::fs::create_dir_all(to.parent().expect("a tree")).expect("mkdir");
+        std::fs::write(to, text).expect("written");
         out.insert(
-            format!("include/orbis/{name}"),
+            format!("include/{name}"),
             atlas_testkit::sha256(text.as_bytes()),
         );
     }
@@ -120,7 +121,7 @@ fn outputs(repo: &Path) -> BTreeMap<String, String> {
         atlas_testkit::sha256(report.as_bytes()),
     );
     let (pages, lint) =
-        atlas_generate::outputs::manuals(&paths, &pinned).unwrap_or_else(|e| panic!("{e}"));
+        atlas_generate::outputs::manual_trees(&paths, &pinned).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lint, Vec::<String>::new());
     for (path, text) in pages {
         out.insert(

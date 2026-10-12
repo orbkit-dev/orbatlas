@@ -305,9 +305,12 @@ impl Held {
         let mut notes = Vec::new();
         let library = change.library.rsplit('/').next().unwrap_or(&change.library);
         let headers = |side: &App| {
-            side.with_preview(|p, g| p.headers(g, library))
-                .map_err(|r| r.to_string())
-                .and_then(|h| h)
+            side.with_preview(|p, g| {
+                let tree = atlas_generate::platform::Target::of_dir(&g.paths.measured);
+                p.headers(g, library).map(|h| (tree, h))
+            })
+            .map_err(|r| r.to_string())
+            .and_then(|h| h)
         };
         let word = change
             .subject
@@ -317,7 +320,7 @@ impl Held {
             .to_string();
         let mut header = Vec::new();
         match (headers(base), headers(head)) {
-            (Ok(b), Ok(h)) => {
+            (Ok((_, b)), Ok((tree, h))) => {
                 let mut names: Vec<&String> = b.keys().collect();
                 for n in h.keys() {
                     if !names.contains(&n) {
@@ -333,7 +336,7 @@ impl Held {
                     if !d.is_empty() {
                         header.push(DiffLine {
                             kind: DiffKind::Skipped,
-                            text: format!("include/orbis/{n}"),
+                            text: format!("include/{}", tree.header(n)),
                         });
                         header.extend(d);
                     }

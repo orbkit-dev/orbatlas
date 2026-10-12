@@ -57,10 +57,15 @@ pub const SITE: &str = "orbkit.dev";
 /// The id of a page's evidence: a function page's list, or a type page's (ATL-35).
 pub const EVIDENCE: &str = "evidence";
 
-/// A function's evidence on the site, `orbkit.dev/<library>/<function>.html#evidence`, as its
-/// header's declaration links it (ATL-34).
-pub fn evidence_url(library: &str, function: &str) -> String {
-    format!("{SITE}/{}#{EVIDENCE}", function_url(library, function))
+/// A function's evidence on `target` on the site, `orbkit.dev/<library>/<function>.html#evidence`
+/// (PS4's; `#evidence-ps5` PS5's, decision-20: one page, a section per platform), as its header's
+/// declaration links it (ATL-34).
+pub fn evidence_url(target: crate::platform::Target, library: &str, function: &str) -> String {
+    format!(
+        "{SITE}/{}#{}",
+        function_url(library, function),
+        target.evidence_id()
+    )
 }
 
 /// The libc report's entry for export `name` of `library` ([`LIBC_REPORT`]): where a row linked by
@@ -77,9 +82,14 @@ pub fn header_url(header: &str) -> String {
     format!("include/{header}")
 }
 
-/// A function's manual page source to download, `man/man3/<function>.3`, as `ps4-abi manuals` names it.
-pub fn manual_url(function: &str) -> String {
-    format!("{}/{}", crate::manuals::DIR, crate::manuals::file(function))
+/// A function's manual page source on `target` to download, `man/<tree>/man3/<function>.3`, as
+/// `atlas-cli manuals` names it.
+pub fn manual_url(target: crate::platform::Target, function: &str) -> String {
+    format!(
+        "{}/{}",
+        crate::manuals::DIR,
+        crate::manuals::file(target, function)
+    )
 }
 
 /// FreeBSD's page `name(section)` on man.freebsd.org.
@@ -312,6 +322,13 @@ pub struct Changelog {
     pub libraries: Vec<LibraryChanges>,
 }
 
+impl Site {
+    /// The platform it is of (decision-20): the one its index names.
+    pub fn target(&self) -> crate::platform::Target {
+        crate::platform::Target::of_platform(&self.index.platform).unwrap_or(crate::platform::ORBIS)
+    }
+}
+
 impl Changelog {
     /// Whether two firmwares are measured, so that firmwares can be compared at all.
     pub fn comparable(&self) -> bool {
@@ -363,7 +380,7 @@ pub struct Paths {
     pub names: PathBuf,
     pub external: PathBuf,
     pub freebsd_man: PathBuf,
-    /// `include/`, whose `orbis/` holds the headers and availability.json.
+    /// `include/`, whose `orbis/` and `prospero/` hold each platform's headers and availability.json.
     pub include: PathBuf,
 }
 
@@ -376,6 +393,36 @@ impl Paths {
             external: "external/ps4libdoc".into(),
             freebsd_man: atlas_external::freebsd_doc::DIR.into(),
             include: "include".into(),
+        }
+    }
+
+    /// `target`'s trees of a repository whose PS4 trees are these: its `measured/<p>/` and
+    /// `names/<p>/` (PS4's are these themselves); the one NID list (external/ps4libdoc), FreeBSD's
+    /// pages and include/ are both platforms' (decision-20).
+    pub fn on(&self, target: crate::platform::Target) -> Paths {
+        Paths {
+            measured: target.under(&self.measured),
+            names: target.under(&self.names),
+            ..self.clone()
+        }
+    }
+
+    /// The platforms these trees hold anything of, PS4's first (decision-20): each whose
+    /// measured/ or names/ has a file of a library; PS4 alone where none has, so what it refuses is
+    /// said.
+    pub fn targets(&self) -> Vec<crate::platform::Target> {
+        let held: Vec<crate::platform::Target> = crate::platform::TARGETS
+            .iter()
+            .copied()
+            .filter(|t| {
+                let on = self.on(*t);
+                !crate::generate::measured_libraries(&on.measured).is_empty()
+                    || !crate::generate::libraries(&on.names).is_empty()
+            })
+            .collect();
+        match held.is_empty() {
+            true => vec![crate::platform::ORBIS],
+            false => held,
         }
     }
 }
@@ -539,9 +586,12 @@ fn names_entry(names: &serde_json::Map<String, Value>, nid: &str) -> Option<Stri
         .map(str::to_string)
 }
 
-/// Every file of `include/orbis/`, by its address ([`header_url`]).
-fn include_files(include: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let dir = include.join("orbis");
+/// Every file of `target`'s tree of `include/` (`include/orbis/`), by its address ([`header_url`]).
+fn include_files(
+    include: &Path,
+    target: crate::platform::Target,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let dir = include.join(target.tree);
     let mut out = BTreeMap::new();
     let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries.flatten() {
@@ -551,7 +601,7 @@ fn include_files(include: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
             continue;
         }
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        out.insert(header_url(&format!("orbis/{name}")), bytes);
+        out.insert(header_url(&target.header(&name)), bytes);
     }
     Ok(out)
 }
@@ -616,7 +666,7 @@ fn function_page(
         url,
         header: m.header.clone(),
         header_url: header_url(&m.header),
-        manual_url: manual_url(&m.name),
+        manual_url: manual_url(m.target, &m.name),
         manual: m.text.clone(),
         evidence: m.evidence.clone(),
         // ps4-abi decision-40: what a carried section names links like what SEE ALSO does.
@@ -778,14 +828,15 @@ pub struct Fixed {
     pub libc: crate::libc_report::Report,
     /// [`Self::libc`] as `include/libc-report.md` holds it: what the archive carries (ATL-18).
     pub libc_markdown: String,
+    /// The platform the roots are of (decision-20).
+    pub target: crate::platform::Target,
 }
 
 impl Fixed {
     /// Read from `paths` (its names/ is not read) and the `pinned` inputs.
     pub fn load(paths: &Paths, pinned: &crate::Pinned) -> Result<Fixed, String> {
-        let roots =
-            crate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
-        roots.last().ok_or("no root to read")?;
+        let roots = crate::roots::of_root(&paths.measured)?;
+        let target = crate::platform::Target::of_dir(&roots.last().ok_or("no root to read")?.dir);
         let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
         // The libc report, as `atlas-cli libc-report` computes it (libc_report::current): over every
         // library of measured/, the reference root.
@@ -807,6 +858,7 @@ impl Fixed {
             roots,
             docs,
             libc,
+            target,
         })
     }
 
@@ -937,17 +989,15 @@ fn structures_evidence(
     Ok((out, named))
 }
 
-/// Every file of `include/orbis/` as `include` holds it, by its address ([`header_url`]): what the
-/// site offers and its availability is read from.
-pub fn include_of(headers: &BTreeMap<String, String>) -> BTreeMap<String, Vec<u8>> {
+/// Every file of `target`'s tree (`include/orbis/`) as `include` holds it, by its address
+/// ([`header_url`]): what the site offers and its availability is read from.
+pub fn include_of(
+    target: crate::platform::Target,
+    headers: &BTreeMap<String, String>,
+) -> BTreeMap<String, Vec<u8>> {
     headers
         .iter()
-        .map(|(name, text)| {
-            (
-                header_url(&format!("orbis/{name}")),
-                text.clone().into_bytes(),
-            )
-        })
+        .map(|(name, text)| (header_url(&target.header(name)), text.clone().into_bytes()))
         .collect()
 }
 
@@ -968,10 +1018,12 @@ pub fn assemble(
     let roots = &fixed.roots;
     let docs = &fixed.docs;
     let manuals: Vec<&crate::manuals::Manual> = parts.iter().flat_map(|p| &p.manuals).collect();
-    let availability_url = header_url(&format!("orbis/{}", crate::availability::FILE));
+    let target = fixed.target;
+    let availability_url = header_url(&target.header(crate::availability::FILE));
     let availability: Value = match include.get(&availability_url) {
-        Some(bytes) => serde_json::from_slice(bytes)
-            .map_err(|e| format!("include/orbis/{}: {e}", crate::availability::FILE))?,
+        Some(bytes) => {
+            serde_json::from_slice(bytes).map_err(|e| format!("{availability_url}: {e}"))?
+        }
         None => Value::Null,
     };
 
@@ -983,14 +1035,18 @@ pub fn assemble(
     };
     downloads.insert(ARCHIVE.to_string(), archive);
     for m in &manuals {
-        downloads.insert(manual_url(&m.name), m.text.clone().into_bytes());
+        downloads.insert(manual_url(m.target, &m.name), m.text.clone().into_bytes());
     }
     // ps4-abi decision-40: the notice of every FreeBSD page a manual page carries from, as man/ has it, and
     // the text carried, which the site may then publish.
     let owned: Vec<crate::manuals::Manual> = manuals.iter().map(|m| (*m).clone()).collect();
-    if let Some(text) = crate::manuals::licence(&owned) {
+    if let Some(text) = crate::manuals::licence(target, &owned) {
         downloads.insert(
-            format!("{}/{}", crate::manuals::DIR, crate::manuals::LICENCE_FILE),
+            format!(
+                "{}/{}",
+                crate::manuals::DIR,
+                crate::manuals::licence_file(target)
+            ),
             text.into_bytes(),
         );
     }
@@ -1065,7 +1121,7 @@ pub fn assemble(
 
     Ok(Site {
         index: Index {
-            platform: atlas_format::conventions::DEFAULT_PLATFORM.to_string(),
+            platform: target.platform.to_string(),
             declared: newest.firmware.clone(),
             firmwares: roots.iter().map(|r| r.firmware.clone()).collect(),
             libraries: summaries,
@@ -1162,10 +1218,50 @@ fn type_pages(
     pages
 }
 
-/// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
-/// manuals` would refuse.
+/// Everything the site shows of one platform, read from `paths` (that platform's trees) and the
+/// `pinned` inputs, its archive of its own tree of include/. Refused where `atlas-cli manuals` would
+/// refuse.
 pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
     let fixed = Fixed::load(paths, pinned)?;
+    let include = include_files(&paths.include, fixed.target)?;
+    let archive = archive_of(&include, fixed.libc_markdown.as_bytes())?;
+    site_with(paths, pinned, &fixed, include, archive)
+}
+
+/// The site of every platform `paths` (PS4's trees) holds anything of ([`Paths::targets`]), PS4's
+/// first (decision-20), as [`crate::site::render_all`] renders them into one: each platform's
+/// [`site`], its own tree of include/ offered, and one archive of the whole include/, every tree and
+/// the libc report (PS4's, include/libc-report.md).
+pub fn sites(paths: &Paths, pinned: &crate::Pinned) -> Result<Vec<Site>, String> {
+    let mut read = Vec::new();
+    for target in paths.targets() {
+        let on = paths.on(target);
+        let fixed = Fixed::load(&on, pinned)?;
+        let include = include_files(&on.include, fixed.target)?;
+        read.push((on, fixed, include));
+    }
+    let whole: BTreeMap<String, Vec<u8>> = read
+        .iter()
+        .flat_map(|(_, _, include)| include.clone())
+        .collect();
+    let libc = read
+        .first()
+        .map(|(_, f, _)| f.libc_markdown.clone())
+        .unwrap_or_default();
+    let archive = archive_of(&whole, libc.as_bytes())?;
+    read.into_iter()
+        .map(|(on, fixed, include)| site_with(&on, pinned, &fixed, include, archive.clone()))
+        .collect()
+}
+
+/// One platform's site from `fixed` (read from `paths`), offering `include` (its tree) and `archive`.
+fn site_with(
+    paths: &Paths,
+    pinned: &crate::Pinned,
+    fixed: &Fixed,
+    include: BTreeMap<String, Vec<u8>>,
+    archive: Vec<u8>,
+) -> Result<Site, String> {
     let names = crate::names_dir::NamesDir::from(&paths.names);
     let all = crate::manuals::libraries(names, &fixed.newest()?.dir);
     let named: BTreeSet<String> = crate::generate::libraries(names).into_iter().collect();
@@ -1175,8 +1271,6 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         .collect::<Result<_, _>>()
         .map_err(|r| r.0)?;
     let declared = crate::manuals::declared_of(&reads).map_err(|r| r.0)?;
-    let include = include_files(&paths.include)?;
-    let archive = archive_of(&include, fixed.libc_markdown.as_bytes())?;
     let pages = crate::manuals::Pages {
         names,
         external: &paths.external,
@@ -1199,7 +1293,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
             &others,
         )?;
         parts.push(part(
-            &fixed,
+            fixed,
             names,
             &paths.external,
             library,
@@ -1208,7 +1302,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         )?);
     }
     assemble(
-        &fixed,
+        fixed,
         &named,
         &declared,
         include,

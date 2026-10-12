@@ -166,7 +166,8 @@ pub struct Preview {
     /// The thread computing the project's progress, while it runs.
     computing: Option<std::thread::JoinHandle<()>>,
     fixed: Option<Result<Fixed, String>>,
-    availability: Option<Result<String, String>>,
+    /// The tree's availability.json and kernel_error.h, which no names file changes.
+    availability: Option<Result<BTreeMap<String, String>, String>>,
     /// The headers' archive, by a hash of what it holds: made again only when a header changes.
     archive: Option<(u64, Result<Vec<u8>, String>)>,
     libs: BTreeMap<String, Lib>,
@@ -252,10 +253,7 @@ fn signature(declared: &BTreeMap<String, Declared>) -> u64 {
 impl Preview {
     fn roots(&mut self, g: &Given) -> Result<Vec<atlas_generate::roots::Root>, String> {
         kept(&mut self.roots, || {
-            atlas_generate::roots::of_platform(
-                &g.paths.measured,
-                atlas_format::conventions::REFERENCE,
-            )
+            atlas_generate::roots::of_root(&g.paths.measured)
         })
     }
 
@@ -838,24 +836,18 @@ impl Preview {
                 }
             }
         }
+        // The availability and the kernel errors (decision-17; decision-20: the session's platform's
+        // tree), as atlas-cli generate writes them.
         let roots = self.roots(g)?;
-        let availability = kept(&mut self.availability, || {
-            let newest = roots.last().ok_or("no root to read")?;
-            let doc = atlas_generate::availability::availability(
+        let files = kept(&mut self.availability, || {
+            atlas_generate::outputs::tree_files(
                 &roots,
-                &atlas_generate::generate::measured_libraries(&newest.dir),
-                Some(&g.paths.external),
+                &g.paths.external,
+                g.pinned,
                 atlas_format::firmware::ROWS,
-                atlas_format::conventions::DEFAULT_PLATFORM,
-            )?;
-            Ok(atlas_generate::availability::render(&doc))
+            )
         })?;
-        out.insert(atlas_generate::availability::FILE.to_string(), availability);
-        // decision-17: the kernel errors, the pinned tree's, as atlas-cli generate writes them.
-        out.insert(
-            atlas_generate::kernel_error::FILE.to_string(),
-            atlas_generate::kernel_error::of_trees(&g.pinned.trees)?,
-        );
+        out.extend(files);
         Ok(out)
     }
 
@@ -892,7 +884,10 @@ impl Preview {
         for library in &libraries {
             parts.push(self.part(g, library, &others)?);
         }
-        let include = atlas_generate::reader::include_of(&self.include(g)?);
+        let include = atlas_generate::reader::include_of(
+            atlas_generate::platform::Target::of_dir(&g.paths.measured),
+            &self.include(g)?,
+        );
         let archive = self.archive(g, &include)?;
         let named: BTreeSet<String> = atlas_generate::generate::libraries(g.names())
             .into_iter()

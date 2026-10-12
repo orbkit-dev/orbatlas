@@ -76,6 +76,7 @@ fn shape(lines: &[&str], name: &str) -> (u32, u32, Option<u64>) {
 /// (`block`, the generator's own code), found whole. Read once over the file, however many
 /// functions it declares.
 pub fn function_spans(
+    target: atlas_generate::platform::Target,
     library: &str,
     text: &str,
     declared: Vec<(String, String)>,
@@ -92,7 +93,7 @@ pub fn function_spans(
     for (name, nid) in declared {
         let link = format!(
             "/* evidence: {} */",
-            atlas_generate::reader::evidence_url(library, &name)
+            atlas_generate::reader::evidence_url(target, library, &name)
         );
         let span = match links.get(link.as_str()) {
             Some(&first) => span_from(&lines[first..], &link).map(|(a, b)| (first + a, first + b)),
@@ -115,6 +116,7 @@ pub fn declarations(
     spans: Vec<(String, String, usize, usize)>,
     wb: &Workbench,
 ) -> Vec<HeaderDeclaration> {
+    let target = atlas_generate::platform::Target::of(wb.session.measured());
     let lines: Vec<&str> = text.lines().collect();
     let mut out = Vec::new();
     for (name, nid, first, end) in spans {
@@ -157,7 +159,7 @@ pub fn declarations(
         }
         let head = format!(
             "/* evidence: {} */",
-            atlas_generate::type_pages::evidence_url(&name)
+            atlas_generate::type_pages::evidence_url(target, &name)
         );
         let Some((first, end)) = span_from(&lines, &head) else {
             continue;

@@ -330,12 +330,18 @@ fn a_ps5_project_opens_its_measured_ps5_directory_and_not_ps4_s() {
     doc["image"]["firmware"] = "7.00".into();
     doc["image"]["platform"] = "ps5".into();
     let five = w.s.0.join("five");
-    // Control first: in PS4's measured/ it is not the PS5 project's.
+    // Control first: in PS4's measured/ it is not the PS5 project's; it is refused there, a PS5
+    // image in PS4's root (decision-20, ATL-66.6).
     std::fs::write(five.join("measured/libSceTiny.json"), doc.to_string()).expect("written");
     let mut locate = AppProjects::new(w.locator(), Ok(support::settings()), &w.s.0);
-    let a = locate.open("five").unwrap_or_else(|r| panic!("{r}"));
-    // PS4 is measured now, so the session starts there: asked for PS5, it is not PS5's.
-    assert_eq!(project_of(a.as_ref()).platform, "ps4");
+    match locate.open("five") {
+        Ok(a) => panic!("opened on {}", project_of(a.as_ref()).platform),
+        Err(r) => assert!(
+            r.to_string()
+                .contains("the image is PS5's, and this root holds PS4's"),
+            "{r}"
+        ),
+    }
     std::fs::remove_file(five.join("measured/libSceTiny.json")).expect("removed");
     std::fs::create_dir_all(five.join("measured/ps5")).expect("mkdir");
     std::fs::write(five.join("measured/ps5/libSceTiny.json"), doc.to_string()).expect("written");

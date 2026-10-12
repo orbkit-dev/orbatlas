@@ -47,9 +47,7 @@ impl Root {
 /// first: `measured` itself and each `measured/firmware/<fw>/`. A directory there that does not name
 /// a firmware, or names the reference's, is refused.
 pub fn of_platform(measured: &Path, reference: &str) -> Result<Vec<Root>, String> {
-    let shown = measured
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let shown = shown_dir(measured).unwrap_or_default();
     let mut roots = vec![Root {
         firmware: reference.to_string(),
         dir: measured.to_path_buf(),
@@ -71,6 +69,35 @@ pub fn of_platform(measured: &Path, reference: &str) -> Result<Vec<Root>, String
     }
     roots.sort_by(|a, b| compare(&a.firmware, &b.firmware));
     Ok(roots)
+}
+
+/// How a header cites `dir`: its last component, with the one it is in where it is another
+/// platform's (`measured/ps5`, `names/ps5`, decision-20). `None` for a path with no last component.
+pub fn shown_dir(dir: &Path) -> Option<String> {
+    let last = dir.file_name()?.to_string_lossy().into_owned();
+    let other = crate::platform::Target::of_platform(&last).is_some_and(|t| !t.is_reference());
+    match (other, dir.parent().and_then(Path::file_name)) {
+        (true, Some(parent)) => Some(format!("{}/{last}", parent.to_string_lossy())),
+        _ => Some(last),
+    }
+}
+
+/// The roots of the platform whose reference root is `measured`, whatever platform it is
+/// ([`crate::platform::Target::of_dir`]): PS4's at ps4-abi decision-23's firmware, another's at the
+/// firmware its first measured library names ([`of_platform_dir`]). Another platform with nothing
+/// measured has the one root, `measured` itself, at no firmware.
+pub fn of_root(measured: &Path) -> Result<Vec<Root>, String> {
+    if crate::platform::Target::of_dir(measured).is_reference() {
+        return of_platform(measured, atlas_format::conventions::REFERENCE);
+    }
+    match crate::generate::measured_libraries(measured).first() {
+        Some(library) => of_platform_dir(measured, library).map(|(_, roots)| roots),
+        None => Ok(vec![Root {
+            firmware: String::new(),
+            dir: measured.to_path_buf(),
+            shown: shown_dir(measured).unwrap_or_default(),
+        }]),
+    }
 }
 
 /// The roots of the platform whose reference root is `measured` (`measured/`, or `measured/ps5/`),
@@ -255,9 +282,9 @@ pub fn system_image<'m>(measured: &'m Value, nid: &str) -> Option<&'m str> {
 }
 
 /// The header that declares a system image's own functions, as `#include` names it:
-/// `orbis/<stem>.h` (`libkernel_sys.sprx` → `orbis/libkernel_sys.h`).
-pub fn system_header(image: &str) -> String {
-    format!("orbis/{}.h", stem(image))
+/// `<tree>/<stem>.h` (`libkernel_sys.sprx` → `orbis/libkernel_sys.h` on PS4).
+pub fn system_header(target: crate::platform::Target, image: &str) -> String {
+    target.header(&format!("{}.h", stem(image)))
 }
 
 /// An image's file name without its extension.

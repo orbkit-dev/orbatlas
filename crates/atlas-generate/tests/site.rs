@@ -124,7 +124,7 @@ fn the_site_has_every_page_it_promises() {
     for l in &site.libraries {
         assert!(files.contains_key(&reader::library_url(&l.summary.library)));
     }
-    let man = root().join(atlas_generate::manuals::DIR).join("man3");
+    let man = root().join(atlas_generate::manuals::DIR).join("orbis/man3");
     let on_disk = std::fs::read_dir(&man).map(|d| d.count()).unwrap_or(0);
     assert_eq!(
         on_disk,
@@ -447,7 +447,7 @@ fn nothing_decision_34_keeps_out_reaches_the_site() {
             site::HOST_PATH,
             "orbis-headers.tar.gz:include/orbis/libSceIme.h",
         ),
-        (site::RAW_KLOG, "man/man3/sceImeClose.3"),
+        (site::RAW_KLOG, "man/orbis/man3/sceImeClose.3"),
     ] {
         assert!(
             refused.contains(&format!("  {file}: {kind}: ")),
@@ -764,8 +764,8 @@ fn a_page_is_at_an_address_its_identity_alone_decides() {
     assert_eq!("libkernel/index.html", reader::library_url("libkernel"));
     assert_eq!("changelog/index.html", reader::CHANGELOG);
     assert_eq!(
-        "man/man3/sceKernelUsleep.3",
-        reader::manual_url("sceKernelUsleep")
+        "man/orbis/man3/sceKernelUsleep.3",
+        reader::manual_url(atlas_generate::platform::ORBIS, "sceKernelUsleep")
     );
     let (site, files) = committed();
     assert_eq!(Vec::<String>::new(), url_faults(site, files));

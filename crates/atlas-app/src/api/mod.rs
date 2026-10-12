@@ -352,8 +352,8 @@ impl Held {
         &self,
         transpositions: &mut crate::transposition::Transpositions,
     ) -> Option<String> {
-        // external/freebsd-man is carried from PS4's names alone until the generator makes a tree
-        // per platform (ATL-66.6).
+        // external/freebsd-man is carried from PS4's names alone: the generator makes a tree per
+        // platform (ATL-66.6), and the transposition stays one, PS4's.
         if self.inputs.platform() != atlas_format::conventions::DEFAULT_PLATFORM {
             return None;
         }
@@ -1114,7 +1114,7 @@ impl App {
         // The first query, or the first since measured/ changed, starts the transposition of
         // what names/ carries on a thread of its own (ATL-53): a save after edits that do not
         // move what it reads finds it made.
-        // external/freebsd-man is PS4's names' alone until ATL-66.6.
+        // external/freebsd-man is PS4's names' alone (ATL-66.6: one transposition, PS4's).
         if platform == atlas_format::conventions::DEFAULT_PLATFORM {
             preview
                 .transpositions

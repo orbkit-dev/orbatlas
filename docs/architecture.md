@@ -275,7 +275,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `store.needs`, its firmware fixed from then on. `Atlas::select` puts the session on another held
   platform (refused while a file has unsaved edits) and bumps the revision, so every query answers
   for it with no parameter of its own: the workbench reopens on `measured/<platform>/` and
-  `names/<platform>/`, the preview reads them (external/freebsd-man stays PS4's until ATL-66.6).
+  `names/<platform>/`, the preview reads them and generates the platform's tree
+  (external/freebsd-man stays the transposition of PS4's names: a PS5 entry carries a FreeBSD
+  section PS4's names transpose, or is refused as not transposed).
   `ListQuery::on` narrows the queue by where a NID is exported among the platforms held, and
   `Atlas::other_sides` answers a function on each other platform: its measurement there compared
   fact by fact (compare.rs's `facts_differ`, the firmware comparison's), else whether the store's
@@ -298,6 +300,15 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   selection). The step card draws the take beside the side (`blocks::SideTake`); atlas-fake marks
   the side taken, and its recording `both.json` (tiny measured on both platforms,
   `atlas_app::tiny::both`) holds the takes each way and one PS5's measurement refuses.
+- **A tree per platform** (ATL-66.6, decision-20): atlas-generate's `platform::Target` is a
+  platform's tree (`orbis`, `prospero`: its include/ and man/ directory, its macros' prefix, its
+  `.Os`, whether it has a kernel error map), read from what a measurement names
+  (`image.platform`) or where a root lies (`measured/ps5/`); a root holding the other platform's
+  image is refused. `outputs::trees` and `outputs::manual_trees` run the one generator once per
+  platform the data holds (`Paths::targets`, `Paths::on`), `reader::sites` reads a site per
+  platform and `site::render_all` renders them as one: a page of both (a function's, a library's,
+  a type's, the index, the changelog) has its crumbs and title once and a section per platform, a
+  function's side by side. One platform's site renders as before.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown. Every page in the app
   is drawn through one path: the page reader (`views::manual`, an evidence entry's page), the
   material's page and FreeBSD's page on demand read that Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)

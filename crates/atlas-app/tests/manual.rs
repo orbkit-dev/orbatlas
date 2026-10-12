@@ -329,7 +329,7 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     };
     let (pages, _) = atlas_generate::outputs::manuals(&paths, &support::settings().pinned())
         .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(Some(&committed), pages.get("man3/sceKernelUnlink.3"));
+    assert_eq!(Some(&committed), pages.get("orbis/man3/sceKernelUnlink.3"));
 
     let shown = wb.manual_page(&unlink(), 78);
     assert_eq!(

@@ -29,10 +29,15 @@ pub fn put(out: &mut BTreeMap<String, String>, name: String, text: String) -> Re
     let mut merged = existing[..at].to_string();
     merged.push_str(&text[start..end]);
     merged.push_str(&existing[at..]);
-    // Each include the new part needs, after the file's own.
-    for include in text.lines().filter(|l| l.starts_with("#include <orbis/")) {
+    // Each include the new part needs, after the file's own: of its own tree (decision-20).
+    let trees: Vec<String> = crate::platform::TARGETS
+        .iter()
+        .map(|t| format!("#include <{}/", t.tree))
+        .collect();
+    let ours = |l: &str| trees.iter().find(|t| l.starts_with(t.as_str()));
+    for (include, tree) in text.lines().filter_map(|l| Some((l, ours(l)?))) {
         if !merged.lines().any(|l| l == include) {
-            if let Some(last) = merged.rfind("#include <orbis/") {
+            if let Some(last) = merged.rfind(tree.as_str()) {
                 let eol = merged[last..]
                     .find('\n')
                     .map_or(merged.len(), |i| last + i + 1);
@@ -57,19 +62,20 @@ pub(super) fn names_header(
     part: HeaderOf,
     stamp: &Stamp,
 ) -> Result<Option<String>, Refused> {
+    let target = crate::platform::Target::of(measured);
     let (file, image, header) = match part {
         HeaderOf::Base => (
             library.to_string(),
             base_image(measured),
-            part.header(library),
+            part.header(target, library),
         ),
         HeaderOf::System(image) => (
             crate::roots::stem(image).to_string(),
             other_image(measured, image).image,
-            part.header(library),
+            part.header(target, library),
         ),
     };
-    let guard = format!("ORBIS_{}_NAMES_H", file.to_uppercase());
+    let guard = format!("{}_{}_NAMES_H", target.prefix, file.to_uppercase());
     let exports: Vec<&String> = measured["functions"]
         .as_object()
         .map(|m| {
@@ -97,7 +103,7 @@ pub(super) fn names_header(
     let mut rows: Vec<(&str, &str, &atlas_external::ps4libdoc::Known)> =
         named.into_iter().filter(|r| identifier(r.0)).collect();
     rows.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
-    let mut out = opening(&format!("orbis/{file}.names.h"), stamp, measured);
+    let mut out = opening(&target.header(&format!("{file}.names.h")), stamp, measured);
     out.push(" * Do not edit: regenerate with atlas-cli generate.".into());
     out.push(" *".into());
     if let HeaderOf::System(system) = part {
@@ -136,10 +142,31 @@ pub(super) fn names_header(
         " * ⚠ No prototype. Nothing here knows a function's return type, and a guessed one compiles. A".into(),
         format!(" * function with a declaration has it in <{header}>; the rest are names and nothing more."),
         " *".into(),
-        " * \"since\" is the first of ps4libdoc's firmware dumps (1.05 to 9.00) that lists the export. The".into(),
-        " * dumps have gaps, so it bounds when the export appeared from above; it does not date it. \"not".into(),
-        " * in the dumps\" is an export ps4libdoc names but never lists for this module: newer than 9.00,".into(),
-        " * or not dumped.".into(),
+    ]);
+    // ps4libdoc's dumps are PS4's: on another platform they date nothing (decision-20, one NID
+    // list), and each row says only which PS4 dumps list the name.
+    out.extend(match target.is_reference() {
+        true => [
+            " * \"since\" is the first of ps4libdoc's firmware dumps (1.05 to 9.00) that lists the export. The",
+            " * dumps have gaps, so it bounds when the export appeared from above; it does not date it. \"not",
+            " * in the dumps\" is an export ps4libdoc names but never lists for this module: newer than 9.00,",
+            " * or not dumped.",
+        ]
+        .map(String::from)
+        .to_vec(),
+        false => wrap(
+            &format!(
+                "ps4libdoc's dumps are of PS4 firmwares (1.05 to 9.00): they name an export of {} by \
+                 its NID, PS4's hash of the same name, and date nothing on {}. \"PS4 dumps\" lists \
+                 the PS4 firmwares whose dump lists the name; \"in no PS4 dump\" is a name ps4libdoc \
+                 knows that no PS4 dump lists for this module.",
+                target.os, target.os
+            ),
+            104,
+            " * ",
+        ),
+    });
+    out.extend([
         format!(
             " * Known names that are not C identifiers, and so cannot be a macro's name: {not_identifiers}."
         ),
@@ -151,7 +178,7 @@ pub(super) fn names_header(
         let only_there = match other.role() {
             atlas_format::images::Role::System => format!(
                 " What only it exports is named in <{}>, for system processes only.",
-                crate::roots::system_header(name).replace(".h", ".names.h")
+                crate::roots::system_header(target, name).replace(".h", ".names.h")
             ),
             atlas_format::images::Role::Variant => String::new(),
         };
@@ -189,12 +216,14 @@ pub(super) fn names_header(
     }
     let width = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
     for (name, nid, k) in rows {
-        let since = match &k.firmware {
-            Some(ranges) => {
+        let since = match (&k.firmware, target.is_reference()) {
+            (Some(ranges), true) => {
                 let first = ranges.split([',', '-']).next().unwrap_or(ranges);
                 format!("since {first} ({ranges})")
             }
-            None => "not in the dumps".to_string(),
+            (None, true) => "not in the dumps".to_string(),
+            (Some(ranges), false) => format!("PS4 dumps {ranges}"),
+            (None, false) => "in no PS4 dump".to_string(),
         };
         let mut others = String::new();
         for line in crate::roots::image_lines(&measured["functions"][nid]) {
@@ -206,7 +235,8 @@ pub(super) fn names_header(
             }
         }
         out.push(format!(
-            "#define ORBIS_NID_{name:<width$} \"{nid}\"  /* {since}{others} */"
+            "#define {}_NID_{name:<width$} \"{nid}\"  /* {since}{others} */",
+            target.prefix
         ));
     }
     out.push(String::new());

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A manual page for every function the headers declare (ps4-abi decision-33, ABI-133): `man/man3/<name>.3`,
+//! A manual page for every function the headers declare (ps4-abi decision-33, ABI-133): `man/<tree>/man3/<name>.3`,
 //! in mdoc, from the same inputs as the headers. docs/guide/manual-pages.md is the reader's page.
 //!
 //! ⚠ Prose comes only from names/: a person's `doc`, parameter docs, `returns_doc` and `errors`, and
@@ -26,7 +26,8 @@ pub const DIR: &str = "man";
 use atlas_choices::see_also::SECTION;
 /// `.Dd` of every page: the date the page's format was set, so a regeneration changes no byte.
 pub const DATE: &str = "September 28, 2026";
-/// `.Os` of every page.
+/// `.Os` of a PS4 page, and of a page rendered for its paragraphs alone; a page's own is its
+/// platform's ([`crate::platform::Target::os`]).
 pub const OS: &str = "PS4";
 
 /// DESCRIPTION of a function nobody described.
@@ -39,11 +40,17 @@ pub const RETURN_NOT_KNOWN: &str = "The return value is not known.";
 pub const NO_ERRORS: &str = "The errors are not known.";
 /// ERRORS of an errno-wrapper that lists any (decision-17): what it returns, in the header that
 /// names the values (owner, 2026-10-10: facts, not history).
-pub const KERNEL_ERRORS: &str = "On failure it returns one of these (orbis/{file}):";
+pub const KERNEL_ERRORS: &str = "On failure it returns one of these ({file}):";
 
-/// The file a page is written to under [`DIR`]: `man3/<name>.3`.
-pub fn file(name: &str) -> String {
-    format!("man{SECTION}/{name}.{SECTION}")
+/// The file a page of `target`'s tree is written to under [`DIR`]: `<tree>/man3/<name>.3`
+/// (decision-20: `man/orbis/`, `man/prospero/`).
+pub fn file(target: crate::platform::Target, name: &str) -> String {
+    format!("{}/man{SECTION}/{name}.{SECTION}", target.tree)
+}
+
+/// Where `target`'s tree keeps [`LICENCE_FILE`] under [`DIR`]: beside its `man3/`.
+pub fn licence_file(target: crate::platform::Target) -> String {
+    format!("{}/{LICENCE_FILE}", target.tree)
 }
 
 // --- mdoc -----------------------------------------------------------------------------------------
@@ -196,6 +203,11 @@ pub struct Library<'a> {
 }
 
 impl Library<'_> {
+    /// The platform its pages are of: the platform its image names (decision-20).
+    pub fn target(&self) -> crate::platform::Target {
+        crate::platform::Target::of(self.measured)
+    }
+
     fn entry(&self, nid: &str) -> Option<&Value> {
         self.names_doc
             .get("functions")
@@ -277,9 +289,11 @@ pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> 
             c.paragraphs.iter().map(|p| p.to_string()).collect(),
         ));
     }
+    // decision-20: a platform with no kernel error map writes FreeBSD's errors as FreeBSD's.
     let kernel = match lib.measured["functions"].get(nid) {
         Some(r)
             if atlas_external::errno::is_wrapper(r)
+                && lib.target().kernel_errors
                 && sections.iter().any(|(s, _)| s == "ERRORS") =>
         {
             Some(errnos_of(lib, nid)?)
@@ -292,6 +306,7 @@ pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> 
         sections,
         errors,
         kernel,
+        licence: licence_file(lib.target()),
     }))
 }
 
@@ -324,6 +339,8 @@ pub struct CarriedFrom {
     /// FreeBSD's error numbers, where the function is a measured errno-wrapper carrying ERRORS:
     /// each error is then written as the value it returns (decision-17).
     pub kernel: Option<std::sync::Arc<atlas_external::errno::Errnos>>,
+    /// Where its notice is under man/: its platform's [`licence_file`] (decision-20).
+    pub licence: String,
 }
 
 impl CarriedFrom {
@@ -446,10 +463,10 @@ impl CarriedFrom {
             return text_lines(
                 &self
                     .page
-                    .errors_origin(LICENCE_FILE, self.count(name), noun),
+                    .errors_origin(&self.licence, self.count(name), noun),
             );
         }
-        text_lines(&self.page.origin_of(LICENCE_FILE, self.count(name), noun))
+        text_lines(&self.page.origin_of(&self.licence, self.count(name), noun))
     }
 
     /// Whether section `name` is an errno-wrapper's ERRORS (decision-17), carried entry by entry
@@ -463,8 +480,9 @@ impl CarriedFrom {
 /// (ps4-abi decision-40): its copyright, its conditions and its disclaimer, as the BSD licence asks.
 pub const LICENCE_FILE: &str = "LICENSE-FreeBSD";
 
-/// [`LICENCE_FILE`]'s text for `pages`, or `None` where none carries anything.
-pub fn licence(pages: &[Manual]) -> Option<String> {
+/// [`LICENCE_FILE`]'s text for `pages`, `target`'s ([`licence_file`]), or `None` where none carries
+/// anything.
+pub fn licence(target: crate::platform::Target, pages: &[Manual]) -> Option<String> {
     let mut by_page: BTreeMap<(String, String), (&CarriedFrom, Vec<&str>)> = BTreeMap::new();
     for m in pages {
         if let Some(c) = &m.carried {
@@ -481,7 +499,10 @@ pub fn licence(pages: &[Manual]) -> Option<String> {
     let mut out = vec![
         "FreeBSD's manual pages carried into these pages (decision-40)".to_string(),
         String::new(),
-        format!("GENERATED by atlas-cli manuals into {DIR}/{LICENCE_FILE}. Do not edit; regenerate."),
+        format!(
+            "GENERATED by atlas-cli manuals into {DIR}/{}. Do not edit; regenerate.",
+            licence_file(target)
+        ),
         String::new(),
         "The sections of the pages below marked as FreeBSD's are FreeBSD's text, from the page each"
             .into(),
@@ -539,10 +560,11 @@ pub fn see_also(lib: &Library, nid: &str) -> Vec<(String, String)> {
 /// `#include` names it: `orbis/<lib>.h`, `orbis/<lib>.unprefixed.h` for a name without the sce
 /// prefix (ps4-abi decision-19), or the system image's own header for a function only it exports (ps4-abi ABI-154).
 pub fn header_of(measured: &Value, library: &str, nid: &str, name: &str) -> String {
+    let target = crate::platform::Target::of(measured);
     if names::is_sony_api(name) {
-        crate::generate::HeaderOf::of(measured, nid).header(library)
+        crate::generate::HeaderOf::of(measured, nid).header(target, library)
     } else {
-        format!("orbis/{library}.{}.h", crate::generate::UNPREFIXED)
+        target.header(&format!("{library}.{}.h", crate::generate::UNPREFIXED))
     }
 }
 
@@ -575,12 +597,13 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         nid,
         lib.names.get(nid).map(String::as_str),
     )?;
+    let target = lib.target();
     let header = header_of(lib.measured, lib.library, nid, &name);
     let system = crate::roots::system_image(lib.measured, nid);
     let mut out: Vec<String> = vec![
         format!(
             ".\\\" {DIR}/{} - GENERATED by atlas-cli manuals from {} and {}. Do not edit;",
-            file(&name),
+            file(target, &name),
             lib.measured_path,
             lib.names_path
         ),
@@ -598,7 +621,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.extend([
         format!(".Dd {DATE}"),
         format!(".Dt {} {SECTION}", name.to_uppercase()),
-        format!(".Os {OS}"),
+        format!(".Os {}", target.os),
     ]);
     let carry = |section: &str, after: bool| {
         carried
@@ -633,16 +656,12 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         .flatten()
         .filter_map(|e| Some((e["code"].as_str()?, e["text"].as_str()?)))
         .collect();
-    let kernel = match record {
-        Some(r) if atlas_external::errno::is_wrapper(r) => {
-            let carries_errors = carried.as_ref().is_some_and(|c| c.carries("ERRORS"));
-            if errors.is_empty() && !carries_errors {
-                None
-            } else {
-                Some(errnos_of(lib, nid)?)
-            }
-        }
-        _ => None,
+    // decision-20: a platform with no kernel error map says so where PS4's page names the values.
+    let wrapper_errors = record.is_some_and(atlas_external::errno::is_wrapper)
+        && (!errors.is_empty() || carried.as_ref().is_some_and(|c| c.carries("ERRORS")));
+    let kernel = match wrapper_errors && target.kernel_errors {
+        true => Some(errnos_of(lib, nid)?),
+        false => None,
     };
 
     // SYNOPSIS: the header's declaration, and the errors' header where they are named by it.
@@ -650,7 +669,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.push(".Sh SYNOPSIS".into());
     out.push(format!(".In {header}"));
     if kernel.is_some() {
-        out.push(format!(".In orbis/{}", crate::kernel_error::FILE));
+        out.push(format!(".In {}", target.header(crate::kernel_error::FILE)));
     }
     out.push(format!(".Ft {}", arg(&returns)));
     let args: Vec<String> = params.iter().flatten().map(|p| arg(p)).collect();
@@ -711,8 +730,10 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.push(".Sh ERRORS".into());
     if kernel.is_some() {
         out.extend(text_lines(
-            &KERNEL_ERRORS.replace("{file}", crate::kernel_error::FILE),
+            &KERNEL_ERRORS.replace("{file}", &target.header(crate::kernel_error::FILE)),
         ));
+    } else if wrapper_errors {
+        out.extend(text_lines(crate::platform::NO_KERNEL_ERRORS));
     }
     if errors.is_empty() {
         if !carries("ERRORS") {
@@ -737,7 +758,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     see_also_section(&mut out, lib, nid, entry, carried.is_some());
 
     // HISTORY: the firmware the export is known in.
-    history_section(&mut out, lib, nid, record, &image);
+    history_section(&mut out, lib, nid, record, entry, &image);
 
     // EVIDENCE: how each fact above was learned, a sentence each, last (ATL-34): what the header's
     // comment carried before it kept only a link here. The sections above state the facts.
@@ -745,7 +766,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.extend(text_lines(&format!(
         "How each fact above was learned: the image, the firmware, the method and the task. The \
          same list is on the function's page of the site, {}, which {header} links.",
-        crate::reader::evidence_url(lib.library, &name)
+        crate::reader::evidence_url(target, lib.library, &name)
     )));
     out.push(".Bl -bullet".into());
     for sentence in evidence(lib, nid)? {
@@ -831,11 +852,15 @@ fn see_also_section(
 
 /// HISTORY: the firmware the export is known in, the library's other images, ps4libdoc's dumps,
 /// and the firmware of the `image` measured.
+///
+/// ⚠ ps4libdoc's dumps are PS4's (decision-20): another platform's page names them only where its
+/// `entry` is taken from PS4 (`from: "ps4"`), and says so; else it dates nothing by them.
 fn history_section(
     out: &mut Vec<String>,
     lib: &Library,
     nid: &str,
     record: Option<&Value>,
+    entry: Option<&Value>,
     image: &Image,
 ) {
     out.push(".Sh HISTORY".into());
@@ -865,7 +890,19 @@ fn history_section(
             .to_string(),
         None => "ps4libdoc's firmware dumps do not list the export.".to_string(),
     };
-    out.extend(text_lines(&history));
+    let target = lib.target();
+    let taken = entry.and_then(|e| e["from"].as_str());
+    if target.is_reference() {
+        out.extend(text_lines(&history));
+    } else if let Some(from) = taken
+        .and_then(crate::platform::Target::of_platform)
+        .filter(|t| t.is_reference())
+    {
+        out.extend(text_lines(&format!(
+            "The entry is taken from {}'s. On {}, {history}",
+            from.os, from.os
+        )));
+    }
     out.extend(text_lines(&format!(
         "This page describes firmware {}, the image measured.",
         image.firmware.as_deref().unwrap_or("?")
@@ -1142,7 +1179,7 @@ pub fn declared_beside<'n>(
     except: Option<&str>,
 ) -> Result<BTreeSet<String>, String> {
     let names = names_dir.into();
-    let roots = crate::roots::of_platform(measured_dir, atlas_format::conventions::REFERENCE)?;
+    let roots = crate::roots::of_root(measured_dir)?;
     let newest = roots
         .last()
         .map_or_else(|| measured_dir.to_path_buf(), |r| r.dir.clone());
@@ -1171,16 +1208,22 @@ pub fn manuals<'n>(
     wanted: &[String],
 ) -> Result<BTreeMap<String, String>, Refused> {
     let set = manual_set(names_dir, roots, external, docs, headers, all, wanted)?;
+    // decision-20: the tree of the platform the roots are of.
+    let target = roots.last().map_or(crate::platform::ORBIS, |r| {
+        crate::platform::Target::of_dir(&r.dir)
+    });
     // ps4-abi decision-40: the notices of what every page carries, only where every page is written.
     let notices = all
         .iter()
         .all(|l| wanted.contains(l))
-        .then(|| licence(&set))
+        .then(|| licence(target, &set))
         .flatten();
-    let mut out: BTreeMap<String, String> =
-        set.into_iter().map(|m| (file(&m.name), m.text)).collect();
+    let mut out: BTreeMap<String, String> = set
+        .into_iter()
+        .map(|m| (file(target, &m.name), m.text))
+        .collect();
     if let Some(text) = notices {
-        out.insert(LICENCE_FILE.to_string(), text);
+        out.insert(licence_file(target), text);
     }
     Ok(out)
 }
@@ -1290,8 +1333,10 @@ impl Read {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manual {
     pub library: String,
+    /// The platform it is of (decision-20): where it is written, and the tree its header is in.
+    pub target: crate::platform::Target,
     pub nid: String,
-    /// The declared name: the page is `man3/<name>.3`.
+    /// The declared name: the page is `<tree>/man3/<name>.3`.
     pub name: String,
     /// The header that declares it ([`header_of`]).
     pub header: String,
@@ -1449,6 +1494,7 @@ pub fn function_manual(
     let lib = r.library(Some(docs));
     Ok(Manual {
         library: r.m.library.clone(),
+        target: lib.target(),
         header: header_of(&r.m.measured, &r.m.library, &nid, &name),
         see_also: see_also(&lib, &nid),
         text: page(&lib, &nid).map_err(Refused)?,

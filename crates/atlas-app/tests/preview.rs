@@ -76,7 +76,7 @@ fn written() -> &'static Written {
         };
         let settings = support::settings();
         let g = Generate {
-            out: Some(w.include.join("orbis")),
+            out: Some(w.include.clone()),
             ..Generate::default()
         };
         cli("generate", |io| {
@@ -169,14 +169,14 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
     let manual = a
         .manual(a.revision(), &page(tiny::TINY_PAGE))
         .expect("the page");
-    let cli_page = file(w.man.join(format!("man3/{}.3", tiny::TINY_PAGE)));
+    let cli_page = file(w.man.join(format!("orbis/man3/{}.3", tiny::TINY_PAGE)));
     assert_eq!(manual.markdown, markdown_of(&cli_page));
     assert!(
         manual.from.starts_with("atlas-cli manuals"),
         "{}",
         manual.from
     );
-    let other = file(w.man.join("man3/sceTinyTakesMode.3"));
+    let other = file(w.man.join("orbis/man3/sceTinyTakesMode.3"));
     assert_ne!(
         manual.markdown,
         markdown_of(&other),
@@ -414,8 +414,8 @@ fn every_page_and_block_asked_alone_is_what_atlas_cli_writes() {
     let w = written();
     let mut a = open();
     let mut pages = 0;
-    for e in std::fs::read_dir(w.man.join("man3"))
-        .expect("man3")
+    for e in std::fs::read_dir(w.man.join("orbis/man3"))
+        .expect("orbis/man3")
         .flatten()
     {
         let file = e.file_name().to_string_lossy().into_owned();
@@ -446,7 +446,7 @@ fn every_page_and_block_asked_alone_is_what_atlas_cli_writes() {
 
     // Control: renamed and not saved, the page and the block are not atlas-cli's; the block is
     // the header's as the preview generates it now.
-    let cli_page = std::fs::read_to_string(w.man.join(format!("man3/{}.3", tiny::TINY_PAGE)))
+    let cli_page = std::fs::read_to_string(w.man.join(format!("orbis/man3/{}.3", tiny::TINY_PAGE)))
         .expect("the page");
     rename(&mut a, "renamedalone");
     let manual = a

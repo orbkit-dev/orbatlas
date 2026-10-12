@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atlas_generate::platform::TARGETS;
 use atlas_generate::reader::Paths;
 
 use super::Io;
@@ -43,13 +44,28 @@ impl Generate {
     }
 }
 
-/// `generate`: include/orbis/*.h and the availability of every measured export.
+/// `generate`: include/<tree>/ of every platform the data holds (decision-20: include/orbis for
+/// PS4, include/prospero for PS5), each with its headers, types.h, kernel_error.h and the
+/// availability of every measured export. `--out` names include/, which holds the trees; one naming
+/// a tree is a usage error, so no tree is written inside another.
 pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     let paths = g.paths();
-    let out = g.out.clone().unwrap_or_else(|| "include/orbis".into());
+    let out = g.out.clone().unwrap_or_else(|| "include".into());
+    if let Some(tree) = out
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| TARGETS.iter().any(|t| t.tree == *n))
+    {
+        io.err(&format!(
+            "--out names include/, which holds a tree per platform (decision-20): {} is the {tree} \
+             tree itself; pass its parent",
+            out.display()
+        ));
+        return super::USAGE;
+    }
     let pinned = settings.pinned();
     let written = if g.libraries.is_empty() {
-        atlas_generate::outputs::headers(&paths, &pinned, atlas_format::firmware::ROWS)
+        atlas_generate::outputs::trees(&paths, &pinned, atlas_format::firmware::ROWS)
     } else {
         some_headers(&paths, &pinned, &g.libraries)
     };
@@ -60,10 +76,6 @@ pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
             return 1;
         }
     };
-    if let Err(e) = std::fs::create_dir_all(&out) {
-        io.err(&format!("{}: {e}", out.display()));
-        return 1;
-    }
     let mut stale = 0;
     for (name, text) in &written {
         let path = out.join(name);
@@ -77,8 +89,8 @@ pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
             }
             continue;
         }
-        if let Err(e) = std::fs::write(&path, text) {
-            io.err(&format!("{}: {e}", path.display()));
+        if let Err(e) = write(&path, text.as_bytes()) {
+            io.err(&e);
             return 1;
         }
         io.out(&format!(
@@ -87,41 +99,88 @@ pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
             text.lines().count()
         ));
     }
-    // Every library, unless some were named: only then is a file no library gives stale.
+    // Every library, unless some were named: only then is a file no library gives stale, in each
+    // platform's tree, the trees of a platform the data holds nothing of among them.
     if g.check && g.libraries.is_empty() {
-        for extra in extra_files(&out, &written) {
-            io.err(&format!(
-                "{}: generate writes no such file",
-                extra.display()
-            ));
-            stale += 1;
+        for target in TARGETS {
+            let prefix = format!("{}/", target.tree);
+            let tree: BTreeMap<String, &String> = written
+                .iter()
+                .filter_map(|(n, t)| Some((n.strip_prefix(&prefix)?.to_string(), t)))
+                .collect();
+            for extra in extra_files(&out.join(target.tree), &tree) {
+                io.err(&format!(
+                    "{}: generate writes no such file",
+                    extra.display()
+                ));
+                stale += 1;
+            }
         }
     }
     i32::from(stale > 0)
 }
 
-/// The headers of `wanted` alone, as ps4-abi's `generate --library` wrote them: no availability,
-/// which a run over some libraries would leave the others out of.
+/// The headers of `wanted` alone on every platform that measures or names each, by path under
+/// include/, as ps4-abi's `generate --library` wrote them: no availability, which a run over some
+/// libraries would leave the others out of. A library no platform has is refused, naming it.
 fn some_headers(
     paths: &Paths,
     pinned: &atlas_generate::Pinned,
     wanted: &[String],
 ) -> Result<BTreeMap<String, String>, String> {
-    let roots =
-        atlas_generate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
     let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
-    atlas_generate::generate::generate_roots(
-        &paths.names,
-        &roots,
-        Some(&paths.external),
-        Some(&docs),
-        pinned.headers(),
-        wanted,
-    )
-    .map_err(|e| e.0)
+    let mut out = BTreeMap::new();
+    let mut found = std::collections::BTreeSet::new();
+    for target in paths.targets() {
+        let on = paths.on(target);
+        let roots = atlas_generate::roots::of_root(&on.measured)?;
+        let newest = roots.last().map_or(on.measured.clone(), |r| r.dir.clone());
+        let mut held: std::collections::BTreeSet<String> =
+            atlas_generate::generate::libraries(&on.names)
+                .into_iter()
+                .collect();
+        held.extend(atlas_generate::generate::measured_libraries(&newest));
+        let here: Vec<String> = wanted
+            .iter()
+            .filter(|l| held.contains(*l))
+            .cloned()
+            .collect();
+        if here.is_empty() {
+            continue;
+        }
+        found.extend(here.iter().cloned());
+        let written = atlas_generate::generate::generate_roots(
+            &on.names,
+            &roots,
+            Some(&on.external),
+            Some(&docs),
+            pinned.headers(),
+            &here,
+        )
+        .map_err(|e| format!("{} ({}): {}", target.os, target.tree, e.0))?;
+        out.extend(
+            written
+                .into_iter()
+                .map(|(name, text)| (target.header(&name), text)),
+        );
+    }
+    let missing: Vec<&String> = wanted.iter().filter(|l| !found.contains(*l)).collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "no platform measures or names {}",
+            missing
+                .iter()
+                .map(|l| l.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    Ok(out)
 }
 
-/// `manuals`: man/, a page for every declared function, each linted by the pinned mandoc.
+/// `manuals`: man/<tree>/ of every platform the data holds (decision-20: man/orbis, man/prospero), a
+/// page for every declared function, each linted by the pinned mandoc; a file of man/ no tree
+/// gives (the man/man3/ of before the trees among them) is removed, or reported with `check`.
 pub fn manuals(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     let paths = g.paths();
     let out = g
@@ -132,7 +191,7 @@ pub fn manuals(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
         io.err("manuals --library is not carried over: every page is written");
         return super::USAGE;
     }
-    let (pages, lint) = match atlas_generate::outputs::manuals(&paths, &settings.pinned()) {
+    let (pages, lint) = match atlas_generate::outputs::manual_trees(&paths, &settings.pinned()) {
         Ok(p) => p,
         Err(e) => {
             io.err(&format!("REFUSED  {e}"));

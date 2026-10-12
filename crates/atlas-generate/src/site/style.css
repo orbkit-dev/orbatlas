@@ -186,3 +186,9 @@ footer.notice strong { color: var(--dim); }
 .chip.measured { border-color: var(--ready); color: var(--ready); }
 pre.asserts { font-size: 12px; overflow-x: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 a.type { color: inherit; text-decoration: underline dotted; }
+/* decision-20: a page of both platforms, a section each; a function's side by side. */
+.platforms { display: grid; gap: 24px; }
+.platforms.side-by-side { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+section.platform { min-width: 0; }
+section.platform > h2.platform { margin-top: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+section.platform .aside { width: auto; padding: 0; position: static; }

@@ -253,7 +253,13 @@ pub(super) fn measured_declaration(
     record: &Function,
     measured: &Value,
 ) -> Result<Vec<String>, Refused> {
-    measured_provenance(name, nid, record, measured).map(|p| p.lines(&library_of(measured), name))
+    measured_provenance(name, nid, record, measured).map(|p| {
+        p.lines(
+            crate::platform::Target::of(measured),
+            &library_of(measured),
+            name,
+        )
+    })
 }
 
 /// The library `measured` measures, as its `library` names it: the site's directory for its pages.

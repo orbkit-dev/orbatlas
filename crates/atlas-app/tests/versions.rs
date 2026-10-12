@@ -125,7 +125,10 @@ impl Platform {
             place(doc, "9.00", &scratch.join("measured/firmware/9.00"));
         }
         if ps5 {
-            place(&b.newer, "1.00", &scratch.join("measured/ps5"));
+            // A PS5 image: its root holds PS5's measurements alone (decision-20).
+            let mut five = b.newer.clone();
+            five["image"]["platform"] = "ps5".into();
+            place(&five, "1.00", &scratch.join("measured/ps5"));
             std::fs::create_dir_all(scratch.join("names/ps5")).expect("mkdir");
         }
         std::fs::create_dir_all(scratch.join("names")).expect("mkdir");

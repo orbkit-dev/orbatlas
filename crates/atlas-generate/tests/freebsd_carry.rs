@@ -379,7 +379,7 @@ fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
     assert!(
         read.contains(
             "The entry above is Free\\&BSD's, from unlink(2) at c0ffee00c0ff; its notice is in \
-             man/LICENSE-Free\\&BSD. Which of them the console returns is not measured."
+             man/orbis/LICENSE-Free\\&BSD. Which of them the console returns is not measured."
         ),
         "{read}"
     );
@@ -390,7 +390,10 @@ fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
         "{errors}"
     );
     let mut pages = BTreeMap::new();
-    pages.insert(manuals::file("sceKernelUnlink"), text.clone());
+    pages.insert(
+        manuals::file(atlas_generate::platform::ORBIS, "sceKernelUnlink"),
+        text.clone(),
+    );
     let known = |n: &str, s: &str| docs.has_page(n, s) || (n, s) == ("rmdir", "2");
     assert_eq!(
         Vec::<String>::new(),
@@ -430,6 +433,49 @@ fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
     assert!(!text.contains("kernel_error.h"), "{text}");
 }
 
+/// decision-20: PS5 has no kernel error map. The same errno-wrapper measured on PS5 (its image
+/// names the platform) carries ERRORS as FreeBSD's names, says that they are not mapped, and names
+/// no kernel_error.h; its page is PS5's (`.Os PS5`, `<prospero/libkernel.h>`, its notice in
+/// man/prospero/LICENSE-FreeBSD), and nothing of it is orbis/'s. The control is PS4's page of the
+/// same measurement and entry, which names each error by its kernel error.
+#[test]
+fn on_ps5_an_errno_wrappers_errors_stay_freebsds_and_say_they_are_not_mapped() {
+    let scratch = Scratch::new("kernel-ps5");
+    let mut docs = tree(&scratch, &page());
+    let i = inputs();
+    let doc = names(json!({"carry": [{"section": "ERRORS", "errors": ["ENOENT"]}]}));
+    docs.carried = transpose_for(&docs, &doc, &i);
+    let mut ps5 = i.measured.measured.clone();
+    ps5["image"]["platform"] = json!("ps5");
+    let lib = Library {
+        measured: &ps5,
+        ..library(&i, &doc, &docs)
+    };
+    let text = manuals::page(&lib, &nid()).expect("a page");
+    assert!(text.contains("\n.Os PS5\n"), "{text}");
+    assert!(
+        section(&text, "SYNOPSIS").contains(".In prospero/libkernel.h\n"),
+        "{text}"
+    );
+    assert!(!text.contains("kernel_error.h"), "{text}");
+    assert!(
+        !text.contains("orbis/") && !text.contains("ORBIS_"),
+        "{text}"
+    );
+    let errors = section(&text, "ERRORS");
+    assert!(errors.contains(".It Bq Er ENOENT\n"), "{errors}");
+    // As mdoc has it: a BSD's name split so mandoc asks for no macro.
+    let said = words(atlas_generate::platform::NO_KERNEL_ERRORS).replace("FreeBSD", "Free\\&BSD");
+    let read = words(&joined(errors));
+    assert!(read.contains(&said), "{read}");
+    assert!(read.contains("man/prospero/LICENSE-Free\\&BSD."), "{read}");
+
+    // Control: PS4's page of the same entry names the values, under orbis/kernel_error.h.
+    let four = manuals::page(&library(&i, &doc, &docs), &nid()).expect("a page");
+    assert!(four.contains(".In orbis/kernel_error.h\n"), "{four}");
+    assert!(!words(&joined(section(&four, "ERRORS"))).contains(&said));
+}
+
 /// sceKernelUnlink carrying DESCRIPTION's first paragraph and ERRORS' first list, from a page of
 /// this test's: each carried section says whose it is, from which page at which commit and how it
 /// was matched; only the chosen paragraphs are in it; the page's function name is Sony's; the page's
@@ -462,7 +508,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
             assert!(
                 read.contains(
                     "The paragraph above is Free\\&BSD's, from unlink(2) at c0ffee00c0ff; its \
-                     notice is in man/LICENSE-Free\\&BSD. Which of them the console returns is \
+                     notice is in man/orbis/LICENSE-Free\\&BSD. Which of them the console returns is \
                      not measured."
                 ),
                 "{s}"
@@ -480,7 +526,10 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
             s.find(".Fn sceKernelUnlink\n").expect("the text") < origin,
             "{s}"
         );
-        assert!(s.trim_end().ends_with("man/LICENSE-Free\\&BSD."), "{s}");
+        assert!(
+            s.trim_end().ends_with("man/orbis/LICENSE-Free\\&BSD."),
+            "{s}"
+        );
         assert!(read.contains("at c0ffee00c0ff"), "{s}");
         assert!(
             read.contains("matched to the function by measurement"),
@@ -502,7 +551,10 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
     );
 
     let mut pages = BTreeMap::new();
-    pages.insert(manuals::file("sceKernelUnlink"), text.clone());
+    pages.insert(
+        manuals::file(atlas_generate::platform::ORBIS, "sceKernelUnlink"),
+        text.clone(),
+    );
     let known = |n: &str, s: &str| docs.has_page(n, s) || (n, s) == ("rmdir", "2");
     assert_eq!(
         Vec::<String>::new(),
@@ -511,6 +563,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
 
     let manual = manuals::Manual {
         library: "libkernel".into(),
+        target: atlas_generate::platform::ORBIS,
         nid: nid(),
         name: "sceKernelUnlink".into(),
         header: String::new(),
@@ -519,7 +572,11 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         evidence: Vec::new(),
         carried: manuals::carried(&lib, &nid()).expect("carried"),
     };
-    let licence = manuals::licence(std::slice::from_ref(&manual)).expect("a licence file");
+    let licence = manuals::licence(
+        atlas_generate::platform::ORBIS,
+        std::slice::from_ref(&manual),
+    )
+    .expect("a licence file");
     assert!(
         licence.contains("\nCopyright (c) 2026 the ps4-abi test of decision-40.\n"),
         "{licence}"
@@ -540,7 +597,10 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         carried: None,
         ..manual
     };
-    assert_eq!(None, manuals::licence(&[manual]));
+    assert_eq!(
+        None,
+        manuals::licence(atlas_generate::platform::ORBIS, &[manual])
+    );
 }
 
 /// A carried section's text comes first and its origin below it, naming as many paragraphs as are
@@ -575,7 +635,10 @@ fn a_carried_sections_text_comes_first_and_its_origin_below_it_counting_its_para
         joined(d).contains("They describe Free\\&BSD's function"),
         "{d}"
     );
-    assert!(d.trim_end().ends_with("man/LICENSE-Free\\&BSD."), "{d}");
+    assert!(
+        d.trim_end().ends_with("man/orbis/LICENSE-Free\\&BSD."),
+        "{d}"
+    );
     // Control: the old order, the origin first and FreeBSD's lines after it, is gone.
     assert!(!d.contains("The rest of this section"), "{d}");
     assert!(
@@ -761,7 +824,10 @@ fn sce_kernel_unlink_carries_the_pinned_unlink_2s_first_paragraphs() {
     let lib = library(&i, &doc, &docs);
     let page = manuals::page(&lib, &nid()).expect("a page");
     let mut pages = BTreeMap::new();
-    pages.insert(manuals::file("sceKernelUnlink"), page.clone());
+    pages.insert(
+        manuals::file(atlas_generate::platform::ORBIS, "sceKernelUnlink"),
+        page.clone(),
+    );
     let known = |n: &str, s: &str| docs.has_page(n, s);
     assert_eq!(
         Vec::<String>::new(),

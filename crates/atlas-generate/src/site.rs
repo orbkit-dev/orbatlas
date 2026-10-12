@@ -17,7 +17,9 @@ use crate::reader::{self, FunctionPage, LibraryPage, Site};
 use crate::type_pages::{self, TypePage};
 
 const FRAME: &str = include_str!("site/frame.html");
-const INDEX: &str = include_str!("site/index.html");
+const INDEX_HEAD: &str = include_str!("site/index_head.html");
+const INDEX_LIBRARIES: &str = include_str!("site/index_libraries.html");
+const INDEX_DOWNLOADS: &str = include_str!("site/index_downloads.html");
 const LIBRARY: &str = include_str!("site/library.html");
 const FUNCTION: &str = include_str!("site/function.html");
 const CHANGELOG: &str = include_str!("site/changelog.html");
@@ -114,11 +116,11 @@ fn button(root: &str, url: &str, text: &str) -> String {
 }
 
 /// A page in the frame.
-struct Page<'a> {
-    path: &'a str,
-    title: &'a str,
-    library: Option<&'a str>,
-    current: Option<&'a str>,
+struct Page {
+    path: String,
+    title: String,
+    library: Option<String>,
+    current: Option<String>,
     main: String,
     aside: String,
     downloads: String,
@@ -138,9 +140,28 @@ fn archive_link(root: &str, a: &reader::Archive) -> String {
     )
 }
 
-fn frame(site: &Site, p: Page) -> Result<String, String> {
-    let root = root_of(p.path);
-    let nav = nav(site, &root, p.library, p.current);
+/// `p` in the frame of a site of `sites`, PS4's first: each platform's side bar, its libraries and
+/// the pages of the one shown, under its platform's name where there are two (decision-20).
+fn framed(sites: &[Site], p: Page) -> Result<String, String> {
+    let site = sites
+        .first()
+        .ok_or("no platform's site to frame a page in")?;
+    let root = root_of(&p.path);
+    let nav = match sites {
+        [one] => nav(one, &root, p.library.as_deref(), p.current.as_deref(), None),
+        _ => sites
+            .iter()
+            .map(|s| {
+                nav(
+                    s,
+                    &root,
+                    p.library.as_deref(),
+                    p.current.as_deref(),
+                    Some(s.target().os),
+                )
+            })
+            .collect(),
+    };
     let archive = site
         .index
         .archive
@@ -151,7 +172,7 @@ fn frame(site: &Site, p: Page) -> Result<String, String> {
         FRAME,
         &[
             ("root", &root),
-            ("title", &esc(p.title)),
+            ("title", &esc(&p.title)),
             ("nav", &nav),
             ("main", &p.main),
             ("aside", &p.aside),
@@ -161,9 +182,20 @@ fn frame(site: &Site, p: Page) -> Result<String, String> {
     )
 }
 
-/// The side bar: every library, and the pages of the one shown.
-fn nav(site: &Site, root: &str, library: Option<&str>, current: Option<&str>) -> String {
-    let mut out = String::from("<div class=\"head\">Libraries</div>\n<ul>\n");
+/// The side bar: every library, and the pages of the one shown; each head after `platform`, where
+/// the site is of two (decision-20).
+fn nav(
+    site: &Site,
+    root: &str,
+    library: Option<&str>,
+    current: Option<&str>,
+    platform: Option<&str>,
+) -> String {
+    let of = |head: &str| match platform {
+        Some(p) => format!("{} · {head}", esc(p)),
+        None => head.to_string(),
+    };
+    let mut out = format!("<div class=\"head\">{}</div>\n<ul>\n", of("Libraries"));
     for l in &site.index.libraries {
         let here = if library == Some(l.library.as_str()) && current.is_none() {
             " class=\"here\""
@@ -182,7 +214,8 @@ fn nav(site: &Site, root: &str, library: Option<&str>, current: Option<&str>) ->
     out.push_str("</ul>\n");
     if !site.types.is_empty() {
         out.push_str(&format!(
-            "<div class=\"head\">Types</div>\n<ul>\n<li><a{} href=\"{}{}\">every type<span class=\"n\"></span><span class=\"faint\">{}</span></a></li>\n</ul>\n",
+            "<div class=\"head\">{}</div>\n<ul>\n<li><a{} href=\"{}{}\">every type<span class=\"n\"></span><span class=\"faint\">{}</span></a></li>\n</ul>\n",
+            of("Types"),
             if current == Some(type_pages::INDEX) { " class=\"here\"" } else { "" },
             esc(root),
             esc(type_pages::INDEX),
@@ -192,8 +225,8 @@ fn nav(site: &Site, root: &str, library: Option<&str>, current: Option<&str>) ->
     if let Some(page) = library.and_then(|l| site.libraries.iter().find(|p| p.summary.library == l))
     {
         out.push_str(&format!(
-            "<div class=\"head\">{} · manual pages</div>\n<ul class=\"functions\">\n",
-            esc(&page.summary.library)
+            "<div class=\"head\">{}</div>\n<ul class=\"functions\">\n",
+            of(&format!("{} · manual pages", esc(&page.summary.library)))
         ));
         for f in &page.pages {
             let here = if current == Some(f.name.as_str()) {
@@ -284,20 +317,107 @@ fn rows_table(root: &str, rows: &[reader::RowView], known: bool) -> String {
 
 // --- the pages ------------------------------------------------------------------------------------
 
-fn index(site: &Site) -> Result<String, String> {
+/// The front page of `sites`, PS4's first (decision-20): what the site is, each platform's libraries
+/// (under its name where there are two), and the downloads of every tree with the one archive.
+fn index(sites: &[Site]) -> Result<Page, String> {
     let root = root_of(reader::INDEX);
+    let first = sites.first().ok_or("no platform's site")?;
+    let targets: Vec<crate::platform::Target> = sites.iter().map(Site::target).collect();
+    let consoles = targets
+        .iter()
+        .map(|t| format!("{}'s", t.os))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    let mut main = fill(INDEX_HEAD, &[("consoles", &consoles)])?;
+    for site in sites {
+        let libraries = index_libraries(site, &root)?;
+        main.push_str(&match sites {
+            [_] => libraries,
+            _ => section(site, &libraries),
+        });
+    }
+    let archive = first
+        .index
+        .archive
+        .as_ref()
+        .ok_or("no archive of the headers")?;
+    let mut downloads = String::new();
+    for d in sites.iter().flat_map(|s| &s.index.downloads) {
+        downloads.push_str(&format!(
+            "<li>{} <span class=\"faint\">{} bytes</span></li>\n",
+            link(&root, &d.url, &d.url),
+            d.bytes
+        ));
+    }
+    let code = |s: String| format!("<code>{s}</code>");
+    let each = |f: &dyn Fn(crate::platform::Target) -> String, and: &str| {
+        targets.iter().map(|t| f(*t)).collect::<Vec<_>>().join(and)
+    };
+    let include_dirs = match targets.as_slice() {
+        [one] => format!("{} holds them", code(format!("include/{}/", one.tree))),
+        _ => format!(
+            "{} hold them",
+            each(&|t| code(format!("include/{}/", t.tree)), " and ")
+        ),
+    };
+    main.push_str(&fill(
+        INDEX_DOWNLOADS,
+        &[
+            ("root", &root),
+            ("downloads", &downloads),
+            ("archive_url", &esc(&archive.url)),
+            ("archive_bytes", &archive.bytes.to_string()),
+            ("archive_sha256", &esc(&archive.sha256)),
+            (
+                "availability",
+                &each(&|t| code(t.header(crate::availability::FILE)), " and "),
+            ),
+            (
+                "headers",
+                &each(&|t| format!("include/{}/*.h", t.tree), ", "),
+            ),
+            ("tree", targets[0].tree),
+            ("include_dirs", &include_dirs),
+            (
+                "manual_paths",
+                &each(
+                    &|t| {
+                        code(format!(
+                            "{}/{}/man3/&lt;function&gt;.3",
+                            crate::manuals::DIR,
+                            t.tree
+                        ))
+                    },
+                    " or ",
+                ),
+            ),
+        ],
+    )?);
+    Ok(Page {
+        path: reader::INDEX.to_string(),
+        title: "libraries".to_string(),
+        library: None,
+        current: None,
+        main,
+        aside: String::new(),
+        downloads: String::new(),
+    })
+}
+
+/// One platform's part of the front page: what it declares and its libraries' table.
+fn index_libraries(site: &Site, root: &str) -> Result<String, String> {
     let i = &site.index;
     let mut rows = String::new();
     for l in &i.libraries {
         let headers: Vec<String> = l
             .headers
             .iter()
-            .map(|h| link(&root, &h.url, &h.name))
+            .map(|h| link(root, &h.url, &h.name))
             .collect();
         rows.push_str(&format!(
             "<tr id=\"{}\"><td class=\"name library\">{}<div class=\"faint\">{}</div></td><td>{}<div class=\"faint\">firmware {}</div></td><td class=\"num\">{}%{}</td><td><div class=\"counts\">{}</div></td><td class=\"num\">{}</td><td>{}</td></tr>\n",
             esc(&l.library),
-            link(&root, &l.url, &l.library),
+            link(root, &l.url, &l.library),
             if l.named { "names file" } else { "measured only" },
             esc(&l.module),
             esc(&l.firmware),
@@ -308,44 +428,31 @@ fn index(site: &Site) -> Result<String, String> {
             headers.join("<br>")
         ));
     }
-    let archive = i.archive.as_ref().ok_or("no archive of the headers")?;
-    let mut downloads = String::new();
-    for d in &i.downloads {
-        downloads.push_str(&format!(
-            "<li>{} <span class=\"faint\">{} bytes</span></li>\n",
-            link(&root, &d.url, &d.url),
-            d.bytes
-        ));
-    }
-    let main = fill(
-        INDEX,
+    fill(
+        INDEX_LIBRARIES,
         &[
-            ("root", &root),
+            ("root", root),
             ("platform", &esc(&i.platform)),
             ("declared", &esc(&i.declared)),
             ("firmwares", &esc(&i.firmwares.join(", "))),
             ("rows", &rows),
-            ("downloads", &downloads),
-            ("archive_url", &esc(&archive.url)),
-            ("archive_bytes", &archive.bytes.to_string()),
-            ("archive_sha256", &esc(&archive.sha256)),
         ],
-    )?;
-    frame(
-        site,
-        Page {
-            path: reader::INDEX,
-            title: "libraries",
-            library: None,
-            current: None,
-            main,
-            aside: String::new(),
-            downloads: String::new(),
-        },
     )
 }
 
-fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
+/// `body` as `site`'s platform's section of a page of both (decision-20): under its name and the
+/// firmware its headers declare.
+fn section(site: &Site, body: &str) -> String {
+    let t = site.target();
+    format!(
+        "<section class=\"platform\" id=\"{}\">\n<h2 class=\"platform\">{} · firmware {}</h2>\n{body}</section>\n",
+        t.platform,
+        t.os,
+        esc(&site.index.declared)
+    )
+}
+
+fn library(l: &LibraryPage) -> Result<Page, String> {
     let s = &l.summary;
     let path = reader::library_url(&s.library);
     let root = root_of(&path);
@@ -399,18 +506,15 @@ fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
         .iter()
         .map(|h| button(&root, &h.url, &h.name))
         .collect();
-    frame(
-        site,
-        Page {
-            path: &path,
-            title: &s.library,
-            library: Some(&s.library),
-            current: None,
-            main,
-            aside: String::new(),
-            downloads,
-        },
-    )
+    Ok(Page {
+        path: path.to_string(),
+        title: s.library.to_string(),
+        library: Some(s.library.to_string()),
+        current: None,
+        main,
+        aside: String::new(),
+        downloads,
+    })
 }
 
 /// Where [`manual_html`] has mandoc point an `.In`, `%I` the header, for it to resolve.
@@ -555,7 +659,7 @@ fn link_words(text: &str, types: &[type_pages::TypeLink], root: &str, parameter:
 
 /// A type's page (ATL-35): what describes it and where that comes from, its layout, a typedef's
 /// chain or an enum's values, a names/ structure's asserts and evidence, and what uses it.
-fn type_page(site: &Site, ty: &TypePage) -> Result<String, String> {
+fn type_page(site: &Site, ty: &TypePage) -> Result<Page, String> {
     let root = root_of(&ty.url);
     let type_link = |l: &Option<type_pages::TypeLink>, text: &str| match l {
         Some(l) => link(&root, &l.url, text),
@@ -617,7 +721,7 @@ fn type_page(site: &Site, ty: &TypePage) -> Result<String, String> {
     if !ty.evidence.is_empty() {
         body.push_str(&format!(
             "<details class=\"evidence\" id=\"{}\" open>\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact of it came from: the image, the firmware, the method and the task. Its definition in the header links here.</p>\n<ul>\n{}\n</ul>\n</details>\n",
-            reader::EVIDENCE,
+            site.target().evidence_id(),
             ty.evidence
                 .iter()
                 .map(|s| format!("<li>{}</li>", esc(s)))
@@ -648,22 +752,19 @@ fn type_page(site: &Site, ty: &TypePage) -> Result<String, String> {
             ("body", &body),
         ],
     )?;
-    frame(
-        site,
-        Page {
-            path: &ty.url,
-            title: &ty.title,
-            library: None,
-            current: None,
-            main,
-            aside,
-            downloads: String::new(),
-        },
-    )
+    Ok(Page {
+        path: ty.url.to_string(),
+        title: ty.title.to_string(),
+        library: None,
+        current: None,
+        main,
+        aside,
+        downloads: String::new(),
+    })
 }
 
 /// The index of every type's page (ATL-35).
-fn types_index(site: &Site) -> Result<String, String> {
+fn types_index(site: &Site) -> Result<Page, String> {
     let root = root_of(type_pages::INDEX);
     let mut rows = String::new();
     for ty in &site.types {
@@ -685,18 +786,15 @@ fn types_index(site: &Site) -> Result<String, String> {
             ("rows", &rows),
         ],
     )?;
-    frame(
-        site,
-        Page {
-            path: type_pages::INDEX,
-            title: "types",
-            library: None,
-            current: Some(type_pages::INDEX),
-            main,
-            aside: String::new(),
-            downloads: String::new(),
-        },
-    )
+    Ok(Page {
+        path: type_pages::INDEX.to_string(),
+        title: "types".to_string(),
+        library: None,
+        current: Some(type_pages::INDEX.to_string()),
+        main,
+        aside: String::new(),
+        downloads: String::new(),
+    })
 }
 
 /// The evidence behind a function's facts, a list item each, from the reader's data rather than the
@@ -709,7 +807,7 @@ fn evidence(f: &FunctionPage) -> String {
         .join("\n")
 }
 
-fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, String> {
+fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<Page, String> {
     let root = root_of(&f.url);
     let mut chips = Vec::new();
     if let Some(p) = &f.progress {
@@ -748,6 +846,8 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, Stri
             ),
             ("header", &esc(&f.header)),
             ("evidence", &evidence(f)),
+            ("manual_path", &esc(&f.manual_url)),
+            ("evidence_id", &site.target().evidence_id()),
         ],
     )?;
 
@@ -813,7 +913,15 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, Stri
             row("as declared since", &a.as_declared_since),
             row("minimum SDK", &a.sdk_since),
             a.gates,
-            row("ps4libdoc", &a.ps4libdoc)
+            row(
+                // decision-20: ps4libdoc's dumps are PS4's, and date nothing of another platform.
+                if site.target().is_reference() {
+                    "ps4libdoc"
+                } else {
+                    "ps4libdoc's PS4 dumps"
+                },
+                &a.ps4libdoc
+            )
         ));
     }
     if !f.types.is_empty() {
@@ -837,18 +945,15 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, Stri
         ),
         button(&root, &f.manual_url, &format!("{}.3", f.name))
     );
-    frame(
-        site,
-        Page {
-            path: &f.url,
-            title: &f.name,
-            library: Some(&f.library),
-            current: Some(&f.name),
-            main,
-            aside,
-            downloads,
-        },
-    )
+    Ok(Page {
+        path: f.url.to_string(),
+        title: f.name.to_string(),
+        library: Some(f.library.to_string()),
+        current: Some(f.name.to_string()),
+        main,
+        aside,
+        downloads,
+    })
 }
 
 fn changes_table(root: &str, rows: &[(&str, &reader::FunctionChanges)]) -> String {
@@ -872,7 +977,7 @@ fn changes_table(root: &str, rows: &[(&str, &reader::FunctionChanges)]) -> Strin
     out
 }
 
-fn changelog(site: &Site) -> Result<String, String> {
+fn changelog(site: &Site) -> Result<Page, String> {
     let root = root_of(reader::CHANGELOG);
     let c = &site.changelog;
     let of = |pick: &dyn Fn(&reader::LibraryChanges) -> &Vec<reader::FunctionChanges>| {
@@ -910,18 +1015,15 @@ fn changelog(site: &Site) -> Result<String, String> {
             ("arms", &arms),
         ],
     )?;
-    frame(
-        site,
-        Page {
-            path: reader::CHANGELOG,
-            title: "changelog",
-            library: None,
-            current: None,
-            main,
-            aside: String::new(),
-            downloads: String::new(),
-        },
-    )
+    Ok(Page {
+        path: reader::CHANGELOG.to_string(),
+        title: "changelog".to_string(),
+        library: None,
+        current: None,
+        main,
+        aside: String::new(),
+        downloads: String::new(),
+    })
 }
 
 /// `s` as HTML text, each `` `span` `` of it as code: the libc report's lines as its Markdown writes
@@ -941,7 +1043,7 @@ fn inline(s: &str) -> String {
 
 /// The libc report ([`reader::LIBC_REPORT`]): what `include/libc-report.md` says, each export at its
 /// anchor, which a row linked by libc links to (ps4-abi ABI-145).
-fn libc_report(site: &Site) -> Result<String, String> {
+fn libc_report(site: &Site) -> Result<Page, String> {
     let root = root_of(reader::LIBC_REPORT);
     let r = &site.libc;
     let mut preamble = String::new();
@@ -1025,34 +1127,38 @@ fn libc_report(site: &Site) -> Result<String, String> {
             ("sections", &sections),
         ],
     )?;
-    frame(
-        site,
-        Page {
-            path: reader::LIBC_REPORT,
-            title: "libc report",
-            library: None,
-            current: None,
-            main,
-            aside: String::new(),
-            downloads: String::new(),
-        },
-    )
+    Ok(Page {
+        path: reader::LIBC_REPORT.to_string(),
+        title: "libc report".to_string(),
+        library: None,
+        current: None,
+        main,
+        aside: String::new(),
+        downloads: String::new(),
+    })
 }
 
-/// Every path the site renders a page at, but its downloads: the index, each library's page and
-/// each function's, the changelog, the libc report, the search index and the assets.
-fn rendered_paths(site: &Site) -> Vec<String> {
+/// Every path the site of `sites` renders a page at, but its downloads, each once: the index, each
+/// library's page and each function's (of either platform), the types, the changelog, the libc
+/// report, the search index and the assets.
+fn rendered_paths(sites: &[Site]) -> Vec<String> {
     let mut out = vec![reader::INDEX.to_string()];
-    out.extend(
-        site.libraries
-            .iter()
-            .map(|l| reader::library_url(&l.summary.library)),
-    );
-    out.extend(site.functions.iter().map(|f| f.url.clone()));
-    if !site.types.is_empty() {
+    for site in sites {
+        out.extend(
+            site.libraries
+                .iter()
+                .map(|l| reader::library_url(&l.summary.library)),
+        );
+    }
+    for site in sites {
+        out.extend(site.functions.iter().map(|f| f.url.clone()));
+    }
+    if sites.iter().any(|s| !s.types.is_empty()) {
         out.push(type_pages::INDEX.to_string());
     }
-    out.extend(site.types.iter().map(|t| t.url.clone()));
+    for site in sites {
+        out.extend(site.types.iter().map(|t| t.url.clone()));
+    }
     out.extend(
         [
             reader::CHANGELOG,
@@ -1065,23 +1171,122 @@ fn rendered_paths(site: &Site) -> Vec<String> {
         ]
         .map(String::from),
     );
+    let mut seen = std::collections::BTreeSet::new();
+    out.retain(|p| seen.insert(p.clone()));
     out
 }
 
-/// The file of the site at `path`, as [`render`] renders it, or `None` where the site has none
-/// (ATL-17: one page rendered, the preview's).
-pub fn page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, String>> {
-    let text = |r: Result<String, String>| Some(r.map(String::into_bytes));
-    match path {
-        reader::INDEX => return text(index(site)),
-        reader::CHANGELOG => return text(changelog(site)),
-        reader::LIBC_REPORT => return text(libc_report(site)),
-        reader::SEARCH => {
-            return text(
-                serde_json::to_string(&site.search)
-                    .map(|s| s + "\n")
-                    .map_err(|e| e.to_string()),
+/// One platform's page at `path` of a kind a page of both platforms has a section of each in
+/// (decision-20): a library's, a function's (whether side by side), the types' index and a type's.
+fn platform_page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<(Page, bool), String>> {
+    let stacked = |r: Result<Page, String>| Some(r.map(|p| (p, false)));
+    if let Some(l) = site
+        .libraries
+        .iter()
+        .find(|l| reader::library_url(&l.summary.library) == path)
+    {
+        return stacked(library(l));
+    }
+    if let Some(f) = site.functions.iter().find(|f| f.url == path) {
+        return Some(function(site, f, mandoc).map(|p| (p, true)));
+    }
+    if path == type_pages::INDEX && !site.types.is_empty() {
+        return stacked(types_index(site));
+    }
+    if let Some(ty) = site.types.iter().find(|t| t.url == path) {
+        return stacked(type_page(site, ty));
+    }
+    None
+}
+
+/// A page's crumbs and title, and the rest of it: every page's template opens with its crumbs and
+/// its `<h1>`.
+fn split_head(main: &str) -> (&str, &str) {
+    const END: &str = "</h1>\n";
+    match main.find(END) {
+        Some(at) => main.split_at(at + END.len()),
+        None => ("", main),
+    }
+}
+
+/// The page of `sites` at one path from each platform's page there, `pages` in `sites`' order
+/// (decision-20): the page itself where the site is of one platform; else its crumbs and title once,
+/// then a section of each platform's page, its cards in it, side by side where `side_by_side` (a
+/// function's) and one under the other otherwise.
+fn joined(
+    sites: &[Site],
+    mut pages: Vec<(&Site, Page)>,
+    side_by_side: bool,
+) -> Result<Page, String> {
+    if sites.len() == 1 && pages.len() == 1 {
+        return pages.pop().map(|(_, p)| p).ok_or_else(|| "no page".into());
+    }
+    let Some((_, first)) = pages.first() else {
+        return Err("no platform's page to join".into());
+    };
+    let mut main = split_head(&first.main).0.to_string();
+    main.push_str(match side_by_side {
+        true => "<div class=\"platforms side-by-side\">\n",
+        false => "<div class=\"platforms\">\n",
+    });
+    for (site, p) in &pages {
+        let body = split_head(&p.main).1;
+        main.push_str(&section(site, &format!("{body}{}", p.aside)));
+    }
+    main.push_str("</div>\n");
+    // Each platform's buttons after its name: both offer a header of the same file name.
+    let downloads = pages
+        .iter()
+        .filter(|(_, p)| !p.downloads.is_empty())
+        .map(|(s, p)| {
+            format!(
+                "<span class=\"faint\">{}</span>{}",
+                s.target().os,
+                p.downloads
             )
+        })
+        .collect();
+    let (_, first) = pages.swap_remove(0);
+    Ok(Page {
+        main,
+        aside: String::new(),
+        downloads,
+        ..first
+    })
+}
+
+/// The file at `path` of the site of `sites`, PS4's first, as [`render_all`] renders it, or `None`
+/// where it has none (ATL-17: one page rendered, the preview's). decision-20: one page per
+/// function, with a section per platform where the NID is on both; the libc report is the first
+/// platform's, as include/libc-report.md is.
+pub fn page_of(sites: &[Site], mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, String>> {
+    let first = sites.first()?;
+    let text =
+        |r: Result<Page, String>| Some(r.and_then(|p| framed(sites, p)).map(String::into_bytes));
+    match path {
+        reader::INDEX => return text(index(sites)),
+        reader::CHANGELOG => {
+            let pages: Result<Vec<(&Site, Page)>, String> =
+                sites.iter().map(|s| Ok((s, changelog(s)?))).collect();
+            return text(pages.and_then(|p| joined(sites, p, false)));
+        }
+        reader::LIBC_REPORT => {
+            return text(libc_report(first).and_then(|p| joined(sites, vec![(first, p)], false)))
+        }
+        reader::SEARCH => {
+            let mut search: Vec<&reader::SearchEntry> =
+                sites.iter().flat_map(|s| &s.search).collect();
+            if sites.len() > 1 {
+                search.sort_by(|a, b| {
+                    (&a.name, &a.library, &a.key).cmp(&(&b.name, &b.library, &b.key))
+                });
+                search.dedup();
+            }
+            return Some(
+                serde_json::to_string(&search)
+                    .map(|s| (s + "\n").into_bytes())
+                    .map_err(|e| e.to_string()),
+            );
         }
         STYLE => return Some(Ok(STYLE_CSS.as_bytes().to_vec())),
         SCRIPT => return Some(Ok(SEARCH_JS.as_bytes().to_vec())),
@@ -1089,50 +1294,81 @@ pub fn page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, St
         FAVICON => return Some(Ok(FAVICON_PNG.to_vec())),
         _ => {}
     }
-    if let Some(l) = site
-        .libraries
-        .iter()
-        .find(|l| reader::library_url(&l.summary.library) == path)
-    {
-        return text(library(site, l));
+    let mut pages = Vec::new();
+    let mut side_by_side = false;
+    for site in sites {
+        match platform_page(site, mandoc, path) {
+            Some(Ok((p, beside))) => {
+                side_by_side |= beside;
+                pages.push((site, p));
+            }
+            Some(Err(e)) => return Some(Err(e)),
+            None => {}
+        }
     }
-    if let Some(f) = site.functions.iter().find(|f| f.url == path) {
-        return text(function(site, f, mandoc));
+    if pages.is_empty() {
+        return sites
+            .iter()
+            .find_map(|s| s.downloads.get(path))
+            .map(|b| Ok(b.clone()));
     }
-    if path == type_pages::INDEX && !site.types.is_empty() {
-        return text(types_index(site));
-    }
-    if let Some(ty) = site.types.iter().find(|t| t.url == path) {
-        return text(type_page(site, ty));
-    }
-    site.downloads.get(path).map(|b| Ok(b.clone()))
+    text(joined(sites, pages, side_by_side))
 }
 
-/// Every file of the site, by its path under the output directory, rendered from `site` with the
-/// pinned `mandoc`. ⚠ Unfiltered: [`build`] is what gives files out.
-pub fn render(site: &Site, mandoc: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+/// The file of one platform's site at `path`, as [`render`] renders it ([`page_of`] of it alone).
+pub fn page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, String>> {
+    page_of(std::slice::from_ref(site), mandoc, path)
+}
+
+/// Every file of the site of `sites`, PS4's first (decision-20), by its path under the output
+/// directory, rendered with the pinned `mandoc`: every page once, each platform's downloads, a file
+/// two platforms offer (the archive) the same bytes or refused. ⚠ Unfiltered: [`build_all`] is what
+/// gives files out.
+pub fn render_all(sites: &[Site], mandoc: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    for path in rendered_paths(site) {
-        if let Some(bytes) = page(site, mandoc, &path) {
+    for path in rendered_paths(sites) {
+        if let Some(bytes) = page_of(sites, mandoc, &path) {
             out.insert(path, bytes?);
         }
     }
-    for (url, bytes) in &site.downloads {
-        if out.insert(url.clone(), bytes.clone()).is_some() {
-            return Err(format!("{url}: written twice"));
+    let pages: std::collections::BTreeSet<String> = out.keys().cloned().collect();
+    for site in sites {
+        for (url, bytes) in &site.downloads {
+            match out.insert(url.clone(), bytes.clone()) {
+                Some(_) if pages.contains(url) => return Err(format!("{url}: written twice")),
+                Some(other) if other != *bytes => {
+                    return Err(format!("{url}: two platforms offer it otherwise"))
+                }
+                _ => {}
+            }
         }
     }
     Ok(out)
 }
 
-/// Every file of the site, each held to [`leaks`] against `forbidden`: refused, naming each leak,
-/// where one is found. `None` builds without the filter, which only a test's control does.
+/// Every file of one platform's site ([`render_all`] of it alone).
+pub fn render(site: &Site, mandoc: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    render_all(std::slice::from_ref(site), mandoc)
+}
+
+/// Every file of one platform's site, held to `forbidden` ([`build_all`] of it alone).
 pub fn build(
     site: &Site,
     mandoc: &Path,
     forbidden: Option<&Forbidden>,
 ) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let files = render(site, mandoc)?;
+    build_all(std::slice::from_ref(site), mandoc, forbidden)
+}
+
+/// Every file of the site of `sites`, each held to [`leaks`] against `forbidden`: refused, naming
+/// each leak, where one is found. `None` builds without the filter, which only a test's control
+/// does.
+pub fn build_all(
+    sites: &[Site],
+    mandoc: &Path,
+    forbidden: Option<&Forbidden>,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let files = render_all(sites, mandoc)?;
     if let Some(forbidden) = forbidden {
         let found = leaks(&files, forbidden);
         if !found.is_empty() {
@@ -1203,8 +1439,15 @@ impl Forbidden {
     /// What `site` may not publish: [`host_paths`], and the text of every FreeBSD page it references,
     /// rendered by [`atlas_external::mdoc`].
     pub fn load(site: &Site, stores: &[&std::path::Path]) -> Result<Forbidden, String> {
+        Forbidden::load_all(std::slice::from_ref(site), stores)
+    }
+
+    /// What the site of `sites` may not publish: [`Self::load`] over every platform's.
+    pub fn load_all(sites: &[Site], stores: &[&std::path::Path]) -> Result<Forbidden, String> {
         let mut texts = Vec::new();
-        for path in &site.freebsd_pages {
+        let pages: std::collections::BTreeSet<&std::path::PathBuf> =
+            sites.iter().flat_map(|s| &s.freebsd_pages).collect();
+        for path in pages {
             let text =
                 std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
             texts.push(
@@ -1214,7 +1457,9 @@ impl Forbidden {
             );
         }
         let mut forbidden = Forbidden::new(host_paths(stores), &texts);
-        forbidden.allow(&site.carried);
+        for site in sites {
+            forbidden.allow(&site.carried);
+        }
         Ok(forbidden)
     }
 

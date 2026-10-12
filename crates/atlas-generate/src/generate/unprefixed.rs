@@ -95,10 +95,11 @@ pub fn unprefixed_header_text(
         .flat_map(names::console_runs)
         .collect();
 
-    let guard = format!("ORBIS_{}_UNPREFIXED_H", library.to_uppercase());
+    let target = crate::platform::Target::of(measured);
+    let guard = format!("{}_{}_UNPREFIXED_H", target.prefix, library.to_uppercase());
     let image = base_image(measured);
     let mut out: Vec<String> = banner(
-        &format!("orbis/{library}.{UNPREFIXED}.h"),
+        &target.header(&format!("{library}.{UNPREFIXED}.h")),
         stamp,
         measured,
         &image,
@@ -115,7 +116,10 @@ pub fn unprefixed_header_text(
     out.push(format!("#ifndef {guard}"));
     out.push(format!("#define {guard}"));
     out.push(String::new());
-    out.push(format!("#include <orbis/{library}.h>"));
+    out.push(format!(
+        "#include <{}>",
+        target.header(&format!("{library}.h"))
+    ));
     out.extend(["", "#ifdef __cplusplus", "extern \"C\" {", "#endif", ""].map(String::from));
     let (body, _) = functions_body(
         &entries,

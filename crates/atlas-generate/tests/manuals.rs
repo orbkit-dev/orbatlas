@@ -85,10 +85,10 @@ fn pages() -> &'static BTreeMap<String, String> {
     })
 }
 
-/// The manual pages of [`pages`], man3/'s, without the notice file beside them
+/// The manual pages of [`pages`], orbis/man3/'s, without the notice file beside them
 /// ([`manuals::LICENCE_FILE`], there once a page carries FreeBSD's text).
 fn man3() -> impl Iterator<Item = (&'static String, &'static String)> {
-    pages().iter().filter(|(k, _)| k.starts_with("man3/"))
+    pages().iter().filter(|(k, _)| k.starts_with("orbis/man3/"))
 }
 
 /// One library's inputs, with `names_doc` in place of its names file when given.
@@ -211,22 +211,23 @@ const SECTIONS: &[&str] = &[
 fn man_is_exactly_what_the_generator_writes_now() {
     let pages = pages();
     let dir = root().join(manuals::DIR);
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir.join("man3"))
-        .expect("man/man3")
+    let mut on_disk: Vec<String> = std::fs::read_dir(dir.join("orbis/man3"))
+        .expect("man/orbis/man3")
         .flatten()
-        .map(|e| format!("man3/{}", e.file_name().to_string_lossy()))
+        .map(|e| format!("orbis/man3/{}", e.file_name().to_string_lossy()))
         .collect();
     on_disk.sort();
     // ps4-abi decision-40: LICENSE-FreeBSD beside man3/, where a page carries FreeBSD's text.
     let listed: Vec<String> = pages
         .keys()
-        .filter(|k| k.starts_with("man3/"))
+        .filter(|k| k.starts_with("orbis/man3/"))
         .cloned()
         .collect();
     assert_eq!(listed, on_disk);
     assert_eq!(
-        pages.contains_key(manuals::LICENCE_FILE),
-        dir.join(manuals::LICENCE_FILE).is_file()
+        pages.contains_key(&manuals::licence_file(atlas_generate::platform::ORBIS)),
+        dir.join(manuals::licence_file(atlas_generate::platform::ORBIS))
+            .is_file()
     );
     for (name, text) in pages {
         // The committed page, generated beside the reference (support::root).
@@ -244,7 +245,10 @@ fn man_is_exactly_what_the_generator_writes_now() {
 fn every_declared_function_has_a_page_and_each_page_every_section_in_order() {
     let declared = declared();
     assert!(!declared.is_empty(), "nothing declared");
-    let names: Vec<String> = declared.keys().map(|n| manuals::file(n)).collect();
+    let names: Vec<String> = declared
+        .keys()
+        .map(|n| manuals::file(atlas_generate::platform::ORBIS, n))
+        .collect();
     assert_eq!(man3().map(|(k, _)| k.clone()).collect::<Vec<_>>(), names);
     for name in declared.keys() {
         let (library, header) = (
@@ -371,7 +375,7 @@ fn no_freebsd_sentence_reaches_a_page_and_a_names_doc_does() {
         else {
             continue;
         };
-        let page = &pages[&manuals::file(name)];
+        let page = &pages[&manuals::file(atlas_generate::platform::ORBIS, name)];
         assert!(
             !prose(page).contains(&f.description.text),
             "{name}: FreeBSD's {:?} reached its page",
@@ -538,7 +542,10 @@ fn every_page_states_the_conversion_where_its_record_converts() {
         let converts = inputs.measured.measured["functions"]
             .get(&d.nid)
             .is_some_and(atlas_external::freebsd_man::converts_errno);
-        let rv = prose(section(&pages[&manuals::file(name)], "RETURN VALUES"));
+        let rv = prose(section(
+            &pages[&manuals::file(atlas_generate::platform::ORBIS, name)],
+            "RETURN VALUES",
+        ));
         assert_eq!(converts, rv.contains("0x80020000 | errno"), "{name}: {rv}");
         if converts {
             yes += 1;

@@ -853,7 +853,7 @@
                   "said": "2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
                   "lines": [
                     "include/orbis/libSceTiny.h: 1 line(s) added, 1 removed",
-                    "man/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
+                    "man/orbis/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
                   ],
                   "found": {
                     "found": "generated",
@@ -1341,10 +1341,10 @@
                   "lines": [
                     "include/orbis/libSceTiny.h: no longer generated",
                     "include/orbis/libSceTiny.names.h: no longer generated",
-                    "man/man3/sceTinyErrnoWrapper.3: no longer generated",
-                    "man/man3/sceTinyTakesBuffer.3: no longer generated",
-                    "man/man3/sceTinyTakesMode.3: no longer generated",
-                    "man/man3/sceTinyTakesPath.3: no longer generated",
+                    "man/orbis/man3/sceTinyErrnoWrapper.3: no longer generated",
+                    "man/orbis/man3/sceTinyTakesBuffer.3: no longer generated",
+                    "man/orbis/man3/sceTinyTakesMode.3: no longer generated",
+                    "man/orbis/man3/sceTinyTakesPath.3: no longer generated",
                     "refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`"
                   ],
                   "found": {
@@ -1354,10 +1354,10 @@
                     "gone": [
                       "include/orbis/libSceTiny.h",
                       "include/orbis/libSceTiny.names.h",
-                      "man/man3/sceTinyErrnoWrapper.3",
-                      "man/man3/sceTinyTakesBuffer.3",
-                      "man/man3/sceTinyTakesMode.3",
-                      "man/man3/sceTinyTakesPath.3"
+                      "man/orbis/man3/sceTinyErrnoWrapper.3",
+                      "man/orbis/man3/sceTinyTakesBuffer.3",
+                      "man/orbis/man3/sceTinyTakesMode.3",
+                      "man/orbis/man3/sceTinyTakesPath.3"
                     ],
                     "refused": [
                       "libSceTiny"
@@ -1422,7 +1422,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/contradiction: base dcdcf68441c6 (the merge base), head a8eaf6bb2d9d\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/man3/sceTinyTakesBuffer.3: no longer generated\n      man/man3/sceTinyTakesMode.3: no longer generated\n      man/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/contradiction: base dcdcf68441c6 (the merge base), head a8eaf6bb2d9d\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/orbis/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/orbis/man3/sceTinyTakesBuffer.3: no longer generated\n      man/orbis/man3/sceTinyTakesMode.3: no longer generated\n      man/orbis/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [

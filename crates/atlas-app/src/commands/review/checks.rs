@@ -286,13 +286,14 @@ pub(crate) struct Outputs {
 pub(crate) fn outputs(side: &App) -> Result<Outputs, String> {
     let made = side
         .with_preview(|p, g| -> Result<Outputs, String> {
+            let tree = atlas_generate::platform::Target::of_dir(&g.paths.measured);
             let mut files = BTreeMap::new();
             let mut refused = BTreeMap::new();
             for lib in p.libraries(g)? {
                 match p.headers(g, &lib) {
                     Ok(h) => {
                         for (name, text) in h {
-                            files.insert(format!("include/orbis/{name}"), text);
+                            files.insert(format!("include/{}", tree.header(&name)), text);
                         }
                     }
                     Err(e) => {
@@ -304,7 +305,11 @@ pub(crate) fn outputs(side: &App) -> Result<Outputs, String> {
                     Ok(pages) => {
                         for m in pages {
                             files.insert(
-                                format!("{}/man3/{}.3", atlas_generate::manuals::DIR, m.name),
+                                format!(
+                                    "{}/{}",
+                                    atlas_generate::manuals::DIR,
+                                    atlas_generate::manuals::file(tree, &m.name)
+                                ),
                                 m.text,
                             );
                         }

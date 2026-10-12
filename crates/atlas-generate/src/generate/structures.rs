@@ -24,7 +24,7 @@ pub(super) fn structure_text(
     let (_, definition, asserts) = structure_parts(entry, measured, names_path)?;
     let mut lines = vec![format!(
         "/* evidence: {} */",
-        crate::type_pages::evidence_url(name)
+        crate::type_pages::evidence_url(crate::platform::Target::of(measured), name)
     )];
     lines.extend(definition);
     Ok((lines, asserts))

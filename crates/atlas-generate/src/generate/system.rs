@@ -51,9 +51,10 @@ pub fn system_header_text(
         return Ok(None);
     };
     let declared = entries.len() + alone;
-    let header = part.header(library);
+    let target = crate::platform::Target::of(measured);
+    let header = part.header(target, library);
     let stem = crate::roots::stem(image);
-    let guard = format!("ORBIS_{}_H", stem.to_uppercase());
+    let guard = format!("{}_{}_H", target.prefix, stem.to_uppercase());
     let other = other_image(measured, image).image;
     let base = base_image(measured);
     let mut out: Vec<String> = banner(
@@ -81,9 +82,12 @@ pub fn system_header_text(
     out.push(format!("#ifndef {guard}"));
     out.push(format!("#define {guard}"));
     out.push(String::new());
-    out.push("#include <orbis/types.h>".into());
+    out.push(format!("#include <{}>", target.header(TYPES_FILE)));
     if base_header {
-        out.push(format!("#include <orbis/{library}.h>"));
+        out.push(format!(
+            "#include <{}>",
+            target.header(&format!("{library}.h"))
+        ));
     }
     out.extend(["", "#ifdef __cplusplus", "extern \"C\" {", "#endif", ""].map(String::from));
     out.push(format!(

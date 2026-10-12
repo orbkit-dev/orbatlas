@@ -107412,7 +107412,8 @@
                   "     The paragraph above is FreeBSD's, from its page sceTinyTakesPath(2)",
                   "     (lib/libc/sys/sceTinyTakesPath.2) at 000000000000, matched to the",
                   "     function by measurement (its name). It describes FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
+                  "     Sony's behaviour is not measured.  Its notice is in man/orbis/LICENSE-",
+                  "     FreeBSD."
                 ],
                 "refused": []
               },
@@ -107444,7 +107445,8 @@
                   "     The paragraph above is FreeBSD's, from its page sceTinyTakesPath(2)",
                   "     (lib/libc/sys/sceTinyTakesPath.2) at 000000000000, matched to the",
                   "     function by measurement (its name). It describes FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
+                  "     Sony's behaviour is not measured.  Its notice is in man/orbis/LICENSE-",
+                  "     FreeBSD."
                 ],
                 "refused": []
               },
@@ -108106,7 +108108,8 @@
                   "     The paragraph above is FreeBSD's, from its page sceTinyErrnoWrapper(2)",
                   "     (lib/libc/sys/sceTinyErrnoWrapper.2) at 000000000000, matched to the",
                   "     function by measurement (its name). It describes FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
+                  "     Sony's behaviour is not measured.  Its notice is in man/orbis/LICENSE-",
+                  "     FreeBSD."
                 ],
                 "refused": []
               },
@@ -108143,7 +108146,8 @@
                   "     The paragraph above is FreeBSD's, from its page sceTinyErrnoWrapper(2)",
                   "     (lib/libc/sys/sceTinyErrnoWrapper.2) at 000000000000, matched to the",
                   "     function by measurement (its name). It describes FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
+                  "     Sony's behaviour is not measured.  Its notice is in man/orbis/LICENSE-",
+                  "     FreeBSD."
                 ],
                 "refused": [
                   "carry-errno-return-values: sceTinyErrnoWrapper(2)'s RETURN VALUES say what FreeBSD returns; the measurement shows SCE's errno conversion: On failure it returns 0x80020000 | errno. (decision-40)"
@@ -108226,8 +108230,8 @@
                   "                        The synthetic module is busy.",
                   "",
                   "     The two entries above are FreeBSD's, from sceTinyErrnoWrapper(2) at",
-                  "     000000000000; its notice is in man/LICENSE-FreeBSD.  Which of them the",
-                  "     console returns is not measured."
+                  "     000000000000; its notice is in man/orbis/LICENSE-FreeBSD.  Which of them",
+                  "     the console returns is not measured."
                 ],
                 "refused": [],
                 "by_entry": true
@@ -316677,7 +316681,7 @@
           "Ok": {
             "path": "libSceTiny/sceTinyTakesPath.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesPath · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 10393 bytes · sha256 58768b5748054a66eb423ced5ad7b2faa4060b7f00470d705edb4b6ec9801bd5\">↓ Download the headers <span class=\"faint\">10393 bytes · sha256 58768b574805…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesPath.3\" download>↓ sceTinyTakesPath.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyErrnoWrapper.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyErrnoWrapper</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesPath(3)</div>\n<h1>sceTinyTakesPath<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">87% established · in progress</span><span class=\"chip\">NID MJ0kZzetO8g</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesPath.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesPath</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESPATH(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESPATH(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesPath</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#MJ0kZzetO8g\"><b class=\"Sy\" id=\"MJ0kZzetO8g\">MJ0kZzetO8g</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesPath</code>(<var class=\"Fa\" style=\"white-space: nowrap;\">const\n    char *path</var>);</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyTakesPath — NID MJ0kZzetO8g.</li>\n<li>arity floor 1 — the callee itself at 0x540.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>arity ceiling 1 — tiny.c, by construction, from 1 call site(s): tiny.c.</li>\n<li>ceiling method: written by the test</li>\n<li>ceiling assumes: tiny.c declares it</li>\n<li>float ceiling 0 — tiny.c, by construction.</li>\n<li>float ceiling method: written by the test</li>\n<li>stack ceiling 0 — tiny.c, by construction.</li>\n<li>stack ceiling method: written by the test</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-1, ABI-6, ABI-97.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">87%</span> <span class=\"dim\">13 of 15</span></div><div class=\"bar\"><i style=\"width: 87%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 4</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>libSceTiny:MJ0kZzetO8g:arg0: size</span> <span class=\"dim\">— console read-extent run</span></li><li><span class=\"faint\">libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0</span> <span class=\"dim\">— a person: a field name, with its source</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesPath.3\">sceTinyTakesPath.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesPath · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 10393 bytes · sha256 58768b5748054a66eb423ced5ad7b2faa4060b7f00470d705edb4b6ec9801bd5\">↓ Download the headers <span class=\"faint\">10393 bytes · sha256 58768b574805…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/orbis/man3/sceTinyTakesPath.3\" download>↓ sceTinyTakesPath.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyErrnoWrapper.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyErrnoWrapper</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesPath(3)</div>\n<h1>sceTinyTakesPath<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">87% established · in progress</span><span class=\"chip\">NID MJ0kZzetO8g</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/orbis/man3/sceTinyTakesPath.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesPath</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESPATH(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESPATH(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesPath</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#MJ0kZzetO8g\"><b class=\"Sy\" id=\"MJ0kZzetO8g\">MJ0kZzetO8g</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesPath</code>(<var class=\"Fa\" style=\"white-space: nowrap;\">const\n    char *path</var>);</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyTakesPath — NID MJ0kZzetO8g.</li>\n<li>arity floor 1 — the callee itself at 0x540.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>arity ceiling 1 — tiny.c, by construction, from 1 call site(s): tiny.c.</li>\n<li>ceiling method: written by the test</li>\n<li>ceiling assumes: tiny.c declares it</li>\n<li>float ceiling 0 — tiny.c, by construction.</li>\n<li>float ceiling method: written by the test</li>\n<li>stack ceiling 0 — tiny.c, by construction.</li>\n<li>stack ceiling method: written by the test</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-1, ABI-6, ABI-97.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">87%</span> <span class=\"dim\">13 of 15</span></div><div class=\"bar\"><i style=\"width: 87%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 4</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>libSceTiny:MJ0kZzetO8g:arg0: size</span> <span class=\"dim\">— console read-extent run</span></li><li><span class=\"faint\">libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0</span> <span class=\"dim\">— a person: a field name, with its source</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/orbis/man3/sceTinyTakesPath.3\">sceTinyTakesPath.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ],
@@ -316687,7 +316691,7 @@
           "Ok": {
             "path": "libSceTiny/sceTinyTakesMode.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesMode · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 10393 bytes · sha256 58768b5748054a66eb423ced5ad7b2faa4060b7f00470d705edb4b6ec9801bd5\">↓ Download the headers <span class=\"faint\">10393 bytes · sha256 58768b574805…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesMode.3\" download>↓ sceTinyTakesMode.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyErrnoWrapper.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyErrnoWrapper</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesMode(3)</div>\n<h1>sceTinyTakesMode<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">43% established · in progress</span><span class=\"chip\">NID Zvyo9tPRsR8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesMode.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesMode</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESMODE(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESMODE(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesMode</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Zvyo9tPRsR8\"><b class=\"Sy\" id=\"Zvyo9tPRsR8\">Zvyo9tPRsR8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesMode</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyTakesMode — NID Zvyo9tPRsR8.</li>\n<li>arity floor 1 — the callee itself at 0x610.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-1, ABI-130, ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">43%</span> <span class=\"dim\">6 of 14</span></div><div class=\"bar\"><i style=\"width: 43%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 7</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)</span></li><li><span class=\"faint\">float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)</span></li><li><span class=\"faint\">stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span class=\"faint\">arg 0 values</span> <span class=\"dim\">— a person: a name in the set clockid for the value(s) callers pass that it does not name: 99</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesMode.3\">sceTinyTakesMode.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesMode · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 10393 bytes · sha256 58768b5748054a66eb423ced5ad7b2faa4060b7f00470d705edb4b6ec9801bd5\">↓ Download the headers <span class=\"faint\">10393 bytes · sha256 58768b574805…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/orbis/man3/sceTinyTakesMode.3\" download>↓ sceTinyTakesMode.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyErrnoWrapper.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyErrnoWrapper</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesMode(3)</div>\n<h1>sceTinyTakesMode<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">43% established · in progress</span><span class=\"chip\">NID Zvyo9tPRsR8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/orbis/man3/sceTinyTakesMode.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesMode</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESMODE(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESMODE(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesMode</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Zvyo9tPRsR8\"><b class=\"Sy\" id=\"Zvyo9tPRsR8\">Zvyo9tPRsR8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesMode</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyTakesMode — NID Zvyo9tPRsR8.</li>\n<li>arity floor 1 — the callee itself at 0x610.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-1, ABI-130, ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">43%</span> <span class=\"dim\">6 of 14</span></div><div class=\"bar\"><i style=\"width: 43%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 7</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)</span></li><li><span class=\"faint\">float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)</span></li><li><span class=\"faint\">stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span class=\"faint\">arg 0 values</span> <span class=\"dim\">— a person: a name in the set clockid for the value(s) callers pass that it does not name: 99</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/orbis/man3/sceTinyTakesMode.3\">sceTinyTakesMode.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ],
@@ -316697,7 +316701,7 @@
           "Ok": {
             "path": "libSceTiny/sceTinyErrnoWrapper.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyErrnoWrapper · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 10393 bytes · sha256 58768b5748054a66eb423ced5ad7b2faa4060b7f00470d705edb4b6ec9801bd5\">↓ Download the headers <span class=\"faint\">10393 bytes · sha256 58768b574805…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyErrnoWrapper.3\" download>↓ sceTinyErrnoWrapper.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyErrnoWrapper.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyErrnoWrapper</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyErrnoWrapper(3)</div>\n<h1>sceTinyErrnoWrapper<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">46% established · in progress</span><span class=\"chip\">NID Fy0Ob1yWhY8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyErrnoWrapper.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyErrnoWrapper</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYERRNOWRAPPER(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYERRNOWRAPPER(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyErrnoWrapper</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Fy0Ob1yWhY8\"><b class=\"Sy\" id=\"Fy0Ob1yWhY8\">Fy0Ob1yWhY8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyErrnoWrapper</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">On failure it returns 0x80020000 | errno. The return value is 32\n    bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyErrnoWrapper — NID Fy0Ob1yWhY8.</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 14 instruction(s) / 35 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: the errno-wrapper template returns eax: on success the callee&#39;s result, else 0x80020000 | errno read through __error, NID 9BcDykPmo1I (ABI-43, ABI-92; every argument goes to the function at null).</li>\n<li>not established — arity: the run returned without a use of any integer argument register, so nothing was established in either direction: arity unknown, which is a result, and not arity zero</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (x): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyErrnoWrapper(int32_t x), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n<li>0x80020000 | errno on failure, SCE&#39;s conversion of a FreeBSD error number: its errno-wrapper template, ABI-43.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">46%</span> <span class=\"dim\">6 of 13</span></div><div class=\"bar\"><i style=\"width: 46%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 6</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39)</span></li><li><span class=\"faint\">float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)</span></li><li><span class=\"faint\">stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyErrnoWrapper.3\">sceTinyErrnoWrapper.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyErrnoWrapper · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 10393 bytes · sha256 58768b5748054a66eb423ced5ad7b2faa4060b7f00470d705edb4b6ec9801bd5\">↓ Download the headers <span class=\"faint\">10393 bytes · sha256 58768b574805…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/orbis/man3/sceTinyErrnoWrapper.3\" download>↓ sceTinyErrnoWrapper.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyErrnoWrapper.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyErrnoWrapper</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyErrnoWrapper(3)</div>\n<h1>sceTinyErrnoWrapper<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">46% established · in progress</span><span class=\"chip\">NID Fy0Ob1yWhY8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/orbis/man3/sceTinyErrnoWrapper.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyErrnoWrapper</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYERRNOWRAPPER(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYERRNOWRAPPER(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyErrnoWrapper</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Fy0Ob1yWhY8\"><b class=\"Sy\" id=\"Fy0Ob1yWhY8\">Fy0Ob1yWhY8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyErrnoWrapper</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">On failure it returns 0x80020000 | errno. The return value is 32\n    bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyErrnoWrapper — NID Fy0Ob1yWhY8.</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 14 instruction(s) / 35 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: the errno-wrapper template returns eax: on success the callee&#39;s result, else 0x80020000 | errno read through __error, NID 9BcDykPmo1I (ABI-43, ABI-92; every argument goes to the function at null).</li>\n<li>not established — arity: the run returned without a use of any integer argument register, so nothing was established in either direction: arity unknown, which is a result, and not arity zero</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (x): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyErrnoWrapper(int32_t x), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n<li>0x80020000 | errno on failure, SCE&#39;s conversion of a FreeBSD error number: its errno-wrapper template, ABI-43.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">46%</span> <span class=\"dim\">6 of 13</span></div><div class=\"bar\"><i style=\"width: 46%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 6</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39)</span></li><li><span class=\"faint\">float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)</span></li><li><span class=\"faint\">stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/orbis/man3/sceTinyErrnoWrapper.3\">sceTinyErrnoWrapper.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ]
@@ -316926,7 +316930,7 @@
           ],
           "none": null,
           "manual": [
-            ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+            ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
             ".\\\" regenerate with atlas-cli manuals (decision-33).",
             ".Dd September 28, 2026",
             ".Dt SCETINYTAKESPATH 3",
@@ -317243,7 +317247,7 @@
           ],
           "none": null,
           "manual": [
-            ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+            ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
             ".\\\" regenerate with atlas-cli manuals (decision-33).",
             ".Dd September 28, 2026",
             ".Dt SCETINYTAKESMODE 3",
@@ -317851,7 +317855,7 @@
           ],
           "none": null,
           "manual": [
-            ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+            ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
             ".\\\" regenerate with atlas-cli manuals (decision-33).",
             ".Dd September 28, 2026",
             ".Dt SCETINYERRNOWRAPPER 3",
@@ -318755,7 +318759,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyPassesSecond.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyPassesSecond.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYPASSESSECOND 3",
@@ -319859,7 +319863,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -320513,7 +320517,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -321165,7 +321169,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -321771,7 +321775,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyCanary.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyCanary.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYCANARY 3",
@@ -322353,7 +322357,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyPassesFunction.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyPassesFunction.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYPASSESFUNCTION 3",
@@ -322918,7 +322922,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyDeviceSize.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyDeviceSize.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYDEVICESIZE 3",
@@ -323592,7 +323596,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -325124,7 +325128,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -325718,7 +325722,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyLoneA.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyLoneA.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYLONEA 3",
@@ -326341,7 +326345,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -327018,7 +327022,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -327678,7 +327682,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -328370,7 +328374,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -329066,7 +329070,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -329750,7 +329754,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -330426,7 +330430,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -331118,7 +331122,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -331850,7 +331854,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -332577,7 +332581,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -333313,7 +333317,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -333983,7 +333987,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -334662,7 +334666,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -335400,7 +335404,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -336142,7 +336146,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -336841,7 +336845,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -337532,7 +337536,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESMODE 3",
@@ -338223,7 +338227,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -338931,7 +338935,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -339634,7 +339638,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -340337,7 +340341,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -340991,7 +340995,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -341646,7 +341650,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -342380,7 +342384,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -343118,7 +343122,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -343793,7 +343797,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -344476,7 +344480,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -345299,7 +345303,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/exit.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/exit.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt EXIT 3",
@@ -345544,7 +345548,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -346224,7 +346228,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -346526,7 +346530,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -347219,7 +347223,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -348110,7 +348114,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -348381,7 +348385,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",
@@ -351634,7 +351638,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYTAKESPATH 3",
@@ -352447,7 +352451,7 @@
             ],
             "none": null,
             "manual": [
-              ".\\\" man/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
               ".\\\" regenerate with atlas-cli manuals (decision-33).",
               ".Dd September 28, 2026",
               ".Dt SCETINYERRNOWRAPPER 3",

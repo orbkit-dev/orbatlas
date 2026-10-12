@@ -28,10 +28,11 @@ pub fn measured_libraries(measured_dir: &std::path::Path) -> Vec<String> {
 }
 
 /// The last component of `dir`, then `file`: how a header names its inputs, the same on every
-/// machine.
+/// machine. Another platform's directory (`measured/ps5`, `names/ps5`) is named with the one it is
+/// in, so PS5's inputs are never cited as PS4's (decision-20).
 pub(super) fn shown(dir: &std::path::Path, file: &str) -> String {
-    match dir.file_name() {
-        Some(last) => format!("{}/{file}", last.to_string_lossy()),
+    match crate::roots::shown_dir(dir) {
+        Some(d) => format!("{d}/{file}"),
         None => file.to_string(),
     }
 }
@@ -101,6 +102,20 @@ pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value,
 pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Value, Refused> {
     let measured_file = format!("{library}.json");
     let measured = image_for(measured_dir, library)?;
+    // decision-20: a root holds one platform's measurements; an image of another is in the wrong
+    // root, and its header would be written into the other's tree.
+    let (of, here) = (
+        crate::platform::Target::of(&measured),
+        crate::platform::Target::of_dir(measured_dir),
+    );
+    if of != here {
+        return refuse(format!(
+            "{}: the image is {}'s, and this root holds {}'s (decision-20)",
+            shown(measured_dir, &measured_file),
+            of.os,
+            here.os
+        ));
+    }
     // Every caller corpus beyond the system modules, beside the image's (ps4-abi decision-10): a
     // disagreement generates nothing, and a ceiling the image's file lacks comes from the
     // strongest corpus that has one, which its comment names.
@@ -164,7 +179,10 @@ pub fn generate_with<'n>(
     wanted: &[String],
 ) -> Result<BTreeMap<String, String>, Refused> {
     let mut out = BTreeMap::new();
-    out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
+    out.insert(
+        TYPES_FILE.to_string(),
+        types_h(crate::platform::Target::of_dir(measured_dir)),
+    );
     let names = names_dir.into();
     let stamp = Stamp::of(names);
     let tree = Tree {
@@ -263,7 +281,10 @@ pub fn generate_roots<'n>(
         return generate_with(names_dir, &newest.dir, external, docs, headers, wanted);
     }
     let mut out = BTreeMap::new();
-    out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
+    out.insert(
+        TYPES_FILE.to_string(),
+        types_h(crate::platform::Target::of_dir(&newest.dir)),
+    );
     let names = names_dir.into();
     let stamp = Stamp::of(names);
     let tree = Tree {
@@ -292,7 +313,10 @@ pub fn generate_read<'n>(
     n: &Named,
 ) -> Result<BTreeMap<String, String>, Refused> {
     let mut out = BTreeMap::new();
-    out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
+    out.insert(
+        TYPES_FILE.to_string(),
+        types_h(crate::platform::Target::of(&m.measured)),
+    );
     let names = names_dir.into();
     let stamp = Stamp::of(names);
     let tree = Tree {
@@ -481,11 +505,13 @@ pub fn generate_named_over(
         out.insert(format!("{library}.h"), header);
     }
     // ps4-abi decision-19: the runs a declaration without the sce prefix cites are hardware/'s, beside
-    // names/ at the repository root.
-    let hardware = names_dir
-        .dir
-        .parent()
-        .map_or_else(|| "hardware".into(), |p| p.join("hardware"));
+    // names/ at the repository root; another platform's, hardware/<platform>/ (decision-29 §6b).
+    let target = crate::platform::Target::of(measured);
+    let root = match target.is_reference() {
+        true => names_dir.dir.parent(),
+        false => names_dir.dir.parent().and_then(std::path::Path::parent),
+    };
+    let hardware = target.under(&root.map_or_else(|| "hardware".into(), |p| p.join("hardware")));
     // Only a run whose record is of a run schema: what `ingest-klog` holds to its raw capture.
     let recorded = atlas_format::runs::run_ids(&hardware);
     let runs: Vec<atlas_format::runs::RunCall> = atlas_format::runs::run_calls(&hardware)

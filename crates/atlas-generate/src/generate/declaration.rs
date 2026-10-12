@@ -614,14 +614,28 @@ pub fn function_provenance_of(
                 .is_some_and(|n| atlas_shared::nid(n) == nid)
         });
     if let Some(entry) = entry {
-        return function_provenance(
+        let mut provenance = function_provenance(
             entry,
             measured,
             &names::structure_sizes(names_doc, measured),
             names_path,
             measured_path,
         )
-        .map_err(|r| r.0);
+        .map_err(|r| r.0)?;
+        // decision-20: an entry taken from the other platform says so, its sources kept as they are.
+        if let Some(from) = entry["from"]
+            .as_str()
+            .and_then(crate::platform::Target::of_platform)
+        {
+            provenance.sentences.insert(
+                0,
+                format!(
+                    "The entry is taken from {}'s (from: \"{}\"), its sources as they are there.",
+                    from.os, from.platform
+                ),
+            );
+        }
+        return Ok(provenance);
     }
     let own = known.get(nid).map(String::as_str);
     function_declaration(measured, names_doc, nid, own)?;
@@ -649,12 +663,12 @@ pub struct Provenance {
 
 impl Provenance {
     /// As the header for `library` carries it (ATL-34): the evidence link, the note, the declaration.
-    pub fn lines(self, library: &str, name: &str) -> Vec<String> {
+    pub fn lines(self, target: crate::platform::Target, library: &str, name: &str) -> Vec<String> {
         let mut out = Vec::new();
         if self.measured {
             out.push(format!(
                 "/* evidence: {} */",
-                crate::reader::evidence_url(library, name)
+                crate::reader::evidence_url(target, library, name)
             ));
         }
         if let Some(note) = self.note {
@@ -751,7 +765,7 @@ pub(super) fn function_text(
 ) -> Result<Vec<String>, Refused> {
     let name = entry["function"].as_str().unwrap_or("");
     function_provenance(entry, measured, sizes, names_path, measured_path)
-        .map(|p| p.lines(library, name))
+        .map(|p| p.lines(crate::platform::Target::of(measured), library, name))
 }
 
 pub(super) fn function_provenance(

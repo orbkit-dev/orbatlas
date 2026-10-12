@@ -5,14 +5,34 @@ site. The window shows each of them as it would be generated now ([The header an
 preview](header.md)). atlas-cli writes them, in the project's directory:
 
 ```sh
-atlas-cli generate [--library <name>]... [--out <dir>] [--check]    # the headers
-atlas-cli manuals [--out <dir>] [--check]                           # the manual pages
+atlas-cli generate [--library <name>]... [--out <include>] [--check] # the headers
+atlas-cli manuals [--out <man>] [--check]                           # the manual pages
 atlas-cli site --out <dir> [--include <dir>] [--check]              # the site
 atlas-cli libc-report [--out <file>] [--check]                      # the libc report
 ```
 
 `--check` compares the output with what is there, reports each difference, and writes nothing.
 The outputs are published in orbabi. Nothing is generated into the project itself.
+
+## Two platforms
+
+PS4 and PS5 each have a tree of their own. `generate` writes `include/orbis/` from
+measured/ and names/, and `include/prospero/` from measured/ps5/ and names/ps5/, wherever the
+project holds anything of PS5. Each tree has its own `types.h`, `kernel_error.h` and
+`availability.json`; nothing of PS5's includes `orbis/`, and nothing of PS4's is used for PS5
+without a measurement or a choice. `--out` names `include/`, the parent of both trees; an `--out`
+that names a tree itself is refused. `manuals` writes `man/orbis/man3/` and
+`man/prospero/man3/`, each tree with its `LICENSE-FreeBSD`. `--check` holds both trees, and
+reports a tree of a platform the project no longer holds.
+
+A measurement of one platform in the other's root (a PS4 image in measured/ps5/) is refused, so
+its facts never reach the other tree. PS5 has no syscall table and no kernel error map yet:
+`prospero/kernel_error.h` names no error and says why, and a PS5 errno-wrapper's manual page
+lists its errors by FreeBSD's names, saying they are not mapped. In `<lib>.names.h`, ps4libdoc's
+firmwares are PS4's: a PS5 row says which PS4 dumps list the name and dates nothing. A PS5
+manual page dates nothing by them either: only an entry taken from PS4 (`from: "ps4"`) says, in
+its HISTORY, that it is PS4's and what PS4's dumps list, and its EVIDENCE says where it was
+taken from. On the site, a PS5 function's availability calls the row "ps4libdoc's PS4 dumps".
 
 ## The headers
 
@@ -42,7 +62,7 @@ offset and size is a `_Static_assert`: a wrong number stops the build at the lin
 
 ### Kernel errors
 
-`orbis/kernel_error.h` names what a function inherited from FreeBSD returns on failure. Such a
+`orbis/kernel_error.h` names what a function inherited from FreeBSD returns on failure, on PS4. Such a
 function is measured as an errno-wrapper: where FreeBSD would set `errno`, it returns
 `0x80020000 | errno` instead. The header defines `ORBIS_KERNEL_ERROR(e)` and one constant for each
 error number of FreeBSD 11's `sys/sys/errno.h`:
@@ -86,15 +106,18 @@ A name of your own that a pinned FreeBSD header already defines is refused (`fre
 - a **page per library**, its functions sorted by how much is known: ready first, then named with
   every parameter named and typed, then named, then measured only, then nothing; by name within
   each group, each with its state as a badge;
-- a **page per function**, with its declaration, its manual page and its **EVIDENCE**;
+- a **page per function**, with its declaration, its manual page and its **EVIDENCE**; a function
+  on both platforms has one page, PS4's section and PS5's side by side, each with its own
+  evidence (`#evidence`, `#evidence-ps5`), header and manual page. The index, a library's page and
+  a type's page have a section per platform the same way;
 - a **page per type** (`types/<name>.html`, and `types/index.html`): every structure names/
   defines, and every type a prototype, a field or a manual page uses. A names/ structure's page
   says it is measured, with its header's asserts and its evidence. A FreeBSD type's page says it
   comes from FreeBSD 11 (the file and the line), is laid out by the pinned clang, and is not
   measured on the console. A type that nothing describes says so, and has no layout. Types in
   prototypes, fields and manual pages link to their pages;
-- **orbis-headers.tar.gz**: the whole `include/` (`--include`'s `orbis/`, the headers and
-  availability.json) and the libc report. The same files give the same bytes on every host: paths
+- **orbis-headers.tar.gz**: the whole `include/` (`--include`'s `orbis/` and `prospero/`, the
+  headers and availability.json of each) and the libc report. The same files give the same bytes on every host: paths
   in order, mtime 0, uid and gid 0, no user names, and gzip with no timestamp.
 
 **Preview in browser**, in Project or the palette, serves the same site from the session, unsaved edits included

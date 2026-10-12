@@ -117,10 +117,11 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         stamp,
     } = *h;
 
-    let guard = format!("ORBIS_{}_H", library.to_uppercase());
+    let target = crate::platform::Target::of(measured);
+    let guard = format!("{}_{}_H", target.prefix, library.to_uppercase());
     let image = base_image(measured);
     let mut out: Vec<String> = banner(
-        &format!("orbis/{library}.h"),
+        &target.header(&format!("{library}.h")),
         stamp,
         measured,
         &image,
@@ -135,15 +136,12 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     out.push(format!("#define {guard}"));
     out.extend(
         [
-            "",
-            "#include <orbis/types.h>",
-            "",
-            "#ifdef __cplusplus",
-            "extern \"C\" {",
-            "#endif",
-            "",
+            String::new(),
+            format!("#include <{}>", target.header(TYPES_FILE)),
+            String::new(),
         ]
-        .map(String::from),
+        .into_iter()
+        .chain(["#ifdef __cplusplus", "extern \"C\" {", "#endif", ""].map(String::from)),
     );
 
     let by =
@@ -195,9 +193,9 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     if !unprefixed.is_empty() {
         out.extend(comment(&format!(
             "{} function(s) of {names_path} without the sce prefix are declared in \
-             <orbis/{library}.{UNPREFIXED}.h>, each after a console run, and a port includes it \
-             explicitly (decision-19).",
-            unprefixed.len()
+             <{}>, each after a console run, and a port includes it explicitly (decision-19).",
+            unprefixed.len(),
+            target.header(&format!("{library}.{UNPREFIXED}.h"))
         )));
         out.push(String::new());
     }
@@ -208,7 +206,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
              <{}> declares those with a name, and a program includes it only on purpose \
              (ABI-154).",
             crate::roots::system_only_text(image),
-            crate::roots::system_header(image)
+            crate::roots::system_header(target, image)
         )));
         out.push(String::new());
     }
@@ -245,19 +243,23 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
 /// `<orbis/types.h>`, so no other header changes.
 pub(super) const CHAR16_INCLUDE: &str = "#ifndef __cplusplus\n#include <uchar.h>\n#endif\n";
 
-/// `text`, a header, with [`CHAR16_INCLUDE`] after its `<orbis/types.h>` where it spells `char16_t`
-/// and has no `<uchar.h>` yet.
+/// `text`, a header, with [`CHAR16_INCLUDE`] after its tree's `types.h` (`<orbis/types.h>`, or
+/// `<prospero/types.h>`) where it spells `char16_t` and has no `<uchar.h>` yet.
 pub(super) fn with_char16(text: &str) -> String {
-    const TYPES: &str = "#include <orbis/types.h>\n";
+    let Some((at, types)) = crate::platform::TARGETS.iter().find_map(|t| {
+        let types = format!("#include <{}>\n", t.header(TYPES_FILE));
+        text.find(&types).map(|at| (at, types))
+    }) else {
+        return text.to_string();
+    };
     let spells = text
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .any(|w| w == "char16_t");
-    match text.find(TYPES) {
-        Some(at) if spells && !text.contains("#include <uchar.h>") => {
-            let at = at + TYPES.len();
-            format!("{}{CHAR16_INCLUDE}{}", &text[..at], &text[at..])
-        }
-        _ => text.to_string(),
+    if spells && !text.contains("#include <uchar.h>") {
+        let at = at + types.len();
+        format!("{}{CHAR16_INCLUDE}{}", &text[..at], &text[at..])
+    } else {
+        text.to_string()
     }
 }
 

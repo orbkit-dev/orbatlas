@@ -195,20 +195,20 @@ pub fn key() -> String {
 }
 
 /// include/ and man/ as this generator writes them from `paths`, by path under the repository
-/// orbabi lays out: the headers and availability.json under include/orbis, include/libc-report.md,
-/// and the manual pages under man/, each lint-clean.
+/// orbabi lays out: each platform's headers and availability.json under include/<tree>,
+/// include/libc-report.md, and each platform's manual pages under man/<tree>/, each lint-clean.
 pub fn outputs(paths: &Paths) -> BTreeMap<String, Vec<u8>> {
     let mut out = BTreeMap::new();
-    let headers = atlas_generate::outputs::headers(paths, pinned(), atlas_format::firmware::ROWS)
+    let headers = atlas_generate::outputs::trees(paths, pinned(), atlas_format::firmware::ROWS)
         .unwrap_or_else(|e| panic!("{e}"));
     for (name, text) in headers {
-        out.insert(format!("include/orbis/{name}"), text.into_bytes());
+        out.insert(format!("include/{name}"), text.into_bytes());
     }
     let report =
         atlas_generate::outputs::libc_report(paths, pinned()).unwrap_or_else(|e| panic!("{e}"));
     out.insert("include/libc-report.md".into(), report.into_bytes());
     let (pages, lint) =
-        atlas_generate::outputs::manuals(paths, pinned()).unwrap_or_else(|e| panic!("{e}"));
+        atlas_generate::outputs::manual_trees(paths, pinned()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lint, Vec::<String>::new());
     for (path, text) in pages {
         out.insert(format!("man/{path}"), text.into_bytes());

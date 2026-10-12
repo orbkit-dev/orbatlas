@@ -34,14 +34,14 @@ pub fn type_url(name: &str) -> String {
     format!("{DIR}/{name}.html")
 }
 
-/// A type's evidence on the site, `orbkit.dev/types/<name>.html#evidence`, as its header's
-/// definition links it (ATL-34, ATL-35).
-pub fn evidence_url(name: &str) -> String {
+/// A type's evidence on `target` on the site, `orbkit.dev/types/<name>.html#evidence` (PS4's;
+/// `#evidence-ps5` PS5's, decision-20), as its header's definition links it (ATL-34, ATL-35).
+pub fn evidence_url(target: crate::platform::Target, name: &str) -> String {
     format!(
         "{}/{}#{}",
         crate::reader::SITE,
         type_url(name),
-        crate::reader::EVIDENCE
+        target.evidence_id()
     )
 }
 
