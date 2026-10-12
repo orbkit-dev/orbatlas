@@ -66,7 +66,7 @@ pub use edit_panel::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
 pub use evidence::{EvidenceColumn, EvidenceItem};
 pub use field_table::{FieldRow, FieldTable, RowMark, TableAction};
 pub use file_view::{FileLine, FileView};
-pub use firmware_pick::{FirmwarePick, PickAction, PlatformPick};
+pub use firmware_pick::{FirmwarePick, PickAction, PlatformPick, PlatformPicked};
 pub use freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, PageRow};
 pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
 pub use info_card::{CardLook, CardOutput, CardPart, InfoCard};

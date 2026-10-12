@@ -16,6 +16,8 @@ pub struct CompareRow<'a> {
     pub ink: Ink,
     pub selected: bool,
     pub named: bool,
+    /// ATL-66.8: a line under the name, what each side measures of it in short.
+    pub detail: Option<&'a str>,
 }
 
 pub struct CompareList<'a> {
@@ -58,7 +60,16 @@ impl<'a> CompareList<'a> {
                 ui.add_space(t.space.tight);
                 for (k, row) in self.rows.iter().enumerate() {
                     let width = ui.available_width();
-                    let h = t.text.body + 2.0 * t.space.small + 6.0;
+                    let line = t.text.small + t.space.tight;
+                    let h = t.text.body
+                        + 2.0 * t.space.small
+                        + 6.0
+                        + if row.detail.is_some() { line } else { 0.0 };
+                    let top = if row.detail.is_some() {
+                        egui::vec2(0.0, -line / 2.0)
+                    } else {
+                        egui::Vec2::ZERO
+                    };
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, h), Sense::click());
                     if ui.is_rect_visible(rect) {
                         let p = ui.painter();
@@ -69,21 +80,34 @@ impl<'a> CompareList<'a> {
                         }
                         let colour = if row.named { c.fg } else { c.muted };
                         p.text(
-                            rect.left_center() + egui::vec2(t.space.gap, 0.0),
+                            rect.left_center() + egui::vec2(t.space.gap, 0.0) + top,
                             egui::Align2::LEFT_CENTER,
                             row.name,
                             t.font(t.text.body),
                             colour,
                         );
                         p.text(
-                            rect.right_center() - egui::vec2(t.space.gap, 0.0),
+                            rect.right_center() - egui::vec2(t.space.gap, 0.0) + top,
                             egui::Align2::RIGHT_CENTER,
                             row.mark,
                             t.font(t.text.small),
                             t.ink(row.ink),
                         );
+                        if let Some(d) = row.detail {
+                            p.text(
+                                rect.left_center()
+                                    + egui::vec2(t.space.gap, line / 2.0 + t.space.tight / 2.0),
+                                egui::Align2::LEFT_CENTER,
+                                d,
+                                t.font(t.text.small),
+                                c.muted,
+                            );
+                        }
                     }
-                    let words = format!("{}: {}", row.name, row.mark);
+                    let words = match row.detail {
+                        Some(d) => format!("{}: {}; {d}", row.name, row.mark),
+                        None => format!("{}: {}", row.name, row.mark),
+                    };
                     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &words));
                     if resp.clicked() {
                         clicked = Some(k);

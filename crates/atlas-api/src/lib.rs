@@ -1372,6 +1372,26 @@ pub trait Atlas: Send {
     /// ATL-66.5: `function`'s side on each other platform the project holds, by its NID. Nothing
     /// changes: the revision stays.
     fn other_sides(&self, at: Revision, function: &FunctionId) -> Result<Vec<OtherSide>, Refusal>;
+    /// ATL-66.8: `library` on the platform the session is on beside `other`, a platform the
+    /// project holds: every function of either, each with its measured facts on both. Refused for
+    /// the session's own platform, a platform not held, and where the library is not measured on
+    /// both. Nothing changes: the revision stays.
+    fn platform_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<PlatformComparison, Refusal>;
+    /// ATL-66.8: `function`'s C on the session's platform beside its C on `other`, aligned line
+    /// by line as [`Atlas::code_comparison`] aligns two firmwares' (the answer's `firmware` and
+    /// `other` name the two platforms). Refused as [`Atlas::platform_comparison`] is, and where
+    /// either side does not export it or has no C.
+    fn platform_code(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<CodeComparison, Refusal>;
 }
 
 #[cfg(test)]

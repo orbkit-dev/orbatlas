@@ -364,11 +364,16 @@ pub fn firmware(ui: &mut Ui) -> Option<String> {
                 crate::words::MARKS_DIFFERS,
                 crate::words::PLATFORM_IN_PROJECT,
             ];
-            // ATL-66.5: above it, the platforms the project holds.
+            // ATL-66.5: above it, the platforms the project holds; ATL-66.8: what to compare with.
             let platforms = ["PS4 11.00", "PS5 7.00"];
             let platform = crate::blocks::PlatformPick::new(&platforms, 0, crate::words::PLATFORM)
+                .compare(
+                    crate::words::COMPARE_WITH,
+                    crate::words::SIDE_BY_SIDE,
+                    Some(1),
+                )
                 .show(ui)
-                .map(|i| format!("platform {i}"));
+                .map(|i| format!("platform {i:?}"));
             ui.add_space(6.0);
             FirmwarePick::new(&firmwares, 0, 0, None, words)
                 .show(ui)
@@ -384,6 +389,7 @@ pub fn firmware(ui: &mut Ui) -> Option<String> {
                     ink: Ink::Green,
                     selected: true,
                     named: true,
+                    detail: None,
                 },
                 CompareRow {
                     name: "sceTinyPassesSecond",
@@ -391,6 +397,7 @@ pub fn firmware(ui: &mut Ui) -> Option<String> {
                     ink: Ink::Amber,
                     selected: false,
                     named: true,
+                    detail: Some("PS4 2 arguments · PS5 1 argument"),
                 },
                 CompareRow {
                     name: "sceTinyTakesMode",
@@ -398,6 +405,7 @@ pub fn firmware(ui: &mut Ui) -> Option<String> {
                     ink: Ink::Red,
                     selected: false,
                     named: true,
+                    detail: None,
                 },
                 CompareRow {
                     name: "AAAAAAAAAAA · no name yet",
@@ -405,6 +413,7 @@ pub fn firmware(ui: &mut Ui) -> Option<String> {
                     ink: Ink::Blue,
                     selected: false,
                     named: false,
+                    detail: None,
                 },
             ];
             CompareList::new("Functions in 9.00", &rows)

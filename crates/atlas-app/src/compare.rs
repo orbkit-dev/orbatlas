@@ -461,7 +461,7 @@ pub fn firmware_comparison(
 }
 
 /// Function `nid`'s C at the project's firmware beside its C at `other`, aligned line by line
-/// ([`c_rows`]), each side decompiled once and kept with the code.
+/// ([`code_rows`], as two platforms' are), each side decompiled once and kept with the code.
 pub fn code_comparison(
     wb: &crate::workbench::Workbench,
     nid: &str,
@@ -478,24 +478,15 @@ pub fn code_comparison(
         .code
         .as_ref()
         .ok_or_else(|| format!("no image of {} was found: no C", session.library()))?;
-    let now = session.selection().clone();
-    let c = Compare {
-        a: Selection {
-            firmware: here.clone(),
+    let tag = |firmware: &str| {
+        Selection {
+            firmware: firmware.to_string(),
             arm: None,
-            ..now.clone()
-        },
-        b: Selection {
-            firmware: other.to_string(),
-            arm: None,
-            ..now
-        },
-        functions: BTreeMap::new(),
-        layouts: BTreeMap::new(),
-        only_differing: false,
+            ..session.selection().clone()
+        }
+        .tag()
     };
-    prepare_c(session, code, &c, nid);
-    let rows = c_rows(session, code, &c, nid)?;
+    let rows = code_rows(session, code, (a, &tag(&here)), (b, &tag(other)), nid)?;
     Ok(atlas_api::CodeComparison {
         function: atlas_api::FunctionId {
             library: session.library().to_string(),
@@ -503,6 +494,282 @@ pub fn code_comparison(
         },
         firmware: here,
         other: other.to_string(),
+        lines: rows
+            .into_iter()
+            .map(|r| atlas_api::ComparedLine {
+                here: r.a,
+                there: r.b,
+                differs: r.differs,
+            })
+            .collect(),
+    })
+}
+
+// ---- ATL-66.8 (decision-20): a library on the session's platform beside another platform's.
+
+/// The layouts `doc` measures reached through function `nid`'s arguments, by where
+/// (`arg0`): its structures keyed `<library>:<nid>:<where>`.
+pub(crate) fn layouts_of<'d>(doc: &'d Value, nid: &str) -> BTreeMap<String, &'d Value> {
+    let library = doc["library"].as_str().unwrap_or("");
+    let prefix = format!("{library}:{nid}:");
+    doc["structures"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v)))
+        .collect()
+}
+
+/// Every layout of `doc` by the function it is reached through and where: one pass over its
+/// structures, for a list of every function.
+fn layouts_by_function(doc: &Value) -> BTreeMap<&str, BTreeMap<String, &Value>> {
+    let library = doc["library"].as_str().unwrap_or("");
+    let mut out: BTreeMap<&str, BTreeMap<String, &Value>> = BTreeMap::new();
+    for (k, v) in doc["structures"].as_object().into_iter().flatten() {
+        let Some(rest) = k.strip_prefix(library).and_then(|r| r.strip_prefix(':')) else {
+            continue;
+        };
+        if let Some((nid, at)) = rest.split_once(':') {
+            out.entry(nid).or_default().insert(at.to_string(), v);
+        }
+    }
+    out
+}
+
+/// One function's measured facts on both sides, by atlas-format's one rule (`facts::facts`,
+/// `facts::layout`, a fact one side did not measure never differs): its record's, then each
+/// layout's reached through it (`arg0 access_extent`). A side with no record has no facts.
+pub(crate) fn facts_on_both(
+    here: (&Value, &BTreeMap<String, &Value>),
+    there: (&Value, &BTreeMap<String, &Value>),
+) -> Vec<atlas_api::FactOnBoth> {
+    let side = |(record, layouts): (&Value, &BTreeMap<String, &Value>)| {
+        let mut out = BTreeMap::new();
+        if record.is_null() {
+            return out;
+        }
+        out.extend(atlas_format::facts::facts(record));
+        for (at, layout) in layouts {
+            for (k, v) in atlas_format::facts::layout(*layout) {
+                out.insert(format!("{at} {k}"), v);
+            }
+        }
+        out
+    };
+    let (mut a, mut b) = (side(here), side(there));
+    let keys: std::collections::BTreeSet<String> = a.keys().chain(b.keys()).cloned().collect();
+    keys.into_iter()
+        .map(|fact| {
+            let (x, y) = (a.remove(&fact), b.remove(&fact));
+            let differs = matches!((&x, &y), (Some(x), Some(y)) if x != y);
+            atlas_api::FactOnBoth {
+                fact,
+                here: x,
+                there: y,
+                differs,
+            }
+        })
+        .collect()
+}
+
+/// The facts of [`facts_on_both`] that differ, as a side on another platform says them.
+pub(crate) fn differing(facts: Vec<atlas_api::FactOnBoth>) -> Vec<atlas_api::FactDiffers> {
+    facts
+        .into_iter()
+        .filter(|f| f.differs)
+        .map(|f| atlas_api::FactDiffers {
+            fact: f.fact,
+            here: f.here,
+            there: f.there,
+        })
+        .collect()
+}
+
+/// The other platform of a comparison: its id, its firmware, its measurement of the library and
+/// its names file, as atlas-app's `Held` reads them.
+pub(crate) struct OtherPlatform<'o> {
+    pub platform: &'o str,
+    pub firmware: Option<&'o str>,
+    pub measured: &'o Value,
+    pub names: Option<&'o serde_json::Map<String, Value>>,
+}
+
+/// Per NID either measurement exports, how it compares on the two and its facts on both: what a
+/// platform comparison reads of the measurements, made once while neither changes.
+pub(crate) type PlatformFacts = BTreeMap<String, (atlas_api::Compared, Vec<atlas_api::FactOnBoth>)>;
+
+/// Every function of `a` (the session's platform) and of `b` (the other) compared by
+/// [`facts_on_both`]: `Absent` from `b`, `Only` in `b`, else `Differs` where a fact differs.
+pub(crate) fn platform_facts(a: &Value, b: &Value) -> PlatformFacts {
+    use atlas_api::Compared;
+    let (la, lb) = (layouts_by_function(a), layouts_by_function(b));
+    let none = BTreeMap::new();
+    let mut out = PlatformFacts::new();
+    let nids = [a, b].into_iter().flat_map(|d| {
+        d["functions"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, _)| k)
+    });
+    for nid in nids {
+        if out.contains_key(nid) {
+            continue;
+        }
+        let (ra, rb) = (&a["functions"][nid], &b["functions"][nid]);
+        let facts = facts_on_both(
+            (ra, la.get(nid.as_str()).unwrap_or(&none)),
+            (rb, lb.get(nid.as_str()).unwrap_or(&none)),
+        );
+        let compared = if rb.is_null() {
+            Compared::Absent
+        } else if ra.is_null() {
+            Compared::Only
+        } else if facts.iter().any(|f| f.differs) {
+            Compared::Differs
+        } else {
+            Compared::Same
+        };
+        out.insert(nid.clone(), (compared, facts));
+    }
+    out
+}
+
+/// `library` on the session's platform beside `other`'s (atlas-api's `platform_comparison`),
+/// from the measurements' [`platform_facts`]: the function list's order, then those only on
+/// `other`, NID order.
+pub(crate) fn platform_comparison(
+    wb: &crate::workbench::Workbench,
+    platform: &str,
+    firmware: Option<&str>,
+    other: &OtherPlatform<'_>,
+    facts: &PlatformFacts,
+) -> atlas_api::PlatformComparison {
+    use atlas_api::{Compared, FunctionId, PlatformFunction};
+    let session = &wb.session;
+    let library = session.library().to_string();
+    let id = |nid: &str| FunctionId {
+        library: library.clone(),
+        function: nid.to_string(),
+    };
+    let marks = wb.marks();
+    let mut functions: Vec<PlatformFunction> = marks
+        .rows
+        .iter()
+        .filter_map(|r| {
+            let (compared, facts) = facts.get(&r.nid).filter(|(c, _)| *c != Compared::Only)?;
+            Some(PlatformFunction {
+                function: id(&r.nid),
+                name: r.shown().to_string(),
+                named: r.name.is_some(),
+                compared: *compared,
+                facts: facts.clone(),
+            })
+        })
+        .collect();
+    // Named on the other platform: its names/, by the NID each name hashes to.
+    let named_there: BTreeMap<String, String> = other
+        .names
+        .map(|n| {
+            atlas_choices::entries::Names::functions_of(n)
+                .into_iter()
+                .map(|e| (e.nid(), e.function))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (nid, (_, f)) in facts.iter().filter(|(_, (c, _))| *c == Compared::Only) {
+        let (name, named) = match named_there.get(nid) {
+            Some(n) => (n.clone(), true),
+            None => (
+                session
+                    .known_name(nid)
+                    .map_or_else(|| nid.clone(), |k| k.name.clone()),
+                false,
+            ),
+        };
+        functions.push(PlatformFunction {
+            function: id(nid),
+            name,
+            named,
+            compared: Compared::Only,
+            facts: f.clone(),
+        });
+    }
+    atlas_api::PlatformComparison {
+        library,
+        platform: platform.to_string(),
+        firmware: firmware.map(str::to_string),
+        other: other.platform.to_string(),
+        other_firmware: other.firmware.map(str::to_string),
+        functions,
+    }
+}
+
+/// Function `nid`'s C in the image `da` was measured from beside its C in `db`'s, each read
+/// once and kept with the code, aligned line by line after the C is normalised (two firmwares'
+/// or two platforms'); `ta` and `tb` say the sides in a refusal.
+pub(crate) fn code_rows(
+    session: &Session,
+    code: &Code,
+    (da, ta): (&Value, &str),
+    (db, tb): (&Value, &str),
+    nid: &str,
+) -> Result<Vec<Row>, String> {
+    let address = |doc: &Value, t: &str| {
+        doc["functions"][nid]["address"]
+            .as_str()
+            .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+            .ok_or_else(|| format!("{nid} is not exported at {t}"))
+    };
+    let (a, b) = (address(da, ta)?, address(db, tb)?);
+    let side = |doc: &Value, at: u64, t: &str| -> Result<Vec<String>, String> {
+        code.decompile_of(session, doc, at)
+            .map(|p| p.lines.iter().map(|l| l.text()).collect())
+            .map_err(|e| format!("no C at {t}: {e}"))
+    };
+    let (ca, cb) = (side(da, a, ta)?, side(db, b, tb)?);
+    let norm = |c: &[String]| -> Vec<String> {
+        c.iter()
+            .map(|t| atlas_decomp::compare::normalized_c(t))
+            .collect()
+    };
+    Ok(atlas_decomp::compare::align(&norm(&ca), &norm(&cb))
+        .into_iter()
+        .map(|(i, j)| Row {
+            a: i.map(|i| ca[i].clone()),
+            b: j.map(|j| cb[j].clone()),
+            differs: i.is_none() || j.is_none(),
+        })
+        .collect())
+}
+
+/// Function `nid`'s C on the session's platform beside its C on `other` (atlas-api's
+/// `platform_code`), by [`code_rows`].
+pub(crate) fn platform_code(
+    wb: &crate::workbench::Workbench,
+    nid: &str,
+    platform: &str,
+    other: &OtherPlatform<'_>,
+) -> Result<atlas_api::CodeComparison, String> {
+    let session = &wb.session;
+    let code = wb
+        .code
+        .as_ref()
+        .ok_or_else(|| format!("no image of {} was found: no C", session.library()))?;
+    let rows = code_rows(
+        session,
+        code,
+        (session.measured(), platform),
+        (other.measured, other.platform),
+        nid,
+    )?;
+    Ok(atlas_api::CodeComparison {
+        function: atlas_api::FunctionId {
+            library: session.library().to_string(),
+            function: nid.to_string(),
+        },
+        firmware: platform.to_string(),
+        other: other.platform.to_string(),
         lines: rows
             .into_iter()
             .map(|r| atlas_api::ComparedLine {

@@ -1286,4 +1286,29 @@ impl Atlas for Cached {
             a.other_sides(at, &f)
         })
     }
+
+    // ATL-66.8: a library on both platforms, cached as every query is.
+    fn platform_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<atlas_api::PlatformComparison, Refusal> {
+        let (l, o) = (library.to_string(), other.to_string());
+        self.ask(key!("platform_comparison", library, other), at, move |a| {
+            a.platform_comparison(at, &l, &o)
+        })
+    }
+
+    fn platform_code(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodeComparison, Refusal> {
+        let (f, o) = (function.clone(), other.to_string());
+        self.ask(key!("platform_code", function, other), at, move |a| {
+            a.platform_code(at, &f, &o)
+        })
+    }
 }

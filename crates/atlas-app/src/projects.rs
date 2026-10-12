@@ -530,4 +530,22 @@ impl Atlas for Closed {
     ) -> Result<CodeComparison, Refusal> {
         none()
     }
+
+    fn platform_comparison(
+        &self,
+        _at: Revision,
+        _library: &str,
+        _other: &str,
+    ) -> Result<atlas_api::PlatformComparison, Refusal> {
+        none()
+    }
+
+    fn platform_code(
+        &self,
+        _at: Revision,
+        _function: &FunctionId,
+        _other: &str,
+    ) -> Result<CodeComparison, Refusal> {
+        none()
+    }
 }

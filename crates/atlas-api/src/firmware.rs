@@ -63,7 +63,9 @@ pub struct ComparedLine {
     pub differs: bool,
 }
 
-/// A function's C at the project's firmware beside its C at another, line by line.
+/// A function's C at the project's firmware beside its C at another, line by line; or, ATL-66.8,
+/// on the session's platform beside another platform's, `firmware` and `other` naming the two
+/// platforms.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CodeComparison {
     pub function: FunctionId,

@@ -98,11 +98,17 @@ pub fn places(cc: &CodeComparison) -> usize {
 /// The dashed banner of another firmware read (board `Firmware`): what it means and the way
 /// back; whether Back was pressed.
 fn banner(ui: &mut Ui, own: &str, other: &str) -> bool {
-    let t = Tokens::of(ui.ctx());
-    let c = &t.colour;
     let title = words::looking_at(other);
     let body = words::looking_body(own, other);
     let back = words::back_to(own);
+    banner_of(ui, &title, &body, &back, Line::Dashed)
+}
+
+/// A banner over a list compared (board `Firmware`): its title, what it means, one button and
+/// its border; whether the button was pressed. ATL-66.8's two platforms draw it too.
+pub fn banner_of(ui: &mut Ui, title: &str, body: &str, back: &str, border: Line) -> bool {
+    let t = Tokens::of(ui.ctx());
+    let c = &t.colour;
     let r = egui::Frame::new()
         .fill(c.raised)
         .corner_radius(f32::from(t.radius.card))
@@ -111,19 +117,15 @@ fn banner(ui: &mut Ui, own: &str, other: &str) -> bool {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = t.space.gap;
             ui.label(
-                RichText::new(&title)
+                RichText::new(title)
                     .font(t.bold_in(ui.ctx(), t.text.body))
                     .color(c.bright),
             );
             ui.add(
-                egui::Label::new(
-                    RichText::new(&body)
-                        .font(t.font(t.text.small))
-                        .color(c.soft),
-                )
-                .wrap(),
+                egui::Label::new(RichText::new(body).font(t.font(t.text.small)).color(c.soft))
+                    .wrap(),
             );
-            ui.add(Button::new(&back, ButtonKind::Secondary).small())
+            ui.add(Button::new(back, ButtonKind::Secondary).small())
                 .clicked()
         });
     crate::atoms::border(
@@ -131,7 +133,7 @@ fn banner(ui: &mut Ui, own: &str, other: &str) -> bool {
         r.response.rect,
         t.radius.card,
         c.line_strong,
-        Line::Dashed,
+        border,
     );
     r.inner
 }
@@ -231,6 +233,7 @@ impl FirmwareView {
                 ink: *ink,
                 selected: picked.as_ref() == Some(&f.function),
                 named: f.named,
+                detail: None,
             })
             .collect();
         let title = words::functions_in(&c.other);

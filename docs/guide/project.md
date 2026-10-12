@@ -102,6 +102,17 @@ take replaces them. A measurement of this platform that disagrees refuses the ta
 button, saying what it measures; nothing is taken. Undo takes a take back. The queue's search field narrows the
 queue by where a function is exported: *every platform*, *PS4 only*, *PS5 only*, *on both*.
 
+**PS4 beside PS5.** Under the platforms, **Compare with** *nothing* or the other platform (*a
+library's functions side by side*) puts the library on both in Functions' columns, as another
+firmware read is: a banner, *PS4 11.00 beside PS5 7.00*, how many functions are on both, on PS4
+only and on PS5 only, and **Stop comparing**; under it each function, marked *the same on both*,
+*differs:* with the first fact that differs, *PS4 only* or *PS5 only*, and what each platform
+measures of it in short (*PS4 at least 2 arguments, a 32-bit return · PS5 …*). The function
+picked shows *What the code measures otherwise* (each fact that differs with its value on each
+platform), *What both measure alike*, the other platform's entry with **Take PS5's entry** as the
+step card offers it, and its C on both side by side, aligned (**Hide PS5** folds it to one
+column). The context line says `· beside PS5`.
+
 The firmwares:
 
 - under **Firmware**, the project's, *the one your names are for*, and each other, *in the store ·

@@ -299,6 +299,21 @@ pub fn fact_words(fact: &str) -> String {
             .map(|n| n + 1)
             .ok()
     };
+    // ATL-66.8: a layout's fact, reached through an argument: `arg0 access_extent`.
+    if let Some((n, key)) = fact
+        .strip_prefix("arg")
+        .and_then(|r| r.split_once(' '))
+        .and_then(|(n, k)| Some((n.parse::<usize>().ok()? + 1, k)))
+    {
+        let what = match key {
+            "access_extent" => "the bytes reached",
+            "write_extent" => "the bytes written",
+            "holes" => "the untouched bytes",
+            "extents" => "the accesses",
+            _ => "what is measured",
+        };
+        return format!("{what} through argument {n}");
+    }
     if let Some(rest) = fact.strip_prefix("classes[") {
         if let Some(n) = at(rest) {
             return format!("argument {n}'s register class");

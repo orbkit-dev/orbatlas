@@ -1178,6 +1178,9 @@ pub const TAKE_REFUSED: &str = "sceTinyTakesMode";
 pub const TAKE_REFUSED_FLOOR: u64 = 2;
 /// The function PS5 names and PS4 does not, which PS4 takes (ATL-66.7).
 pub const TAKE_FROM_PS5: &str = "sceTinyStateSet";
+/// The function PS5's measurement exports alone (ATL-66.8): a record the test writes there, a
+/// copy of [`TAKE_FROM_PS5`]'s, so the platforms' comparison has a function on PS5 only.
+pub const ONLY_ON_PS5: &str = "sceTinyOnlyOnPs5";
 
 /// tiny's PS5 names (ATL-66.7): [`TAKE_FROM_PS5`], which PS4 has no entry of, and
 /// sceTinyTakesBuffer with a parameter of its own name, which PS4 names otherwise.
@@ -1202,8 +1205,8 @@ fn tiny_ps5_names() -> String {
 /// tiny's project made again at `<scratch>/both` from the one [`build`] made there, which must
 /// hold PS5 7.00 (ATL-66.7, decision-20): libSceTiny measured on PS5 too, from the store's PS5
 /// image (no callers), [`TAKE_REFUSED`]'s floor there written by the test as
-/// [`TAKE_REFUSED_FLOOR`], and PS5's names ([`tiny_ps5_names`]) beside PS4's. Made afresh each
-/// time.
+/// [`TAKE_REFUSED_FLOOR`], [`ONLY_ON_PS5`] measured there alone (ATL-66.8), and PS5's names
+/// ([`tiny_ps5_names`]) beside PS4's. Made afresh each time.
 pub fn both(scratch: &Path) -> Result<PathBuf, String> {
     let to = scratch.join(BOTH);
     if to.exists() {
@@ -1233,6 +1236,10 @@ pub fn both(scratch: &Path) -> Result<PathBuf, String> {
         "value": TAKE_REFUSED_FLOOR, "source": "tiny.c, by construction",
         "method": "written by the test", "assumes": "PS5's build, as the take's refusal needs it",
         "task": "ATL-66.7"});
+    // ATL-66.8: one function on PS5 only, written by the test.
+    let mut copy = measured["functions"][nid(TAKE_FROM_PS5)].clone();
+    copy["nid"] = nid(ONLY_ON_PS5).into();
+    measured["functions"][nid(ONLY_ON_PS5)] = copy;
     let file = repo.join(format!("measured/ps5/{TINY}.json"));
     std::fs::create_dir_all(repo.join("measured/ps5")).map_err(io("measured/ps5"))?;
     std::fs::write(&file, atlas_measure::ingest::render(&measured)).map_err(io(file.display()))?;

@@ -388,6 +388,10 @@ pub struct AtlasUi {
     palette_content: views::palette::Content,
     /// ATL-55.11, board `Firmware`: another firmware read or compared, the viewer's own.
     pub firmware_view: views::firmware::FirmwareView,
+    /// ATL-66.8: the platform the library is compared with, the viewer's own, and what the
+    /// comparison holds of its own.
+    pub platform_compare: Option<String>,
+    pub platforms_view: views::platforms::PlatformsView,
 }
 
 /// What a save that refused a file did (ATL-62, board `Saving`): its report, and each edit it took
@@ -540,6 +544,8 @@ impl AtlasUi {
             saved_partly: None,
             palette_content: views::palette::Content::default(),
             firmware_view: views::firmware::FirmwareView::default(),
+            platform_compare: None,
+            platforms_view: views::platforms::PlatformsView::default(),
         }
     }
 
@@ -1159,6 +1165,10 @@ impl AtlasUi {
                 if let Some(c) = &pick.compare {
                     out.push_str(&format!(" · compared with {c}"));
                 }
+                // ATL-66.8: the library compared with another platform.
+                if let Some(p) = &self.platform_compare {
+                    out.push_str(&format!(" · {}", words::beside_platform(p)));
+                }
                 out
             }
             _ => String::new(),
@@ -1207,10 +1217,23 @@ impl AtlasUi {
                 ui.set_width(overlays::PICK_WIDTH);
                 if let Some((ids, labels, on)) = &held {
                     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-                    if let Some(k) =
-                        blocks::PlatformPick::new(&labels, *on, words::PLATFORM).show(ui)
+                    // ATL-66.8: what to compare the library with, nothing or another platform.
+                    let compared = self
+                        .platform_compare
+                        .as_ref()
+                        .and_then(|c| ids.iter().position(|i| i == c));
+                    match blocks::PlatformPick::new(&labels, *on, words::PLATFORM)
+                        .compare(words::COMPARE_WITH, words::SIDE_BY_SIDE, compared)
+                        .show(ui)
                     {
-                        platform_picked = ids.get(k).cloned();
+                        Some(blocks::PlatformPicked::Platform(k)) => {
+                            platform_picked = ids.get(k).cloned();
+                        }
+                        Some(blocks::PlatformPicked::Compare(k)) => {
+                            self.platform_compare = k.and_then(|k| ids.get(k).cloned());
+                            self.platforms_view = views::platforms::PlatformsView::default();
+                        }
+                        None => {}
                     }
                     ui.add_space(t.space.small);
                 }
@@ -1520,7 +1543,13 @@ impl AtlasUi {
             views::firmware::Looking::Own
         };
         let reading = matches!(looking, views::firmware::Looking::Reading { .. });
-        if reading && self.queue.open {
+        // ATL-66.8: a library compared with another platform takes Functions' columns as
+        // another firmware read does.
+        let comparing: Option<(String, String)> = (ws == Workspace::Functions && !reading)
+            .then(|| self.platform_compare.clone())
+            .flatten()
+            .map(|o| (o, self.library().unwrap_or_default()));
+        if (reading || comparing.is_some()) && self.queue.open {
             self.queue.turn(false);
         }
         match &looking {
@@ -1541,6 +1570,7 @@ impl AtlasUi {
             }
         }
         let mut firmware_ask = None;
+        let mut platforms_ask = None;
         self.settle_material();
         self.function.manual_shown = self.material == Material::Manual;
         // ATL-55.8: the C and the assembly side by side take the evidence's width too.
@@ -1591,7 +1621,7 @@ impl AtlasUi {
             .save(ws != Workspace::Review)
             // ATL-55.9, board ModuleState: what its names are, beside what is looked at.
             .badge(badge)
-            .evidence(ws.evidence() && !reading)
+            .evidence(ws.evidence() && !reading && comparing.is_none())
             .wide(wide)
             .show(ui);
         let cols = shell.columns;
@@ -1656,9 +1686,16 @@ impl AtlasUi {
             firmware: &mut self.firmware_view,
             looking: &looking,
             firmware_ask: &mut firmware_ask,
+            platforms: &mut self.platforms_view,
+            comparing: comparing.as_ref().map(|(o, l)| (o.as_str(), l.as_str())),
+            platforms_ask: &mut platforms_ask,
         };
         viewer.workspace(ui, ws, &mut drawn);
         self.drawn_at = drawn;
+        if let Some(views::platforms::PlatformsAsk::Stop) = platforms_ask {
+            self.platform_compare = None;
+            ctx.request_repaint();
+        }
         // ATL-55.11, board `Firmware`: back to the project's firmware, or no longer compared.
         if let Some(ask) = firmware_ask {
             let own = match &looking {
@@ -1989,6 +2026,9 @@ impl AtlasUi {
                 self.pick_first = true;
                 self.functions.on = None;
                 self.refused = None;
+                // ATL-66.8: a comparison is of the platform the session was on.
+                self.platform_compare = None;
+                self.platforms_view = views::platforms::PlatformsView::default();
                 self.status = Some(words::on_platform(platform));
                 if let Some(root) = &self.root {
                     self.chosen.put(root, platform);
@@ -2113,6 +2153,10 @@ struct Viewer<'a> {
     firmware: &'a mut views::firmware::FirmwareView,
     looking: &'a views::firmware::Looking,
     firmware_ask: &'a mut Option<views::firmware::FirmwareAsk>,
+    /// ATL-66.8: the library compared with another platform, the viewer's own.
+    platforms: &'a mut views::platforms::PlatformsView,
+    comparing: Option<(&'a str, &'a str)>,
+    platforms_ask: &'a mut Option<views::platforms::PlatformsAsk>,
 }
 
 /// What a view shown an answer from before the last edit says, while the new one is asked (ATL-38).
@@ -2147,6 +2191,19 @@ impl Viewer<'_> {
                     self.atlas,
                     &library,
                     own,
+                    other,
+                    cols.material,
+                    cols.result,
+                    self.sel.function.as_ref(),
+                );
+            }
+            // ATL-66.8: the library compared with another platform, in Functions' columns.
+            Workspace::Functions if self.comparing.is_some() => {
+                let (other, library) = self.comparing.unwrap_or_default();
+                *self.platforms_ask = self.platforms.show(
+                    ui,
+                    self.atlas,
+                    library,
                     other,
                     cols.material,
                     cols.result,

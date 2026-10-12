@@ -507,6 +507,15 @@ impl<'a> StepCard<'a> {
     }
 }
 
+impl SideTake<'_> {
+    /// ATL-66.8: drawn on its own, where a library is compared on two platforms, as the step
+    /// card draws it beside its side; whether its button was pressed.
+    pub fn show(&self, ui: &mut Ui) -> bool {
+        let t = Tokens::of(ui.ctx());
+        side_take(ui, &t, self)
+    }
+}
+
 /// ATL-66.7: a side's entry offered to take: what it holds and the button on one line, the note
 /// under them, a refusal in place; whether the button was pressed. Taking a proposal is the
 /// proposal's button; one that replaces this platform's own parts is the caution's.

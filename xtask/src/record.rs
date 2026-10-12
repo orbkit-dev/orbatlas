@@ -626,6 +626,19 @@ pub fn found(
                 once(&mut q.code_comparisons, (f.clone(), fw));
             }
         }
+        // ATL-66.8: beside each other platform the project holds (refused where the library
+        // is not measured there), and the C of its first function beside the same.
+        let current = a.project(at).map(|p| p.platform).unwrap_or_default();
+        let held = a.project(at).map(|p| p.platforms).unwrap_or_default();
+        for other in held.into_iter().map(|h| h.platform) {
+            if other == current {
+                continue;
+            }
+            once(&mut q.platform_comparisons, (l.clone(), other.clone()));
+            if let Some(f) = first {
+                once(&mut q.platform_codes, (f.clone(), other));
+            }
+        }
     }
     // ATL-55.11, board `Unnamed`: the NID of each name the library's functions go by, and of the
     // names a test types for one known only by its NID, so the check as it is typed is answered.
@@ -2268,6 +2281,35 @@ fn both_questions(a: &dyn Atlas) -> Result<Questions, String> {
     };
     let mut q = found(a, &plan, &|_, _| {}, &|_, _| {})?;
     q.other_sides = take_functions();
+    // ATL-66.8: the library beside each other platform, and the C of the first function
+    // compared and of each function of the takes there on both.
+    let at = a.revision();
+    let current = a.project(at).map(|p| p.platform).unwrap_or_default();
+    let held: Vec<String> = a
+        .project(at)
+        .map(|p| p.platforms.into_iter().map(|h| h.platform).collect())
+        .unwrap_or_default();
+    for other in held.into_iter().filter(|p| *p != current) {
+        once(&mut q.platform_comparisons, (lib.clone(), other.clone()));
+        let Ok(c) = a.platform_comparison(at, &lib, &other) else {
+            continue;
+        };
+        let on_both = |f: &FunctionId| {
+            c.functions.iter().any(|x| {
+                x.function == *f
+                    && matches!(
+                        x.compared,
+                        atlas_api::Compared::Same | atlas_api::Compared::Differs
+                    )
+            })
+        };
+        let first = c.functions.first().map(|f| f.function.clone());
+        for f in first.into_iter().chain(take_functions()) {
+            if on_both(&f) {
+                once(&mut q.platform_codes, (f, other.clone()));
+            }
+        }
+    }
     let answered = replay::ask_queries(&q, a);
     let mut commands = Vec::new();
     take_commands(&answered, &mut |e| commands.push(e));

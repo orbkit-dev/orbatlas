@@ -110,6 +110,8 @@ impl Atlas for Probe {
         code_comparison(at: Revision, f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
         nid_of(at: Revision, n: &str) -> Result<String, Refusal>;
         other_sides(at: Revision, f: &FunctionId) -> Result<Vec<atlas_api::OtherSide>, Refusal>;
+        platform_comparison(at: Revision, l: &str, o: &str) -> Result<atlas_api::PlatformComparison, Refusal>;
+        platform_code(at: Revision, f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
         function_list(at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(at: Revision, f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;

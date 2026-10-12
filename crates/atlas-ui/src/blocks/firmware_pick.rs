@@ -164,11 +164,22 @@ fn radio(ui: &mut Ui, t: &Tokens, on: bool, words: &str, note: &str) -> bool {
 
 /// PlatformPick (ATL-66.5, decision-20): what the context line opens above the firmwares where
 /// the project holds more than one platform: each with the firmware its names are for, the one the
-/// session is on marked. It takes plain data and returns the platform picked, by its index.
+/// session is on marked; and (ATL-66.8) what to compare with, nothing or another platform, as the
+/// firmwares' pick draws it. It takes plain data and returns what was picked, by index.
 pub struct PlatformPick<'a> {
     platforms: &'a [&'a str],
     on: usize,
     heading: &'a str,
+    compare: Option<(&'a str, &'a str, Option<usize>)>,
+}
+
+/// What was picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlatformPicked {
+    /// The session put on the platform of this index.
+    Platform(usize),
+    /// Compared with the platform of this index, or with nothing.
+    Compare(Option<usize>),
 }
 
 impl<'a> PlatformPick<'a> {
@@ -177,10 +188,23 @@ impl<'a> PlatformPick<'a> {
             platforms,
             on,
             heading,
+            compare: None,
         }
     }
 
-    pub fn show(self, ui: &mut Ui) -> Option<usize> {
+    /// ATL-66.8: the platforms to compare with under `heading`, each with `note`, the one
+    /// compared marked.
+    pub fn compare(
+        mut self,
+        heading: &'a str,
+        note: &'a str,
+        compared: Option<usize>,
+    ) -> PlatformPick<'a> {
+        self.compare = Some((heading, note, compared));
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Option<PlatformPicked> {
         let t = Tokens::of(ui.ctx());
         let c = &t.colour;
         let mut out = None;
@@ -195,7 +219,18 @@ impl<'a> PlatformPick<'a> {
                 heading(ui, &t, self.heading, false);
                 for (i, p) in self.platforms.iter().enumerate() {
                     if radio(ui, &t, i == self.on, p, "") && i != self.on {
-                        out = Some(i);
+                        out = Some(PlatformPicked::Platform(i));
+                    }
+                }
+                if let Some((words, note, compared)) = self.compare {
+                    heading(ui, &t, words, true);
+                    if radio(ui, &t, compared.is_none(), crate::words::NOTHING, "") {
+                        out = Some(PlatformPicked::Compare(None));
+                    }
+                    for (i, p) in self.platforms.iter().enumerate() {
+                        if i != self.on && radio(ui, &t, compared == Some(i), p, note) {
+                            out = Some(PlatformPicked::Compare(Some(i)));
+                        }
                     }
                 }
             })

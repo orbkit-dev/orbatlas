@@ -152,6 +152,8 @@ impl Atlas for Timed {
         code_comparison(f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
         nid_of(n: &str) -> Result<String, Refusal>;
         other_sides(f: &FunctionId) -> Result<Vec<atlas_api::OtherSide>, Refusal>;
+        platform_comparison(l: &str, o: &str) -> Result<atlas_api::PlatformComparison, Refusal>;
+        platform_code(f: &FunctionId, o: &str) -> Result<atlas_api::CodeComparison, Refusal>;
         function_list(q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;

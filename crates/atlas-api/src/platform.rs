@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{FactDiffers, Revision};
+use crate::{Compared, FactDiffers, FunctionId, Revision};
 
 /// A platform the project holds, with the firmware its names are for there, fixed when the
 /// platform joined the project (docs/ui/redesign.md 11.7).
@@ -118,4 +118,46 @@ pub enum HereHolds {
     Own,
     /// What the other holds, as a take wrote it: there is nothing to take.
     Taken,
+}
+
+/// ATL-66.8 (decision-20, PS4 and PS5 compared): one measured fact of a function on the
+/// platform the session is on (`here`) and on the other (`there`), as measured/ writes it: its key
+/// as the firmware comparison names it (`arity floor`, `classes[0]`, `returns`), or a layout's
+/// reached through an argument (`arg0 access_extent`). It differs where both measured it and
+/// measured it otherwise: a fact one side did not measure never differs.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct FactOnBoth {
+    pub fact: String,
+    pub here: Option<String>,
+    pub there: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub differs: bool,
+}
+
+/// One function of a library on either platform, compared.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PlatformFunction {
+    pub function: FunctionId,
+    /// As the function list names it: names/, else a list's name, else its NID; one exported on
+    /// the other platform alone, by that platform's names/, else a list's name, else its NID.
+    pub name: String,
+    /// Named in names/ of the platform it is listed by.
+    pub named: bool,
+    /// `Same` and `Differs` on both, `Absent` on this platform only, `Only` on the other only.
+    pub compared: Compared,
+    /// Every fact either platform measured, in its key's order; on one platform only, its own.
+    pub facts: Vec<FactOnBoth>,
+}
+
+/// ATL-66.8: a library's functions on the platform the session is on beside another the project
+/// holds: those of this platform in the function list's order first, those of the other alone
+/// after, by NID.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PlatformComparison {
+    pub library: String,
+    pub platform: String,
+    pub firmware: Option<String>,
+    pub other: String,
+    pub other_firmware: Option<String>,
+    pub functions: Vec<PlatformFunction>,
 }

@@ -1330,7 +1330,19 @@ impl Atlas for App {
     ) -> Result<Vec<atlas_api::OtherSide>, Refusal> {
         self.at(at)?;
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
-        let here = self.on(lib, |wb| Ok(wb.session.record(nid).clone()))?;
+        // ATL-66.8: its record and the layouts reached through it, as the platform comparison
+        // compares them.
+        let (here, here_layouts) = self.on(lib, |wb| {
+            let doc = wb.session.shown_measured().unwrap_or(wb.session.measured());
+            let layouts: std::collections::BTreeMap<String, serde_json::Value> =
+                crate::compare::layouts_of(doc, nid)
+                    .into_iter()
+                    .map(|(k, v)| (k, v.clone()))
+                    .collect();
+            Ok((wb.session.record(nid).clone(), layouts))
+        })?;
+        let here_layouts: std::collections::BTreeMap<String, &serde_json::Value> =
+            here_layouts.iter().map(|(k, v)| (k.clone(), v)).collect();
         let root = self.root_path();
         let current = self.held.borrow().inputs.platform().to_string();
         let mut out = Vec::new();
@@ -1347,7 +1359,10 @@ impl Atlas for App {
                     if there.is_null() {
                         (atlas_api::OtherIs::Absent, Vec::new())
                     } else {
-                        let facts = crate::compare::facts_differ(&here, there);
+                        let facts = crate::compare::differing(crate::compare::facts_on_both(
+                            (&here, &here_layouts),
+                            (there, &crate::compare::layouts_of(&doc, nid)),
+                        ));
                         if facts.is_empty() {
                             (atlas_api::OtherIs::Same, facts)
                         } else {
@@ -1371,6 +1386,65 @@ impl Atlas for App {
             });
         }
         Ok(out)
+    }
+
+    fn platform_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<atlas_api::PlatformComparison, Refusal> {
+        self.at(at)?;
+        let (firmware, there, names) = self.other_platform(library, other)?;
+        let platform = self.held.borrow().inputs.platform().to_string();
+        // The firmware the names are for on this platform, as the project holds it.
+        let own = crate::commands::project::held_platforms(&self.root_path())
+            .into_iter()
+            .find(|(p, _)| *p == platform)
+            .and_then(|(_, f)| f);
+        let other = crate::compare::OtherPlatform {
+            platform: other,
+            firmware: firmware.as_deref(),
+            measured: &there,
+            names: names.as_deref(),
+        };
+        // The measurements compared once while neither changes; the names each time.
+        let key = (other.platform.to_string(), library.to_string());
+        let cached = self.held.borrow().other_facts.get(&key).cloned();
+        let (answer, made) = self.on(library, |wb| {
+            let facts = cached.unwrap_or_else(|| {
+                std::sync::Arc::new(crate::compare::platform_facts(
+                    wb.session.measured(),
+                    other.measured,
+                ))
+            });
+            let answer =
+                crate::compare::platform_comparison(wb, &platform, own.as_deref(), &other, &facts);
+            Ok((answer, facts))
+        })?;
+        self.held.borrow_mut().other_facts.insert(key, made);
+        Ok(answer)
+    }
+
+    fn platform_code(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodeComparison, Refusal> {
+        self.at(at)?;
+        let (firmware, there, _) = self.other_platform(&function.library, other)?;
+        let platform = self.held.borrow().inputs.platform().to_string();
+        let other = crate::compare::OtherPlatform {
+            platform: other,
+            firmware: firmware.as_deref(),
+            measured: &there,
+            names: None,
+        };
+        self.on_function(&function.library, &function.function, |wb| {
+            crate::compare::platform_code(wb, &function.function, &platform, &other)
+                .map_err(refused)
+        })
     }
 }
 
@@ -1538,6 +1612,47 @@ impl App {
 
 /// ATL-66.7 (decision-20): an entry taken from the other platform in one step.
 impl App {
+    /// ATL-66.8: the platform `other` a comparison of `library` is with: its firmware, its
+    /// measurement of the library and its names file, read once ([`Held::measured_on`],
+    /// [`Held::names_on`]); refused at field `other` for the session's own platform, a platform
+    /// the project does not hold and one the library is not measured on.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn other_platform(
+        &self,
+        library: &str,
+        other: &str,
+    ) -> Result<
+        (
+            Option<String>,
+            std::sync::Arc<Value>,
+            Option<std::sync::Arc<serde_json::Map<String, Value>>>,
+        ),
+        Refusal,
+    > {
+        let at_other = |why: String| Refusal::Refused {
+            field: Some("other".into()),
+            why,
+        };
+        let current = self.held.borrow().inputs.platform().to_string();
+        if other == current {
+            return Err(at_other(format!(
+                "the session is on {other}: a library is compared with another platform"
+            )));
+        }
+        let held = crate::commands::project::held_platforms(&self.root_path());
+        let Some((_, firmware)) = held.into_iter().find(|(p, _)| p == other) else {
+            return Err(at_other(format!("the project holds no {other}")));
+        };
+        let mut h = self.held.borrow_mut();
+        let Some(measured) = h.measured_on(other, library) else {
+            return Err(at_other(format!(
+                "{library} is not measured on {other}: Measure it there in Project"
+            )));
+        };
+        let names = h.names_on(other, library);
+        Ok((firmware, measured, names))
+    }
+
     /// What the platform `from` offers to take for `function` ([`crate::take::offer`]): its
     /// entry there, as its file is on disk, where the function is measured there and the entry
     /// holds more than its name; `None` otherwise.

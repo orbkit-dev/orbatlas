@@ -18,6 +18,7 @@ pub mod manual_material;
 pub mod module_state;
 pub mod own;
 pub mod palette;
+pub mod platforms;
 pub mod project;
 pub mod review;
 pub mod split;

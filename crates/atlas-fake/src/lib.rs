@@ -242,6 +242,18 @@ pub struct Recording {
     /// ATL-66.5: each function's side on the other platforms the project holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_sides: Vec<(FunctionId, Result<Vec<atlas_api::OtherSide>, Refusal>)>,
+    /// ATL-66.8: each library compared with another platform the project holds, and each
+    /// function's C compared, as `(library or function, other platform)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platform_comparisons: Vec<(
+        (String, String),
+        Result<atlas_api::PlatformComparison, Refusal>,
+    )>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platform_codes: Vec<(
+        (FunctionId, String),
+        Result<atlas_api::CodeComparison, Refusal>,
+    )>,
     /// ATL-66.5: the same project with its session on each other platform it holds, recorded
     /// after `select`: what the fake answers once that platform is selected.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -494,6 +506,26 @@ impl Fake {
                         "no answer to the take of {} from {}",
                         function.function, s.platform
                     ));
+                }
+            }
+        }
+        // ATL-66.8: a project holding two platforms has each library with versions compared with
+        // the other platform, and the C of one of its functions.
+        if platforms > 1 {
+            for v in &r.versions {
+                if !r
+                    .platform_comparisons
+                    .iter()
+                    .any(|((l, _), _)| *l == v.library)
+                {
+                    gaps.push(format!("no platform comparison of {}", v.library));
+                }
+                if !r
+                    .platform_codes
+                    .iter()
+                    .any(|((f, _), _)| f.library == v.library)
+                {
+                    gaps.push(format!("no platform code comparison in {}", v.library));
                 }
             }
         }
@@ -1658,6 +1690,40 @@ impl Atlas for Fake {
                 .find(|(f, _)| f == function)
                 .map(|(_, a)| a),
             || format!("{}'s side on the other platforms", function.function),
+        )?
+    }
+
+    fn platform_comparison(
+        &self,
+        at: Revision,
+        library: &str,
+        other: &str,
+    ) -> Result<atlas_api::PlatformComparison, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .platform_comparisons
+                .iter()
+                .find(|((l, p), _)| l == library && p == other)
+                .map(|(_, a)| a),
+            || format!("{library} compared with {other}"),
+        )?
+    }
+
+    fn platform_code(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodeComparison, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .platform_codes
+                .iter()
+                .find(|((f, p), _)| f == function && p == other)
+                .map(|(_, a)| a),
+            || format!("the C of {} compared with {other}", function.function),
         )?
     }
 

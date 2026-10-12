@@ -309,6 +309,17 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   platform and `site::render_all` renders them as one: a page of both (a function's, a library's,
   a type's, the index, the changelog) has its crumbs and title once and a section per platform, a
   function's side by side. One platform's site renders as before.
+- **PS4 beside PS5** (ATL-66.8, decision-20): `Atlas::platform_comparison` answers a library on
+  the session's platform beside another the project holds, every function of either with each
+  measured fact on both (`FactOnBoth`: the record's facts and the layouts reached through its
+  arguments, by atlas-format's one rule; `other_sides` names the facts that differ by the same
+  `compare::facts_on_both`), the measurements compared once until a job or a selection
+  (`Held::other_facts`); `Atlas::platform_code` a function's C on both, aligned by the firmware
+  comparison's own `compare::code_rows`, the other platform's image decompiled told this
+  session's names. The context line's `PlatformPick` offers Compare with; the comparison takes
+  Functions' columns (`views::platforms`, the `Firmware` board's blocks: the banner,
+  `CompareList` with each row's facts on both, `InfoCard`s, `CodeCompare`) and takes the other
+  platform's entry with `Edit::Take` by the step card's `SideTake`.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown. Every page in the app
   is drawn through one path: the page reader (`views::manual`, an evidence entry's page), the
   material's page and FreeBSD's page on demand read that Markdown back into `blocks::Prose` (paragraphs, tagged entries, items, displays, SYNOPSIS's lines)

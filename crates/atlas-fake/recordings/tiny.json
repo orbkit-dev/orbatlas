@@ -353769,6 +353769,41 @@
       }
     ]
   ],
+  "platform_comparisons": [
+    [
+      [
+        "libSceTiny",
+        "ps5"
+      ],
+      {
+        "Err": {
+          "refused": {
+            "field": "other",
+            "why": "libSceTiny is not measured on ps5: Measure it there in Project"
+          }
+        }
+      }
+    ]
+  ],
+  "platform_codes": [
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "ps5"
+      ],
+      {
+        "Err": {
+          "refused": {
+            "field": "other",
+            "why": "libSceTiny is not measured on ps5: Measure it there in Project"
+          }
+        }
+      }
+    ]
+  ],
   "platforms": [
     [
       "ps5",

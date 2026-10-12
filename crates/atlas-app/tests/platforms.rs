@@ -615,3 +615,240 @@ fn a_measurement_that_disagrees_refuses_the_take_naming_the_measurement() {
     select(&mut a, "ps5").unwrap_or_else(|r| panic!("{r}"));
     take(&mut a, "ps4").unwrap_or_else(|r| panic!("{r}"));
 }
+
+// --- ATL-66.8: a library on PS4 beside PS5 -----------------------------------------------------
+
+fn tiny(nid: &str) -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: nid.into(),
+    }
+}
+
+fn compared(a: &App, other: &str) -> atlas_api::PlatformComparison {
+    a.platform_comparison(a.revision(), "libSceTiny", other)
+        .unwrap_or_else(|r| panic!("{r}"))
+}
+
+fn row<'c>(c: &'c atlas_api::PlatformComparison, nid: &str) -> &'c atlas_api::PlatformFunction {
+    c.functions
+        .iter()
+        .find(|f| f.function.function == nid)
+        .unwrap_or_else(|| panic!("{nid} is not compared"))
+}
+
+use atlas_app::tiny::ONLY_ON_PS5;
+
+/// PS5's measurement planted from PS4's: one function taken out (on PS4 only), one put in (on
+/// PS5 only), sceTinyTakesMode's floor 2, and the first layout's extent 8 bytes more; the
+/// function that layout is reached through and where, returned.
+fn plant(doc: &mut serde_json::Value) -> (String, String) {
+    let gone = atlas_testkit::nid("sceTinyPassesSecond");
+    let record = doc["functions"][&gone].clone();
+    doc["functions"]
+        .as_object_mut()
+        .expect("functions")
+        .remove(&gone);
+    doc["functions"][atlas_testkit::nid(ONLY_ON_PS5)] = record;
+    doc["functions"][atlas_testkit::nid("sceTinyTakesMode")]["arity"]["floor"]["value"] = 2.into();
+    let (key, layout) = doc["structures"]
+        .as_object_mut()
+        .and_then(|s| s.iter_mut().find(|(_, l)| l["access_extent"].is_object()))
+        .expect("a layout with an access extent");
+    let bytes = layout["access_extent"]["bytes"].as_u64().expect("bytes");
+    layout["access_extent"]["bytes"] = (bytes + 8).into();
+    let mut parts = key.splitn(3, ':').skip(1);
+    let nid = parts.next().expect("nid").to_string();
+    (nid, parts.next().expect("where").to_string())
+}
+
+/// AC #1, #2: the library on PS4 beside PS5, every function of either: on both the same, on both
+/// otherwise with each fact that differs named (the floor, a layout's extent), on PS4 only, on
+/// PS5 only; each row its facts on both. Controls: an unchanged PS5 measurement compares every
+/// function the same, and the step card's side (`other_sides`) names the same facts, by one rule.
+#[test]
+fn a_library_is_compared_on_both_platforms_fact_by_fact() {
+    let w = World::new("compare", BOTH);
+    // Control: a PS5 measurement laid in unchanged differs in nothing.
+    w.measure_ps5(|_| {});
+    let a = w.open();
+    let c = compared(&a, "ps5");
+    assert_eq!((c.platform.as_str(), c.other.as_str()), ("ps4", "ps5"));
+    assert_eq!(c.other_firmware.as_deref(), Some("7.00"));
+    assert!(!c.functions.is_empty());
+    assert!(
+        c.functions
+            .iter()
+            .all(|f| f.compared == atlas_api::Compared::Same && f.facts.iter().all(|x| !x.differs)),
+        "{:?}",
+        c.functions.iter().map(|f| f.compared).collect::<Vec<_>>()
+    );
+    let mut planted = None;
+    w.measure_ps5(|d| planted = Some(plant(d)));
+    let (layout_nid, at) = planted.expect("planted");
+    let a = w.open();
+    let c = compared(&a, "ps5");
+    let mode = row(&c, &atlas_testkit::nid("sceTinyTakesMode"));
+    assert_eq!(mode.compared, atlas_api::Compared::Differs);
+    let floor = mode
+        .facts
+        .iter()
+        .find(|f| f.fact == "arity floor")
+        .expect("the floor on both");
+    assert!(floor.differs, "{floor:?}");
+    assert_eq!(floor.there.as_deref(), Some("2"));
+    // Each row its facts on each platform: the facts that agree are there too, not differing.
+    assert!(mode
+        .facts
+        .iter()
+        .any(|f| !f.differs && f.here.is_some() && f.there.is_some()));
+    let layout = row(&c, &layout_nid);
+    let extent = format!("{at} access_extent");
+    assert!(
+        layout.facts.iter().any(|f| f.fact == extent && f.differs),
+        "{:?}",
+        layout.facts
+    );
+    assert_eq!(layout.compared, atlas_api::Compared::Differs);
+    let gone = row(&c, &atlas_testkit::nid("sceTinyPassesSecond"));
+    assert_eq!(gone.compared, atlas_api::Compared::Absent);
+    assert!(gone.facts.iter().all(|f| f.there.is_none() && !f.differs));
+    let only = row(&c, &atlas_testkit::nid(ONLY_ON_PS5));
+    assert_eq!(only.compared, atlas_api::Compared::Only);
+    assert!(only
+        .facts
+        .iter()
+        .all(|f| f.here.is_none() && f.there.is_some()));
+    // This platform's functions first, the other's alone after.
+    assert_eq!(
+        c.functions.last().map(|f| f.compared),
+        Some(atlas_api::Compared::Only)
+    );
+    // Control: everything else is the same.
+    assert!(c
+        .functions
+        .iter()
+        .filter(|f| ![mode.function.function.as_str(), layout_nid.as_str()]
+            .contains(&f.function.function.as_str()))
+        .all(|f| matches!(
+            f.compared,
+            atlas_api::Compared::Same | atlas_api::Compared::Absent | atlas_api::Compared::Only
+        )));
+    // One rule: the step card's side names the same facts that differ.
+    for f in [mode, layout] {
+        let side = a
+            .other_sides(a.revision(), &f.function)
+            .unwrap_or_else(|r| panic!("{r}"))
+            .into_iter()
+            .next()
+            .expect("the PS5 side");
+        let named: Vec<&str> = side.facts.iter().map(|d| d.fact.as_str()).collect();
+        let differing: Vec<&str> = f
+            .facts
+            .iter()
+            .filter(|d| d.differs)
+            .map(|d| d.fact.as_str())
+            .collect();
+        assert_eq!(named, differing);
+        assert_eq!(side.is, OtherIs::Differs);
+    }
+}
+
+/// The comparison refused where it cannot be made, at its field: the session's own platform, a
+/// platform the project does not hold, the library not measured on the other. Control: measured
+/// there, it is answered.
+#[test]
+fn a_comparison_is_refused_with_no_other_platform_to_compare() {
+    let w = World::new("compare-refused", BOTH);
+    let a = w.open();
+    let refused = |other: &str| match a.platform_comparison(a.revision(), "libSceTiny", other) {
+        Err(Refusal::Refused { field, why }) => {
+            assert_eq!(field.as_deref(), Some("other"));
+            why
+        }
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(refused("ps4").contains("the session is on ps4"));
+    assert!(refused("ps3").contains("holds no ps3"));
+    assert!(refused("ps5").contains("not measured on ps5"));
+    assert!(matches!(
+        a.platform_code(
+            a.revision(),
+            &tiny(&atlas_testkit::nid("sceTinyTakesMode")),
+            "ps5"
+        ),
+        Err(Refusal::Refused { .. })
+    ));
+    w.measure_ps5(|_| {});
+    let a = w.open();
+    assert!(a
+        .platform_comparison(a.revision(), "libSceTiny", "ps5")
+        .is_ok());
+}
+
+/// AC #2: a function on both platforms, measured from each platform's own image, shows its C
+/// side by side, aligned: lines both have side by side, each side's own marked. Control: one PS4
+/// exports alone has no C on PS5 to compare.
+#[test]
+fn a_function_on_both_shows_its_c_side_by_side_aligned() {
+    let w = World::new("compare-code", BOTH);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = in_project(
+        &InProject {
+            root: w.project.clone(),
+            library: Some("libSceTiny".into()),
+            platform: Some("ps5".into()),
+            ..InProject::default()
+        },
+        &w.locator(),
+        Cache::at(&w.s.0.join("home")),
+        &mut Io {
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+    let a = w.open();
+    let c = compared(&a, "ps5");
+    let on_both = c
+        .functions
+        .iter()
+        .find(|f| f.function.function == atlas_testkit::nid("sceTinyTakesMode"))
+        .expect("on both");
+    assert!(matches!(
+        on_both.compared,
+        atlas_api::Compared::Same | atlas_api::Compared::Differs
+    ));
+    let cc = a
+        .platform_code(a.revision(), &on_both.function, "ps5")
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((cc.firmware.as_str(), cc.other.as_str()), ("ps4", "ps5"));
+    let paired = cc
+        .lines
+        .iter()
+        .filter(|l| l.here.is_some() && l.there.is_some())
+        .count();
+    assert!(paired > 0, "{:?}", cc.lines);
+    assert!(cc
+        .lines
+        .iter()
+        .all(|l| l.differs == (l.here.is_none() || l.there.is_none())));
+    assert!(
+        cc.lines.iter().any(|l| l
+            .here
+            .as_deref()
+            .is_some_and(|t| t.contains(&on_both.function.function))),
+        "{:#?}",
+        cc.lines
+    );
+    // Control: a function PS4 exports alone.
+    let alone = c
+        .functions
+        .iter()
+        .find(|f| f.compared == atlas_api::Compared::Absent)
+        .expect("one PS4 exports alone");
+    match a.platform_code(a.revision(), &alone.function, "ps5") {
+        Err(Refusal::Refused { why, .. }) => assert!(why.contains("not exported at ps5"), "{why}"),
+        other => panic!("compared: {other:?}"),
+    }
+}

@@ -64,6 +64,10 @@ struct Held {
     /// ATL-66.7: a library's names on another platform, by (platform, library), as its file is on
     /// disk, read once until a job or a selection: what is offered to take from there.
     other_names: std::collections::HashMap<(String, String), Option<NamesDoc>>,
+    /// ATL-66.8: a library on the session's platform compared with another's, by (platform,
+    /// library), made once until a job or a selection: the measurements alone, no names.
+    other_facts:
+        std::collections::HashMap<(String, String), std::sync::Arc<crate::compare::PlatformFacts>>,
 }
 
 /// A names file as read, shared.
@@ -390,6 +394,7 @@ impl Held {
         self.others.clear();
         self.other_exports.clear();
         self.other_names.clear();
+        self.other_facts.clear();
     }
 
     /// `library`'s measurement on `platform`, as the generator reads it, read once (ATL-66.5);
@@ -538,6 +543,7 @@ impl App {
             others: Default::default(),
             other_exports: Default::default(),
             other_names: Default::default(),
+            other_facts: Default::default(),
         };
         if let Some(library) = library {
             held.workbench(library).map_err(|r| match r {
