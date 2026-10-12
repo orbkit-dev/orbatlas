@@ -601,7 +601,7 @@ fn rest_of(function: &FunctionId, line: usize, text: &str, subject: &Subject) ->
             at: ty(structure),
             field: Some((text.trim().to_string(), *offset)),
         }),
-        Subject::Local { .. } | Subject::Global { .. } => None,
+        Subject::Local { .. } | Subject::Temporary | Subject::Global { .. } => None,
     }
 }
 

@@ -407,3 +407,76 @@ fn a_call_followed_keeps_the_step_and_its_banner_leads_back() {
     assert_eq!(h.state().sel.function, Some(callee));
     assert_eq!(h.state().code.followed, None);
 }
+
+/// The token `name`'s first place in the C of `f`.
+fn token_at(h: &H, f: &FunctionId, name: &str) -> TokenAt {
+    let app = h.state();
+    let c = app.atlas.function_c(app.atlas.revision(), f).expect("C");
+    c.lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.text.trim() == name)
+                .map(|j| TokenAt {
+                    function: f.clone(),
+                    line: i,
+                    token: j,
+                })
+        })
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// A local decomp keeps in a temporary (pl1SObUN+Jg's uVar1): its menu says so, lists
+/// Rename or retype with why it cannot be chosen, and F2 opens nothing. The control: the
+/// register local iVar2 of the same function is renamed in place.
+#[test]
+fn a_temporarys_menu_says_why_it_is_not_named() {
+    let f = tiny_fn("pl1SObUN+Jg");
+    let mut h = open(&f);
+    let menu = |h: &mut H, name: &str| {
+        h.state_mut().sel.token = Some(token_at(h, &f, name));
+        h.run_steps(2);
+        h.key_press(Key::Enter);
+        h.run_steps(5);
+    };
+    menu(&mut h, "uVar1");
+    assert!(
+        h.query_all_by_label_contains("a local decomp keeps in a temporary")
+            .next()
+            .is_some(),
+        "the menu does not say what it is"
+    );
+    let rename = h.get_by_role_and_label(Role::Button, "Rename or retype…");
+    assert!(
+        rename.accesskit_node().is_disabled(),
+        "a temporary is renamed"
+    );
+    assert_eq!(rename.value().as_deref(), Some(atlas_app_why()));
+    shot(&mut h, "temporary-menu");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    h.key_press(Key::F2);
+    h.run_steps(4);
+    assert!(!h.state().code.customize_open(), "a temporary was renamed");
+    // The control.
+    menu(&mut h, "iVar2");
+    assert!(h
+        .query_all_by_label_contains("a local decomp keeps in a temporary")
+        .next()
+        .is_none());
+    let rename = h.get_by_role_and_label(Role::Button, "Rename or retype…");
+    assert!(!rename.accesskit_node().is_disabled());
+    shot(&mut h, "temporary-menu-control");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    h.key_press(Key::F2);
+    h.run_steps(4);
+    assert!(h.state().code.customize_open(), "iVar2 is not renamed");
+}
+
+/// The reason atlas-app gives, as recorded.
+fn atlas_app_why() -> &'static str {
+    "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+}

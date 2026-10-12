@@ -120,6 +120,8 @@ fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, Str
             Some(Subject::Local {
                 storage: storage(s),
             })
+        } else if t.temporary {
+            Some(Subject::Temporary)
         } else if kind == TokenKind::Type && !t.text.trim().is_empty() {
             Some(Subject::Type {
                 name: t.text.trim().to_string(),

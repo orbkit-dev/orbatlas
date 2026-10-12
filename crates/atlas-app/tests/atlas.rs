@@ -403,3 +403,74 @@ fn the_queue_says_what_is_left_of_each_function_by_its_steps() {
         "the name is still left"
     );
 }
+
+/// A local decomp keeps in its temporary space (sceTinyPassesField's `uVar1`, `print
+/// map`'s `u`) is said to be one, and its menu lists Customize with why it cannot be chosen, and
+/// Copy. The control: the register locals of the same function keep their full menu.
+#[test]
+fn a_local_decomp_keeps_in_a_temporary_is_said_to_be_one_and_is_not_named() {
+    use atlas_api::{Action, TokenAt};
+    let app = open();
+    let at = app.revision();
+    let f = atlas_api::FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_LAYOUT_FUNCTION),
+    };
+    let c = app.function_c(at, &f).expect("the C");
+    let tokens = |name: &str| -> Vec<(usize, usize, Option<Subject>)> {
+        c.lines
+            .iter()
+            .enumerate()
+            .flat_map(|(i, l)| {
+                l.tokens
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.text == name)
+                    .map(move |(j, t)| (i, j, t.subject.clone()))
+            })
+            .collect()
+    };
+    let menu = |(line, token): (usize, usize)| {
+        app.token_menu(
+            at,
+            &TokenAt {
+                function: f.clone(),
+                line,
+                token,
+            },
+        )
+        .expect("a menu")
+    };
+    let temporary = tokens("uVar1");
+    assert!(temporary.len() > 1, "{temporary:?}");
+    for (line, token, subject) in &temporary {
+        assert_eq!(Some(Subject::Temporary), *subject);
+        let m = menu((*line, *token));
+        assert_eq!("uVar1 · a local decomp keeps in a temporary", m.head);
+        let actions: Vec<Action> = m.items.iter().map(|i| i.action).collect();
+        assert_eq!(vec![Action::Customize, Action::Copy], actions);
+        assert_eq!(
+            Some(atlas_app::workbench::TEMPORARY_WHY),
+            m.items[0].disabled.as_deref()
+        );
+        assert_eq!(None, m.items[1].disabled);
+    }
+    // The control: a register local beside it is a local, its Customize offered.
+    let register = tokens("iVar2");
+    assert!(!register.is_empty());
+    for (line, token, subject) in register {
+        assert!(
+            matches!(subject, Some(Subject::Local { .. })),
+            "{subject:?}"
+        );
+        let m = menu((line, token));
+        assert!(m.head.starts_with("iVar2 · a local, "), "{}", m.head);
+        let customize = m
+            .items
+            .iter()
+            .find(|i| i.action == Action::Customize)
+            .expect("Customize");
+        assert_eq!(None, customize.disabled);
+        assert!(m.items.iter().any(|i| i.action == Action::Uses));
+    }
+}

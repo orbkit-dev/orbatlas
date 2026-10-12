@@ -147,6 +147,7 @@ fn constants(addresses: Vec<u64>, texts: &[String]) -> atlas_decomp::c::CLine {
                 text: t.clone(),
                 said: None,
                 local: None,
+                temporary: false,
                 global: None,
                 person: false,
                 value: None,

@@ -208,6 +208,9 @@ pub struct CToken {
     /// (ps4-abi decision-38): a register from its first write, or a stack slot. `None` for any other token,
     /// and for a value decomp keeps nowhere a name can be keyed by.
     pub local: Option<Storage>,
+    /// The local this token names is one decomp keeps in its temporary space (`print
+    /// map`'s `u`), with no register or stack slot to key a person's name by.
+    pub temporary: bool,
     /// The address of the image's data this token names (ps4-abi ABI-153): a global decomp names by its
     /// address (`cRam000000000003c090`), or a person's structure over it, or one of its fields.
     pub global: Option<u64>,
@@ -253,6 +256,7 @@ impl CToken {
             text,
             said,
             local: None,
+            temporary: false,
             global: None,
             person: false,
             value: None,
@@ -835,6 +839,12 @@ fn mark_locals(p: &mut Pseudo, d: &Decompiled, labels: &BTreeSet<String>) {
         .iter()
         .filter_map(|e| Some((e.name.as_str(), e.storage?)))
         .collect();
+    let temporaries: BTreeSet<&str> = d
+        .locals
+        .iter()
+        .filter(|e| e.temporary)
+        .map(|e| e.name.as_str())
+        .collect();
     for line in &mut p.lines {
         // A declaration of a local whose type a person gave: its type tokens are the person's.
         let declares = line
@@ -858,6 +868,7 @@ fn mark_locals(p: &mut Pseudo, d: &Decompiled, labels: &BTreeSet<String>) {
             match t.kind {
                 TokenKind::Variable if t.global.is_none() => {
                     t.local = kept.get(t.text.as_str()).copied();
+                    t.temporary = t.local.is_none() && temporaries.contains(t.text.as_str());
                     t.person = d.renamed.contains(&t.text);
                 }
                 TokenKind::Function => t.person = labels.contains(&t.text),

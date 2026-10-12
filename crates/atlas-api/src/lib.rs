@@ -111,6 +111,9 @@ pub struct Said {
 pub enum Subject {
     /// A local, by its storage in the function shown.
     Local { storage: Storage },
+    /// A local decomp keeps in its temporary space, with no register or stack slot to key
+    /// a person's name by: said so, never named.
+    Temporary,
     /// A call: an index of the line's `calls`.
     Call { call: usize },
     /// An address of the image's data.

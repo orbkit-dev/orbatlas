@@ -248,6 +248,9 @@ pub struct MapEntry {
     /// A register from its first write, or a stack slot; `None` for a value decomp keeps nowhere a
     /// person can name it by (a temporary, a register outside the general-purpose ones).
     pub storage: Option<Storage>,
+    /// Kept in decomp's temporary space (`print map`'s `u`): a value of its own p-code, with no
+    /// register or stack slot to key a person's name by (decomp's own `u0x…` offset is no key).
+    pub temporary: bool,
     pub size: u64,
     /// Its type, in decomp's words.
     pub ty: String,
@@ -326,6 +329,7 @@ pub fn map_entries(out: &str) -> Vec<MapEntry> {
             Some(MapEntry {
                 name: name.trim().to_string(),
                 storage,
+                temporary: space == 'u',
                 size,
                 ty: ty.trim().to_string(),
             })
@@ -678,6 +682,14 @@ mod tests {
         );
         assert_eq!((None, None), (at("cVar1"), at("fVar1")));
         assert_eq!(5, e.len(), "the scope's own lines are no entries");
+        // The one in decomp's temporary space is said to be a temporary; the register
+        // outside the general-purpose ones, and those keyed, are not.
+        let temporaries: Vec<&str> = e
+            .iter()
+            .filter(|x| x.temporary)
+            .map(|x| x.name.as_str())
+            .collect();
+        assert_eq!(vec!["cVar1"], temporaries);
     }
 
     /// ps4-abi ABI-156: `print high`'s varnodes by merge group, as decomp printed them for sceTinyMergedValues,
@@ -751,6 +763,7 @@ mod tests {
         let locals = vec![MapEntry {
             name: "err".into(),
             storage: Some(storage),
+            temporary: false,
             size: 4,
             ty: "xunknown4".into(),
         }];

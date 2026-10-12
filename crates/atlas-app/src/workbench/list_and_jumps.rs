@@ -6,6 +6,11 @@
 use super::internal::InternalName;
 use super::*;
 
+/// Why a local decomp keeps in its temporary space is not named (a key for it is a task
+/// of its own).
+pub const TEMPORARY_WHY: &str =
+    "decomp keeps it in a temporary, with no register or stack slot to key a name by";
+
 impl Workbench {
     /// The function list's rows and the contradictions, built again only when the current library
     /// changed or was edited since they were built.
@@ -769,6 +774,26 @@ impl Workbench {
                     let mut m = menu("local", head, items, Some(local));
                     m.destination = Some("reading");
                     m.about = about;
+                    return Ok(m);
+                }
+                if t.temporary {
+                    // A local decomp keeps in its temporary space is said to be one;
+                    // nothing keys a name for it, so Customize is listed with why, not offered.
+                    let items = vec![
+                        MenuItem {
+                            disabled: Some(TEMPORARY_WHY.into()),
+                            ..item(
+                                "customize",
+                                "Customize variable…",
+                                TEMPORARY_WHY.into(),
+                                "y",
+                            )
+                        },
+                        copy(&t.text),
+                    ];
+                    let head = format!("{} · a local decomp keeps in a temporary", t.text);
+                    let mut m = menu("local", head, items, None);
+                    m.about = "A local variable decomp keeps in a temporary of its own.".into();
                     return Ok(m);
                 }
                 if t.global.is_some() {

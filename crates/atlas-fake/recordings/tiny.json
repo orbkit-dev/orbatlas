@@ -1423,7 +1423,7 @@
               "text": "uVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ";",
@@ -1739,7 +1739,7 @@
               "text": "uVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": " ",
@@ -1901,7 +1901,7 @@
               "text": "uVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ")",
@@ -2022,7 +2022,7 @@
               "text": "uVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ")",
@@ -6250,7 +6250,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ";",
@@ -7052,7 +7052,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": " ",
@@ -7182,7 +7182,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ")",
@@ -15224,7 +15224,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ";",
@@ -17710,7 +17710,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": " ",
@@ -17840,7 +17840,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ")",
@@ -20322,7 +20322,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ";",
@@ -20783,7 +20783,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": " ",
@@ -20913,7 +20913,7 @@
               "text": "pcVar1",
               "kind": "variable",
               "said": null,
-              "subject": null
+              "subject": "temporary"
             },
             {
               "text": ")",
@@ -23519,10 +23519,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "uVar1",
-          "items": [],
-          "title": "uVar1"
+          "kind": "local",
+          "head": "uVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "uVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "uVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -23983,10 +23998,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "uVar1",
-          "items": [],
-          "title": "uVar1"
+          "kind": "local",
+          "head": "uVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "uVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "uVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -24323,10 +24353,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "uVar1",
-          "items": [],
-          "title": "uVar1"
+          "kind": "local",
+          "head": "uVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "uVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "uVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -24556,10 +24601,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "uVar1",
-          "items": [],
-          "title": "uVar1"
+          "kind": "local",
+          "head": "uVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "uVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "uVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -31433,10 +31493,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -32790,10 +32865,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -33019,10 +33109,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -46103,10 +46208,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -51149,10 +51269,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -51378,10 +51513,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -55513,10 +55663,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -56201,10 +56366,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -56430,10 +56610,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "pcVar1",
-          "items": [],
-          "title": "pcVar1"
+          "kind": "local",
+          "head": "pcVar1 · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "pcVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "pcVar1",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -292881,7 +293076,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -293193,7 +293388,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -293355,7 +293550,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -293476,7 +293671,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -294059,7 +294254,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -294371,7 +294566,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -294533,7 +294728,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -294654,7 +294849,7 @@
                   "text": "uVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -295248,7 +295443,7 @@
                   "text": "iVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -295939,7 +296134,7 @@
                   "text": "iVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -296126,7 +296321,7 @@
                   "text": "iVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -296205,7 +296400,7 @@
                   "text": "iVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -299534,7 +299729,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -299577,7 +299772,7 @@
                   "text": "iVar2",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -299909,7 +300104,7 @@
                   "text": "iVar2",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -300141,7 +300336,7 @@
                   "text": "iVar2",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -300368,7 +300563,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -300498,7 +300693,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -300679,7 +300874,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -301481,7 +301676,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -301611,7 +301806,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -301792,7 +301987,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -302594,7 +302789,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -302724,7 +302919,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -314265,7 +314460,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -316799,7 +316994,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -316929,7 +317124,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -317111,7 +317306,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -319597,7 +319792,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -319727,7 +319922,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -319908,7 +320103,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -322449,7 +322644,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -322579,7 +322774,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
@@ -322760,7 +322955,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ";",
@@ -325246,7 +325441,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": " ",
@@ -325376,7 +325571,7 @@
                   "text": "pcVar1",
                   "kind": "variable",
                   "said": null,
-                  "subject": null
+                  "subject": "temporary"
                 },
                 {
                   "text": ")",
