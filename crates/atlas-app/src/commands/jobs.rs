@@ -53,6 +53,9 @@ pub(crate) enum Staged {
     },
     /// A pull request reviewed (ATL-51): nothing of the project changes; the session keeps it.
     Review(Box<crate::commands::review::Made>),
+    /// Commits made from the working tree's review (ATL-72): the project's files are as they
+    /// were; the session's review keeps them.
+    Committed(Vec<atlas_api::Committed>),
     /// A library's C searched (ATL-59.12): nothing of the project changes; the session keeps the
     /// matches and the C read for them.
     Found(Box<Found>),
@@ -676,7 +679,7 @@ fn started(
             });
             (body, None, Some(staging.clone()))
         }
-        Job::Review { .. } => {
+        Job::Review { .. } | Job::ReviewChanges | Job::Commit { .. } => {
             return Err(refused(
                 None,
                 "a review is started by the project's session, with its inputs",
@@ -724,8 +727,10 @@ pub(crate) fn start_review(
             format!("{}: one job at a time", running.words()),
         ));
     }
-    if let Err(e) = crate::commands::review::git::from(&ask.pr) {
-        return Err(refused(Some("pr"), e));
+    if let crate::commands::review::Of::Pull(pr) = &ask.of {
+        if let Err(e) = crate::commands::review::git::from(pr) {
+            return Err(refused(Some("pr"), e));
+        }
     }
     let shown = ask.place.shown(Path::new("/nonexistent"));
     let total = crate::commands::review::STEPS;
@@ -733,13 +738,53 @@ pub(crate) fn start_review(
         let mut line = |l: String| io.err(&l);
         let step = |n: u32| shared.counted(n as usize, total as usize);
         crate::commands::review::run(&ask, &mut line, &step, &|| shared.cancelled()).map(|made| {
-            let message = format!(
-                "the pull request {} reviewed: {}",
-                made.review.pr,
-                made.review.verdict.words()
-            );
+            let message = if made.review.mine.is_some() {
+                format!("what you changed reviewed: {}", made.review.verdict.words())
+            } else {
+                format!(
+                    "the pull request {} reviewed: {}",
+                    made.review.pr,
+                    made.review.verdict.words()
+                )
+            };
             (Staged::Review(Box::new(made)), message)
         })
+    });
+    Ok(jobs.spawn(job.clone(), Some(total), None, shown, body))
+}
+
+/// ATL-72: commits from the working tree's review started on a thread of their own, one job at a
+/// time: each `(message, files)` committed by git in `root` as the person, the first on `on`, the
+/// HEAD the review was made on. `env` is what git is given beside (a test's HOME and dates).
+pub(crate) fn start_commit(
+    jobs: &mut Jobs,
+    job: &Job,
+    root: PathBuf,
+    env: Vec<(String, String)>,
+    on: String,
+    commits: Vec<(String, Vec<String>)>,
+) -> Result<Started, Refusal> {
+    if let Some(running) = jobs.running() {
+        return Err(refused(
+            None,
+            format!("{}: one job at a time", running.words()),
+        ));
+    }
+    let total = commits.len() as u32;
+    let shown = vec![(format!("{}/", root.display()), String::new())];
+    let body: Body = Box::new(move |shared, io| {
+        let mut line = |l: String| io.err(&l);
+        let made = crate::commands::review::commit::commit(&root, &env, &on, &commits, &mut line)?;
+        shared.counted(made.len(), total as usize);
+        let message = match made.as_slice() {
+            [one] => format!(
+                "committed {}: {}",
+                crate::commands::review::git::short(&one.commit),
+                one.subject
+            ),
+            many => format!("{} commits made", many.len()),
+        };
+        Ok((Staged::Committed(made), message))
     });
     Ok(jobs.spawn(job.clone(), Some(total), None, shown, body))
 }
@@ -824,7 +869,7 @@ pub(crate) fn apply(staged: &Staged, staging: Option<&Path>) -> Result<(), Strin
             measured,
             root,
         } => swap(made, measured, root),
-        Staged::Review(_) | Staged::Found(_) => Ok(()),
+        Staged::Review(_) | Staged::Found(_) | Staged::Committed(_) => Ok(()),
     };
     if let Some(dir) = staging {
         let _ = std::fs::remove_dir_all(dir);

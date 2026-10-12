@@ -20,6 +20,8 @@ what changed…** in [Project](project.md) ask the same. It takes:
 
 `orbatlas --review <pr>` starts the same review once the window is up.
 
+What you saved and did not commit is reviewed by **Review what I changed**: [below](#reviewing-what-you-changed-and-committing-it).
+
 The pull request is fetched into a repository of its own under `~/.cache/orbatlas-review/`. Its
 base is the merge base of the pull request and your project's `HEAD`. Each side, the base and the
 pull request, is written out there as plain files. Your working tree is only read (its `HEAD` and
@@ -83,3 +85,57 @@ Each is shown as a difference: a line the pull request removes starts with `-`, 
 marks what is skipped. When a part is the same on both sides, a note says so. A line longer than
 the view scrolls sideways. Where the generator stops writing the library, the middle shows instead
 what the pull request adds and the files it would stop being written.
+
+# Reviewing what you changed, and committing it
+
+Naming can go on for days before a commit. **Review what I changed** reviews what you saved and did
+not commit yet: in Review's queue, in [Project](project.md), and in the palette. It is the same
+review as a pull request's, its two sides your project's `HEAD` and your working tree: the files
+you saved, which is what a commit would hold. The window's unsaved edits are not in it; the queue
+counts them and names each (*1 unsaved edit is not in it. Save it, then review again.*).
+
+The working tree is read, never written: git takes no lock of its own there and runs no hook.
+What it reads is every tracked file you changed and every file git does not track under names/,
+annotations/, sets/, measured/ and external/ (one `.gitignore` ignores is not read); a file not
+tracked anywhere else is yours and is left out. `HEAD` and your files are laid out under
+`~/.cache/orbatlas-review/` as a pull request's sides are, each file of `HEAD` linked rather than
+copied.
+
+![What I changed: ready to commit, its checks, what it changes by library, and the commit](img/review-mine.png)
+
+The checks are the pull request's (files, conflicts before and after, include/ and man/ generated
+from each side file by file, measured/ made again from your store when you changed it, the
+console's runs), and so is the list of changes, each opened as a pull request's is. The verdict
+says **Ready to commit** when every check passes, **Not ready to commit** when one does not.
+
+**By library** counts what your files change, a row per platform and library (`PS4 ·
+libkernel`): the entries **named** (added, or a name given), **retyped**, **made ready**, **taken
+across** from the other platform (`from:`), and the entries of annotations/ **annotated**. Files of
+no one library (sets/, external/, orbatlas.toml) are listed under it.
+
+**Copy the summary** copies a commit message: its first line short (`data: libkernel: 12 named, 3
+retyped`), then a paragraph per library naming each entry.
+
+## Commit
+
+Under the verdict is **Commit**: **One commit** of every file, or **One per library** (each
+library's files with its own message, the files of no one library last). Each message is the
+summary's, and you can change it before committing. **Commit** runs as a [job](jobs.md), in its
+row. git commits in your project as you: your name and email, your configuration, your hooks
+(a hook that refuses the commit refuses it, and the row says why). Nothing is added to the
+message, no line of any tool. Only the files the review read are committed: whatever else you
+staged stays staged, and your own files are left alone.
+
+A commit is refused, and nothing is committed, when:
+
+- a check fails;
+- a file outside names/, annotations/, sets/, measured/, external/ and orbatlas.toml is changed:
+  the review names those files under **Files outside the data** and leaves them as they are;
+  commit them yourself, or put them back, then review again;
+- `HEAD` moved, or one of the files changed, since the review: review again;
+- the review was committed from already.
+
+![The commit made, in the review](img/review-committed.png)
+
+Once made, the review shows each commit (its commit, its first line, how many files). Review what
+I changed again for what you change next.

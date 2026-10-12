@@ -956,6 +956,35 @@ fn s_review_change() -> H {
     h
 }
 
+/// ATL-72: Review what I changed, from the palette: the working tree against HEAD, ready to commit,
+/// what it changes by library, and the commit with its message.
+fn s_review_mine() -> H {
+    let mut h = window(reviews(), Some(named("sceTinyTakesPath")));
+    support::command(&mut h, atlas_ui::words::REVIEW_MINE);
+    for _ in 0..400 {
+        if h.state().jobs.ended.is_some() {
+            break;
+        }
+        h.run_steps(1);
+    }
+    h.run_steps(6);
+    h
+}
+
+/// ATL-72: the commit made from it, shown in the review.
+fn s_review_committed() -> H {
+    let mut h = s_review_mine();
+    button(&mut h, atlas_ui::words::COMMIT);
+    for _ in 0..400 {
+        if !h.state().jobs.running() {
+            break;
+        }
+        h.run_steps(1);
+    }
+    h.run_steps(6);
+    h
+}
+
 /// How a screenshot is made: the window, brought to what it shows.
 type Make = fn() -> H;
 
@@ -1017,6 +1046,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("name-it", s_name_it),
     ("review", s_review),
     ("review-change", s_review_change),
+    ("review-mine", s_review_mine),
+    ("review-committed", s_review_committed),
     ("unsaved", s_unsaved),
     ("discard", s_discard),
     ("quit", s_quit),

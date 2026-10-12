@@ -43,6 +43,8 @@ pub enum ProjectAction {
     Header,
     /// Review what changed: Review, its pull request asked.
     Review,
+    /// ATL-72: Review what I changed: the working tree against HEAD.
+    ReviewMine,
     /// Preview in browser.
     Preview,
     /// ATL-66.5: the session put on this platform.
@@ -830,6 +832,12 @@ impl ProjectView {
                     .clicked()
                 {
                     action = Some(ProjectAction::Review);
+                }
+                if ui
+                    .add(Button::new(words::REVIEW_MINE, ButtonKind::Secondary).small())
+                    .clicked()
+                {
+                    action = Some(ProjectAction::ReviewMine);
                 }
                 // docs/ui/redesign.md 11.11: Preview in browser stays, in Project.
                 if ui

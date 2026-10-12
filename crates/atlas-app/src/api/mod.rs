@@ -1142,13 +1142,16 @@ impl App {
 
     /// The review job asked of this project (ATL-51): its pull request, the project's place and
     /// inputs, and the review cache they name.
-    pub(crate) fn review_ask(&self, pr: &str) -> Result<crate::commands::review::Ask, Refusal> {
+    pub(crate) fn review_ask(
+        &self,
+        of: crate::commands::review::Of,
+    ) -> Result<crate::commands::review::Ask, Refusal> {
         let held = self.held.borrow();
         let cache = held.inputs.review_cache.clone().ok_or_else(|| {
             refused("no review cache: this project was opened with no home to keep reviews under")
         })?;
         Ok(crate::commands::review::Ask {
-            pr: pr.to_string(),
+            of,
             place: held.place(),
             inputs: held.inputs.clone(),
             cache,

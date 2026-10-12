@@ -841,6 +841,18 @@ impl AtlasUi {
                 self.review.asking = true;
                 self.show_tab(Tab::Review);
             }
+            // ATL-72: the working tree reviewed against HEAD, in Review's queue.
+            "file.review-mine" => {
+                self.review.asking = false;
+                self.review.edited.clear();
+                self.jobs.close();
+                self.jobs.start(
+                    self.atlas.as_mut(),
+                    atlas_api::Job::ReviewChanges,
+                    &mut self.status,
+                );
+                self.show_tab(Tab::Review);
+            }
             "store.add-firmware" | "store.add-title" => {
                 let (form, panel) = if id == "store.add-firmware" {
                     (Form::add_firmware(), views::project::Panel::Dump)
@@ -1605,8 +1617,12 @@ impl AtlasUi {
         });
         let tokens = theme::Tokens::of(&ctx);
         // ATL-55.10, board Review: a review reads and runs nothing.
+        // ATL-72: the working tree's review commits when asked to, and sends nothing.
+        let mine = ws == Workspace::Review
+            && matches!(self.atlas.review(self.atlas.revision()), Ok(r) if r.mine.is_some());
         let badge = match ws {
             Workspace::ModuleState => Some(views::module_state::BADGE),
+            Workspace::Review if mine => Some(words::MINE_BADGE),
             Workspace::Review => Some(words::READ_ONLY_REVIEW),
             _ => None,
         };
@@ -1756,6 +1772,7 @@ impl AtlasUi {
                 self.jobs.ask(Form::review());
                 self.show_tab(Tab::Review);
             }
+            Some(ProjectAction::ReviewMine) => run.push("file.review-mine"),
             Some(ProjectAction::Preview) => run.push("view.preview"),
             Some(ProjectAction::Platform(p)) => self.select_platform(&p),
             Some(ProjectAction::Join { platform, firmware }) => self.join(&platform, &firmware),

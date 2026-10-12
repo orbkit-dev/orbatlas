@@ -1178,8 +1178,31 @@ impl Atlas for App {
     fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal> {
         self.at(start.against)?;
         if let atlas_api::Job::Review { pr } = &start.job {
-            let ask = self.review_ask(pr)?;
+            let ask = self.review_ask(crate::commands::review::Of::Pull(pr.clone()))?;
             return jobs::start_review(&mut self.jobs, &start.job, ask);
+        }
+        // ATL-72: the working tree reviewed, the session's unsaved edits named and left out.
+        if let atlas_api::Job::ReviewChanges = &start.job {
+            let unsaved = self.history.summary().undo;
+            let ask = self.review_ask(crate::commands::review::Of::WorkingTree { unsaved })?;
+            return jobs::start_review(&mut self.jobs, &start.job, ask);
+        }
+        if let atlas_api::Job::Commit {
+            per_library,
+            edited,
+        } = &start.job
+        {
+            let root = self.held.borrow().place().root;
+            let env = self.held.borrow().inputs.git_env.clone();
+            let now = crate::commands::review::git::working_changes(&root).map_err(refused)?;
+            let (on, commits) = self
+                .reviewing()?
+                .commits(&now, *per_library, edited)
+                .map_err(|(field, why)| Refusal::Refused {
+                    field: field.map(str::to_string),
+                    why,
+                })?;
+            return jobs::start_commit(&mut self.jobs, &start.job, root, env, on, commits);
         }
         if let atlas_api::Job::Find { library, .. } = &start.job {
             let (apart, ids, unshown) = self.find_inputs(library)?;
@@ -1217,6 +1240,14 @@ impl Atlas for App {
         if let jobs::Staged::Found(made) = staged {
             return self.keep_found(*made, message);
         }
+        if let jobs::Staged::Committed(made) = staged {
+            // ATL-72: the files are as they were; the review shows the commits made from it.
+            if let Some(r) = self.review.as_deref_mut() {
+                r.committed(made);
+            }
+            self.history.changed();
+            return self.applied(message);
+        }
         let mut held = self.held.borrow_mut();
         held.forget_others();
         match staged {
@@ -1246,7 +1277,7 @@ impl Atlas for App {
                 }
                 self.history.discarded();
             }
-            jobs::Staged::Review(_) | jobs::Staged::Found(_) => {}
+            jobs::Staged::Review(_) | jobs::Staged::Found(_) | jobs::Staged::Committed(_) => {}
         }
         self.applied(message)
     }

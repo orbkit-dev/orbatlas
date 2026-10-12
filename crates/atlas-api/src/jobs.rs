@@ -44,6 +44,21 @@ pub enum Job {
     /// commit of the project's repository, or another clone's path) fetched apart from the
     /// working tree, read and checked here, never run. Nothing of the project changes.
     Review { pr: String },
+    /// Review what I changed (ATL-72): the project's working tree, its saved files, against its
+    /// HEAD, read and checked as a pull request is. The session's unsaved edits are not in it:
+    /// the review counts and names them. Nothing of the project changes.
+    ReviewChanges,
+    /// Commit from the working tree's review (ATL-72): the files it reviewed committed in the
+    /// project's repository by git, as the person (his identity, his hooks), one commit of them
+    /// all or one per library ([`crate::Mine::parts`]), each with the message the review gives
+    /// or the one `edited` gives for it, by its place. Refused while a check of the review fails,
+    /// when HEAD moved or the working tree changed since the review, and while a file outside the
+    /// data is changed ([`crate::Mine::outside`]).
+    Commit {
+        per_library: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        edited: Vec<(usize, String)>,
+    },
     /// ATL-59.12: Find over the whole library: the C of every function of `library` searched for
     /// `text` ([`crate::FindAsk`]), the C read already reused and the rest read by a decompiler of
     /// its own. Nothing of the project changes, and finishing it keeps the revision: its matches
@@ -53,12 +68,14 @@ pub enum Job {
 
 impl Job {
     /// Every kind of job, by [`Job::kind`]: what a recording answers one of each.
-    pub const KINDS: [&'static str; 6] = [
+    pub const KINDS: [&'static str; 8] = [
         "add_firmware",
         "add_title",
         "measure",
         "regenerate",
         "review",
+        "review_changes",
+        "commit",
         "find",
     ];
 
@@ -69,6 +86,8 @@ impl Job {
             Job::Measure { .. } => "measure",
             Job::Regenerate => "regenerate",
             Job::Review { .. } => "review",
+            Job::ReviewChanges => "review_changes",
+            Job::Commit { .. } => "commit",
             Job::Find { .. } => "find",
         }
     }
@@ -99,6 +118,11 @@ impl Job {
             }
             Job::Regenerate => "regenerating measured/".into(),
             Job::Review { pr } => format!("reviewing the pull request {pr}"),
+            Job::ReviewChanges => "reviewing what you changed".into(),
+            Job::Commit {
+                per_library: false, ..
+            } => "committing what you changed".into(),
+            Job::Commit { .. } => "committing what you changed, one commit per library".into(),
             Job::Find { library, text } => format!("finding {text:?} in the C of {library}"),
         }
     }
@@ -203,6 +227,11 @@ mod tests {
             },
             Job::Regenerate,
             Job::Review { pr: "7".into() },
+            Job::ReviewChanges,
+            Job::Commit {
+                per_library: true,
+                edited: vec![(0, "data: x".into())],
+            },
             Job::Find {
                 library: "libSceTiny".into(),
                 text: "x".into(),

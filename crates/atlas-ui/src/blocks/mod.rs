@@ -52,6 +52,7 @@ pub mod source_panel;
 pub mod step_card;
 pub mod step_list;
 pub mod tally_table;
+pub mod text_area;
 pub mod token_menu;
 
 pub use byte_map::{ByteAction, ByteCell, ByteMap, CellMark};
@@ -90,4 +91,5 @@ pub use source_panel::{
 pub use step_card::{Side, SideTake, StepCard, StepCardAction};
 pub use step_list::{RowState, StepList, StepRow};
 pub use tally_table::{CountRow, TallyTable};
+pub use text_area::TextArea;
 pub use token_menu::{Chosen, MenuAside, MenuGroup, TokenMenu};

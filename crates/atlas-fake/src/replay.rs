@@ -254,12 +254,38 @@ pub fn settled(a: &dyn Atlas, at: atlas_api::Revision) -> Option<atlas_api::Proj
 /// How long a job asked of a recording may run.
 const JOB_LIMIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
+/// The working tree reviewed (ATL-72) and the review finished: what a commit is made from.
+fn reviewed(b: &mut dyn Atlas) -> Result<(), String> {
+    let against = b.revision();
+    let started = b
+        .start_job(StartJob {
+            against,
+            job: Job::ReviewChanges,
+        })
+        .map_err(|r| format!("the working tree's review: {r}"))?;
+    let since = std::time::Instant::now();
+    while !started.watch.progress().state.ended() {
+        if since.elapsed() > JOB_LIMIT {
+            started.watch.cancel();
+            return Err(format!("the working tree's review ran past {JOB_LIMIT:?}"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    b.finish_job(started.id)
+        .map(|_| ())
+        .map_err(|r| format!("the working tree's review: {r}"))
+}
+
 /// Each job of `q`, started of a fresh Atlas of `open`'s and waited for: its refusal, or its end,
 /// the answer to finishing it and the project after that.
 pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
     let mut out = Vec::new();
     for job in &q.jobs {
         let mut b = open()?;
+        // ATL-72: a commit is made from a review of the working tree, made first.
+        if let Job::Commit { .. } = job {
+            reviewed(b.as_mut())?;
+        }
         let against = b.revision();
         let started = match b.start_job(StartJob {
             against,
@@ -295,15 +321,17 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
         };
         // ATL-51: a review finished, and each of its changes opened.
         let review = match (&finished, job) {
-            (Ok(_), Job::Review { .. }) => b.review(b.revision()).ok().map(|review| {
-                let at = b.revision();
-                let details = review
-                    .changes
-                    .iter()
-                    .map(|c| (c.id, b.review_detail(at, c.id)))
-                    .collect();
-                crate::ReviewRecord { review, details }
-            }),
+            (Ok(_), Job::Review { .. } | Job::ReviewChanges | Job::Commit { .. }) => {
+                b.review(b.revision()).ok().map(|review| {
+                    let at = b.revision();
+                    let details = review
+                        .changes
+                        .iter()
+                        .map(|c| (c.id, b.review_detail(at, c.id)))
+                        .collect();
+                    crate::ReviewRecord { review, details }
+                })
+            }
             _ => None,
         };
         // ATL-59.12: what a Find finished found.

@@ -130,6 +130,8 @@ fn git(args: &[&str]) -> String {
 #[test]
 fn a_name_is_reviewed_as_one_change_every_check_passing_and_the_working_tree_untouched() {
     let _l = lock();
+    // The working tree as opening the project leaves it (ATL-72: changed, not committed).
+    tiny::mine(&repo()).unwrap_or_else(|e| panic!("{e}"));
     let (head, status) = (git(&["rev-parse", "HEAD"]), git(&["status", "--porcelain"]));
     let (r, app) = reviewed(tiny::PR_NAME);
     assert_eq!(r.verdict, Verdict::Accept, "{}", r.summary);
@@ -343,10 +345,13 @@ fn atlas_fake_answers_the_review_project_as_atlas_app_does() {
     );
     // Control: a review's answer perturbed is caught.
     let mut perturbed = committed;
-    if let Some((_, Ok(record))) = perturbed.jobs.last_mut() {
-        if let Some(r) = record.review.as_mut() {
-            r.review.summary.push_str("perturbed");
-        }
+    if let Some(r) = perturbed
+        .jobs
+        .iter_mut()
+        .rev()
+        .find_map(|(_, j)| j.as_mut().ok().and_then(|j| j.review.as_mut()))
+    {
+        r.review.summary.push_str("perturbed");
     }
     assert!(!atlas_fake::replay::differences(&perturbed, &asked).is_empty());
 }
@@ -421,4 +426,384 @@ fn each_check_says_what_it_found_as_facts() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// `job` run to its end on `app` and finished: its last progress, and the answer to finishing it.
+fn ran(
+    app: &mut atlas_app::api::App,
+    job: Job,
+) -> Result<(atlas_api::JobProgress, String), atlas_api::Refusal> {
+    let against = app.revision();
+    let started = app.start_job(StartJob { against, job })?;
+    let since = std::time::Instant::now();
+    let p = loop {
+        let p = started.watch.progress();
+        if p.state.ended() || since.elapsed().as_secs() > 600 {
+            break p;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let applied = app.finish_job(started.id)?;
+    Ok((p, applied.message))
+}
+
+/// The working tree reviewed by Review what I changed (ATL-72).
+fn mine_reviewed(app: &mut atlas_app::api::App) -> Review {
+    let (p, _) = ran(app, Job::ReviewChanges).unwrap_or_else(|r| panic!("{r}"));
+    assert!(
+        matches!(p.state, JobState::Succeeded { .. }),
+        "{:?}\n{}",
+        p.state,
+        p.lines.join("\n")
+    );
+    app.review(app.revision()).unwrap_or_else(|r| panic!("{r}"))
+}
+
+fn repo() -> PathBuf {
+    scratch().join(tiny::REVIEW).join(tiny::REPO)
+}
+
+/// git in the review project as a test makes a commit there: no configuration of the machine's.
+fn git_as(args: &[&str]) -> String {
+    let home = scratch().join(tiny::REVIEW).join(tiny::MINE_HOME);
+    let out = atlas_shared::git::git()
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .arg("-C")
+        .arg(repo())
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+fn commit_job(per_library: bool) -> Job {
+    Job::Commit {
+        per_library,
+        edited: Vec::new(),
+    }
+}
+
+fn refusal(r: Result<(atlas_api::JobProgress, String), atlas_api::Refusal>) -> String {
+    match r {
+        Err(atlas_api::Refusal::Refused { why, .. }) => why,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// ATL-72 #1: the working tree against HEAD: each saved change listed per platform and library
+/// with the checks and the generated result, the unsaved edit named and not in it, a file not
+/// tracked outside the data not read. The control: with nothing unsaved, nothing is named.
+#[test]
+fn what_i_changed_is_reviewed_against_head_its_unsaved_edits_named_and_left_out() {
+    let _l = lock();
+    let mut app = open();
+    let head = git(&["rev-parse", "HEAD"]);
+    let doc = "Unsaved words of the person's.";
+    let against = app.revision();
+    app.command(atlas_api::Command {
+        against,
+        edit: atlas_api::Edit::Doc {
+            function: atlas_api::FunctionId {
+                library: tiny::TINY.into(),
+                function: atlas_shared::nid(tiny::TINY_PAGE),
+            },
+            param: None,
+            text: doc.into(),
+            source: atlas_api::Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+            also: vec![],
+        },
+    })
+    .unwrap_or_else(|r| panic!("{r}"));
+    let r = mine_reviewed(&mut app);
+    assert_eq!(r.pr, atlas_api::WORKING_TREE);
+    assert_eq!(r.base, head.trim());
+    assert_eq!(r.verdict, Verdict::Accept, "{}", said(&r, "check"));
+    let m = r.mine.clone().expect("a review of the working tree");
+    assert_eq!(m.unsaved.len(), 1, "{:?}", m.unsaved);
+    let files: Vec<&str> = r.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        files,
+        vec![
+            format!("names/{}.yaml", tiny::TINY),
+            format!("sets/{}.list", tiny::SET)
+        ]
+    );
+    assert!(m.outside.is_empty(), "{:?}", m.outside);
+    let named = r
+        .changes
+        .iter()
+        .find(|c| c.subject == tiny::TINY_PAGE)
+        .unwrap_or_else(|| panic!("{:?}", r.changes));
+    assert!(named
+        .fields
+        .iter()
+        .any(|f| f.field == "params.0.name" && f.after.as_deref() == Some(tiny::MINE_PARAM)));
+    assert!(
+        !serde_json::to_string(&r.changes)
+            .unwrap_or_default()
+            .contains(doc),
+        "the unsaved edit is not in the review"
+    );
+    let ps4 = &m.libraries[0];
+    assert_eq!(
+        (ps4.platform.as_deref(), ps4.library.as_str()),
+        (Some("ps4"), tiny::TINY)
+    );
+    assert_eq!(ps4.named, vec![tiny::TINY_PAGE.to_string()]);
+    assert_eq!(m.libraries.last().and_then(|l| l.platform.clone()), None);
+    assert_eq!(r.summary, m.message);
+    assert!(
+        m.message
+            .starts_with(&format!("data: {}: 1 named", tiny::TINY)),
+        "{}",
+        m.message
+    );
+    assert!(
+        said(&r, "generated").contains(&format!("include/orbis/{}.h", tiny::TINY)),
+        "{}",
+        said(&r, "generated")
+    );
+    // Nothing of the working tree or of HEAD changed.
+    assert_eq!(git(&["rev-parse", "HEAD"]), head);
+    // Control: with no edit unsaved, none is named.
+    let mut fresh = open();
+    let again = mine_reviewed(&mut fresh);
+    assert!(again.mine.expect("mine").unsaved.is_empty());
+}
+
+/// ATL-72 #2: a commit made from the review, as the person (the repository's identity, his
+/// configuration, no trailer), of the files the review read; refused while a file outside the
+/// data is changed (named and left alone) and when HEAD moved, made once they are put back;
+/// refused again once made.
+#[test]
+fn a_commit_from_the_review_is_the_person_s_and_refused_when_head_moved_or_a_file_is_outside() {
+    let _l = lock();
+    let mut app = open();
+    let r = mine_reviewed(&mut app);
+    let m = r.mine.clone().expect("mine");
+    let start = git(&["rev-parse", "HEAD"]);
+    // A file outside the data changed: refused, named, and left as it is.
+    let keep = repo().join("hardware/.keep");
+    std::fs::write(&keep, "the person's own\n").expect("write");
+    let why = refusal(ran(&mut app, commit_job(false)));
+    assert!(why.contains("hardware/.keep"), "{why}");
+    assert_eq!(
+        std::fs::read_to_string(&keep).expect("read"),
+        "the person's own\n"
+    );
+    std::fs::write(&keep, "").expect("write");
+    // HEAD moved since the review: refused.
+    git_as(&[
+        "-c",
+        "user.name=Someone",
+        "-c",
+        "user.email=someone@example.invalid",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "elsewhere",
+    ]);
+    let why = refusal(ran(&mut app, commit_job(false)));
+    assert!(why.contains("HEAD moved"), "{why}");
+    // Control: both put back, the commit is made.
+    git_as(&["reset", "--quiet", "--soft", start.trim()]);
+    let (p, _) = ran(&mut app, commit_job(false)).unwrap_or_else(|r| panic!("{r}"));
+    assert!(
+        matches!(p.state, JobState::Succeeded { .. }),
+        "{:?} {:?}",
+        p.state,
+        p.lines
+    );
+    let after = app.review(app.revision()).expect("the review");
+    let made = after.mine.expect("mine").committed;
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert_eq!(git(&["rev-parse", "HEAD"]).trim(), made[0].commit);
+    assert_eq!(
+        git(&["log", "-1", "--format=%an <%ae>|%P"]).trim(),
+        format!(
+            "{} <{}>|{}",
+            tiny::MINE_AUTHOR_NAME,
+            tiny::MINE_AUTHOR_EMAIL,
+            start.trim()
+        )
+    );
+    let body = git(&["log", "-1", "--format=%B"]);
+    assert_eq!(body.trim_end(), m.message.trim_end());
+    for trailer in ["Co-Authored-By", "Claude", "Signed-off-by"] {
+        assert!(!body.contains(trailer), "{body}");
+    }
+    let held = git(&["show", "--name-only", "--format=", "HEAD"]);
+    assert_eq!(
+        held.trim(),
+        format!("names/{}.yaml\nsets/{}.list", tiny::TINY, tiny::SET)
+    );
+    assert!(
+        repo().join(tiny::MINE_UNTRACKED).is_file(),
+        "the person's own file is left alone"
+    );
+    assert_eq!(git(&["status", "--porcelain", "--untracked-files=no"]), "");
+    // Committed once, it is not committed again from the same review.
+    let why = refusal(ran(&mut app, commit_job(false)));
+    assert!(why.contains("committed already"), "{why}");
+}
+
+/// ATL-72 #2: one commit per library, each with its own files and message. The control: whole,
+/// it is one commit (the test above).
+#[test]
+fn one_commit_per_library_gives_a_commit_each() {
+    let _l = lock();
+    let mut app = open();
+    let r = mine_reviewed(&mut app);
+    let parts = r.mine.expect("mine").parts;
+    assert_eq!(parts.len(), 2, "{parts:?}");
+    let start = git(&["rev-parse", "HEAD"]);
+    let (p, _) = ran(&mut app, commit_job(true)).unwrap_or_else(|r| panic!("{r}"));
+    assert!(matches!(p.state, JobState::Succeeded { .. }), "{:?}", p);
+    let log = git(&["log", "--format=%H %s", &format!("{}..HEAD", start.trim())]);
+    let subjects: Vec<&str> = log.lines().rev().collect();
+    assert_eq!(subjects.len(), 2, "{log}");
+    for (line, part) in subjects.iter().zip(&parts) {
+        let (commit, subject) = line.split_once(' ').expect("a commit");
+        assert_eq!(subject, part.message.lines().next().unwrap_or_default());
+        let held = git(&["show", "--name-only", "--format=", commit]);
+        assert_eq!(held.trim(), part.files.join("\n"));
+    }
+    assert!(parts[0].of.contains(tiny::TINY) && parts[1].of == "other files");
+}
+
+/// ATL-72 #2: a check that fails refuses the commit. The control: the working tree every check
+/// passes is committed (the tests above).
+#[test]
+fn a_check_that_fails_refuses_the_commit() {
+    let _l = lock();
+    let mut app = open();
+    let names = repo().join(format!("names/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&names).expect("names");
+    let added = text.replacen(
+        "functions:\n",
+        &format!(
+            "functions:\n- function: \"{}\"\n  returns: \"int32_t\"\n  sources:\n  - {{\"for\": \
+             [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the synthetic module's own \
+             source\"}}\n",
+            tiny::REVIEW_NO_SUCH
+        ),
+        1,
+    );
+    std::fs::write(&names, added).expect("write");
+    let r = mine_reviewed(&mut app);
+    assert_eq!(outcome(&r, "check"), Outcome::Fail, "{}", said(&r, "check"));
+    let start = git(&["rev-parse", "HEAD"]);
+    let why = refusal(ran(&mut app, commit_job(false)));
+    assert!(why.contains("a check fails"), "{why}");
+    assert_eq!(git(&["rev-parse", "HEAD"]), start);
+}
+
+/// tiny measured on both platforms (atlas_app::tiny::both) made a repository of one commit:
+/// where a review of the working tree checks PS5's files too.
+fn both() -> &'static Path {
+    static BOTH: OnceLock<PathBuf> = OnceLock::new();
+    BOTH.get_or_init(|| {
+        let dir = tiny::both(scratch()).unwrap_or_else(|e| panic!("{e}"));
+        let repo = dir.join(tiny::REPO);
+        for args in [
+            &["init", "--quiet", "-b", "main"][..],
+            &["add", "--all"],
+            &["commit", "--quiet", "-m", "tiny on both"],
+        ] {
+            let out = atlas_shared::git::git()
+                .env("HOME", &dir)
+                .env("XDG_CONFIG_HOME", &dir)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .arg("-C")
+                .arg(&repo)
+                .args([
+                    "-c",
+                    "user.name=Tiny Owner",
+                    "-c",
+                    "user.email=tiny-owner@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .output()
+                .expect("git runs");
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        dir
+    })
+}
+
+/// ATL-72: a PS5 file the working tree changes is checked on PS5: a function no PS5 export
+/// hashes to is a new contradiction there. The control: a PS5 parameter named anew passes, and
+/// is told under PS5 in the review's tally.
+#[test]
+fn a_ps5_file_changed_is_checked_on_ps5() {
+    let _l = lock();
+    let dir = both();
+    let names = dir
+        .join(tiny::REPO)
+        .join(format!("names/ps5/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&names).expect("PS5's names");
+    let review = |edited: &str| {
+        std::fs::write(&names, edited).expect("write");
+        let mut app = tiny::open_both(dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+        mine_reviewed(&mut app)
+    };
+    let added = text.replacen(
+        "functions:\n",
+        &format!(
+            "functions:\n- function: \"{}\"\n  returns: \"int32_t\"\n  sources:\n  - {{\"for\": \
+             [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the synthetic module's own \
+             source\"}}\n",
+            tiny::REVIEW_NO_SUCH
+        ),
+        1,
+    );
+    let r = review(&added);
+    assert_eq!(outcome(&r, "check"), Outcome::Fail, "{}", said(&r, "check"));
+    assert!(
+        said(&r, "check").contains(&format!("PS5: new: names/ps5/{}.yaml", tiny::TINY)),
+        "{}",
+        said(&r, "check")
+    );
+    // Control: a parameter named anew on PS5 passes, told under PS5.
+    let renamed = text.replacen("\"name\": \"data\"", "\"name\": \"bytes\"", 1);
+    assert_ne!(renamed, text);
+    let ok = review(&renamed);
+    std::fs::write(&names, &text).expect("put back");
+    assert_eq!(
+        outcome(&ok, "check"),
+        Outcome::Pass,
+        "{}",
+        said(&ok, "check")
+    );
+    let m = ok.mine.expect("mine");
+    assert!(
+        m.libraries
+            .iter()
+            .any(|l| l.platform.as_deref() == Some("ps5") && !l.named.is_empty()),
+        "{:?}",
+        m.libraries
+    );
+    assert!(
+        m.message.contains(&format!("PS5 {}", tiny::TINY)),
+        "{}",
+        m.message
+    );
 }

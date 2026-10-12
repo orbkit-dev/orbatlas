@@ -1328,6 +1328,8 @@ pub trait Atlas: Send {
     /// refusal. Nothing changes: the revision stays.
     fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<EditPreview, Refusal>;
     /// ATL-51: the pull request under review, once a [`Job::Review`] has finished; none before.
+    /// ATL-72: or the working tree, once a [`Job::ReviewChanges`] has, with the commits a
+    /// [`Job::Commit`] made from it.
     fn review(&self, at: Revision) -> Result<Review, Refusal>;
     /// One change of the review opened: its function's header, manual page and C before and
     /// after.

@@ -46,6 +46,11 @@ pub struct ReviewView {
     pub asking: bool,
     /// The checker's own message shown, in the card that says why it fails.
     pub own: bool,
+    /// ATL-72: one commit per library, rather than one of everything.
+    pub per_library: bool,
+    /// The commit messages as the person edited them, by their place, for the way chosen; none
+    /// where the review's own is kept.
+    pub edited: Vec<Option<String>>,
 }
 
 /// The label a change's row is found by.
@@ -163,6 +168,7 @@ impl ReviewView {
                 self.of = Some(r.head.clone());
                 self.open = r.changes.first().map(|c| c.id);
                 self.own = false;
+                self.edited.clear();
             }
         }
         if let Some(q) = cols.queue {
@@ -186,7 +192,7 @@ impl ReviewView {
                 egui::ScrollArea::vertical()
                     .id_salt("review-result")
                     .auto_shrink([false, false])
-                    .show(ui, |ui| self.verdict(ui, r, status));
+                    .show(ui, |ui| self.verdict(ui, r, atlas, jobs, status));
             });
         }
     }
@@ -202,22 +208,34 @@ impl ReviewView {
     ) {
         let t = Tokens::of(ui.ctx());
         ui.spacing_mut().item_spacing.y = t.space.section;
-        let reviewing = |j: &Job| matches!(j, Job::Review { .. });
+        let reviewing = |j: &Job| matches!(j, Job::Review { .. } | Job::ReviewChanges);
         let failing = review.map_or(0, |r| {
             r.checks
                 .iter()
                 .filter(|c| c.outcome != Outcome::Pass)
                 .count()
         });
-        let label = review.map(|r| format!("pull request {}", r.pr));
+        let mine = review.and_then(|r| r.mine.as_ref());
+        let label = review.map(|r| match mine {
+            Some(_) => words::WHAT_I_CHANGED.to_string(),
+            None => format!("pull request {}", r.pr),
+        });
         let mut sections = vec![ListSection {
-            title: words::PULL_REQUEST,
+            title: if mine.is_some() {
+                words::WHAT_I_CHANGED
+            } else {
+                words::PULL_REQUEST
+            },
             count: None,
             note: None,
             items: review
                 .map(|r| ListItem {
                     title: &r.pr,
-                    note: words::review_note(matches!(r.verdict, Verdict::Accept), failing),
+                    note: if mine.is_some() {
+                        words::mine_note(matches!(r.verdict, Verdict::Accept), failing)
+                    } else {
+                        words::review_note(matches!(r.verdict, Verdict::Accept), failing)
+                    },
                     ink: if matches!(r.verdict, Verdict::Accept) {
                         Ink::Green
                     } else {
@@ -240,6 +258,7 @@ impl ReviewView {
             Some(Shown::Running { line, .. }) => {
                 let pr = match jobs.progress().map(|p| &p.job) {
                     Some(Job::Review { pr }) => pr.clone(),
+                    Some(Job::ReviewChanges) => words::WHAT_I_CHANGED.to_lowercase(),
                     _ => String::new(),
                 };
                 let title = words::reviewing(&pr);
@@ -276,21 +295,52 @@ impl ReviewView {
             } else {
                 words::REVIEW_ONE
             };
-            if ui
-                .add(Button::new(label, ButtonKind::Secondary).small())
-                .clicked()
-            {
+            let mut asked = false;
+            let mut mine_asked = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = t.space.gap;
+                asked = ui
+                    .add(Button::new(label, ButtonKind::Secondary).small())
+                    .clicked();
+                // ATL-72: the working tree against HEAD.
+                let mine_label = if mine.is_some() {
+                    words::REVIEW_MINE_AGAIN
+                } else {
+                    words::REVIEW_MINE
+                };
+                mine_asked = ui
+                    .add(Button::new(mine_label, ButtonKind::Secondary).small())
+                    .clicked();
+            });
+            if asked {
                 self.asking = true;
                 jobs.ask(Form::review());
             }
+            if mine_asked {
+                self.edited.clear();
+                jobs.start(atlas, Job::ReviewChanges, status);
+            }
+        }
+        if let Some(why) = jobs.refused_of(|j| matches!(j, Job::ReviewChanges)) {
+            crate::blocks::Refused::new(why).show(ui);
         }
         let Some(r) = review else { return };
+        if let Some(m) = mine {
+            small(ui, &words::unsaved_out(m.unsaved.len()), Ink::Soft);
+            for edit in &m.unsaved {
+                small(ui, &format!("· {}", words::plain(edit)), Ink::Muted);
+            }
+        }
         let conflicted: Vec<&str> = conflicts(r).iter().map(|c| c.subject.as_str()).collect();
         let labels: Vec<String> = r.changes.iter().map(row_label).collect();
         let changes = vec![ListSection {
             title: words::WHAT_IT_CHANGES,
             count: Some(r.changes.len()),
-            note: Some(words::base_head(&r.base, &r.head)),
+            note: Some(if mine.is_some() {
+                words::head_mine(&r.base)
+            } else {
+                words::base_head(&r.base, &r.head)
+            }),
             items: r
                 .changes
                 .iter()
@@ -505,14 +555,48 @@ impl ReviewView {
         } else {
             lines_box(ui, &lines, None, "diff");
         }
-        small(ui, words::IN_STEP, Ink::Muted);
+        let in_step = if r.mine.is_some() {
+            words::MINE_IN_STEP
+        } else {
+            words::IN_STEP
+        };
+        small(ui, in_step, Ink::Muted);
     }
 
     /// The result: the verdict, the checks, why it fails or that nothing is left to fix.
-    fn verdict(&mut self, ui: &mut Ui, r: &Review, status: &mut Option<String>) {
+    fn verdict(
+        &mut self,
+        ui: &mut Ui,
+        r: &Review,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        status: &mut Option<String>,
+    ) {
         let t = Tokens::of(ui.ctx());
         ui.spacing_mut().item_spacing.y = t.space.section;
         let accept = matches!(r.verdict, Verdict::Accept);
+        if let Some(m) = &r.mine {
+            self.mine(ui, r, m, atlas, jobs, status);
+            if accept {
+                return;
+            }
+        } else {
+            self.pull_verdict(ui, r, status);
+        }
+        if accept {
+            let sources: Vec<String> = r.changes.iter().flat_map(|c| c.sources.clone()).collect();
+            InfoCard::new(CardLook::Plain)
+                .title(words::NOTHING_TO_FIX, false)
+                .part(CardPart::Text(&words::nothing_to_fix(&sources), Ink::Soft))
+                .label(words::NOTHING_TO_FIX)
+                .show(ui);
+            return;
+        }
+        self.why_it_fails(ui, r);
+    }
+
+    /// The checks as rows, and how many pass.
+    fn rows(r: &Review) -> (Vec<CheckRow<'_>>, String) {
         let rows: Vec<CheckRow> = r
             .checks
             .iter()
@@ -523,6 +607,213 @@ impl ReviewView {
             })
             .collect();
         let count = crate::blocks::check_list::passing(&rows);
+        (rows, count)
+    }
+
+    /// ATL-72: the working tree's verdict (ready to commit or not, Copy the summary giving the
+    /// commit message), its checks, what it changes per platform and library, the files outside
+    /// the data, and the commit: one or one per library, its message editable, Commit running as
+    /// a job in its row; the commits made, once made.
+    fn mine(
+        &mut self,
+        ui: &mut Ui,
+        r: &Review,
+        m: &atlas_api::Mine,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        status: &mut Option<String>,
+    ) {
+        let accept = matches!(r.verdict, Verdict::Accept);
+        let (checks, count) = Self::rows(r);
+        let text = words::mine_text(accept, r.files.len(), m.outside.len());
+        let (look, ink, title) = if accept && m.outside.is_empty() {
+            (CardLook::Good, Ink::Green, words::READY_TO_COMMIT)
+        } else {
+            (CardLook::Bad, Ink::RedSoft, words::NOT_READY)
+        };
+        let out = InfoCard::new(look)
+            .head(words::VERDICT, ink)
+            .state(&count, Ink::Muted)
+            .title(title, true)
+            .part(CardPart::Text(&text, Ink::Fg))
+            .primary(
+                words::COPY_SUMMARY,
+                ButtonKind::Primary,
+                Some(words::COPY_NOTE_MINE),
+            )
+            .label(words::VERDICT)
+            .show(ui);
+        if out.primary {
+            ui.ctx().copy_text(r.summary.clone());
+            *status = Some(COPIED.into());
+        }
+        if !m.outside.is_empty() {
+            let listed = m.outside.join("\n");
+            InfoCard::new(CardLook::Bad)
+                .head(words::OUTSIDE_TITLE, Ink::RedSoft)
+                .part(CardPart::Text(words::OUTSIDE_NOTE, Ink::Fg))
+                .part(CardPart::Pairs(vec![("", listed.as_str())]))
+                .label(words::OUTSIDE_TITLE)
+                .show(ui);
+        }
+        if !m.committed.is_empty() {
+            let heads: Vec<String> = m
+                .committed
+                .iter()
+                .map(|k| words::committed_head(&k.commit, k.files))
+                .collect();
+            let pairs: Vec<(&str, &str)> = heads
+                .iter()
+                .zip(&m.committed)
+                .map(|(h, k)| (h.as_str(), k.subject.as_str()))
+                .collect();
+            InfoCard::new(CardLook::Good)
+                .head(words::COMMITTED, Ink::Green)
+                .part(CardPart::Pairs(pairs))
+                .part(CardPart::Small(words::COMMITTED_NOTE, Ink::Soft))
+                .label(words::COMMITTED)
+                .show(ui);
+        } else if accept && m.outside.is_empty() {
+            // Its own ids, so a click is the same control's from one frame to the next.
+            ui.push_id("review-commit", |ui| {
+                self.commit(ui, m, atlas, jobs, status)
+            });
+        }
+        // What it changes, library by library: what each was named, retyped, made ready, taken
+        // across and annotated, the files of no one library apart.
+        let rows: Vec<(String, String)> = m
+            .libraries
+            .iter()
+            .map(|l| {
+                let said = if l.platform.is_some() {
+                    words::mine_counts(
+                        [
+                            l.named.len(),
+                            l.retyped.len(),
+                            l.ready.len(),
+                            l.taken.len(),
+                            l.annotated.len(),
+                        ],
+                        l.other.len(),
+                        l.files.len(),
+                    )
+                } else {
+                    l.files.join(", ")
+                };
+                (words::mine_library(l.platform.as_deref(), &l.library), said)
+            })
+            .collect();
+        let pairs: Vec<(&str, &str)> = rows.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        InfoCard::new(CardLook::Plain)
+            .head(words::BY_LIBRARY, Ink::Muted)
+            .part(CardPart::Pairs(pairs))
+            .label(words::BY_LIBRARY)
+            .show(ui);
+        CheckList::new(words::CHECKS, &checks).show(ui);
+    }
+
+    /// The commit: one or one per library, each message editable, and Commit.
+    fn commit(
+        &mut self,
+        ui: &mut Ui,
+        m: &atlas_api::Mine,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        status: &mut Option<String>,
+    ) {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        let committing = |j: &Job| matches!(j, Job::Commit { .. });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.gap;
+            ui.label(
+                RichText::new(words::COMMIT)
+                    .font(t.bold_in(ui.ctx(), t.text.body))
+                    .color(c.bright),
+            );
+            ui.add_space(t.space.gap);
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (w, per) in [
+                (words::COMMIT_WHOLE, false),
+                (words::COMMIT_PER_LIBRARY, true),
+            ] {
+                if crate::blocks::shell::choice(ui, w, self.per_library == per).clicked()
+                    && self.per_library != per
+                {
+                    self.per_library = per;
+                    self.edited.clear();
+                }
+            }
+        });
+        small(ui, words::COMMIT_NOTE, Ink::Soft);
+        let messages: Vec<(String, &str)> = if self.per_library {
+            m.parts
+                .iter()
+                .map(|p| (p.of.clone(), p.message.as_str()))
+                .collect()
+        } else {
+            vec![(String::new(), m.message.as_str())]
+        };
+        self.edited.resize(messages.len(), None);
+        for (i, (of, message)) in messages.iter().enumerate() {
+            if !of.is_empty() {
+                small(ui, of, Ink::Muted);
+            }
+            let mut text = self.edited[i]
+                .clone()
+                .unwrap_or_else(|| message.to_string());
+            let label = if of.is_empty() {
+                words::COMMIT_MESSAGE.to_string()
+            } else {
+                format!("{} {of}", words::COMMIT_MESSAGE)
+            };
+            let id = Id::new(("commit-message", self.per_library, i));
+            if crate::blocks::TextArea::new(id, &label, 4).show(ui, &mut text) {
+                self.edited[i] = (text != *message).then_some(text);
+            }
+        }
+        match jobs.of(committing) {
+            Some(Shown::Running { line, .. }) => {
+                JobRow::new("", RowLook::Running)
+                    .title(words::COMMITTING)
+                    .under(line.as_deref())
+                    .label(words::COMMITTING)
+                    .show(ui);
+                return;
+            }
+            Some(Shown::Failed(why)) => {
+                JobRow::new(&why, RowLook::Failed).show(ui);
+            }
+            _ => {}
+        }
+        if let Some(why) = jobs.refused_of(committing) {
+            crate::blocks::Refused::new(why).show(ui);
+        }
+        if ui
+            .add(Button::new(words::COMMIT, ButtonKind::Primary).small())
+            .clicked()
+        {
+            let edited = self
+                .edited
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| e.clone().map(|e| (i, e)))
+                .collect();
+            jobs.start(
+                atlas,
+                Job::Commit {
+                    per_library: self.per_library,
+                    edited,
+                },
+                status,
+            );
+        }
+    }
+
+    /// A pull request's verdict, Copy the summary and its checks.
+    fn pull_verdict(&mut self, ui: &mut Ui, r: &Review, status: &mut Option<String>) {
+        let accept = matches!(r.verdict, Verdict::Accept);
+        let (rows, count) = Self::rows(r);
         let conflicted = conflicts(r);
         let (_, refused) = gone(r);
         let first = conflicted.first().copied();
@@ -557,16 +848,12 @@ impl ReviewView {
             *status = Some(COPIED.into());
         }
         CheckList::new(words::CHECKS, &rows).show(ui);
-        if accept {
-            let sources: Vec<String> = r.changes.iter().flat_map(|c| c.sources.clone()).collect();
-            InfoCard::new(CardLook::Plain)
-                .title(words::NOTHING_TO_FIX, false)
-                .part(CardPart::Text(&words::nothing_to_fix(&sources), Ink::Soft))
-                .label(words::NOTHING_TO_FIX)
-                .show(ui);
-            return;
-        }
-        // Why it fails: its first conflict, or the first check that fails.
+    }
+
+    /// Why it fails: its first conflict, or the first check that fails, with the checker's own
+    /// message on demand.
+    fn why_it_fails(&mut self, ui: &mut Ui, r: &Review) {
+        let first = conflicts(r).first().copied();
         let failing = r.checks.iter().find(|c| c.outcome != Outcome::Pass);
         let (title, text, message) = match first {
             Some(c) => (

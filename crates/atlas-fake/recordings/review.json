@@ -774,40 +774,12 @@
               {
                 "set": "tiny",
                 "tally": {
-                  "groups": [
-                    [
-                      "ready",
-                      0
-                    ],
-                    [
-                      "exhausted",
-                      0
-                    ],
-                    [
-                      "in_progress",
-                      1
-                    ],
-                    [
-                      "untouched",
-                      1
-                    ],
-                    [
-                      "contradicts",
-                      0
-                    ],
-                    [
-                      "linked",
-                      0
-                    ],
-                    [
-                      "system",
-                      0
-                    ]
-                  ],
-                  "queued": 2,
+                  "groups": [],
+                  "queued": 0,
                   "permille": 0
                 },
-                "libraries": 1
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
               }
             ]
           },
@@ -1246,40 +1218,12 @@
               {
                 "set": "tiny",
                 "tally": {
-                  "groups": [
-                    [
-                      "ready",
-                      0
-                    ],
-                    [
-                      "exhausted",
-                      0
-                    ],
-                    [
-                      "in_progress",
-                      1
-                    ],
-                    [
-                      "untouched",
-                      1
-                    ],
-                    [
-                      "contradicts",
-                      0
-                    ],
-                    [
-                      "linked",
-                      0
-                    ],
-                    [
-                      "system",
-                      0
-                    ]
-                  ],
-                  "queued": 2,
+                  "groups": [],
+                  "queued": 0,
                   "permille": 0
                 },
-                "libraries": 1
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
               }
             ]
           },
@@ -1443,6 +1387,1638 @@
                 }
               ]
             ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "review_changes"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "review_changes"
+            },
+            "lines": [
+              "HEAD is dcdcf68441c6",
+              "2 file(s) of the data changed in the working tree, 0 outside it",
+              "2 file(s) changed; reading names/, annotations/ and sets/ on each side",
+              "opening each side as a project, read only",
+              "checking each side",
+              "generating include/ and man/ from each side",
+              "measured/ and the console's runs",
+              "accept: every check passes"
+            ],
+            "done": 6,
+            "total": 6,
+            "state": {
+              "state": "succeeded",
+              "message": "what you changed reviewed: accept: every check passes"
+            }
+          },
+          "finished": {
+            "Ok": "what you changed reviewed: accept: every check passes"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 353520
+                },
+                {
+                  "group": "ps5/firmware/7.00",
+                  "files": 1,
+                  "bytes": 102512
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "platforms": [
+              {
+                "platform": "ps4",
+                "firmware": "11.00"
+              },
+              {
+                "platform": "ps5",
+                "firmware": "7.00"
+              }
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 86,
+                "mean_percent": 23.165329,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 3,
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [],
+                  "queued": 0,
+                  "permille": 0
+                },
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "working tree",
+              "head": "working tree c09b1b592b47",
+              "base": "dcdcf68441c666d18013c970b8538477e61e1739",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "2 file(s) changed, each a plain file",
+                  "lines": [
+                    "M names/libSceTiny.yaml",
+                    "M sets/tiny.list"
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 2,
+                    "not_plain": 0
+                  }
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (1 before, 1 after)",
+                  "lines": [
+                    "checked: libSceTiny, the libraries it changes"
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
+                  "lines": [
+                    "include/orbis/libSceTiny.h: 1 line(s) added, 1 removed",
+                    "man/orbis/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 2,
+                    "added": 0,
+                    "gone": [],
+                    "refused": []
+                  }
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "names/libSceTiny.yaml",
+                  "kind": "function",
+                  "subject": "sceTinyTakesPath",
+                  "state": "changed",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  "fields": [
+                    {
+                      "field": "params.0.name",
+                      "before": "path",
+                      "after": "from_path"
+                    }
+                  ],
+                  "sources": [
+                    "params.0: name and type: reading libSceTiny.sprx 0x0",
+                    "returns: measurement the synthetic module's own source"
+                  ]
+                },
+                {
+                  "id": 1,
+                  "library": "sets/tiny",
+                  "file": "sets/tiny.list",
+                  "kind": "set",
+                  "subject": "tiny",
+                  "state": "changed",
+                  "function": null,
+                  "fields": [
+                    {
+                      "field": "entry libSceTiny:sceTinyTakesPath",
+                      "before": "written for the recording",
+                      "after": null
+                    }
+                  ],
+                  "sources": [
+                    "libSceTiny:sceTinyPassesSecond: written for the recording"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "names/libSceTiny.yaml"
+                },
+                {
+                  "status": "M",
+                  "path": "sets/tiny.list"
+                }
+              ],
+              "summary": "data: libSceTiny: 1 named\n\nPS4 libSceTiny: 1 named\n  named: sceTinyTakesPath\n\nother files: 1 changed otherwise\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n",
+              "mine": {
+                "unsaved": [],
+                "libraries": [
+                  {
+                    "platform": "ps4",
+                    "library": "libSceTiny",
+                    "named": [
+                      "sceTinyTakesPath"
+                    ],
+                    "retyped": [],
+                    "ready": [],
+                    "taken": [],
+                    "annotated": [],
+                    "other": [],
+                    "files": [
+                      "names/libSceTiny.yaml"
+                    ]
+                  },
+                  {
+                    "platform": null,
+                    "library": "",
+                    "named": [],
+                    "retyped": [],
+                    "ready": [],
+                    "taken": [],
+                    "annotated": [],
+                    "other": [
+                      "the set tiny"
+                    ],
+                    "files": [
+                      "sets/tiny.list"
+                    ]
+                  }
+                ],
+                "outside": [],
+                "message": "data: libSceTiny: 1 named\n\nPS4 libSceTiny: 1 named\n  named: sceTinyTakesPath\n\nother files: 1 changed otherwise\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n",
+                "parts": [
+                  {
+                    "of": "PS4 libSceTiny",
+                    "files": [
+                      "names/libSceTiny.yaml"
+                    ],
+                    "message": "data: PS4 libSceTiny: 1 named\n\n  named: sceTinyTakesPath\n"
+                  },
+                  {
+                    "of": "other files",
+                    "files": [
+                      "sets/tiny.list"
+                    ],
+                    "message": "data: other files: 1 changed otherwise\n\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n"
+                  }
+                ]
+              }
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(const char *path);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(const char *from_path);"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#if defined(__clang__)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#pragma clang diagnostic pop"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      }
+                    ],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "15 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh SYNOPSIS"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".In orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Ft \"int32_t\""
+                      },
+                      {
+                        "kind": "removed",
+                        "text": ".Fn sceTinyTakesPath \"const char *path\""
+                      },
+                      {
+                        "kind": "added",
+                        "text": ".Fn sceTinyTakesPath \"const char *from_path\""
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh DESCRIPTION"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "Not described."
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh RETURN VALUES"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "59 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (from_path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c": [
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *from_path)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "                    /* prototype: ours, from names/ */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *from_path + 5;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "notes": []
+                  }
+                }
+              ],
+              [
+                1,
+                {
+                  "Ok": {
+                    "change": 1,
+                    "header": [],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "a set of functions is of no one library: no header of its own"
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "commit",
+        "per_library": false
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "commit",
+              "per_library": false
+            },
+            "lines": [
+              "committing 2 file(s): data: libSceTiny: 1 named",
+              "committed 39a381b6807c"
+            ],
+            "done": 1,
+            "total": 1,
+            "state": {
+              "state": "succeeded",
+              "message": "committed 39a381b6807c: data: libSceTiny: 1 named"
+            }
+          },
+          "finished": {
+            "Ok": "committed 39a381b6807c: data: libSceTiny: 1 named"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 353520
+                },
+                {
+                  "group": "ps5/firmware/7.00",
+                  "files": 1,
+                  "bytes": 102512
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "platforms": [
+              {
+                "platform": "ps4",
+                "firmware": "11.00"
+              },
+              {
+                "platform": "ps5",
+                "firmware": "7.00"
+              }
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 86,
+                "mean_percent": 23.165329,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 3,
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [],
+                  "queued": 0,
+                  "permille": 0
+                },
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "working tree",
+              "head": "working tree c09b1b592b47",
+              "base": "dcdcf68441c666d18013c970b8538477e61e1739",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "2 file(s) changed, each a plain file",
+                  "lines": [
+                    "M names/libSceTiny.yaml",
+                    "M sets/tiny.list"
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 2,
+                    "not_plain": 0
+                  }
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (1 before, 1 after)",
+                  "lines": [
+                    "checked: libSceTiny, the libraries it changes"
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
+                  "lines": [
+                    "include/orbis/libSceTiny.h: 1 line(s) added, 1 removed",
+                    "man/orbis/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 2,
+                    "added": 0,
+                    "gone": [],
+                    "refused": []
+                  }
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "names/libSceTiny.yaml",
+                  "kind": "function",
+                  "subject": "sceTinyTakesPath",
+                  "state": "changed",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  "fields": [
+                    {
+                      "field": "params.0.name",
+                      "before": "path",
+                      "after": "from_path"
+                    }
+                  ],
+                  "sources": [
+                    "params.0: name and type: reading libSceTiny.sprx 0x0",
+                    "returns: measurement the synthetic module's own source"
+                  ]
+                },
+                {
+                  "id": 1,
+                  "library": "sets/tiny",
+                  "file": "sets/tiny.list",
+                  "kind": "set",
+                  "subject": "tiny",
+                  "state": "changed",
+                  "function": null,
+                  "fields": [
+                    {
+                      "field": "entry libSceTiny:sceTinyTakesPath",
+                      "before": "written for the recording",
+                      "after": null
+                    }
+                  ],
+                  "sources": [
+                    "libSceTiny:sceTinyPassesSecond: written for the recording"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "names/libSceTiny.yaml"
+                },
+                {
+                  "status": "M",
+                  "path": "sets/tiny.list"
+                }
+              ],
+              "summary": "data: libSceTiny: 1 named\n\nPS4 libSceTiny: 1 named\n  named: sceTinyTakesPath\n\nother files: 1 changed otherwise\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n",
+              "mine": {
+                "unsaved": [],
+                "libraries": [
+                  {
+                    "platform": "ps4",
+                    "library": "libSceTiny",
+                    "named": [
+                      "sceTinyTakesPath"
+                    ],
+                    "retyped": [],
+                    "ready": [],
+                    "taken": [],
+                    "annotated": [],
+                    "other": [],
+                    "files": [
+                      "names/libSceTiny.yaml"
+                    ]
+                  },
+                  {
+                    "platform": null,
+                    "library": "",
+                    "named": [],
+                    "retyped": [],
+                    "ready": [],
+                    "taken": [],
+                    "annotated": [],
+                    "other": [
+                      "the set tiny"
+                    ],
+                    "files": [
+                      "sets/tiny.list"
+                    ]
+                  }
+                ],
+                "outside": [],
+                "message": "data: libSceTiny: 1 named\n\nPS4 libSceTiny: 1 named\n  named: sceTinyTakesPath\n\nother files: 1 changed otherwise\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n",
+                "parts": [
+                  {
+                    "of": "PS4 libSceTiny",
+                    "files": [
+                      "names/libSceTiny.yaml"
+                    ],
+                    "message": "data: PS4 libSceTiny: 1 named\n\n  named: sceTinyTakesPath\n"
+                  },
+                  {
+                    "of": "other files",
+                    "files": [
+                      "sets/tiny.list"
+                    ],
+                    "message": "data: other files: 1 changed otherwise\n\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n"
+                  }
+                ],
+                "committed": [
+                  {
+                    "commit": "39a381b6807c2902313a9fdabe51d394f1a03c68",
+                    "subject": "data: libSceTiny: 1 named",
+                    "files": 2
+                  }
+                ]
+              }
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(const char *path);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(const char *from_path);"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#if defined(__clang__)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#pragma clang diagnostic pop"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      }
+                    ],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "15 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh SYNOPSIS"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".In orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Ft \"int32_t\""
+                      },
+                      {
+                        "kind": "removed",
+                        "text": ".Fn sceTinyTakesPath \"const char *path\""
+                      },
+                      {
+                        "kind": "added",
+                        "text": ".Fn sceTinyTakesPath \"const char *from_path\""
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh DESCRIPTION"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "Not described."
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh RETURN VALUES"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "59 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (from_path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c": [
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *from_path)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "                    /* prototype: ours, from names/ */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *from_path + 5;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "notes": []
+                  }
+                }
+              ],
+              [
+                1,
+                {
+                  "Ok": {
+                    "change": 1,
+                    "header": [],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "a set of functions is of no one library: no header of its own"
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "commit",
+        "per_library": true
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "commit",
+              "per_library": true
+            },
+            "lines": [
+              "committing 1 file(s): data: PS4 libSceTiny: 1 named",
+              "committed 6881eca460c5",
+              "committing 1 file(s): data: other files: 1 changed otherwise",
+              "committed 8eda913444f9"
+            ],
+            "done": 2,
+            "total": 2,
+            "state": {
+              "state": "succeeded",
+              "message": "2 commits made"
+            }
+          },
+          "finished": {
+            "Ok": "2 commits made"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 353520
+                },
+                {
+                  "group": "ps5/firmware/7.00",
+                  "files": 1,
+                  "bytes": 102512
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "platforms": [
+              {
+                "platform": "ps4",
+                "firmware": "11.00"
+              },
+              {
+                "platform": "ps5",
+                "firmware": "7.00"
+              }
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 86,
+                "mean_percent": 23.165329,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      1
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      56
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      6
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 62,
+                  "permille": 0
+                }
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 3,
+                "mean_percent": 13.893079,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      3
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 3,
+                  "permille": 0
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [],
+                  "queued": 0,
+                  "permille": 0
+                },
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "working tree",
+              "head": "working tree c09b1b592b47",
+              "base": "dcdcf68441c666d18013c970b8538477e61e1739",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "2 file(s) changed, each a plain file",
+                  "lines": [
+                    "M names/libSceTiny.yaml",
+                    "M sets/tiny.list"
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 2,
+                    "not_plain": 0
+                  }
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (1 before, 1 after)",
+                  "lines": [
+                    "checked: libSceTiny, the libraries it changes"
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
+                  "lines": [
+                    "include/orbis/libSceTiny.h: 1 line(s) added, 1 removed",
+                    "man/orbis/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 2,
+                    "added": 0,
+                    "gone": [],
+                    "refused": []
+                  }
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "names/libSceTiny.yaml",
+                  "kind": "function",
+                  "subject": "sceTinyTakesPath",
+                  "state": "changed",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  "fields": [
+                    {
+                      "field": "params.0.name",
+                      "before": "path",
+                      "after": "from_path"
+                    }
+                  ],
+                  "sources": [
+                    "params.0: name and type: reading libSceTiny.sprx 0x0",
+                    "returns: measurement the synthetic module's own source"
+                  ]
+                },
+                {
+                  "id": 1,
+                  "library": "sets/tiny",
+                  "file": "sets/tiny.list",
+                  "kind": "set",
+                  "subject": "tiny",
+                  "state": "changed",
+                  "function": null,
+                  "fields": [
+                    {
+                      "field": "entry libSceTiny:sceTinyTakesPath",
+                      "before": "written for the recording",
+                      "after": null
+                    }
+                  ],
+                  "sources": [
+                    "libSceTiny:sceTinyPassesSecond: written for the recording"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "names/libSceTiny.yaml"
+                },
+                {
+                  "status": "M",
+                  "path": "sets/tiny.list"
+                }
+              ],
+              "summary": "data: libSceTiny: 1 named\n\nPS4 libSceTiny: 1 named\n  named: sceTinyTakesPath\n\nother files: 1 changed otherwise\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n",
+              "mine": {
+                "unsaved": [],
+                "libraries": [
+                  {
+                    "platform": "ps4",
+                    "library": "libSceTiny",
+                    "named": [
+                      "sceTinyTakesPath"
+                    ],
+                    "retyped": [],
+                    "ready": [],
+                    "taken": [],
+                    "annotated": [],
+                    "other": [],
+                    "files": [
+                      "names/libSceTiny.yaml"
+                    ]
+                  },
+                  {
+                    "platform": null,
+                    "library": "",
+                    "named": [],
+                    "retyped": [],
+                    "ready": [],
+                    "taken": [],
+                    "annotated": [],
+                    "other": [
+                      "the set tiny"
+                    ],
+                    "files": [
+                      "sets/tiny.list"
+                    ]
+                  }
+                ],
+                "outside": [],
+                "message": "data: libSceTiny: 1 named\n\nPS4 libSceTiny: 1 named\n  named: sceTinyTakesPath\n\nother files: 1 changed otherwise\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n",
+                "parts": [
+                  {
+                    "of": "PS4 libSceTiny",
+                    "files": [
+                      "names/libSceTiny.yaml"
+                    ],
+                    "message": "data: PS4 libSceTiny: 1 named\n\n  named: sceTinyTakesPath\n"
+                  },
+                  {
+                    "of": "other files",
+                    "files": [
+                      "sets/tiny.list"
+                    ],
+                    "message": "data: other files: 1 changed otherwise\n\n  changed otherwise: the set tiny\n  files: sets/tiny.list\n"
+                  }
+                ],
+                "committed": [
+                  {
+                    "commit": "6881eca460c52690bdf0eb295419553985e582a3",
+                    "subject": "data: PS4 libSceTiny: 1 named",
+                    "files": 1
+                  },
+                  {
+                    "commit": "8eda913444f9f10f059e0d205767f995bb715dd6",
+                    "subject": "data: other files: 1 changed otherwise",
+                    "files": 1
+                  }
+                ]
+              }
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(const char *path);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(const char *from_path);"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#if defined(__clang__)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#pragma clang diagnostic pop"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      }
+                    ],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "15 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh SYNOPSIS"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".In orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Ft \"int32_t\""
+                      },
+                      {
+                        "kind": "removed",
+                        "text": ".Fn sceTinyTakesPath \"const char *path\""
+                      },
+                      {
+                        "kind": "added",
+                        "text": ".Fn sceTinyTakesPath \"const char *from_path\""
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh DESCRIPTION"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "Not described."
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh RETURN VALUES"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "59 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (from_path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c": [
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *from_path)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "                    /* prototype: ours, from names/ */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *from_path + 5;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "notes": []
+                  }
+                }
+              ],
+              [
+                1,
+                {
+                  "Ok": {
+                    "change": 1,
+                    "header": [],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "a set of functions is of no one library: no header of its own"
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "commit",
+        "per_library": false,
+        "edited": [
+          [
+            0,
+            ""
+          ]
+        ]
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "message",
+            "why": "a commit message begins with a line saying what it does"
           }
         }
       }

@@ -386,14 +386,16 @@ mod tests {
             Vec::<String>::new()
         );
         // Control: without the stale project's and the review project's, the store's jobs,
-        // Measure and Review have no answer.
+        // Measure, Review, Review what I changed and Commit have no answer.
         assert_eq!(
             job_gaps(&[tiny.recording()]),
             vec![
                 "no answer to the add_firmware job",
                 "no answer to the add_title job",
                 "no answer to the measure job",
-                "no answer to the review job"
+                "no answer to the review job",
+                "no answer to the review_changes job",
+                "no answer to the commit job"
             ]
         );
     }

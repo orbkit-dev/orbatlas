@@ -105,13 +105,19 @@ fn subject_of(at: &str) -> (String, Option<String>) {
 /// What a side's check says of the libraries, annotations files and sets given, each fault as
 /// `<file>: <at>: <code>: <message>`.
 fn faults(
+    platform: &str,
     side: &App,
     root: &Path,
     libraries: &BTreeSet<String>,
     files: &[ChangedFile],
 ) -> Vec<Fault> {
     let mut out = Vec::new();
+    // A message naming a path of the side names it from the side's top, so the same fault on
+    // both sides is the same fault (ATL-72: a set that does not resolve on either).
+    let top = format!("{}/", root.display());
     let mut put = |file: &str, at: &str, code: &str, message: &str| {
+        let message = message.replace(&top, "");
+        let message = message.as_str();
         let (subject, nid) = subject_of(at);
         out.push(Fault {
             key: format!("{file}: {code}: {message}"),
@@ -128,11 +134,18 @@ fn faults(
         });
     };
     for lib in libraries {
-        let file = format!("names/{lib}.yaml");
+        let (file, measured) = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
+            (format!("names/{lib}.yaml"), format!("measured/{lib}.json"))
+        } else {
+            (
+                format!("names/{platform}/{lib}.yaml"),
+                format!("measured/{platform}/{lib}.json"),
+            )
+        };
         if !root.join(&file).is_file() {
             continue;
         }
-        if !root.join(format!("measured/{lib}.json")).is_file() {
+        if !root.join(&measured).is_file() {
             put(
                 &file,
                 "library",
@@ -197,14 +210,18 @@ fn faults(
 /// `check`: each fault the head's check finds and the base's does not, over every library,
 /// annotations file and set the pull request changes; and every head file that does not read.
 pub(crate) fn contradictions(
-    base: (&App, &Path),
+    platform: &str,
+    base: (Option<&App>, &Path),
     head: (&App, &Path),
     libraries: &BTreeSet<String>,
     files: &[ChangedFile],
     unreadable: &[String],
 ) -> ReviewCheck {
-    let before = faults(base.0, base.1, libraries, files);
-    let after = faults(head.0, head.1, libraries, files);
+    let before = match base.0 {
+        Some(b) => faults(platform, b, base.1, libraries, files),
+        None => Vec::new(),
+    };
+    let after = faults(platform, head.0, head.1, libraries, files);
     let mut was: BTreeMap<&str, usize> = BTreeMap::new();
     for f in &before {
         *was.entry(f.key.as_str()).or_default() += 1;
@@ -765,6 +782,71 @@ fn hardware_dirs(side: &Path) -> Vec<(std::path::PathBuf, String)> {
         ));
     }
     out
+}
+
+/// ATL-72: a check made on PS4 and again on another platform the review touches, as one: the
+/// worse outcome, each platform's words, its lines under its platform, and the facts summed.
+pub(crate) fn merged(first: ReviewCheck, other: ReviewCheck, platform: &str) -> ReviewCheck {
+    let worse = |a: Outcome, b: Outcome| match (a, b) {
+        (Outcome::Fail, _) | (_, Outcome::Fail) => Outcome::Fail,
+        (Outcome::CannotVerify, _) | (_, Outcome::CannotVerify) => Outcome::CannotVerify,
+        _ => Outcome::Pass,
+    };
+    let p = platform.to_uppercase();
+    let found = match (first.found, other.found) {
+        (
+            Some(Found::Conflicts {
+                mut new,
+                gone,
+                unreadable,
+            }),
+            Some(Found::Conflicts {
+                new: n2,
+                gone: g2,
+                unreadable: u2,
+            }),
+        ) => {
+            new.extend(n2);
+            Some(Found::Conflicts {
+                new,
+                gone: gone + g2,
+                unreadable: unreadable + u2,
+            })
+        }
+        (
+            Some(Found::Generated {
+                changed,
+                added,
+                mut gone,
+                mut refused,
+            }),
+            Some(Found::Generated {
+                changed: c2,
+                added: a2,
+                gone: o2,
+                refused: r2,
+            }),
+        ) => {
+            gone.extend(o2);
+            refused.extend(r2.into_iter().map(|l| format!("{platform}/{l}")));
+            Some(Found::Generated {
+                changed: changed + c2,
+                added: added + a2,
+                gone,
+                refused,
+            })
+        }
+        (a, b) => a.or(b),
+    };
+    let mut lines = first.lines;
+    lines.extend(other.lines.into_iter().map(|l| format!("{p}: {l}")));
+    ReviewCheck {
+        check: first.check,
+        outcome: worse(first.outcome, other.outcome),
+        said: format!("{}; {p}: {}", first.said, other.said),
+        lines,
+        found,
+    }
 }
 
 #[cfg(test)]

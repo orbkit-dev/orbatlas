@@ -145,6 +145,11 @@ pub struct Inputs {
     pub sweep_cache: Option<PathBuf>,
     /// Where a review fetches and lays out a pull request (ATL-51); `None` reviews none.
     pub review_cache: Option<PathBuf>,
+    /// What git is given beside the environment for a commit from the review (ATL-72): nothing
+    /// for the person, whose own HOME, identity and hooks git reads; a test's HOME and fixed
+    /// dates, so no configuration of the machine is read and a synthetic commit is the same
+    /// every time.
+    pub git_env: Vec<(String, String)>,
 }
 
 impl Inputs {
@@ -170,6 +175,7 @@ impl Inputs {
             home: None,
             sweep_cache: None,
             review_cache: None,
+            git_env: Vec::new(),
         }
     }
 

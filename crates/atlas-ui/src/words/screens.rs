@@ -550,6 +550,121 @@ pub const THREE_FIXES: [&str; 3] = [
 ];
 pub const IN_STEP: &str = "The header, the manual page and the C are each generated from both sides by the same code: only what the pull request changes differs.";
 
+// ---- Review what I changed (ATL-72).
+
+pub const REVIEW_MINE: &str = "Review what I changed";
+pub const REVIEW_MINE_AGAIN: &str = "Review what I changed again";
+pub const MINE_BADGE: &str = "nothing is sent: only Commit writes";
+pub const WHAT_I_CHANGED: &str = "What I changed";
+pub const MINE_IN_STEP: &str = "The header, the manual page and the C are each generated from HEAD and from your saved files by the same code: only what you changed differs.";
+pub const READY_TO_COMMIT: &str = "Ready to commit";
+pub const NOT_READY: &str = "Not ready to commit";
+pub const COPY_NOTE_MINE: &str = "a commit message";
+pub const BY_LIBRARY: &str = "By library";
+pub const COMMIT: &str = "Commit";
+pub const COMMIT_WHOLE: &str = "One commit";
+pub const COMMIT_PER_LIBRARY: &str = "One per library";
+pub const COMMIT_MESSAGE: &str = "commit message";
+pub const COMMIT_NOTE: &str = "git commits as you, in your repository: your name and email, your hooks. Nothing is added to the message.";
+pub const OUTSIDE_TITLE: &str = "Files outside the data";
+pub const OUTSIDE_NOTE: &str = "Nothing is committed while these are changed, and they are left as they are: commit them yourself, or put them back, then review again.";
+pub const COMMITTED: &str = "Committed";
+pub const COMMITTED_NOTE: &str = "Your files are as they were; HEAD is the last commit above.";
+/// A commit running, in its row.
+pub const COMMITTING: &str = "Committing…";
+
+/// The unsaved edits the review leaves out: `2 unsaved edits are not in it. Save them, then
+/// review again.`
+pub fn unsaved_out(n: usize) -> String {
+    match n {
+        0 => "Nothing is unsaved: the review is everything you saved.".into(),
+        1 => "1 unsaved edit is not in it. Save it, then review again.".into(),
+        n => format!("{n} unsaved edits are not in it. Save them, then review again."),
+    }
+}
+
+/// A library's counts in a line: `1 named · 2 retyped · 1 made ready`; what else changed, or how
+/// many files, where nothing is counted.
+pub fn mine_counts(counts: [usize; 5], other: usize, files: usize) -> String {
+    const WHAT: [&str; 5] = [
+        "named",
+        "retyped",
+        "made ready",
+        "taken across",
+        "annotated",
+    ];
+    let mut said: Vec<String> = counts
+        .iter()
+        .zip(WHAT)
+        .filter(|(n, _)| **n > 0)
+        .map(|(n, w)| format!("{n} {w}"))
+        .collect();
+    if other > 0 {
+        said.push(format!("{other} changed otherwise"));
+    }
+    if said.is_empty() {
+        said.push(if files == 1 {
+            "1 file".into()
+        } else {
+            format!("{files} files")
+        });
+    }
+    said.join(" · ")
+}
+
+/// What a library is called in the review: `PS4 · libSceTiny`; `Other files` for the rest.
+pub fn mine_library(platform: Option<&str>, library: &str) -> String {
+    match platform {
+        Some(p) => format!("{} · {library}", p.to_uppercase()),
+        None => "Other files".into(),
+    }
+}
+
+/// The base and the side of the working tree's review: `HEAD b902ebf77ced → your saved files`.
+pub fn head_mine(base: &str) -> String {
+    format!("HEAD {} → your saved files", &base[..base.len().min(12)])
+}
+
+/// The working tree's item in the queue: `ready to commit · every check passes`.
+pub fn mine_note(pass: bool, failing: usize) -> String {
+    if pass {
+        "ready to commit · every check passes".into()
+    } else if failing == 1 {
+        "not ready · 1 check fails".into()
+    } else {
+        format!("not ready · {failing} checks fail")
+    }
+}
+
+/// What the verdict says of the working tree.
+pub fn mine_text(pass: bool, files: usize, outside: usize) -> String {
+    let changed = if files == 1 {
+        "1 file of the data changed".to_string()
+    } else {
+        format!("{files} files of the data changed")
+    };
+    match (pass, outside) {
+        (true, 0) => {
+            format!("{changed}, every check passing. Commit it here, or copy the message.")
+        }
+        (true, n) => format!(
+            "{changed}, every check passing, but {n} file(s) outside the data changed too: \
+             nothing is committed while they are."
+        ),
+        (false, _) => format!("{changed}. A check fails: fix it and save, then review again."),
+    }
+}
+
+/// A commit made, over its first line: `3f2a9c1d0b4e · 2 files`.
+pub fn committed_head(commit: &str, files: usize) -> String {
+    let n = if files == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{files} files")
+    };
+    format!("{} · {n}", &commit[..commit.len().min(12)])
+}
+
 /// The base the review is held to: `base b902ebf77ced → head 459c1967fe07`.
 pub fn base_head(base: &str, head: &str) -> String {
     let short = |c: &str| c[..c.len().min(12)].to_string();

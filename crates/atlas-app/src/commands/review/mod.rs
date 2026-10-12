@@ -12,12 +12,14 @@
 //! of it is built, and what is read of it is read by the readers the check reads.
 
 mod checks;
+pub(crate) mod commit;
 mod entries;
 pub(crate) mod git;
 pub(crate) mod lines;
+pub(crate) mod mine;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
@@ -28,13 +30,24 @@ use crate::api::App;
 use crate::commands::jobs::Place;
 use crate::launch::Inputs;
 
+/// The other platform a review checks beside PS4 where its files change (ATL-72).
+const OTHER: &str = "ps5";
+
 /// The directory under the home where reviews are fetched and laid out.
 pub const CACHE: &str = ".cache/orbatlas-review";
 
-/// What a review job is given when it starts: the pull request, and where the project, its store
+/// What is reviewed: a pull request, or the working tree (ATL-72) with the session's unsaved
+/// edits, which are not in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Of {
+    Pull(String),
+    WorkingTree { unsaved: Vec<String> },
+}
+
+/// What a review job is given when it starts: what it reviews, and where the project, its store
 /// and the review cache are.
 pub(crate) struct Ask {
-    pub pr: String,
+    pub of: Of,
     pub place: Place,
     /// The project's inputs: each side is opened with them, at its own root.
     pub inputs: Inputs,
@@ -48,7 +61,16 @@ pub(crate) struct Made {
     pub head: App,
     pub base_dir: PathBuf,
     pub head_dir: PathBuf,
+    /// The working tree as it was reviewed (ATL-72): what a commit from it is held to.
+    pub working: Option<git::Changed>,
+    /// ATL-72: each side opened on PS5 too, where PS5's files changed (HEAD may have none).
+    pub ps5: Option<(Option<App>, App)>,
 }
+
+/// A commit asked of the review: its message and its files.
+pub(crate) type Asked = (String, Vec<String>);
+/// Why a commit is refused, and the field it is about.
+pub(crate) type Unasked = (Option<&'static str>, String);
 
 /// A review the session holds: what the job made, and each change opened, kept.
 pub(crate) struct Held {
@@ -66,6 +88,111 @@ impl Held {
 
     pub fn review(&self) -> &Review {
         &self.made.review
+    }
+
+    /// The commits made from it kept (ATL-72), after the ones made before.
+    pub fn committed(&mut self, made: Vec<atlas_api::Committed>) {
+        if let Some(m) = self.made.review.mine.as_mut() {
+            m.committed.extend(made);
+        }
+    }
+
+    /// ATL-72: what a commit from this review commits, `now` the working tree as it is: the HEAD
+    /// the first is made on, and each commit's message and files (one of every file, or one per
+    /// library; a message `edited` by its place). Refused, with the field it is about, when this
+    /// is no review of the working tree, when a check fails, when a file outside the data is
+    /// changed (named, and left alone), when HEAD moved or a file changed since the review, when
+    /// a commit was made from it already, and for a message with no first line.
+    pub fn commits(
+        &self,
+        now: &git::Changed,
+        per_library: bool,
+        edited: &[(usize, String)],
+    ) -> Result<(String, Vec<Asked>), Unasked> {
+        let r = &self.made.review;
+        let (Some(mine), Some(then)) = (&r.mine, &self.made.working) else {
+            return Err((
+                None,
+                "only what you changed is committed from here: Review what I changed first".into(),
+            ));
+        };
+        if !mine.committed.is_empty() {
+            return Err((
+                None,
+                "committed already: review what you changed again to commit more".into(),
+            ));
+        }
+        let failing: Vec<&str> = r
+            .checks
+            .iter()
+            .filter(|c| c.outcome != Outcome::Pass)
+            .map(|c| c.check.as_str())
+            .collect();
+        if !failing.is_empty() {
+            return Err((
+                None,
+                format!(
+                    "a check fails ({}): nothing is committed while one does",
+                    failing.join(", ")
+                ),
+            ));
+        }
+        if !now.outside.is_empty() {
+            return Err((
+                None,
+                format!(
+                    "files outside the data are changed, and left alone: {}. Commit them yourself, \
+                     or put them back, then review again",
+                    now.outside.join(", ")
+                ),
+            ));
+        }
+        if now.head != then.head {
+            return Err((
+                None,
+                format!(
+                    "HEAD moved since the review ({} then, {} now): review what you changed again",
+                    git::short(&then.head),
+                    git::short(&now.head)
+                ),
+            ));
+        }
+        if now.digest != then.digest {
+            return Err((
+                None,
+                "the working tree changed since the review: review what you changed again".into(),
+            ));
+        }
+        let asked: Vec<(String, Vec<String>)> = if per_library {
+            mine.parts
+                .iter()
+                .map(|p| (p.message.clone(), p.files.clone()))
+                .collect()
+        } else {
+            vec![(
+                mine.message.clone(),
+                r.files.iter().map(|f| f.path.clone()).collect(),
+            )]
+        };
+        if asked.iter().all(|(_, f)| f.is_empty()) {
+            return Err((None, "nothing to commit: the working tree is HEAD".into()));
+        }
+        let mut out = Vec::new();
+        for (i, (message, files)) in asked.into_iter().enumerate() {
+            let message = edited
+                .iter()
+                .rev()
+                .find(|(k, _)| *k == i)
+                .map_or(message, |(_, m)| m.clone());
+            if message.lines().next().is_none_or(|l| l.trim().is_empty()) {
+                return Err((
+                    Some("message"),
+                    "a commit message begins with a line saying what it does".into(),
+                ));
+            }
+            out.push((message, files));
+        }
+        Ok((then.head.clone(), out))
     }
 }
 
@@ -113,7 +240,13 @@ pub(crate) fn run(
         .cache
         .canonicalize()
         .map_err(|e| format!("the review cache: {e}"))?;
-    let sides = git::fetch(&ask.place.root, &ask.pr, &cache, line)?;
+    let (sides, working) = match &ask.of {
+        Of::Pull(pr) => (git::fetch(&ask.place.root, pr, &cache, line)?, None),
+        Of::WorkingTree { .. } => {
+            let (sides, changed) = git::working(&ask.place.root, &cache, line)?;
+            (sides, Some(changed))
+        }
+    };
     step(1);
     stop()?;
     line(format!(
@@ -133,6 +266,34 @@ pub(crate) fn run(
     inputs.xrefs_cache = Some(cache.join("xrefs"));
     let base = open_side(&inputs, &sides.base_dir, &base_library, "base")?;
     let head = open_side(&inputs, &sides.head_dir, &library, "head")?;
+    // ATL-72: PS5's files changed, each side opened on PS5 too (the base may have none).
+    let other: BTreeSet<String> = sides
+        .files
+        .iter()
+        .filter_map(|f| mine::of_file(&f.path))
+        .filter(|(p, _)| p == OTHER)
+        .map(|(_, l)| l)
+        .collect();
+    let ps5 = if other.is_empty() {
+        None
+    } else {
+        let on = Inputs {
+            platform: Some(OTHER.to_string()),
+            ..inputs.clone()
+        };
+        let open = |dir: &Path, shown: &str| -> Result<App, String> {
+            let measured = atlas_generate::generate::measured_libraries(&dir.join("measured/ps5"));
+            let library = other
+                .iter()
+                .find(|l| measured.contains(*l))
+                .cloned()
+                .or_else(|| measured.into_iter().next())
+                .ok_or_else(|| format!("the {shown} side measures no library on PS5"))?;
+            open_side(&on, dir, &library, shown)
+        };
+        let head = open(&sides.head_dir, "head")?;
+        Some((open(&sides.base_dir, "base").ok(), head, other))
+    };
     step(3);
     stop()?;
     let touched: Vec<String> = sides.files.iter().map(|f| f.path.clone()).collect();
@@ -144,20 +305,39 @@ pub(crate) fn run(
         .collect();
     let mut found: Vec<ReviewCheck> = vec![checks::files(&sides.files, &refused)];
     line("checking each side".into());
-    found.push(checks::contradictions(
-        (&base, &sides.base_dir),
+    let mut check = checks::contradictions(
+        atlas_format::conventions::DEFAULT_PLATFORM,
+        (Some(&base), &sides.base_dir),
         (&head, &sides.head_dir),
         &changed.libraries,
         &sides.files,
         &changed.unreadable,
-    ));
+    );
+    if let Some((b, h, libraries)) = &ps5 {
+        let on = checks::contradictions(
+            OTHER,
+            (b.as_ref(), &sides.base_dir),
+            (h, &sides.head_dir),
+            libraries,
+            &[],
+            &[],
+        );
+        check = checks::merged(check, on, OTHER);
+    }
+    found.push(check);
     step(4);
     stop()?;
     line("generating include/ and man/ from each side".into());
-    found.push(checks::generated(
-        &checks::outputs(&base),
-        &checks::outputs(&head),
-    ));
+    let mut generated = checks::generated(&checks::outputs(&base), &checks::outputs(&head));
+    if let Some((b, h, _)) = &ps5 {
+        let before = match b {
+            Some(b) => checks::outputs(b),
+            None => Err("HEAD measures nothing on PS5".to_string()),
+        };
+        let on = checks::generated(&before, &checks::outputs(h));
+        generated = checks::merged(generated, on, OTHER);
+    }
+    found.push(generated);
     step(5);
     stop()?;
     line("measured/ and the console's runs".into());
@@ -171,10 +351,22 @@ pub(crate) fn run(
     stop()?;
     found.push(checks::hardware(&sides.files, &sides.head_dir));
     step(6);
+    // A side's path as a job's lines say it from the home (`~/…`) is taken off too.
+    let home = ask.place.home.as_deref();
+    let tilde = |p: &Path| {
+        home.and_then(|h| p.strip_prefix(h).ok())
+            .map(|r| format!("~/{}/", r.display()))
+    };
     let shown = |s: String| {
-        s.replace(&format!("{}/", sides.head_dir.display()), "")
-            .replace(&format!("{}/", sides.base_dir.display()), "")
-            .replace(&cache.display().to_string(), "<review cache>")
+        let mut s = s
+            .replace(&format!("{}/", sides.head_dir.display()), "")
+            .replace(&format!("{}/", sides.base_dir.display()), "");
+        for dir in [&sides.head_dir, &sides.base_dir] {
+            if let Some(t) = tilde(dir) {
+                s = s.replace(&t, "");
+            }
+        }
+        s.replace(&cache.display().to_string(), "<review cache>")
     };
     for c in &mut found {
         c.said = shown(std::mem::take(&mut c.said));
@@ -193,8 +385,12 @@ pub(crate) fn run(
     } else {
         Verdict::Reject { why }
     };
+    let pr = match &ask.of {
+        Of::Pull(pr) => pr.trim().to_string(),
+        Of::WorkingTree { .. } => atlas_api::WORKING_TREE.to_string(),
+    };
     let mut review = Review {
-        pr: ask.pr.trim().to_string(),
+        pr,
         head: sides.head.clone(),
         base: sides.base.clone(),
         verdict,
@@ -202,8 +398,18 @@ pub(crate) fn run(
         changes: changed.changes,
         files: sides.files.clone(),
         summary: String::new(),
+        mine: None,
     };
-    review.summary = summary(&review);
+    match (&ask.of, &working) {
+        (Of::WorkingTree { unsaved }, Some(changed)) => {
+            let mut m = mine::mine(&review.changes, &review.files);
+            m.unsaved = unsaved.clone();
+            m.outside = changed.outside.clone();
+            review.summary = m.message.clone();
+            review.mine = Some(m);
+        }
+        _ => review.summary = summary(&review),
+    }
     line(review.verdict.words());
     Ok(Made {
         review,
@@ -211,6 +417,8 @@ pub(crate) fn run(
         head,
         base_dir: sides.base_dir,
         head_dir: sides.head_dir,
+        working,
+        ps5: ps5.map(|(b, h, _)| (b, h)),
     })
 }
 
@@ -301,8 +509,31 @@ impl Held {
     }
 
     fn detail_of(&self, change: &ReviewChange) -> ReviewDetail {
-        let (base, head) = (&self.made.base, &self.made.head);
         let mut notes = Vec::new();
+        // ATL-72: a change of PS5's files is shown from the sides opened on PS5.
+        let (base, head) = match (change.library.split_once('/'), &self.made.ps5) {
+            (Some((p, _)), Some((Some(b), h))) if p == OTHER => (b, h),
+            (Some((p, _)), _) if p == OTHER => {
+                return ReviewDetail {
+                    change: change.id,
+                    header: Vec::new(),
+                    manual: Vec::new(),
+                    c: Vec::new(),
+                    notes: vec!["HEAD measures nothing on PS5: there is no before to show".into()],
+                };
+            }
+            _ => (&self.made.base, &self.made.head),
+        };
+        // ATL-72: a set of functions has no header of its own.
+        if change.kind == atlas_api::ChangeKind::Set {
+            return ReviewDetail {
+                change: change.id,
+                header: Vec::new(),
+                manual: Vec::new(),
+                c: Vec::new(),
+                notes: vec!["a set of functions is of no one library: no header of its own".into()],
+            };
+        }
         let library = change.library.rsplit('/').next().unwrap_or(&change.library);
         let headers = |side: &App| {
             side.with_preview(|p, g| {
@@ -404,6 +635,15 @@ impl Held {
                 change.kind.words()
             ));
         }
+        // What could not be shown names a side's file from the side's top.
+        let tops = [&self.made.base_dir, &self.made.head_dir];
+        let notes = notes
+            .into_iter()
+            .map(|n| {
+                tops.iter()
+                    .fold(n, |n, d| n.replace(&format!("{}/", d.display()), ""))
+            })
+            .collect();
         ReviewDetail {
             change: change.id,
             header,

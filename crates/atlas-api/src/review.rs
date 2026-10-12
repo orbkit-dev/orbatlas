@@ -5,17 +5,26 @@
 //! generated from each side, measured/ regenerated from the reviewer's store, a console run's
 //! klog and record held to its cut. Whole pull requests only: the verdict is the pull request's,
 //! and the summary is text the person copies, nothing sent anywhere.
+//!
+//! ATL-72: the working tree is a side too ([`crate::Job::ReviewChanges`]): HEAD against the saved
+//! files, the same checks, what they change per platform and library, and the commit it offers
+//! ([`crate::Job::Commit`]), made by git as the person.
 
 use serde::{Deserialize, Serialize};
 
 use crate::FunctionId;
 
+/// What a review of the working tree names as its pull request (ATL-72).
+pub const WORKING_TREE: &str = "working tree";
+
 /// The review of a pull request, as the Review view shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Review {
-    /// What was asked: a pull request's number, a branch or a commit, or another clone's path.
+    /// What was asked: a pull request's number, a branch or a commit, or another clone's path;
+    /// [`WORKING_TREE`] for the working tree.
     pub pr: String,
-    /// The pull request's head commit, and the merge base it is held to.
+    /// The pull request's head commit, and the merge base it is held to. For the working tree, the
+    /// base is HEAD and the head [`WORKING_TREE`] and the digest of its changed files.
     pub head: String,
     pub base: String,
     pub verdict: Verdict,
@@ -25,8 +34,76 @@ pub struct Review {
     pub changes: Vec<ReviewChange>,
     /// Every file it changes, as git says it (`A`, `M`, `D`, a rename's `R`).
     pub files: Vec<ChangedFile>,
-    /// The verdict, the checks and a note per change, as text to copy.
+    /// The verdict, the checks and a note per change, as text to copy; for the working tree, the
+    /// commit message ([`Mine::message`]).
     pub summary: String,
+    /// ATL-72: what a review of the working tree adds: the unsaved edits it leaves out, what the
+    /// saved files change per platform and library, the files outside the data, the commit it
+    /// offers and the commits made from it. None for a pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<Mine>,
+}
+
+/// ATL-72, Review what I changed: the working tree against HEAD.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mine {
+    /// The session's unsaved edits when it was reviewed, each as the history says it: not in the
+    /// review, which reads the files as saved.
+    pub unsaved: Vec<String>,
+    /// What the saved files change, platform by platform (PS4 first) and library by library; what
+    /// is of no one library last.
+    pub libraries: Vec<MineLibrary>,
+    /// Every file changed outside names/, annotations/, sets/, measured/, external/ and
+    /// orbatlas.toml: a commit is refused while there is one, and it is left alone.
+    pub outside: Vec<String>,
+    /// The commit message the review gives for one commit of every file: a short first line, then
+    /// a paragraph per library.
+    pub message: String,
+    /// One commit per library: each library's files and message, the files of no one library
+    /// (sets/, external/, orbatlas.toml) last.
+    pub parts: Vec<CommitPart>,
+    /// The commits made from this review, the first first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub committed: Vec<Committed>,
+}
+
+/// What the saved files change of one library on one platform: each list names the entries.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MineLibrary {
+    /// `ps4`, `ps5`; none for what is of no one library (sets/, external/, orbatlas.toml).
+    pub platform: Option<String>,
+    pub library: String,
+    /// Entries added or given a name: a function, a structure, an unexported function.
+    pub named: Vec<String>,
+    /// Entries whose return type or a type of theirs changed.
+    pub retyped: Vec<String>,
+    /// Entries marked ready.
+    pub ready: Vec<String>,
+    /// Entries taken across from the other platform (`from:`).
+    pub taken: Vec<String>,
+    /// annotations/ entries added or changed: the image's structures, globals, functions, locals.
+    pub annotated: Vec<String>,
+    /// Entries changed otherwise, or removed.
+    pub other: Vec<String>,
+    /// Its files the working tree changes.
+    pub files: Vec<String>,
+}
+
+/// One commit the review offers: what it is of (`PS4 libkernel`), its files and its message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommitPart {
+    pub of: String,
+    pub files: Vec<String>,
+    pub message: String,
+}
+
+/// A commit made from the review.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Committed {
+    pub commit: String,
+    /// Its message's first line.
+    pub subject: String,
+    pub files: usize,
 }
 
 /// The whole pull request taken or left: nothing in between.

@@ -1137,23 +1137,88 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
         std::os::unix::fs::symlink("/etc/hosts", &link).map_err(io(link.display()))?;
         Ok(())
     })?;
+    // ATL-72: the person's own identity, in the repository's configuration, which a commit from
+    // the review is made as; and where its first commit is, which opening it puts back.
+    review_git(&repo, &["config", "user.name", MINE_AUTHOR_NAME])?;
+    review_git(&repo, &["config", "user.email", MINE_AUTHOR_EMAIL])?;
+    review_git(&repo, &["update-ref", MINE_START, "HEAD"])?;
+    std::fs::create_dir_all(to.join(MINE_HOME)).map_err(io(MINE_HOME))?;
     Ok(to)
 }
 
-/// tiny's review project opened as the desktop opens a project.
-pub fn open_review(review: &Path, settings: &Settings) -> Result<App, String> {
-    let repo = review.join(REPO);
-    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
-    App::open(
-        inputs(settings),
-        Some(PathBuf::from(STORE)),
-        TINY,
-        REVIEW_ROOT,
+/// ATL-72: where the review project's first commit is kept, which [`open_review`] puts `main`
+/// back at; the home git is given for a commit from the review (no configuration of the
+/// machine's read), its date, and the identity the repository says.
+pub const MINE_START: &str = "refs/tiny/start";
+pub const MINE_HOME: &str = "home";
+pub const MINE_DATE: &str = "2026-10-12T12:00:00+00:00";
+pub const MINE_AUTHOR_NAME: &str = "Tiny Owner";
+pub const MINE_AUTHOR_EMAIL: &str = "tiny-owner@example.invalid";
+/// What the working tree of the review project changes, saved and not committed (ATL-72):
+/// sceTinyTakesPath's parameter named [`MINE_PARAM`], an entry taken out of sets/, and a file
+/// outside the data that is not tracked ([`MINE_UNTRACKED`]), which the review does not read.
+pub const MINE_PARAM: &str = "from_path";
+pub const MINE_UNTRACKED: &str = "notes-of-mine.txt";
+
+/// The review project's working tree as [`open_review`] leaves it: `main` at its first commit,
+/// every tracked file as that commit has it and nothing untracked under the data, then what the
+/// working tree changes (ATL-72) written.
+pub fn mine(repo: &Path) -> Result<(), String> {
+    review_git(repo, &["checkout", "--quiet", "main"])?;
+    review_git(repo, &["reset", "--quiet", "--hard", MINE_START])?;
+    let mut clean = vec!["clean", "-q", "-f", "-d", "--"];
+    clean.extend(
+        crate::commands::review::git::DATA
+            .iter()
+            .map(|d| d.trim_end_matches('/')),
+    );
+    review_git(repo, &clean)?;
+    edit_text(repo, &format!("names/{TINY}.yaml"), |t| {
+        t.replacen(
+            "\"name\": \"path\"",
+            &format!("\"name\": \"{MINE_PARAM}\""),
+            1,
+        )
+    })?;
+    edit_text(repo, &format!("sets/{SET}.list"), |t| {
+        t.lines()
+            .filter(|l| !l.starts_with(&format!("{TINY}:{TINY_PAGE} ")))
+            .map(|l| format!("{l}\n"))
+            .collect()
+    })?;
+    write(
+        &repo.join(MINE_UNTRACKED).display().to_string(),
+        "a note of the person's, never read by the review\n",
     )
 }
 
+/// tiny's review project opened as the desktop opens a project, its working tree as [`mine`]
+/// leaves it, a commit from its review given its own home and date.
+pub fn open_review(review: &Path, settings: &Settings) -> Result<App, String> {
+    let repo = review.join(REPO);
+    mine(&repo)?;
+    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
+    let home = review
+        .join(MINE_HOME)
+        .canonicalize()
+        .map_err(io(MINE_HOME))?
+        .display()
+        .to_string();
+    let mut inputs = inputs(settings);
+    inputs.git_env = vec![
+        ("HOME".into(), home.clone()),
+        ("XDG_CONFIG_HOME".into(), home),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+        ("GIT_AUTHOR_DATE".into(), MINE_DATE.into()),
+        ("GIT_COMMITTER_DATE".into(), MINE_DATE.into()),
+    ];
+    App::open(inputs, Some(PathBuf::from(STORE)), TINY, REVIEW_ROOT)
+}
+
 /// The jobs recorded of tiny's review project: a pull request every check passes, one that adds
-/// a contradiction, and one named as no pull request is.
+/// a contradiction, and one named as no pull request is; the working tree reviewed (ATL-72), and
+/// committed from its review (each after a review of it, `atlas_fake::replay::ask_jobs`): whole,
+/// one commit per library, and with a message whose first line is empty, which is refused.
 pub fn review_jobs() -> Vec<atlas_api::Job> {
     use atlas_api::Job;
     vec![
@@ -1163,6 +1228,19 @@ pub fn review_jobs() -> Vec<atlas_api::Job> {
         Job::Review { pr: PR_NAME.into() },
         Job::Review {
             pr: PR_CONTRADICTION.into(),
+        },
+        Job::ReviewChanges,
+        Job::Commit {
+            per_library: false,
+            edited: Vec::new(),
+        },
+        Job::Commit {
+            per_library: true,
+            edited: Vec::new(),
+        },
+        Job::Commit {
+            per_library: false,
+            edited: vec![(0, String::new())],
         },
     ]
 }

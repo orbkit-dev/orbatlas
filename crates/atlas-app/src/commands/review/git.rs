@@ -275,6 +275,267 @@ pub(crate) fn fetch(
     })
 }
 
+/// Where the data of a project lies (ATL-72): what Review what I changed reads of the working
+/// tree beside what git tracks, and the only files a commit from it may hold. A directory ends in
+/// `/`.
+pub(crate) const DATA: [&str; 6] = [
+    "names/",
+    "annotations/",
+    "sets/",
+    "measured/",
+    "external/",
+    "orbatlas.toml",
+];
+
+/// Whether `path`, relative to the project, is of the data ([`DATA`]).
+pub(crate) fn in_data(path: &str) -> bool {
+    DATA.iter().any(|d| {
+        if d.ends_with('/') {
+            path.starts_with(d)
+        } else {
+            path == *d
+        }
+    })
+}
+
+/// What the working tree changes from HEAD (ATL-72): every tracked file it changes, and every
+/// file git does not track under the data's directories (one ignored is not read); the files
+/// outside the data apart; and the digest of each file changed, so a commit can tell the working
+/// tree changed since.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Changed {
+    /// HEAD, the base.
+    pub head: String,
+    /// Every file of the data changed, as git says it (`A`, `M`, `D`, a link or a submodule said).
+    pub files: Vec<ChangedFile>,
+    /// Every tracked file changed outside the data.
+    pub outside: Vec<String>,
+    /// Each file changed, the data's and the others', with the sha256 of what it holds now
+    /// (none where it is removed or is not a plain file).
+    pub digest: Vec<(String, Option<String>)>,
+}
+
+impl Changed {
+    /// One digest of HEAD and every file changed: what names the working tree's side.
+    pub fn key(&self) -> String {
+        let mut text = self.head.clone();
+        for (path, d) in &self.digest {
+            text.push_str(&format!("\n{path}\t{}", d.as_deref().unwrap_or("-")));
+        }
+        atlas_shared::sha256(text.as_bytes())
+    }
+}
+
+/// The working tree of the project at `root` (the top of its repository) against its HEAD, read
+/// only: git takes no lock it would take for itself, runs no hook and no fsmonitor.
+pub(crate) fn working_changes(root: &Path) -> Result<Changed, String> {
+    let top = run(root, false, &["rev-parse", "--show-toplevel"])
+        .map(text)
+        .map_err(|_| {
+            "the project is not a git repository: a review needs its history".to_string()
+        })?;
+    let same = |a: &Path, b: &Path| a.canonicalize().ok() == b.canonicalize().ok();
+    if !same(Path::new(&top), root) {
+        return Err(
+            "the project is not the top of its git repository: a review reads its history".into(),
+        );
+    }
+    let head = text(run(
+        root,
+        false,
+        &["rev-parse", "--verify", "HEAD^{commit}"],
+    )?);
+    let tracked = run(
+        root,
+        false,
+        &[
+            "--no-optional-locks",
+            "diff",
+            "--raw",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "HEAD",
+            "--",
+        ],
+    )?;
+    let mut all = raw(&tracked);
+    let mut asked: Vec<&str> = vec![
+        "--no-optional-locks",
+        "ls-files",
+        "-z",
+        "--others",
+        "--exclude-standard",
+        "--",
+    ];
+    asked.extend(DATA.iter().map(|d| d.trim_end_matches('/')));
+    let untracked = run(root, false, &asked)?;
+    for path in untracked.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+        let path = String::from_utf8_lossy(path).to_string();
+        let link = std::fs::symlink_metadata(root.join(&path))
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false);
+        let status = if link { "A (a symbolic link)" } else { "A" };
+        all.push(ChangedFile {
+            status: status.into(),
+            path,
+        });
+    }
+    all.sort_by(|a, b| a.path.cmp(&b.path));
+    all.dedup_by(|a, b| a.path == b.path);
+    let mut out = Changed {
+        head,
+        ..Changed::default()
+    };
+    for f in all {
+        let at = root.join(&f.path);
+        let plain = std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_file());
+        let digest = if plain && !f.status.contains('(') {
+            let bytes = std::fs::read(&at).map_err(|e| format!("{}: {e}", f.path))?;
+            Some(atlas_shared::sha256(&bytes))
+        } else {
+            None
+        };
+        out.digest.push((f.path.clone(), digest));
+        if in_data(&f.path) {
+            out.files.push(f);
+        } else {
+            out.outside.push(f.path);
+        }
+    }
+    Ok(out)
+}
+
+/// The working tree's side laid out below `trees` (ATL-72): HEAD's files (`base_dir`, laid out),
+/// each linked to the base's own, with what `changed` changes written over them from the working
+/// tree at `root`; and what was not written, and why. Kept from an earlier review of the same
+/// files.
+pub(crate) fn working_laid_out(
+    root: &Path,
+    base_dir: &Path,
+    changed: &Changed,
+    trees: &Path,
+) -> Result<(PathBuf, Vec<String>), String> {
+    let key = changed.key();
+    let dir = trees.join(format!("working-{}", &key[..24]));
+    let mut refused = Vec::new();
+    let mut writes = Vec::new();
+    for f in &changed.files {
+        if f.status.contains('(') {
+            let what = if f.status.contains("link") {
+                "a symbolic link"
+            } else {
+                "a submodule"
+            };
+            refused.push(format!("{}: {what}, not written", f.path));
+            continue;
+        }
+        if !writable(&f.path) {
+            refused.push(format!("{}: a path this review does not write", f.path));
+            continue;
+        }
+        writes.push(f.path.clone());
+    }
+    if dir.join(DONE).is_file() {
+        return Ok((dir, refused));
+    }
+    let staging = trees.join(format!(
+        "working-{}.part-{}",
+        &key[..24],
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&staging);
+    linked(base_dir, &staging)?;
+    let _ = std::fs::remove_file(staging.join(DONE));
+    for path in &writes {
+        let (from, to) = (root.join(path), staging.join(path));
+        if to.exists() {
+            // A link to the base's file: taken away, never written through.
+            std::fs::remove_file(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+        }
+        let plain = std::fs::symlink_metadata(&from).is_ok_and(|m| m.file_type().is_file());
+        if !plain {
+            // Removed from the working tree: removed from its side.
+            continue;
+        }
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::copy(&from, &to).map_err(|e| format!("{path}: {e}"))?;
+    }
+    std::fs::write(staging.join(DONE), &key).map_err(|e| format!("{}: {e}", staging.display()))?;
+    if dir.exists() {
+        // A side another review left half made (no DONE): set aside, never written into.
+        let aside = trees.join(format!("working-{}.old-{}", &key[..24], std::process::id()));
+        std::fs::rename(&dir, &aside).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::rename(&staging, &dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok((dir, refused))
+}
+
+/// Every file below `from` linked at the same path below `to` (a hard link: the same
+/// filesystem; a copy where a link cannot be made). Only plain files and directories are walked.
+fn linked(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        if kind.is_dir() {
+            linked(&src, &dst)?;
+        } else if kind.is_file() && std::fs::hard_link(&src, &dst).is_err() {
+            std::fs::copy(&src, &dst).map_err(|e| format!("{}: {e}", src.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// The working tree reviewed (ATL-72): HEAD fetched into the review cache and laid out, the
+/// working tree's side laid out beside it, and what changed between them.
+pub(crate) fn working(
+    root: &Path,
+    cache: &Path,
+    line: &mut dyn FnMut(String),
+) -> Result<(Sides, Changed), String> {
+    let changed = working_changes(root)?;
+    let repo = bare(cache, root)?;
+    let root_arg = root.display().to_string();
+    line(format!("HEAD is {}", short(&changed.head)));
+    run(
+        &repo,
+        true,
+        &[
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            &root_arg,
+            &format!("+{}:refs/review/tip", changed.head),
+        ],
+    )?;
+    let trees = cache.join(repo.parent().and_then(Path::file_name).unwrap_or_default());
+    let (base_dir, _) = laid_out(&repo, &changed.head, &trees)?;
+    line(format!(
+        "{} file(s) of the data changed in the working tree, {} outside it",
+        changed.files.len(),
+        changed.outside.len()
+    ));
+    let (head_dir, refused) = working_laid_out(root, &base_dir, &changed, &trees)?;
+    let head = format!("{} {}", atlas_api::WORKING_TREE, short(&changed.key()));
+    Ok((
+        Sides {
+            base: changed.head.clone(),
+            head,
+            base_dir,
+            head_dir,
+            files: changed.files.clone(),
+            refused,
+        },
+        changed,
+    ))
+}
+
 /// A commit's first twelve digits.
 pub(crate) fn short(commit: &str) -> &str {
     &commit[..commit.len().min(12)]
@@ -297,6 +558,12 @@ fn changed(repo: &Path, base: &str, head: &str) -> Result<Vec<ChangedFile>, Stri
             head,
         ],
     )?;
+    Ok(raw(&out))
+}
+
+/// git's raw diff (`-z`) read: each file with its status, a link or a submodule on the new side
+/// said so.
+fn raw(out: &[u8]) -> Vec<ChangedFile> {
     let mut files = Vec::new();
     let mut parts = out.split(|b| *b == 0).filter(|p| !p.is_empty());
     while let Some(meta) = parts.next() {
@@ -316,7 +583,7 @@ fn changed(repo: &Path, base: &str, head: &str) -> Result<Vec<ChangedFile>, Stri
         };
         files.push(ChangedFile { status, path });
     }
-    Ok(files)
+    files
 }
 
 /// Whether `path` of a tree may be written below a side's directory: every part a plain name.

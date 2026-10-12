@@ -86,7 +86,11 @@ impl Form {
                 id: id.unwrap_or_default(),
             },
             Job::Review { pr } => Form::Review { pr },
-            Job::Measure { .. } | Job::Regenerate | Job::Find { .. } => return None,
+            Job::Measure { .. }
+            | Job::Regenerate
+            | Job::Find { .. }
+            | Job::ReviewChanges
+            | Job::Commit { .. } => return None,
         })
     }
 }
@@ -224,7 +228,7 @@ impl JobsView {
             return;
         }
         let finished = atlas.finish_job(run.started.id);
-        if finished.is_ok() && matches!(run.last.job, Job::Review { .. }) {
+        if finished.is_ok() && matches!(run.last.job, Job::Review { .. } | Job::ReviewChanges) {
             self.reviewed = true;
         }
         let finished = finished

@@ -220,3 +220,125 @@ fn review_is_read_only_and_says_so() {
     assert!(has(&h, atlas_ui::blocks::shell::SAVE));
     assert!(!has(&h, words::READ_ONLY_REVIEW));
 }
+
+/// The running job waited for to its end, and the window let settle.
+fn ended(h: &mut Harness<'_, AtlasUi>) -> JobState {
+    let mut state = None;
+    for _ in 0..400 {
+        state = h
+            .state()
+            .jobs
+            .ended
+            .as_ref()
+            .map(|e| e.progress.state.clone());
+        if state.is_some() && !h.state().jobs.running() {
+            break;
+        }
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    state.unwrap_or_else(|| panic!("no job ended: {:?}", h.state().status))
+}
+
+/// Review what I changed (ATL-72) from Review's queue, to its end.
+fn mine(h: &mut Harness<'_, AtlasUi>) {
+    let ask = if has(h, words::REVIEW_MINE_AGAIN) {
+        words::REVIEW_MINE_AGAIN
+    } else {
+        words::REVIEW_MINE
+    };
+    button(h, ask);
+    assert!(matches!(ended(h), JobState::Succeeded { .. }));
+}
+
+/// ATL-72: the working tree against HEAD: ready to commit, the unsaved edits it leaves out said,
+/// what it changes per library, Copy the summary giving a commit message. The control: a pull
+/// request's review offers no commit.
+#[test]
+fn what_i_changed_is_reviewed_with_its_tally_and_offers_a_commit() {
+    let mut h = over();
+    mine(&mut h);
+    assert!(h.state().shown(Tab::Review));
+    assert!(has(&h, words::READY_TO_COMMIT), "no verdict");
+    assert!(has(&h, words::MINE_BADGE));
+    assert!(has(&h, &words::unsaved_out(0)));
+    assert!(has(&h, "PS4 · libSceTiny"), "no tally row");
+    assert!(has(&h, "function sceTinyTakesPath (changed)"));
+    assert!(any_contains(&h, "HEAD "), "the base is HEAD");
+    assert!(h
+        .query_by_role_and_label(Role::TextInput, words::COMMIT_MESSAGE)
+        .is_some());
+    h.state_mut().status = None;
+    h.run_steps(2);
+    h.query_all_by_role_and_label(Role::Button, words::COPY_SUMMARY)
+        .next()
+        .expect("Copy the summary")
+        .click();
+    h.run_steps(1);
+    let copied = h.output().platform_output.commands.iter().any(
+        |c| matches!(c, egui::OutputCommand::CopyText(t) if t.starts_with("data: libSceTiny: 1 named\n\n")),
+    );
+    assert!(copied, "{:?}", h.output().platform_output.commands);
+    // Control: a pull request's review has no Commit.
+    review(&mut h, "pr/name");
+    assert!(!has(&h, words::COMMIT));
+    assert!(has(&h, words::READ_ONLY_REVIEW));
+}
+
+/// ATL-72: Commit runs as a job and the review then shows the commit made; one per library makes
+/// one each. The control: a message with no first line is refused beside Commit, nothing made.
+#[test]
+fn a_commit_is_made_from_the_review_and_shown_and_an_empty_message_is_refused() {
+    let mut h = over();
+    mine(&mut h);
+    // Control: the message emptied is refused in place.
+    type_into(&mut h, words::COMMIT_MESSAGE, "");
+    h.key_press(Key::Backspace);
+    h.run_steps(2);
+    button(&mut h, words::COMMIT);
+    assert!(
+        any_contains(&h, "a commit message begins with a line"),
+        "no refusal"
+    );
+    assert!(!has(&h, words::COMMITTED));
+    // The review's own message, committed.
+    mine(&mut h);
+    button(&mut h, words::COMMIT);
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(has(&h, words::COMMITTED), "no commit shown");
+    assert!(has(&h, "data: libSceTiny: 1 named"));
+    assert!(any_contains(&h, "· 2 files"));
+    // One per library: a commit each.
+    mine(&mut h);
+    assert!(
+        !has(&h, words::COMMITTED),
+        "a new review offers the commit again"
+    );
+    button(&mut h, words::COMMIT_PER_LIBRARY);
+    assert!(h.state().review.per_library, "one per library chosen");
+    assert!(h
+        .query_by_role_and_label(Role::TextInput, "commit message PS4 libSceTiny")
+        .is_some());
+    button(&mut h, words::COMMIT);
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(has(&h, "data: PS4 libSceTiny: 1 named"));
+    assert!(any_contains(&h, "data: other files"));
+}
+
+/// ATL-72: Review what I changed is in the palette and in Project too.
+#[test]
+fn review_what_i_changed_is_in_the_palette_and_in_project() {
+    let mut h = over();
+    support::command(&mut h, words::REVIEW_MINE);
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(has(&h, words::READY_TO_COMMIT));
+    // Control: Project's button starts the same review.
+    let mut h = over();
+    h.state_mut().show_tab(Tab::Project);
+    h.run_steps(3);
+    assert!(!has(&h, words::READY_TO_COMMIT));
+    button(&mut h, words::REVIEW_MINE);
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(h.state().shown(Tab::Review));
+    assert!(has(&h, words::READY_TO_COMMIT));
+}

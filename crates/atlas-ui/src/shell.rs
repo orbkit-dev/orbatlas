@@ -109,6 +109,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.header-file", "The whole header", Group::Go),
     // ATL-51: a pull request of the data reviewed, apart from the working tree.
     def("file.review", "Review a pull request…", Group::Go),
+    // ATL-72: the working tree against HEAD, and a commit made from it.
+    def("file.review-mine", "Review what I changed", Group::Go),
     def("view.review", "Review", Group::Go),
     def("go.back", "Back to where you came from", Group::Go),
     // ATL-39: the function shown, or the unexported function the token is, named and typed.

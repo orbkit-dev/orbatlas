@@ -60,6 +60,14 @@ written over unasked: it is named the same way, and its edits stay. **Write mine
 again, writing your version over that file alone; Esc leaves the other version on disk. A save that could not be asked at all is said under Save as *Not saved*, why, and
 *Your edits are still here, unsaved, waiting for you.*; **Keep editing**, or Esc, puts it away.
 
+## What you saved, and committing it
+
+A save writes files; it commits nothing. **Review what I changed** (in Review, in
+[Project](project.md) and in the palette) shows what your saved files change from the project's
+`HEAD`, checked as a pull request is, and commits them as you, with a message made of what you
+named: [review.md](review.md#reviewing-what-you-changed-and-committing-it). Unsaved edits are not
+in it, and it says how many there are: save first.
+
 ## Leaving with unsaved edits
 
 Leaving a project with unsaved edits asks first. That happens when you use the window's close

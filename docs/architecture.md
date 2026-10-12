@@ -78,7 +78,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the
-  generation and the C go through one path), a library's C searched (ATL-59.12: Find over the
+  generation and the C go through one path); ATL-72: the working tree reviewed against HEAD (`ReviewChanges`, its saved files only, the session's unsaved edits named and left out, `Review::mine` what they change per platform and library and the commit messages) and committed from it (`Commit`: git in the project as the person, his identity and hooks, only the files reviewed, refused while a check fails, HEAD or a file moved since, or a file outside the data is changed), a library's C searched (ATL-59.12: Find over the
   whole library; the job reads the C on its own thread with a decomp of its own, reusing the C the
   session read, and the C it reads is kept by the session when it is finished; it runs beside any
   other job, changes nothing, keeps the revision, and `library_find` answers it). A job is started against a revision (`start_job`), watched through its `JobWatch`
