@@ -326,7 +326,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `compare::facts_on_both`), the measurements compared once until a job or a selection
   (`Held::other_facts`); `Atlas::platform_code` a function's C on both, aligned by the firmware
   comparison's own `compare::code_rows`, the other platform's image decompiled told this
-  session's names. The context line's `PlatformPick` offers Compare with; the comparison takes
+  session's names. The context line's `PlatformPick` offers Compare with, and the palette Compare with PS5 or PS4
+  (ATL-71, where the project holds that platform and the session is on the other); the comparison takes
   Functions' columns (`views::platforms`, the `Firmware` board's blocks: the banner,
   `CompareList` with each row's facts on both, `InfoCard`s, `CodeCompare`) and takes the other
   platform's entry with `Edit::Take` by the step card's `SideTake`.

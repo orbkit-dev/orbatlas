@@ -677,6 +677,15 @@ impl AtlasUi {
         self.views.as_ref()
     }
 
+    /// ATL-71: whether the library open can be compared with `platform`: the project holds it and
+    /// the session is on another.
+    fn comparable(&self, platform: &str) -> bool {
+        self.library().is_some()
+            && self.atlas.project(self.atlas.revision()).is_ok_and(|p| {
+                p.platform != platform && p.platforms.iter().any(|h| h.platform == platform)
+            })
+    }
+
     /// Whether the command `id` can run now.
     pub fn enabled(&self, id: &str) -> bool {
         let token = self.sel.token.is_some();
@@ -705,6 +714,9 @@ impl AtlasUi {
             "view.both" | "view.manual" | "view.freebsd" => self.sel.function.is_some(),
             "go.next-function" => self.library().is_some(),
             "view.firmware" | "view.shortcuts" => true,
+            "view.compare-ps5" | "view.compare-ps4" => {
+                self.comparable(&id["view.compare-".len()..])
+            }
             "view.preview" => self.previewer.is_some(),
             "view.queue" => self.workspace.queue().is_some() && !self.workspace.fixed_queue(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
@@ -792,6 +804,11 @@ impl AtlasUi {
             }
             "view.shortcuts" => self.sheet = true,
             "view.firmware" => self.versions_open = true,
+            "view.compare-ps5" | "view.compare-ps4" => {
+                self.platform_compare = Some(id["view.compare-".len()..].to_string());
+                self.platforms_view = views::platforms::PlatformsView::default();
+                self.show_tab(Tab::Functions);
+            }
             "go.next-function" => self.next_function(),
             "edit.undo" => edit(self, Edit::Undo),
             "edit.redo" => edit(self, Edit::Redo),

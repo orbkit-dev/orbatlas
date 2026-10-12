@@ -116,7 +116,7 @@ measures of it in short (*PS4 at least 2 arguments, a 32-bit return · PS5 …*)
 picked shows *What the code measures otherwise* (each fact that differs with its value on each
 platform), *What both measure alike*, the other platform's entry with **Take PS5's entry** as the
 step card offers it, and its C on both side by side, aligned (**Hide PS5** folds it to one
-column). The context line says `· beside PS5`.
+column). The context line says `· beside PS5`. The palette's **Compare with PS5** (or PS4) opens the same.
 
 The firmwares:
 

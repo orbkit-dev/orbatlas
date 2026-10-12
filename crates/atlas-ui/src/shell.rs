@@ -93,6 +93,9 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.header", "The header in the result", Group::Show),
     // ATL-55.11, board `Firmware`: another firmware, for reading only, or compared.
     def("view.firmware", "Another firmware…", Group::Show),
+    // ATL-71: the library on PS4 beside PS5, as the context line's Compare with opens it.
+    def("view.compare-ps5", "Compare with PS5", Group::Show),
+    def("view.compare-ps4", "Compare with PS4", Group::Show),
     def("view.shortcuts", "Keyboard shortcuts", Group::Show),
     def("view.palette", "Find or do anything…", Group::Show),
     // ATL-55.11, board `Palette`: the next function of the person's move.

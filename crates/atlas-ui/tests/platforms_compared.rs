@@ -226,3 +226,41 @@ fn an_entry_changed_since_it_was_taken_is_taken_again_from_the_comparison() {
         "offered again once taken"
     );
 }
+
+/// `query` typed into the palette of `h` and Enter pressed.
+fn palette(h: &mut H, query: &str) {
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::K);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+        .type_text(query);
+    h.run_steps(4);
+    h.key_press(Key::Enter);
+    h.run_steps(8);
+}
+
+/// ATL-71: the palette's Compare with PS5 opens the comparison the context line's pick opens, and
+/// on PS5 Compare with PS4 does. The controls: the session's own platform is not offered, and a
+/// project of one platform offers neither.
+#[test]
+fn the_palette_opens_the_comparison_with_the_other_platform() {
+    let mut h = window("ps4", FROM_PS5, None);
+    assert!(!h.state().enabled("view.compare-ps4"), "its own platform");
+    palette(&mut h, "Compare with PS5");
+    assert_eq!(h.state().platform_compare.as_deref(), Some("ps5"));
+    assert!(
+        has(&h, "PS4 11.00 beside PS5 7.00"),
+        "the comparison is not open"
+    );
+    shot(&mut h, "palette-compare");
+    let mut h = window("ps5", FROM_PS5, None);
+    palette(&mut h, "Compare with PS4");
+    assert_eq!(h.state().platform_compare.as_deref(), Some("ps4"));
+    // Control: a project of PS4 alone (atlas_fake::Fake::stale), nothing to compare with.
+    let mut app = AtlasUi::new(Box::new(Fake::stale()));
+    app.show_tab(Tab::Code);
+    let mut h = support::harness_of(app);
+    h.run_steps(6);
+    assert!(!h.state().enabled("view.compare-ps5"));
+    palette(&mut h, "Compare with PS5");
+    assert_eq!(h.state().platform_compare, None);
+}
