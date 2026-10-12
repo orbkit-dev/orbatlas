@@ -25,6 +25,16 @@ impl Tree {
     /// The tree with `arity` as the function's integer bounds, and `params` in its entry where
     /// given (a YAML line of the entry, `  params: []`).
     fn new(name: &str, arity: Value, params: Option<&str>) -> Tree {
+        Tree::with(name, arity, params, |_| {})
+    }
+
+    /// [`Tree::new`], with `change` made to the function's record.
+    fn with(
+        name: &str,
+        arity: Value,
+        params: Option<&str>,
+        change: impl FnOnce(&mut Value),
+    ) -> Tree {
         let dir = std::env::temp_dir().join(format!(
             "orbatlas-no-arguments-{name}-{}",
             std::process::id()
@@ -39,6 +49,7 @@ impl Tree {
         .expect("JSON");
         record["arity"] = arity;
         record["classes"] = json!([]);
+        change(&mut record);
         measured["functions"][nid(F)] = record;
         std::fs::write(dir.join("measured/libSceIme.json"), measured.to_string()).expect("write");
         let names = format!(
@@ -233,4 +244,86 @@ fn removing_the_last_parameter_keeps_void_only_where_the_count_is_zero() {
     let mut wb = tree.wb();
     wb.session.remove_param(&n, 0).expect("removed");
     assert_eq!(None, wb.session.names()["functions"][0].get("params"));
+}
+
+/// The record with no float and no stack ceiling measured (sceKernelRename's in orbdata, ATL-54),
+/// and `floor` as the float or stack floor where given.
+fn no_ceilings(floor: Option<(&'static str, u64)>) -> impl FnOnce(&mut Value) {
+    move |record: &mut Value| {
+        let r = record.as_object_mut().expect("a record");
+        r.remove("float_arity");
+        r.remove("stack_arity");
+        if let Some((key, value)) = floor {
+            r.insert(
+                key.into(),
+                json!({"floor": {"value": value, "source": "a test", "assumes": "a test",
+                                 "method": "a test", "task": "ABI-38"}}),
+            );
+        }
+    }
+}
+
+/// ATL-78 (decision-15 amended): 0 chosen within the bounds, with its source, settles the float
+/// and stack argument counts too, where nothing measures them: the header writes `(void)`, the
+/// ready step carries nothing left out, the mark is taken and check is clean. The controls: before
+/// the choice the header claims nothing; a float or a stack floor above 0 refuses the 0 (and
+/// `(void)` on a count measured 0), naming the measurement, and nothing is written.
+#[test]
+fn zero_chosen_settles_every_kind_of_argument() {
+    let tree = Tree::with("chosen-every", json!({}), None, no_ceilings(None));
+    let mut wb = tree.wb();
+    let n = nid(F);
+    assert_eq!(
+        "int sceKernelRename();",
+        wb.session.declaration(&n).expect("declared").text(),
+        "the control: before the choice"
+    );
+    let committed = wb
+        .commit(On::Function(&n), Target::Arity, "0")
+        .expect("within");
+    let (then, _) = committed.then.expect("its source is asked for");
+    wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
+    assert_eq!(
+        "int sceKernelRename(void);",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+    assert_eq!(None, writes_less(&wb, &n));
+    wb.toggle_ready(&n).expect("the header writes all of it");
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+
+    for (key, what) in [("float_arity", "float"), ("stack_arity", "stack")] {
+        let tree = Tree::with(
+            &format!("seen-{what}"),
+            json!({}),
+            None,
+            no_ceilings(Some((key, 1))),
+        );
+        let mut wb = tree.wb();
+        let refused = wb
+            .commit(On::Function(&n), Target::Arity, "0")
+            .expect_err("a floor above 0");
+        assert!(
+            refused.contains(&format!("the measured {what} floor 1")),
+            "{refused}"
+        );
+        assert_eq!(None, wb.session.names()["functions"][0].get("arity"));
+        assert_eq!(None, wb.session.names()["functions"][0].get("params"));
+        // Control: another count is taken over the same measurement.
+        wb.commit(On::Function(&n), Target::Arity, "2")
+            .expect("within");
+
+        let tree = Tree::with(
+            &format!("measured-{what}"),
+            none_measured(),
+            None,
+            no_ceilings(Some((key, 1))),
+        );
+        let mut wb = tree.wb();
+        let refused = wb.session.declare_no_arguments(&n).expect_err("seen");
+        assert!(
+            refused.0.contains(&format!("the measured {what} floor 1")),
+            "{}",
+            refused.0
+        );
+    }
 }

@@ -104,7 +104,15 @@ pub struct App {
     /// ATL-59.12: what each Find over a library found, by the revision it was found at, the last
     /// few kept.
     found: RefCell<Vec<(Revision, atlas_api::LibraryFound)>>,
+    /// ATL-78: the libraries the project's progress said are computing, their marks not built
+    /// for the revision they are at: the next ask builds one of them.
+    announced: RefCell<BTreeSet<String>>,
+    /// ATL-78: each set's list as last counted, shown while a library of it is computing.
+    counted_sets: RefCell<BTreeMap<String, Result<atlas_api::FunctionList, String>>>,
 }
+
+/// Each library's marks, or why they cannot be built (ATL-78).
+pub(crate) type Rows = Vec<(String, Result<std::sync::Arc<crate::marks::Marks>, String>)>;
 
 /// Where a library's NIDs are exported among the platforms a project holds (ATL-66.5).
 pub(crate) struct OnWhere {
@@ -593,6 +601,8 @@ impl App {
             reads: RefCell::default(),
             review: None,
             found: RefCell::default(),
+            announced: RefCell::default(),
+            counted_sets: RefCell::default(),
         };
         // The transposition of what names/ carries started at once (ATL-53).
         app.with_preview(|_, _| ()).ok();
@@ -605,20 +615,63 @@ impl App {
         self
     }
 
-    /// Each library whose progress the project's summary computed again, in order (ATL-31): what
-    /// a test counts.
+    /// Each library whose progress (its marks, ATL-78) was computed again, in order (ATL-31):
+    /// what a test counts.
     pub fn progress_computed(&self) -> Vec<String> {
-        self.preview
-            .borrow()
-            .progressed
-            .lock()
-            .map_or_else(|e| e.into_inner().clone(), |p| p.clone())
+        let held = self.held.borrow();
+        held.workbench
+            .as_ref()
+            .map_or_else(Vec::new, |wb| wb.marks_of.borrow().clone())
     }
 
     /// Until the progress being computed is computed (ATL-31): what a test or a recording waits
-    /// for before it asks [`Atlas::progress`] again.
+    /// for before it asks [`Atlas::progress`] again. Every library's marks are built (ATL-78).
     pub fn settle_progress(&self) {
         self.preview.borrow_mut().settle();
+        if self.library.is_some() {
+            if let Ok(Ok(libraries)) = self.with_preview(|p, g| p.libraries(g)) {
+                self.library_rows(&libraries, true);
+            }
+        }
+    }
+
+    /// ATL-78: each of `libraries` counted by the session's marks, as its queue counts it (the one
+    /// source), or why it cannot be; and those whose marks are not built for the revision they are
+    /// at, each shown meanwhile as last built, if ever. An ask builds none it has not said is
+    /// computing, so it answers at once after an edit, and of those it has, one (`all`: every
+    /// one), so the worker a front end asks on is held for one library at a time.
+    pub(crate) fn library_rows(&self, libraries: &[String], all: bool) -> (Rows, Vec<String>) {
+        let mut held = self.held.borrow_mut();
+        let mut announced = self.announced.borrow_mut();
+        let (mut rows, mut computing) = (Vec::new(), Vec::new());
+        let mut build = true;
+        for library in libraries {
+            let kept = held
+                .workbench
+                .as_ref()
+                .and_then(|wb| wb.kept_marks(library));
+            if let Some((m, true)) = kept {
+                announced.remove(library);
+                rows.push((library.clone(), Ok(m)));
+                continue;
+            }
+            if all || (build && announced.contains(library)) {
+                build = false;
+                announced.remove(library);
+                let built = held
+                    .workbench(library)
+                    .map(|wb| wb.marks())
+                    .map_err(|r| r.to_string());
+                rows.push((library.clone(), built));
+                continue;
+            }
+            announced.insert(library.clone());
+            computing.push(library.clone());
+            if let Some((m, _)) = kept {
+                rows.push((library.clone(), Ok(m)));
+            }
+        }
+        (rows, computing)
     }
 
     /// The same application, its names for `firmware` where one is given: the firmware its project

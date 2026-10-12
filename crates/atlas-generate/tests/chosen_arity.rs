@@ -395,9 +395,92 @@ fn a_chosen_typed_list_settles_the_float_and_stack_ceilings() {
     assert!(why.contains("no float ceiling"), "{why}");
 }
 
+/// ATL-78 (decision-15 amended): the integer count chosen, 0, within the bounds and sourced, with
+/// `params: []`, settles the float and stack ceilings too, as a person's reading that the function
+/// takes no argument: check is clean with nothing pending, the header declares
+/// `int sceKernelRename(void);`, and its note and the evidence say the bounds follow the count
+/// chosen, not a measurement. The controls: the same list with no arity chosen pends on both
+/// ceilings and claims nothing, `()`; a measured float or stack floor above 0 contradicts it.
+#[test]
+fn zero_chosen_settles_the_float_and_stack_ceilings() {
+    let measured = unbounded(|r| {
+        r.remove("arity");
+    });
+    let void = |arity: Option<Value>| {
+        let mut e = entry(arity);
+        e["params"] = json!([]);
+        names_with(e)
+    };
+    let with = void(Some(chosen(0)));
+    assert!(
+        support::check(&with, &measured).is_empty(),
+        "{:?}",
+        support::check(&with, &measured)
+    );
+    let report = support::report(&with, Some(&measured), None, &[]);
+    assert!(report.pending.is_empty(), "{:?}", report.pending);
+    let text = header_over(&measured, &with);
+    assert!(text.contains("int sceKernelRename(void);"), "{text}");
+    assert!(
+        text.contains("no float or stack argument: the chosen count 0's, not measured"),
+        "{text}"
+    );
+    let evidence = evidence_over(&measured, &with);
+    assert!(
+        evidence.contains(
+            "No float or stack argument: this follows from the argument count chosen, 0, a \
+             person's reading that the function takes no argument, not from a measurement \
+             (orbatlas decision-15)."
+        ),
+        "{evidence}"
+    );
+    let carried =
+        atlas_generate::generate::carried_declaration(&measured, &with, &nid(RENAME), None)
+            .expect("declared");
+    assert_eq!(None, carried.writes_less());
+
+    let without = void(None);
+    let pending: Vec<&str> = support::report(&without, Some(&measured), None, &[])
+        .pending
+        .into_iter()
+        .map(|f| f.code)
+        .collect();
+    for code in ["no-float-ceiling", "no-stack-ceiling"] {
+        assert!(pending.contains(&code), "{code} in {pending:?}");
+    }
+    assert!(header_over(&measured, &without).contains("int sceKernelRename();"));
+    let carried =
+        atlas_generate::generate::carried_declaration(&measured, &without, &nid(RENAME), None)
+            .expect("declared");
+    assert!(carried.writes_less().is_some());
+
+    let floor = json!({"floor": {"value": 1, "source": "a test", "assumes": "a test",
+                                  "method": "a test", "task": "ABI-38"}});
+    for (key, code) in [
+        ("float_arity", "fewer-floats-than-the-floor"),
+        ("stack_arity", "fewer-stack-than-the-floor"),
+    ] {
+        let seen = unbounded(|r| {
+            r.remove("arity");
+            r.insert(key.into(), floor.clone());
+        });
+        let codes: Vec<&str> = support::check(&with, &seen)
+            .into_iter()
+            .map(|f| f.code)
+            .collect();
+        assert!(codes.contains(&code), "{key}: {codes:?}");
+        assert!(names::arguments_seen(&seen["functions"][nid(RENAME)]).is_some());
+    }
+    assert_eq!(
+        None,
+        names::arguments_seen(&measured["functions"][nid(RENAME)])
+    );
+}
+
 /// ATL-54 AC1: only a sourced list of integer-class types settles anything. A `double`, a
-/// `long double`, a structure by value, a type no source backs, an empty list and no chosen arity
-/// each settle nothing, and more than six integer arguments settle the float bound alone. The
+/// `long double`, a structure by value, a type no source backs, an empty list with no arity
+/// chosen or one above 0, and no chosen arity each settle nothing, and more than six integer
+/// arguments settle the float bound alone; an empty list with 0 chosen settles both (ATL-78). The
 /// control is the sourced `const char *` list, which settles both.
 #[test]
 fn only_a_sourced_list_of_integers_and_pointers_settles_the_bounds() {
@@ -411,7 +494,12 @@ fn only_a_sourced_list_of_integers_and_pointers_settles_the_bounds() {
     let list = [typed("const char *"), typed("int")];
     assert_eq!(both, names::list_settles(&list, Some(2), &sizes));
     assert_eq!(none, names::list_settles(&list, None, &sizes));
-    assert_eq!(none, names::list_settles(&[], Some(0), &sizes));
+    // ATL-78: an empty list settles both with 0 chosen, and nothing with no arity chosen or
+    // another.
+    assert_eq!(both, names::list_settles(&[], Some(0), &sizes));
+    assert_eq!(none, names::list_settles(&[], None, &sizes));
+    assert_eq!(none, names::list_settles(&[], Some(1), &sizes));
+    assert_eq!(none, names::list_settles(&list, Some(0), &sizes));
     for spelling in [
         "double",
         "float",

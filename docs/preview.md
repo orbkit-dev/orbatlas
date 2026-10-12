@@ -70,16 +70,19 @@ The first site page asks every library once (on orbdata, as long as `atlas-cli s
 seconds); after an edit only the library edited is read again.
 
 The project's progress (each library's rows and mean, ATL-31) is atlas-api's `progress` query,
-apart from `project`, which stays cheap. It is the site index's numbers from the same parts: each
-library's image and progress (`reader::measured`, what a `Part` holds), kept by the library's
-revision, unsaved edits included. Nothing is read from include/, and no header or manual page is
-generated for it. The libraries whose revision moved are computed on a thread of their own, the
-libraries a flow reaches read once for them all (`progress::OnDisk`), so the query answers at
-once: what it had before, and which libraries are still `computing`. atlas-ui asks it after every
-other query the worker has, asks it again every 250 ms while something is computing, and the
-project view shows a library computing dimmed, its old progress beside "computing…". On orbdata
-the first computation takes about 2.5 seconds and an edit of libkernel about 0.6 seconds more,
-neither on the worker.
+apart from `project`, which stays cheap. Each library is counted from the session's marks (ATL-78),
+the function list's own: its row is the tally of its queue's groups, and a set's the tally of its
+list's, unsaved edits included; one source, so a row never says other than the queue. Nothing is
+read from include/, and no header or manual page is generated for it. A library whose marks are
+not built for its revision is `computing`, shown meanwhile as last built: the ask that finds it so
+builds nothing, the next builds one such library, and the function list builds the open one's as
+it does anyway; a set is listed once none of its libraries is computing, its last count shown
+until then. So the query answers at once after an edit, and the worker is held for one library at
+a time. atlas-ui asks it after every other query the worker has, asks it again every 250 ms while
+something is computing, and the project view shows a library computing dimmed, its old progress
+beside "computing…". On orbdata (22 libraries) the first ask answers in about 1 ms, every library
+is counted in about 1.8 seconds, an ask after an edit of libkernel answers in about 1 ms, and
+libkernel's marks are built by its list (0.7 to 0.8 seconds) as without the progress.
 
 ## The window
 

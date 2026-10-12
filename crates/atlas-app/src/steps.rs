@@ -1304,7 +1304,8 @@ fn can(kind: Kind, form: bool) -> &'static str {
     match kind {
         Kind::Arity => {
             "A person may choose the arity, with a source, and type every parameter as an integer \
-             or a pointer, with a source (decision-39, orbatlas decision-15)"
+             or a pointer, with a source, or choose 0 where it takes none (decision-39, orbatlas \
+             decision-15)"
         }
         Kind::Returns => "A person writes the return type, with its source",
         Kind::Param => "A person names and types it, with a source, from a reading of the code",

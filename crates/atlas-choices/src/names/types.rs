@@ -211,7 +211,9 @@ pub struct ListSettles {
 /// integer class as [`passing`] classifies it (a pointer, or a scalar of atlas-shared's sizes that
 /// is not a float), says there is no float argument; with at most six of them, none on the stack
 /// either. A float, a `long double`, an aggregate, a type this tool cannot size or a type no
-/// source backs settles nothing, and neither does an empty list: `(void)` stays a measurement's
+/// source backs settles nothing. An empty list settles both where the arity chosen is 0 (ATL-78,
+/// decision-15 amended: the person's reading that the function takes no argument is evidence of
+/// every kind), and nothing otherwise: a `(void)` with no arity chosen stays a measurement's
 /// claim (ps4-abi decision-14).
 pub fn list_settles(
     params: &[Value],
@@ -221,8 +223,7 @@ pub fn list_settles(
     let Some(n) = chosen else {
         return ListSettles::default();
     };
-    let typed = n > 0
-        && params.len() as u64 == n
+    let typed = params.len() as u64 == n
         && params.iter().all(|p| {
             passing(p["type"].as_str().unwrap_or(""), structures) == Some(Passing::Integer)
                 && backed_parts("param", p).contains("type")
@@ -231,6 +232,19 @@ pub fn list_settles(
         float: typed,
         stack: typed && n <= MAX_INTEGER_ARITY,
     }
+}
+
+/// The float or stack arguments `record` measures the function using, which no argument at all
+/// contradicts (ATL-78): `the measured float floor 1`, as a refusal of `(void)` names it.
+pub fn arguments_seen(record: &impl FunctionRecord) -> Option<String> {
+    let record = record.function();
+    [("float_arity", "float"), ("stack_arity", "stack")]
+        .into_iter()
+        .find_map(|(key, what)| {
+            floor_of(&record, key)
+                .filter(|f| *f > 0)
+                .map(|f| format!("the measured {what} floor {f}"))
+        })
 }
 
 /// What `entry`'s parameter list settles where its arity is settled ([`settled_arity`]) and it is

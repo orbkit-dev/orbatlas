@@ -51,9 +51,15 @@ pub fn of(
         .ok()
         .filter(|_| session.libc_declaration(nid).is_none())
         .map(|c| super::function::in_header(&c));
+    // ATL-78: the verdict ready's refusal rests on, decided here once, so the status line says it.
+    let writes_less = in_header
+        .is_some()
+        .then(|| writes_less(session, nid, open.clone()))
+        .flatten();
     let left_out = left_out(session, nid, open, none.is_some(), in_header.as_ref());
     FunctionResult {
         left_out,
+        writes_less,
         function: f.clone(),
         file: atlas_generate::generate::header_file(&f.library),
         header,

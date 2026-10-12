@@ -324,8 +324,14 @@ fn ready_names_each_part_the_header_would_leave_out_and_goes_to_its_fix() {
         &atlas_ui::blocks::step_card::label("How many arguments does it take?")
     ));
     assert_eq!(h.state().atlas.revision(), before, "the mark was sent");
-    // Control: without the fact, nothing names what the header leaves out.
+    // Control: without the fact, nothing names what the header leaves out: neither the card nor
+    // the result's status line, which says the same verdict (ATL-78).
     let mut r = Fake::tiny().recording().clone();
+    for (_, result) in &mut r.results {
+        if let Ok(result) = result {
+            result.writes_less = None;
+        }
+    }
     for s in &mut r.steps {
         for step in &mut s.steps {
             if let atlas_api::Reason::NotReady { writes_less, .. } = &mut step.reason {
@@ -389,6 +395,39 @@ fn a_function_with_no_argument_is_declared_void_from_its_not_ready_card() {
         &atlas_ui::blocks::step_card::label("Not ready yet")
     ));
     assert!(h.query_all_by_label_contains(declare).next().is_none());
+}
+
+/// ATL-78: the result's status line says the ready card's verdict, in its words: while ready is
+/// refused because the header claims nothing of sceTinyStateGet's arguments, the line says so and
+/// never that the header matches everything entered. The control: declared (void), the line says
+/// it matches.
+#[test]
+fn the_status_line_says_what_ready_says() {
+    let matches = format!("✓ {}", atlas_ui::blocks::result_panel::MATCHES);
+    let mut h = harness(NO_ARGUMENTS);
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("Not ready yet")
+    ));
+    let said = "The argument count is 0, and the header still claims nothing of the arguments. \
+                Declared (void), it says the function takes none.";
+    // Twice: the card's reason, and the status line in its words.
+    assert_eq!(
+        2,
+        h.query_all_by_label(said).count(),
+        "the line does not say it"
+    );
+    assert!(!has(&h, &matches), "the line says it matches everything");
+    h.get_by_role_and_label(Role::Button, atlas_ui::words::DECLARE_VOID)
+        .click();
+    h.run_steps(6);
+    assert!(
+        has(&h, &matches),
+        "declared (void), the line does not match"
+    );
+    assert_eq!(0, h.query_all_by_label(said).count());
 }
 
 /// The function of tiny's measured with no argument and named with no list (atlas-app's

@@ -558,24 +558,35 @@ impl Atlas for App {
         let sets_dir = crate::launch::under(&root, "sets");
         let platform = self.held.borrow().inputs.platform().to_string();
         let (sets, resolving) = self.with_preview(|p, _| p.sets(&root, &sets_dir, &platform))?;
+        // ATL-78: each library counted by the session's marks, as its queue counts it, unsaved
+        // edits included, and no generated header read from disk (orbdata holds none); one whose
+        // marks are not built for its revision is computing, shown as last built meanwhile.
+        let libraries = self.with_preview(|p, g| p.libraries(g))?.map_err(refused)?;
+        let (rows, computing) = self.library_rows(&libraries, false);
+        // A set is listed once none of its libraries is computing, so that its list builds no
+        // marks the libraries' rows wait for; until then it is shown as last counted, computing.
+        let waiting: BTreeSet<&str> = computing.iter().map(String::as_str).collect();
+        let mut counted = self.counted_sets.borrow_mut();
         let sets: Vec<(String, Result<FunctionList, String>)> = sets
             .into_iter()
-            .map(|(set, on)| {
-                let listed = on.and_then(|on| {
-                    self.members_list(&ListQuery::default(), &on, Vec::new())
-                        .map_err(|r| r.to_string())
-                });
-                (set, listed)
+            .filter_map(|(set, on)| {
+                let on = match on {
+                    Ok(on) => on,
+                    Err(why) => return Some((set, Err(why))),
+                };
+                if on.members.iter().any(|(l, _)| waiting.contains(l.as_str())) {
+                    return counted.get(&set).cloned().map(|l| (set, l));
+                }
+                let listed = self
+                    .members_list(&ListQuery::default(), &on, Vec::new())
+                    .map_err(|r| r.to_string());
+                counted.insert(set.clone(), listed.clone());
+                Some((set, listed))
             })
             .collect();
-        // ATL-31: from the session's names as they are now, unsaved edits included, by the
-        // preview's one path; each library computed again, on a thread of its own, only when its
-        // revision moved, and no generated header read from disk (orbdata holds none). Asked after
-        // the sets' lists, which open the libraries they list, so that each is computed at the
-        // revision it is open at.
-        let summary = self.with_preview(|p, g| p.summary(g))?.map_err(refused)?;
-        let mut p = project::progress(&summary, &sets);
-        // Asked again while a set is still being resolved, as a library still being computed is.
+        let mut p = project::progress(&rows, computing, &sets);
+        // Asked again while a set is still being resolved, as a library still being computed is
+        // (a set waiting on a library is asked again with it).
         p.computing.extend(resolving);
         Ok(p)
     }

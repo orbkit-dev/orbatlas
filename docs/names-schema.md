@@ -103,8 +103,12 @@ ceiling, or a chosen `arity: {value: 0, sources: [...]}`. The app writes it in o
 (`Edit::NoArguments`) only where the count is so settled, and with the chosen 0 itself; it
 takes it away again where another count is chosen or the choice is cleared, unless the
 measurement says 0. check holds it to the measured bounds as any fixed list: below a floor it
-is `fewer-than-the-floor`, and where the float or the stack ceiling is not measured 0 it waits
-(option D: an empty list settles neither, decision-15).
+is `fewer-than-the-floor`. Where the float or the stack ceiling is not measured 0, the chosen 0
+settles both, as a person's reading that the function takes no argument of any kind (ATL-78,
+decision-15 amended); a measured float or stack floor above 0 contradicts it
+(`fewer-floats-than-the-floor`, `fewer-stack-than-the-floor`), and the app refuses the 0 naming
+that floor. A measured 0 with no list chosen waits there (option D: an empty list with no arity
+chosen settles neither).
 
 ## An errno-wrapper's ERRORS, entry by entry (ATL-57, decision-17)
 

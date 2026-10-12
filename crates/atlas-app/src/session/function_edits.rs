@@ -629,6 +629,15 @@ impl Session {
                 arity_offer(&record)
             ));
         }
+        // ATL-78: 0 chosen says no argument of any kind (decision-15 amended), which a float or
+        // stack argument the function was seen using contradicts.
+        if let Some(seen) = (n == 0).then(|| names::arguments_seen(&record)).flatten() {
+            return refuse(format!(
+                "0 arguments contradicts {seen}: the function was seen using it, so it takes an \
+                 argument. A floor believed wrong is a measurement to fix, not a choice to \
+                 override (decision-15)"
+            ));
+        }
         entry.insert("arity".into(), json!({ "value": n }));
         // ATL-76: 0 chosen is no argument, declared `(void)` with the arity's source; another
         // count takes back the empty list a 0 chosen wrote, unless the measurement says 0.
@@ -671,6 +680,12 @@ impl Session {
                 "the count of arguments is not settled at 0, {}: `(void)` claims none, which \
                  only a measured count of 0, or 0 chosen within the bounds with its source, backs",
                 names::bounds_phrase(record)
+            ));
+        }
+        if let Some(seen) = names::arguments_seen(record) {
+            return refuse(format!(
+                "`(void)` claims no argument, which {seen} contradicts: the function was seen \
+                 using it (decision-15)"
             ));
         }
         let entry = self.function_mut(nid)?;

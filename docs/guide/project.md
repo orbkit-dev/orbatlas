@@ -28,11 +28,11 @@ orbsdk gets, what you are looking at and where the files are fill the result col
 
 ### The numbers, counted live
 
-Each library is counted from the session in memory, with your unsaved edits included, by the same
-code that writes the site's numbers. Nothing is read from generated headers on disk. After an edit,
-only the edited library is counted again, on a thread of its own. Meanwhile its row is dimmed and
-shows its numbers from before, and a line under the table says which libraries are being counted
-again. The window stays responsive the whole time.
+Each library is counted from the session in memory, with your unsaved edits included, as its
+Functions queue groups it: a row's numbers are its queue's groups, and a set's are its own queue's.
+Nothing is read from generated headers on disk. After an edit, only the edited library is counted
+again, one library at a time between the other answers. Meanwhile its row is dimmed and shows its
+numbers from before, and a line under the table says which libraries are being counted again.
 
 ## What orbsdk gets, what you are looking at, where the files are
 

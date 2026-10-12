@@ -838,6 +838,9 @@ pub struct Workbench {
     marks: RefCell<BTreeMap<String, Arc<Marks>>>,
     /// How many times the marks were built: once per change, never per request.
     pub marks_built: Cell<usize>,
+    /// The library of each build of the marks, in order (ATL-78: what the project's progress
+    /// counts is built, and a test counts it).
+    pub marks_of: RefCell<Vec<String>>,
     /// What is left of each function of the marks it was read for (ATL-55.6), per library.
     lefts: RefCell<LeftsOf>,
     /// What check says of the current library, for one revision of it (ATL-38): the marks' and the
@@ -895,6 +898,7 @@ impl Workbench {
             xrefs: None,
             marks: RefCell::new(Default::default()),
             marks_built: Cell::new(0),
+            marks_of: RefCell::new(Vec::new()),
             lefts: RefCell::new(Default::default()),
             faults: RefCell::new(None),
             entry: RefCell::new(None),

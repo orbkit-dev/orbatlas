@@ -20,9 +20,12 @@ marked amber. The C++ spelling of a declaration with unspecified arguments, `f(.
 into one line, which says how many lines it stands for and that all of them are in the file.
 
 Under the lines is the status: **Matches everything you entered**, or what the header leaves out
-and why. A list that waits for the exact argument count is the usual reason (*The argument list is
-left out until the argument count is settled.*): the header then claims nothing of the arguments,
-`f()` in C and `f(...)` in C++, until the count is settled. A function the header does not declare
+and why. Where ready is refused for what the header leaves out, the status says it in the ready
+card's words, from the same verdict: it never says the header matches while ready is refused. A
+list that waits for the exact argument count is the usual reason (*Argument 1 (int32_t mode) is
+not in the header, so it says less than you entered. The argument list is left out until the
+argument count is settled.*): the header then claims nothing of the arguments, `f()` in C and
+`f(...)` in C++, until the count is settled. A function the header does not declare
 says why (*Not declared until it has a name.*). While the next step's answer is tried (the
 after-preview below), a line under the status says **The change is checked when you apply it.**:
 the status is the result's as it is now, and the check of the change comes with Apply.
@@ -113,9 +116,13 @@ and that empty list is all the header waits for, the card says *The argument cou
 header still claims nothing of the arguments.* and its one button is **It takes no argument:
 declare it (void)**: one edit, after which the header writes `f(void)` and ready is taken.
 Choosing 0 in the argument count step writes the empty list with the count, its source the
-count's. A function whose floor is above 0 is never offered it, and `atlas-cli check` refuses a
-`params: []` written by hand below a floor (`fewer-than-the-floor`). Taking away the last argument
-leaves no list, which claims nothing, unless the count is 0: then it leaves `(void)`.
+count's, and settles the float and the stack arguments too: your reading that it takes no argument
+says none of any kind, so the header writes `f(void)` and ready is taken. A float or stack argument
+the code was seen using refuses the 0, naming that measurement (*0 arguments contradicts the
+measured float floor 1*). A function whose floor is above 0 is never offered it, and
+`atlas-cli check` refuses a `params: []` written by hand below a floor (`fewer-than-the-floor`).
+Taking away the last argument leaves no list, which claims nothing, unless the count is 0: then it
+leaves `(void)`.
 
 ### The errors of a function inherited from FreeBSD
 

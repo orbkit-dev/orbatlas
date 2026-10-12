@@ -568,8 +568,8 @@
     "libraries": [
       {
         "library": "libSceTiny",
-        "entries": 86,
-        "mean_percent": 23.83262,
+        "entries": 90,
+        "mean_percent": 23.141914,
         "tally": {
           "groups": [
             [
@@ -578,15 +578,15 @@
             ],
             [
               "exhausted",
-              2
+              3
             ],
             [
               "in_progress",
-              5
+              4
             ],
             [
               "untouched",
-              55
+              59
             ],
             [
               "contradicts",
@@ -594,15 +594,15 @@
             ],
             [
               "linked",
-              6
+              2
             ],
             [
               "system",
               0
             ]
           ],
-          "queued": 62,
-          "permille": 0
+          "queued": 66,
+          "permille": 244
         }
       }
     ],
@@ -857,8 +857,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 86,
-                "mean_percent": 23.83262,
+                "entries": 90,
+                "mean_percent": 23.141914,
                 "tally": {
                   "groups": [
                     [
@@ -867,15 +867,15 @@
                     ],
                     [
                       "exhausted",
-                      2
+                      3
                     ],
                     [
                       "in_progress",
-                      5
+                      4
                     ],
                     [
                       "untouched",
-                      55
+                      59
                     ],
                     [
                       "contradicts",
@@ -883,15 +883,15 @@
                     ],
                     [
                       "linked",
-                      6
+                      2
                     ],
                     [
                       "system",
                       0
                     ]
                   ],
-                  "queued": 62,
-                  "permille": 0
+                  "queued": 66,
+                  "permille": 244
                 }
               }
             ],
@@ -1085,8 +1085,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 86,
-                "mean_percent": 23.83262,
+                "entries": 90,
+                "mean_percent": 23.141914,
                 "tally": {
                   "groups": [
                     [
@@ -1095,15 +1095,15 @@
                     ],
                     [
                       "exhausted",
-                      2
+                      3
                     ],
                     [
                       "in_progress",
-                      5
+                      4
                     ],
                     [
                       "untouched",
-                      55
+                      59
                     ],
                     [
                       "contradicts",
@@ -1111,15 +1111,15 @@
                     ],
                     [
                       "linked",
-                      6
+                      2
                     ],
                     [
                       "system",
                       0
                     ]
                   ],
-                  "queued": 62,
-                  "permille": 0
+                  "queued": 66,
+                  "permille": 244
                 }
               }
             ],
@@ -1300,8 +1300,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 86,
-                "mean_percent": 23.83262,
+                "entries": 90,
+                "mean_percent": 23.141914,
                 "tally": {
                   "groups": [
                     [
@@ -1310,15 +1310,15 @@
                     ],
                     [
                       "exhausted",
-                      2
+                      3
                     ],
                     [
                       "in_progress",
-                      5
+                      4
                     ],
                     [
                       "untouched",
-                      55
+                      59
                     ],
                     [
                       "contradicts",
@@ -1326,15 +1326,15 @@
                     ],
                     [
                       "linked",
-                      6
+                      2
                     ],
                     [
                       "system",
                       0
                     ]
                   ],
-                  "queued": 62,
-                  "permille": 0
+                  "queued": 66,
+                  "permille": 244
                 }
               },
               {
@@ -1373,7 +1373,7 @@
                     ]
                   ],
                   "queued": 4,
-                  "permille": 0
+                  "permille": 179
                 }
               }
             ],
@@ -1509,8 +1509,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 86,
-                "mean_percent": 23.915678,
+                "entries": 90,
+                "mean_percent": 23.22128,
                 "tally": {
                   "groups": [
                     [
@@ -1519,15 +1519,15 @@
                     ],
                     [
                       "exhausted",
-                      2
+                      3
                     ],
                     [
                       "in_progress",
-                      5
+                      4
                     ],
                     [
                       "untouched",
-                      55
+                      59
                     ],
                     [
                       "contradicts",
@@ -1535,15 +1535,15 @@
                     ],
                     [
                       "linked",
-                      6
+                      2
                     ],
                     [
                       "system",
                       0
                     ]
                   ],
-                  "queued": 62,
-                  "permille": 0
+                  "queued": 66,
+                  "permille": 245
                 }
               },
               {
@@ -1582,7 +1582,7 @@
                     ]
                   ],
                   "queued": 4,
-                  "permille": 0
+                  "permille": 179
                 }
               }
             ],

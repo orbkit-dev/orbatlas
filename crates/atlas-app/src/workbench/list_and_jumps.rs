@@ -18,6 +18,9 @@ impl Workbench {
         let faults = self.faults().as_ref().clone();
         let built = Arc::new(Marks::build_with(&self.session, faults));
         self.marks_built.set(self.marks_built.get() + 1);
+        self.marks_of
+            .borrow_mut()
+            .push(self.session.library().to_string());
         self.marks
             .borrow_mut()
             .insert(self.session.library().to_string(), Arc::clone(&built));
@@ -59,6 +62,14 @@ impl Workbench {
             (Arc::clone(&marks), Arc::clone(&lefts)),
         );
         lefts
+    }
+
+    /// The marks of `library` last built, and whether they are built for its revision now, without
+    /// building them or making it current (ATL-78: the project's progress counts them).
+    pub fn kept_marks(&self, library: &str) -> Option<(Arc<Marks>, bool)> {
+        let m = self.marks.borrow().get(library).cloned()?;
+        let now = m.library == library && self.session.revision_of(library) == Some(m.revision);
+        Some((m, now))
     }
 
     /// The marks of the current library where they are built for its revision now, without

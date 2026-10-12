@@ -242028,8 +242028,8 @@
     "libraries": [
       {
         "library": "libSceTiny",
-        "entries": 86,
-        "mean_percent": 23.83262,
+        "entries": 90,
+        "mean_percent": 23.141914,
         "tally": {
           "groups": [
             [
@@ -242038,15 +242038,15 @@
             ],
             [
               "exhausted",
-              2
+              3
             ],
             [
               "in_progress",
-              5
+              4
             ],
             [
               "untouched",
-              55
+              59
             ],
             [
               "contradicts",
@@ -242054,15 +242054,15 @@
             ],
             [
               "linked",
-              6
+              2
             ],
             [
               "system",
               0
             ]
           ],
-          "queued": 62,
-          "permille": 0
+          "queued": 66,
+          "permille": 244
         }
       },
       {
@@ -242101,7 +242101,7 @@
             ]
           ],
           "queued": 4,
-          "permille": 0
+          "permille": 179
         }
       },
       {
@@ -242140,7 +242140,7 @@
             ]
           ],
           "queued": 4,
-          "permille": 0
+          "permille": 179
         }
       }
     ],
@@ -341113,6 +341113,32 @@
                 "element": "most_stack"
               }
             ]
+          },
+          "writes_less": {
+            "header": "int32_t sceTinyTakesMode();",
+            "arguments": [
+              [
+                0,
+                "int32_t mode"
+              ]
+            ],
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
+            }
           }
         }
       }
@@ -341713,6 +341739,32 @@
                 "element": "most_stack"
               }
             ]
+          },
+          "writes_less": {
+            "header": "int32_t sceTinyErrnoWrapper();",
+            "arguments": [
+              [
+                0,
+                "int32_t x"
+              ]
+            ],
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
+            }
           }
         }
       }
@@ -342012,6 +342064,12 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "writes_less": {
+            "header": "int32_t sceTinyStateGet();",
+            "arguments": [],
+            "left_out": null,
+            "takes_none": true
           }
         }
       }
@@ -342963,6 +343021,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " sceTinyPassesSecond();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -345380,6 +345443,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -345933,6 +346022,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " sceTinyCanary();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -346527,6 +346621,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " sceTinyPassesFunction();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -347080,6 +347179,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " sceTinyDeviceSize();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -348243,6 +348347,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -348696,6 +348826,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -349331,6 +349487,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -349878,6 +350060,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " sceTinyLoneA();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -351240,6 +351427,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " sceTinyLogs();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -356695,6 +356887,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -359562,6 +359780,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t atlas_from"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -360241,6 +360485,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "const char *mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -360981,6 +361251,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -361719,6 +362015,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -362424,6 +362746,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -363118,6 +363466,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -363792,6 +364166,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -366562,6 +366962,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t atlas_from"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -367217,6 +367643,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "const char *x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -367953,6 +368405,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -368687,6 +369165,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -369368,6 +369872,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -370059,6 +370589,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -370830,6 +371386,12 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": "int sceTinyStateGet();",
+              "arguments": [],
+              "left_out": null,
+              "takes_none": true
             }
           }
         }
@@ -371640,6 +372202,11 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "writes_less": {
+              "header": " exit();",
+              "arguments": [],
+              "left_out": null
             }
           }
         }
@@ -374485,6 +375052,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -374756,6 +375349,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -375215,6 +375834,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -375670,6 +376315,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -376125,6 +376796,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }
@@ -378854,6 +379551,32 @@
                   "element": "most_stack"
                 }
               ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
             }
           }
         }

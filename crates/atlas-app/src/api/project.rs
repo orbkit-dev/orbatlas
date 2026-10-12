@@ -70,59 +70,31 @@ pub fn project(
     }
 }
 
-/// Functions counted by their groups' ids, every group in the progress's order (ATL-55.10), as
-/// [`super::function::tally`] counts a library's rows.
-fn tally_of(groups: impl Iterator<Item = atlas_generate::progress::Group>) -> atlas_api::Tally {
-    use atlas_generate::progress::Group;
-    let mut counts = [0usize; Group::ALL.len()];
-    for g in groups {
-        if let Some(i) = Group::ALL.iter().position(|x| *x == g) {
-            counts[i] += 1;
-        }
-    }
-    atlas_api::Tally {
-        groups: Group::ALL
-            .iter()
-            .zip(counts)
-            .map(|(g, n)| (super::function::group_id(*g).to_string(), n))
-            .collect(),
-        queued: Group::ALL
-            .iter()
-            .zip(counts)
-            .filter(|(g, _)| g.queued())
-            .map(|(_, n)| n)
-            .sum(),
-        permille: 0,
-    }
-}
-
-/// The project's progress in atlas-api's types: each library computed, a refusal as a note, and
-/// each of `sets` counted as its list counts it (ATL-77: the tally of the queue's groups), or why
-/// it does not resolve.
+/// The project's progress in atlas-api's types (ATL-78): each library of `rows` counted as its
+/// queue counts it, from the session's marks ([`super::function::tally_of_marks`]), one
+/// whose marks cannot be built as a note; `computing` those whose marks are not built for their
+/// revision yet; and each of `sets` counted as its list counts it (ATL-77: the tally of the
+/// queue's groups), or why it does not resolve.
 pub fn progress(
-    summary: &crate::preview::Summary,
+    rows: &super::Rows,
+    computing: Vec<String>,
     sets: &[(String, Result<atlas_api::FunctionList, String>)],
 ) -> ProjectProgress {
-    use crate::preview::Progress;
     let mut p = ProjectProgress {
-        computing: summary.computing.clone(),
+        computing,
         ..ProjectProgress::default()
     };
-    for (library, shown) in &summary.libraries {
-        match shown {
-            Progress::Shown {
-                entries,
-                mean_percent,
-                groups,
-            } => p.libraries.push(LibraryProgress {
+    for (library, marks) in rows {
+        match marks {
+            Ok(m) => p.libraries.push(LibraryProgress {
                 library: library.clone(),
-                entries: *entries as u32,
-                mean_percent: *mean_percent as f32,
-                tally: tally_of(groups.values().copied()),
+                entries: m.progress.queued() as u32,
+                mean_percent: m.progress.mean_percent() as f32,
+                tally: super::function::tally_of_marks(m),
             }),
-            Progress::Refused(why) => p.notes.push(format!(
-                "{library}: the generator refuses its progress: {why}"
-            )),
+            Err(why) => p
+                .notes
+                .push(format!("{library}: its progress is not counted: {why}")),
         }
     }
     for (set, listed) in sets {

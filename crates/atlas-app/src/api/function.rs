@@ -64,23 +64,43 @@ pub fn group_id(g: atlas_generate::progress::Group) -> &'static str {
 /// The tally of what `groups` list (ATL-74: a set's members in a library, and in all of them):
 /// each group's id with its rows, those in the naming queue, and their mean progress.
 pub fn tally_of(groups: &[atlas_api::ListGroup]) -> atlas_api::Tally {
-    use atlas_generate::progress::Group;
-    let rows = |g: Group| {
+    tally_by(|g| {
         groups
             .iter()
-            .filter(move |l| l.group == group_id(g))
+            .filter(|l| l.group == group_id(g))
             .flat_map(|l| &l.rows)
-    };
+            .map(|r| r.permille)
+            .collect()
+    })
+}
+
+/// The tally of a library's queue from its marks, every row of it as its list groups them
+/// (ATL-78: what the project's library row counts), as [`tally_of`] counts the list.
+pub fn tally_of_marks(marks: &crate::marks::Marks) -> atlas_api::Tally {
+    tally_by(|g| {
+        marks
+            .rows
+            .iter()
+            .filter(|r| r.group == g)
+            .map(|r| r.permille)
+            .collect()
+    })
+}
+
+/// Each group's id with how many rows `rows` gives it, those in the naming queue, and their mean
+/// permille.
+fn tally_by(rows: impl Fn(atlas_generate::progress::Group) -> Vec<u32>) -> atlas_api::Tally {
+    use atlas_generate::progress::Group;
     let queued: Vec<u32> = Group::ALL
         .into_iter()
         .filter(|g| g.queued())
-        .flat_map(|g| rows(g).map(|r| r.permille))
+        .flat_map(&rows)
         .collect();
     let sum: u64 = queued.iter().map(|p| u64::from(*p)).sum();
     atlas_api::Tally {
         groups: Group::ALL
             .into_iter()
-            .map(|g| (group_id(g).to_string(), rows(g).count()))
+            .map(|g| (group_id(g).to_string(), rows(g).len()))
             .collect(),
         queued: queued.len(),
         permille: if queued.is_empty() {

@@ -63,3 +63,18 @@ This extends ps4-abi decision-39.
   marked where they differ, with why.
 - Reversed if a function whose list settled these bounds is measured passing a float or a stack
   argument: check reports the contradiction as soon as the floor is measured.
+
+## Amendment (ATL-78, owner 2026-10-12): a chosen 0 settles every kind of argument
+
+- An entry whose arity is chosen 0 within the measured bounds, with its source (decision-39), and
+  whose `params` are the empty list settles the float ceiling and the stack ceiling at 0, as a
+  person's part, never a measurement: the person's reading that the function takes no argument is
+  evidence of every kind of argument. The header declares `f(void)` and ready is taken. The bullet
+  above that kept an empty list settling nothing holds where no arity is chosen, or one above 0.
+- The bounds still hold: a measured float floor or stack floor above 0 contradicts it, and check
+  refuses it (`fewer-floats-than-the-floor`, `fewer-stack-than-the-floor`). The app refuses the 0
+  (and `(void)` on a count measured 0) where such a floor is measured, naming that floor.
+- A measured exact 0 (the integer floor and ceiling) with no arity chosen is unchanged: where the
+  float or the stack ceiling is not measured 0, `(void)` waits on it.
+- The header's note says the bounds follow the chosen count 0, and the evidence that they follow
+  from the argument count chosen, 0, not from a measurement.

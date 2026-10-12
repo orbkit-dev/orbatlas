@@ -44,52 +44,17 @@ impl Given<'_> {
     }
 }
 
-/// A library's image and progress, as the site's index and the project's progress read them.
+/// A library's image and progress, as the site's index reads them.
 type Measured = Arc<(
     atlas_format::measured::Image,
     atlas_generate::progress::Rooted,
 )>;
 
-/// Each library's image and progress by the key it was computed at (its revision), shared with
-/// the thread that computes the project's progress (ATL-31).
+/// Each library's image and progress by the key it was computed at (its revision).
 type Kept = Arc<Mutex<BTreeMap<String, (Option<u64>, Result<Option<Measured>, String>)>>>;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The project's progress as the site's index shows it, over the session's names as they are
-/// now (ATL-31): each library the newest root measures with its rows and their mean percentage,
-/// as last computed, and the libraries whose progress at this revision is still being computed.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Summary {
-    pub libraries: BTreeMap<String, Progress>,
-    pub computing: Vec<String>,
-}
-
-/// One library's progress: how many rows it has and their mean percentage, and the group of each
-/// of its functions by NID (ATL-55.10: what the project's tallies count), or why the generator
-/// refuses to compute it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Progress {
-    Shown {
-        entries: usize,
-        mean_percent: f64,
-        groups: Arc<FunctionGroups>,
-    },
-    Refused(String),
-}
-
-/// The group of each function of `library`, by NID.
-fn groups_of(
-    library: &atlas_generate::progress::Library,
-) -> BTreeMap<String, atlas_generate::progress::Group> {
-    library
-        .entries
-        .iter()
-        .filter(|e| e.row.kind == atlas_choices::names::Kind::Function)
-        .map(|e| (e.row.key.clone(), e.group))
-        .collect()
 }
 
 /// One library's part, kept by the revision it was generated at.
@@ -159,12 +124,10 @@ pub struct Preview {
     docs: KeptDocs,
     /// external/freebsd-man as the session's names carry it, transposed in memory (ATL-36).
     pub transpositions: crate::transposition::Transpositions,
-    /// FreeBSD's prototypes, read once, by the thread computing the progress or a query.
+    /// FreeBSD's prototypes, read once.
     prototypes: Prototypes,
-    /// Each library's image and progress, by its revision (ATL-31).
+    /// Each library's image and progress, by its revision, as the site reads them.
     measured: Kept,
-    /// The thread computing the project's progress, while it runs.
-    computing: Option<std::thread::JoinHandle<()>>,
     fixed: Option<Result<Fixed, String>>,
     /// The tree's availability.json and kernel_error.h, which no names file changes.
     availability: Option<Result<BTreeMap<String, String>, String>>,
@@ -182,11 +145,6 @@ pub struct Preview {
     /// Each library whose refusal of its pages was asked again, in order (ATL-56.1): what a test
     /// counts.
     pub refusals: Vec<String>,
-    /// Each library whose progress was computed again, in order (ATL-31): what a test counts.
-    pub progressed: Arc<Mutex<Vec<String>>>,
-    /// Each library's functions by group, by the key and the progress they were read from
-    /// (ATL-55.10).
-    groups: KeptGroups,
     /// The project's sets resolved, each its members or why it does not resolve: read once, on a
     /// thread of its own as the progress is (ATL-55.10: resolving reads every library's exports);
     /// a job that changes measured/ makes a new preview.
@@ -194,18 +152,12 @@ pub struct Preview {
     resolving: Option<std::thread::JoinHandle<()>>,
 }
 
-/// A library's functions by NID, each with its group.
-pub type FunctionGroups = BTreeMap<String, atlas_generate::progress::Group>;
-
 /// A set's members on the session's platform, and those it measures nothing of (ATL-77), or why
 /// it does not resolve.
 pub type SetMembers = Result<crate::launch::SetOn, String>;
 
 /// The project's sets once resolved, shared with the thread that resolves them.
 type KeptSets = Arc<Mutex<Option<Vec<(String, SetMembers)>>>>;
-
-/// A library's groups by the key they were read at, with the progress they were read from.
-type KeptGroups = BTreeMap<String, (Option<u64>, (Measured, Arc<FunctionGroups>))>;
 
 /// What the generator reads to compute `library`'s image and progress.
 struct Inputs<'a> {
@@ -348,100 +300,13 @@ impl Preview {
             pinned: g.pinned,
         };
         let m = inputs.measured(g.names(), library, others);
-        lock(&self.progressed).push(library.to_string());
         lock(&self.measured).insert(library.to_string(), (key, m.clone()));
         m
     }
 
-    /// The project's progress as the site's index shows it, over the names as they are now
-    /// (ATL-31): each library as last computed, and those whose revision moved computed again on
-    /// a thread of its own, so the query answers at once. Neither the manual pages nor the
-    /// headers are generated for it, and no generated header is read from disk.
-    pub fn summary(&mut self, g: &Given) -> Result<Summary, String> {
-        let roots = self.roots(g)?;
-        let mut summary = Summary::default();
-        let mut stale = Vec::new();
-        let libraries = self.libraries(g)?;
-        {
-            let kept = lock(&self.measured);
-            for library in libraries {
-                let key = g.key(&library);
-                let shown = match kept.get(&library) {
-                    Some((k, m)) => {
-                        if *k != key {
-                            stale.push((library.clone(), key));
-                        }
-                        m.clone()
-                    }
-                    None => {
-                        stale.push((library.clone(), key));
-                        Ok(None)
-                    }
-                };
-                match shown {
-                    Ok(None) => {}
-                    Ok(Some(m)) => {
-                        // ATL-55.10: each function's group, kept by the key its progress is at.
-                        let at = kept.get(&library).and_then(|(k, _)| *k);
-                        let groups = match self.groups.get(&library) {
-                            Some((k, g)) if *k == at && Arc::ptr_eq(&g.0, &m) => g.1.clone(),
-                            _ => {
-                                let g = Arc::new(groups_of(&m.1.library));
-                                self.groups
-                                    .insert(library.clone(), (at, (m.clone(), g.clone())));
-                                g
-                            }
-                        };
-                        summary.libraries.insert(
-                            library.clone(),
-                            Progress::Shown {
-                                entries: m.1.library.queued(),
-                                mean_percent: m.1.library.mean_percent(),
-                                groups,
-                            },
-                        );
-                    }
-                    Err(why) => {
-                        summary
-                            .libraries
-                            .insert(library.clone(), Progress::Refused(why));
-                    }
-                }
-            }
-        }
-        summary.computing = stale.iter().map(|(l, _)| l.clone()).collect();
-        let running = self.computing.as_ref().is_some_and(|t| !t.is_finished());
-        if !stale.is_empty() && !running {
-            let prototypes = self.prototypes.clone();
-            let freebsd_man = g.paths.freebsd_man.clone();
-            let names = g.paths.names.clone();
-            let edited = g.edited.clone();
-            let external = g.paths.external.clone();
-            let tools = g.tools.clone();
-            let kept = self.measured.clone();
-            let progressed = self.progressed.clone();
-            self.computing = Some(std::thread::spawn(move || {
-                compute(
-                    &roots,
-                    (&prototypes, &freebsd_man),
-                    &names,
-                    &edited,
-                    &external,
-                    &tools,
-                    &stale,
-                    &kept,
-                    &progressed,
-                );
-            }));
-        }
-        Ok(summary)
-    }
-
-    /// Until the thread computing the progress has ended: what a test or a recording waits for.
+    /// Until the threads resolving the sets and transposing have ended: what a test or a
+    /// recording waits for.
     pub fn settle(&mut self) {
-        if let Some(t) = self.computing.take() {
-            t.join().ok();
-        }
         if let Some(t) = self.resolving.take() {
             t.join().ok();
         }
@@ -935,41 +800,6 @@ fn prototypes<'p>(
     kept.get_or_init(|| {
         atlas_external::freebsd_doc::Docs::load(&pinned.trees, freebsd_man).map(|d| d.prototypes())
     })
-}
-
-/// Each of `stale` (a library and the key its names are at) computed into `kept`, on the thread
-/// [`Preview::summary`] starts: the libraries flows reach read once for them all.
-#[allow(clippy::too_many_arguments)]
-fn compute(
-    roots: &[atlas_generate::roots::Root],
-    (prototypes, freebsd_man): (&Prototypes, &std::path::Path),
-    names: &std::path::Path,
-    edited: &atlas_generate::names_dir::Edited,
-    external: &std::path::Path,
-    tools: &crate::settings::Tools,
-    stale: &[(String, Option<u64>)],
-    kept: &Kept,
-    progressed: &Mutex<Vec<String>>,
-) {
-    let Some(newest) = roots.last() else {
-        return;
-    };
-    let names = NamesDir::with(names, edited);
-    let others = atlas_generate::progress::OnDisk::new(&newest.dir, names, external);
-    for (library, key) in stale {
-        let m = tools.pinned().and_then(|pinned| {
-            let prototypes = self::prototypes(prototypes, pinned, freebsd_man).as_ref()?;
-            Inputs {
-                roots,
-                prototypes,
-                external,
-                pinned,
-            }
-            .measured(names, library, &others)
-        });
-        lock(progressed).push(library.clone());
-        lock(kept).insert(library.clone(), (*key, m));
-    }
 }
 
 /// The media type a file of the site is served as, by its extension.

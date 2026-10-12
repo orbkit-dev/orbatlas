@@ -648,12 +648,16 @@ impl FunctionView {
         // ATL-55.12b: why the header writes less, as boards Main and NoMeasurement word it, where
         // the backend says it as a fact; the header's own pages say the rest.
         let said = r.left_out.as_ref().map(crate::words::left_out);
-        let status = match (&said, &left_out, none) {
-            (Some(w), _, true) if !manual => Status::Said(w),
-            (Some(w), Some(_), false) if !manual => Status::Said(w),
-            (_, _, true) => Status::Nothing(&none_plain),
-            (_, Some(w), _) => Status::LeftOut(w),
-            (_, None, _) => Status::Matches,
+        // ATL-78: where ready is refused for what the header leaves out, the line says so in the
+        // ready card's words, from the one verdict both rest on.
+        let refused = r.writes_less.as_ref().map(crate::words::writes_less);
+        let status = match (&said, &left_out, &refused, none) {
+            (Some(w), _, _, true) if !manual => Status::Said(w),
+            (_, _, _, true) => Status::Nothing(&none_plain),
+            (_, _, Some(w), false) => Status::Said(w),
+            (Some(w), Some(_), None, false) if !manual => Status::Said(w),
+            (_, Some(w), None, _) => Status::LeftOut(w),
+            (_, None, None, _) => Status::Matches,
         };
         // ATL-56.1: what the library's check at this revision refuses; an edit about to be made
         // is checked when applied.

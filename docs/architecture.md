@@ -220,10 +220,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   a library's Measure, the measurements' card's Regenerate, a dump or a title under the store,
   a review under its pull request; no window opens for one. Project's material is where the viewer
   left off (`InfoCard`), the measurements' card, the sets and the libraries counted by the queue's
-  groups (`TallyTable`; `LibraryProgress::tally`, `ProjectProgress::sets`, counted with the
-  progress on its own thread); its result is what orbsdk gets, Preview in browser, what is looked
-  at (the firmware the names are for fixed: `ProjectChange::Firmware` refuses another once the
-  project has one, `Projects::create` takes a `NewProject` with its store and firmware) and where
+  groups (`TallyTable`; `LibraryProgress::tally`, `ProjectProgress::sets`, each counted from the
+  session's marks by the queue's own path, ATL-78); its result is what orbsdk gets, Preview in
+  browser, what is looked at (the firmware the names are for fixed: `ProjectChange::Firmware`
+  refuses another once the project has one, `Projects::create` takes a `NewProject` with its store and firmware) and where
   the files are. Its dialogs (`DialogCard`) are drawn in the result's place; another store is
   read before anything changes (`Atlas::store_at`). Header lists its file's declarations
   (`ItemList`; `HeaderPreview::declarations`, each the generator's own lines of it, whether its

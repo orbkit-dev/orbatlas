@@ -3,9 +3,9 @@
 
 //! ATL-13 and ATL-31: the launcher's project over atlas_app::tiny, its own copy (the project is
 //! the working directory while it is open). The project is cheap and carries no progress; the
-//! progress is a query of its own, computed from the session's names as they are now by the
-//! preview's one path on a thread of its own, never read from include/: the query answers at
-//! once with what is still computing, a project without include/ (orbdata holds none) shows its
+//! progress is a query of its own, each library counted by the session's marks as its queue
+//! counts it (ATL-78), unsaved edits included, never read from include/: the query answers at
+//! once with what is still computing, building nothing it has not said is computing, a project without include/ (orbdata holds none) shows its
 //! progress with no note, each library is computed once however often it is asked, and an edit
 //! not saved changes it, its library alone computed again, its old progress shown meanwhile. The
 //! notes of opening are the project's. Every check with its control.
@@ -75,7 +75,7 @@ fn the_progress_is_computed_from_the_session_and_include_is_never_read() {
     let with = open();
     let project = with.project(with.revision()).expect("the project");
     assert!(project.notes.is_empty(), "{:?}", project.notes);
-    // Asked first, it answers at once: every library still computing, on a thread of its own.
+    // Asked first, it answers at once: every library still computing, its marks not built.
     let start = std::time::Instant::now();
     let asked = with.progress(with.revision()).expect("the progress");
     eprintln!("the first progress answered in {:?}", start.elapsed());

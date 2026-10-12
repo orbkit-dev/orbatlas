@@ -85,6 +85,11 @@ pub struct FunctionResult {
     /// writes it all. `none` and `in_header.differs` stay its precise wording.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_out: Option<crate::LeftOut>,
+    /// What the header would write less of than the entry says, by the generator's own verdict:
+    /// the one the ready step's refusal carries ([`crate::Reason::NotReady`]), so the status line
+    /// says what ready says (ATL-78). `None` where the header writes all of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writes_less: Option<crate::WritesLess>,
 }
 
 /// Whether a function's lines are written now: its library's check, made once per revision.

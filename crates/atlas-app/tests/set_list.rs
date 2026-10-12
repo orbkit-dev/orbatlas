@@ -237,3 +237,51 @@ fn the_projects_count_of_a_set_is_its_queues_groups() {
     assert_ne!(before.tally.groups, after.tally.groups);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// ATL-78: the project's row of each library counts the session's marks as its queue does: the
+/// tally of the groups its list shows, group by group, unsaved edits included; an edit not saved
+/// moves both. The control: the row before the edit is not the queue's after it.
+#[test]
+fn the_projects_row_of_a_library_is_its_queues_groups() {
+    let dir = project("library-count");
+    let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    let same = |app: &atlas_app::api::App| {
+        let p = settled(app);
+        let mut rows = Vec::new();
+        for library in [tiny::TINY, tiny::TINY_CALLER] {
+            let l = list(app, &ListQuery::of(library));
+            let shown: Vec<(String, usize)> = l
+                .groups
+                .iter()
+                .map(|g| (g.group.clone(), g.rows.len()))
+                .collect();
+            let row = p
+                .libraries
+                .iter()
+                .find(|r| r.library == library)
+                .unwrap_or_else(|| panic!("{library}: no row in {p:?}"));
+            assert_eq!(
+                row.tally.groups, shown,
+                "{library}: the row is not the queue's"
+            );
+            rows.push(row.tally.groups.clone());
+        }
+        rows
+    };
+    let before = same(&app);
+    let against = app.revision();
+    app.command(atlas_api::Command {
+        against,
+        edit: atlas_api::Edit::FunctionName {
+            function: nid(tiny::TINY, tiny::TINY_FUNCTION),
+            name: tiny::TINY_FUNCTION.into(),
+        },
+    })
+    .unwrap_or_else(|r| panic!("{r}"));
+    let after = same(&app);
+    // Control: the edit moved a row of libSceTiny's queue, and its row before is not the queue's
+    // now; libSceTinyCaller's is the same.
+    assert_ne!(before[0], after[0]);
+    assert_eq!(before[1], after[1]);
+    std::fs::remove_dir_all(&dir).ok();
+}

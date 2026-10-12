@@ -710,9 +710,11 @@ pub fn claim_note(
             _ => {}
         }
         if let Some(what) = list_bounds(entry, record, sizes) {
-            notes.push(format!(
-                "no {what} argument: the chosen parameter list's, not measured"
-            ));
+            notes.push(match names::chosen_arity(entry) {
+                // ATL-78: the count chosen, 0, says no argument of any kind.
+                Some(0) => format!("no {what} argument: the chosen count 0's, not measured"),
+                _ => format!("no {what} argument: the chosen parameter list's, not measured"),
+            });
         }
     }
     if measured_return(record).is_none() {
@@ -877,11 +879,20 @@ pub(super) fn function_provenance(
         }
         if let Some(what) = list_bounds(entry, record, sizes) {
             // decision-15: the bounds the list settles are the person's, never a measurement's.
-            lines.extend(w(format!(
-                "No {what} argument: this follows from the parameter list chosen with the \
-                 arity, every parameter an integer or a pointer with a sourced type, not from a \
-                 measurement (orbatlas decision-15)."
-            )));
+            lines.extend(w(if n == 0 {
+                // ATL-78: 0 chosen is a reading that the function takes no argument of any kind.
+                format!(
+                    "No {what} argument: this follows from the argument count chosen, 0, a \
+                     person's reading that the function takes no argument, not from a \
+                     measurement (orbatlas decision-15)."
+                )
+            } else {
+                format!(
+                    "No {what} argument: this follows from the parameter list chosen with the \
+                     arity, every parameter an integer or a pointer with a sourced type, not from \
+                     a measurement (orbatlas decision-15)."
+                )
+            }));
         }
     }
     let waiting = pending(entry, record, sizes);

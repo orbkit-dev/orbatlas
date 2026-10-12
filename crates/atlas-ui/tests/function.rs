@@ -606,9 +606,11 @@ fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
     );
     assert!(!why.contains("ceiling") && !why.contains("arity"), "{why}");
     // ATL-55.12b: said as board NoMeasurement says it; the backend's wording is not drawn.
+    // ATL-78: in the ready card's words, ready being refused for it.
     assert!(has(
         &h,
-        "The argument list is left out until the argument count is settled."
+        "Argument 1 (int32_t mode) is not in the header, so it says less than you entered. The \
+         argument list is left out until the argument count is settled."
     ));
     assert!(!has(&h, &format!("Left out: {why}")));
     assert!(has(

@@ -615,3 +615,50 @@ fn rows_status_and_ready_are_facts() {
         "{sites:?}"
     );
 }
+
+/// ATL-78: the result's verdict is ready's. Wherever the ready step refuses the mark for what the
+/// header would leave out, the result carries the same fact, so the status line says it; and a
+/// function measured with no argument (sceTinyStateGet), whose header claims nothing until it is
+/// declared `(void)`, carries it on both. The control: declared `(void)`, both carry nothing.
+#[test]
+fn the_results_verdict_is_ready_s() {
+    use atlas_api::Reason;
+    let mut a = open();
+    let ready_less = |a: &dyn Atlas, g: &FunctionId| {
+        let steps = a.steps(a.revision(), g).expect("steps");
+        steps.steps.iter().find_map(|s| match &s.reason {
+            Reason::NotReady { writes_less, .. } if s.kind == "ready" => Some(writes_less.clone()),
+            _ => None,
+        })
+    };
+    let mut refused = 0;
+    for steps in with_steps(&a) {
+        let Some(Some(w)) = ready_less(&a, &steps.function) else {
+            continue;
+        };
+        refused += 1;
+        let r = a.result(a.revision(), &steps.function).expect("result");
+        assert_eq!(r.writes_less, Some(w), "{}", steps.function.function);
+    }
+    assert!(refused > 1, "{refused} refusals of ready");
+    let none = f(tiny::TINY_NO_ARGUMENTS);
+    let r = a.result(a.revision(), &none).expect("result");
+    assert!(
+        r.writes_less.as_ref().is_some_and(|w| w.takes_none),
+        "{:?}",
+        r.writes_less
+    );
+    assert_eq!(Some(r.writes_less.clone()), ready_less(&a, &none));
+    run(
+        &mut a,
+        Edit::NoArguments {
+            function: none.clone(),
+        },
+    )
+    .expect("declared (void)");
+    assert_eq!(
+        None,
+        a.result(a.revision(), &none).expect("result").writes_less
+    );
+    assert_eq!(Some(None), ready_less(&a, &none));
+}
