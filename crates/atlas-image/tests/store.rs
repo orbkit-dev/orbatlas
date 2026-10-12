@@ -365,3 +365,168 @@ fn every_lib_module_of_the_ps5_dump_reads_as_a_ps5_image() {
     eprintln!("of PS4 libkernel's NIDs, libkernel and libkernel_sys export {seen:?}");
     assert_eq!(seen, (1018, 1133, 1136));
 }
+
+/// What an ELF states of the FreeBSD it was built for, read as FreeBSD's own loader and tools read
+/// it: `EI_OSABI`, the `__FreeBSD_version` of a `FreeBSD` note of type 1 (`NT_FREEBSD_ABI_TAG`) in a
+/// `PT_NOTE` segment, and whether `PT_DYNAMIC` carries symbol versions (`DT_VERSYM`, `DT_VERDEF`,
+/// `DT_VERNEED`: libc's `FBSD_1.x`).
+#[derive(Debug, PartialEq, Eq)]
+struct Stated {
+    os_abi: u8,
+    abi_tag: Option<u32>,
+    versions: bool,
+}
+
+fn stated(d: &[u8]) -> Stated {
+    let u16_at = |at: usize| u16::from_le_bytes(d[at..at + 2].try_into().expect("2 bytes"));
+    let u32_at = |at: usize| u32::from_le_bytes(d[at..at + 4].try_into().expect("4 bytes"));
+    let u64_at = |at: usize| u64::from_le_bytes(d[at..at + 8].try_into().expect("8 bytes"));
+    let (phoff, phentsize, phnum) = (
+        u64_at(0x20) as usize,
+        usize::from(u16_at(0x36)),
+        usize::from(u16_at(0x38)),
+    );
+    let mut out = Stated {
+        os_abi: d[7],
+        abi_tag: None,
+        versions: false,
+    };
+    for at in (0..phnum).map(|i| phoff + i * phentsize) {
+        let (kind, offset, filesz) = (
+            u32_at(at),
+            u64_at(at + 8) as usize,
+            u64_at(at + 32) as usize,
+        );
+        let block = &d[offset..offset + filesz];
+        if kind == 4 {
+            let mut n = 0;
+            while n + 12 <= block.len() {
+                let word = |k: usize| u32::from_le_bytes(block[k..k + 4].try_into().expect("4"));
+                let (namesz, descsz, ty) = (word(n) as usize, word(n + 4) as usize, word(n + 8));
+                let desc = n + 12 + namesz.div_ceil(4) * 4;
+                if &block[n + 12..n + 12 + namesz] == b"FreeBSD\0" && ty == 1 && descsz >= 4 {
+                    out.abi_tag = Some(word(desc));
+                }
+                n = desc + descsz.div_ceil(4) * 4;
+            }
+        }
+        if kind == 2 {
+            out.versions |= block.chunks_exact(16).any(|e| {
+                matches!(
+                    u64::from_le_bytes(e[..8].try_into().expect("8")),
+                    0x6fff_fff0 | 0x6fff_fffc | 0x6fff_fffe
+                )
+            });
+        }
+    }
+    out
+}
+
+/// The control of [`stated`]: an ELF built here with a `FreeBSD` ABI tag note of 1100122 (11.1),
+/// one with a GNU build-id note alone, and one with `DT_VERNEED` in its dynamic table.
+#[test]
+fn control_a_freebsd_abi_tag_or_a_symbol_version_is_read_where_an_elf_states_it() {
+    use atlas_elftest::elf::{build, Seg};
+    let note = |name: &[u8], ty: u32, desc: &[u8]| {
+        let mut b = (name.len() as u32).to_le_bytes().to_vec();
+        b.extend((desc.len() as u32).to_le_bytes());
+        b.extend(ty.to_le_bytes());
+        b.extend(name);
+        b.resize(b.len().div_ceil(4) * 4, 0);
+        b.extend(desc);
+        b
+    };
+    let with = |p_type: u32, data: Vec<u8>| {
+        let mut elf = build(
+            &[
+                Seg::text(0x40_1000, vec![0xc3]),
+                Seg::data(0x40_2000, data, p_type),
+            ],
+            false,
+        );
+        elf[7] = 9;
+        elf
+    };
+    let tagged = with(4, note(b"FreeBSD\0", 1, &1_100_122u32.to_le_bytes()));
+    assert_eq!(Some(1_100_122), stated(&tagged).abi_tag);
+    let gnu = with(4, note(b"GNU\0", 3, &[0xab; 20]));
+    assert_eq!(
+        Stated {
+            os_abi: 9,
+            abi_tag: None,
+            versions: false
+        },
+        stated(&gnu)
+    );
+    let mut dynamic = 0x6fff_fffeu64.to_le_bytes().to_vec();
+    dynamic.extend([0u8; 24]);
+    assert!(stated(&with(2, dynamic)).versions);
+}
+
+/// ATL-66.4 (decision-20: FreeBSD as PS5's base is expected, not assumed), over the first PS5
+/// dump: every file says `ELFOSABI_FREEBSD` (9), and none states which FreeBSD: no `FreeBSD` ABI tag
+/// note (its notes are GNU build ids) and no symbol versions. And its param blocks (ps4-abi
+/// decision-29 §6b): the executables' process params are 0x60 bytes, `ORBI`, 5 at +0xc and a word at
+/// +0x10 and +0x14; every other image, the system modules a PS5 sweep reads as callers among them,
+/// carries a module param and no process param, as PS4's modules do. Which of the two words the
+/// kernel answers `sceKernelGetCompiledSdkVersion` with is not in the dump (its libkernel asks the
+/// kernel through a sysctl), so a PS5 caller's SDK stays unknown. The control is
+/// [`control_a_freebsd_abi_tag_or_a_symbol_version_is_read_where_an_elf_states_it`]; the param
+/// reader's are tests/param.rs's.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_ps5_dump_states_freebsd_but_not_which_and_its_callers_carry_no_process_param() {
+    let dump = ps5_dump();
+    let mut files = Vec::new();
+    fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    walk(&dump, &mut files);
+    files.sort();
+    let mut process = std::collections::BTreeMap::new();
+    let mut module = 0usize;
+    let mut neither = Vec::new();
+    for path in &files {
+        let elf = unwrap_self(std::fs::read(path).expect("read")).expect("an ELF");
+        let s = stated(&elf);
+        assert_eq!(
+            (9, None, false),
+            (s.os_abi, s.abi_tag, s.versions),
+            "{}",
+            path.display()
+        );
+        match atlas_image::sce::param(&elf) {
+            Some(p) if p.process => {
+                assert_eq!(5, p.version, "{}", path.display());
+                let words: Vec<u32> = p.words.iter().map(|w| w.0).collect();
+                assert_eq!(vec![0x10, 0x14], words, "{}", path.display());
+                *process
+                    .entry(path.extension().map(|e| e.to_string_lossy().to_string()))
+                    .or_insert(0) += 1;
+            }
+            Some(_) => module += 1,
+            None => neither.push(path.display().to_string()),
+        }
+    }
+    eprintln!(
+        "{} files: process params {process:?}, module params {module}",
+        files.len()
+    );
+    assert!(neither.is_empty(), "{neither:#?}");
+    assert_eq!(537, files.len());
+    // The executables: 12 .self and 3 .elf; every module (.sprx, store.prx) carries a module param.
+    assert_eq!(
+        process,
+        [(Some("elf".to_string()), 3), (Some("self".to_string()), 12)]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(522, module);
+}

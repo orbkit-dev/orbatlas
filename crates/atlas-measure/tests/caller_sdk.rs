@@ -286,3 +286,82 @@ fn a_system_module_site_counts_toward_no_arm() {
     assert!(takes["callers"].is_array(), "{takes:#}");
     assert!(takes["callers"][0].get("sdk").is_none(), "{takes:#}");
 }
+
+/// ATL-66.4: a PS5 title's executable with a process param of the 7.00 dump's executables' shape
+/// (`ORBI`, 5 at +0xc, a PS4-numbered word at +0x10, a PS5-numbered one at +0x14) under a PPSA
+/// title's directory of a PS5 corpus: its site at the gated function counts toward no arm and its
+/// SDK is `unknown`, because which word of PS5's param the kernel answers is not in the dump
+/// (decision-20); not_established says so. The control: the same block read by PS4's reader gives
+/// +0x10's word, so the PS5 answer is the rule, not a block unread.
+#[test]
+fn a_ps5_titles_process_param_is_not_read_as_its_sdk() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "atlas-caller-sdk-ps5-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _scratch = Scratch(dir.clone());
+    let tiny = atlas_testkit::sce::build_ps5(&dir.join("tiny"), &[]).expect("tiny builds, PS5");
+    let options = atlas_measure::ingest::Options {
+        library: "libSceTiny".into(),
+        firmware: Some("n/a: built from tests/synthetic/tiny.c".into()),
+        source_path: Some("tests/synthetic/tiny.c".into()),
+        ..Default::default()
+    };
+    let measured = atlas_measure::ingest::ingest(&tiny, &options).expect("tiny ingests");
+    assert_eq!("ps5", measured["image"]["platform"]);
+    let caller = atlas_testkit::sce::build_caller_ps5(&dir.join("caller")).expect("caller, PS5");
+    let mut eboot = executable(&std::fs::read(&caller).expect("built"), ORBI, 0x1059_0001);
+    // The dump's shape: 5 at +0xc and the second word at +0x14.
+    let u64_at = |d: &[u8], at: usize| {
+        u64::from_le_bytes(d[at..at + 8].try_into().expect("8 bytes")) as usize
+    };
+    let (phoff, size) = (u64_at(&eboot, 0x20), usize::from(eboot[0x36]));
+    let param = (0..usize::from(eboot[0x38]))
+        .map(|i| phoff + i * size)
+        .find(|&at| eboot[at..at + 4] == PT_SCE_PROCPARAM.to_le_bytes())
+        .map(|at| u64_at(&eboot, at + 8))
+        .expect("the process param");
+    eboot[param + 12..param + 16].copy_from_slice(&5u32.to_le_bytes());
+    eboot[param + 20..param + 24].copy_from_slice(&0x0700_0044u32.to_le_bytes());
+    assert_eq!(Some(0x1059_0001), process_param_sdk(&eboot), "the control");
+
+    let apps = dir.join("apps");
+    let path = apps.join("PPSA00001-app0/eboot.bin");
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&path, &eboot).expect("written");
+    let mut corpus = Corpus::scan(&apps, "a PS5 test title").expect("scans");
+    corpus.platform = atlas_image::sce::Platform::Ps5;
+    let request = atlas_measure::corpus::Request {
+        id: "test-ps5-sdk",
+        corpus: &corpus,
+        budget: None,
+    };
+    let doc = atlas_measure::corpus::ingest(&measured, &request).expect("ingests");
+    assert_eq!(
+        Vec::<atlas_format::validate::Fault>::new(),
+        atlas_format::validate::check_corpus(&doc)
+    );
+    let takes = &doc["functions"][atlas_shared::nid("sceTinyTakesPath")];
+    assert_eq!(
+        json!("unknown"),
+        site(takes, "PPSA00001-app0")["sdk"],
+        "{takes:#}"
+    );
+    let gated = &doc["functions"][atlas_shared::nid("sceTinySdkGate")];
+    assert!(
+        gated["callers"].as_array().is_none_or(Vec::is_empty),
+        "{gated:#}"
+    );
+    assert_eq!(
+        vec!["PPSA00001-app0/eboot.bin".to_string()],
+        ids(&gated["sdk_arms"]["no_arm"])
+    );
+    let why = gated["not_established"]["sdk_arm"].as_str().unwrap_or("");
+    assert!(
+        why.contains("which word of PS5's param is the SDK is not established"),
+        "{gated:#}"
+    );
+}

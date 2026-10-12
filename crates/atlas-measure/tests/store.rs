@@ -613,3 +613,100 @@ fn copy_planted(from: &Path, to: &Path) -> bool {
     }
     planted
 }
+
+/// Every file under `dir`, at any depth, sorted.
+fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            files_under(&path, out);
+        } else {
+            out.push(path);
+        }
+    }
+    out.sort();
+}
+
+/// A NID as [`atlas_shared::nid`] makes it, but of SHA-1 over the name alone, without the suffix
+/// appended: the control's hash.
+fn nid_without_suffix(name: &str) -> String {
+    use sha1::{Digest, Sha1};
+    let digest = Sha1::digest(name.as_bytes());
+    let v = u64::from_le_bytes(digest[..8].try_into().expect("8 bytes"));
+    let a = atlas_shared::SCE_ALPHABET;
+    let mut out: String = (0..10)
+        .map(|i| char::from(a[((v >> (58 - 6 * i)) & 63) as usize]))
+        .collect();
+    out.push(char::from(a[((v & 15) << 2) as usize]));
+    out
+}
+
+/// ATL-66.4, decision-20 (one NID list): PS5 hashes a name into its NID as PS4 does. Over the first
+/// PS5 dump (`<store>/ps5/firmware/7.00`), every name ps4libdoc gives an export of a library at the
+/// same console path, hashed by atlas-shared's `nid`, is looked for among the NIDs the PS5 image
+/// exports under that library: of the 19,935 names the module tables of 209 PS5 modules list,
+/// 17,297 do (3,120 of libkernel, over libkernel.sprx, _sys and _web); the PS5 image does not
+/// export the rest. The control: the same names hashed without the suffix give none.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn names_whose_hash_is_known_give_the_ps5_dumps_nids() {
+    let dump = store().join("ps5/firmware/7.00");
+    let external = external();
+    let mut all = Vec::new();
+    files_under(&dump, &mut all);
+    let (mut named, mut found, mut bare, mut modules) = (0usize, 0usize, 0usize, 0usize);
+    let mut kernel = 0usize;
+    for path in &all {
+        let rel = path.strip_prefix(&dump).expect("below the dump");
+        let console = format!("/{}", rel.to_string_lossy());
+        if !external
+            .join(format!("{}.json", console.trim_start_matches('/')))
+            .is_file()
+        {
+            continue;
+        }
+        let elf = unwrap_self(std::fs::read(path).expect("read")).expect("an ELF");
+        let image = SceImage::parse(&elf).expect("an SCE image");
+        if image.platform != atlas_image::sce::Platform::Ps5 {
+            // store.prx, laid out for PS4 (ATL-66.2): not PS5's.
+            continue;
+        }
+        modules += 1;
+        for library in &image.libraries {
+            let exported: std::collections::BTreeSet<&str> = image
+                .exports
+                .iter()
+                .filter(|e| &e.library == library)
+                .map(|e| e.nid.as_str())
+                .collect();
+            let known = atlas_external::ps4libdoc::known_names(library, &console, &external)
+                .expect("ps4libdoc's names");
+            // The names its module table lists for that library; ps4libdoc's list of known names,
+            // which names no module, is left out.
+            for (id, k) in known.iter().filter(|(_, k)| k.file != "known-names.json") {
+                named += 1;
+                assert_eq!(id, &atlas_shared::nid(&k.name), "{}", k.name);
+                if exported.contains(id.as_str()) {
+                    found += 1;
+                    if library == "libkernel" {
+                        kernel += 1;
+                    }
+                }
+                bare += usize::from(exported.contains(nid_without_suffix(&k.name).as_str()));
+            }
+        }
+    }
+    eprintln!(
+        "{modules} PS5 modules with a ps4libdoc table: {named} names, {found} give a NID the PS5 \
+         image exports ({kernel} of libkernel); without the suffix {bare}"
+    );
+    assert_eq!(
+        (modules, named, found, kernel),
+        (209, 19_935, 17_297, 3_120),
+        "the dump's counts"
+    );
+    assert_eq!(
+        0, bare,
+        "names hashed without the suffix gave the dump's NIDs"
+    );
+}

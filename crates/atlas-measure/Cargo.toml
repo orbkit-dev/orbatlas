@@ -35,3 +35,5 @@ iced-x86 = { version = "1", features = ["code_asm"] }
 toml = "1"
 # tests/measuring_sources.rs includes build.rs.
 sha2 = "0.10"
+# tests/store.rs: the NID hash without its suffix, the control of PS5's hash (ATL-66.4).
+sha1 = "0.10"

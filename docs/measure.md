@@ -43,13 +43,17 @@ for a firmware other than the reference (11.00); on PS5, `measured/ps5/<name>.js
   is refused. PS5 carries no syscall table (decision-20): a function whose run reaches a syscall
   says in `not_established.kernel_arity` that the kernel's arity is not established, an argument
   that only reaches a syscall is not counted, and no thin-wrapper verdict or FreeBSD name is given.
-  Nothing of PS4's table is borrowed.
+  Nothing of PS4's table is borrowed. The 7.00 dump holds no kernel and states no table: its
+  libkernel's stubs pair a syscall number with an exported NID only, with no name and no arity, and
+  no image says which FreeBSD it is built on (no ABI tag note, no symbol versions; ATL-66.4).
 - **The callers** are the system modules of that directory, named
   `system modules, /system/common/lib, firmware <fw>` (on PS5, `… PS5 firmware <fw>`). A caller
   laid out for the other platform is refused by the sweep and listed as unreadable (ps4-abi
   decision-31). A caller's SDK is read from its process param on PS4 only: the layout read is
   PS4's (libkernel at 11.00), so on PS5 every caller's SDK is `unknown` and the sites of a gated
-  function count toward no arm, saying why.
+  function count toward no arm, saying why. PS5's process param holds two words where the SDK may
+  lie (+0x10 and +0x14), and PS5's libkernel does not read it: it asks the kernel, by a sysctl, and
+  the kernel is not in the dump, so which word is the SDK is not established (ATL-66.4).
 
 `--check` compares the result with the file instead of writing it.
 
