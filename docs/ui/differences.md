@@ -72,7 +72,11 @@ Backend: a search of an image's strings for names that hash to an unnamed export
 proposal with its source.
 Proposed: *An unnamed export is proposed a name found among the image's strings that hashes to its
 NID.*
-Covered: none.
+Covered: ATL-59.5, done: `Session::proposed_name` tries every string of the image as it is loaded
+(its symbol string tables left out) after ps4libdoc's and sce_symbols' lists
+(`atlas_choices::name_strings`, `atlas_app::image_strings`), read once per image; the name step
+proposes it as `By::SonyString` (the image), the address in its source line. The no-proposal box still says "No
+name the tool knows hashes to …": it cannot tell an image searched from one the store lacks.
 
 **B6. Sets across libraries.** Queue (Main, Structures, Constants). Board: "set: orbsdk · 31
 functions from 5 libraries", each row's library on its right; Structures and Constants scoped by

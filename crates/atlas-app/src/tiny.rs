@@ -107,6 +107,10 @@ pub const TINY_LONE: &str = "sceTinyLoneA";
 pub const TINY_LONE_MISLISTED: &str = "sceTinyLoneB";
 pub const TINY_NAMED_LISTED: &str = "sceTinyTakesMode";
 
+/// ATL-59.5: the export whose name its image holds only in a log string (`-DTINY_LOGS_ITS_NAME`),
+/// which no list names: its name step proposes the string.
+pub const TINY_STRING_NAMED: &str = "sceTinyLogs";
+
 /// tiny's sce_symbols checkout under `dir`: its files, as [`SCE_SYMBOLS`] says.
 fn sce_symbols(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(io(dir.display()))?;
@@ -165,6 +169,8 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_DEVICE".into(),
             // ATL-45: a register and a stack slot reused, for the split.
             "-DTINY_SPLIT".into(),
+            // ATL-59.5: sceTinyLogs logs its own name, which no list gives.
+            "-DTINY_LOGS_ITS_NAME".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
             sym("A", "fnTwoArgs"),

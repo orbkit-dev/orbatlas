@@ -298,6 +298,8 @@ pub fn session(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Session
     let settings = &inputs.settings;
     let path = NamesPath::new(names)?;
     let mut session = Session::open(path, measured)?.with_tools(Tools::new(settings.clone()));
+    // ATL-59.5: the images, whose strings may name an export no list names.
+    session = session.with_images(inputs.modules.clone(), inputs.home.clone());
     // ps4-abi decision-38: a person's names for the code of each image, beside names/.
     session = session.with_annotations(&under(root, atlas_choices::annotations::DIR))?;
     let external = under(root, "external/ps4libdoc");

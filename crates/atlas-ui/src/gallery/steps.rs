@@ -329,12 +329,12 @@ pub fn unnamed(ui: &mut Ui) -> Option<String> {
     let mut said = did(StepCard::new(
         "Next step 1 of 8",
         "What is this function called?",
-        "The console knows it only by a code, Zvyo9tPRsR8. A name is right when its hash equals that code.",
+        "The console knows it only by a code, Zvyo9tPRsR8. The tool tried every string in the image, and this one hashes to the code.",
     )
     .proposal(Proposal::One("sceTinyTakesMode"))
     .source(Some(Source {
         kind: Some(SourceKind::Measured),
-        text: "a name list, checked against the code: it hashes to Zvyo9tPRsR8",
+        text: "a string in libSceTiny.sprx, checked against the code",
         required: false,
         change: false,
     }))

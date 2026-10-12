@@ -238,9 +238,17 @@ int32_t sceTinyPassesComputed(int32_t a, const char *p)
  */
 extern int32_t sceTinyLog(const char *text);
 
+/* ATL-59.5: -DTINY_LOGS_ITS_NAME logs the function's own name, the only place the image holds it as
+ * a string (its export is named in the symbol table, which the search for names leaves out). */
+#ifdef TINY_LOGS_ITS_NAME
+#define TINY_LOG_TEXT "sceTinyLogs: nothing to open"
+#else
+#define TINY_LOG_TEXT "tiny: nothing to open"
+#endif
+
 int32_t sceTinyLogs(int32_t x)
 {
-	return sceTinyLog("tiny: nothing to open") + x;
+	return sceTinyLog(TINY_LOG_TEXT) + x;
 }
 
 static inline int64_t tiny_syscall(int64_t nr, int64_t a, int64_t b)

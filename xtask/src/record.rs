@@ -221,7 +221,8 @@ fn f(name: &str) -> FunctionId {
 /// one that runs tiny's device init by pthread_once (ATL-29, ATL-30), the two a person splits a
 /// local of (ATL-45), and the errno-wrapper whose ERRORS are carried as the values it returns
 /// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20); the one measured with no
-/// argument and named with no list (ATL-76); and the set tiny's member in libSceTinyCaller (ATL-74).
+/// argument and named with no list (ATL-76); the one only a string of its image names (ATL-59.5);
+/// and the set tiny's member in libSceTinyCaller (ATL-74).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -240,6 +241,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_ERRNO,
         tiny::TINY_LONE,
         tiny::TINY_NO_ARGUMENTS,
+        tiny::TINY_STRING_NAMED,
     ]
     .iter()
     .map(|n| f(n))

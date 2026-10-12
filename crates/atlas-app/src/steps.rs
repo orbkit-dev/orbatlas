@@ -814,7 +814,7 @@ impl FunctionSteps<'_> {
 
     /// The best proposal of a step still to do (ATL-22): the name a list gives a function with no
     /// names entry, which hashes to its NID ([`Session::proposed_name`]: ps4libdoc's, else
-    /// sce_symbols', decision-20); the first
+    /// sce_symbols', decision-20, else a string of its image, ATL-59.5); the first
     /// suggestion for a parameter the names entry does not name, held or added up to (ATL-37).
     fn take(&self, kind: Kind, position: Option<usize>) -> Option<Take> {
         match (kind, position) {
@@ -844,6 +844,16 @@ impl FunctionSteps<'_> {
                         ),
                         atlas_api::By::SceSymbols {
                             commit: commit.clone(),
+                        },
+                    ),
+                    crate::NameList::ImageString { image, at } => (
+                        format!(
+                            "a string in {image} at {at:#x}, \u{201c}{}\u{201d}: the tool tried every string in the image, and this one hashes to {}",
+                            p.name, self.nid
+                        ),
+                        atlas_api::By::SonyString {
+                            text: p.name.clone(),
+                            image: image.clone(),
                         },
                     ),
                 };

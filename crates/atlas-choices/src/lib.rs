@@ -14,6 +14,8 @@
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
 //!   (decision-8; the comparison is atlas_format::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
+//! - [`name_strings`]: a name for an unnamed export found among its image's strings, by its NID
+//!   (ATL-59.5).
 //!
 //! ⚠ Every input is passed by the caller: the FreeBSD trees and the clang through
 //! [`headers::PinnedHeaders`], the pages through atlas-external's `Docs`. Nothing here reads
@@ -29,6 +31,7 @@ pub mod headers;
 pub mod layout;
 pub mod libc;
 pub mod measured;
+pub mod name_strings;
 pub mod names;
 pub mod scopes;
 pub mod see_also;

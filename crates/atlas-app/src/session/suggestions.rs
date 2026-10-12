@@ -466,8 +466,9 @@ impl Session {
 
     /// The name proposed for the export `nid` (decision-20, one path for every list of names):
     /// ps4libdoc's, verified by its hash, else sce_symbols', whose NID is orbatlas's own hash of
-    /// it; none for a NID the image does not export. A person's name in names/ is above both: the
-    /// name step proposes nothing once its entry is written.
+    /// it, else a string of the export's image that hashes to it (ATL-59.5); none for a NID the
+    /// image does not export. A person's name in names/ is above all three: the name step proposes
+    /// nothing once its entry is written.
     pub fn proposed_name(&self, nid: &str) -> Option<ProposedName> {
         if let Some(k) = self.known_name(nid) {
             return Some(ProposedName {
@@ -480,15 +481,77 @@ impl Session {
         }
         // Only a NID the image exports.
         self.lib.measured["functions"].get(nid)?;
-        let list = self.tools.sce_symbols().ok()?;
-        let named = list.name(nid)?;
+        let list = self.tools.sce_symbols().ok();
+        if let Some(named) = list.as_ref().and_then(|l| l.name(nid)) {
+            return Some(ProposedName {
+                name: named.name.clone(),
+                list: NameList::SceSymbols {
+                    file: named.file.clone(),
+                    commit: list.as_ref()?.commit.clone(),
+                },
+            });
+        }
+        let names = self.string_names();
+        let found = names.as_ref().as_ref().ok()?.get(nid)?;
         Some(ProposedName {
-            name: named.name.clone(),
-            list: NameList::SceSymbols {
-                file: named.file.clone(),
-                commit: list.commit.clone(),
+            name: found.name.clone(),
+            list: NameList::ImageString {
+                image: self.image_file(),
+                at: found.at,
             },
         })
+    }
+
+    /// The store the images are read from, and the home directory, so the name step proposes what
+    /// an image's strings name (ATL-59.5).
+    pub fn with_images(mut self, store: PathBuf, home: Option<PathBuf>) -> Session {
+        self.images = Some((store, home));
+        self
+    }
+
+    /// The names the current library's image holds among its strings for its exports no list
+    /// names, by NID ([`crate::image_strings::names`]), read once per image; why none where the
+    /// session reads no image or the store lacks it.
+    pub fn string_names(&self) -> std::sync::Arc<StringNames> {
+        let measured = &self.lib.measured;
+        let key = crate::code::image_key(measured);
+        if let Some(found) = self.strings.borrow().get(&key) {
+            return found.clone();
+        }
+        let found = std::sync::Arc::new(self.read_string_names());
+        self.strings.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    fn read_string_names(&self) -> StringNames {
+        let (store, home) = self
+            .images
+            .as_ref()
+            .ok_or("no store to read the image from")?;
+        let measured = &self.lib.measured;
+        let list = self.tools.sce_symbols().ok();
+        let unnamed: Vec<&str> = measured["functions"]
+            .as_object()
+            .into_iter()
+            .flat_map(|f| f.keys())
+            .map(String::as_str)
+            .filter(|nid| self.known_name(nid).is_none())
+            .filter(|nid| list.as_ref().is_none_or(|l| l.name(nid).is_none()))
+            .collect();
+        if unnamed.is_empty() {
+            return Ok(Default::default());
+        }
+        let raw = atlas_measure::module_cache::find(store, home.as_deref(), measured)?;
+        let elf = atlas_image::sce::unwrap_self(raw)?;
+        crate::image_strings::names(&elf, &unnamed)
+    }
+
+    /// The file name of the current library's image, `libkernel.sprx`.
+    fn image_file(&self) -> String {
+        let path = self.lib.measured["image"]["source_path"]
+            .as_str()
+            .unwrap_or_default();
+        path.rsplit('/').next().unwrap_or(path).to_string()
     }
 
     /// The name ps4libdoc gives the function at `nid`, verified by its hash.
@@ -856,4 +919,6 @@ pub enum NameList {
     },
     /// zecoxao/sce_symbols' `file` at `commit` (decision-20).
     SceSymbols { file: String, commit: String },
+    /// A string of the export's image `image` (its file name) at the address `at` (ATL-59.5).
+    ImageString { image: String, at: u64 },
 }

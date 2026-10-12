@@ -28,6 +28,7 @@ pub mod findings;
 pub mod generator;
 pub mod globals;
 pub mod history;
+pub mod image_strings;
 pub mod launch;
 pub mod layouts;
 pub mod marks;
@@ -1005,7 +1006,16 @@ pub struct Session {
     /// library, by (platform, library), opened to take this platform's entry there without
     /// switching; held to its own platform's measurement, saved with the rest.
     across: std::collections::BTreeMap<(String, String), Library>,
+    /// ATL-59.5: the store the images are read from and the home directory, when a name is looked
+    /// for among an image's strings; `None` looks for none.
+    images: Option<(PathBuf, Option<PathBuf>)>,
+    /// The names each image's strings give its exports, by the image ([`code::image_key`]), read
+    /// once: an image is megabytes, and its names change only with it.
+    strings: std::cell::RefCell<std::collections::BTreeMap<String, std::sync::Arc<StringNames>>>,
 }
+
+/// The names an image's strings give its exports, by NID, or why the image could not be read.
+pub type StringNames = Result<std::collections::BTreeMap<String, image_strings::Found>, String>;
 
 const NO_DOCS: &str =
     "FreeBSD's descriptions (pins.toml's trees, external/freebsd-man) were not loaded";
@@ -1169,6 +1179,8 @@ impl Session {
             lib,
             others: Default::default(),
             across: Default::default(),
+            images: None,
+            strings: Default::default(),
             catalog: Some(Catalog {
                 base,
                 names_dir,
@@ -1203,6 +1215,8 @@ impl Session {
             lib: Library::new(path, measured, names_text)?,
             others: Default::default(),
             across: Default::default(),
+            images: None,
+            strings: Default::default(),
             catalog: None,
             freebsd: Vec::new(),
             freebsd_roots: Vec::new(),

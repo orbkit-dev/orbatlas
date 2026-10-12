@@ -948,6 +948,10 @@ fn proposed(s: &Step, t: &StepTake) -> String {
             let to = callees.last().map_or("a function".into(), |c| callee(c));
             format!("The code hands {p} to {to}, whose argument is named so")
         }
+        // Board Unnamed: a name found among the image's strings, the hash its proof (ATL-59.5).
+        Some(By::SonyString { .. }) if s.kind == "name" => {
+            "The tool tried every string in the image, and this one hashes to the code".into()
+        }
         Some(By::SonyString { .. }) => "A string in Sony's image names it".into(),
         Some(By::KnownName { .. }) => {
             "A list of known names gives it, and it hashes to the code".into()
@@ -1274,6 +1278,36 @@ mod tests {
             page: "rename(2)".into(),
             tree: "FreeBSD 11".into(),
         }
+    }
+
+    /// Board Unnamed's card: a name found among the image's strings says the tool tried them all
+    /// and the hash is the proof. The control: a string proposing an argument's name is not "every
+    /// string in the image".
+    #[test]
+    fn a_name_from_a_string_says_every_string_was_tried() {
+        let by = By::SonyString {
+            text: "sceTinyLogs".into(),
+            image: "libSceTiny.sprx".into(),
+        };
+        assert_eq!(
+            reason(
+                &step("name", None, Reason::NoEntry),
+                "Zvyo9tPRsR8",
+                Some(&take(by.clone())),
+                &[]
+            ),
+            "The console knows it only by a code, Zvyo9tPRsR8. The tool tried every string in the \
+             image, and this one hashes to the code."
+        );
+        assert_eq!(
+            reason(
+                &step("param", Some(0), Reason::Yours),
+                "Zvyo9tPRsR8",
+                Some(&take(by)),
+                &[]
+            ),
+            "A string in Sony's image names it."
+        );
     }
 
     /// Board Main's card: FreeBSD's proposal and what the code does with the argument, in one
