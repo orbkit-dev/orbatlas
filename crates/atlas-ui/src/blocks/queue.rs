@@ -16,6 +16,11 @@ use crate::theme::{Line, Tokens};
 /// How many rows a group shows before "and N more" (board `Main`).
 pub const FIRST_ROWS: usize = 5;
 
+/// The least room the search text keeps beside its filters; with less, they go under it.
+pub const SEARCH_ROOM: f32 = 120.0;
+/// What the search field says while empty.
+pub const SEARCH_HINT: &str = "a name or a NID";
+
 /// What the person did in the queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QueueAction {
@@ -260,52 +265,74 @@ impl<'a> Queue<'a> {
                     .show(ui, |ui| {
                         // The row as high as its text, as the input alone was.
                         ui.spacing_mut().interact_size.y = 0.0;
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = t.space.gap;
-                            // ATL-55.13 (docs/ui/redesign.md 12.7): the view picked is a filter
-                            // inside the search field, at its right.
-                            let filter = self.views.map(|(_, choices, chosen)| {
-                                filter_words(choices.get(chosen).map_or("", String::as_str))
-                            });
-                            let platform_filter = self.platforms.map(|(_, choices, chosen)| {
-                                filter_words(choices.get(chosen).map_or("", String::as_str))
-                            });
-                            let width_of = |w: &String| {
-                                ui.ctx().fonts_mut(|f| {
-                                    f.layout_no_wrap(w.clone(), t.font(t.text.small), c.muted)
-                                        .size()
-                                        .x
-                                }) + t.space.gap
-                            };
-                            let filter_w = filter.as_ref().map_or(0.0, width_of)
-                                + platform_filter.as_ref().map_or(0.0, width_of);
-                            let edit = ui.add(
+                        // ATL-55.13 (docs/ui/redesign.md 12.7): the view picked is a filter inside
+                        // the search field, at its right; where the column leaves the text too
+                        // little room beside them, the filters go under it, still in the field.
+                        let filter = self.views.map(|(_, choices, chosen)| {
+                            filter_words(choices.get(chosen).map_or("", String::as_str))
+                        });
+                        let platform_filter = self.platforms.map(|(_, choices, chosen)| {
+                            filter_words(choices.get(chosen).map_or("", String::as_str))
+                        });
+                        let width_of = |w: &String| {
+                            ui.ctx().fonts_mut(|f| {
+                                f.layout_no_wrap(w.clone(), t.font(t.text.small), c.muted)
+                                    .size()
+                                    .x
+                            }) + t.space.gap
+                        };
+                        let filter_w = filter.as_ref().map_or(0.0, width_of)
+                            + platform_filter.as_ref().map_or(0.0, width_of);
+                        let below = ui.available_width() - filter_w < SEARCH_ROOM;
+                        let mut text = |ui: &mut Ui, width: f32| {
+                            ui.add(
                                 egui::TextEdit::singleline(&mut typed)
                                     .frame(egui::Frame::NONE)
                                     .font(t.font(t.text.body))
                                     .text_color(c.fg)
-                                    .desired_width((ui.available_width() - filter_w).max(40.0))
+                                    .hint_text(RichText::new(SEARCH_HINT).color(c.soft))
+                                    .desired_width(width.max(40.0))
                                     .id(id.with("search")),
-                            );
+                            )
+                        };
+                        let mut filters = |ui: &mut Ui| {
                             if let (Some((label, choices, chosen)), Some(words)) =
-                                (self.views, filter)
+                                (self.views, &filter)
                             {
-                                if let Some(k) = view_filter(ui, &t, label, &words, choices, chosen)
+                                if let Some(k) = view_filter(ui, &t, label, words, choices, chosen)
                                 {
                                     action = Some(QueueAction::View(k));
                                 }
                             }
                             if let (Some((label, choices, chosen)), Some(words)) =
-                                (self.platforms, platform_filter)
+                                (self.platforms, &platform_filter)
                             {
-                                if let Some(k) = view_filter(ui, &t, label, &words, choices, chosen)
+                                if let Some(k) = view_filter(ui, &t, label, words, choices, chosen)
                                 {
                                     action = Some(QueueAction::Platforms(k));
                                 }
                             }
-                            edit
-                        })
-                        .inner
+                        };
+                        if below {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = t.space.small;
+                                let edit = text(ui, ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = t.space.gap;
+                                    filters(ui);
+                                });
+                                edit
+                            })
+                            .inner
+                        } else {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = t.space.gap;
+                                let edit = text(ui, ui.available_width() - filter_w);
+                                filters(ui);
+                                edit
+                            })
+                            .inner
+                        }
                     })
                     .inner;
                 let words = label.to_string();
