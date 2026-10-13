@@ -734,7 +734,8 @@ pub const ADDRESS_OF: &str = "(char *)&";
 /// bytes no field names and an offset into it (`var.field_0x8 + 4`, the bytes before a field is
 /// named, [`atlas_choices::described::filler_name`]), shown as what it is (ATL-42):
 /// `(char *)&var + 0xc`, the offset a token whose global is that address and whose reading says
-/// what decomp printed. Indexing into the bytes (`var.field_0x8[2]`) is left as decomp printed it.
+/// what decomp printed. Indexing into the bytes (`var.field_0x8[2]`) or a piece of them
+/// (`var.field_0x0._8_8_`) is left as decomp printed it.
 fn inside_structures(p: &mut Pseudo, globals: &[Global]) {
     use atlas_choices::described::filler_offset;
     let blank = |t: &CToken| t.text.trim().is_empty() && t.kind == TokenKind::Syntax;
@@ -781,7 +782,9 @@ fn inside_structures(p: &mut Pseudo, globals: &[Global]) {
             }
             let next = line.tokens.get(k).map(|t| t.text.trim().to_string());
             let (extra, end) = match next.as_deref() {
-                Some("[") => {
+                // An index into the bytes, or a piece of them (`var.field_0x0._8_8_`, the 8 bytes
+                // at 8): the value there, not its address.
+                Some("[") | Some(".") => {
                     i += 1;
                     continue;
                 }

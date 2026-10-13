@@ -511,3 +511,94 @@ fn a_file_in_todays_inline_form_reads_and_migrates_on_the_next_save() {
     let report = atlas_choices::annotations::check(&doc, Some(&measured));
     assert!(report.faults.is_empty(), "{:?}", report.faults);
 }
+
+/// The owner's case on tiny: an image structure whose untyped 8 bytes would have decomp round it
+/// past its size (TinyOdd, 20 bytes, `c` at +8 of 8 bytes and no type) is still laid over the
+/// data, at its size, and an instance of it reads `gOdd.a` and `gOdd.c` in the C, not the
+/// addresses. Two controls: a scalar global over the same bytes shows by name (the path the
+/// instance takes is the same), and the same structure with `c` typed `uint64_t`, whose alignment
+/// is the type's, is refused and the C names the addresses again.
+#[test]
+fn an_instance_of_an_image_structure_of_an_odd_size_reads_by_its_fields() {
+    let dir = std::env::temp_dir().join(format!("atlas-app-odd-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let measured = placed(&dir);
+    let set = nid("sceTinyStateSet");
+    let mut wb = workbench(&dir, &measured);
+    let shown = select(&mut wb, &set);
+    let (_, _, ghidras, at) = a_global(&wb, &shown);
+    let sha = measured["image"]["sha256"].as_str().expect("a sha256");
+    let reading = |parts: &str| {
+        format!(r#"[{{"at":"0x0","for":[{parts}],"image":"libSceTiny.sprx","kind":"reading"}}]"#)
+    };
+    let file = dir.join("annotations/ps4/1.00/libSceTiny.yaml");
+    std::fs::create_dir_all(file.parent().expect("a parent")).expect("mkdir");
+    let head = format!(
+        "schema: \"orbatlas-annotations/1\"\nlibrary: \"libSceTiny\"\n\
+         image: {{\"path\":\"/system/common/lib/libSceTiny.sprx\",\"sha256\":\"{sha}\"}}\n\n"
+    );
+    let c_of = |body: String| {
+        std::fs::write(&file, format!("{head}{body}")).expect("written");
+        let mut wb = workbench(&dir, &measured);
+        let shown = select(&mut wb, &set);
+        wb.decompile(&shown).expect("the C");
+        c(&wb, &shown)
+    };
+
+    // The control: a scalar global of 8 bytes at +8 shows by name.
+    let text = c_of(format!(
+        "globals:\n- {{\"at\":\"{:#x}\",\"name\":\"gScalarC\",\"size\":8,\"sources\":{}}}\n",
+        at + 8,
+        reading(r#""name""#)
+    ));
+    assert!(text.contains("gScalarC✎"), "{text}");
+
+    // The structure of 20 bytes, its fields untyped: laid at its size, its fields by name.
+    let odd = |a: bool, c_type: &str| {
+        let a = if a {
+            format!(
+                r#"{{"name":"a","offset":0,"size":4,"sources":{}}},"#,
+                reading(r#""name""#)
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "globals:\n- {{\"at\":\"{at:#x}\",\"name\":\"gOdd\",\"sources\":{},\"type\":\"TinyOdd\"}}\n\n\
+             structures:\n- {{\"fields\":[{a}\
+             {{\"name\":\"c\",\"offset\":8,\"size\":8,\"sources\":{}{c_type}}}],\"name\":\"TinyOdd\",\
+             \"size\":20,\"sources\":{}}}\n",
+            reading(r#""name","type""#),
+            reading(r#""name""#),
+            reading(r#""structure""#),
+        )
+    };
+    let text = c_of(odd(true, ""));
+    assert!(
+        text.contains("gOdd✎.a✎") && text.contains("gOdd✎.c✎"),
+        "{text}"
+    );
+    assert!(
+        !text.contains(&ghidras) && !text.contains("not applied"),
+        "{text}"
+    );
+
+    // With no field at +0, the write there is into the bytes before `c`, a piece of them as decomp
+    // prints it (`gOdd.field_0x0._0_4_`): the value there, never `(char *)&gOdd + 0x0` before it.
+    let text = c_of(odd(false, ""));
+    assert!(text.contains("gOdd✎.c✎"), "{text}");
+    assert!(text.contains("gOdd✎.field_0x0._0_4_"), "{text}");
+    assert!(!text.contains("(char *)&gOdd"), "{text}");
+
+    // The control: `c` typed uint64_t aligns the structure to 8, which 20 bytes are not.
+    let text = c_of(odd(true, r#","type":"uint64_t""#));
+    assert!(
+        text.contains("not applied: the structure TinyOdd") && text.contains("round up"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("gOdd✎.") && text.contains(&ghidras),
+        "{text}"
+    );
+}

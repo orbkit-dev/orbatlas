@@ -42,17 +42,24 @@ pub fn structure_line(
 /// The decomp type of a field of `name`: its type as names/ spells it, told in decomp's words, or,
 /// where the field has no type (a global structure's may not, ps4-abi decision-38), the `xunknownN` of its
 /// size, decomp's word for bytes of no known type; with the count of an array.
+///
+/// A field with no type claims no alignment: where `xunknownN` would have decomp move it (its
+/// `offset` no multiple of N) or round the structure past its `whole` size (an untyped 8 bytes in a
+/// structure of 49), it is `uint1[N]`, so the structure is sent at the offsets and size given.
 pub fn member_type(
     name: &str,
     f: &Value,
+    offset: u64,
+    whole: Option<u64>,
     structs: &BTreeSet<String>,
 ) -> Result<(String, Option<u64>), String> {
     let Some(spelling) = f["type"].as_str() else {
         let size = f["size"]
             .as_u64()
             .ok_or_else(|| format!("{name}: a field with no type and no size"))?;
+        let aligned = offset.is_multiple_of(size) && whole.is_none_or(|w| w.is_multiple_of(size));
         return Ok(match size {
-            1 | 2 | 4 | 8 => (format!("xunknown{size}"), None),
+            1 | 2 | 4 | 8 if aligned => (format!("xunknown{size}"), None),
             n => ("uint1".into(), Some(n)),
         });
     };
@@ -103,7 +110,7 @@ pub fn layout_of(
                 "{name}: field {field:?} is no name decomp can read"
             ));
         }
-        let (text, count) = member_type(name, f, structs)?;
+        let (text, count) = member_type(name, f, offset, size, structs)?;
         let (unit, a) = align_of(&text, aligns)
             .ok_or_else(|| format!("{name}.{field}: decomp has no size for {text}"))?;
         let unit = if unit == 0 {
