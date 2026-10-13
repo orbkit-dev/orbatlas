@@ -576,7 +576,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -743,7 +743,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -796,7 +796,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -951,7 +951,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -1082,7 +1082,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -1376,7 +1376,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -1543,7 +1543,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -1920,7 +1920,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -2075,7 +2075,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -2387,7 +2387,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -2763,7 +2763,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -2930,7 +2930,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -3898,7 +3898,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -4029,7 +4029,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -4438,7 +4438,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -4593,7 +4593,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -4933,7 +4933,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -5064,7 +5064,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -5378,7 +5378,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -5533,7 +5533,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -5740,7 +5740,7 @@
         {
           "tokens": [
             {
-              "text": "                    ",
+              "text": "  ",
               "kind": "syntax",
               "said": null,
               "subject": null
@@ -99367,7 +99367,7 @@
             {
               "tokens": [
                 {
-                  "text": "                    ",
+                  "text": "  ",
                   "kind": "syntax",
                   "said": null,
                   "subject": null
@@ -99534,7 +99534,7 @@
             {
               "tokens": [
                 {
-                  "text": "                    ",
+                  "text": "  ",
                   "kind": "syntax",
                   "said": null,
                   "subject": null
@@ -100529,7 +100529,7 @@
             {
               "tokens": [
                 {
-                  "text": "                    ",
+                  "text": "  ",
                   "kind": "syntax",
                   "said": null,
                   "subject": null
@@ -100696,7 +100696,7 @@
             {
               "tokens": [
                 {
-                  "text": "                    ",
+                  "text": "  ",
                   "kind": "syntax",
                   "said": null,
                   "subject": null
@@ -101716,7 +101716,7 @@
             {
               "tokens": [
                 {
-                  "text": "                    ",
+                  "text": "  ",
                   "kind": "syntax",
                   "said": null,
                   "subject": null
@@ -101847,7 +101847,7 @@
             {
               "tokens": [
                 {
-                  "text": "                    ",
+                  "text": "  ",
                   "kind": "syntax",
                   "said": null,
                   "subject": null
@@ -111701,32 +111701,32 @@
             },
             {
               "here": null,
-              "there": "                    /* prototype: ours, from names/ */",
+              "there": "  /* prototype: ours, from names/ */",
               "differs": true
             },
             {
-              "here": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+              "here": "  /* prototype: ours, from names/, as written (the header declares it () until its",
               "there": null,
               "differs": true
             },
             {
-              "here": "                       arity is exact) */",
+              "here": "     arity is exact) */",
               "there": null,
               "differs": true
             },
             {
-              "here": "                    /* values: clockid is the set clockid (enum, CLOCK_* from FreeBSD 11 @",
-              "there": "                    /* values: clockid is the set clockid (enum, CLOCK_* from FreeBSD 11 @",
+              "here": "  /* values: clockid is the set clockid (enum, CLOCK_* from FreeBSD 11 @",
+              "there": "  /* values: clockid is the set clockid (enum, CLOCK_* from FreeBSD 11 @",
               "differs": false
             },
             {
-              "here": "                       5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named), bound to",
-              "there": "                       5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named), bound to",
+              "here": "     5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named), bound to",
+              "there": "     5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named), bound to",
               "differs": false
             },
             {
-              "here": "                       sceTinyTakesMode argument 0 (decision-41) */",
-              "there": "                       sceTinyTakesMode argument 0 (decision-41) */",
+              "here": "     sceTinyTakesMode argument 0 (decision-41) */",
+              "there": "     sceTinyTakesMode argument 0 (decision-41) */",
               "differs": false
             },
             {
@@ -111776,13 +111776,13 @@
               "differs": false
             },
             {
-              "here": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
-              "there": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+              "here": "  /* prototype: ours, from names/, as written (the header declares it () until its",
+              "there": "  /* prototype: ours, from names/, as written (the header declares it () until its",
               "differs": false
             },
             {
-              "here": "                       arity is exact) */",
-              "there": "                       arity is exact) */",
+              "here": "     arity is exact) */",
+              "there": "     arity is exact) */",
               "differs": false
             },
             {
@@ -111847,13 +111847,13 @@
               "differs": false
             },
             {
-              "here": "                    /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
-              "there": "                    /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+              "here": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+              "there": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
               "differs": false
             },
             {
-              "here": "                        */",
-              "there": "                        */",
+              "here": "      */",
+              "there": "      */",
               "differs": false
             },
             {
@@ -111914,16 +111914,16 @@
             },
             {
               "here": null,
-              "there": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+              "there": "  /* prototype: ours, from names/, as written (the header declares it () until its",
               "differs": true
             },
             {
               "here": null,
-              "there": "                       arity is exact) */",
+              "there": "     arity is exact) */",
               "differs": true
             },
             {
-              "here": "                    /* prototype: ours, from names/ */",
+              "here": "  /* prototype: ours, from names/ */",
               "there": null,
               "differs": true
             },
@@ -111994,13 +111994,13 @@
               "differs": false
             },
             {
-              "here": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
-              "there": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+              "here": "  /* prototype: ours, from names/, as written (the header declares it () until its",
+              "there": "  /* prototype: ours, from names/, as written (the header declares it () until its",
               "differs": false
             },
             {
-              "here": "                       arity is exact) */",
-              "there": "                       arity is exact) */",
+              "here": "     arity is exact) */",
+              "there": "     arity is exact) */",
               "differs": false
             },
             {
@@ -112568,7 +112568,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -112723,7 +112723,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -112949,7 +112949,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -113116,7 +113116,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -113485,7 +113485,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -113652,7 +113652,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -114001,7 +114001,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -114156,7 +114156,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -114490,7 +114490,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -114657,7 +114657,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -115625,7 +115625,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -115756,7 +115756,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -116165,7 +116165,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -116320,7 +116320,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -116660,7 +116660,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -116791,7 +116791,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -117105,7 +117105,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -117236,7 +117236,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -117443,7 +117443,7 @@
               {
                 "tokens": [
                   {
-                    "text": "                    ",
+                    "text": "  ",
                     "kind": "syntax",
                     "said": null,
                     "subject": null
@@ -198781,7 +198781,7 @@
                   {
                     "tokens": [
                       {
-                        "text": "                    ",
+                        "text": "  ",
                         "kind": "syntax",
                         "said": null,
                         "subject": null
@@ -198948,7 +198948,7 @@
                   {
                     "tokens": [
                       {
-                        "text": "                    ",
+                        "text": "  ",
                         "kind": "syntax",
                         "said": null,
                         "subject": null
@@ -199943,7 +199943,7 @@
                   {
                     "tokens": [
                       {
-                        "text": "                    ",
+                        "text": "  ",
                         "kind": "syntax",
                         "said": null,
                         "subject": null
@@ -200110,7 +200110,7 @@
                   {
                     "tokens": [
                       {
-                        "text": "                    ",
+                        "text": "  ",
                         "kind": "syntax",
                         "said": null,
                         "subject": null
@@ -201130,7 +201130,7 @@
                   {
                     "tokens": [
                       {
-                        "text": "                    ",
+                        "text": "  ",
                         "kind": "syntax",
                         "said": null,
                         "subject": null
@@ -201261,7 +201261,7 @@
                   {
                     "tokens": [
                       {
-                        "text": "                    ",
+                        "text": "  ",
                         "kind": "syntax",
                         "said": null,
                         "subject": null
@@ -210346,13 +210346,13 @@
                     "differs": false
                   },
                   {
-                    "here": "                    /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
-                    "there": "                    /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                    "here": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                    "there": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
                     "differs": false
                   },
                   {
-                    "here": "                        */",
-                    "there": "                        */",
+                    "here": "      */",
+                    "there": "      */",
                     "differs": false
                   },
                   {
@@ -210422,13 +210422,13 @@
                     "differs": false
                   },
                   {
-                    "here": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
-                    "there": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+                    "here": "  /* prototype: ours, from names/, as written (the header declares it () until its",
+                    "there": "  /* prototype: ours, from names/, as written (the header declares it () until its",
                     "differs": false
                   },
                   {
-                    "here": "                       arity is exact) */",
-                    "there": "                       arity is exact) */",
+                    "here": "     arity is exact) */",
+                    "there": "     arity is exact) */",
                     "differs": false
                   },
                   {
@@ -210523,13 +210523,13 @@
                     "differs": false
                   },
                   {
-                    "here": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
-                    "there": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+                    "here": "  /* prototype: ours, from names/, as written (the header declares it () until its",
+                    "there": "  /* prototype: ours, from names/, as written (the header declares it () until its",
                     "differs": false
                   },
                   {
-                    "here": "                       arity is exact) */",
-                    "there": "                       arity is exact) */",
+                    "here": "     arity is exact) */",
+                    "there": "     arity is exact) */",
                     "differs": false
                   },
                   {
@@ -210594,13 +210594,13 @@
                     "differs": false
                   },
                   {
-                    "here": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
-                    "there": "                    /* prototype: ours, from names/, as written (the header declares it () until its",
+                    "here": "  /* prototype: ours, from names/, as written (the header declares it () until its",
+                    "there": "  /* prototype: ours, from names/, as written (the header declares it () until its",
                     "differs": false
                   },
                   {
-                    "here": "                       arity is exact) */",
-                    "there": "                       arity is exact) */",
+                    "here": "     arity is exact) */",
+                    "there": "     arity is exact) */",
                     "differs": false
                   },
                   {
@@ -210660,13 +210660,13 @@
                     "differs": false
                   },
                   {
-                    "here": "                    /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
-                    "there": "                    /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                    "here": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                    "there": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
                     "differs": false
                   },
                   {
-                    "here": "                        */",
-                    "there": "                        */",
+                    "here": "      */",
+                    "there": "      */",
                     "differs": false
                   },
                   {

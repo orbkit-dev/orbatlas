@@ -1028,7 +1028,7 @@
                       },
                       {
                         "kind": "same",
-                        "text": "                    /* prototype: ours, from names/ */"
+                        "text": "  /* prototype: ours, from names/ */"
                       },
                       {
                         "kind": "removed",
@@ -1891,7 +1891,7 @@
                       },
                       {
                         "kind": "same",
-                        "text": "                    /* prototype: ours, from names/ */"
+                        "text": "  /* prototype: ours, from names/ */"
                       },
                       {
                         "kind": "removed",
@@ -2428,7 +2428,7 @@
                       },
                       {
                         "kind": "same",
-                        "text": "                    /* prototype: ours, from names/ */"
+                        "text": "  /* prototype: ours, from names/ */"
                       },
                       {
                         "kind": "removed",
@@ -2972,7 +2972,7 @@
                       },
                       {
                         "kind": "same",
-                        "text": "                    /* prototype: ours, from names/ */"
+                        "text": "  /* prototype: ours, from names/ */"
                       },
                       {
                         "kind": "removed",

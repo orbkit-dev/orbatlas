@@ -1208,6 +1208,7 @@ fn pseudo(
         let at: BTreeSet<u64> = line.tokens.iter().filter_map(|t| t.address).collect();
         line.addresses = at.into_iter().collect();
     }
+    align_comments(&mut lines);
     let values = d
         .values
         .iter()
@@ -1257,6 +1258,117 @@ pub fn c_of(
     p
 }
 
+/// The leading spacing of `line`, where its first token is spacing.
+fn spacing(line: &CLine) -> Option<usize> {
+    let first = line.tokens.first()?;
+    (first.kind == TokenKind::Syntax && first.text.chars().all(|c| c == ' '))
+        .then_some(first.text.len())
+}
+
+/// Whether `line` holds a comment and nothing but spacing beside it.
+fn comment_only(line: &CLine) -> bool {
+    line.tokens.iter().any(|t| t.kind == TokenKind::Comment)
+        && line.tokens.iter().all(|t| {
+            t.kind == TokenKind::Comment
+                || (t.kind == TokenKind::Syntax && t.text.chars().all(|c| c == ' '))
+        })
+}
+
+/// decomp sets a comment of its own line at its comment column (20), however deep the code it
+/// stands above is: each run of such lines is moved left to the indentation of the code line
+/// after it, its continuation lines keeping their place relative to its first. A run with no code
+/// after it, or already as deep as that code, stays.
+fn align_comments(lines: &mut [CLine]) {
+    let mut i = 0;
+    while i < lines.len() {
+        if !comment_only(&lines[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < lines.len() && comment_only(&lines[i]) {
+            i += 1;
+        }
+        let Some(code) = lines[i..]
+            .iter()
+            .find(|l| !l.tokens.is_empty() && !comment_only(l))
+        else {
+            continue;
+        };
+        let to = spacing(code).unwrap_or(0);
+        let from = spacing(&lines[start]).unwrap_or(0);
+        if from <= to {
+            continue;
+        }
+        let by = from - to;
+        for line in &mut lines[start..i] {
+            if let Some(first) = line.tokens.first_mut() {
+                if first.kind == TokenKind::Syntax && first.text.chars().all(|c| c == ' ') {
+                    let keep = first.text.len().saturating_sub(by);
+                    first.text = " ".repeat(keep);
+                }
+            }
+            line.tokens
+                .retain(|t| !(t.kind == TokenKind::Syntax && t.text.is_empty()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod align {
+    use super::*;
+
+    fn line(indent: usize, kind: TokenKind, text: &str) -> CLine {
+        let mut l = CLine::default();
+        if indent > 0 {
+            l.tokens
+                .push(CToken::plain(TokenKind::Syntax, " ".repeat(indent), None));
+        }
+        l.tokens.push(CToken::plain(kind, text.into(), None));
+        l
+    }
+
+    fn indents(lines: &[CLine]) -> Vec<usize> {
+        lines.iter().map(|l| spacing(l).unwrap_or(0)).collect()
+    }
+
+    #[test]
+    fn a_comment_at_decomps_column_moves_to_the_code_it_stands_above() {
+        let mut lines = vec![
+            line(2, TokenKind::Type, "int8 iVar1;"),
+            line(
+                20,
+                TokenKind::Comment,
+                "/* prototype: the decompiler's guess",
+            ),
+            line(23, TokenKind::Comment, "and so on */"),
+            line(2, TokenKind::Variable, "iVar1 = rdtsc();"),
+        ];
+        align_comments(&mut lines);
+        assert_eq!(indents(&lines), [2, 2, 5, 2]);
+    }
+
+    #[test]
+    fn control_a_comment_no_deeper_than_its_code_or_with_no_code_after_stays() {
+        let mut lines = vec![
+            line(4, TokenKind::Comment, "/* here */"),
+            line(4, TokenKind::Variable, "x = 1;"),
+            line(20, TokenKind::Comment, "/* last */"),
+        ];
+        align_comments(&mut lines);
+        assert_eq!(indents(&lines), [4, 4, 20]);
+        // A code line with a comment after it is not a comment's own line.
+        let mut code = vec![
+            line(2, TokenKind::Variable, "x = 1;"),
+            line(2, TokenKind::Variable, "y = 2;"),
+        ];
+        code[0]
+            .tokens
+            .push(CToken::plain(TokenKind::Comment, "/* c */".into(), None));
+        align_comments(&mut code);
+        assert_eq!(indents(&code), [2, 2]);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
