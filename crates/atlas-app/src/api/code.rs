@@ -660,19 +660,17 @@ pub fn global(
         field: g.field.clone(),
         field_type: g.field_type.clone(),
         access_count: g.accesses.len(),
-        accesses: g
+        accesses: g.accesses.iter().take(12).map(access).collect(),
+        // The bytes the panel names: an access touches them where it begins before their end and
+        // ends after their start (one of no width, an address taken, as one byte).
+        here: g
             .accesses
             .iter()
-            .take(12)
-            .map(|a| Access {
-                address: a.address,
-                offset: a.offset,
-                width: a.width,
-                access: a.access.clone(),
-                function: a.name.clone(),
-                at: a.at,
-                role: a.role.clone(),
+            .filter(|a| {
+                a.address < g.address.saturating_add(g.width.max(1))
+                    && g.address < a.address.saturating_add(a.width.unwrap_or(1).max(1))
             })
+            .map(access)
             .collect(),
         source,
         candidate: g.candidate,

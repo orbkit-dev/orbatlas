@@ -102207,6 +102207,24 @@
                 "at": 2269
               }
             ],
+            "here": [
+              {
+                "address": 65584,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "sceTinyStateGet",
+                "at": 2298
+              },
+              {
+                "address": 65584,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "daSK3+x2RDQ",
+                "at": 2260
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10030",
               "pick": {
@@ -102277,6 +102295,16 @@
                 "function": "sceTinyStateGet",
                 "at": 2292
               },
+              {
+                "address": 65592,
+                "offset": 8,
+                "width": 8,
+                "access": "write",
+                "function": "daSK3+x2RDQ",
+                "at": 2269
+              }
+            ],
+            "here": [
               {
                 "address": 65592,
                 "offset": 8,
@@ -102381,6 +102409,40 @@
                 "at": 1904
               }
             ],
+            "here": [
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fRXxGGDh09A",
+                "at": 1812
+              },
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "ch1BiGvCRMk",
+                "at": 1870
+              },
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fRXxGGDh09A",
+                "at": 1832
+              },
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "ch1BiGvCRMk",
+                "at": 1888
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10024",
               "pick": {
@@ -102459,6 +102521,24 @@
                 "function": "ch1BiGvCRMk",
                 "at": 1888
               },
+              {
+                "address": 65576,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fRXxGGDh09A",
+                "at": 1848
+              },
+              {
+                "address": 65576,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "ch1BiGvCRMk",
+                "at": 1904
+              }
+            ],
+            "here": [
               {
                 "address": 65576,
                 "offset": 4,
@@ -102571,6 +102651,40 @@
                 "at": 2379
               }
             ],
+            "here": [
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_930",
+                "at": 2356
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_940",
+                "at": 2384
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_930",
+                "at": 2363
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_940",
+                "at": 2391
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10048",
               "pick": {
@@ -102664,6 +102778,40 @@
                 "access": "read",
                 "function": "fn_940",
                 "at": 2379
+              }
+            ],
+            "here": [
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_930",
+                "at": 2356
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_940",
+                "at": 2384
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_930",
+                "at": 2363
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_940",
+                "at": 2391
               }
             ],
             "source": {
@@ -102807,6 +102955,24 @@
                 "access": "address",
                 "function": "sceTinyDeviceSize",
                 "at": 3252
+              }
+            ],
+            "here": [
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "exit",
+                "at": 2916
+              },
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3205
               }
             ],
             "source": {
@@ -201621,6 +201787,24 @@
                       "at": 2269
                     }
                   ],
+                  "here": [
+                    {
+                      "address": 65584,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "read",
+                      "function": "8IQEsfSk1oo",
+                      "at": 2298
+                    },
+                    {
+                      "address": 65584,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "write",
+                      "function": "sceTinyStateSet",
+                      "at": 2260
+                    }
+                  ],
                   "source": {
                     "label": "reading libSceTiny.sprx 0x10030",
                     "pick": {
@@ -201684,6 +201868,16 @@
                       "function": "8IQEsfSk1oo",
                       "at": 2292
                     },
+                    {
+                      "address": 65592,
+                      "offset": 8,
+                      "width": 8,
+                      "access": "write",
+                      "function": "sceTinyStateSet",
+                      "at": 2269
+                    }
+                  ],
+                  "here": [
                     {
                       "address": 65592,
                       "offset": 8,
@@ -201781,6 +201975,40 @@
                       "at": 1904
                     }
                   ],
+                  "here": [
+                    {
+                      "address": 65572,
+                      "offset": 0,
+                      "width": null,
+                      "access": "address",
+                      "function": "fRXxGGDh09A",
+                      "at": 1812
+                    },
+                    {
+                      "address": 65572,
+                      "offset": 0,
+                      "width": null,
+                      "access": "address",
+                      "function": "ch1BiGvCRMk",
+                      "at": 1870
+                    },
+                    {
+                      "address": 65572,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "write",
+                      "function": "fRXxGGDh09A",
+                      "at": 1832
+                    },
+                    {
+                      "address": 65572,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "write",
+                      "function": "ch1BiGvCRMk",
+                      "at": 1888
+                    }
+                  ],
                   "source": {
                     "label": "reading libSceTiny.sprx 0x10024",
                     "pick": {
@@ -201852,6 +202080,24 @@
                       "function": "ch1BiGvCRMk",
                       "at": 1888
                     },
+                    {
+                      "address": 65576,
+                      "offset": 4,
+                      "width": 4,
+                      "access": "write",
+                      "function": "fRXxGGDh09A",
+                      "at": 1848
+                    },
+                    {
+                      "address": 65576,
+                      "offset": 4,
+                      "width": 4,
+                      "access": "write",
+                      "function": "ch1BiGvCRMk",
+                      "at": 1904
+                    }
+                  ],
+                  "here": [
                     {
                       "address": 65576,
                       "offset": 4,
@@ -201957,6 +202203,40 @@
                       "at": 2379
                     }
                   ],
+                  "here": [
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": null,
+                      "access": "address",
+                      "function": "fn_930",
+                      "at": 2356
+                    },
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": null,
+                      "access": "address",
+                      "function": "fn_940",
+                      "at": 2384
+                    },
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "read-write",
+                      "function": "fn_930",
+                      "at": 2363
+                    },
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "read-write",
+                      "function": "fn_940",
+                      "at": 2391
+                    }
+                  ],
                   "source": {
                     "label": "reading libSceTiny.sprx 0x10048",
                     "pick": {
@@ -202043,6 +202323,40 @@
                       "access": "read",
                       "function": "fn_940",
                       "at": 2379
+                    }
+                  ],
+                  "here": [
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": null,
+                      "access": "address",
+                      "function": "fn_930",
+                      "at": 2356
+                    },
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": null,
+                      "access": "address",
+                      "function": "fn_940",
+                      "at": 2384
+                    },
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "read-write",
+                      "function": "fn_930",
+                      "at": 2363
+                    },
+                    {
+                      "address": 65608,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "read-write",
+                      "function": "fn_940",
+                      "at": 2391
                     }
                   ],
                   "source": {
@@ -202179,6 +202493,24 @@
                       "access": "address",
                       "function": "fn_cb0",
                       "at": 3252
+                    }
+                  ],
+                  "here": [
+                    {
+                      "address": 65616,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "write",
+                      "function": "fn_b60",
+                      "at": 2916
+                    },
+                    {
+                      "address": 65616,
+                      "offset": 0,
+                      "width": 4,
+                      "access": "write",
+                      "function": "fn_ba0",
+                      "at": 3205
                     }
                   ],
                   "source": {

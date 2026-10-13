@@ -329450,6 +329450,32 @@
                 "at": 927
               }
             ],
+            "here": [
+              {
+                "address": 65560,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "-rgrC7sMLYM",
+                "at": 916
+              },
+              {
+                "address": 65560,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "-rgrC7sMLYM",
+                "at": 923
+              },
+              {
+                "address": 65560,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "-rgrC7sMLYM",
+                "at": 927
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10018",
               "pick": {
@@ -329507,6 +329533,32 @@
             "field_type": null,
             "access_count": 3,
             "accesses": [
+              {
+                "address": 65560,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "-rgrC7sMLYM",
+                "at": 916
+              },
+              {
+                "address": 65560,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "-rgrC7sMLYM",
+                "at": 923
+              },
+              {
+                "address": 65560,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "-rgrC7sMLYM",
+                "at": 927
+              }
+            ],
+            "here": [
               {
                 "address": 65560,
                 "offset": 0,
@@ -329654,6 +329706,26 @@
                 "role": "stack protector"
               }
             ],
+            "here": [
+              {
+                "address": 65656,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "sceTinyCanary",
+                "at": 2697,
+                "role": "stack protector"
+              },
+              {
+                "address": 65656,
+                "offset": 0,
+                "width": 8,
+                "access": "read",
+                "function": "sceTinyCanary",
+                "at": 2713,
+                "role": "stack protector"
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10078",
               "pick": {
@@ -329711,6 +329783,26 @@
             "field_type": null,
             "access_count": 2,
             "accesses": [
+              {
+                "address": 65656,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "sceTinyCanary",
+                "at": 2697,
+                "role": "stack protector"
+              },
+              {
+                "address": 65656,
+                "offset": 0,
+                "width": 8,
+                "access": "read",
+                "function": "sceTinyCanary",
+                "at": 2713,
+                "role": "stack protector"
+              }
+            ],
+            "here": [
               {
                 "address": 65656,
                 "offset": 0,
@@ -329875,6 +329967,16 @@
                 "function": "fn_ba0",
                 "at": 3198
               },
+              {
+                "address": 65648,
+                "offset": 32,
+                "width": null,
+                "access": "address",
+                "function": "sceTinyDeviceSize",
+                "at": 3252
+              }
+            ],
+            "here": [
               {
                 "address": 65648,
                 "offset": 32,
@@ -330049,6 +330151,24 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "read",
+                "function": "sceTinyDeviceSize",
+                "at": 3271
+              },
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3198
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -330117,6 +330237,16 @@
             "field_type": null,
             "access_count": 1,
             "accesses": [
+              {
+                "address": 65600,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "InSuHaB0TEk",
+                "at": 2324
+              }
+            ],
+            "here": [
               {
                 "address": 65600,
                 "offset": 0,
@@ -330224,6 +330354,16 @@
                 "at": 2269
               }
             ],
+            "here": [
+              {
+                "address": 65588,
+                "offset": 4,
+                "width": 4,
+                "access": "read",
+                "function": "sceTinyStateGet",
+                "at": 2292
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10030",
               "pick": {
@@ -330301,6 +330441,24 @@
                 "access": "write",
                 "function": "daSK3+x2RDQ",
                 "at": 2269
+              }
+            ],
+            "here": [
+              {
+                "address": 65584,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "sceTinyStateGet",
+                "at": 2298
+              },
+              {
+                "address": 65584,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "daSK3+x2RDQ",
+                "at": 2260
               }
             ],
             "source": {
@@ -330382,6 +330540,24 @@
                 "at": 2269
               }
             ],
+            "here": [
+              {
+                "address": 65584,
+                "offset": 0,
+                "width": 4,
+                "access": "read",
+                "function": "sceTinyStateGet",
+                "at": 2298
+              },
+              {
+                "address": 65584,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "daSK3+x2RDQ",
+                "at": 2260
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10030",
               "pick": {
@@ -330452,6 +330628,16 @@
                 "function": "sceTinyStateGet",
                 "at": 2292
               },
+              {
+                "address": 65592,
+                "offset": 8,
+                "width": 8,
+                "access": "write",
+                "function": "daSK3+x2RDQ",
+                "at": 2269
+              }
+            ],
+            "here": [
               {
                 "address": 65592,
                 "offset": 8,
@@ -330650,6 +330836,40 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 2993
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3051
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3106
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3161
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -330815,6 +331035,40 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 2993
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3051
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3106
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3161
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -330978,6 +331232,16 @@
                 "access": "address",
                 "function": "sceTinyDeviceSize",
                 "at": 3252
+              }
+            ],
+            "here": [
+              {
+                "address": 65624,
+                "offset": 8,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3057
               }
             ],
             "source": {
@@ -331164,6 +331428,40 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 2993
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3051
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3106
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3161
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -331327,6 +331625,16 @@
                 "access": "address",
                 "function": "sceTinyDeviceSize",
                 "at": 3252
+              }
+            ],
+            "here": [
+              {
+                "address": 65628,
+                "offset": 12,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3112
               }
             ],
             "source": {
@@ -331513,6 +331821,40 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 2993
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3051
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3106
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3161
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -331676,6 +332018,16 @@
                 "access": "address",
                 "function": "sceTinyDeviceSize",
                 "at": 3252
+              }
+            ],
+            "here": [
+              {
+                "address": 65632,
+                "offset": 16,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3167
               }
             ],
             "source": {
@@ -331862,6 +332214,24 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "read",
+                "function": "sceTinyDeviceSize",
+                "at": 3271
+              },
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3198
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -332027,6 +332397,24 @@
                 "at": 3252
               }
             ],
+            "here": [
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "exit",
+                "at": 2916
+              },
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3205
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
@@ -332120,6 +332508,40 @@
                 "access": "write",
                 "function": "ch1BiGvCRMk",
                 "at": 1904
+              }
+            ],
+            "here": [
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fRXxGGDh09A",
+                "at": 1812
+              },
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "ch1BiGvCRMk",
+                "at": 1870
+              },
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fRXxGGDh09A",
+                "at": 1832
+              },
+              {
+                "address": 65572,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "ch1BiGvCRMk",
+                "at": 1888
               }
             ],
             "source": {
@@ -332217,6 +332639,24 @@
                 "at": 1904
               }
             ],
+            "here": [
+              {
+                "address": 65576,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fRXxGGDh09A",
+                "at": 1848
+              },
+              {
+                "address": 65576,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "ch1BiGvCRMk",
+                "at": 1904
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10024",
               "pick": {
@@ -332312,6 +332752,40 @@
                 "at": 2379
               }
             ],
+            "here": [
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_930",
+                "at": 2356
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_940",
+                "at": 2384
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_930",
+                "at": 2363
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_940",
+                "at": 2391
+              }
+            ],
             "source": {
               "label": "reading libSceTiny.sprx 0x10048",
               "pick": {
@@ -332405,6 +332879,40 @@
                 "access": "read",
                 "function": "fn_940",
                 "at": 2379
+              }
+            ],
+            "here": [
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_930",
+                "at": 2356
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": null,
+                "access": "address",
+                "function": "fn_940",
+                "at": 2384
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_930",
+                "at": 2363
+              },
+              {
+                "address": 65608,
+                "offset": 0,
+                "width": 4,
+                "access": "read-write",
+                "function": "fn_940",
+                "at": 2391
               }
             ],
             "source": {
@@ -332548,6 +333056,24 @@
                 "access": "address",
                 "function": "sceTinyDeviceSize",
                 "at": 3252
+              }
+            ],
+            "here": [
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "exit",
+                "at": 2916
+              },
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3205
               }
             ],
             "source": {

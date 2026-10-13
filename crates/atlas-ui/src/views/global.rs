@@ -464,8 +464,11 @@ impl GlobalDialog {
                 text: EDIT_THE_STRUCTURE,
             });
         }
-        let measured = match p.accesses.first() {
-            Some(a) => {
+        // What is measured of the bytes the title names; the range around them, apart and said to
+        // be that range's, where it holds more.
+        let measured = match (measured_here(&p.here), p.accesses.first()) {
+            (Some(m), _) => m,
+            (None, Some(a)) => {
                 let mut m = format!(
                     "{} {} of {} bytes, in {} at {:#x}",
                     p.access_count,
@@ -483,9 +486,20 @@ impl GlobalDialog {
                 }
                 m
             }
-            None => format!("{} measured accesses", p.access_count),
+            (None, None) => format!("{} measured accesses", p.access_count),
         };
         parts.push(PanelPart::Measured(&measured));
+        let around = (!p.here.is_empty() && p.access_count > p.here.len()).then(|| {
+            format!(
+                "In the range around them, [{:#x}, {:#x}): {} accesses",
+                p.start,
+                p.start + p.size,
+                p.access_count
+            )
+        });
+        if let Some(a) = &around {
+            parts.push(PanelPart::Text(a));
+        }
         // Every access measured, on demand.
         let accesses_link = format!(
             "{} every measured access ({})",
@@ -809,6 +823,51 @@ impl GlobalDialog {
 
 /// A measured access as the dialog lists it, with what the compiler made it where it did (ATL-24):
 /// `read +0 8B in sceKernelGetProcessTime at 0x14d69 · stack protector`.
+/// What is measured of the bytes a panel names, from every access touching them: how many, by
+/// width (an access alone in its width said with its kind and instruction), and the first of them
+/// (`6 accesses: 5 of 1 byte, 1 write of 2 bytes at 0x1209; first a read in fn_cf0 at 0xd06`).
+/// `None` where none touches them.
+pub fn measured_here(here: &[atlas_api::Access]) -> Option<String> {
+    let first = here.first()?;
+    let bytes = |w: u64| format!("{w} byte{}", if w == 1 { "" } else { "s" });
+    let role = |a: &atlas_api::Access| a.role.as_ref().map_or(String::new(), |r| format!(" ({r})"));
+    if let [a] = here {
+        return Some(format!(
+            "1 {}{}, in {} at {:#x}{}",
+            a.access,
+            a.width
+                .map_or(String::new(), |w| format!(" of {}", bytes(w))),
+            a.function,
+            a.at,
+            role(a)
+        ));
+    }
+    let mut widths: Vec<Option<u64>> = here.iter().map(|a| a.width).collect();
+    widths.sort_unstable();
+    widths.dedup();
+    let groups: Vec<String> = widths
+        .iter()
+        .map(|w| {
+            let of: Vec<&atlas_api::Access> = here.iter().filter(|a| a.width == *w).collect();
+            match (of.as_slice(), w) {
+                ([a], Some(w)) => format!("1 {} of {} at {:#x}", a.access, bytes(*w), a.at),
+                ([a], None) => format!("1 taking its address at {:#x}", a.at),
+                (_, Some(w)) => format!("{} of {}", of.len(), bytes(*w)),
+                (_, None) => format!("{} taking its address", of.len()),
+            }
+        })
+        .collect();
+    Some(format!(
+        "{} accesses: {}; first a {} in {} at {:#x}{}",
+        here.len(),
+        groups.join(", "),
+        first.access,
+        first.function,
+        first.at,
+        role(first)
+    ))
+}
+
 pub fn access_line(a: &atlas_api::Access) -> String {
     let mut out = format!(
         "{} +{} {} in {} at {:#x}",

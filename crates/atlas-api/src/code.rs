@@ -210,6 +210,10 @@ pub struct GlobalProposal {
     /// How many accesses to the range were measured, and the first of them.
     pub access_count: usize,
     pub accesses: Vec<Access>,
+    /// Every measured access touching the bytes the panel names, `[address, address + width)`:
+    /// what is measured of them, apart from the range around them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub here: Vec<Access>,
     /// The source a structure over it is written with, as one line.
     pub source: Option<SourceLine>,
     /// The measured candidate range that holds the address, `[start, end)`, inferred from the

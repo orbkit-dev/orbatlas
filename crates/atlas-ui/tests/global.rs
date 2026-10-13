@@ -164,7 +164,16 @@ fn a_datum_asks_what_it_is_and_is_laid_as_a_field() {
         &h,
         "This field is at +0x0 and is 4 bytes."
     ));
-    assert!(label_containing(&h, "4 accesses of 4 bytes"));
+    // What is measured is of the 4 bytes the title names: the read and the write at +0; the
+    // range's four accesses on a line of their own, said to be the range's. The control: the
+    // range's count is not given as the bytes' own.
+    assert!(label_containing(&h, "4 bytes of this library's own memory"));
+    assert!(label_containing(&h, "2 accesses: 2 of 4 bytes; first a "));
+    assert!(label_containing(
+        &h,
+        "In the range around them, [0x10030, 0x10040): 4 accesses"
+    ));
+    assert!(!label_containing(&h, "4 accesses of 4 bytes"));
     // A single variable: a name and a type, no structure.
     click(&mut h, "A variable of its own");
     assert!(field_drawn(&h, "name") && !field_drawn(&h, "structure"));
@@ -368,4 +377,39 @@ fn an_exported_object_says_what_the_header_declares_of_it() {
         !label_containing(&h, "planted"),
         "the provenance stays in the header"
     );
+}
+
+/// The Measured line words the accesses to the bytes the panel names, by width, an access alone
+/// in its width with its kind and instruction, and the first of them; over invented accesses of
+/// the shape of two byte flags one 2-byte store sets. The controls: one access alone is said as
+/// itself, and no access at all leaves the line to the range (`None`).
+#[test]
+fn the_measured_line_is_of_the_bytes_named() {
+    use atlas_ui::views::global::measured_here;
+    let a = |width: Option<u64>, access: &str, at: u64| atlas_api::Access {
+        address: 0x2000,
+        offset: 0,
+        width,
+        access: access.into(),
+        function: "fn_100".into(),
+        at,
+        role: None,
+    };
+    let here = [
+        a(Some(1), "read", 0x110),
+        a(Some(1), "read", 0x120),
+        a(Some(1), "write", 0x130),
+        a(Some(2), "write", 0x140),
+    ];
+    assert_eq!(
+        Some(
+            "4 accesses: 3 of 1 byte, 1 write of 2 bytes at 0x140; first a read in fn_100 at 0x110"
+        ),
+        measured_here(&here).as_deref()
+    );
+    assert_eq!(
+        Some("1 write of 2 bytes, in fn_100 at 0x140"),
+        measured_here(&here[3..]).as_deref()
+    );
+    assert_eq!(None, measured_here(&[]));
 }
