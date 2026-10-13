@@ -138,6 +138,7 @@ fn a_pointer_and_an_argument_passed_only_zero_are_proposed_no_set() {
     s.edit_constants(&Edit::New {
         name: "clockid_t".into(),
         kind: "enum".into(),
+        base: None,
     })
     .expect("a set");
     s.edit_constants(&Edit::From {

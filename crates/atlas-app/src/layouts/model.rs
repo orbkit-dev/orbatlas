@@ -181,7 +181,10 @@ pub fn model(session: &Session, key: &str) -> Model {
 /// A field's `[offset, end)`, when its type can be sized.
 pub fn span(field: &Value) -> Option<(u64, u64)> {
     let offset = field["offset"].as_u64()?;
-    let size = atlas_shared::types::type_size(field["type"].as_str()?, &Default::default())?;
+    let size = atlas_shared::types::type_size(
+        field["type"].as_str()?,
+        &std::collections::BTreeMap::<String, u64>::new(),
+    )?;
     Some((offset, offset + size))
 }
 

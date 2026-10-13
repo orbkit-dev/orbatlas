@@ -882,11 +882,13 @@ pub enum Edit {
         name: String,
         source: Source,
     },
-    /// A new set, with no values yet (ATL-2.6).
+    /// A new set, with no values yet (ATL-2.6), and its base (decision-24), where it is given.
     ConstantNew {
         library: String,
         set: String,
         kind: SetKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<String>,
     },
     ConstantKind {
         library: String,
@@ -926,6 +928,9 @@ pub enum Edit {
         library: String,
         set: String,
         kind: SetKind,
+        /// Its base (decision-24), where it is given; else read from its binding's width.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<String>,
         from: Option<Family>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         values: Vec<NamedValue>,

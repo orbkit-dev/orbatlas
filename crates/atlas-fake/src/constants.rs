@@ -66,6 +66,7 @@ impl Fake {
         library: &str,
         set: &str,
         kind: SetKind,
+        base: &Option<String>,
         from: &Option<Family>,
         values: &[NamedValue],
         bind: &Option<BindTarget>,
@@ -188,8 +189,9 @@ impl Fake {
                 .map(|f| format!("FreeBSD {} {} {}*", f.tree, f.header, f.prefix))
                 .unwrap_or_default(),
             bindings,
-            header: header_lines(include.as_deref(), &members),
+            header: header_lines(set, base.as_deref(), include.as_deref(), &members),
             values: members,
+            base: base.clone(),
             gaps: vec![],
             used_by: vec![],
             preview: vec![],
@@ -235,7 +237,8 @@ impl Fake {
                         passed_to: vec![],
                     });
                     s.values.sort_by_key(|v| v.value);
-                    s.header = header_lines(s.include.as_deref(), &s.values);
+                    s.header =
+                        header_lines(&s.name, s.base.as_deref(), s.include.as_deref(), &s.values);
                 }
             }
             Edit::ConstantRemoveValue {
@@ -246,7 +249,8 @@ impl Fake {
                 if let Some(s) = self.set_mut(library, set) {
                     s.values
                         .retain(|v| !(v.value == *value && v.origin == "yours"));
-                    s.header = header_lines(s.include.as_deref(), &s.values);
+                    s.header =
+                        header_lines(&s.name, s.base.as_deref(), s.include.as_deref(), &s.values);
                 }
             }
             Edit::ConstantKind { library, set, kind } => {
@@ -284,7 +288,12 @@ impl Fake {
                     s.bindings.retain(|b| b.target != *target);
                 }
             }
-            Edit::ConstantNew { library, set, kind } => {
+            Edit::ConstantNew {
+                library,
+                set,
+                kind,
+                base,
+            } => {
                 let r = &mut self.recording;
                 if r.constant_sets
                     .iter()
@@ -304,8 +313,9 @@ impl Fake {
                     gaps: vec![],
                     used_by: vec![],
                     preview: vec![],
-                    header: vec![],
+                    header: header_lines(set, base.as_deref(), None, &[]),
                     include: None,
+                    base: base.clone(),
                     steps: StepList {
                         name: set.clone(),
                         group: "untouched".into(),
@@ -332,11 +342,12 @@ impl Fake {
                 library,
                 set,
                 kind,
+                base,
                 from,
                 values,
                 bind,
                 source,
-            } => self.make(library, set, *kind, from, values, bind, source),
+            } => self.make(library, set, *kind, base, from, values, bind, source),
             Edit::ConstantRemove { library, set } => {
                 let r = &mut self.recording;
                 r.constant_sets
@@ -389,12 +400,19 @@ fn via(bind: &Option<BindTarget>) -> String {
     }
 }
 
-/// A set's lines of its header as the fake mirrors them: its family's `#include`, then a
-/// `#define` per value of the person's, without the generator's comments (decision-19).
-fn header_lines(include: Option<&str>, values: &[ConstantValue]) -> Vec<String> {
-    let mut out: Vec<String> = include
-        .map(|i| format!("#include {i}"))
+/// A set's lines of its header as the fake mirrors them: its typedef where its base is given
+/// (decision-24), its family's `#include`, then a `#define` per value of the person's, without the
+/// generator's comments (decision-19).
+fn header_lines(
+    set: &str,
+    base: Option<&str>,
+    include: Option<&str>,
+    values: &[ConstantValue],
+) -> Vec<String> {
+    let mut out: Vec<String> = base
+        .map(|b| format!("typedef {b} {set};"))
         .into_iter()
+        .chain(include.map(|i| format!("#include {i}")))
         .collect();
     out.extend(
         values

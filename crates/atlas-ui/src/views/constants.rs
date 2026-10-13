@@ -177,6 +177,7 @@ pub fn names_edit(d: &ArgumentDetails, yielded: Option<&FamilyYield>) -> Option<
         library,
         set: d.make.name.clone(),
         kind: d.make.kind,
+        base: d.make.base.clone(),
         from: Some(from),
         values: Vec::new(),
         bind: Some(param),
@@ -1589,6 +1590,13 @@ fn result(
     let c = &tk.colour;
     let a = &d.row.argument;
     let mut lines: Vec<(Mark, String)> = Vec::new();
+    // decision-24: the set's typedef first, before the prototypes, as the header has it.
+    let typedef = |l: &&String| l.starts_with("typedef ");
+    if let Some(s) = set {
+        for l in s.header.iter().filter(typedef) {
+            lines.push((Mark::Plain, l.clone()));
+        }
+    }
     // The function's declaration as its header writes it; one libc declares, as libc does.
     let header: Vec<String> = atlas
         .result(atlas.revision(), &a.0)
@@ -1613,7 +1621,7 @@ fn result(
     }
     // The set's lines as the generator writes them, a value just named marked.
     if let Some(s) = set {
-        for l in s.header.iter().filter(|l| !comment_line(l)) {
+        for l in s.header.iter().filter(|l| !comment_line(l) && !typedef(l)) {
             let just = s.values.iter().any(|v| {
                 v.origin == "yours"
                     && changed.contains(&v.words)
@@ -2173,6 +2181,7 @@ mod tests {
                 existing: None,
                 name: "clockid_t".into(),
                 kind: SetKind::Enum,
+                base: None,
                 from: Some(atlas_api::Family {
                     tree: "11".into(),
                     header: "sys/sys/time.h".into(),

@@ -138,6 +138,10 @@ pub struct MakeProposal {
     pub existing: Option<String>,
     pub name: String,
     pub kind: SetKind,
+    /// The base proposed for a new set (decision-24): the width the argument is measured at, else
+    /// its declared type's; `None` where neither gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     pub from: Option<Family>,
     pub source: Option<Source>,
     pub target: Option<BindTarget>,
@@ -231,6 +235,21 @@ pub struct ConstantSet {
     /// The `#include` its FreeBSD family is reached by (`<sys/time.h>`), where it takes one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include: Option<String>,
+    /// The base its header's typedef names (decision-24: a set is a type), recorded or read from
+    /// its bindings; `None` where the header writes no typedef of it (a name a pinned FreeBSD
+    /// header declares, or no base yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+}
+
+/// A constant set of the library as a type a step may spell (decision-24): its name, how its
+/// values mix, and its base where it has one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetType {
+    pub name: String,
+    pub kind: SetKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
 }
 
 /// What a family yields: its members `(value, name, line)`, which of the values callers pass it

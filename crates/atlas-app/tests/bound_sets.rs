@@ -42,12 +42,12 @@ fn names(bound: bool) -> String {
                          "image": "libSceLibcCalls.sprx", "at": "0x0"}],
         }],
         "constants": [
-            {"set": "oflags", "kind": "flags", "values": [
+            {"set": "oflags", "kind": "flags", "base": "int32_t", "values": [
                 {"value": 0, "name": "O_RDONLY", "sources": named},
                 {"value": 1, "name": "O_WRONLY", "sources": named},
                 {"value": 512, "name": "O_CREAT", "sources": named},
             ]},
-            {"set": "tiny_status", "kind": "enum", "values": [
+            {"set": "tiny_status", "kind": "enum", "base": "int32_t", "values": [
                 {"value": -0x7e83ffea_i64, "name": "SCE_TINY_ERROR", "sources": named},
                 {"value": 22, "name": "TINY_EINVAL", "sources": named},
             ]},
@@ -63,9 +63,45 @@ fn names(bound: bool) -> String {
     atlas_choices::names::write(doc.as_object().expect("an object"), "")
 }
 
+/// decision-24: the names file with a set of one's own, SceCommonDialogStatus (0 none, 1 running,
+/// 2 finished, and an error, its base int32_t), sceLibcCallsStatus's return and argument spelled
+/// `ty`.
+fn status_names(ty: &str) -> String {
+    let named = json!([{"for": ["value", "name"], "kind": "reading",
+                        "image": "libSceLibcCalls.sprx", "at": "0x0"}]);
+    let typed = json!([{"for": ["name", "type"], "kind": "reading",
+                        "image": "libSceLibcCalls.sprx", "at": "0x0"}]);
+    let doc = json!({
+        "schema": atlas_choices::names::SCHEMA,
+        "library": "libSceLibcCalls",
+        "functions": [{
+            "function": "sceLibcCallsStatus",
+            "returns": ty,
+            "params": [{"name": "x", "type": ty, "sources": typed}],
+            "sources": [{"for": ["returns"], "kind": "reading",
+                         "image": "libSceLibcCalls.sprx", "at": "0x0"}],
+        }],
+        "constants": [
+            {"set": "SceCommonDialogStatus", "kind": "enum", "base": "int32_t", "values": [
+                {"value": 0, "name": "SCE_COMMON_DIALOG_STATUS_NONE", "sources": named},
+                {"value": 1, "name": "SCE_COMMON_DIALOG_STATUS_RUNNING", "sources": named},
+                {"value": 2, "name": "SCE_COMMON_DIALOG_STATUS_FINISHED", "sources": named},
+                // An invented value of the shape a console error has, which the function returns.
+                {"value": -0x7e83ffea_i64, "name": "SCE_COMMON_DIALOG_STATUS_ERROR",
+                 "sources": named},
+            ]},
+        ],
+    });
+    atlas_choices::names::write(doc.as_object().expect("an object"), "")
+}
+
 /// libc_calls.c's module importing from libSceLibcInternal, measured, with the names file and the
 /// pinned pages of open and ioctl.
 fn wb(dir: &Path, bound: bool) -> Workbench {
+    wb_with(dir, &names(bound))
+}
+
+fn wb_with(dir: &Path, text: &str) -> Workbench {
     let _ = std::fs::remove_dir_all(dir);
     let module = support::sce_module::build_libc_calls(&dir.join("build"), "libSceLibcInternal")
         .expect("libc_calls.c builds");
@@ -90,8 +126,7 @@ fn wb(dir: &Path, bound: bool) -> Workbench {
     }
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceLibcCalls.yaml")).expect("a names path");
-    let text = names(bound);
-    let session = Session::from_parts(path, measured, Some(&text))
+    let session = Session::from_parts(path, measured, Some(text))
         .expect("opens")
         .with_tools(support::tools().clone())
         .with_freebsd(&pages, &trees[0].label())
@@ -163,6 +198,34 @@ fn a_set_bound_to_a_return_and_to_a_libc_parameter_names_the_constants() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// decision-24: a set is a type. A function whose return and argument spell the set's name has
+/// its names in its C, with no binding names/ holds: the prototype spells it and what it returns
+/// reads by its names. The control: the same function spelled int32_t reads the numbers.
+#[test]
+fn a_return_and_an_argument_spelling_a_set_read_its_names() {
+    let tmp = std::env::temp_dir();
+    let dir = tmp.join(format!("ps4-abi-set-type-{}", std::process::id()));
+    let mut w = wb_with(&dir, &status_names("SceCommonDialogStatus"));
+    let status = c(&mut w, "sceLibcCallsStatus");
+    assert!(
+        status.contains("SceCommonDialogStatus sceLibcCallsStatus(SceCommonDialogStatus x)"),
+        "{status}"
+    );
+    assert!(
+        status.contains("= SCE_COMMON_DIALOG_STATUS_ERROR;")
+            && status.contains("bound to the type SceCommonDialogStatus"),
+        "{status}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+
+    // The control: spelled int32_t, the numbers stay.
+    let dir = tmp.join(format!("ps4-abi-set-type-int-{}", std::process::id()));
+    let mut w = wb_with(&dir, &status_names("int32_t"));
+    let status = c(&mut w, "sceLibcCallsStatus");
+    assert!(!status.contains("SCE_COMMON_DIALOG_STATUS"), "{status}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn a_binding_to_a_return_or_a_libc_parameter_that_does_not_exist_is_refused() {
     let doc = |bindings: serde_json::Value| {
@@ -177,6 +240,7 @@ fn a_binding_to_a_return_or_a_libc_parameter_that_does_not_exist_is_refused() {
     let refused = |d: &serde_json::Map<String, serde_json::Value>| -> Vec<String> {
         atlas_choices::constant_sets::check(
             d,
+            None,
             &support::tools().families(),
             &|_| false,
             &page,

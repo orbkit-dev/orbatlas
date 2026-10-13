@@ -293,7 +293,10 @@ pub fn field_rows(session: &Session, faults: &[Fault], m: &Model) -> Vec<FieldRo
                 evidence: session.field_evidence(
                     &m.keys[0],
                     offset,
-                    atlas_shared::types::type_size(&ty, &Default::default()),
+                    atlas_shared::types::type_size(
+                        &ty,
+                        &std::collections::BTreeMap::<String, u64>::new(),
+                    ),
                 ),
                 name,
                 ty,

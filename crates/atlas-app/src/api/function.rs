@@ -561,6 +561,8 @@ pub struct Reads {
     /// The function's library, and every library opened: where a call site's code can be shown.
     pub library: String,
     pub libraries: Vec<String>,
+    /// The library's constant sets, each a type a return may spell (decision-24).
+    pub set_types: Vec<atlas_api::SetType>,
 }
 
 fn mark(mark: &str, word: &str) -> Option<Mark> {
@@ -1112,6 +1114,7 @@ pub fn fill_in(
         take: None,
         measure: None,
         untakeable: None,
+        types: vec![],
     };
     fill.take = take_of(&at.function, step, all, r);
     if !fill.form {
@@ -1126,13 +1129,17 @@ pub fn fill_in(
         Kind::Name => fill
             .fields
             .push(field(FieldOf::Name, "name", opt(&head.name), None, false)),
-        Kind::Returns => fill.fields.push(field(
-            FieldOf::Returns,
-            "returns",
-            opt(&head.returns),
-            sourced(&head.sourced, "returns"),
-            unsourced(&head.unsourced, "returns"),
-        )),
+        Kind::Returns => {
+            fill.fields.push(field(
+                FieldOf::Returns,
+                "returns",
+                opt(&head.returns),
+                sourced(&head.sourced, "returns"),
+                unsourced(&head.unsourced, "returns"),
+            ));
+            // decision-24: the library's sets, each a type it may return.
+            fill.types.clone_from(&r.set_types);
+        }
         Kind::Arity => {
             let a = r.arity.as_ref().map_err(Clone::clone)?;
             let values: Vec<u32> = a.values.iter().map(|x| *x as u32).collect();

@@ -217,7 +217,8 @@ pub(crate) enum LabelFrom {
 
 /// An edit of a constant set, its sources as picks the session reads when it is made.
 pub(crate) enum ConstantAsk {
-    New(String),
+    /// A new set: its kind, and its base where it is given (decision-24).
+    New(String, Option<String>),
     Kind(String),
     From(Option<(String, String, String)>),
     Value {
@@ -1176,9 +1177,17 @@ impl App {
                 },
                 None,
             )],
-            Edit::ConstantNew { library, set, kind } => {
-                vec![self.constant(library, set, ConstantAsk::New(set_kind(*kind).into()), None)]
-            }
+            Edit::ConstantNew {
+                library,
+                set,
+                kind,
+                base,
+            } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::New(set_kind(*kind).into(), base.clone()),
+                None,
+            )],
             Edit::ConstantKind { library, set, kind } => vec![self.constant(
                 library,
                 set,
@@ -1231,6 +1240,7 @@ impl App {
                 library,
                 set,
                 kind,
+                base,
                 from,
                 values,
                 bind,
@@ -1239,7 +1249,7 @@ impl App {
                 let mut out = vec![self.constant(
                     library,
                     set,
-                    ConstantAsk::New(set_kind(*kind).into()),
+                    ConstantAsk::New(set_kind(*kind).into(), base.clone()),
                     Some("name"),
                 )];
                 if let Some(f) = from {
@@ -1355,9 +1365,10 @@ pub(crate) fn constant_edit(
             .map_err(|r| refused(r.message))
     };
     Ok(match ask {
-        ConstantAsk::New(kind) => E::New {
+        ConstantAsk::New(kind, base) => E::New {
             name,
             kind: kind.clone(),
+            base: base.clone(),
         },
         ConstantAsk::Kind(kind) => E::Kind {
             name,

@@ -1311,6 +1311,13 @@ impl FunctionView {
                 ));
             }
         }
+        // decision-24: the library's families of names, each a type it may return, typed in for
+        // the person by its way.
+        for t in set_ways(s, fill) {
+            let (title, text, button) = crate::words::set_type_way(t);
+            card.ways
+                .push((title, Some(SourceKind::You), text, button, true));
+        }
         // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
         if s.state == StepState::Waiting {
             card.tone = Tone::Blocked;
@@ -1509,6 +1516,17 @@ impl FunctionView {
                 Accepted::Nothing => {}
             },
             StepCardAction::Secondary => skip(self, sel),
+            StepCardAction::Way(k) if k < set_ways(s, fill).len() => {
+                // decision-24: the family's name typed as the return type, its source to give.
+                let name = set_ways(s, fill)[k].name.clone();
+                let e = self.edit_of(&fill.at, s, fill);
+                if let Some(t) = e.text.first_mut() {
+                    *t = name;
+                }
+                if self.refused.as_ref().is_some_and(|r| r.at == key) {
+                    self.refused = None;
+                }
+            }
             StepCardAction::Way(_) => skip(self, sel),
             StepCardAction::ChangeSource => {
                 let e = self.edit_of(&fill.at, s, fill);
@@ -1900,6 +1918,16 @@ impl FunctionView {
 /// count, a measurement of it still open that nothing can still make, or the float or stack count
 /// its callers bound only from above (ATL-78 follow-up: a person's count settles it), and no page
 /// proposing it.
+/// The families of names the return type step offers as types (decision-24): the library's, on a
+/// return type step the tool can go on with; none on any other.
+fn set_ways<'f>(s: &Step, fill: &'f FillIn) -> &'f [atlas_api::SetType] {
+    if s.kind == "returns" && s.state != StepState::Waiting && fill.form {
+        &fill.types
+    } else {
+        &[]
+    }
+}
+
 fn no_measurement(s: &Step, fill: &FillIn) -> bool {
     s.kind == "arity"
         && s.state != StepState::Waiting

@@ -987,6 +987,22 @@ impl App {
             libraries: self
                 .on_function(lib, nid, |wb| Ok(wb.session.libraries()))
                 .unwrap_or_default(),
+            set_types: self
+                .on_function(lib, nid, |wb| {
+                    Ok(crate::constants::set_types(&wb.session)
+                        .into_iter()
+                        .map(|(name, kind, base)| atlas_api::SetType {
+                            name,
+                            kind: if kind == "flags" {
+                                atlas_api::SetKind::Flags
+                            } else {
+                                atlas_api::SetKind::Enum
+                            },
+                            base,
+                        })
+                        .collect())
+                })
+                .unwrap_or_default(),
         }
     }
 

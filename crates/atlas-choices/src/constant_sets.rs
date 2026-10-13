@@ -20,7 +20,12 @@ use atlas_external::constants::Families;
 
 /// The kinds of set: one value at a time, or values OR'd together.
 pub const KINDS: &[&str] = &["enum", "flags"];
-pub const SET_KEYS: &[&str] = &["set", "kind", "from", "values", "sources", "note"];
+pub const SET_KEYS: &[&str] = &["set", "kind", "base", "from", "values", "sources", "note"];
+/// The bases a set may record (decision-24): a fixed-width integer, the type the header's typedef
+/// of the set names.
+pub const BASES: &[&str] = &[
+    "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t",
+];
 pub const FAMILY_KEYS: &[&str] = &["tree", "header", "prefix"];
 pub const VALUE_KEYS: &[&str] = &["value", "name", "sources", "note"];
 pub const BINDING_KEYS: &[&str] = &[
@@ -86,6 +91,9 @@ pub struct Set {
     /// The FreeBSD family it takes, `(tree, header, prefix)`, where it takes one.
     pub from: Option<(String, String, String)>,
     pub members: Vec<Member>,
+    /// The base names/ records for it (decision-24), where it records one: [`base_of`] reads one
+    /// where it does not.
+    pub base: Option<String>,
 }
 
 impl Set {
@@ -284,6 +292,10 @@ pub fn sets(names: &Map<String, Value>, families: &dyn Families) -> Vec<(Set, Op
                 kind: entry["kind"].as_str().unwrap_or("enum").to_string(),
                 from,
                 members,
+                base: entry
+                    .get("base")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
             },
             why,
         ));
@@ -325,14 +337,341 @@ pub fn bound_to_param<'b>(
     })
 }
 
-/// The set bound to what `function` returns (ps4-abi ABI-165).
-pub fn bound_to_returns<'b>(bindings: &'b [Binding], function: &str) -> Option<&'b Binding> {
-    bindings.iter().find(|b| {
+/// The set bound to what `function` returns, whose type is `ty`: the return's own binding (ps4-abi
+/// ABI-165), else its type's, as a parameter's (decision-24).
+pub fn bound_to_returns<'b>(
+    bindings: &'b [Binding],
+    function: &str,
+    ty: Option<&str>,
+) -> Option<&'b Binding> {
+    let own = bindings.iter().find(|b| {
         b.target
             == Target::Returns {
                 function: function.to_string(),
             }
+    });
+    own.or_else(|| {
+        let t = bare_type(ty?)?;
+        bindings
+            .iter()
+            .find(|b| b.target == Target::Type(t.clone()))
     })
+}
+
+/// Every binding of `names` whose target reads, as [`bindings`] gives them, and each set's own
+/// type after them (decision-24): a set is a type, so a parameter, a field or a return that
+/// spells its name takes its names, as a binding to that type would give them. A set bound to its
+/// own name by names/ already is not given it twice. What decomp and an argument's values read; a
+/// list of what names/ binds reads [`bindings`].
+pub fn with_own_types(names: &Map<String, Value>) -> Vec<Binding> {
+    let mut out = bindings(names);
+    for entry in items(names, "constants") {
+        let Some(name) = entry["set"].as_str() else {
+            continue;
+        };
+        let own = Target::Type(name.to_string());
+        if !out.iter().any(|b| b.target == own) {
+            out.push(Binding {
+                set: name.to_string(),
+                target: own,
+                sources: Value::Null,
+            });
+        }
+    }
+    out
+}
+
+// --- the set as a type (decision-24) ------------------------------------------------------------
+
+/// The code check refuses a set by that records no base, where none can be read from its
+/// bindings and the header would write its typedef.
+pub const NO_BASE: &str = "set-without-base";
+/// The code check refuses a binding by whose measured width is not the set's base.
+pub const NOT_THE_BASE: &str = "binding-not-the-base";
+/// The code check refuses a set by whose name is a type already: a standard spelling, or a
+/// structure of the file.
+pub const NAME_TAKEN: &str = "set-name-taken";
+
+/// The bits of a base of [`BASES`].
+pub fn base_bits(base: &str) -> Option<u64> {
+    BASES
+        .contains(&base)
+        .then(|| atlas_shared::types::type_size(base, &BTreeMap::new()))
+        .flatten()
+        .map(|b| b * 8)
+}
+
+/// A set's base: the one names/ records, or the one its bindings' measured width reads, or why
+/// there is none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Base {
+    /// Recorded in names/: `base`.
+    Given(String),
+    /// Not recorded, and every binding measured at one width: that width, signed for an enum or
+    /// a set naming a negative value, unsigned for flags; each binding it is read from, in words.
+    Read { base: String, from: Vec<String> },
+    /// Not recorded, and no binding measured, or the measured widths disagree: why, in words.
+    Unread(String),
+}
+
+impl Base {
+    /// The base's spelling, where there is one.
+    pub fn spelling(&self) -> Option<&str> {
+        match self {
+            Base::Given(b) | Base::Read { base: b, .. } => Some(b),
+            Base::Unread(_) => None,
+        }
+    }
+}
+
+/// A place a set is bound to and the width the measurement gives it there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Site {
+    /// Where in names/ the place is held: `bindings[2]`, or for a spelling of the set's own type,
+    /// `functions.sceFoo.params[0].type` or `functions.sceFoo.returns`.
+    pub at: String,
+    /// The place, in words: `sceFoo argument 0`, `what sceFoo returns`.
+    pub words: String,
+    pub bits: u64,
+    /// Whether the place spells the set's own name rather than being a binding names/ holds.
+    pub spelled: bool,
+    /// Whether the place is a return.
+    pub returns: bool,
+}
+
+/// Every place the set `set` of `names` is bound to that `measured` gives a width: a parameter
+/// (the width its integer register is used at) and a return (the width it is established at),
+/// by a binding names/ holds (a parameter's, a return's, a type's) or by spelling the set's own
+/// name. A field is the structure's to hold, its type sized by the base; a libc function's
+/// parameter is measured by no record of this file.
+pub fn sites(names: &Map<String, Value>, measured: Option<&Value>, set: &str) -> Vec<Site> {
+    let Some(measured) = measured.filter(|m| m["functions"].is_object()) else {
+        return Vec::new();
+    };
+    let structures = crate::names::structures_by_size(names, measured);
+    sites_over(names, measured, set, &structures)
+}
+
+/// [`sites`], the file's structures sized already.
+fn sites_over(
+    names: &Map<String, Value>,
+    measured: &Value,
+    set: &str,
+    structures: &BTreeMap<String, u64>,
+) -> Vec<Site> {
+    let functions = items(names, "functions");
+    // The positions a list's parameters are passed at: every set an integer, whatever its base.
+    let mut positions = atlas_shared::types::Sizes {
+        structures: structures.clone(),
+        integers: BTreeMap::new(),
+    };
+    for entry in items(names, "constants") {
+        if let Some(n) = entry["set"].as_str() {
+            positions.integers.insert(n.to_string(), 8);
+        }
+    }
+    let record = |f: &str| {
+        crate::names::is_c_identifier(f)
+            .then(|| measured["functions"].get(atlas_shared::nid(f)))
+            .flatten()
+            .filter(|r| r.is_object())
+    };
+    let param_bits = |f: &Value, k: usize, r: &Value| -> Option<u64> {
+        let register = match f["params"].as_array() {
+            Some(list) => crate::names::integer_positions(list, &positions)
+                .get(k)
+                .copied()
+                .flatten()?,
+            None => k as u64,
+        };
+        let record = r.function();
+        let w = record
+            .widths
+            .iter()
+            .flatten()
+            .find(|w| w.position == register);
+        w.map(|w| w.bits)
+    };
+    let return_bits = |r: &Value| match crate::measured::measured_return(r) {
+        Some((crate::names::MeasuredReturn::Bits(b), _)) => Some(b),
+        _ => None,
+    };
+    let entry_of = |name: &str| {
+        functions
+            .iter()
+            .find(|f| f["function"].as_str() == Some(name))
+    };
+    let typed = |t: &str, at: Option<&str>, out: &mut Vec<Site>| {
+        for f in functions {
+            let Some(name) = f["function"].as_str() else {
+                continue;
+            };
+            let spells = |ty: &Value| ty.as_str().and_then(bare_type).as_deref() == Some(t);
+            let returns = spells(&f["returns"]);
+            let params: Vec<usize> = f["params"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(_, p)| spells(&p["type"]))
+                .map(|(k, _)| k)
+                .collect();
+            if !returns && params.is_empty() {
+                continue;
+            }
+            let Some(r) = record(name) else {
+                continue;
+            };
+            for k in params {
+                if let Some(bits) = param_bits(f, k, r) {
+                    out.push(Site {
+                        at: at.map_or_else(
+                            || format!("functions.{name}.params[{k}].type"),
+                            str::to_string,
+                        ),
+                        words: format!("{name} argument {k}"),
+                        bits,
+                        spelled: at.is_none(),
+                        returns: false,
+                    });
+                }
+            }
+            if let Some(bits) = returns.then(|| return_bits(r)).flatten() {
+                out.push(Site {
+                    at: at.map_or_else(|| format!("functions.{name}.returns"), str::to_string),
+                    words: format!("what {name} returns"),
+                    bits,
+                    spelled: at.is_none(),
+                    returns: true,
+                });
+            }
+        }
+    };
+    let mut out = Vec::new();
+    let mut own_bound = false;
+    for (j, b) in items(names, "bindings").iter().enumerate() {
+        let Some(o) = b.as_object().filter(|o| o["set"].as_str() == Some(set)) else {
+            continue;
+        };
+        let at = format!("bindings[{j}]");
+        match target_of(o) {
+            Ok(Target::Param { function, param }) => {
+                let bits = entry_of(&function)
+                    .zip(record(&function))
+                    .and_then(|(f, r)| param_bits(f, param, r));
+                if let Some(bits) = bits {
+                    out.push(Site {
+                        at,
+                        words: format!("{function} argument {param}"),
+                        bits,
+                        spelled: false,
+                        returns: false,
+                    });
+                }
+            }
+            Ok(Target::Returns { function }) => {
+                if let Some(bits) = record(&function).and_then(return_bits) {
+                    out.push(Site {
+                        at,
+                        words: format!("what {function} returns"),
+                        bits,
+                        spelled: false,
+                        returns: true,
+                    });
+                }
+            }
+            Ok(Target::Type(t)) => {
+                own_bound |= t == set;
+                typed(&t, Some(&at), &mut out);
+            }
+            _ => {}
+        }
+    }
+    if !own_bound {
+        typed(set, None, &mut out);
+    }
+    out
+}
+
+/// The base of the set `entry` of `names`: the one names/ records, else the width every place it
+/// is bound to measures, where they agree (decision-24).
+pub fn base_of(
+    names: &Map<String, Value>,
+    measured: Option<&Value>,
+    entry: &Map<String, Value>,
+) -> Base {
+    base_over(names, measured, entry, &mut None)
+}
+
+/// [`base_of`], the file's structures sized once for every set (`structures`, filled the first
+/// time a set's places are read).
+fn base_over(
+    names: &Map<String, Value>,
+    measured: Option<&Value>,
+    entry: &Map<String, Value>,
+    structures: &mut Option<BTreeMap<String, u64>>,
+) -> Base {
+    if let Some(b) = entry.get("base").and_then(Value::as_str) {
+        return Base::Given(b.to_string());
+    }
+    let set = entry.get("set").and_then(Value::as_str).unwrap_or("");
+    let sites = match measured.filter(|m| m["functions"].is_object()) {
+        Some(m) => {
+            let sized =
+                structures.get_or_insert_with(|| crate::names::structures_by_size(names, m));
+            sites_over(names, m, set, sized)
+        }
+        None => Vec::new(),
+    };
+    let widths: BTreeSet<u64> = sites.iter().map(|s| s.bits).collect();
+    match widths.iter().copied().collect::<Vec<_>>().as_slice() {
+        [] => Base::Unread("no place it is bound to is measured".into()),
+        [bits @ (8 | 16 | 32 | 64)] => {
+            let negative = entry
+                .get("values")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|v| v["value"].as_i64().is_some_and(|v| v < 0));
+            let signed = entry.get("kind").and_then(Value::as_str) != Some("flags") || negative;
+            Base::Read {
+                base: format!("{}int{bits}_t", if signed { "" } else { "u" }),
+                from: sites.iter().map(|s| s.words.clone()).collect(),
+            }
+        }
+        _ => Base::Unread(format!(
+            "the places it is bound to are measured at different widths: {}",
+            sites
+                .iter()
+                .map(|s| format!("{} {} bits", s.words, s.bits))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// Every set of `names` by its name, with its base ([`base_of`]).
+pub fn bases(names: &Map<String, Value>, measured: Option<&Value>) -> BTreeMap<String, Base> {
+    bases_over(names, measured, None)
+}
+
+/// [`bases`], the file's structures sized already where `structures` gives them.
+pub(crate) fn bases_over(
+    names: &Map<String, Value>,
+    measured: Option<&Value>,
+    mut structures: Option<BTreeMap<String, u64>>,
+) -> BTreeMap<String, Base> {
+    items(names, "constants")
+        .iter()
+        .filter_map(|e| {
+            let o = e.as_object()?;
+            let name = o.get("set")?.as_str()?;
+            Some((
+                name.to_string(),
+                base_over(names, measured, o, &mut structures),
+            ))
+        })
+        .collect()
 }
 
 /// The set bound to the parameter a libc function's page names `param` (ps4-abi ABI-165).
@@ -450,7 +789,7 @@ pub fn argument_values(
     ty: Option<&str>,
     record: &impl FunctionRecord,
 ) -> Option<ArgValues> {
-    let all = bindings(names);
+    let all = with_own_types(names);
     let binding = bound_to_param(&all, function, param, ty)?.clone();
     let (set, unread) = sets(names, families)
         .into_iter()
@@ -494,9 +833,14 @@ pub const FREEBSD_NAME: &str = "freebsd-name";
 /// binding to no set, to a type no parameter, field or FreeBSD header has, to a function, parameter,
 /// structure or field the file does not have, a target bound twice, or a binding without a source;
 /// and a person's name that a pinned FreeBSD header `#define`s, which `freebsd_define` says where
-/// (decision-19: the header that writes it as a `#define` may include FreeBSD's).
+/// (decision-19: the header that writes it as a `#define` may include FreeBSD's). decision-24: a
+/// base that is no fixed-width integer, a set with no base where none can be read from what
+/// `measured` measures of its bindings and the header would write its typedef (no pinned FreeBSD
+/// header declares its name), a binding measured at another width than the base, and a set named
+/// as a type the file has already.
 pub fn check(
     names: &Map<String, Value>,
+    measured: Option<&Value>,
     families: &dyn Families,
     declares_type: &dyn Fn(&str) -> bool,
     libc_params: &dyn Fn(&str) -> Option<Vec<Option<String>>>,
@@ -544,6 +888,7 @@ pub fn check(
                 "kind is \"enum\" or \"flags\"".into(),
             );
         }
+        check_base(names, measured, o, &at, declares_type, &mut add);
         let mut members: Vec<(i64, String, String)> = Vec::new();
         match o.get("from") {
             None => {}
@@ -661,6 +1006,94 @@ pub fn check(
     out
 }
 
+/// A set as a type (decision-24): its name no type the file has already, its base a fixed-width
+/// integer, recorded or read from its bindings where the header writes its typedef, and every
+/// place it is bound to measured at the base's width.
+fn check_base(
+    names: &Map<String, Value>,
+    measured: Option<&Value>,
+    o: &Map<String, Value>,
+    at: &str,
+    declares_type: &dyn Fn(&str) -> bool,
+    add: &mut dyn FnMut(String, &'static str, String),
+) {
+    let name = o.get("set").and_then(Value::as_str).unwrap_or("");
+    let standard = atlas_shared::types::SIZES.iter().any(|(n, _)| *n == name);
+    let structure = items(names, "structures")
+        .iter()
+        .any(|s| s["structure"].as_str() == Some(name));
+    if standard || structure {
+        add(
+            format!("{at}.set"),
+            NAME_TAKEN,
+            format!(
+                "{name} is {} already: a set is a type of its name (decision-24), and the header \
+                 cannot declare one name twice",
+                if standard {
+                    "a standard type"
+                } else {
+                    "a structure of this file"
+                }
+            ),
+        );
+    }
+    match o.get("base") {
+        None => {}
+        Some(Value::String(b)) if BASES.contains(&b.as_str()) => {}
+        Some(_) => {
+            add(
+                format!("{at}.base"),
+                "bad-set",
+                format!(
+                    "a base is a fixed-width integer, one of {}",
+                    BASES.join(", ")
+                ),
+            );
+            return;
+        }
+    }
+    match base_of(names, measured, o) {
+        Base::Given(base) => {
+            let Some(bits) = base_bits(&base) else {
+                return;
+            };
+            // A place spelling the set's name is held by its type's own rules, the type sized by
+            // the base (`returns-not-the-measured-width`, `type-narrower-than-the-measured-width`).
+            for s in sites(names, measured, name).iter().filter(|s| !s.spelled) {
+                // A return's width is established; a parameter's is the width it is used at, which
+                // its type may not be narrower than, as any parameter's type.
+                let differs = if s.returns {
+                    s.bits != bits
+                } else {
+                    bits < s.bits
+                };
+                if differs {
+                    add(
+                        s.at.clone(),
+                        NOT_THE_BASE,
+                        format!(
+                            "{} is measured at {} bits and the set {name}'s base {base} is {bits}: \
+                             a set bound to a place is held to its width (decision-24)",
+                            s.words, s.bits
+                        ),
+                    );
+                }
+            }
+        }
+        Base::Read { .. } => {}
+        Base::Unread(_) if declares_type(name) => {}
+        Base::Unread(why) => add(
+            at.to_string(),
+            NO_BASE,
+            format!(
+                "{name} records no base, and {why}: give it its base, one of {} (decision-24), \
+                 which the header's typedef of it names",
+                BASES.join(", ")
+            ),
+        ),
+    }
+}
+
 /// A person's value or binding needs a source backing it, of ps4-abi decision-18's kinds.
 fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, String)> {
     let list = entry.get("sources").and_then(Value::as_array);
@@ -713,6 +1146,13 @@ fn check_bindings(
                 .flat_map(|s| s["fields"].as_array().into_iter().flatten()),
         )
         .filter_map(|p| bare_type(p["type"].as_str()?))
+        // decision-24: a binding to a type reaches what a function returns, and a set is a type.
+        .chain(
+            functions
+                .iter()
+                .filter_map(|f| bare_type(f["returns"].as_str()?)),
+        )
+        .chain(sets.iter().cloned())
         .collect();
     let mut targets = BTreeSet::new();
     for (i, b) in items(names, "bindings").iter().enumerate() {
@@ -749,8 +1189,8 @@ fn check_bindings(
         let missing = match &target {
             Target::Type(t) => (!spelled.contains(t) && !declares_type(t)).then(|| {
                 format!(
-                    "no parameter or field of this file has the type {t}, and no pinned FreeBSD \
-                     tree declares it"
+                    "no parameter, field or return of this file has the type {t}, no set is named \
+                     so, and no pinned FreeBSD tree declares it"
                 )
             }),
             Target::Param { function, param } => {

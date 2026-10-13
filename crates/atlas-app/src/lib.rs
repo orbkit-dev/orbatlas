@@ -1310,7 +1310,9 @@ fn pointee(ty: &str) -> Option<String> {
     }
     let base = words.join(" ");
     let scalar =
-        atlas_shared::types::type_size(&base, &Default::default()).is_some() || base == "void";
+        atlas_shared::types::type_size(&base, &std::collections::BTreeMap::<String, u64>::new())
+            .is_some()
+            || base == "void";
     (!scalar && !base.is_empty()).then_some(base)
 }
 

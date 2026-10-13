@@ -52,6 +52,15 @@ fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.run_steps(4);
 }
 
+/// The first node labelled `label` clicked: a pick of the panel's.
+fn pick(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.query_all_by_label(label)
+        .next()
+        .unwrap_or_else(|| panic!("no {label:?}"))
+        .click();
+    h.run_steps(4);
+}
+
 fn contains(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
@@ -235,16 +244,23 @@ fn a_family_is_removed_after_a_small_confirmation() {
     assert_eq!(before + 1, revision(&h));
 }
 
-/// A new family for no argument is named and made in the panel, bound to nothing. The control:
-/// the panel asks no argument's values.
+/// A new family for no argument is named and made in the panel, bound to nothing, its base
+/// (decision-24) a 32-bit signed integer for values one at a time, unsigned for flags, until
+/// typed. The control: the panel asks no argument's values.
 #[test]
 fn a_new_family_for_no_argument_is_made_bound_to_nothing() {
+    use atlas_ui::views::family_panel::{BASE, FLAGS, ONE_AT_A_TIME};
     let mut h = open(tiny());
     h.state_mut().queue.turn(true);
     h.run_steps(3);
     button(&mut h, NEW_FAMILY);
     assert!(has(&h, YOUR_OWN));
     assert!(!has(&h, "From a FreeBSD header"), "control");
+    assert_eq!(support::value_of(&h, BASE).as_deref(), Some("int32_t"));
+    pick(&mut h, FLAGS);
+    assert_eq!(support::value_of(&h, BASE).as_deref(), Some("uint32_t"));
+    pick(&mut h, ONE_AT_A_TIME);
+    assert_eq!(support::value_of(&h, BASE).as_deref(), Some("int32_t"));
     type_into(&mut h, "family", "atlas_set");
     let before = revision(&h);
     button(&mut h, "Apply");

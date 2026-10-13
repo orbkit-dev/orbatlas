@@ -642,7 +642,8 @@ fn test_a_structure_declared_in_this_file_can_size_a_by_value_parameter() {
     );
     assert!(!codes(&doc, &measured()).contains(&"unknown-type"));
     // And the by-value spelling itself sizes to the measured extent.
-    let sizes = [("SceImeParam".to_string(), 96)].into_iter().collect();
+    let sizes: std::collections::BTreeMap<String, u64> =
+        [("SceImeParam".to_string(), 96)].into_iter().collect();
     assert_eq!(Some(96), type_size("SceImeParam", &sizes));
 }
 
@@ -1001,7 +1002,7 @@ fn test_a_field_from_a_freebsd_header_may_begin_where_no_access_began() {
 /// spellings at a size that fits, and a field that does.
 #[test]
 fn an_overflowing_size_or_offset_is_refused_not_a_panic() {
-    let none = Default::default();
+    let none = std::collections::BTreeMap::<String, u64>::new();
     assert_eq!(Some(32), type_size("uint64_t[4]", &none));
     assert_eq!(None, type_size("uint64_t[2305843009213693952]", &none));
     let doc = |offset: u64| {
@@ -1314,7 +1315,7 @@ fn test_a_list_item_outside_a_section_is_an_error() {
 
 #[test]
 fn test_a_pointer_is_eight_bytes_whatever_it_points_at() {
-    let none = Default::default();
+    let none = std::collections::BTreeMap::<String, u64>::new();
     for spelling in ["void *", "const SceImeParam *", "char **"] {
         assert_eq!(Some(8), type_size(spelling, &none), "{spelling}");
     }
@@ -1325,9 +1326,12 @@ fn test_a_pointer_is_eight_bytes_whatever_it_points_at() {
 /// so the row is the target's and not a constant that happens to agree.
 #[test]
 fn test_wchar_t_is_the_console_build_targets_four_bytes() {
-    assert_eq!(Some(4), type_size("wchar_t", &Default::default()));
     assert_eq!(
-        type_size("wchar_t", &Default::default()),
+        Some(4),
+        type_size("wchar_t", &std::collections::BTreeMap::<String, u64>::new())
+    );
+    assert_eq!(
+        type_size("wchar_t", &std::collections::BTreeMap::<String, u64>::new()),
         Some(wchar_size("x86_64-unknown-freebsd"))
     );
     assert_eq!(4, wchar_size("x86_64-unknown-freebsd"));
@@ -1390,7 +1394,7 @@ fn every_size_in_the_type_table_is_the_pinned_compilers() {
 
 #[test]
 fn test_an_array_is_its_element_size_times_its_count() {
-    let none = Default::default();
+    let none = std::collections::BTreeMap::<String, u64>::new();
     assert_eq!(Some(92), type_size("uint8_t[92]", &none));
     assert_eq!(Some(16), type_size("uint32_t[4]", &none));
     assert_eq!(Some(16), type_size("const uint32_t [ 4 ]", &none));
@@ -1408,10 +1412,19 @@ fn test_filler_is_only_a_byte_array() {
 fn test_an_unknown_spelling_sizes_to_none_rather_than_to_a_guess() {
     assert_eq!(
         None,
-        type_size("SceImeSomethingNobodyDeclared", &Default::default())
+        type_size(
+            "SceImeSomethingNobodyDeclared",
+            &std::collections::BTreeMap::<String, u64>::new()
+        )
     );
     // A qualifier is removed only as a whole word: `constant` is not `const` plus `ant`.
-    assert_eq!(None, type_size("constant", &Default::default()));
+    assert_eq!(
+        None,
+        type_size(
+            "constant",
+            &std::collections::BTreeMap::<String, u64>::new()
+        )
+    );
 }
 
 // --- writing the file back ------------------------------------------------------------------------
@@ -2071,7 +2084,7 @@ fn a_parameters_doc_needs_the_parameters_name() {
 fn a_by_value_aggregate_has_no_integer_position_on_either_side() {
     use atlas_choices::names::{integer_index, integer_positions};
     use atlas_external::freebsd_compare;
-    let sizes = [("SceFoo".to_string(), 16u64)].into();
+    let sizes: std::collections::BTreeMap<String, u64> = [("SceFoo".to_string(), 16u64)].into();
     let names = ["double", "int", "SceFoo", "char *"];
     let page = ["double", "int", "struct timeval", "char *"];
     assert_eq!(Some(1), integer_index(names, 0, &sizes));
@@ -2101,7 +2114,7 @@ fn a_by_value_aggregate_has_no_integer_position_on_either_side() {
 fn a_long_double_is_not_a_vector() {
     use atlas_choices::names::{is_vector, passing, Passing};
     use atlas_external::freebsd_compare::{self, is_float, place, Place};
-    let none = Default::default();
+    let none = std::collections::BTreeMap::<String, u64>::new();
     assert!(!is_vector("long double"));
     assert!(!is_float("long double"));
     assert_eq!(None, passing("long double", &none));
@@ -2208,8 +2221,20 @@ fn char16_t_passes_where_wchar_t_is_refused() {
     let (faults, wide) = wide_char_faults(&doc);
     assert!(faults.is_empty(), "{faults:#?}");
     assert!(wide.is_empty());
-    assert_eq!(Some(2), type_size("char16_t", &Default::default()));
-    assert_eq!(Some(92), type_size("char16_t[46]", &Default::default()));
+    assert_eq!(
+        Some(2),
+        type_size(
+            "char16_t",
+            &std::collections::BTreeMap::<String, u64>::new()
+        )
+    );
+    assert_eq!(
+        Some(92),
+        type_size(
+            "char16_t[46]",
+            &std::collections::BTreeMap::<String, u64>::new()
+        )
+    );
 }
 
 /// `wchar_t` is refused in each position names/ spells a type in, however it is spelled, with the

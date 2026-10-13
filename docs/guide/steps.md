@@ -77,6 +77,17 @@ Where nothing proposes one, a name typed is checked on every letter: one that ha
 code says *Not this one: it hashes to a different code. Keep typing.*, and the button waits,
 *needs a name that matches*; one that hashes to the NID says so, and the button sets it.
 
+### A return type of a family of names
+
+![The return type step: clockid, a family of names of the library, offered as a type](img/unsaved.png)
+
+A family of names of the library is a type ([Constants](constants.md#a-family-is-a-type)), and the
+return type step offers each one under the card: **It returns clockid**, how its values mix and the
+type the header gives it (*typedef int32_t clockid;*), and **Type clockid**, which types its name
+into the field for you. You give its source as for any type you type, and the button sets it. The
+header then declares the function returning that type, and the code reads what it returns by the
+family's names, as it reads an argument of that type.
+
 ### A refused edit
 
 ![A name that does not hash to the NID, refused in the card](img/steps-refused.png)

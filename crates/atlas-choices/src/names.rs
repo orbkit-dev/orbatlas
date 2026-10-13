@@ -83,7 +83,7 @@ const STRUCTURE_KEYS: &[&str] = &[
 const FIELD_KEYS: &[&str] = &["offset", "name", "type", "note", "unsure", "sources"];
 
 // The widths of the spellings: atlas_shared::types (decision-3), one table with atlas-external.
-use atlas_shared::types::{array, is_pointer, type_size};
+use atlas_shared::types::{array, is_pointer, type_size, Sizes, TypeSizes};
 use atlas_shared::types::{collapse, without_qualifiers, SIZES};
 const FILLER_BASES: &[&str] = &["uint8_t", "char", "unsigned char"];
 

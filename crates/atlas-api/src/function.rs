@@ -411,6 +411,10 @@ pub struct FillIn {
     /// the card's no-proposal box says it, once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untakeable: Option<String>,
+    /// The return type step's types of the library beside the standard ones (decision-24): its
+    /// constant sets, each a type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<crate::SetType>,
 }
 
 /// A name suggested for a parameter, with every origin that proposes it, as its sources' chips.

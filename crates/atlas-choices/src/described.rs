@@ -306,6 +306,39 @@ impl Told {
             out.aligns.insert(name.clone(), 4);
             out.sizes.insert(name.clone(), 4);
         }
+        // decision-24: a set whose base decomp's 4-byte enum cannot be is a typedef of its base,
+        // so a parameter or a return spelling its name still reads, as a number.
+        for lib in libraries {
+            for (name, base) in crate::constant_sets::bases(lib.names, Some(lib.measured)) {
+                let Some(base) = base.spelling().map(str::to_string) else {
+                    continue;
+                };
+                let size = crate::constant_sets::base_bits(&base).map(|b| b / 8);
+                let (Some(size), Some(core)) = (size, kept_core(&base)) else {
+                    continue;
+                };
+                if out.structs.contains(&name) || !usable_name(&name, &out.structs) {
+                    continue;
+                }
+                out.commands
+                    .push(format!("parse line typedef {base} {name};"));
+                out.described.insert(
+                    name.clone(),
+                    Described {
+                        name: name.clone(),
+                        shape: Shape::Typedef { to: core.into() },
+                        from: format!(
+                            "the set {name}, a typedef of its base {base} (decision-24): decomp's \
+                             enum is 4 bytes"
+                        ),
+                        source: Source::Set { set: name.clone() },
+                    },
+                );
+                out.structs.insert(name.clone());
+                out.aligns.insert(name.clone(), size);
+                out.sizes.insert(name, size);
+            }
+        }
         out.structure_lines(libraries);
         out
     }

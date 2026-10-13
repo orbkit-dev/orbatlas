@@ -17,7 +17,7 @@ const HEADING: &str =
 pub fn object_line(
     entry: &Value,
     measured: &Value,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
     names_path: &str,
     index: usize,
 ) -> Result<String, String> {

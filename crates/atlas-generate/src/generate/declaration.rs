@@ -237,7 +237,7 @@ pub(super) fn declarator(
 pub(super) fn named_declaration(
     entry: &Value,
     record: Option<&Function>,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
 ) -> Result<Declaration, Refused> {
     named_declaration_as(entry, record, sizes, false)
 }
@@ -247,7 +247,7 @@ pub(super) fn named_declaration(
 pub(super) fn named_declaration_as(
     entry: &Value,
     record: Option<&Function>,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
     written: bool,
 ) -> Result<Declaration, Refused> {
     let name = entry["function"].as_str().unwrap_or("");
@@ -694,7 +694,7 @@ impl Provenance {
 pub fn claim_note(
     entry: &Value,
     record: &Function,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
     fixed: bool,
 ) -> Option<String> {
     let mut notes = Vec::new();
@@ -734,7 +734,7 @@ pub fn claim_note(
 pub fn list_bounds(
     entry: &Value,
     record: &Function,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
 ) -> Option<&'static str> {
     let params = entry["params"].as_array()?;
     if entry["variadic"] == true {
@@ -764,7 +764,7 @@ pub fn list_bounds(
 pub(super) fn function_text(
     entry: &Value,
     measured: &Value,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
     names_path: &str,
     measured_path: &str,
     library: &str,
@@ -777,7 +777,7 @@ pub(super) fn function_text(
 pub(super) fn function_provenance(
     entry: &Value,
     measured: &Value,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
     names_path: &str,
     measured_path: &str,
 ) -> Result<Provenance, Refused> {
@@ -1110,7 +1110,7 @@ pub(super) fn measured_sentences(
 pub fn pending(
     entry: &Value,
     record: &impl FunctionRecord,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
 ) -> Vec<(&'static str, String)> {
     match entry["params"].as_array() {
         Some(params) if entry["variadic"] != true => {

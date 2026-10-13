@@ -137,16 +137,16 @@ fn a_constant_set_reaches_its_header_after_the_prototypes() {
     };
     let plain = header(&doc);
     let mut with = doc.clone();
+    let mut clockid = clock_set();
+    clockid["base"] = json!("int32_t");
     with.insert(
         "constants".into(),
-        json!([clock_set(), {"set": "mine", "kind": "flags",
+        json!([clockid, {"set": "mine", "kind": "flags", "base": "uint32_t",
                "values": [{"value": 1, "name": "MINE_ONE", "sources": [source("value")]}]}]),
     );
     with.insert(
         "bindings".into(),
-        json!([{"set": "clockid", "type": "int32_t", "sources": [source("binding")]},
-               {"set": "mine", "function": "sceImeParamInit", "param": 0,
-                "sources": [source("binding")]}]),
+        json!([{"set": "clockid", "type": "int32_t", "sources": [source("binding")]}]),
     );
     let text = header(&with);
     let section = text.find("/* --- constants").expect("a constants section");
@@ -157,7 +157,28 @@ fn a_constant_set_reaches_its_header_after_the_prototypes() {
         closed < section,
         "after the prototypes, outside extern \"C\""
     );
-    assert_eq!(plain[..closed], text[..closed], "nothing before it changes");
+    // decision-24: each set's typedef before the structures; nothing else before the constants
+    // changes.
+    let types = text.find("/* --- types").expect("a types section");
+    let structures = text.find("/* --- structures").expect("structures");
+    assert!(types < structures, "{text}");
+    assert!(
+        text[types..structures].contains("typedef int32_t clockid;\n")
+            && text[types..structures].contains("typedef uint32_t mine;\n"),
+        "{text}"
+    );
+    let cut = format!("{}{}", &text[..types], &text[structures..]);
+    let closed_cut = cut
+        .find("#ifdef __cplusplus\n}\n#endif")
+        .expect("extern \"C\" closed");
+    let closed_plain = plain
+        .find("#ifdef __cplusplus\n}\n#endif")
+        .expect("extern \"C\" closed");
+    assert_eq!(
+        plain[..closed_plain],
+        cut[..closed_cut],
+        "nothing before it changes"
+    );
     let lines: Vec<&str> = text[section..].lines().collect();
     assert!(lines.contains(&"#include <sys/time.h>"), "{text}");
     assert!(
@@ -191,6 +212,7 @@ fn a_constant_set_reaches_its_header_after_the_prototypes() {
     ));
     // The control.
     assert!(!plain.contains("--- constants"));
+    assert!(!plain.contains("--- types"));
     assert!(!plain.contains("#include <sys/"));
     let mut renamed = doc.clone();
     renamed["structures"][0]["fields"][0]["name"] = json!("renamed");

@@ -2512,3 +2512,96 @@ fn wchar_t_is_refused_before_a_header_is_written_and_char16_t_is_declared() {
     }
     assert!(!header().contains("<uchar.h>"));
 }
+
+/// decision-24: a set of one's own is a type. Its header writes `typedef int32_t
+/// SceCommonDialogStatus;` before the structures and the prototypes, and its values as `#define`s
+/// after them; a function returns it and another takes a pointer to it, and the header compiles in
+/// C and in C++ with every warning an error, the set its base's size. The control: the same
+/// spellings with no set of that name are refused, a type nothing can size.
+#[test]
+fn a_set_of_ones_own_is_a_type_the_header_declares() {
+    let source = json!([{"for": ["value", "name"], "kind": "reading", "image": "libSceIme.sprx",
+                         "at": "0x0", "note": "a source written for a test"}]);
+    let mut doc = names_doc();
+    function_of(&mut doc, "sceImeClose")["returns"] = json!("SceCommonDialogStatus");
+    function_of(&mut doc, "sceImeGetPanelSize")["params"][1]["type"] =
+        json!("SceCommonDialogStatus *");
+    let generate_with = |doc: &Map<String, Value>| {
+        let scratch = Scratch::new("set-type");
+        let names_dir = scratch.0.join("names");
+        let measured_dir = scratch.0.join("measured");
+        std::fs::create_dir_all(&names_dir).expect("mkdir");
+        std::fs::create_dir_all(&measured_dir).expect("mkdir");
+        std::fs::write(
+            names_dir.join("libSceIme.yaml"),
+            atlas_choices::names::write(doc, ""),
+        )
+        .expect("write");
+        std::fs::write(
+            measured_dir.join("libSceIme.json"),
+            measured_doc().to_string(),
+        )
+        .expect("write");
+        let files = generate(
+            &names_dir,
+            &measured_dir,
+            &["libSceIme".to_string()],
+            support::pinned().headers(),
+        );
+        (files, scratch)
+    };
+    // The control first: no set of the name.
+    let (refused, _) = generate_with(&doc);
+    let why = format!("{:?}", refused.expect_err("refused"));
+    assert!(why.contains("unknown-type"), "{why}");
+    doc.insert(
+        "constants".into(),
+        json!([{"set": "SceCommonDialogStatus", "kind": "enum", "base": "int32_t", "values": [
+            {"value": 0, "name": "SCE_COMMON_DIALOG_STATUS_NONE", "sources": source},
+            {"value": 1, "name": "SCE_COMMON_DIALOG_STATUS_RUNNING", "sources": source},
+            {"value": 2, "name": "SCE_COMMON_DIALOG_STATUS_FINISHED", "sources": source},
+        ]}]),
+    );
+    let (files, scratch) = generate_with(&doc);
+    let files = files.expect("generates");
+    let text = &files["libSceIme.h"];
+    let typedef = text
+        .find("typedef int32_t SceCommonDialogStatus;\n")
+        .expect("the typedef");
+    let structures = text.find("/* --- structures").expect("structures");
+    let close = text
+        .find("SceCommonDialogStatus sceImeClose();")
+        .expect("returns the set");
+    let defines = text
+        .find("#define SCE_COMMON_DIALOG_STATUS_FINISHED 2 ")
+        .expect("a value's #define");
+    assert!(
+        typedef < structures && structures < close && close < defines,
+        "{text}"
+    );
+    assert!(text.contains("SceCommonDialogStatus *width"), "{text}");
+    assert!(!text.contains("enum "), "no C enum: {text}");
+    let out = scratch.0.join("include/orbis");
+    std::fs::create_dir_all(&out).expect("mkdir");
+    for (name, body) in &files {
+        let body = if name == "libSceIme.h" {
+            body.replace(
+                "#endif /* ORBIS_LIBSCEIME_H */",
+                "_Static_assert(sizeof(SceCommonDialogStatus) == 4 && \
+                 SCE_COMMON_DIALOG_STATUS_FINISHED == 2, \"the set's base\");\n\
+                 #endif /* ORBIS_LIBSCEIME_H */",
+            )
+        } else {
+            body.clone()
+        };
+        std::fs::write(out.join(name), body).expect("write");
+    }
+    for cxx in [false, true] {
+        let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}

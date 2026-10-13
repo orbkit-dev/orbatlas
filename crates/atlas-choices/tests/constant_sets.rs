@@ -17,8 +17,8 @@ use serde_json::{json, Map, Value};
 
 const FREEBSD_11: &str = "5ed7eb0d97ba4436218e810f61bd059acba984c2";
 
-/// sceTinyClockGet measured: two integer arguments, the first passed 15 by two 32-bit sites.
-/// ⚠ Written here, never under measured/.
+/// sceTinyClockGet measured: two integer arguments, the first passed 15 by two 32-bit sites and
+/// used at 32 bits. ⚠ Written here, never under measured/.
 fn measured() -> Value {
     let site = |at: &str| json!({"caller": "tiny.oelf", "at": at, "bits": 32});
     json!({
@@ -32,6 +32,7 @@ fn measured() -> Value {
                 "call_constants": {"arguments": [
                     {"position": 0, "values": [{"value": "0xf", "sites": [site("0x2010"), site("0x2040")]}]}
                 ]},
+                "widths": [{"position": 0, "bits": 32, "method": "sigprobe"}],
             },
         },
         "structures": {},
@@ -141,9 +142,16 @@ fn check_refuses_what_a_constant_set_may_not_say() {
     assert!(refused(clock_set(), unsourced)
         .iter()
         .any(|f| f.ends_with("missing-source")));
-    // A type a pinned tree declares may be bound, though no parameter of the file spells it.
+    // A type a pinned tree declares may be bound, though no parameter of the file spells it; the
+    // set, measured nowhere then, records its base (decision-24).
     let clockid = json!({"set": "clockid", "type": "clockid_t", "sources": [source("binding")]});
-    assert!(refused(clock_set(), clockid).is_empty());
+    assert_eq!(
+        refused(clock_set(), clockid.clone()),
+        ["constants[0]: set-without-base"]
+    );
+    let mut based = clock_set();
+    based["base"] = json!("int32_t");
+    assert!(refused(based, clockid).is_empty());
     // A type the file's parameters spell may be bound.
     let int = json!({"set": "clockid", "type": "int32_t", "sources": [source("binding")]});
     assert!(refused(clock_set(), int).is_empty());
@@ -225,4 +233,200 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
         record,
     )
     .is_none());
+}
+
+/// sceTinyClockGet's names with its first parameter and its return spelling `ty`, the set `set` in
+/// the file and no binding.
+fn spelled(set: Option<Value>, ty: &str) -> Map<String, Value> {
+    let mut doc = names_with(json!({}), json!({}));
+    doc.remove("bindings");
+    match set {
+        Some(s) => doc.insert("constants".into(), json!([s])),
+        None => doc.remove("constants"),
+    };
+    let f = &mut doc["functions"][0];
+    f["params"][0]["type"] = json!(ty);
+    f["returns"] = json!(ty);
+    doc
+}
+
+/// The set of a person's own the owner names, SceCommonDialogStatus: 0, 1, 2, its base `base`.
+fn status(base: Option<&str>) -> Value {
+    let v = |value: i64, name: &str| json!({"value": value, "name": name, "sources": [source("value")]});
+    let mut set = json!({"set": "SceCommonDialogStatus", "kind": "enum", "values": [
+        v(0, "SCE_COMMON_DIALOG_STATUS_NONE"),
+        v(1, "SCE_COMMON_DIALOG_STATUS_RUNNING"),
+        v(2, "SCE_COMMON_DIALOG_STATUS_FINISHED"),
+    ]});
+    if let Some(b) = base {
+        set["base"] = json!(b);
+    }
+    set
+}
+
+/// Every fault check finds, as `at: code`.
+fn all_faults(doc: &Map<String, Value>, measured: &Value) -> Vec<String> {
+    names::check_all(doc, Some(measured), None, &[], support::headers())
+        .into_iter()
+        .map(|f| format!("{}: {}", f.at, f.code))
+        .collect()
+}
+
+/// decision-24: a set is a type check sizes by its base, as a parameter's and a return's type. The
+/// control: the same spelling with no set of that name is a type this tool cannot size.
+#[test]
+fn a_set_is_a_type_sized_by_its_base() {
+    let m = measured();
+    let doc = spelled(Some(status(Some("int32_t"))), "SceCommonDialogStatus");
+    let found = all_faults(&doc, &m);
+    assert!(
+        !found.iter().any(|f| f.contains("unknown-type")),
+        "{found:#?}"
+    );
+    let sizes = names::structure_sizes(&doc, &m);
+    assert_eq!(
+        Some(4),
+        atlas_shared::types::type_size("SceCommonDialogStatus", &sizes)
+    );
+    assert_eq!(
+        Some(names::Passing::Integer),
+        names::passing("const SceCommonDialogStatus", &sizes)
+    );
+    // The control: no set of the name.
+    let found = all_faults(&spelled(None, "SceCommonDialogStatus"), &m);
+    assert!(
+        found.contains(&"functions.sceTinyClockGet.returns: unknown-type".to_string()),
+        "{found:#?}"
+    );
+}
+
+/// decision-24: a base is a fixed-width integer, and each place the set is bound to is measured at
+/// its width; one is refused where it is not. The control: the base of the measured width passes.
+#[test]
+fn a_set_s_base_is_a_fixed_width_integer_its_bindings_are_held_to() {
+    let m = measured();
+    let with_base = |base: &str| {
+        let mut s = clock_set();
+        s["base"] = json!(base);
+        faults(&names_with(s, to_arg0("clockid")), &m)
+    };
+    assert_eq!(with_base("int32_t"), Vec::<String>::new());
+    assert_eq!(with_base("uint32_t"), Vec::<String>::new());
+    assert_eq!(with_base("int"), ["constants[0].base: bad-set"]);
+    // A parameter's measured width is the width it is used at: a base narrower is refused, as a
+    // type narrower is; a wider one is not.
+    assert_eq!(with_base("int16_t"), ["bindings[0]: binding-not-the-base"]);
+    assert_eq!(with_base("int64_t"), Vec::<String>::new());
+    // A return's width is established: a base of another width is refused.
+    let to_return = json!({"set": "clockid", "function": "sceTinyClockGet", "returns": true,
+               "sources": [source("binding")]});
+    let mut r = m.clone();
+    r["functions"][nid("sceTinyClockGet")]["return_use"] =
+        json!({"reads": {"32": 3}, "method": "callers' reads of rax"});
+    let returned = |base: &str| {
+        let mut s = clock_set();
+        s["base"] = json!(base);
+        faults(&names_with(s, to_return.clone()), &r)
+    };
+    assert_eq!(returned("int32_t"), Vec::<String>::new());
+    assert_eq!(returned("int64_t"), ["bindings[0]: binding-not-the-base"]);
+    // A place spelling the set's name is held by its type's rules, the type its base's size.
+    let found = all_faults(
+        &spelled(Some(status(Some("int16_t"))), "SceCommonDialogStatus"),
+        &m,
+    );
+    assert!(
+        found.contains(
+            &"functions.sceTinyClockGet.params[0].type: type-narrower-than-the-measured-width"
+                .into()
+        ),
+        "{found:#?}"
+    );
+    let found = all_faults(
+        &spelled(Some(status(Some("int32_t"))), "SceCommonDialogStatus"),
+        &m,
+    );
+    assert!(!found.iter().any(|f| f.contains("narrower")), "{found:#?}");
+}
+
+/// decision-24: a set without a base is read as the width its bindings measure, signed for an enum
+/// and unsigned for flags; with none measured check asks for it, unless a pinned FreeBSD header
+/// declares its name (`clockid_t`), whose typedef is that header's.
+#[test]
+fn a_set_without_a_base_is_read_from_its_bindings_or_asked_for() {
+    let m = measured();
+    let doc = names_with(clock_set(), to_arg0("clockid"));
+    let entry = doc["constants"][0].as_object().expect("a set").clone();
+    assert_eq!(
+        constant_sets::base_of(&doc, Some(&m), &entry).spelling(),
+        Some("int32_t")
+    );
+    let mut flags = entry.clone();
+    flags.insert("kind".into(), json!("flags"));
+    assert_eq!(
+        constant_sets::base_of(&doc, Some(&m), &flags).spelling(),
+        Some("uint32_t")
+    );
+    assert!(faults(&doc, &m).is_empty());
+    // The control: nothing measured, it is asked for.
+    let mut unmeasured = m.clone();
+    unmeasured["functions"][nid("sceTinyClockGet")]
+        .as_object_mut()
+        .expect("a record")
+        .remove("widths");
+    assert_eq!(
+        faults(&doc, &unmeasured),
+        ["constants[0]: set-without-base"]
+    );
+    // A name a pinned header declares is that header's type: no typedef of ours, no base asked.
+    let mut freebsd = clock_set();
+    freebsd["set"] = json!("clockid_t");
+    let doc = names_with(freebsd, to_arg0("clockid_t"));
+    assert_eq!(faults(&doc, &unmeasured), Vec::<String>::new());
+}
+
+/// decision-24: a set's name is no type the file has already. The control: a name of its own.
+#[test]
+fn a_set_is_not_named_as_a_type_there_is() {
+    let m = measured();
+    let mut set = clock_set();
+    set["set"] = json!("int32_t");
+    set["base"] = json!("int32_t");
+    assert!(faults(&names_with(set, to_arg0("int32_t")), &m)
+        .contains(&"constants[0].set: set-name-taken".to_string()));
+    let mut set = clock_set();
+    set["base"] = json!("int32_t");
+    assert!(!faults(&names_with(set, to_arg0("clockid")), &m)
+        .iter()
+        .any(|f| f.ends_with("set-name-taken")));
+}
+
+/// decision-24: a binding to a type reaches what a function returns, and a set's own name is bound
+/// to it with no binding names/ holds. The control: a return spelled otherwise has no set.
+#[test]
+fn a_return_spelling_the_set_s_type_reads_its_names() {
+    let doc = spelled(Some(status(Some("int32_t"))), "SceCommonDialogStatus");
+    let all = constant_sets::with_own_types(&doc);
+    assert!(constant_sets::bindings(&doc).is_empty());
+    let b = constant_sets::bound_to_returns(&all, "sceTinyClockGet", Some("SceCommonDialogStatus"))
+        .expect("bound by its type");
+    assert_eq!(b.set, "SceCommonDialogStatus");
+    assert!(constant_sets::bound_to_returns(&all, "sceTinyClockGet", Some("int32_t")).is_none());
+    // A binding to a type a return alone spells is to something.
+    let mut doc = names_with(
+        {
+            let mut s = clock_set();
+            s["base"] = json!("int32_t");
+            s
+        },
+        json!({"set": "clockid", "type": "tiny_status_t", "sources": [source("binding")]}),
+    );
+    doc["functions"][0]["returns"] = json!("tiny_status_t");
+    assert!(!faults(&doc, &measured())
+        .iter()
+        .any(|f| f.ends_with("binding-to-nothing")));
+    doc["functions"][0]["returns"] = json!("int32_t");
+    assert!(faults(&doc, &measured())
+        .iter()
+        .any(|f| f.ends_with("binding-to-nothing")));
 }

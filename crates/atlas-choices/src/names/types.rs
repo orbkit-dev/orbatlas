@@ -33,7 +33,7 @@ pub enum Passing {
 }
 
 /// How a parameter of this spelling is passed, or `None` for a type this tool cannot size.
-pub fn passing(spelling: &str, structures: &BTreeMap<String, u64>) -> Option<Passing> {
+pub fn passing(spelling: &str, structures: &(impl TypeSizes + ?Sized)) -> Option<Passing> {
     if is_pointer(spelling) {
         return Some(Passing::Integer);
     }
@@ -47,7 +47,9 @@ pub fn passing(spelling: &str, structures: &BTreeMap<String, u64>) -> Option<Pas
     match SIZES.iter().find(|(name, _)| *name == text) {
         Some((_, None)) => None,
         Some(_) => Some(Passing::Integer),
-        None => structures.get(&text).map(|_| Passing::Aggregate),
+        // decision-24: a constant set is a typedef of its base, an integer.
+        None if structures.integer(&text).is_some() => Some(Passing::Integer),
+        None => structures.structure(&text).map(|_| Passing::Aggregate),
     }
 }
 
@@ -63,7 +65,7 @@ pub fn is_vector(spelling: &str) -> bool {
 /// known place, and nothing after it has one either.
 pub(super) fn place(
     spelling: &str,
-    structures: &BTreeMap<String, u64>,
+    structures: &(impl TypeSizes + ?Sized),
 ) -> atlas_external::freebsd_compare::Place {
     use atlas_external::freebsd_compare::Place;
     match passing(spelling, structures) {
@@ -79,7 +81,7 @@ pub(super) fn place(
 pub fn integer_index<'t>(
     types: impl IntoIterator<Item = &'t str>,
     position: usize,
-    structures: &BTreeMap<String, u64>,
+    structures: &(impl TypeSizes + ?Sized),
 ) -> Option<usize> {
     atlas_external::freebsd_compare::integer_index_of(
         types.into_iter().map(|t| place(t, structures)),
@@ -218,7 +220,7 @@ pub struct ListSettles {
 pub fn list_settles(
     params: &[Value],
     chosen: Option<u64>,
-    structures: &BTreeMap<String, u64>,
+    structures: &(impl TypeSizes + ?Sized),
 ) -> ListSettles {
     let Some(n) = chosen else {
         return ListSettles::default();
@@ -263,7 +265,7 @@ pub fn arguments_seen(record: &impl FunctionRecord) -> Option<String> {
 pub fn settled_list(
     entry: &Value,
     record: &impl FunctionRecord,
-    structures: &BTreeMap<String, u64>,
+    structures: &(impl TypeSizes + ?Sized),
 ) -> ListSettles {
     match entry["params"].as_array() {
         Some(params) if entry["variadic"] != true => {
@@ -290,7 +292,10 @@ pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
 /// The integer register each parameter of `params` is passed in, by position in the list: the
 /// `position` of `widths[]` and `classes[]`. `None` for a parameter passed otherwise, and for every
 /// parameter from an aggregate on, by the rule of [`integer_index`] (ps4-abi ABI-111).
-pub fn integer_positions(params: &[Value], structures: &BTreeMap<String, u64>) -> Vec<Option<u64>> {
+pub fn integer_positions(
+    params: &[Value],
+    structures: &(impl TypeSizes + ?Sized),
+) -> Vec<Option<u64>> {
     let types: Vec<&str> = params
         .iter()
         .map(|p| p["type"].as_str().unwrap_or(""))
@@ -323,7 +328,7 @@ pub fn not_exact(
     params: &[Value],
     chosen: Option<u64>,
     record: &impl FunctionRecord,
-    structures: &BTreeMap<String, u64>,
+    structures: &(impl TypeSizes + ?Sized),
 ) -> Vec<(&'static str, String)> {
     let record = record.function();
     let record = record.as_ref();
@@ -479,7 +484,7 @@ pub enum MeasuredReturn {
 pub fn return_disagreement(
     spelling: &str,
     record: &impl FunctionRecord,
-    structures: &BTreeMap<String, u64>,
+    structures: &(impl TypeSizes + ?Sized),
 ) -> Option<String> {
     let (measured, basis) = crate::measured::measured_return(record)?;
     let size = type_size(spelling, structures);

@@ -180,7 +180,8 @@ pub fn param_info(session: &Session, nid: &str, position: usize) -> ParamInfo {
 fn bound(session: &Session, nid: &str, position: usize) -> Option<sets::Binding> {
     let name = crate::layouts::function_name(session, nid);
     let info = param_info(session, nid, position);
-    let all = sets::bindings(session.names());
+    // decision-24: a parameter spelling a set's name takes its names, as the C reads them.
+    let all = sets::with_own_types(session.names());
     if info.libc {
         if let Some(b) = info
             .name
@@ -363,6 +364,30 @@ fn best_set(
         .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
 }
 
+/// The library's sets as types a step may spell (decision-24): each by its name, with its kind
+/// and its base, recorded or read from its bindings, where it has one.
+pub fn set_types(session: &Session) -> Vec<(String, String, Option<String>)> {
+    let bases = sets::bases(session.names(), Some(session.measured()));
+    let mut out: Vec<(String, String, Option<String>)> = session
+        .names()
+        .get("constants")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let name = e["set"].as_str()?.to_string();
+            let kind = e["kind"].as_str().unwrap_or("enum").to_string();
+            let base = bases
+                .get(&name)
+                .and_then(|b| b.spelling())
+                .map(str::to_string);
+            Some((name, kind, base))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
 /// The list of [`List`].
 pub fn list(session: &Session) -> List {
     let resolved = sets::sets(session.names(), &session.tools().families());
@@ -447,6 +472,9 @@ pub struct FamilyProposal {
 pub struct Make {
     pub existing: Option<String>,
     pub name: String,
+    /// The base proposed (decision-24): the width the argument is measured at, else its declared
+    /// type's size, as a signed fixed-width integer, the kind proposed being one at a time.
+    pub base: Option<String>,
     pub from: Option<Family3>,
     pub first: Option<(String, String, usize)>,
     /// What it may be bound to, the proposed first.
@@ -567,8 +595,27 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
     let best = families
         .iter()
         .find(|f| !f.covers.is_empty() && f.none.is_none());
+    let measured_bits = {
+        use atlas_format::measured::FunctionRecord;
+        record
+            .function()
+            .widths
+            .iter()
+            .flatten()
+            .find(|w| w.position == position as u64)
+            .map(|w| w.bits)
+    };
+    let declared_bits = info.ty.as_deref().and_then(|t| {
+        let sizes = atlas_choices::names::structure_sizes(session.names(), session.measured());
+        atlas_shared::types::type_size(t, &sizes).map(|s| s * 8)
+    });
+    let base = measured_bits
+        .or(declared_bits)
+        .map(|b| format!("int{b}_t"))
+        .filter(|b| sets::BASES.contains(&b.as_str()));
     let make = Make {
         existing: covering_all(&resolved, &passed).filter(|_| !quiet),
+        base,
         name: ty.clone().unwrap_or_else(|| match &info.name {
             Some(p) => format!("{function}_{p}"),
             None => format!("{function}_arg{position}"),
@@ -659,6 +706,8 @@ pub struct SetView {
     pub header: Vec<String>,
     /// The `#include` its FreeBSD family is reached by, where it takes one.
     pub include: Option<String>,
+    /// The base the header's typedef of it names (decision-24), where it writes one.
+    pub base: Option<String>,
 }
 
 /// The set named `name` of `library`, with its values, the gaps, where it is used, its steps and
@@ -796,6 +845,16 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
         })
         .collect();
     let steps = set_steps(&set, &entry, &raw_bindings, &gaps, unread.as_deref());
+    // decision-24: its typedef, before the prototypes, then its values after them.
+    let path = format!("names/{library}.yaml");
+    let headers = session.tools().headers();
+    let typedef = atlas_generate::generate::set_typedef(
+        session.names(),
+        session.measured(),
+        &path,
+        &|t| headers.declares_type(t),
+        name,
+    );
     Ok(SetView {
         name: set.name.clone(),
         kind: set.kind.clone(),
@@ -808,13 +867,23 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
         used_by,
         preview,
         steps,
-        header: atlas_generate::generate::set_block(
-            session.names(),
-            &format!("names/{library}.yaml"),
-            &session.tools().families(),
-            name,
-        ),
+        header: typedef
+            .iter()
+            .cloned()
+            .chain(atlas_generate::generate::set_block(
+                session.names(),
+                &path,
+                &session.tools().families(),
+                name,
+            ))
+            .collect(),
         include: atlas_generate::generate::family_include(&set),
+        base: (!typedef.is_empty())
+            .then(|| {
+                let bases = sets::bases(session.names(), Some(session.measured()));
+                bases.get(name)?.spelling().map(str::to_string)
+            })
+            .flatten(),
     })
 }
 
@@ -1075,6 +1144,8 @@ pub enum Edit {
     New {
         name: String,
         kind: String,
+        /// Its base (decision-24), where it is given.
+        base: Option<String>,
     },
     Kind {
         name: String,
@@ -1148,11 +1219,15 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
     let mut bindings = list(doc, "bindings");
     let find = |c: &mut Vec<Value>, name: &str| c.iter().position(|e| e["set"] == name);
     match edit {
-        Edit::New { name, kind } => {
+        Edit::New { name, kind, base } => {
             if find(&mut constants, name).is_some() {
                 return refuse(format!("a set is named {name:?} already"));
             }
-            constants.push(json!({"set": name, "kind": kind}));
+            let mut set = json!({"set": name, "kind": kind});
+            if let Some(b) = base {
+                set["base"] = json!(b);
+            }
+            constants.push(set);
         }
         Edit::Kind { name, kind } => {
             let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
@@ -1245,7 +1320,7 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
 /// What an edit did, in words.
 pub fn said(edit: &Edit) -> String {
     match edit {
-        Edit::New { name, kind } => format!("a new set {name} ({kind})"),
+        Edit::New { name, kind, .. } => format!("a new set {name} ({kind})"),
         Edit::Kind { name, kind } => format!("{name} is {kind}"),
         Edit::From {
             name,
@@ -1279,8 +1354,11 @@ impl Session {
             self.constant_faults(self.names()).into_iter().collect();
         let after = self.constant_faults(&doc);
         // A set made and not yet given values is the one fault an edit may leave: its values are
-        // the next step, and a save refuses it until then.
-        let empty = |(_, code, why): &sets::Found| *code == "bad-set" && why == sets::EMPTY_SET;
+        // the next step, and a save refuses it until then. So is one with no base yet, read from
+        // the binding a step later gives it (decision-24).
+        let empty = |(_, code, why): &sets::Found| {
+            *code == "bad-set" && why == sets::EMPTY_SET || *code == sets::NO_BASE
+        };
         if let Some((at, code, why)) = after.iter().find(|f| !before.contains(*f) && !empty(f)) {
             return refuse(format!("{at}: {code}: {why}"));
         }
@@ -1309,6 +1387,7 @@ impl Session {
         let freebsd_define = |n: &str| headers.freebsd_define(n);
         sets::check(
             doc,
+            Some(self.measured()),
             &self.tools().families(),
             &declares,
             &libc_params,

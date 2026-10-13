@@ -271,6 +271,7 @@ pub fn report_over(
     check_structures(&mut f, names, measured, headers);
     for (at, code, why) in crate::constant_sets::check(
         names,
+        Some(measured),
         &FamiliesOf(headers),
         &|t| headers.declares_type(t),
         &|f| headers.libc_params(f),

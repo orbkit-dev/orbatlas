@@ -876,7 +876,7 @@ pub fn stale_jobs() -> Vec<atlas_api::Job> {
 }
 
 /// The set of constants [`CONSTANTS`], made through the application and saved as a person makes
-/// it: FreeBSD 11's `CLOCK_*` taken, a value of the person's on top, bound to `sceTinyTakesMode`'s
+/// it: its base `int32_t` (decision-24), FreeBSD 11's `CLOCK_*` taken, a value of the person's on top, bound to `sceTinyTakesMode`'s
 /// mode by a reading of the image. Not to the type `clockid_t`, so [`TINY_CLOCK`]'s clock_id is
 /// an argument no set names yet (ATL-15).
 fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
@@ -891,6 +891,8 @@ fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
             library: library.clone(),
             set: name.clone(),
             kind: SetKind::Enum,
+            // decision-24: a set is a type, a typedef of its base; mode is an int32_t.
+            base: Some("int32_t".into()),
         },
         Edit::ConstantFrom {
             library: library.clone(),

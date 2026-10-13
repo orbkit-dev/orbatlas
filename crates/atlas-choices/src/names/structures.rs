@@ -12,6 +12,12 @@ pub(super) fn check_structures(
     measured: &Value,
     headers: &dyn HeaderMembers,
 ) {
+    // decision-24: a field may spell a constant set, sized by its base; a structure by value in a
+    // field is not sized here.
+    let sets = Sizes {
+        structures: BTreeMap::new(),
+        integers: structure_sizes(names, measured).integers,
+    };
     let mut seen = BTreeSet::new();
     // A layout is one structure: the entry that bound each key first.
     let mut bound: BTreeMap<&str, &str> = BTreeMap::new();
@@ -129,7 +135,7 @@ pub(super) fn check_structures(
         }
         if records.len() == keys_of(entry.get("measured")).len() {
             let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
-            check_fields(f, &at, entry, &records, headers);
+            check_fields(f, &at, entry, &records, headers, &sets);
         }
     }
 }
@@ -140,6 +146,7 @@ pub(super) fn check_fields(
     entry: &Map<String, Value>,
     records: &[(&str, &Structure)],
     headers: &dyn HeaderMembers,
+    sets: &Sizes,
 ) {
     let Some(fields) = entry
         .get("fields")
@@ -157,7 +164,7 @@ pub(super) fn check_fields(
         return;
     };
     let reached = reached(f, at, records, measured_size);
-    let none = BTreeMap::new();
+    let none = sets;
     let mut end = 0u64;
     for (i, field) in fields.iter().enumerate() {
         let here = format!("{at}.fields[{i}]");
@@ -190,7 +197,7 @@ pub(super) fn check_fields(
             );
         }
         let spelling = field.get("type").and_then(Value::as_str);
-        let Some((spelling, size)) = spelling.and_then(|s| Some((s, type_size(s, &none)?))) else {
+        let Some((spelling, size)) = spelling.and_then(|s| Some((s, type_size(s, none)?))) else {
             f.add(
                 format!("{here}.type"),
                 "unknown-type",

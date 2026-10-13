@@ -63,7 +63,7 @@ pub(super) fn prototype_line_as(
     };
     // ps4-abi ABI-165: a set bound to the return, where it is 4 bytes, as decomp's enums are.
     let returns = map(&p.returns)?;
-    let returns = match enums.returns(name) {
+    let returns = match enums.returns(name, &p.returns) {
         Some(e) if matches!(returns.as_str(), "int4" | "uint4" | "int32_t" | "uint32_t") => {
             e.to_string()
         }

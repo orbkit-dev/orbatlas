@@ -64,7 +64,7 @@ pub(super) fn named_block(
     entry: &Value,
     nid: &str,
     measured: &Value,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
     names_path: &str,
     measured_path: &str,
     library: &str,

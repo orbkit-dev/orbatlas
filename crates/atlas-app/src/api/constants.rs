@@ -232,6 +232,7 @@ pub fn details(
             existing: a.make.existing.clone(),
             name: a.make.name.clone(),
             kind: SetKind::Enum,
+            base: a.make.base.clone(),
             from: a.make.from.as_ref().map(family_of),
             source: first_source(&a.make.first),
             target: targets.first().map(|(t, _)| t.clone()),
@@ -321,6 +322,7 @@ pub fn set(
         steps: super::layouts::step_list(&v.steps, &[], sources)?,
         header: v.header.clone(),
         include: v.include.clone(),
+        base: v.base.clone(),
     })
 }
 

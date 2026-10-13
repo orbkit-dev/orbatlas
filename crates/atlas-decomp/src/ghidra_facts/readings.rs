@@ -170,7 +170,8 @@ pub(super) fn sets_and_bindings(
                 .into_iter()
                 .map(|(s, _)| s),
         );
-        bindings.extend(constant_sets::bindings(lib.names));
+        // decision-24: a set is a type, its own name bound to it.
+        bindings.extend(constant_sets::with_own_types(lib.names));
     }
     (sets, bindings)
 }
@@ -231,6 +232,7 @@ mod tests {
 
     fn set(kind: &str) -> constant_sets::Set {
         constant_sets::Set {
+            base: None,
             name: "oflags".into(),
             kind: kind.into(),
             from: None,

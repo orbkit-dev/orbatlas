@@ -1251,6 +1251,32 @@ fn tidy(s: &str) -> String {
     closed.trim_end_matches(['\n', ' ']).to_string()
 }
 
+/// The return type step's way to a family of names of the library, as a type (decision-24): its
+/// title, what it says, and its button. The type is typed in for the person, who gives its source
+/// as for any type typed.
+pub fn set_type_way(t: &atlas_api::SetType) -> (String, String, String) {
+    let mix = match t.kind {
+        atlas_api::SetKind::Enum => "one value at a time",
+        atlas_api::SetKind::Flags => "flags that combine",
+    };
+    let text = match &t.base {
+        Some(b) => format!(
+            "A family of names of this library ({mix}): the header declares it typedef {b} {}; and \
+             the code reads what it returns by its names.",
+            t.name
+        ),
+        None => format!(
+            "A family of names of this library ({mix}), with no type yet: the code reads what it \
+             returns by its names."
+        ),
+    };
+    (
+        format!("It returns {}", t.name),
+        text,
+        format!("Type {}", t.name),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

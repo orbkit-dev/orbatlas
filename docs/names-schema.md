@@ -159,6 +159,40 @@ installs at the top of `sys/sys/`, `sys/amd64/include/`, `sys/x86/include/` and 
 |---|---|
 | `freebsd-name` | a value's `name` that a pinned FreeBSD header `#define`s |
 
+## A constant set is a type (ATL-80, decision-24)
+
+A set's name is a type. The header writes `typedef <base> <set>;` before the structures and the
+prototypes, in a section of its own (`/* --- types */`, inside `extern "C"`), and its values as
+`#define`s after the prototypes as above; no C `enum`. A set whose name a pinned FreeBSD tree's
+headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
+
+- **`base`**, a key of `constants:`, is the type the typedef names: one of `int8_t`, `uint8_t`,
+  `int16_t`, `uint16_t`, `int32_t`, `uint32_t`, `int64_t`, `uint64_t`. A set without it is read as
+  the width every place it is bound to measures where they agree, signed for an `enum` or a set
+  naming a negative value, unsigned for `flags`: a parameter (the width its integer register is
+  used at), a return (the width it is established at), by a binding of the parameter, of the
+  return or of a type, or by spelling the set's name. A field is held by its structure's rules, its
+  type sized by the base; a libc function's parameter is measured by no record of the file.
+- **Sized by its base**: wherever names/ spells a type (a parameter's, a field's, what a function
+  returns) the set's name is an integer of its base's size, passed in an integer register.
+- **A binding to a type reaches what a function returns**: a return of a type a set is bound to,
+  or spelling the set's name, reads the set's names in the C and in decomp's enum, as a parameter
+  of that type does. `returns: true` bindings still read. A set's own name is bound to it with no
+  binding names/ holds. A binding to a type is to something where a return alone spells it.
+- decomp's enum is 4 bytes: a set of another base is told decomp as a typedef of its base under
+  its name, and reads as a number.
+
+| code | when |
+|---|---|
+| `bad-set` | a `base` that is no fixed-width integer of the list |
+| `set-without-base` | no `base`, no width read from the places it is bound to (none measured, or they disagree), and no pinned FreeBSD header declares its name |
+| `binding-not-the-base` | a binding to a parameter used at more bits than the base, or to a return established at another width |
+| `set-name-taken` | a set named as a standard type (`int32_t`) or a structure of the file |
+
+A place spelling the set's name is held by its type's own rules (`type-narrower-than-the-measured-width`,
+`returns-not-the-measured-width`), the type sized by the base. The app's edits leave a set without
+a base until a binding gives it one, and a save refuses it then, as a set without values.
+
 ## What a function returns (decision-18)
 
 A structure's `measured` may name a **return layout**, `<library>:<nid>:ret`, as it names an

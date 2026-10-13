@@ -559,7 +559,12 @@ fn reading_field(
         .into_iter()
         .find(|(_, ty, _)| {
             ty.as_deref()
-                .and_then(|t| atlas_shared::types::type_size(t, &Default::default()))
+                .and_then(|t| {
+                    atlas_shared::types::type_size(
+                        t,
+                        &std::collections::BTreeMap::<String, u64>::new(),
+                    )
+                })
                 .is_some_and(|n| n == size)
         })?;
     let (ty, source) = (ty?, source(&s).ok()?);

@@ -83,7 +83,7 @@ impl Session {
     pub fn add_field(&mut self, key: &str) -> Result<(), Refusal> {
         let entry = self.structure_mut(key)?;
         let fields = entry.entry("fields").or_insert_with(|| json!([]));
-        let none = Default::default();
+        let none = std::collections::BTreeMap::<String, u64>::new();
         let end = fields.as_array().into_iter().flatten().fold(0, |end, f| {
             let size = f["type"]
                 .as_str()

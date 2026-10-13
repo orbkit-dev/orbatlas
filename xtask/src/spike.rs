@@ -581,6 +581,7 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
         library: LIBRARY.into(),
         set: set.clone(),
         kind: SetKind::Enum,
+        base: None,
     };
     plans.push(plan(made.clone()));
     let ty = BindTarget::Type {
@@ -632,6 +633,7 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
         library: LIBRARY.into(),
         set: format!("{set}_made"),
         kind: SetKind::Enum,
+        base: None,
         from: Some(atlas_api::Family {
             tree: "11".into(),
             header: "sys/sys/time.h".into(),
@@ -987,6 +989,7 @@ mod tests {
             library: LIBRARY.into(),
             set: "atlas_set".into(),
             kind: SetKind::Enum,
+            base: None,
         };
         let p = Plan {
             setup: vec![made.clone()],

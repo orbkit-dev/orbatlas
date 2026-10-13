@@ -1070,6 +1070,7 @@ fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                 library: library.clone(),
                 set: d.make.name.clone(),
                 kind: d.make.kind,
+                base: d.make.base.clone(),
                 from: Some(from.clone()),
                 values: vec![],
                 bind: Some(param.clone()),
@@ -1080,6 +1081,7 @@ fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                 library: library.clone(),
                 set: tiny::CONSTANTS.into(),
                 kind: d.make.kind,
+                base: d.make.base.clone(),
                 from: Some(from.clone()),
                 values: vec![],
                 bind: Some(param.clone()),
@@ -2013,11 +2015,13 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
             library: lib.clone(),
             set: "atlas_set".into(),
             kind: atlas_api::SetKind::Enum,
+            base: None,
         },
         Edit::ConstantNew {
             library: lib.clone(),
             set: set.clone(),
             kind: atlas_api::SetKind::Enum,
+            base: None,
         },
         Edit::ConstantKind {
             library: lib.clone(),
@@ -2105,10 +2109,12 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
     }
     // ATL-15: a set made whole for clock_gettime's clock_id as the dialog fills it in, made and
     // bound to its type, made alone, and refused at its name (a set of that name is made).
+    // decision-24: the panel gives the base it proposes, a 32-bit integer of the kind.
     let make = Edit::ConstantMake {
         library: lib.clone(),
         set: "clockid_t".into(),
         kind: atlas_api::SetKind::Enum,
+        base: Some("int32_t".into()),
         from: Some(Family {
             tree: "11".into(),
             header: "sys/sys/time.h".into(),
@@ -2126,6 +2132,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
         library: lib.clone(),
         set: "atlas_set".into(),
         kind: atlas_api::SetKind::Enum,
+        base: Some("int32_t".into()),
         from: None,
         values: vec![],
         bind: None,
@@ -2135,6 +2142,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
         library,
         set: made,
         kind,
+        base,
         from,
         values,
         source,
@@ -2145,6 +2153,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
             library: library.clone(),
             set: made,
             kind,
+            base: base.clone(),
             from: from.clone(),
             values: values.clone(),
             bind: None,
@@ -2154,6 +2163,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
             library,
             set,
             kind,
+            base,
             from,
             values,
             bind: Some(BindTarget::Type {

@@ -493,7 +493,7 @@ pub fn left(
     session: &Session,
     nid: &str,
     entry: Option<&Entry>,
-    sizes: &std::collections::BTreeMap<String, u64>,
+    sizes: &atlas_shared::types::Sizes,
 ) -> Vec<Left> {
     build(session, nid, entry, &[], Full::No(sizes))
         .steps
@@ -513,7 +513,7 @@ pub fn left(
 enum Full<'a> {
     Yes,
     /// Their states alone, the structures' sizes read before.
-    No(&'a std::collections::BTreeMap<String, u64>),
+    No(&'a atlas_shared::types::Sizes),
 }
 
 fn build(

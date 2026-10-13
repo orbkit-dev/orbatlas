@@ -303,6 +303,7 @@ mod tests {
 
     fn oflags(kind: &str) -> Set {
         Set {
+            base: None,
             name: "oflags".into(),
             kind: kind.into(),
             from: None,

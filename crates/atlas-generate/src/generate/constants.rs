@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! A library's constants in its header (orbatlas decision-19): the sets of names/ (ps4-abi
-//! decision-41), in a section after the prototypes. A set's FreeBSD family is reached by including
+//! decision-41), each a typedef of its base before the prototypes (decision-24) and its values in a
+//! section after them. A set's FreeBSD family is reached by including
 //! FreeBSD's header, never copied; a name of a person's is a `#define`, its sources on its line. A
 //! person's name that a pinned FreeBSD header defines is refused by the check before this is
 //! written (`freebsd-name`).
@@ -15,6 +16,87 @@ use atlas_external::constants::{include_name, Families};
 /// The section's heading.
 const HEADING: &str =
     "/* --- constants --------------------------------------------------------------- */";
+
+/// The heading of the sets' typedefs, before the structures and the prototypes (decision-24).
+const TYPES_HEADING: &str =
+    "/* --- types ------------------------------------------------------------------- */";
+
+/// The typedef the header writes for the set named `name` of `names_doc` (decision-24): one line
+/// of where it comes from and `typedef <base> <set>;`. Empty for a set whose name a pinned FreeBSD
+/// header declares (`declares`), which is that header's type, and for a set with no base, which
+/// check refuses before this is written (`set-without-base`).
+pub fn set_typedef(
+    names_doc: &Map<String, Value>,
+    measured: &Value,
+    names_path: &str,
+    declares: &dyn Fn(&str) -> bool,
+    name: &str,
+) -> Vec<String> {
+    let list = names_doc.get("constants").and_then(Value::as_array);
+    let Some((i, entry)) = list.and_then(|l| {
+        l.iter()
+            .enumerate()
+            .find(|(_, e)| e["set"].as_str() == Some(name))
+    }) else {
+        return Vec::new();
+    };
+    let Some(entry) = entry.as_object() else {
+        return Vec::new();
+    };
+    if declares(name) {
+        return Vec::new();
+    }
+    let kind = entry.get("kind").and_then(Value::as_str).unwrap_or("enum");
+    let (base, said) = match sets::base_of(names_doc, Some(measured), entry) {
+        sets::Base::Given(b) => (b, "its base as names/ records it".to_string()),
+        sets::Base::Read { base, from } => (
+            base,
+            format!("its base the width measured of {}", from.join(", ")),
+        ),
+        sets::Base::Unread(_) => return Vec::new(),
+    };
+    if !sets::BASES.contains(&base.as_str()) {
+        return Vec::new();
+    }
+    let mut out = comment(&format!(
+        "{name} ({names_path} constants[{i}]): a constant set ({kind}) is a type, {said}; its \
+         names are the #defines after the prototypes (decision-24)."
+    ));
+    out.push(format!("typedef {base} {name};"));
+    out
+}
+
+/// The header's typedefs of its sets (decision-24), by name, as [`set_typedef`] writes each, before
+/// the structures, which may hold a field of one. Empty where no set writes one.
+pub fn types_section(
+    names_doc: &Map<String, Value>,
+    measured: &Value,
+    names_path: &str,
+    declares: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut names: Vec<&str> = names_doc
+        .get("constants")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["set"].as_str())
+        .collect();
+    names.sort_unstable();
+    let mut out = Vec::new();
+    for name in names {
+        let lines = set_typedef(names_doc, measured, names_path, declares, name);
+        if lines.is_empty() {
+            continue;
+        }
+        if out.is_empty() {
+            out.push(TYPES_HEADING.to_string());
+            out.push(String::new());
+        }
+        out.extend(lines);
+        out.push(String::new());
+    }
+    out
+}
 
 /// The header's constants section: every set of `names_doc`, by its name, as [`set_lines`]
 /// writes it. Empty where the file has no set.

@@ -54,12 +54,27 @@ The panel is drawn in the evidence's place:
 - **Names of my own**: each row a value and its name, **+ another value**, and what the header
   gets. **Apply** makes them, with the source you give.
 
-How the values mix is **one at a time** or **flags that combine**. **A new family…** in the queue
+How the values mix is **one at a time** or **flags that combine**. A family of names of your own
+asks **its type (a fixed-width integer)** too: proposed from the width the argument is measured
+at, else `int32_t` for one at a time and `uint32_t` for flags, until you type another. **A new family…** in the queue
 opens the panel for no argument: a family named, its values yours. **A family of names for it…**
 on an argument's values row in [Steps](steps.md) opens Constants with the panel open.
 
 A refusal is said under the field it is about, or under the button that asked it, and nothing
 changes.
+
+## A family is a type
+
+A family is a type of its name (decision-24): the header declares `typedef int32_t clockid;`
+before the prototypes and its names as `#define`s after them, so a caller's code can declare a
+`clockid` and compare it with the names. A family whose name a FreeBSD header
+declares (`clockid_t`) is that header's type and gets no typedef. A parameter, a field or a return
+spelled with the family's name takes its names in the code with no binding of its own; the
+[return type step](steps.md#a-return-type-of-a-family-of-names) offers the library's families as
+types. The type's base is a fixed-width integer, recorded with the family, or read from the width
+its arguments and returns are measured at where they agree; `atlas-cli check` asks for it where
+neither gives one (`set-without-base`), and refuses a place measured at another width
+(`binding-not-the-base`).
 
 ## A family
 

@@ -22,7 +22,7 @@ pub fn restrict_hint(spelling: &str) -> String {
 
 /// Type name → measured size, for the structures this file binds, so a parameter typed with a
 /// structure by value can be sized.
-pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> BTreeMap<String, u64> {
+pub fn structures_by_size(names: &Map<String, Value>, measured: &Value) -> BTreeMap<String, u64> {
     items(names, "structures")
         .iter()
         .filter_map(|s| {
@@ -32,11 +32,31 @@ pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> BTreeMap
         .collect()
 }
 
+/// The types this file declares, by name, with their sizes: each structure it binds by its
+/// measured size ([`structures_by_size`]), and each constant set by its base, the one it records
+/// or the one its bindings read (decision-24, [`crate::constant_sets::base_of`]), so a parameter,
+/// a field or a return spelling either can be sized.
+pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> Sizes {
+    let structures = structures_by_size(names, measured);
+    let integers =
+        crate::constant_sets::bases_over(names, Some(measured), Some(structures.clone()))
+            .into_iter()
+            .filter_map(|(set, base)| {
+                let bits = crate::constant_sets::base_bits(base.spelling()?)?;
+                Some((set, bits / 8))
+            })
+            .collect();
+    Sizes {
+        structures,
+        integers,
+    }
+}
+
 pub(super) fn check_functions(
     f: &mut Faults,
     names: &Map<String, Value>,
     measured: &Value,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &Sizes,
 ) {
     let mut seen = BTreeSet::new();
     for (i, entry) in items(names, "functions").iter().enumerate() {
@@ -231,7 +251,7 @@ pub(super) fn check_params(
     at: &str,
     entry: &Map<String, Value>,
     record: &Function,
-    sizes: &BTreeMap<String, u64>,
+    sizes: &Sizes,
 ) {
     let measured_variadic = record.variadic.as_ref().map(|v| v.value);
     let declared_variadic = entry.get("variadic") == Some(&Value::Bool(true));

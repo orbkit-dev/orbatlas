@@ -30,6 +30,8 @@ pub const USE_IT: &str = "Use this family";
 pub const ANOTHER: &str = "+ another value";
 /// How the values mix (board `Family`: "Values that combine: flags").
 pub const ONE_AT_A_TIME: &str = "one at a time";
+/// The base field's label (decision-24).
+pub const BASE: &str = "its type (a fixed-width integer)";
 pub const FLAGS: &str = "flags that combine";
 
 /// Where the names come from.
@@ -54,6 +56,12 @@ pub struct FamilyPanel {
     pub mode: Mode,
     name: String,
     kind: SetKind,
+    /// The base of a family made (decision-24: a family is a type, a typedef of its base): what
+    /// atlas-app proposes from the argument, else a 32-bit integer of its kind, until typed.
+    base: String,
+    /// What atlas-app proposes for it, where it proposes one.
+    base_proposed: Option<String>,
+    base_typed: bool,
     tree: String,
     header: String,
     prefix: String,
@@ -79,6 +87,19 @@ fn words_of(values: &[String]) -> String {
         [] => String::new(),
         [one] => one.clone(),
         [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// The base a family made is given until the person types one (decision-24): the width atlas-app
+/// proposes, else 32 bits, signed for one at a time and unsigned for flags.
+pub fn default_base(kind: SetKind, proposed: Option<&str>) -> String {
+    let bits = proposed
+        .and_then(|b| b.trim_start_matches('u').strip_prefix("int"))
+        .and_then(|b| b.strip_suffix("_t"))
+        .unwrap_or("32");
+    match kind {
+        SetKind::Enum => format!("int{bits}_t"),
+        SetKind::Flags => format!("uint{bits}_t"),
     }
 }
 
@@ -121,6 +142,9 @@ impl FamilyPanel {
             },
             name: d.make.name.clone(),
             kind: d.make.kind,
+            base: default_base(d.make.kind, d.make.base.as_deref()),
+            base_proposed: d.make.base.clone(),
+            base_typed: false,
             tree: from.map_or_else(|| "11".into(), |f| f.tree.clone()),
             header: from.map(|f| f.header.clone()).unwrap_or_default(),
             prefix: from.map(|f| f.prefix.clone()).unwrap_or_default(),
@@ -145,6 +169,9 @@ impl FamilyPanel {
             mode: Mode::Own,
             name: String::new(),
             kind: SetKind::Enum,
+            base: default_base(SetKind::Enum, None),
+            base_proposed: None,
+            base_typed: false,
             tree: "11".into(),
             header: String::new(),
             prefix: String::new(),
@@ -287,6 +314,8 @@ impl FamilyPanel {
             .filter(|(v, n)| parse_value(v).is_some() && !n.trim().is_empty())
             .map(|(v, n)| format!("+ #define {} {}", n.trim(), v.trim()))
             .collect();
+        // decision-24: a family made of one's own names is a type, a typedef of its base.
+        let typedef = format!("+ typedef {} {};", self.base.trim(), self.name.trim());
         let row_keys: Vec<(String, String)> = (0..self.rows.len())
             .map(|k| (format!("value {}", k + 1), format!("name {}", k + 1)))
             .collect();
@@ -370,8 +399,9 @@ impl FamilyPanel {
             if !preview_lines.is_empty() && self.bound.is_none() {
                 parts.push(PanelPart::Diff {
                     title: "the header gets",
-                    lines: preview_lines
-                        .iter()
+                    lines: std::iter::once(&typedef)
+                        .filter(|_| !self.name.trim().is_empty())
+                        .chain(&preview_lines)
                         .map(|l| (Mark::Added, l.trim_start_matches("+ ")))
                         .collect(),
                 });
@@ -386,6 +416,10 @@ impl FamilyPanel {
             }),
             more: None,
         });
+        // decision-24: the base of a family made of one's own names, after how its values mix.
+        if !freebsd && self.bound.is_none() {
+            parts.push(PanelPart::Field(PanelField::new("base", BASE, &self.base)));
+        }
         let general = match &self.refusal {
             Some((None, why)) => Some(crate::words::plain(why)),
             _ => None,
@@ -486,6 +520,9 @@ impl FamilyPanel {
                             SetKind::Flags
                         } else {
                             SetKind::Enum
+                        };
+                        if !self.base_typed {
+                            self.base = default_base(self.kind, self.base_proposed.as_deref());
                         }
                     }
                     "headers" => {
@@ -508,6 +545,10 @@ impl FamilyPanel {
                     "family" => self.name = text,
                     "header" => self.header = text,
                     "prefix" => self.prefix = text,
+                    "base" => {
+                        self.base = text;
+                        self.base_typed = true;
+                    }
                     other => {
                         if let Some(k) = row_keys.iter().position(|(v, _)| v == other) {
                             self.rows[k].0 = text;
@@ -591,6 +632,7 @@ impl FamilyPanel {
                     library: self.library.clone(),
                     set: set.clone(),
                     kind: self.kind,
+                    base: Some(self.base.trim().to_string()),
                     from: Some(self.family()),
                     values: Vec::new(),
                     bind: target,
@@ -660,6 +702,7 @@ impl FamilyPanel {
                             library: self.library.clone(),
                             set: set.clone(),
                             kind: self.kind,
+                            base: Some(self.base.trim().to_string()),
                             from: None,
                             source,
                             values,

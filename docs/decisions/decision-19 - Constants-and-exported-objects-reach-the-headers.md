@@ -40,3 +40,9 @@ number by choice. The owner settled these, 2026-10-11 (docs/ui/differences.md B2
   and that size is its type's; the generator says how many stay out. An imported object is its own
   library's to declare. measured/'s schema grows that key; the measuring digest moves with
   decision-18's change, once.
+
+## Amendment (decision-24, 2026-10-13)
+
+- **A set is a type.** A set of names/ is also declared `typedef <base> <set>;` before the
+  prototypes, its values the `#define`s above; its base, the set's name sized as a type and a
+  binding to a type reaching what a function returns are decision-24's.

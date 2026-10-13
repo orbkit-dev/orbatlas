@@ -4,6 +4,7 @@
 //! Constant sets, as enums (ps4-abi decision-41).
 
 use super::*;
+use crate::constant_sets::Base;
 
 /// The constant sets names/ binds, as decomp's enums (ps4-abi ABI-161): each bound set once per name it is
 /// given, a type's binding under the type's own name (`clockid_t`) unless that is a spelling decomp
@@ -30,10 +31,22 @@ impl Enums {
         };
         for lib in libraries {
             let sets = constant_sets::sets(lib.names, families);
-            for b in constant_sets::bindings(lib.names) {
+            // decision-24: a set is a type, its own name bound to it; decomp's enum is 4 bytes,
+            // so a set of another base is told under its own name as a typedef of its base
+            // instead ([`Told::of`]).
+            let bases = constant_sets::bases(lib.names, Some(lib.measured));
+            for b in constant_sets::with_own_types(lib.names) {
                 let Some((set, _)) = sets.iter().find(|(s, _)| s.name == b.set) else {
                     continue;
                 };
+                let bits = bases
+                    .get(&set.name)
+                    .and_then(Base::spelling)
+                    .and_then(constant_sets::base_bits);
+                let own = b.target == constant_sets::Target::Type(set.name.clone());
+                if own && bits.is_some_and(|b| b != 32) {
+                    continue;
+                }
                 let name = match &b.target {
                     constant_sets::Target::Type(t) if usable_name(t, &BTreeSet::new()) => t.clone(),
                     _ => set.name.clone(),
@@ -107,9 +120,10 @@ impl Enums {
         Some(self.bindings[i].set.as_str())
     }
 
-    /// The enum what `function` returns is given (ps4-abi ABI-165).
-    pub fn returns(&self, function: &str) -> Option<&str> {
-        let b = constant_sets::bound_to_returns(&self.bindings, function)?;
+    /// The enum what `function`, returning `ty`, is given: its return's own binding (ps4-abi
+    /// ABI-165), else its type's (decision-24).
+    pub fn returns(&self, function: &str, ty: &str) -> Option<&str> {
+        let b = constant_sets::bound_to_returns(&self.bindings, function, Some(ty))?;
         let i = self.bindings.iter().position(|x| x == b)?;
         Some(self.names[i].as_str())
     }

@@ -151,21 +151,58 @@ pub fn array(text: &str) -> Option<(&str, u64)> {
     well_formed.then_some((base, count.parse().ok()?))
 }
 
+/// The types a names file declares, by their names, and the bytes each occupies: what sizes a
+/// spelling beyond [`SIZES`]. A structure is an aggregate; an integer type is a constant set, a
+/// typedef of its base (decision-24), passed as any integer is.
+pub trait TypeSizes {
+    /// The bytes of the structure named `name`, where the file declares one.
+    fn structure(&self, name: &str) -> Option<u64>;
+    /// The bytes of the integer type named `name` (a constant set, by its base), where the file
+    /// declares one.
+    fn integer(&self, _name: &str) -> Option<u64> {
+        None
+    }
+}
+
+/// Structures alone, by name: what sizes a structure of annotations/ or of a FreeBSD layout.
+impl TypeSizes for BTreeMap<String, u64> {
+    fn structure(&self, name: &str) -> Option<u64> {
+        self.get(name).copied()
+    }
+}
+
+/// A names file's types: its structures, by their measured size, and its constant sets, by their
+/// base (decision-24).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sizes {
+    pub structures: BTreeMap<String, u64>,
+    pub integers: BTreeMap<String, u64>,
+}
+
+impl TypeSizes for Sizes {
+    fn structure(&self, name: &str) -> Option<u64> {
+        self.structures.get(name).copied()
+    }
+    fn integer(&self, name: &str) -> Option<u64> {
+        self.integers.get(name).copied()
+    }
+}
+
 /// The bytes a spelling occupies, or `None` when this tool cannot say. `None` is a result and the
 /// caller decides: for a parameter it is a refusal, since an unsizeable parameter cannot be checked
-/// against a measured width. `structures` sizes a structure a names file declares.
-pub fn type_size(spelling: &str, structures: &BTreeMap<String, u64>) -> Option<u64> {
+/// against a measured width. `sizes` sizes a structure or a constant set a names file declares.
+pub fn type_size(spelling: &str, sizes: &(impl TypeSizes + ?Sized)) -> Option<u64> {
     if is_pointer(spelling) {
         return Some(8);
     }
     let text = collapse(&without_qualifiers(spelling));
     if let Some((base, count)) = array(&text) {
-        return type_size(base, structures).and_then(|b| b.checked_mul(count));
+        return type_size(base, sizes).and_then(|b| b.checked_mul(count));
     }
     if let Some((_, size)) = SIZES.iter().find(|(name, _)| *name == text) {
         return *size;
     }
-    structures.get(&text).copied()
+    sizes.integer(&text).or_else(|| sizes.structure(&text))
 }
 
 #[cfg(test)]
@@ -197,6 +234,18 @@ mod tests {
         structures.insert("struct timespec".to_string(), 16);
         assert_eq!(Some(32), type_size("struct timespec[2]", &structures));
         assert_eq!(None, size(&format!("uint16_t[{}]", u64::MAX)));
+    }
+
+    /// decision-24: a constant set of a names file is sized by its base, an array of it too. The
+    /// control: the same name as a structure alone is a structure's size, and unknown elsewhere.
+    #[test]
+    fn a_constant_set_is_sized_by_its_base() {
+        let mut sizes = Sizes::default();
+        sizes.integers.insert("SceStatus".into(), 4);
+        assert_eq!(Some(4), type_size("const SceStatus", &sizes));
+        assert_eq!(Some(12), type_size("SceStatus[3]", &sizes));
+        assert_eq!(None, size("SceStatus"));
+        assert_eq!(None, sizes.structure("SceStatus"));
     }
 
     /// `restrict` is left out where it is a whole word, the pointer kept: what a take writes.

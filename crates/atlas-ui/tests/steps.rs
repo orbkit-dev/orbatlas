@@ -607,3 +607,26 @@ fn a_done_step_jumped_to_is_not_the_next_and_its_shown_value_is_what_it_sets() {
     assert!(set(&h));
     assert!(has(&h, atlas_ui::words::TYPE_IT_FIRST));
 }
+
+/// decision-24: the return type step offers the library's families of names as types, each a way
+/// on that types its name in for the person, who gives its source as for any type typed. The
+/// control: another step offers none.
+#[test]
+fn the_return_type_step_offers_the_library_s_families_as_types() {
+    let mut h = harness("sceTinyTakesMode");
+    h.get_by_role_and_label(Role::Button, "step returns")
+        .click();
+    h.run_steps(4);
+    assert!(has(&h, "It returns clockid"), "the family is not offered");
+    h.get_by_role_and_label(Role::Button, "Type clockid")
+        .click();
+    h.run_steps(4);
+    assert_eq!(
+        support::value_of(&h, "type").as_deref(),
+        Some("clockid"),
+        "the family's name is not typed in"
+    );
+    h.get_by_role_and_label(Role::Button, "step name").click();
+    h.run_steps(4);
+    assert!(!has(&h, "It returns clockid"));
+}
