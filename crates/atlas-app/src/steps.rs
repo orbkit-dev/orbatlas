@@ -86,7 +86,7 @@ pub enum State {
 }
 
 /// What bears on a step, as the panel's Evidence tab shows it: a line of the findings by its index
-/// in `GET .../findings` and its section, the callers, FreeBSD's page, the see-also proposals, a
+/// in `GET .../findings` and its section, the callers, how they use the result, FreeBSD's page, the see-also proposals, a
 /// parameter's measurement and suggestions, the progress, the header's declaration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -96,6 +96,8 @@ pub enum Evidence {
         section: Section,
     },
     Callers,
+    /// How the callers use the result (ps4-abi ABI-28), counted per set of programs.
+    ResultUse,
     Page,
     SeeAlso,
     Param {
@@ -338,7 +340,7 @@ pub fn unreached_findings(steps: &Steps, findings: usize) -> Vec<usize> {
 fn other_evidence(kind: Kind, position: Option<usize>) -> Vec<Evidence> {
     match kind {
         Kind::Name => vec![Evidence::Page],
-        Kind::Returns => vec![Evidence::Page, Evidence::Declaration],
+        Kind::Returns => vec![Evidence::ResultUse, Evidence::Page, Evidence::Declaration],
         Kind::Arity => vec![Evidence::Callers],
         Kind::Param => vec![
             Evidence::Param {

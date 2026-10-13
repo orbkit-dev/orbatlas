@@ -545,6 +545,8 @@ pub struct Reads {
     pub declaration: Result<Said, Refusal>,
     pub findings: Result<Vec<crate::findings::Finding>, Refusal>,
     pub callers: Result<crate::xrefs::Sites, Refusal>,
+    /// How the callers use the result (ps4-abi ABI-28).
+    pub result_use: Result<crate::result_use::Uses, Refusal>,
     pub progress: Result<Option<atlas_generate::reader::EntryView>, Refusal>,
     pub see_also: Result<Vec<atlas_api::SeeAlsoProposal>, Refusal>,
     pub freebsd: Result<Vec<crate::workbench::FreeBsdPage>, Refusal>,
@@ -778,28 +780,37 @@ fn site_of(sample: &str) -> Option<Where> {
         module,
         function,
         address,
+        corpus: None,
         opens: None,
     })
 }
 
+/// The corpus a site's image is of, as a place names it: none for the system modules.
+fn corpus_of(corpus: &str) -> Option<String> {
+    (corpus != atlas_measure::xrefs::SYSTEM).then(|| corpus.to_string())
+}
+
 /// The function a call site lies in, where the project can show its code (ATL-55.12b): one of
-/// the function's own image, or of a library opened (read only there, as any other library's),
-/// by its label: an unexported start `fn_<address>` as it is, a name by the NID it hashes to.
-fn opens(library: &str, libraries: &[String], row: &crate::xrefs::Row) -> Option<FunctionId> {
-    let of = if row.own {
+/// the function's own image (`own`), or of a library opened (read only there, as any other
+/// library's), by its label: an unexported start `fn_<address>` as it is, a name by the NID it
+/// hashes to. A corpus's image is no library opened.
+fn opens(
+    library: &str,
+    libraries: &[String],
+    (corpus, image, own, label): (&str, &str, bool, &str),
+) -> Option<FunctionId> {
+    let of = if own {
         library.to_string()
-    } else {
-        let stem = row.image.rsplit('/').next()?.split('.').next()?.to_string();
+    } else if corpus == atlas_measure::xrefs::SYSTEM {
+        let stem = image.rsplit('/').next()?.split('.').next()?.to_string();
         libraries.contains(&stem).then_some(stem)?
+    } else {
+        return None;
     };
-    let function = if row.function.starts_with("fn_") {
-        row.function.clone()
-    } else if row
-        .function
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
-        atlas_shared::nid(&row.function)
+    let function = if label.starts_with("fn_") {
+        label.to_string()
+    } else if label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        atlas_shared::nid(label)
     } else {
         return None;
     };
@@ -807,6 +818,85 @@ fn opens(library: &str, libraries: &[String], row: &crate::xrefs::Row) -> Option
         library: of,
         function,
     })
+}
+
+/// How the callers use the result (ps4-abi ABI-28), one entry: atlas-measure's counts of each set
+/// of programs summed, every call site counted where it is seen, and on hover each set's source,
+/// each site's first use, and the method and assumptions (a read bounds the width from below and
+/// never gives the type).
+fn result_use(uses: &crate::result_use::Uses, r: &Reads) -> EvidenceEntry {
+    let mut at = Vec::new();
+    let mut precise = Vec::new();
+    for g in &uses.groups {
+        let s = &g.summary;
+        precise.push(format!(
+            "{} — {}",
+            g.corpus,
+            s["source"].as_str().unwrap_or("(no source recorded)")
+        ));
+        for (id, image, used) in &g.sites {
+            let Some(Where::Site {
+                module,
+                function,
+                address,
+                ..
+            }) = site_of(id)
+            else {
+                continue;
+            };
+            let own = !uses.own_image.is_empty() && *image == uses.own_image;
+            let opens = opens(
+                &r.library,
+                &r.libraries,
+                (&g.corpus, &module, own, &function),
+            );
+            precise.push(format!("  {id}: {}", first_use(used)));
+            at.push(Where::Site {
+                module,
+                function,
+                address,
+                corpus: corpus_of(&g.corpus),
+                opens,
+            });
+        }
+    }
+    // The method and the assumptions are one for every set: atlas-measure's.
+    if let Some(s) = uses.groups.first().map(|g| &g.summary) {
+        for k in ["assumes", "method", "task"] {
+            precise.push(format!(
+                "{k}: {}",
+                s[k].as_str().unwrap_or("(none recorded)")
+            ));
+        }
+    }
+    measured(uses.fact(), at, precise.join("\n"))
+}
+
+/// A call site's first use of the result, as measured/ records it, in the backend's words.
+fn first_use(used: &serde_json::Value) -> String {
+    let at = used["at"].as_str().unwrap_or("?");
+    match used["by"].as_str() {
+        Some("read") => format!(
+            "read {} bits at {at}{}{}",
+            used["bits"],
+            match used["extend"].as_str() {
+                Some(e) => format!(", {e}-extended"),
+                None => String::new(),
+            },
+            if used["address"] == true {
+                ", as an address"
+            } else {
+                ""
+            }
+        ),
+        Some("overwritten") => format!("written over at {at} before any read"),
+        Some("returned") => format!("returned unread at {at}"),
+        Some("call_before") => format!(
+            "another call first, at {}",
+            used["call_at"].as_str().unwrap_or("?")
+        ),
+        _ => used.to_string(),
+    }
 }
 
 /// The argument a fact is of, where it is of one.
@@ -890,7 +980,12 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                                 module: row.image.clone(),
                                 function: row.function.clone(),
                                 address: row.at,
-                                opens: opens(&r.library, &r.libraries, row),
+                                corpus: corpus_of(&row.corpus),
+                                opens: opens(
+                                    &r.library,
+                                    &r.libraries,
+                                    (&row.corpus, &row.image, row.own, &row.function),
+                                ),
                             })
                             .collect(),
                         c.rows
@@ -900,6 +995,10 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                             .join("\n"),
                     )
                 }
+                Err(e) => unread(e),
+            }),
+            Evidence::ResultUse => out.push(match &r.result_use {
+                Ok(uses) => result_use(uses, r),
                 Err(e) => unread(e),
             }),
             Evidence::Page => match &r.freebsd {

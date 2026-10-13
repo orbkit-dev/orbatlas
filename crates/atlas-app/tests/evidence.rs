@@ -409,3 +409,104 @@ fn a_code_mark_and_its_finding_link_each_other() {
         lines[call].text()
     );
 }
+
+// --- The callers' use of the result (ps4-abi ABI-28), over caller corpora ------------------------
+
+/// A caller corpus `id` of libSceIme WRITTEN FOR THE TESTS under `dir`'s measured/callers: the
+/// sites calling sceImeGetPanelSize, each with its first use of the result, and the summary
+/// atlas-measure would count from them.
+fn corpus(dir: &Path, id: &str, uses: &[(&str, serde_json::Value)]) {
+    let mut reads = serde_json::Map::new();
+    let (mut sign, mut overwritten) = (0, 0);
+    for (_, u) in uses {
+        if u["by"] == "read" {
+            let k = reads.entry(u["bits"].to_string()).or_insert(json!(0));
+            *k = json!(k.as_u64().unwrap_or(0) + 1);
+            sign += u64::from(u["extend"] == "sign");
+        } else {
+            overwritten += 1;
+        }
+    }
+    let doc = json!({
+        "schema": "ps4-abi-callers/2",
+        "library": "libSceIme",
+        "corpus": {"id": id},
+        "callee": {"image_sha256": "1e".repeat(32)},
+        "functions": {PANEL_SIZE: {
+            "callers": uses.iter().map(|(site, u)| json!({
+                "id": site, "image_sha256": "4b".repeat(32), "result_use": u})).collect::<Vec<_>>(),
+            "return_use": {"sites": uses.len(), "reads": reads, "address": 0,
+                "sign_extended": sign, "zero_extended": 0, "overwritten": overwritten,
+                "returned": 0, "call_before": 0,
+                "source": format!("{} call site(s) of {id}, written for the tests", uses.len()),
+                "method": "written for the tests",
+                "assumes": "⚠ a read never gives the return's type (written for the tests)",
+                "task": "ABI-28"},
+        }},
+    });
+    let out = dir.join(format!("measured/callers/{id}"));
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(out.join("libSceIme.json"), doc.to_string()).expect("written");
+}
+
+/// The owner's 2026-10-13 bug: the returns step's evidence counts the callers' use of the result
+/// in every corpus, each corpus's summary once, with the sites it counted. The controls: the
+/// overlaid record carries the first corpus's summary, which is not counted again as the system
+/// modules'; with no corpus, no set shows a use.
+#[test]
+fn the_callers_use_of_the_result_is_counted_in_every_corpus() {
+    use atlas_api::Fact;
+    let read = |at: &str, bits: u64, extend: Option<&str>| json!({"by": "read", "at": at, "bits": bits, "extend": extend, "address": false});
+    let dir = Scratch::new("result-use");
+    support::ime::project(&dir.0);
+    corpus(
+        &dir.0,
+        "cusa-01234",
+        &[("eboot.bin:fn_1000:0x1024", read("0x1029", 32, None))],
+    );
+    corpus(
+        &dir.0,
+        "cusa-05678",
+        &[
+            ("eboot.bin:fn_2000:0x2040", read("0x2045", 8, Some("sign"))),
+            (
+                "eboot.bin:fn_3000:0x3010",
+                json!({"by": "overwritten", "at": "0x3015"}),
+            ),
+        ],
+    );
+    let path = NamesPath::new(dir.0.join("names/libSceIme.yaml")).expect("a names path");
+    let session = Session::open(path, &dir.0.join("measured/libSceIme.json")).expect("opens");
+    assert!(
+        session.record(PANEL_SIZE)["return_use"].is_object(),
+        "the overlay lays the first corpus's summary over the record"
+    );
+    let uses = atlas_app::result_use::of(&session, PANEL_SIZE);
+    let corpora: Vec<(&str, usize)> = uses
+        .groups
+        .iter()
+        .map(|g| (g.corpus.as_str(), g.sites.len()))
+        .collect();
+    assert_eq!(vec![("cusa-01234", 1), ("cusa-05678", 2)], corpora);
+    assert_eq!(
+        Fact::ResultUse {
+            sites: 3,
+            corpora: vec!["cusa-01234".into(), "cusa-05678".into()],
+            reads: vec![(32, 1), (8, 1)],
+            sign_extended: 1,
+            zero_extended: 0,
+            address: 0,
+            overwritten: 1,
+            returned: 0,
+            call_before: 0,
+        },
+        uses.fact()
+    );
+
+    // Control: no corpus, no use shown.
+    let bare = Scratch::new("result-use-none");
+    let session = ime(&bare.0, false);
+    let uses = atlas_app::result_use::of(&session, PANEL_SIZE);
+    assert!(uses.groups.is_empty(), "{uses:?}");
+    assert!(matches!(uses.fact(), Fact::ResultUse { sites: 0, .. }));
+}

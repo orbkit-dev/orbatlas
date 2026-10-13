@@ -616,6 +616,114 @@ fn rows_status_and_ready_are_facts() {
     );
 }
 
+/// The returns step's evidence, `function`'s.
+fn returns_evidence(a: &dyn Atlas, function: &FunctionId) -> Vec<atlas_api::EvidenceEntry> {
+    let steps = a.steps(a.revision(), function).expect("steps");
+    let step = steps
+        .steps
+        .iter()
+        .position(|s| s.kind == "returns")
+        .expect("a returns step");
+    a.step_evidence(
+        a.revision(),
+        &StepAt {
+            function: function.clone(),
+            step,
+        },
+    )
+    .expect("evidence")
+}
+
+/// The owner's 2026-10-13 bug: the returns step's evidence says how the callers use the result
+/// (ps4-abi ABI-28), measured, where each call site is seen, and on hover the method and that a
+/// read never gives the type. sceTinyTakesPath's two calls in libSceTinyCaller each add the
+/// 32-bit result (tiny_caller.c). The control: a function no caller calls says no site shows a
+/// use, and is seen nowhere.
+#[test]
+fn the_returns_step_says_how_the_callers_use_the_result() {
+    use atlas_api::{Fact, Where};
+    let a = open();
+    let e = returns_evidence(&a, &f(tiny::TINY_PAGE));
+    let uses = e
+        .iter()
+        .find(|x| matches!(x.fact, Fact::ResultUse { .. }))
+        .unwrap_or_else(|| panic!("no result use: {e:?}"));
+    assert_eq!(uses.origin, Some(Origin::Measured));
+    let Fact::ResultUse {
+        sites,
+        corpora,
+        reads,
+        address,
+        sign_extended,
+        ..
+    } = &uses.fact
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (*sites, corpora.as_slice(), reads.as_slice(), *address),
+        (2, &["system".to_string()][..], &[(32, 2)][..], 0),
+        "{uses:?}"
+    );
+    assert_eq!(0, *sign_extended);
+    let callers: Vec<&str> = uses
+        .at
+        .iter()
+        .filter_map(|w| match w {
+            Where::Site {
+                module,
+                corpus: None,
+                ..
+            } => Some(module.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        vec![format!("{}.sprx", tiny::TINY_CALLER); 2],
+        callers,
+        "{:?}",
+        uses.at
+    );
+    assert!(
+        uses.precise.contains("never gives its type") && uses.precise.contains("task: ABI-28"),
+        "{}",
+        uses.precise
+    );
+    // A site in the function's own image (tiny.c's call of sceTinyPassesSecond) opens its caller
+    // there, as an argument's call sites do; one in libSceTinyCaller never opens tiny's code.
+    assert!(
+        !uses
+            .at
+            .iter()
+            .any(|w| matches!(w, Where::Site { opens: Some(g), .. }
+            if g.library == tiny::TINY)),
+        "{:?}",
+        uses.at
+    );
+    let second = f(tiny::TINY_FUNCTION);
+    let own: Vec<Where> = returns_evidence(&a, &second)
+        .into_iter()
+        .filter(|x| matches!(x.fact, Fact::ResultUse { .. }))
+        .flat_map(|x| x.at)
+        .collect();
+    assert!(
+        own.iter()
+            .any(|w| matches!(w, Where::Site { opens: Some(g), .. }
+            if g.library == second.library && g.function.starts_with("fn_"))),
+        "{own:?}"
+    );
+    // Control: nothing calls sceTinyDeviceSize.
+    let e = returns_evidence(&a, &f(tiny::TINY_DEVICE));
+    let none = e
+        .iter()
+        .find(|x| matches!(x.fact, Fact::ResultUse { .. }))
+        .unwrap_or_else(|| panic!("no result use: {e:?}"));
+    assert!(
+        matches!(none.fact, Fact::ResultUse { sites: 0, .. }) && none.at.is_empty(),
+        "{none:?}"
+    );
+}
+
 /// ATL-78: the result's verdict is ready's. Wherever the ready step refuses the mark for what the
 /// header would leave out, the result carries the same fact, so the status line says it; and a
 /// function measured with no argument (sceTinyStateGet), whose header claims nothing until it is

@@ -97876,6 +97876,51 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 2,
+                "corpora": [
+                  "system"
+                ],
+                "reads": [
+                  [
+                    32,
+                    2
+                  ]
+                ],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured",
+              "at": [
+                {
+                  "at": "site",
+                  "module": "libSceTiny.sprx",
+                  "function": "fn_6e0",
+                  "address": 1774,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_6e0"
+                  }
+                },
+                {
+                  "at": "site",
+                  "module": "libSceTinyCaller.sprx",
+                  "function": "fn_20",
+                  "address": 42,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
+                }
+              ],
+              "precise": "system — 2 call site(s) of test system\n  libSceTiny.sprx:fn_6e0:0x6ee: read 32 bits at 0x6f3\n  libSceTinyCaller.sprx:fn_20:0x2a: read 32 bits at 0x2f\nassumes: each caller was compiled against Sony's prototype. ⚠ A read shows the width this caller uses, and a caller may use fewer bits than the callee returns; the widest read bounds the return from below and never gives its type. An extension is one compiler's reading of one caller's declaration, and an address use says the caller treats it as a pointer\nmethod: each caller run to its call site, the call emulated, and the caller's own code followed to its first use of rax: a read (its width, whether sign- or zero-extended, whether as an address), a write before any read, a return with it unread, or another call first. Counted over the call sites reached\ntask: ABI-28"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -98743,6 +98788,51 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 2,
+                "corpora": [
+                  "system"
+                ],
+                "reads": [
+                  [
+                    32,
+                    2
+                  ]
+                ],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured",
+              "at": [
+                {
+                  "at": "site",
+                  "module": "libSceTinyCaller.sprx",
+                  "function": "fn_0",
+                  "address": 4,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_0"
+                  }
+                },
+                {
+                  "at": "site",
+                  "module": "libSceTinyCaller.sprx",
+                  "function": "fn_20",
+                  "address": 53,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
+                }
+              ],
+              "precise": "system — 2 call site(s) of test system\n  libSceTinyCaller.sprx:fn_0:0x4: read 32 bits at 0x10\n  libSceTinyCaller.sprx:fn_20:0x35: read 32 bits at 0x3a\nassumes: each caller was compiled against Sony's prototype. ⚠ A read shows the width this caller uses, and a caller may use fewer bits than the callee returns; the widest read bounds the return from below and never gives its type. An extension is one compiler's reading of one caller's declaration, and an address use says the caller treats it as a pointer\nmethod: each caller run to its call site, the call emulated, and the caller's own code followed to its first use of rax: a read (its width, whether sign- or zero-extended, whether as an address), a write before any read, a return with it unread, or another call first. Counted over the call sites reached\ntask: ABI-28"
+            },
+            {
+              "fact": {
                 "fact": "page_agrees",
                 "page": "lib/libc/sys/sceTinyTakesPath.2",
                 "prototype": "int sceTinyTakesPath(const char *path);"
@@ -99333,6 +99423,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -99883,6 +99988,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -100222,6 +100342,21 @@
                 }
               ],
               "precise": "returns — rax last written by instruction 32 bits\nseen at 0x617\n\nrax last written by instruction at 0x617\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
             },
             {
               "fact": {
@@ -100737,6 +100872,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -101109,6 +101259,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -101466,6 +101631,21 @@
                 }
               ],
               "precise": "returns — rax last written by instruction 32 bits\nseen at 0xa69\n\nrax last written by instruction at 0xa69\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
             },
             {
               "fact": {
@@ -102038,6 +102218,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -102370,6 +102565,21 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
             {
               "fact": {
                 "fact": "no_page"
@@ -102888,6 +103098,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -103194,6 +103419,21 @@
                 }
               ],
               "precise": "returns — rax last written by instruction 64 bits\nseen at 0xd7b\n\nrax last written by instruction at 0xd7b\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
             },
             {
               "fact": {
@@ -103741,6 +103981,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -104122,6 +104377,21 @@
               },
               "origin": "measured",
               "precise": "F — copies sceTinyErrnoWrapper (lib/libc/sys/sceTinyErrnoWrapper.2) — pending, waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling\nnothing in measured/ backs this line: it says what was not measured, or what a key would do"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
             },
             {
               "fact": {
@@ -104784,6 +105054,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -105143,6 +105428,51 @@
                 }
               ],
               "precise": "returns — rax last written by instruction 32 bits\nseen at 0x8fa\n\nrax last written by instruction at 0x8fa\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 2,
+                "corpora": [
+                  "system"
+                ],
+                "reads": [
+                  [
+                    32,
+                    2
+                  ]
+                ],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured",
+              "at": [
+                {
+                  "at": "site",
+                  "module": "libSceTinyCaller.sprx",
+                  "function": "fn_80",
+                  "address": 134,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_80"
+                  }
+                },
+                {
+                  "at": "site",
+                  "module": "libSceTinyCaller.sprx",
+                  "function": "fn_80",
+                  "address": 141,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_80"
+                  }
+                }
+              ],
+              "precise": "system — 2 call site(s) of test system\n  libSceTinyCaller.sprx:fn_80:0x86: read 32 bits at 0x8b\n  libSceTinyCaller.sprx:fn_80:0x8d: read 32 bits at 0x92\nassumes: each caller was compiled against Sony's prototype. ⚠ A read shows the width this caller uses, and a caller may use fewer bits than the callee returns; the widest read bounds the return from below and never gives its type. An extension is one compiler's reading of one caller's declaration, and an address use says the caller treats it as a pointer\nmethod: each caller run to its call site, the call emulated, and the caller's own code followed to its first use of rax: a read (its width, whether sign- or zero-extended, whether as an address), a write before any read, a return with it unread, or another call first. Counted over the call sites reached\ntask: ABI-28"
             },
             {
               "fact": {
@@ -105536,6 +105866,21 @@
                 }
               ],
               "precise": "returns — rax last written by instruction 32 bits\nseen at 0x5a4\n\nrax last written by instruction at 0x5a4\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
             },
             {
               "fact": {
@@ -105979,6 +106324,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -106348,6 +106708,21 @@
             },
             {
               "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
                 "fact": "no_page"
               },
               "origin": "freebsd"
@@ -106689,6 +107064,21 @@
                 }
               ],
               "precise": "returns — rax last written by instruction 64 bits\nseen at 0x714\n\nrax last written by instruction at 0x714\n  assumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\n  method: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\n  task: ABI-18"
+            },
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
             },
             {
               "fact": {
@@ -107182,6 +107572,21 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "result_use",
+                "sites": 0,
+                "corpora": [],
+                "reads": [],
+                "sign_extended": 0,
+                "zero_extended": 0,
+                "address": 0,
+                "overwritten": 0,
+                "returned": 0,
+                "call_before": 0
+              },
+              "origin": "measured"
+            },
             {
               "fact": {
                 "fact": "no_page"

@@ -259,13 +259,21 @@ pub fn by_list(bs: &[By]) -> String {
 }
 
 /// Where an entry is seen, as the evidence's last line says it: `libkernel.sprx, 0x162e4`,
-/// `rename(2), FreeBSD 11`.
+/// `cusa-03173 eboot.bin fn_2914110, 0x2914132` (a call site, its corpus first where it is not
+/// the system modules), `rename(2), FreeBSD 11`.
 pub fn place(w: &Where) -> String {
     match w {
         Where::Code { module, address } => format!("{module}, {address:#x}"),
         Where::Site {
-            module, function, ..
-        } => format!("{module} {function}"),
+            module,
+            function,
+            address,
+            corpus,
+            ..
+        } => match corpus {
+            Some(c) => format!("{c} {module} {function}, {address:#x}"),
+            None => format!("{module} {function}, {address:#x}"),
+        },
         Where::Page { page, tree, line } => {
             let p = if page.section.is_empty() {
                 page.name.clone()
@@ -298,6 +306,103 @@ pub fn places(ws: &[Where]) -> String {
     } else {
         out.join(", ")
     }
+}
+
+/// What the callers do with the result (ps4-abi ABI-28), its counts as [`Fact::ResultUse`] has
+/// them: `2 call sites, in cusa-03173 and cusa-05952, read the result as 32 bits; none sign- or
+/// zero-extends it, none uses it as an address.` Only counts: a read is the least the result
+/// holds, never its type (on hover).
+fn result_use_sentence(f: &Fact) -> String {
+    let Fact::ResultUse {
+        sites,
+        corpora,
+        reads,
+        sign_extended,
+        zero_extended,
+        address,
+        overwritten,
+        returned,
+        call_before,
+    } = f
+    else {
+        return String::new();
+    };
+    if *sites == 0 {
+        return "No call site reached shows how the result is used.".into();
+    }
+    // A verb agreeing with its count: `1 reads`, `2 read`.
+    let verb = |k: u64, one: &str, many: &str| if k == 1 { one } else { many }.to_string();
+    let inside: Vec<String> = corpora.iter().map(|c| corpus(c)).collect();
+    let head = format!(
+        "{}, in {},",
+        count(*sites, "call site", "call sites"),
+        listed(&inside)
+    );
+    let read: u64 = reads.iter().map(|(_, k)| k).sum();
+    let mut said = match reads.as_slice() {
+        [(bits, _)] if read == *sites => format!(
+            "{head} {} the result as {bits} bits",
+            verb(*sites, "reads", "read")
+        ),
+        _ => {
+            let mut parts: Vec<String> = Vec::new();
+            for (i, (bits, k)) in reads.iter().enumerate() {
+                parts.push(if i == 0 {
+                    format!("{k} {} it as {bits} bits", verb(*k, "reads", "read"))
+                } else {
+                    format!("{k} as {bits} bits")
+                });
+            }
+            for (k, one, many) in [
+                (*address, "uses it as an address", "use it as an address"),
+                (
+                    *overwritten,
+                    "writes over it before reading it",
+                    "write over it before reading it",
+                ),
+                (*returned, "returns it unread", "return it unread"),
+                (
+                    *call_before,
+                    "makes another call before using it",
+                    "make another call before using it",
+                ),
+            ] {
+                if k > 0 {
+                    parts.push(format!("{k} {}", verb(k, one, many)));
+                }
+            }
+            format!(
+                "{head} {} the result: {}",
+                verb(*sites, "uses", "use"),
+                listed(&parts)
+            )
+        }
+    };
+    if read + address > 0 {
+        let mut tail: Vec<String> = Vec::new();
+        match (sign_extended, zero_extended) {
+            (0, 0) => tail.push("none sign- or zero-extends it".into()),
+            (s, z) => {
+                if *s > 0 {
+                    tail.push(format!(
+                        "{s} {}",
+                        verb(*s, "sign-extends it", "sign-extend it")
+                    ));
+                }
+                if *z > 0 {
+                    tail.push(format!(
+                        "{z} {}",
+                        verb(*z, "zero-extends it", "zero-extend it")
+                    ));
+                }
+            }
+        }
+        if *address == 0 {
+            tail.push("none uses it as an address".into());
+        }
+        said = format!("{said}; {}", tail.join(", "));
+    }
+    format!("{said}.")
 }
 
 /// How many arguments of a kind the code shows: `The code shows at least 2 arguments.`
@@ -544,6 +649,7 @@ pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
                 _ => format!("Call sites in {}.", listed(&inside)),
             }
         }
+        Fact::ResultUse { .. } => result_use_sentence(f),
         Fact::PageAgrees { page: p, prototype } => match prototype {
             Some(proto) => proto.clone(),
             None => format!("FreeBSD's {} has its shape.", page(p)),
@@ -1407,6 +1513,52 @@ mod tests {
             fact(&Fact::SyscallStub { syscall: 20 }),
             "A stub of system call 20."
         );
+    }
+
+    /// How the callers use the result: every read at one width, in one sentence naming the sets
+    /// of programs, and each call site named with its corpus and address. The controls: a mixed
+    /// use counts each kind, an extension and an address use are said, and no call site reached
+    /// says so rather than "none reads it".
+    #[test]
+    fn the_result_use_says_how_the_callers_use_the_result() {
+        let uses = |reads: Vec<(u64, u64)>, sign, address, overwritten| Fact::ResultUse {
+            sites: reads.iter().map(|(_, k)| k).sum::<u64>() + address + overwritten,
+            corpora: vec!["cusa-01234".into(), "cusa-05678".into()],
+            reads,
+            sign_extended: sign,
+            zero_extended: 0,
+            address,
+            overwritten,
+            returned: 0,
+            call_before: 0,
+        };
+        assert_eq!(
+            fact(&uses(vec![(32, 2)], 0, 0, 0)),
+            "2 call sites, in cusa-01234 and cusa-05678, read the result as 32 bits; none sign- \
+             or zero-extends it, none uses it as an address."
+        );
+        assert_eq!(
+            fact(&uses(vec![(32, 2), (8, 1)], 1, 1, 1)),
+            "5 call sites, in cusa-01234 and cusa-05678, use the result: 2 read it as 32 bits, \
+             1 as 8 bits, 1 uses it as an address and 1 writes over it before reading it; 1 \
+             sign-extends it."
+        );
+        assert_eq!(
+            fact(&uses(vec![], 0, 0, 0)),
+            "No call site reached shows how the result is used."
+        );
+        let site = |corpus: Option<&str>| Where::Site {
+            module: "eboot.bin".into(),
+            function: "fn_1000".into(),
+            address: 0x1024,
+            corpus: corpus.map(str::to_string),
+            opens: None,
+        };
+        assert_eq!(
+            place(&site(Some("cusa-01234"))),
+            "cusa-01234 eboot.bin fn_1000, 0x1024"
+        );
+        assert_eq!(place(&site(None)), "eboot.bin fn_1000, 0x1024");
     }
 
     /// Board NoMeasurement: the least the code shows, and why nothing shows the most. The

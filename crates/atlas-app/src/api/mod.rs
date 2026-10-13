@@ -949,6 +949,8 @@ impl App {
             }),
             findings: self.on_function(lib, nid, |wb| Ok(wb.findings(nid))),
             callers: self.on_function(lib, nid, |wb| wb.sites(nid).map_err(refused)),
+            result_use: self
+                .on_function(lib, nid, |wb| Ok(crate::result_use::of(&wb.session, nid))),
             progress: self.on_function(lib, nid, |wb| {
                 Ok(wb
                     .function_progress(nid)

@@ -77,6 +77,16 @@ Where nothing proposes one, a name typed is checked on every letter: one that ha
 code says *Not this one: it hashes to a different code. Keep typing.*, and the button waits,
 *needs a name that matches*; one that hashes to the NID says so, and the button sets it.
 
+### The return type
+
+The return type step rests on two measurements, both in its evidence ([The evidence](evidence.md)):
+what last wrote the return register in the function's own code (*It returns a 32-bit value.*), and
+how its callers use the result, counted over the call sites in the system modules and each corpus
+(*2 call sites, in system modules, read the result as 32 bits; none sign- or zero-extends it,
+none uses it as an address.*). Neither gives the type: a write is an
+instruction's width, a read the width one caller uses, so the type is a FreeBSD page's or yours,
+with its source.
+
 ### A return type of a family of names
 
 ![The return type step: clockid, a family of names of the library, offered as a type](img/unsaved.png)

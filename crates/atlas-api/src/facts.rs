@@ -222,11 +222,14 @@ pub enum Where {
     Code { module: String, address: u64 },
     /// A site in another function (`function`, its label), of `module`.
     /// `opens` is that function where the project can show its code (ATL-55.12b), read only
-    /// where it is another library's.
+    /// where it is another library's. `corpus` is the set of programs `module` is of where it is
+    /// not the system modules (`cusa-03173`), where said.
     Site {
         module: String,
         function: String,
         address: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corpus: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         opens: Option<FunctionId>,
     },
@@ -369,6 +372,23 @@ pub enum Fact {
     Run { run: String, printed: String },
     /// It is called from `count` sites, in these sets of programs (`system`, a corpus).
     CallSites { count: usize, corpora: Vec<String> },
+    /// How its callers use its result (ps4-abi ABI-28), counted over the `sites` call sites a
+    /// run reached and followed to their first use of it, in these sets of programs (`system`, a
+    /// corpus): `reads`, by width in bits, how many read it (an address use apart); of the reads,
+    /// how many sign- or zero-extend it; how many use it as an address, write over it before
+    /// reading it, return it unread, or make another call first. A read bounds the width from
+    /// below and never gives the type. `sites` 0: no call site reached shows a use.
+    ResultUse {
+        sites: u64,
+        corpora: Vec<String>,
+        reads: Vec<(u64, u64)>,
+        sign_extended: u64,
+        zero_extended: u64,
+        address: u64,
+        overwritten: u64,
+        returned: u64,
+        call_before: u64,
+    },
     /// A FreeBSD page has its shape (argument count, kinds, variable list): `prototype` as it
     /// declares it, where read.
     PageAgrees {
