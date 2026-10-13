@@ -24,7 +24,9 @@ pub use reading::*;
 mod source;
 pub use source::*;
 mod platforms;
+mod sites;
 pub use platforms::*;
+pub use sites::*;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";

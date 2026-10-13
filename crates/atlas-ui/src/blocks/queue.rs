@@ -115,6 +115,10 @@ pub struct Queue<'a> {
     /// What the caller draws between the search and the groups (board `States`: a card that says
     /// why the queue is empty, and the way on).
     between: Option<Between<'a>>,
+    /// ATL-84: what the search field says while empty, where it is not a function's name.
+    hint: &'a str,
+    /// ATL-84: only the rows in view drawn, each other one taking the room it took when drawn.
+    in_view: bool,
 }
 
 /// What the caller draws between the search and the groups.
@@ -157,7 +161,22 @@ impl<'a> Queue<'a> {
             platforms: None,
             empty: None,
             between: None,
+            hint: SEARCH_HINT,
+            in_view: false,
         }
+    }
+
+    /// ATL-84: what the search field says while empty, in place of [`SEARCH_HINT`].
+    pub fn hint(mut self, hint: &'a str) -> Queue<'a> {
+        self.hint = hint;
+        self
+    }
+
+    /// ATL-84: a list of thousands of rows: each row out of view, drawn once at this width, only
+    /// takes the room it took, so a frame draws the rows in view alone.
+    pub fn rows_in_view(mut self) -> Queue<'a> {
+        self.in_view = true;
+        self
     }
 
     /// A picker of views under the search: its label, its choices and the one chosen.
@@ -290,7 +309,7 @@ impl<'a> Queue<'a> {
                                     .frame(egui::Frame::NONE)
                                     .font(t.font(t.text.body))
                                     .text_color(c.fg)
-                                    .hint_text(RichText::new(SEARCH_HINT).color(c.soft))
+                                    .hint_text(RichText::new(self.hint).color(c.soft))
                                     .desired_width(width.max(40.0))
                                     .id(id.with("search")),
                             )
@@ -409,7 +428,24 @@ impl<'a> Queue<'a> {
                 };
                 let limit = shown.len();
                 for r in shown {
-                    if row(ui, &t, r, g.tone).clicked() {
+                    // ATL-84: a row out of view, drawn before at this width, only takes its room.
+                    let hid = fid.with(("height", &r.key));
+                    let width = ui.available_width();
+                    if self.in_view {
+                        if let Some((w, h)) = ui.data(|d| d.get_temp::<(f32, f32)>(hid)) {
+                            let rect = Rect::from_min_size(ui.cursor().min, egui::vec2(w, h));
+                            if (w - width).abs() < 0.5 && !ui.is_rect_visible(rect) {
+                                ui.allocate_space(egui::vec2(w, h));
+                                continue;
+                            }
+                        }
+                    }
+                    let drawn = row(ui, &t, r, g.tone);
+                    if self.in_view {
+                        let h = drawn.rect.height();
+                        ui.data_mut(|d| d.insert_temp(hid, (width, h)));
+                    }
+                    if drawn.clicked() {
                         action = Some(QueueAction::Open(r.key.clone()));
                     }
                 }

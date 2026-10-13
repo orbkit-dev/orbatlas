@@ -21,6 +21,7 @@ pub mod palette;
 pub mod platforms;
 pub mod project;
 pub mod review;
+pub mod sites;
 pub mod split;
 pub mod step_model;
 pub mod structure_model;

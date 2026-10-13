@@ -154,6 +154,21 @@ impl Code {
         let key = (platform.clone(), library.to_string(), firmware.to_string());
         let mut all = self.unmeasured.borrow_mut();
         let found = all.entry(key).or_insert_with(|| {
+            // ATL-84: an image of a caller corpus, read only, named by nothing of its own.
+            if let Some(c) = atlas_api::CorpusImage::of(library) {
+                let image = atlas_measure::module_cache::corpus_image(
+                    &self.cache,
+                    &platform,
+                    &c.corpus,
+                    &c.image,
+                    library,
+                    firmware,
+                )?;
+                return Ok(Unmeasured {
+                    image,
+                    names: BTreeMap::new(),
+                });
+            }
             let image = atlas_measure::module_cache::unmeasured(
                 &self.cache,
                 self.home.as_deref(),
@@ -231,6 +246,19 @@ impl Code {
     ) -> Result<Option<u64>, String> {
         self.with_image_of(session, measured, Vec::new(), |image, _| {
             Ok(image.export_address(nid))
+        })
+    }
+
+    /// ATL-84: the NIDs the image `measured` names exports at `address`; none where it exports
+    /// nothing there.
+    pub fn exports_at(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Result<Vec<String>, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, _| {
+            Ok(image.exports().get(&address).cloned().unwrap_or_default())
         })
     }
 

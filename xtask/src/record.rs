@@ -590,6 +590,26 @@ pub fn found(
     for g in &functions {
         ask_function(a, g, &mut q)?;
     }
+    // ATL-84: each function's call sites, and the first caller of each source of the first two
+    // functions recorded whole, its code read as the tab opens it: a library's, and a corpus
+    // image's, read only.
+    for g in &plan.whole {
+        once(&mut q.call_sites, g.clone());
+    }
+    for sites in plan
+        .whole
+        .iter()
+        .take(2)
+        .filter_map(|g| a.call_sites(at, g).ok())
+    {
+        for group in &sites.groups {
+            if let Some(opens) = group.sites.iter().find_map(|s| s.opens.clone()) {
+                if !q.c.contains(&opens) && a.function_c(at, &opens).is_ok() {
+                    ask_function(a, &opens, &mut q)?;
+                }
+            }
+        }
+    }
     // ATL-55.4: the after-preview of each step's proposal.
     for g in q.steps.clone() {
         if let Ok(steps) = a.steps(at, &g) {

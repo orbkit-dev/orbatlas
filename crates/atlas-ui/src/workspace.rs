@@ -62,6 +62,7 @@ impl Workspace {
             | Tab::Steps
             | Tab::Evidence
             | Tab::Manual
+            | Tab::Sites
             | Tab::Freebsd => Workspace::Functions,
             Tab::Structures => Workspace::Structures,
             Tab::ModuleState => Workspace::ModuleState,
@@ -128,6 +129,8 @@ pub enum Material {
     #[default]
     Code,
     Manual,
+    /// ATL-84: every call site of the function, chosen in the head.
+    Sites,
 }
 
 /// The material by the step shown (docs/ui/redesign.md 4, ATL-55.8): the manual page for a

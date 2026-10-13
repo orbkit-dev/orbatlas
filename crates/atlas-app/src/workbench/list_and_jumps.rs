@@ -287,18 +287,26 @@ impl Workbench {
     ) -> Result<Unmeasured, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         let image = code.unmeasured(&self.session, library, &self.firmware_shown(from))?;
+        let mut function = function.to_string();
         let (start, end) = if let Some(hex) = function.strip_prefix("fn_") {
             let start = u64::from_str_radix(hex, 16)
                 .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
-            let (end, _) = code
-                .unexported_of(&self.session, &image, start)?
-                .ok_or_else(|| {
-                    format!("{library} has no unexported function starting at {start:#x}")
-                })?;
-            (start, Some(end))
+            match code.unexported_of(&self.session, &image, start)? {
+                Some((end, _)) => (start, Some(end)),
+                // ATL-84: a caller's start that the image exports, as a call site names it: the
+                // export, listed to its end.
+                None => {
+                    let nids = code.exports_at(&self.session, &image, start)?;
+                    let nid = nids.first().ok_or_else(|| {
+                        format!("{library} has no function starting at {start:#x}")
+                    })?;
+                    function = nid.clone();
+                    (start, None)
+                }
+            }
         } else {
             let start = code
-                .export_address(&self.session, &image, function)?
+                .export_address(&self.session, &image, &function)?
                 .ok_or_else(|| {
                     format!("{library}'s image exports no function {function}: nowhere to go")
                 })?;
@@ -307,10 +315,10 @@ impl Workbench {
         let field = |k: &str| image["image"][k].as_str().unwrap_or("").to_string();
         Ok(Unmeasured {
             library: library.to_string(),
-            function: function.to_string(),
             name: code
-                .known_name(&image, function)
-                .unwrap_or_else(|| function.to_string()),
+                .known_name(&image, &function)
+                .unwrap_or_else(|| function.clone()),
+            function,
             firmware: field("firmware"),
             source_path: field("source_path"),
             sha256: field("sha256"),

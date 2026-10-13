@@ -180,6 +180,7 @@ impl Atlas for Timed {
         type_card(t: &TypeAt) -> Result<TypeCard, Refusal>;
         summary(f: &FunctionId) -> Result<Summary, Refusal>;
         touches(l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
+        call_sites(f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;
         library_find(a: &atlas_api::FindAsk) -> Result<atlas_api::LibraryFound, Refusal>;
         internal(f: &FunctionId) -> Result<Internal, Refusal>;
         image_structures(f: &FunctionId) -> Result<ImageStructures, Refusal>;

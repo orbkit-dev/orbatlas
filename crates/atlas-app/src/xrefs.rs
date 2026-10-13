@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use atlas_choices::see_also::callers::SharedCaller;
 use atlas_decomp::listing::{Line, Naming};
-use atlas_measure::xrefs::{self, Index, Run, Site};
+use atlas_measure::xrefs::{self, Index, Site};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -347,6 +347,7 @@ impl Xrefs {
             .and_then(|r| r.name)
             .or_else(|| session.known_name(nid).map(|k| k.name.clone()))
             .unwrap_or_else(|| nid.to_string());
+        let runs = xrefs::RunsOf::new(nid, &files);
         let rows = index
             .of(nid, Some(&library))
             .into_iter()
@@ -356,7 +357,7 @@ impl Xrefs {
                     || "no function".to_string(),
                     |(f, _)| function_name(&labels_in(&own_image, &labels, image), f),
                 );
-                let reached = matches!(xrefs::run_at(index, s, nid, &files), Run::Reached { .. });
+                let reached = matches!(runs.at(index, s), xrefs::RunAt::Reached { .. });
                 Row {
                     site: *s,
                     corpus: image.corpus.clone(),
@@ -383,6 +384,186 @@ impl Xrefs {
             library,
             rows,
             built: took.map(|t| (t, index.images.len(), index.cached)),
+        })
+    }
+
+    /// ATL-84: every site of `nid` of `session`'s current library as the code view's Call sites
+    /// lists it: by source (its own image, the other libraries of the store, each corpus), each
+    /// site with what the measurement records there, or why it records nothing (no direct call,
+    /// no run, left out for a relocation the sweep could not apply), and each image of a source
+    /// the sweep did not run. Read from the index and the measurement; nothing is decompiled.
+    pub fn call_sites(
+        &mut self,
+        session: &Session,
+        nid: &str,
+        function: &atlas_api::FunctionId,
+    ) -> Result<atlas_api::CallSites, String> {
+        use atlas_api::{CallSite, CorpusImage, CorpusKind, SiteGroup, SiteSource};
+        let library = session.library().to_string();
+        let (files, own_image, labels) = self.context(session)?;
+        let (index, _) = self.index_of(session)?;
+        let runs = xrefs::RunsOf::new(nid, &files);
+        let none = BTreeMap::new();
+
+        // The groups: its own image, the other libraries, then each corpus measured, then any
+        // corpus only the index holds.
+        let mut groups = vec![
+            SiteGroup {
+                source: SiteSource::Own,
+                name: None,
+                sites: Vec::new(),
+                not_run: Vec::new(),
+            },
+            SiteGroup {
+                source: SiteSource::Libraries,
+                name: None,
+                sites: Vec::new(),
+                not_run: Vec::new(),
+            },
+        ];
+        let corpus_group = |corpus: &str, name: Option<String>| SiteGroup {
+            source: SiteSource::Corpus {
+                corpus: corpus.to_string(),
+                kind: CorpusKind::of(corpus),
+            },
+            name,
+            sites: Vec::new(),
+            not_run: Vec::new(),
+        };
+        let group_of = |groups: &[SiteGroup], corpus: &str| {
+            groups.iter().position(
+                |g| matches!(&g.source, SiteSource::Corpus { corpus: c, .. } if c == corpus),
+            )
+        };
+        // What each file says the sweep left out (ps4-abi ABI-95): sites by their id, and the images
+        // it did not run.
+        let mut excluded: BTreeMap<(&str, &str), Vec<u64>> = BTreeMap::new();
+        for (corpus, _, doc) in files.iter() {
+            let record = if corpus == xrefs::SYSTEM {
+                &doc["caller_relocations"]
+            } else {
+                if group_of(&groups, corpus).is_none() {
+                    let name = doc["corpus"]["name"].as_str().map(str::to_string);
+                    groups.push(corpus_group(corpus, name));
+                }
+                &doc["corpus"]["relocations"]
+            };
+            let at = if corpus == xrefs::SYSTEM {
+                Some(1)
+            } else {
+                group_of(&groups, corpus)
+            };
+            for image in record["images"].as_array().into_iter().flatten() {
+                if image["refused"] == true {
+                    if let Some(g) = at {
+                        groups[g].not_run.push(atlas_api::ImageNotRun {
+                            image: image["image"].as_str().unwrap_or("?").to_string(),
+                            nowhere: image["applied_nowhere"].as_u64().unwrap_or(0),
+                        });
+                    }
+                }
+                for e in image["excluded_sites"].as_array().into_iter().flatten() {
+                    if let (Some(site), true) = (e["site"].as_str(), e["nid"] == nid) {
+                        let read = e["read"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|a| a.as_str().and_then(atlas_format::conventions::address))
+                            .collect();
+                        excluded.insert((corpus.as_str(), site), read);
+                    }
+                }
+            }
+        }
+        // The functions a library of the project measures, by their address: a caller there opens
+        // as that library's function.
+        let mut measured: BTreeMap<String, Option<Exports>> = BTreeMap::new();
+        for s in index.of(nid, Some(&library)) {
+            let image = &index.images[s.image as usize];
+            // A person's label names a function of the library's own image alone.
+            let in_own = s.own || is_own(&own_image, image);
+            let names = if in_own { &labels } else { &none };
+            let start = s.function().map(|(f, _)| f);
+            let mut caller = start.map(|f| (function_name(names, f), f));
+            let id = index.id(s);
+            let record = match runs.at(index, s) {
+                xrefs::RunAt::Reached { caller, .. } => record_of(caller),
+                xrefs::RunAt::NotReached(missed) => {
+                    let left_out = id
+                        .as_deref()
+                        .and_then(|id| excluded.get(&(image.corpus.as_str(), id)));
+                    atlas_api::SiteRecord::NotReached(match (left_out, missed) {
+                        (Some(read), _) => atlas_api::NotReached::Excluded { read: read.clone() },
+                        (None, m) => not_reached(m),
+                    })
+                }
+            };
+            let kind = match s.class {
+                atlas_image::callsites::Class::Call => atlas_api::SiteKind::Call,
+                atlas_image::callsites::Class::Tail => atlas_api::SiteKind::Tail,
+                atlas_image::callsites::Class::Indirect => atlas_api::SiteKind::Indirect,
+                atlas_image::callsites::Class::Ref => atlas_api::SiteKind::Reference,
+            };
+            let fn_of = |start: u64| format!("fn_{start:x}");
+            let (g, library_of, title, opens) = if image.corpus == xrefs::SYSTEM {
+                let stem = image
+                    .label
+                    .rsplit('/')
+                    .next()
+                    .and_then(|l| l.split('.').next())
+                    .unwrap_or(&image.label)
+                    .to_string();
+                let lib = if in_own { library.clone() } else { stem };
+                let map = measured
+                    .entry(lib.clone())
+                    .or_insert_with(|| exports_of(session, &lib))
+                    .as_ref();
+                // An export a library of the project measures opens as that function, by its
+                // name there, else its NID, as its list names it.
+                let export = start.and_then(|f| map.and_then(|m| m.get(&f)));
+                if let (Some((nid, name)), Some((shown, _))) = (export, caller.as_mut()) {
+                    *shown = name.clone().unwrap_or_else(|| nid.clone());
+                }
+                let opens = start.map(|f| atlas_api::FunctionId {
+                    library: lib.clone(),
+                    function: export.map_or_else(|| fn_of(f), |(nid, _)| nid.clone()),
+                });
+                let g = if in_own { 0 } else { 1 };
+                (g, Some((lib, map.is_some())), None, opens)
+            } else {
+                let g = match group_of(&groups, &image.corpus) {
+                    Some(g) => g,
+                    None => {
+                        groups.push(corpus_group(&image.corpus, None));
+                        groups.len() - 1
+                    }
+                };
+                let at = CorpusImage {
+                    corpus: image.corpus.clone(),
+                    image: image.label.clone(),
+                };
+                let opens = start.map(|f| atlas_api::FunctionId {
+                    library: at.library(),
+                    function: fn_of(f),
+                });
+                (g, None, at.title(), opens)
+            };
+            groups[g].sites.push(CallSite {
+                image: image.label.clone(),
+                library: library_of,
+                title,
+                caller,
+                at: s.at,
+                kind,
+                record,
+                opens,
+            });
+        }
+        let problems = index.problems.clone();
+        Ok(atlas_api::CallSites {
+            function: function.clone(),
+            groups,
+            problems,
         })
     }
 
@@ -456,6 +637,102 @@ impl Xrefs {
             mark,
             lines,
         })
+    }
+}
+
+/// ATL-84: the functions a library measures, by their address: each NID, and its name there
+/// (names/'s, else ps4libdoc's).
+type Exports = BTreeMap<u64, (String, Option<String>)>;
+
+/// [`Exports`] of `library`, where the project measures it; `None` where it does not.
+fn exports_of(session: &Session, library: &str) -> Option<Exports> {
+    session.with_library(library, |l| {
+        let named: BTreeMap<String, String> = atlas_choices::entries::Names::functions_of(&l.names)
+            .into_iter()
+            .map(|e| (e.nid(), e.function))
+            .collect();
+        l.measured["functions"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(nid, r)| {
+                let at = r["address"]
+                    .as_str()
+                    .and_then(atlas_format::conventions::address)?;
+                let name = named
+                    .get(nid)
+                    .cloned()
+                    .or_else(|| l.known.get(nid).map(|k| k.name.clone()));
+                Some((at, (nid.clone(), name)))
+            })
+            .collect()
+    })
+}
+
+/// ATL-84: what a run recorded at a site (its `callers[]` entry), as atlas-api carries it: each
+/// argument register the caller wrote (one it left as the run found it is no argument it set),
+/// with whether it held an address or zero; the result's first use; whether the site counts.
+fn record_of(caller: &Value) -> atlas_api::SiteRecord {
+    use atlas_api::{ArgumentAt, Extension, ResultAt, WrittenBy};
+    let address = |v: &Value| v.as_str().and_then(atlas_format::conventions::address);
+    let flag = |key: &str, p: usize| caller[key][p].as_bool() == Some(true);
+    let arguments = (0..6)
+        .filter_map(|p| {
+            let w = &caller["arg_writers"][p];
+            let written = match w["by"].as_str()? {
+                "instruction" => WrittenBy::Instruction {
+                    at: address(&w["at"])?,
+                    bits: u32::try_from(w["bits"].as_u64()?).ok()?,
+                    from: w["source_bits"]
+                        .as_u64()
+                        .and_then(|b| u32::try_from(b).ok()),
+                },
+                "callee" => WrittenBy::Callee {
+                    call: address(&w["call_at"])?,
+                },
+                _ => return None,
+            };
+            Some(ArgumentAt {
+                position: p as u32,
+                written,
+                address: flag("arg_address", p),
+                zero: flag("arg_zero", p),
+            })
+        })
+        .collect();
+    let u = &caller["result_use"];
+    let result = match u["by"].as_str() {
+        Some("read") => address(&u["at"]).map(|at| ResultAt::Read {
+            at,
+            bits: u["bits"].as_u64().unwrap_or(0) as u32,
+            extend: match u["extend"].as_str() {
+                Some("sign") => Some(Extension::Sign),
+                Some("zero") => Some(Extension::Zero),
+                _ => None,
+            },
+            address: u["address"] == true,
+        }),
+        Some("overwritten") => address(&u["at"]).map(|at| ResultAt::Overwritten { at }),
+        Some("returned") => address(&u["at"]).map(|at| ResultAt::Returned { at }),
+        Some("call_before") => address(&u["call_at"]).map(|call| ResultAt::CallFirst { call }),
+        _ => None,
+    };
+    atlas_api::SiteRecord::Reached {
+        arguments,
+        result,
+        counted: caller["accepted"] == true,
+    }
+}
+
+/// Why no run is recorded at a site, as atlas-api carries it.
+fn not_reached(m: xrefs::Missed) -> atlas_api::NotReached {
+    use atlas_api::NotReached;
+    match m {
+        xrefs::Missed::NotACall(_) => NotReached::NotACall,
+        xrefs::Missed::NoFunction => NotReached::NoFunction,
+        xrefs::Missed::NoFile { .. } => NotReached::NotMeasured,
+        xrefs::Missed::OtherImage { recorded, .. } => NotReached::OtherImage { sha256: recorded },
+        xrefs::Missed::NotRecorded { .. } => NotReached::NotRecorded,
     }
 }
 

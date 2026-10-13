@@ -444,6 +444,14 @@ impl Atlas for Closed {
         none()
     }
 
+    fn call_sites(
+        &self,
+        _at: Revision,
+        _function: &FunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        none()
+    }
+
     fn library_find(&self, _at: Revision, _ask: &FindAsk) -> Result<LibraryFound, Refusal> {
         none()
     }

@@ -637,7 +637,8 @@ fn returns_evidence(a: &dyn Atlas, function: &FunctionId) -> Vec<atlas_api::Evid
 /// The owner's 2026-10-13 bug: the returns step's evidence says how the callers use the result
 /// (ps4-abi ABI-28), measured, where each call site is seen, and on hover the method and that a
 /// read never gives the type. sceTinyTakesPath's two calls in libSceTinyCaller each add the
-/// 32-bit result (tiny_caller.c). The control: a function no caller calls says no site shows a
+/// 32-bit result (tiny_caller.c), and so do the same two in the synthetic title cusa-99999, built
+/// from tiny_caller.c as its eboot.bin (ATL-84): four sites in two sets. The control: a function no caller calls says no site shows a
 /// use, and is seen nowhere.
 #[test]
 fn the_returns_step_says_how_the_callers_use_the_result() {
@@ -662,7 +663,12 @@ fn the_returns_step_says_how_the_callers_use_the_result() {
     };
     assert_eq!(
         (*sites, corpora.as_slice(), reads.as_slice(), *address),
-        (2, &["system".to_string()][..], &[(32, 2)][..], 0),
+        (
+            4,
+            &["system".to_string(), "cusa-99999".to_string()][..],
+            &[(32, 4)][..],
+            0
+        ),
         "{uses:?}"
     );
     assert_eq!(0, *sign_extended);

@@ -514,6 +514,11 @@
       "root": "../store",
       "groups": [
         {
+          "group": "ps4/callers/cusa-99999",
+          "files": 1,
+          "bytes": 85600
+        },
+        {
           "group": "ps4/firmware/11.00",
           "files": 4,
           "bytes": 354128
@@ -651,6 +656,11 @@
     {
       "root": "../store",
       "groups": [
+        {
+          "group": "ps4/callers/cusa-99999",
+          "files": 1,
+          "bytes": 85600
+        },
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
@@ -793,6 +803,11 @@
             "store": {
               "root": "../store",
               "groups": [
+                {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85600
+                },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
@@ -1017,6 +1032,11 @@
               "root": "../store",
               "groups": [
                 {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85600
+                },
+                {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
                   "bytes": 85600
@@ -1231,6 +1251,11 @@
               "root": "../store",
               "groups": [
                 {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85600
+                },
+                {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
                   "bytes": 85600
@@ -1433,24 +1458,30 @@
             },
             "lines": [
               "measure: measured/libSceTiny.json",
+              "measure: measured/callers/cusa-99999/libSceTiny.json",
               "measure: measured/libSceTinyCaller.json",
-              "measured: 2 file(s) written"
+              "measured: 3 file(s) written"
             ],
-            "done": 2,
-            "total": 2,
+            "done": 3,
+            "total": 3,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 2 file(s), made with measuring digest c8a49653a174cb8b0382229cb0f5144d3868ef356fa7a5a252aa86b646c75348"
+              "message": "measured/ regenerated: 3 file(s), made with measuring digest c8a49653a174cb8b0382229cb0f5144d3868ef356fa7a5a252aa86b646c75348"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest c8a49653a174cb8b0382229cb0f5144d3868ef356fa7a5a252aa86b646c75348"
+            "Ok": "measured/ regenerated: 3 file(s), made with measuring digest c8a49653a174cb8b0382229cb0f5144d3868ef356fa7a5a252aa86b646c75348"
           },
           "project": {
             "root": "tiny-stale",
             "store": {
               "root": "../store",
               "groups": [
+                {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85600
+                },
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,

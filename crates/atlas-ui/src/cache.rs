@@ -1112,6 +1112,17 @@ impl Atlas for Cached {
         })
     }
 
+    fn call_sites(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        let f = function.clone();
+        self.ask(key!("call_sites", function), at, move |a| {
+            a.call_sites(at, &f)
+        })
+    }
+
     fn library_find(
         &self,
         at: Revision,

@@ -568,42 +568,140 @@ pub fn run_files(measured: &Value, corpora: Vec<Value>) -> Vec<(String, String, 
 /// The run at `site` of `nid`, looked up in `files`: `(corpus id, file name, document)`, the callee's
 /// own measurement under [`SYSTEM`]. The entry must name the image by the same sha256.
 pub fn run_at(index: &Index, site: &Site, nid: &str, files: &[(String, String, Value)]) -> Run {
-    let image = &index.images[site.image as usize];
-    if site.class != Class::Call {
-        return Run::NotReached(format!(
-            "no run reached it: a ceiling run is made only at a direct call, and this is a {}",
-            site.class.name()
-        ));
-    }
-    let Some(id) = index.id(site) else {
-        return Run::NotReached(
-            "no run reached it: the site lies in no function .eh_frame lists".into(),
-        );
-    };
-    let Some((_, file, doc)) = files.iter().find(|(c, _, _)| *c == image.corpus) else {
-        return Run::NotReached(format!(
-            "no run reached it: no measurement of this library's callers in corpus {}",
-            image.corpus
-        ));
-    };
-    let function = &doc["functions"][nid];
-    let found = function["callers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|c| c["id"] == id.as_str());
-    match found {
-        Some(c) if c["image_sha256"] == image.sha256.as_str() => Run::Reached {
-            caller: c.clone(),
+    match RunsOf::new(nid, files).at(index, site) {
+        RunAt::Reached {
+            caller,
+            function,
+            file,
+        } => Run::Reached {
+            caller: caller.clone(),
             function: function.clone(),
-            file: file.clone(),
+            file: file.to_string(),
         },
-        Some(c) => Run::NotReached(format!(
-            "no run reached it: {file} records {id} in an image with sha256 {}, not {}",
-            c["image_sha256"].as_str().unwrap_or("?"),
-            image.sha256
-        )),
-        None => Run::NotReached(format!("no run reached it: {file} records no {id}")),
+        RunAt::NotReached(missed) => Run::NotReached(missed.words()),
+    }
+}
+
+/// Why no run is recorded at a site, as [`RunsOf::at`] finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Missed {
+    /// A run is made only at a direct call.
+    NotACall(Class),
+    /// The site lies in no function `.eh_frame` lists.
+    NoFunction,
+    /// No measurement of the library's callers in the site's corpus.
+    NoFile { corpus: String },
+    /// The file records the site in an image of another sha256.
+    OtherImage {
+        file: String,
+        id: String,
+        recorded: String,
+        indexed: String,
+    },
+    /// The file records no run at the site.
+    NotRecorded { file: String, id: String },
+}
+
+impl Missed {
+    /// As a person reads it: `no run reached it: …`.
+    pub fn words(&self) -> String {
+        match self {
+            Missed::NotACall(class) => format!(
+                "no run reached it: a ceiling run is made only at a direct call, and this is a {}",
+                class.name()
+            ),
+            Missed::NoFunction => {
+                "no run reached it: the site lies in no function .eh_frame lists".into()
+            }
+            Missed::NoFile { corpus } => format!(
+                "no run reached it: no measurement of this library's callers in corpus {corpus}"
+            ),
+            Missed::OtherImage {
+                file,
+                id,
+                recorded,
+                indexed,
+            } => format!(
+                "no run reached it: {file} records {id} in an image with sha256 {recorded}, not \
+                 {indexed}"
+            ),
+            Missed::NotRecorded { file, id } => {
+                format!("no run reached it: {file} records no {id}")
+            }
+        }
+    }
+}
+
+/// What a run recorded at one site, borrowed from the files [`RunsOf`] reads.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RunAt<'a> {
+    /// The `callers[]` entry, the function record it sits in, and the file.
+    Reached {
+        caller: &'a Value,
+        function: &'a Value,
+        file: &'a str,
+    },
+    NotReached(Missed),
+}
+
+/// ATL-84: the runs of `nid` recorded in `files` (`(corpus id, file name, document)`, as
+/// [`run_files`] lists them), each corpus's callers keyed by their site's id once, so the runs of
+/// thousands of sites are looked up without reading every caller for each: what [`run_at`] reads.
+pub struct RunsOf<'a> {
+    /// Per corpus, the first file of it: its name, the function's record, its callers by id.
+    by_corpus: BTreeMap<&'a str, (&'a str, &'a Value, BTreeMap<&'a str, &'a Value>)>,
+}
+
+impl<'a> RunsOf<'a> {
+    pub fn new(nid: &str, files: &'a [(String, String, Value)]) -> RunsOf<'a> {
+        let mut by_corpus = BTreeMap::new();
+        for (corpus, file, doc) in files {
+            if by_corpus.contains_key(corpus.as_str()) {
+                continue;
+            }
+            let function = &doc["functions"][nid];
+            let mut callers = BTreeMap::new();
+            for c in function["callers"].as_array().into_iter().flatten() {
+                if let Some(id) = c["id"].as_str() {
+                    callers.entry(id).or_insert(c);
+                }
+            }
+            by_corpus.insert(corpus.as_str(), (file.as_str(), function, callers));
+        }
+        RunsOf { by_corpus }
+    }
+
+    /// The run at `site`: the entry must name the image by the same sha256.
+    pub fn at(&self, index: &Index, site: &Site) -> RunAt<'a> {
+        let image = &index.images[site.image as usize];
+        if site.class != Class::Call {
+            return RunAt::NotReached(Missed::NotACall(site.class));
+        }
+        let Some(id) = index.id(site) else {
+            return RunAt::NotReached(Missed::NoFunction);
+        };
+        let Some((file, function, callers)) = self.by_corpus.get(image.corpus.as_str()) else {
+            return RunAt::NotReached(Missed::NoFile {
+                corpus: image.corpus.clone(),
+            });
+        };
+        match callers.get(id.as_str()) {
+            Some(c) if c["image_sha256"] == image.sha256.as_str() => RunAt::Reached {
+                caller: c,
+                function,
+                file,
+            },
+            Some(c) => RunAt::NotReached(Missed::OtherImage {
+                file: file.to_string(),
+                id,
+                recorded: c["image_sha256"].as_str().unwrap_or("?").to_string(),
+                indexed: image.sha256.clone(),
+            }),
+            None => RunAt::NotReached(Missed::NotRecorded {
+                file: file.to_string(),
+                id,
+            }),
+        }
     }
 }
 

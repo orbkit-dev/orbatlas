@@ -583,6 +583,42 @@ fn s_followed() -> H {
     h
 }
 
+/// ATL-84: sceTinyTakesPath's call sites, by source, the material's Call sites.
+fn s_call_sites() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Sites);
+    h
+}
+
+/// ATL-84: a site of the synthetic title clicked: its caller's C beside its assembly, at the
+/// call, read only.
+fn s_call_sites_caller() -> H {
+    let mut h = s_call_sites();
+    h.state_mut().sites.search = "CUSA99999".into();
+    h.run_steps(4);
+    let caller = {
+        let a = h.state().atlas.as_ref();
+        let sites = a
+            .call_sites(a.revision(), &named("sceTinyTakesPath"))
+            .expect("recorded");
+        sites
+            .groups
+            .iter()
+            .filter(|g| matches!(g.source, atlas_api::SiteSource::Corpus { .. }))
+            .flat_map(|g| &g.sites)
+            .find(|s| {
+                s.opens
+                    .as_ref()
+                    .is_some_and(|o| a.function_c(a.revision(), o).is_ok())
+            })
+            .map(atlas_ui::words::site_caller)
+            .expect("a title's site recorded with its caller's C")
+    };
+    button(&mut h, &caller);
+    h.run_steps(6);
+    h
+}
+
 fn s_type_card() -> H {
     let mut h = window(tiny(), Some(named("0s75ZeJXMU0")));
     rest_on(&mut h, "TinyPair");
@@ -1052,6 +1088,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("token-menu", s_token_menu),
     ("call-card", s_call_card),
     ("followed", s_followed),
+    ("call-sites", s_call_sites),
+    ("call-sites-caller", s_call_sites_caller),
     ("type-card", s_type_card),
     ("passed", s_passed),
     ("customize", s_customize),

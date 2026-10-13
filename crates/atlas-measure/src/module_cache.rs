@@ -48,8 +48,15 @@ impl Wanted {
         let platform = image
             .platform
             .unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.to_string());
-        let path =
-            firmware_dir(store, &platform, &firmware).join(source_path.trim_start_matches('/'));
+        // ATL-84: an image of a caller corpus lies in the corpus, at its path below its root.
+        let path = match measured["image"]["corpus"].as_str() {
+            Some(corpus) => corpora_dir(store, &platform)
+                .join(corpus)
+                .join(&source_path),
+            None => {
+                firmware_dir(store, &platform, &firmware).join(source_path.trim_start_matches('/'))
+            }
+        };
         Ok(Wanted {
             library,
             platform,
@@ -205,7 +212,61 @@ pub fn unmeasured(
     ))
 }
 
-/// Whether `measured` names an image of a library nothing measures ([`unmeasured`]).
+/// Whether `measured` names an image of a library nothing measures ([`unmeasured`]), or of a
+/// caller corpus ([`corpus_image`]).
 pub fn is_unmeasured(measured: &Value) -> bool {
     measured["unmeasured"] == true
+}
+
+/// `<store>/<platform>/callers`: every caller corpus of a platform, as the store lays them out
+/// (atlas-project's `Store::corpora`, ATL-66.2).
+pub fn corpora_dir(store: &Path, platform: &str) -> PathBuf {
+    store.join(platform).join("callers")
+}
+
+/// ATL-84: the image `image` of the caller corpus `corpus` of `platform`, as the store at `store`
+/// holds it (`<store>/<platform>/callers/<corpus>/<image>`), in the shape [`open`] and the code
+/// read a measured file's: `{"library", "image": {"firmware", "source_path", "sha256",
+/// "corpus"}, "functions": {}, "unmeasured": true}`, its sha256 the file's own and `library` the
+/// name given. A title's or Sony's application: it holds no measurement, nothing names it, and it
+/// is never written anywhere; `firmware` is the one its imports are read at.
+pub fn corpus_image(
+    store: &Path,
+    platform: &str,
+    corpus: &str,
+    image: &str,
+    library: &str,
+    firmware: &str,
+) -> Result<Value, String> {
+    if corpus.contains('/') || image.split('/').any(|p| p == ".." || p.is_empty()) {
+        return Err(format!("{corpus}/{image} is no image below a corpus"));
+    }
+    let path = corpora_dir(store, platform).join(corpus).join(image);
+    let sha256 = atlas_shared::sha256_file(&path).map_err(|e| {
+        format!(
+            "{}: {e}\nThe corpus {corpus} is read from the store: add it with  atlas-cli store \
+             add-callers <dir> --id {corpus} --platform {platform}",
+            path.display()
+        )
+    })?;
+    let mut found = serde_json::json!({
+        "library": library,
+        "image": {
+            "firmware": firmware,
+            "source_path": image,
+            "sha256": sha256,
+            "corpus": corpus,
+        },
+        "functions": {},
+        "unmeasured": true,
+    });
+    if platform != atlas_format::conventions::DEFAULT_PLATFORM {
+        found["image"]["platform"] = platform.into();
+    }
+    Ok(found)
+}
+
+/// Whether `measured` names an image of a caller corpus ([`corpus_image`]).
+pub fn is_corpus_image(measured: &Value) -> bool {
+    measured["image"]["corpus"].is_string()
 }

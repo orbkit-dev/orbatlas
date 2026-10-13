@@ -624,3 +624,33 @@ fn a_register_handed_on_untouched_above_the_count_settled_is_passed_along() {
     let positions: Vec<usize> = passed(&no_use, 1).iter().map(|p| p.position).collect();
     assert_eq!(positions, vec![1, 2]);
 }
+
+/// ATL-84: the bytes of a function's range are the image's from its start, cut at its end, as
+/// `bytes_from` reads them, borrowed rather than copied to the segment's end for each function;
+/// past the segment they stop where it does. The control: another start's bytes are not them.
+#[test]
+fn a_ranges_bytes_are_the_images_from_its_start_cut_at_its_end() {
+    let image = Image::read(unwound().clone()).expect("the image opens");
+    let starts: Vec<u64> = image.unexported_starts().collect();
+    assert!(!starts.is_empty(), "tiny lists hidden functions");
+    for start in &starts {
+        let (end, _) = image.unexported(*start).expect("a start");
+        let from = image.bytes_from(*start).expect("its bytes");
+        let len = usize::try_from(end - start)
+            .expect("a length")
+            .min(from.len());
+        let range = listing::range_bytes(&image, *start, end).expect("its range");
+        assert_eq!(&from[..len], &range[..], "{start:#x}..{end:#x}");
+    }
+    // Past its segment's end, the range stops where the segment does.
+    let start = starts[0];
+    let all = image.bytes_from(start).expect("its bytes");
+    let past = listing::range_bytes(&image, start, u64::MAX).expect("its range");
+    assert_eq!(all.as_slice(), &past[..]);
+    // The control: another start's bytes differ.
+    let other = crate::address(&image, "sceTinyErrnoWrapper");
+    let (end, _) = image.unexported(start).expect("a start");
+    let theirs = listing::range_bytes(&image, other, other + (end - start)).expect("its range");
+    let ours = listing::range_bytes(&image, start, end).expect("its range");
+    assert_ne!(ours, theirs);
+}

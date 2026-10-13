@@ -870,6 +870,16 @@ impl Atlas for App {
         self.on(library, |wb| wb.session.touches(library, address))
     }
 
+    fn call_sites(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        self.at(at)?;
+        let (lib, nid) = (function.library.as_str(), function.function.as_str());
+        self.on_function(lib, nid, |wb| wb.call_sites(nid, function).map_err(refused))
+    }
+
     fn library_find(
         &self,
         at: Revision,

@@ -36,6 +36,19 @@ pub(super) struct Session {
 
 pub(super) static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
+/// How many bytes of an image's XML one `budget` is for: decomp loads an image in time that grows
+/// with it, a library's in well under a second, a title's eboot.bin (ATL-84: 150 MB of XML) in
+/// seconds.
+pub(super) const XML_PER_BUDGET: usize = 32 << 20;
+
+/// How long decomp may take to start on an image of `xml` bytes and load it: `budget` for each
+/// [`XML_PER_BUDGET`] it holds, begun, so a library's image keeps `budget` and a title's large
+/// image is not cut off while it loads (ATL-84). Reading a function keeps `budget`.
+pub(super) fn start_budget(budget: Duration, xml: usize) -> Duration {
+    let parts = u32::try_from(xml.div_ceil(XML_PER_BUDGET).max(1)).unwrap_or(u32::MAX);
+    budget.saturating_mul(parts)
+}
+
 impl Session {
     pub(super) fn new(
         image: BinaryImage,
@@ -248,7 +261,7 @@ impl Session {
         address: u64,
         budget: Duration,
     ) -> Result<Decompiled, Failure> {
-        let deadline = Deadline::new(budget);
+        let deadline = Deadline::new(start_budget(budget, self.xml.len()));
         let symbol = self.symbols.get(&address).cloned();
         let renames = self
             .annotated
@@ -452,4 +465,21 @@ pub(super) fn comments(commands: &[String]) -> (Vec<String>, BTreeMap<String, Ve
     }
     eager.extend(rest.iter().cloned());
     (eager, deferred)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ATL-84: a library's image starts within the budget, a title's large one within a budget
+    /// for each 32 MiB of its XML. The control: an image of exactly one part keeps the budget.
+    #[test]
+    fn a_large_image_has_a_budget_for_each_part_of_its_xml() {
+        let b = Duration::from_secs(10);
+        assert_eq!(b, start_budget(b, 0));
+        assert_eq!(b, start_budget(b, 2 << 20));
+        assert_eq!(b, start_budget(b, XML_PER_BUDGET));
+        assert_eq!(b * 2, start_budget(b, XML_PER_BUDGET + 1));
+        assert_eq!(b * 5, start_budget(b, 150 << 20));
+    }
 }

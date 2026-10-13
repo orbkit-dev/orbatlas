@@ -160,6 +160,8 @@ pub enum Tab {
     Steps,
     Evidence,
     Manual,
+    /// ATL-84: every call site of the function, the material's fifth choice.
+    Sites,
     /// The structures (ATL-42): the API structures and this image's, in two sections.
     Structures,
     ModuleState,
@@ -173,12 +175,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 12] = [
+    pub const ALL: [Tab; 13] = [
         Tab::Functions,
         Tab::Steps,
         Tab::Code,
         Tab::Evidence,
         Tab::Manual,
+        Tab::Sites,
         Tab::Structures,
         Tab::ModuleState,
         Tab::Constants,
@@ -200,6 +203,7 @@ impl Tab {
             Tab::Steps => "Steps",
             Tab::Evidence => "Evidence",
             Tab::Manual => "Manual",
+            Tab::Sites => words::SITES_TAB,
             Tab::Structures => "Structures",
             Tab::ModuleState => "Module state",
             Tab::Constants => "Constants",
@@ -218,6 +222,7 @@ impl Tab {
             Tab::Steps => "view.steps",
             Tab::Evidence => "view.evidence",
             Tab::Manual => "view.manual",
+            Tab::Sites => "view.sites",
             Tab::Structures => "view.structures",
             Tab::ModuleState => "view.module_state",
             Tab::Constants => "view.constants",
@@ -301,6 +306,8 @@ pub struct AtlasUi {
     pub constants: ConstantsView,
     pub values: ValuesRows,
     pub freebsd: ManualView,
+    /// ATL-84: the code view's Call sites, what it searches for.
+    pub sites: views::sites::SitesView,
     pub project: ProjectView,
     /// The viewer's own marks (ATL-55.9): steps skipped, proposals dismissed.
     pub own: views::own::Own,
@@ -514,6 +521,7 @@ impl AtlasUi {
                     section: "2".into(),
                 },
             ),
+            sites: views::sites::SitesView::default(),
             project: ProjectView::default(),
             own: views::own::Own::default(),
             jobs: JobsView::default(),
@@ -714,7 +722,9 @@ impl AtlasUi {
             }
             "step.skip" => self.workspace == Workspace::Functions && self.function.offered.skip,
             "view.unsaved" | "file.discard" => self.shell_read.unsaved > 0,
-            "view.both" | "view.manual" | "view.freebsd" => self.sel.function.is_some(),
+            "view.both" | "view.manual" | "view.sites" | "view.freebsd" => {
+                self.sel.function.is_some()
+            }
             "go.next-function" => self.library().is_some(),
             "view.firmware" | "view.shortcuts" => true,
             "view.compare-ps5" | "view.compare-ps4" => {
@@ -1525,6 +1535,11 @@ impl AtlasUi {
                 let key = self.step_key();
                 self.material_choice.choose(key, Material::Manual);
             }
+            Tab::Sites => {
+                self.material = Material::Sites;
+                let key = self.step_key();
+                self.material_choice.choose(key, Material::Sites);
+            }
             Tab::Evidence | Tab::Freebsd => {
                 self.aside = if tab == Tab::Evidence {
                     Aside::Evidence
@@ -1713,6 +1728,7 @@ impl AtlasUi {
             constants: &mut self.constants,
             values: &mut self.values,
             freebsd: &mut self.freebsd,
+            sites: &mut self.sites,
             project: &mut self.project,
             own: &mut self.own,
             header: &mut self.header,
@@ -2189,6 +2205,7 @@ struct Viewer<'a> {
     constants: &'a mut ConstantsView,
     values: &'a mut ValuesRows,
     freebsd: &'a mut ManualView,
+    sites: &'a mut views::sites::SitesView,
     project: &'a mut ProjectView,
     own: &'a mut views::own::Own,
     header: &'a mut views::header::HeaderView,
@@ -2319,16 +2336,19 @@ impl Viewer<'_> {
             let (title, what) = match self.material {
                 Material::Code => (MATERIAL_CODE, MATERIAL_CODE_WHAT.to_string()),
                 Material::Manual => (MATERIAL_MANUAL, what_manual.clone()),
+                Material::Sites => (words::SITES_TAB, words::SITES_WHAT.to_string()),
             };
             let code = *self.material == Material::Code;
             let manual = *self.material == Material::Manual;
+            let sites = *self.material == Material::Sites;
             let both = self.code.both;
             let view = self.code.view;
-            // The choices: the C, the assembly, both side by side, the manual page; in that order
-            // as read, laid out from the right where the layout runs that way.
+            // The choices: the C, the assembly, both side by side, the manual page, the call
+            // sites (ATL-84); in that order as read, laid out from the right where the layout runs
+            // that way.
             let mut choices = |ui: &mut Ui| {
                 ui.spacing_mut().item_spacing.x = tk.space.small;
-                let all: [MaterialPick<'_>; 4] = [
+                let all: [MaterialPick<'_>; 5] = [
                     (
                         MATERIAL_C,
                         code && !both && view == atlas_api::View::C,
@@ -2345,11 +2365,12 @@ impl Viewer<'_> {
                         (Material::Code, Some((atlas_api::View::C, true))),
                     ),
                     (MATERIAL_MANUAL, manual, (Material::Manual, None)),
+                    (words::SITES_TAB, sites, (Material::Sites, None)),
                 ];
                 let order: Vec<usize> = if ui.layout().main_dir() == egui::Direction::RightToLeft {
-                    (0..4).rev().collect()
+                    (0..all.len()).rev().collect()
                 } else {
-                    (0..4).collect()
+                    (0..all.len()).collect()
                 };
                 for k in order {
                     let (label, on, pick) = all[k];
@@ -2377,7 +2398,7 @@ impl Viewer<'_> {
             // The code's head is one row, what it is giving way to the choices; the manual page's
             // says whose page it is in full, the choices on a row of their own under it (board
             // `Main`).
-            let r = if *self.material == Material::Code {
+            let r = if *self.material != Material::Manual {
                 ui.horizontal(|ui| {
                     let right = ui
                         .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2435,6 +2456,7 @@ impl Viewer<'_> {
         let tab = match self.material {
             Material::Code => Tab::Code,
             Material::Manual => Tab::Manual,
+            Material::Sites => Tab::Sites,
         };
         self.pane(ui, tab, rest, drawn);
     }
@@ -2658,6 +2680,17 @@ impl Viewer<'_> {
             Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
             // ATL-55.8: the function's manual page as the material, section by section.
             Tab::Manual => self.function.manual_material(ui, t, self.atlas, self.sel),
+            // ATL-84: every call site of the function worked on; a site clicked opens its
+            // caller's code at the call, as a call followed is.
+            Tab::Sites => {
+                let worked = self.sel.function.clone();
+                if let Some((caller, at)) = self.sites.ui(ui, self.atlas, worked.as_ref()) {
+                    *self.material = Material::Code;
+                    self.material_choice
+                        .choose(step_key_of(self.sel), Material::Code);
+                    self.code.open_at(caller, at, self.sel);
+                }
+            }
             Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
             // ATL-55.10: Header and Review in their three columns, Project in its two.
             Tab::Header => self

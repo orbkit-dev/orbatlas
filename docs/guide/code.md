@@ -7,8 +7,8 @@ selected, and every token has a menu.
 
 ![sceTinyPassesSecond on its argument 2's step: every line using it marked, the hint over the code](img/code-argument.png)
 
-The head of the column has **C**, **Assembly**, **Both** and **Manual page** (also **The C**,
-**The assembly** and **The assembly next to the C** in the palette). The C is the decompiler's (Ghidra's), told everything you named about the
+The head of the column has **C**, **Assembly**, **Both**, **Manual page** and **Call sites** (also **The C**,
+**The assembly**, **The assembly next to the C** and **Every call site of this function** in the palette; [Call sites](#call-sites)). The C is the decompiler's (Ghidra's), told everything you named about the
 image, for the header and for reading only: the prototypes, the locals, the structures, the
 families of names. When you name something, the C changes with it.
 
@@ -169,6 +169,49 @@ function read is said, its library, its group and what is left of it, with **Wor
 instead**, which makes it the function you name. The head of the code shows **← Back** (**Back to
 where you came from**, ⌘[ or Alt+←) and the way you followed. A call that lands in a library nothing measures shows a
 neutral dashed banner, *Read only*, and why: reading there is a normal thing to do.
+
+## Call sites
+
+![sceTinyTakesPath's call sites: how many each source holds, then each site with what the measurement records there](img/call-sites.png)
+
+**Call sites**, the last choice of the head (**Every call site of this function** in the palette),
+lists every place that calls the function you are naming: in **its own image**, in **the other
+libraries** of the store, and in each caller corpus of the store, a **retail title** (a game's
+`eboot.bin` and its modules) or **Sony's applications**. The list is read when you first click
+the tab, never when the function opens, from what the measurement records; nothing is decompiled
+for it. Its first line says how many sites there are and how many each source holds, and each
+source is a group with its count before its rows.
+
+Each row is a site: the function it lies in (a person's name in its own image, the export's name in
+a library of the project, else `fn_<address>`), the call's address on the right, and under it the
+image (and the title), then what the measurement records there:
+
+- where a run reached the site, how the caller used the result (*result read as 32 bits*,
+  sign- or zero-extended, as an address, written over unread, returned unread, another call first)
+  and each argument the caller set, counted from 1 (*argument 1 written at 0x14 (64 bits), an
+  address*), and whether the site counts for the argument count;
+- where none did, why: the site is no direct call (a jump whose return is the caller's, an address
+  taken), it lies in no function the image lists, nothing measured the library's callers there, or
+  it was **left out**, its run having read a word a relocation the measurement could not apply
+  leaves unwritten. A site is never dropped. An image of a source the measurement did not run (a
+  relocation of it lands nowhere) is named in its group's note, its calls not known.
+
+**Find a call site** narrows the rows by the caller, the image, the title, the library or the
+address; the groups still say how many sites each holds. A long list (thousands of sites of
+libkernel's functions) draws only the rows in view.
+
+![A site of retail title CUSA99999 clicked: its caller's C beside its assembly, at the call, read only](img/call-sites-caller.png)
+
+**Click a site** to read its caller. Only that function is decompiled, when you click, and it is
+kept for the session: a second click is at once. Its C opens beside its assembly (**Both**), at
+the call, as a call followed is: your step does not move, **← Back** returns, and Follow works in
+it as in any code. A caller in a library of the project opens as that library's function. A caller
+in a corpus is a title's or Sony's application, and its code is **read only**: the dashed banner
+says whose it is, and nothing of it is named, annotated or saved. What the libraries name still
+applies to its calls into them (the names, the prototypes, the types and the families of names),
+so a game's C reads its `sce*` calls as you named them; its own functions and locals stay the
+decompiler's. Its code is read from the store's corpus (`atlas-cli store add-callers`) and never
+leaves your machine.
 
 ## A function passed by its address
 

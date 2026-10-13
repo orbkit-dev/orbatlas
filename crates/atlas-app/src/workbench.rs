@@ -603,6 +603,20 @@ fn declared_type(c: &Pseudo, name: &str) -> Option<String> {
 
 /// Why `library` is not measured, and what that leaves of it (ps4-abi ABI-136.22).
 pub fn unmeasured_banner(library: &str) -> String {
+    // ATL-84 (owner, 2026-10-13): a corpus image's code is not annotated for now.
+    if let Some(c) = atlas_api::CorpusImage::of(library) {
+        let whose = match c.kind() {
+            atlas_api::CorpusKind::Title { title } => format!("retail title {title}'s own code"),
+            atlas_api::CorpusKind::Sony => "Sony's application".to_string(),
+            atlas_api::CorpusKind::Other { id } => format!("an application of corpus {id}"),
+        };
+        return format!(
+            "{} is {whose}, a caller read from the store's corpus {}, read only: nothing of it is \
+             named or annotated, and nothing of it is saved. What the libraries name applies to \
+             its calls into them; its own functions and locals stay the decompiler's",
+            c.image, c.corpus
+        );
+    }
     let why = if atlas_generate::libc_report::LIBC_LIBRARIES.contains(&library) {
         "libc is FreeBSD's in orbsdk, built over libkernel, so orbatlas measures and declares none \
          of it (ps4-abi decision-37)"

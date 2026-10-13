@@ -196,6 +196,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   scan, a kind it does not classify said so); the facts line and a function's card say when no call
   site of its library calls it directly (`Summary::direct`); Find over the whole library is a job
   (`Job::Find`) in Find's own row, matched by the code view's own test (`atlas_api::finds`).
+  **Call sites** (ATL-84), the material's fifth choice, lists every call site of the function by
+  source (its own image, the other libraries, each caller corpus) from the cross-reference index
+  and the measurement (`Atlas::call_sites`, asked when the tab is shown, nothing decompiled), each
+  with what its run recorded or why none did; a site clicked shows its caller's code at the call as
+  a call followed is, decompiled then and kept. A corpus image is a library of its own
+  (`CorpusImage`, `corpus:<id>/<image>`), its code read from the store's corpus as a library
+  nothing measures is: read only, the libraries' names applied to its calls into them.
 - **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
   (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
   `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a

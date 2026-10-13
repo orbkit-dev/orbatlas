@@ -1595,7 +1595,11 @@ impl CodeView {
             },
         };
         if let Some(b) = &banner {
-            cv::read_only_banner(ui, &function.library, &crate::words::plain(b));
+            cv::read_only_banner(
+                ui,
+                &crate::words::code_library(&function.library),
+                &crate::words::plain(b),
+            );
         }
         if self.view == View::Listing {
             if let Some((_, _, Err(r))) = &self.listing {
@@ -1688,7 +1692,9 @@ impl CodeView {
         let room = (ui.available_height() - hint_room).max(120.0);
         // ATL-55.8 (board `Assembly`): the C and the assembly side by side, a line clicked on
         // either side outlined with what it came from on the other.
-        let both = self.both && self.followed.is_none();
+        // ATL-84: a function followed to reads side by side too, a caller opened from Call
+        // sites at its call.
+        let both = self.both;
         if self.picked_at != sel.token {
             self.asm_pick = None;
             self.picked_at = None;
@@ -2629,6 +2635,14 @@ impl CodeView {
         if let Some(a) = r {
             self.actions.push(CodeAction::Find(a));
         }
+    }
+
+    /// ATL-84: a call site of the Call sites clicked: its caller's C beside its assembly, at the
+    /// call, as a call followed is (the step stays, Back returns); that one function is
+    /// decompiled, once, when the code asks for it.
+    pub fn open_at(&mut self, function: FunctionId, at: u64, sel: &mut Selection) {
+        self.go(super::xref::Jump::Access { function, at }, sel);
+        self.both = true;
     }
 
     /// ATL-59.10, ATL-59.12: a cross-reference clicked: its function's C shown, as a call

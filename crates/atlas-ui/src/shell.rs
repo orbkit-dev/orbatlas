@@ -74,6 +74,12 @@ pub const COMMANDS: &[CommandDef] = &[
     def("file.discard", "Discard all unsaved edits…", Group::Edits),
     def("view.both", "The assembly next to the C", Group::Show),
     def("view.manual", "The manual page", Group::Show),
+    // ATL-84: every call site of the function, the material's Call sites.
+    def(
+        "view.sites",
+        "Every call site of this function",
+        Group::Show,
+    ),
     def(
         "view.freebsd",
         "FreeBSD's page for this function",

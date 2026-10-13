@@ -423,20 +423,41 @@ pub fn list_export(image: &Image, nid: &str, naming: &Naming) -> Result<Vec<Line
     list_to(image, nid, &measured, naming, None)
 }
 
+/// The bytes of `[start, end)` as [`Image::bytes_from`] reads them (its segment's, zero past the
+/// file's bytes, never past the segment), borrowed where the file holds them all: copying the
+/// segment from `start` to its end for each function made reading every function of a large image
+/// (a title's eboot.bin, ATL-84) quadratic in its size.
+pub fn range_bytes(
+    image: &Image,
+    start: u64,
+    end: u64,
+) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+    let seg = image
+        .module()
+        .segment_at(start)
+        .map_err(|e| format!("{start:#x}: {e}"))?;
+    let off = usize::try_from(start - seg.vaddr).unwrap_or(usize::MAX);
+    let room = usize::try_from(seg.memsz - (start - seg.vaddr)).unwrap_or(usize::MAX);
+    let len = usize::try_from(end.saturating_sub(start))
+        .unwrap_or(usize::MAX)
+        .min(room);
+    let held = seg.data.get(off..).unwrap_or_default();
+    if held.len() >= len {
+        return Ok(std::borrow::Cow::Borrowed(&held[..len]));
+    }
+    let mut out = held.to_vec();
+    out.resize(len, 0);
+    Ok(std::borrow::Cow::Owned(out))
+}
+
 /// Every instruction of `[start, end)`, decoded linearly.
 pub(crate) fn decode_range(
     image: &Image,
     start: u64,
     end: u64,
 ) -> Result<Vec<Instruction>, String> {
-    let bytes = image
-        .bytes_from(start)
-        .map_err(|e| format!("{start:#x}: {e}"))?;
-    let len = usize::try_from(end.saturating_sub(start))
-        .unwrap_or(usize::MAX)
-        .min(bytes.len());
-    let mut decoder =
-        iced_x86::Decoder::with_ip(64, &bytes[..len], start, iced_x86::DecoderOptions::NONE);
+    let bytes = range_bytes(image, start, end)?;
+    let mut decoder = iced_x86::Decoder::with_ip(64, &bytes, start, iced_x86::DecoderOptions::NONE);
     let mut out = Vec::new();
     while decoder.can_decode() && out.len() < LIMIT {
         let insn = decoder.decode();

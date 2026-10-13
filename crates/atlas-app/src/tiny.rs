@@ -79,6 +79,11 @@ pub const SET_CALLER: &str = "sceTinyCallerOne";
 pub const RUN: &str = "2026-09-28-tiny";
 /// The set of constants its names file holds.
 pub const CONSTANTS: &str = "clockid";
+/// ATL-84: the caller corpus of the store, a retail title of an invented id whose eboot.bin is
+/// tiny_caller.c's module, and what its measurement names it.
+pub const TINY_TITLE: &str = "cusa-99999";
+pub const TINY_TITLE_NAME: &str =
+    "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin";
 
 /// The repository, inside the scratch directory; the store, the FreeBSD tree and the
 /// cross-reference cache, relative to it.
@@ -485,6 +490,8 @@ pub fn inputs(settings: &Settings) -> Inputs {
     let mut settings = settings.clone();
     settings.sce_symbols = sce_symbols_at();
     Inputs {
+        // ATL-84: the store's caller corpora indexed beside its modules, as a project's are.
+        corpora: Some(PathBuf::from(STORE)),
         xrefs_cache: Some(PathBuf::from(XREFS)),
         freebsd_pages: vec![
             (PathBuf::from(FREEBSD), TINY_TREE.to_string()),
@@ -546,6 +553,19 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             )
             .map_err(|e| e.to_string())?;
     }
+    // ATL-84: a retail title's corpus, its eboot.bin tiny_caller.c's module (synthetic), added as
+    // `store add-callers` adds one.
+    let title = Path::new("title");
+    std::fs::create_dir_all(title).map_err(io(title.display()))?;
+    std::fs::copy(&modules.caller, title.join("eboot.bin")).map_err(io("the title"))?;
+    store
+        .add_callers(
+            title,
+            Some(TINY_TITLE),
+            Some("ps4"),
+            &crate::commands::store::read_title,
+        )
+        .map_err(|e| e.to_string())?;
     let pages = Path::new("freebsd/lib/libc/sys");
     std::fs::create_dir_all(pages).map_err(io(pages.display()))?;
     std::fs::write(pages.join("sceTinyTakesPath.2"), TINY_PAGE_TEXT).map_err(io("a page"))?;
@@ -640,6 +660,23 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     write(
         &format!("measured/{TINY}.json"),
         &atlas_measure::ingest::render(&measured),
+    )?;
+    // ATL-84: the title's callers of tiny, measured as `measure --all` measures a corpus.
+    let title = atlas_measure::ceilings::Corpus::scan(
+        Path::new(&format!("{STORE}/ps4/callers/{TINY_TITLE}")),
+        TINY_TITLE_NAME,
+    )?;
+    let callers = atlas_measure::corpus::ingest(
+        &measured,
+        &atlas_measure::corpus::Request {
+            id: TINY_TITLE,
+            corpus: &title,
+            budget: None,
+        },
+    )?;
+    write(
+        &format!("measured/callers/{TINY_TITLE}/{TINY}.json"),
+        &atlas_measure::ingest::render(&callers),
     )?;
     let options = atlas_measure::ingest::Options {
         library: TINY_CALLER.into(),

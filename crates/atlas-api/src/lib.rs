@@ -37,6 +37,8 @@ mod xref;
 pub use xref::*;
 mod platform;
 pub use platform::*;
+mod sites;
+pub use sites::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -1317,6 +1319,11 @@ pub trait Atlas: Send {
     /// ATL-59.10: every function of `library` whose code touches the global at `address`, each
     /// access with what it does, from measured/'s globals scan.
     fn touches(&self, at: Revision, library: &str, address: u64) -> Result<Touches, Refusal>;
+    /// ATL-84: every call site of `function`, by source (its own image, the other libraries of
+    /// the store, each caller corpus), each with what the measurement records there: read from
+    /// the cross-reference index and the measurement, nothing decompiled. A caller's code is read
+    /// when its [`CallSite::opens`] is asked for, as any function's is.
+    fn call_sites(&self, at: Revision, function: &FunctionId) -> Result<CallSites, Refusal>;
     /// ATL-59.12: what a [`Job::Find`] for `ask` found, once it finished at this revision; refused
     /// as not found before.
     fn library_find(&self, at: Revision, ask: &FindAsk) -> Result<LibraryFound, Refusal>;

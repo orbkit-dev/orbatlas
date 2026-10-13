@@ -20,6 +20,18 @@ impl Workbench {
         xrefs.sites(&self.session, nid)
     }
 
+    /// ATL-84: function `nid`'s call sites as the code view's Call sites lists them.
+    pub fn call_sites(
+        &mut self,
+        nid: &str,
+        function: &atlas_api::FunctionId,
+    ) -> Result<atlas_api::CallSites, String> {
+        let xrefs = self.xrefs.as_mut().ok_or(
+            "no module cache was looked in: call sites are listed where the store's modules are",
+        )?;
+        xrefs.call_sites(&self.session, nid, function)
+    }
+
     /// What SEE ALSO proposes for `nid`, and why ([`Session::see_also_why`]), with the callers of
     /// the cross-references where an index is built; without them where none can be (ATL-63).
     pub fn see_also_why(&mut self, nid: &str) -> Vec<atlas_api::SeeAlsoProposal> {

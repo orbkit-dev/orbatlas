@@ -62,6 +62,8 @@ pub struct Questions {
     pub summaries: Vec<FunctionId>,
     /// ATL-59.10: the globals whose functions that touch them, by library and address.
     pub touches: Vec<(String, u64)>,
+    /// ATL-84: the functions whose call sites.
+    pub call_sites: Vec<FunctionId>,
     /// ATL-39: the unexported functions whose Name dialog.
     pub internals: Vec<FunctionId>,
     /// ATL-45: the locals whose split panel.
@@ -169,6 +171,7 @@ impl Questions {
             types: keys(&c.types),
             summaries: keys(&c.summaries),
             touches: keys(&c.touches),
+            call_sites: keys(&c.call_sites),
             internals: keys(&c.internals),
             split_panels: keys(&c.split_panels),
             image_structures: keys(&r.structures.lists),
@@ -561,6 +564,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     for k @ (library, address) in &q.touches {
         c.touches
             .push((k.clone(), a.touches(at, library, *address)));
+    }
+    for k in &q.call_sites {
+        c.call_sites.push((k.clone(), a.call_sites(at, k)));
     }
     for k in &q.internals {
         c.internals.push((k.clone(), a.internal(at, k)));

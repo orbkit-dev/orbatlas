@@ -1350,6 +1350,15 @@ impl Atlas for Fake {
         self.recording.code_views.touches(library, address)
     }
 
+    fn call_sites(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.call_sites(function)
+    }
+
     fn library_find(
         &self,
         at: Revision,
