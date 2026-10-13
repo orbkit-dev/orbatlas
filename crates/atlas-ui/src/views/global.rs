@@ -607,7 +607,26 @@ impl GlobalDialog {
                 return Outcome::Open;
             }
         };
-        let edits = match self.edits(source) {
+        // A variable covers the bytes its type's size gives, where the image can say it (as Module
+        // state's field panel sizes a field): `uint8_t` one byte, whatever range the panel offers;
+        // the panel's range is the extent only of a variable with no type, or of one whose size
+        // the image cannot say.
+        let ty = self.ty.trim();
+        let size = (!ty.is_empty())
+            .then(|| {
+                atlas.field_type_size(
+                    self.against,
+                    &atlas_api::TypeSizeAt {
+                        function: self.function.clone(),
+                        spelling: ty.to_string(),
+                    },
+                )
+            })
+            .and_then(|r| r.ok())
+            .flatten()
+            .filter(|n| *n > 0)
+            .unwrap_or_else(|| self.width());
+        let edits = match self.edits(source, size) {
             Ok(e) => e,
             Err(r) => {
                 self.refusal = Some(r);
@@ -644,8 +663,13 @@ impl GlobalDialog {
     }
 
     /// The edits Apply makes, each with the field a refusal of it is shown beside: a variable's
-    /// name and type, else the structure over the range and then its field.
-    fn edits(&self, source: atlas_api::Source) -> Result<Vec<(&'static str, Edit)>, Refusal> {
+    /// name and type (`size` the bytes the variable covers), else the structure over the range and
+    /// then its field.
+    fn edits(
+        &self,
+        source: atlas_api::Source,
+        size: u64,
+    ) -> Result<Vec<(&'static str, Edit)>, Refusal> {
         let p = &self.proposal;
         let function = self.function.clone();
         let (name, ty) = (self.name.trim(), self.ty.trim());
@@ -670,7 +694,7 @@ impl GlobalDialog {
                         Edit::GlobalScalar {
                             function: function.clone(),
                             at: p.address,
-                            size: self.width(),
+                            size,
                             part: Part::Name,
                             text: name.into(),
                             source: source.clone(),
@@ -684,7 +708,7 @@ impl GlobalDialog {
                         Edit::GlobalScalar {
                             function,
                             at: p.address,
-                            size: self.width(),
+                            size,
                             part: Part::Type,
                             text: ty.into(),
                             source,

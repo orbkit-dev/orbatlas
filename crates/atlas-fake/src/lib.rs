@@ -36,6 +36,9 @@ pub mod typed {
     /// ATL-16: a global named a single variable, and its type; a data object named by its NID.
     pub const VARIABLE: &str = "atlas_variable";
     pub const VARIABLE_TYPE: &str = "uint32_t";
+    /// A type narrower than the access its variable is offered over: the variable covers its
+    /// type's one byte, not the panel's range.
+    pub const VARIABLE_NARROW: &str = "uint8_t";
     pub const OBJECT: &str = "atlas_object";
     /// ATL-40: a global placed as an instance of a structure the project's annotations/ has.
     pub const INSTANCE: &str = "atlas_instance";

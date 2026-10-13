@@ -27,6 +27,12 @@ impl Drop for Scratch {
 
 /// tiny.c built and measured, and a session over it with annotations/ under `dir`.
 fn session(dir: &Path) -> (Session, Value) {
+    session_with(dir, |_| {})
+}
+
+/// As [`session`], the measurement first changed by `change` (accesses the test adds, written here
+/// in measured/'s shape so they are known by construction).
+fn session_with(dir: &Path, change: impl FnOnce(&mut Value)) -> (Session, Value) {
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let module = support::sce_module::build(&dir.join("build"), &flags)
         .unwrap_or_else(|e| panic!("tiny.c builds: {e}"));
@@ -39,7 +45,8 @@ fn session(dir: &Path) -> (Session, Value) {
         source_path: Some("/system/common/lib/libSceTiny.sprx".into()),
         ..Default::default()
     };
-    let measured = atlas_measure::ingest::ingest(&placed, &options).expect("tiny ingests");
+    let mut measured = atlas_measure::ingest::ingest(&placed, &options).expect("tiny ingests");
+    change(&mut measured);
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured.clone(), None)
@@ -325,4 +332,89 @@ fn an_api_structure_becomes_steps() {
     );
     // Named but not yet sourced: what remains is the source (ps4-abi decision-18).
     assert!(structure.why.contains("source"), "{}", structure.why);
+}
+
+/// A variable covers the bytes its type's size gives, the range offered being its extent only
+/// while it has no type: over two byte flags (a byte read at +0 and one at +1, added to tiny's
+/// measurement past its own globals), a `uint8_t` offered the two bytes takes one and leaves the
+/// next unnamed; retyped `uint16_t` it covers both and is refused for the read at +1; where a
+/// 2-byte write begins, a `uint8_t` is refused naming that write. The control: the same two bytes
+/// named with no type are refused, the read at +1 inside them.
+#[test]
+fn a_variable_covers_the_bytes_its_type_gives() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-scalar-size-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let mut flags = 0;
+    let (mut session, _) = session_with(&dir, |m| {
+        let addresses = m["globals"]["addresses"].as_array_mut().expect("addresses");
+        let last = addresses
+            .iter()
+            .filter_map(|a| atlas_choices::names::parse_address(a["address"].as_str()?))
+            .max()
+            .expect("tiny measures globals");
+        flags = (last + 0x40) & !0xf;
+        let access = |width: u64, access: &str, at: &str| {
+            serde_json::json!({"width": width, "access": access, "at": at, "function": "0x1000",
+                               "via": "rip"})
+        };
+        for (at, accesses) in [
+            (flags, vec![access(1, "read", "0x1060")]),
+            (flags + 1, vec![access(1, "read", "0x1064")]),
+            (
+                flags + 0x10,
+                vec![access(1, "read", "0x1070"), access(2, "write", "0x1074")],
+            ),
+            (flags + 0x11, vec![access(1, "read", "0x1078")]),
+        ] {
+            addresses
+                .push(serde_json::json!({"address": format!("{at:#x}"), "accesses": accesses}));
+        }
+    });
+
+    // The control: the two bytes offered, with no type, hold the read at +1 inside them.
+    let refused = session
+        .set_global_scalar(flags, 2, "gFlag", None)
+        .expect_err("two untyped bytes with a read at +1");
+    assert!(
+        refused.0.contains("access-inside-a-scalar"),
+        "{}",
+        refused.0
+    );
+    assert_eq!(None, session.global(flags));
+
+    // uint8_t offered the two bytes: it covers its one, the next stays unnamed.
+    assert!(session
+        .set_global_scalar(flags, 2, "gFlag", Some("uint8_t"))
+        .expect("a uint8_t over its one byte"));
+    assert_eq!(Some(("gFlag".to_string(), 1)), session.global(flags));
+    assert_eq!(None, session.global(flags + 1));
+    // A rename keeps the type's size, whatever range is offered.
+    assert!(session
+        .set_global_scalar_part(flags, 2, Part::Name, "gFlagA")
+        .expect("renamed"));
+    assert_eq!(Some(("gFlagA".to_string(), 1)), session.global(flags));
+    // uint16_t covers both bytes: the read at +1 begins inside it, refused, nothing changed.
+    let refused = session
+        .set_global_scalar_part(flags, 1, Part::Type, "uint16_t")
+        .expect_err("a uint16_t over a read at +1");
+    assert!(
+        refused.0.contains("access-inside-a-scalar") && refused.0.contains("0x1064"),
+        "{}",
+        refused.0
+    );
+    assert_eq!(Some(("gFlagA".to_string(), 1)), session.global(flags));
+
+    // Where a 2-byte write begins, no one-byte value holds it: refused, naming the write.
+    let refused = session
+        .set_global_scalar(flags + 0x10, 2, "gFlagB", Some("uint8_t"))
+        .expect_err("a uint8_t where a 2-byte write begins");
+    assert!(
+        refused.0.contains("access-across-the-range")
+            && refused.0.contains("2-byte write")
+            && refused.0.contains("0x1074"),
+        "{}",
+        refused.0
+    );
+    assert_eq!(None, session.global(flags + 0x10));
 }

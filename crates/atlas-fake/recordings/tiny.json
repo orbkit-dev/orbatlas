@@ -72487,6 +72487,32 @@
     ],
     [
       {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 1,
+        "part": "name",
+        "text": "atlas_variable",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "name",
+            "why": "access-across-the-range: the 4-byte read at 0x10030 (instruction 0x8fa) runs across an edge of [0x10030, 0x10031): the scalar atlas_variable is 1 byte, and a value holds each access to it whole"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "global_instance",
         "function": {
           "library": "libSceTiny",
@@ -339369,6 +339395,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "fRXxGGDh09A"
           },
           "spelling": "TinyPair"
@@ -339447,6 +339485,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fRXxGGDh09A"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -339537,6 +339587,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "MJ0kZzetO8g"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "pl1SObUN+Jg"
           },
           "spelling": "TinyPair"
@@ -339615,6 +339677,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "pl1SObUN+Jg"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -339705,6 +339779,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "6RLHf-iTGKM"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "6omtaPcmRII"
           },
           "spelling": "TinyPair"
@@ -339783,6 +339869,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "6omtaPcmRII"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -339873,6 +339971,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "A8cHHZjjV1k"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "QL1emo7cbhc"
           },
           "spelling": "TinyPair"
@@ -339951,6 +340061,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "QL1emo7cbhc"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -340041,6 +340163,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "Rq1xxsMuDjE"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "TfhEONtxobc"
           },
           "spelling": "TinyPair"
@@ -340119,6 +340253,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "TfhEONtxobc"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -340209,6 +340355,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "WB66evu8bsU"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "Z4QosVuAsA0"
           },
           "spelling": "TinyPair"
@@ -340287,6 +340445,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Z4QosVuAsA0"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -340377,6 +340547,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "eLdDw6l0-bU"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "lLMT9vJAck0"
           },
           "spelling": "TinyPair"
@@ -340455,6 +340637,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -340545,6 +340739,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "1VW3SlNoMFo"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "E3Rp6g2v5Mw"
           },
           "spelling": "TinyPair"
@@ -340623,6 +340829,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "E3Rp6g2v5Mw"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ],
       [
@@ -340713,6 +340931,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "N9l1zhDrtjs"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "NQu40oVObbY"
           },
           "spelling": "TinyPair"
@@ -340797,6 +341027,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "NQu40oVObbY"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "VGUlPSE6xJA"
           },
           "spelling": "TinyPair"
@@ -340881,6 +341123,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "VGUlPSE6xJA"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "gQkZ4joSvXk"
           },
           "spelling": "TinyPair"
@@ -340965,6 +341219,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "gQkZ4joSvXk"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "lk0q4r+hjVM"
           },
           "spelling": "TinyPair"
@@ -341049,6 +341315,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "lk0q4r+hjVM"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
           "spelling": "TinyPair"
@@ -341133,6 +341411,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "wuCroIGjt2g"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "y8KQ-PJxzxI"
           },
           "spelling": "TinyPair"
@@ -341211,6 +341501,18 @@
         },
         {
           "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "y8KQ-PJxzxI"
+          },
+          "spelling": "uint8_t"
+        },
+        {
+          "Ok": 1
         }
       ]
     ]

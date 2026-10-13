@@ -398,6 +398,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             }
         }
         spellings.extend(typed::FIELD_TYPES.iter().map(|t| t.to_string()));
+        spellings.push(typed::VARIABLE_NARROW.to_string());
         // ATL-55.9: and by the function each API structure is the argument of, as a field's panel
         // holds a type typed to the field's bytes.
         let mut asked = vec![first.clone()];
@@ -1807,6 +1808,21 @@ fn annotation_commands(
             text: typed::VARIABLE.into(),
             source: source.clone(),
         });
+        // The same datum named a variable of a narrower type: it covers the bytes its type's size
+        // gives, as the panel sends it.
+        if let Ok(Some(narrow)) = r.structures.size(&atlas_api::TypeSizeAt {
+            function: token.function.clone(),
+            spelling: typed::VARIABLE_NARROW.into(),
+        }) {
+            add(Edit::GlobalScalar {
+                function: token.function.clone(),
+                at: g.address,
+                size: narrow,
+                part: Part::Name,
+                text: typed::VARIABLE.into(),
+                source: source.clone(),
+            });
+        }
         // ATL-40: the same datum placed as an instance of a structure tiny's annotations/ has.
         if let Some(structure) = g.structures.first() {
             add(Edit::GlobalInstance {

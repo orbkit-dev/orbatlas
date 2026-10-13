@@ -816,9 +816,12 @@ impl File {
         })
     }
 
-    /// A plain scalar global over `[at, at + size)` named `name`, its type `ty` where given
-    /// (ps4-abi ABI-136.9): keyed by `name`, no fields; an empty name removes it. Held to check's rules
-    /// (one access, at the start) as it is typed. Whether one stands now.
+    /// A plain scalar global at `at` named `name`, its type `ty` where given (ps4-abi ABI-136.9):
+    /// keyed by `name`, no fields; an empty name removes it. It covers the bytes its type's size
+    /// gives where this file can size the type (`uint8_t` one byte, whatever range was offered);
+    /// `size` is its extent only where it has no type or one of a size this file cannot say. Held
+    /// to check's rules (one access, at the start; no overlap with the next global) as it is
+    /// typed. Whether one stands now.
     pub fn set_global_scalar(
         &mut self,
         at: u64,
@@ -827,6 +830,10 @@ impl File {
         ty: Option<&str>,
     ) -> Result<bool, Refusal> {
         let name = name.trim();
+        let size = ty
+            .and_then(|t| core::field_type_size(&self.doc, t))
+            .filter(|n| *n > 0)
+            .unwrap_or(size);
         let existing = self.global_index(at);
         if name.is_empty() {
             if let Some(i) = existing {

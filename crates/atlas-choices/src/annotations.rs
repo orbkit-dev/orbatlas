@@ -1480,6 +1480,21 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
                      instance of the structure its `type` names",
                 );
             }
+            // A scalar covers the bytes its type's size gives, as a field's type fills the field
+            // (ATL-42): `uint8_t` is one byte, whatever range was offered around it.
+            if let (Some(t), Some(s)) = (entry.get("type").and_then(Value::as_str), size) {
+                if let Some(n) = field_type_size(doc, t).filter(|n| *n > 0 && *n != s) {
+                    f.add(
+                        format!("{at}.type"),
+                        "bad-size",
+                        format!(
+                            "{t} is {n} byte{} and the scalar {s}: a scalar covers the bytes \
+                             its type gives",
+                            if n == 1 { "" } else { "s" }
+                        ),
+                    );
+                }
+            }
             size
         };
         if let (Some(s), Some(n)) = (start, size) {
@@ -1782,12 +1797,21 @@ pub fn check_global_against(
         let width = access.width.flatten();
         let last = address.saturating_add(width.unwrap_or(0));
         if address < start || last > end {
+            let whole = if scalar {
+                format!(
+                    "the scalar {structure} is {size} byte{}, and a value holds each access to \
+                     it whole",
+                    if size == 1 { "" } else { "s" }
+                )
+            } else {
+                "a structure's range holds each access to it whole".to_string()
+            };
             f.add(
                 at,
                 "access-across-the-range",
                 format!(
                     "the {}-byte {} at {address:#x} (instruction {}) runs across an edge of \
-                     [{start:#x}, {end:#x}): a structure's range holds each access to it whole",
+                     [{start:#x}, {end:#x}): {whole}",
                     width.unwrap_or(0),
                     access.access,
                     access.at,

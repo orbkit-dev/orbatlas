@@ -701,6 +701,82 @@ fn a_scalar_global_is_one_value_every_access_begins_at() {
     assert!(g.scalar && g.structure == "gTinyStateStart" && g.fields.is_empty());
 }
 
+/// tiny's measurement with two pairs of byte flags of its own, written here in measured/'s shape:
+/// at 0x4040 a byte read at +0 and one at +1; at 0x4050 the same and a 2-byte write at +0 too (one
+/// store setting both).
+fn byte_flags() -> Value {
+    let mut m = tiny().clone();
+    let access =
+        |width: u64, access: &str, at: &str| json!({"width": width, "access": access, "at": at});
+    let addresses = m["globals"]["addresses"].as_array_mut().expect("addresses");
+    addresses.push(json!({"address": "0x4040", "accesses": [access(1, "read", "0x1060")]}));
+    addresses.push(json!({"address": "0x4041", "accesses": [access(1, "read", "0x1064")]}));
+    addresses.push(
+        json!({"address": "0x4050", "accesses": [access(1, "read", "0x1070"),
+                                                            access(2, "write", "0x1074")]}),
+    );
+    addresses.push(json!({"address": "0x4051", "accesses": [access(1, "read", "0x1078")]}));
+    m
+}
+
+/// A scalar named `name` at `at` of `size` bytes, typed `ty`, in a file of tiny's.
+fn typed_scalar_doc(at: &str, size: u64, ty: &str) -> Map<String, Value> {
+    let mut doc = tiny_scalar_doc(1);
+    doc["globals"][0] = json!({"name": "gFlag", "at": at, "size": size, "type": ty,
+                               "sources": [tiny_source(&["name", "type"])]});
+    doc
+}
+
+/// A scalar covers the bytes its type's size gives, not the range offered around it: a `uint8_t`
+/// whose next byte is read on its own is one byte, the next left unnamed; a `uint16_t` there covers
+/// both, and the read at +1 begins inside it. The controls: a `uint8_t` held to two bytes is
+/// refused for its size, and a `uint8_t` where a 2-byte access begins is refused naming that
+/// access, which no one-byte value holds.
+#[test]
+fn a_scalar_covers_the_bytes_its_type_gives() {
+    let m = byte_flags();
+    let codes = |doc: &Map<String, Value>| {
+        let report = check(doc, Some(&m));
+        report
+            .faults
+            .into_iter()
+            .map(|f| (f.at, f.code, f.message))
+            .collect::<Vec<_>>()
+    };
+    // uint8_t over its one byte: accepted, the read at +1 is the next byte's, unnamed.
+    assert_eq!(
+        Vec::<(String, &str, String)>::new(),
+        codes(&typed_scalar_doc("0x4040", 1, "uint8_t"))
+    );
+    let a = annotations::Annotations::of(&typed_scalar_doc("0x4040", 1, "uint8_t"));
+    assert!(a.global_at(0x4040).is_some() && a.global_at(0x4041).is_none());
+    // Control: uint8_t held to the two bytes offered is refused for its size.
+    let got = codes(&typed_scalar_doc("0x4040", 2, "uint8_t"));
+    assert!(
+        got.iter()
+            .any(|(at, c, _)| *c == "bad-size" && at == "globals[0].type"),
+        "{got:?}"
+    );
+    // uint16_t covers both bytes: the read at +1 begins inside it.
+    let got = codes(&typed_scalar_doc("0x4040", 2, "uint16_t"));
+    assert!(
+        got.iter().all(|(_, c, _)| *c != "bad-size")
+            && got
+                .iter()
+                .any(|(_, c, m)| *c == "access-inside-a-scalar" && m.contains("0x1064")),
+        "{got:?}"
+    );
+    // Control: a uint8_t where a 2-byte write begins is refused, naming that write.
+    let got = codes(&typed_scalar_doc("0x4050", 1, "uint8_t"));
+    assert!(
+        got.iter().any(|(_, c, m)| *c == "access-across-the-range"
+            && m.contains("2-byte write")
+            && m.contains("0x1074")
+            && m.contains("is 1 byte")),
+        "{got:?}"
+    );
+}
+
 /// ATL-39: an unexported function's prototype rides on its entry: a return type and parameters,
 /// each a type as names/ spells one and a C identifier, read back as the decompiler is told it.
 /// Each refusal is planted in the file the check accepts, which is its control; and a prototype

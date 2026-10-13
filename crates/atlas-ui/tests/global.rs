@@ -218,6 +218,27 @@ fn an_unexported_datum_is_named_a_single_variable() {
     assert_eq!(before, h.state().atlas.revision());
 }
 
+/// A variable covers the bytes its type's size gives, not the range the panel offers: typed
+/// `uint8_t` over the 4-byte access, it is sent as one byte and refused, the refusal naming the
+/// access no one-byte value holds, nothing changed. The control: the same name with no type, sent
+/// over the panel's four bytes, is applied (`an_unexported_datum_is_named_a_single_variable`).
+#[test]
+fn a_variable_is_sized_by_its_type() {
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    click(&mut h, "A variable of its own");
+    type_into(&mut h, "name", typed::VARIABLE);
+    type_into(&mut h, "type", typed::VARIABLE_NARROW);
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(open(&h), "refused: the panel stays");
+    assert!(
+        label_containing(&h, "the 4-byte read at 0x10030") && label_containing(&h, "is 1 byte"),
+        "the refusal names the access a uint8_t cannot hold"
+    );
+    assert_eq!(before, h.state().atlas.revision());
+}
+
 /// An imported datum is a single variable only: it lies in another library. The control: a field
 /// of a structure cannot be chosen for it.
 #[test]
