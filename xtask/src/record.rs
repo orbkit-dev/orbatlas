@@ -1329,6 +1329,34 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
             _ => {}
         }
     }
+    // The return type an entry holds, set again as the card sends it once a line of the C is
+    // cited for its step: the type shown, the line's address read.
+    for (at, fill) in &r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        let Some(ty) = fill
+            .fields
+            .iter()
+            .find(|f| f.of == atlas_api::FieldOf::Returns)
+            .and_then(|f| f.value.first())
+        else {
+            continue;
+        };
+        let line =
+            r.c.iter()
+                .filter(|c| c.function == at.function)
+                .find_map(|c| c.lines.iter().find_map(|l| l.addresses.first()));
+        if let Some(address) = line {
+            add(Edit::Returns {
+                function: at.function.clone(),
+                ty: ty.clone(),
+                source: Source::Reading {
+                    image: format!("{}.sprx", at.function.library),
+                    at: format!("{address:#x}"),
+                },
+                also: vec![],
+            });
+        }
+    }
     // ATL-22: every step's best proposal taken from its row; a name taken so, misspelt at the
     // field, is refused.
     for steps in &r.steps {

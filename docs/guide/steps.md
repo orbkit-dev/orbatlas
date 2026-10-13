@@ -158,7 +158,7 @@ Under the card is **All steps**: the name, the return type, the argument count, 
 | mark | |
 |---|---|
 | ✓ | done |
-| ▸ | the step the card shows |
+| ▸ | the step the card shows, still to do (a done one shown keeps its ✓, its card headed "Step 2 of 7 · done") |
 | ○ | to do |
 | ↷ | skipped by you: a click goes back to it |
 | ◐ | waiting: a measurement can still settle it (a console run, a new corpus) |

@@ -575,6 +575,21 @@ pub fn for_reading(other: &str) -> String {
     format!("{other}, for reading")
 }
 
+/// Under a step card's button when nothing would change: the field is empty, or shows what the
+/// entry holds and the form was not taken up.
+pub const TYPE_IT_FIRST: &str = "type it first";
+pub const HOLDS_IT: &str = "it holds this: change it, or say how you know it, to set it again";
+
+/// A step card's kicker: `Next step 3 of 8` where it is the next step, else `Step 2 of 7`, and
+/// `Step 2 of 7 · done` where nothing of it is open (a step jumped to).
+pub fn step_kicker(i: usize, n: usize, next: bool, done: bool) -> String {
+    match (next, done) {
+        (true, _) => format!("Next step {} of {n}", i + 1),
+        (false, true) => format!("Step {} of {n} · done", i + 1),
+        (false, false) => format!("Step {} of {n}", i + 1),
+    }
+}
+
 /// A name typed for a function known only by its NID (board `Unnamed`).
 pub const NOT_THIS_ONE: &str = "Not this one: it hashes to a different code.";
 pub const KEEP_TYPING: &str = "Keep typing. The check runs on every letter.";

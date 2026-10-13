@@ -691,18 +691,27 @@ impl FunctionView {
         let typed = self.editing.as_ref().filter(|e| e.at == fill.at);
         let slots = slots(s, fill);
         if let Some(e) = typed {
-            let changed: Vec<&Slot> = slots
+            let now = |x: &Slot| -> Vec<String> {
+                (0..x.labels.len())
+                    .map(|k| e.text.get(x.at + k).map_or("", |t| t.trim()).to_string())
+                    .collect()
+            };
+            let was = |x: &Slot| -> Vec<String> {
+                (0..x.labels.len())
+                    .map(|k| x.value.get(k).map_or("", |v| v.trim()).to_string())
+                    .collect()
+            };
+            let filled = |x: &Slot| now(x).iter().any(|t| !t.is_empty());
+            let mut changed: Vec<&Slot> = slots
                 .iter()
-                .filter(|x| {
-                    let now: Vec<&str> = (0..x.labels.len())
-                        .map(|k| e.text.get(x.at + k).map_or("", |t| t.trim()))
-                        .collect();
-                    let was: Vec<&str> = (0..x.labels.len())
-                        .map(|k| x.value.get(k).map_or("", |v| v.trim()))
-                        .collect();
-                    now != was && now.iter().any(|t| !t.is_empty())
-                })
+                .filter(|x| filled(x) && now(x) != was(x))
                 .collect();
+            // What the field shows is what it sets: a value the entry holds, kept as it is in
+            // a form the person took up (a source cited, the count offered), is set again with
+            // the form's source, never taken for nothing typed.
+            if changed.is_empty() {
+                changed = slots.iter().filter(|x| filled(x)).collect();
+            }
             if !changed.is_empty() {
                 let source = e
                     .form
@@ -878,7 +887,12 @@ impl FunctionView {
                 steps.name,
                 label.to_lowercase()
             ),
-            None => format!("Next step {} of {n}", i + 1),
+            None => crate::words::step_kicker(
+                i,
+                n,
+                model::next_step(steps, &self.skipped) == Some(i),
+                s.state == StepState::Done,
+            ),
         };
         let mut card = Card {
             kicker,
@@ -1237,7 +1251,14 @@ impl FunctionView {
                 _ => Some((what, None)),
             },
             (Ok(None), _) if fill.form && !card.inputs.is_empty() => {
-                Some((what, Some("type it first".into())))
+                // A field showing the entry's value holds it: nothing to type first.
+                let shown = card.inputs.iter().any(|(_, v, _)| !v.trim().is_empty());
+                let why = if shown {
+                    crate::words::HOLDS_IT
+                } else {
+                    crate::words::TYPE_IT_FIRST
+                };
+                Some((what, Some(why.into())))
             }
             _ => None,
         };

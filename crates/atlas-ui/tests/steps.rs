@@ -500,3 +500,110 @@ fn a_count_measured_zero_beside_an_open_stack_count_is_settled_as_yours() {
 /// The function of tiny's whose integer count is measured 0 and whose stack count is not
 /// (atlas-app's `tiny`, ATL-78 follow-up).
 const TAKES_NONE_UNMEASURED: &str = "sceTinyDeviceSize";
+
+/// sceKernelGetProcessTimeCounter's shape: sceTinyStateGet's return type is set and sourced, its
+/// step done, the next its description. The returns step jumped to is said to be step 2, done,
+/// never the next, and its row stays ticked with the type it holds; its field shows the type, and
+/// its button says it holds it, never "type it first". A line of its C cited for it takes the form
+/// up: the type shown is what it sets, again, with the line's address, the button enabled. The
+/// controls: the step the card shows unasked is the next step, its row the one now; the field
+/// emptied says "type it first".
+#[test]
+fn a_done_step_jumped_to_is_not_the_next_and_its_shown_value_is_what_it_sets() {
+    let f = named(NO_ARGUMENTS);
+    let mut h = harness(NO_ARGUMENTS);
+    let n = h
+        .state()
+        .atlas
+        .steps(h.state().atlas.revision(), &f)
+        .unwrap()
+        .steps
+        .len();
+    assert!(
+        has(&h, &format!("Next step 4 of {n}")),
+        "the description is not next"
+    );
+    assert!(h
+        .get_by_role_and_label(Role::Button, "step description")
+        .value()
+        .is_some_and(|v| v.starts_with("▸ · now")));
+    h.get_by_role_and_label(Role::Button, "step returns")
+        .click();
+    h.run_steps(4);
+    assert!(has(&h, &format!("Step 2 of {n} · done")));
+    assert!(!has(&h, &format!("Next step 2 of {n}")));
+    let row = |h: &H, label: &str| {
+        h.get_by_role_and_label(Role::Button, label)
+            .value()
+            .unwrap_or_default()
+    };
+    assert!(
+        row(&h, "step returns").starts_with("✓ · int32_t"),
+        "{}",
+        row(&h, "step returns")
+    );
+    assert!(has(&h, "Nothing of it is open."));
+    assert_eq!(support::value_of(&h, "type").as_deref(), Some("int32_t"));
+    let set = |h: &H| {
+        h.get_by_role_and_label(Role::Button, "Set the return type")
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert!(set(&h), "nothing to set is offered");
+    assert!(has(&h, atlas_ui::words::HOLDS_IT));
+    assert!(!has(&h, atlas_ui::words::TYPE_IT_FIRST));
+
+    // A line cited: the form is taken up, and the type shown is set with it.
+    let line = {
+        let app = h.state();
+        let c = app
+            .atlas
+            .function_c(app.atlas.revision(), &f)
+            .expect("its C");
+        let (i, a) = c
+            .lines
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| l.addresses.first().map(|a| (i, *a)))
+            .expect("a line printing an instruction");
+        atlas_ui::LineAt {
+            function: f.clone(),
+            view: atlas_api::View::C,
+            line: i,
+            address: Some(a),
+        }
+    };
+    h.state_mut().sel.cite = Some(line);
+    h.run_steps(6);
+    assert_eq!(support::value_of(&h, "type").as_deref(), Some("int32_t"));
+    // The source panel holds the line's address: what is shown waits for it, never for typing.
+    assert!(has(
+        &h,
+        "needs a source: the source panel is open: Use this source, or Cancel it, first"
+    ));
+    assert!(!has(&h, atlas_ui::words::HOLDS_IT));
+    h.get_by_role_and_label(Role::Button, "Use this source")
+        .click();
+    h.run_steps(4);
+    assert!(!set(&h), "the type shown, a source cited, cannot be set");
+    let before = h.state().atlas.revision().0;
+    h.get_by_role_and_label(Role::Button, "Set the return type")
+        .click();
+    h.run_steps(6);
+    assert_eq!(h.state().atlas.revision().0, before + 1, "nothing was sent");
+
+    // The control: the field emptied asks for a type.
+    let mut h = harness(NO_ARGUMENTS);
+    h.get_by_role_and_label(Role::Button, "step returns")
+        .click();
+    h.run_steps(4);
+    let input = h.get_by_role_and_label(Role::TextInput, "type");
+    input.click();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.key_press(egui::Key::Backspace);
+    h.run_steps(3);
+    assert_eq!(support::value_of(&h, "type").as_deref(), Some(""));
+    assert!(set(&h));
+    assert!(has(&h, atlas_ui::words::TYPE_IT_FIRST));
+}

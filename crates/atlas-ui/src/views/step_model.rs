@@ -180,9 +180,10 @@ pub fn question(s: &Step) -> String {
     }
 }
 
-/// Where a step stands in the list, the step now shown apart.
+/// Where a step stands in the list, the step now shown apart: a done step stays done when it is
+/// shown, its value held, never the step to do now.
 pub fn row_state(s: &Step, skipped: bool, now: bool) -> RowState {
-    if now {
+    if now && s.state != StepState::Done {
         return RowState::Now;
     }
     match s.state {
