@@ -1326,6 +1326,7 @@ impl CodeView {
                 Again::Act(action, token) => self.act(action, token, rev, atlas, sel, ctx, status),
                 Again::Follow(at) => {
                     if self.follow(at.clone(), atlas, sel) {
+                        *status = Some(Refusal::Loading.to_string());
                         self.enqueue(Again::Follow(at), rev, sel);
                     }
                 }
@@ -2864,6 +2865,7 @@ impl CodeView {
             }
             CodeAction::Follow(at) => {
                 if self.follow(at.clone(), atlas, sel) {
+                    *status = Some(Refusal::Loading.to_string());
                     self.enqueue(Again::Follow(at), rev, sel);
                 }
             }
@@ -4165,6 +4167,10 @@ impl CodeView {
                     call,
                 };
                 loading = self.follow(at, atlas, sel);
+                // ATL-84: said while it is asked, as any action waiting for its answer is.
+                if loading {
+                    *status = Some(Refusal::Loading.to_string());
+                }
             }
             // ATL-39: a call's or a passing's callee, else the function shown, its own name.
             // ATL-55.4: an argument of the function being named goes to its step.

@@ -255,10 +255,18 @@ pub(crate) fn direct_target(insn: &Instruction) -> Option<u64> {
     .then(|| insn.near_branch_target())
 }
 
-/// The printable, NUL-terminated text at `address` in the image, when there is one.
+/// The printable, NUL-terminated text at `address` in the image, when there is one. Its bytes are
+/// borrowed ([`range_bytes`]), at most a string's longest: copying the segment from `address` to its
+/// end for each `lea` made a function's summary of a large image (a title's eboot.bin, whose every
+/// function the summary reads, ATL-84) take minutes.
 pub(crate) fn string_at(image: &Image, address: u64) -> Option<String> {
-    let bytes = image.bytes_from(address).ok()?;
-    let end = bytes.iter().take(STRING_MAX + 1).position(|&b| b == 0)?;
+    let bytes = range_bytes(
+        image,
+        address,
+        address.saturating_add(STRING_MAX as u64 + 1),
+    )
+    .ok()?;
+    let end = bytes.iter().position(|&b| b == 0)?;
     let text = &bytes[..end];
     let printable = |b: &u8| (0x20..0x7f).contains(b) || matches!(b, b'\n' | b'\t');
     (text.len() >= STRING_MIN && text.iter().all(printable))

@@ -6,7 +6,9 @@
  * tests/support/sce_module.rs::build_caller, never read off a console.
  *
  *   sceTinyCallerOne  calls sceTinyTakesPath once.
- *   sceTinyCallerTwo  calls sceTinyPassesSecond, then sceTinyTakesPath.
+ *   sceTinyCallerTwo  calls sceTinyPassesSecond, then sceTinyTakesPath, then tinyCallerCounter,
+ *                     a function of the module it does not export (ATL-84: a call followed in
+ *                     the image's own code, as a title's eboot.bin calls its own functions).
  *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ps4-abi ABI-121), and
  *                       sceTinySdkSame, whose arms differ in nothing measured.
  *   sceTinyCallerNone  calls sceTinyStateGet twice with no argument: at the second, every
@@ -40,10 +42,16 @@ int32_t sceTinyCallerOne(const char *p)
 	return sceTinyTakesPath(p) + gTinyExternal;
 }
 
+/* Not exported, and not inlined: a function start of the module's own that .eh_frame lists. */
+__attribute__((noinline)) int32_t tinyCallerCounter(void)
+{
+	return gCallerCounter;
+}
+
 int32_t sceTinyCallerTwo(int32_t a, const char *p)
 {
 	int32_t r = sceTinyPassesSecond(a, p);
-	return r + sceTinyTakesPath(p) + gCallerCounter;
+	return r + sceTinyTakesPath(p) + tinyCallerCounter();
 }
 
 /* ps4-abi ABI-121: a call to sceTinySdkGate, which branches on the calling process's SDK, and one to

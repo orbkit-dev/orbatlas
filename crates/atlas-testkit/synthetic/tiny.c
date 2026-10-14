@@ -1312,6 +1312,23 @@ __asm__(".text\n"
 	".size sceTinySdkSame, .-sceTinySdkSame\n");
 #endif
 
+#ifdef TINY_LARGE_DATA
+/* ATL-84: a large zero-filled array, as a title's eboot.bin holds tens of megabytes of data past
+ * its code, and sceTinyLarge, which takes the address of 64 places in it (a lea each), keeping
+ * each in tiny_large_sink. Built only with -DTINY_LARGE_DATA, which exports sceTinyLarge. */
+__attribute__((visibility("hidden"))) char tiny_large[32 << 20];
+__attribute__((visibility("hidden"))) char *volatile tiny_large_sink;
+#define TINY_LARGE_1(k) tiny_large_sink = &tiny_large[(k) << 18];
+#define TINY_LARGE_8(k)                                                                        \
+	TINY_LARGE_1(k) TINY_LARGE_1(k + 1) TINY_LARGE_1(k + 2) TINY_LARGE_1(k + 3)               \
+	TINY_LARGE_1(k + 4) TINY_LARGE_1(k + 5) TINY_LARGE_1(k + 6) TINY_LARGE_1(k + 7)
+void sceTinyLarge(void)
+{
+	TINY_LARGE_8(0) TINY_LARGE_8(8) TINY_LARGE_8(16) TINY_LARGE_8(24)
+	TINY_LARGE_8(32) TINY_LARGE_8(40) TINY_LARGE_8(48) TINY_LARGE_8(56)
+}
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

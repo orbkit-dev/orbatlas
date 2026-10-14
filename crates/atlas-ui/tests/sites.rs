@@ -327,3 +327,232 @@ fn a_kept_callers_c_is_shown_at_once_and_replaced() {
         .shown_text()
         .is_empty()));
 }
+
+/// How a call is followed (ATL-84, the owner's 2026-10-14: every way works in a caller opened
+/// from Call sites, as in the code view).
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    /// Its token's menu, Follow it clicked.
+    Menu,
+    /// Its token selected, the palette (Cmd+K), Follow it typed and Enter: the default key map
+    /// binds no key of its own to Follow it.
+    Keys,
+    /// Its call card, opened from its menu, clicked.
+    Card,
+}
+
+/// The title's site whose caller (tiny_caller.c's sceTinyCallerTwo as the title's eboot.bin)
+/// calls a function of its own image, clicked in the Call sites of sceTinyTakesPath: the window,
+/// asked through `probe`, on its caller's C at the call; the caller and its C.
+fn titles_caller_opened(probe: Probe) -> (H, FunctionId, atlas_api::FunctionC) {
+    let delay = probe.delay;
+    let asked = probe.asked.clone();
+    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    app.show_tab(Tab::Sites);
+    app.sel.function = Some(takes_path());
+    let mut h = harness_sized(app, SIZE);
+    support::probe::quiet(&mut h, &asked, delay);
+    let recording = Fake::tiny().recording().clone();
+    let c_of = |f: &FunctionId| recording.c.iter().find(|c| c.function == *f).cloned();
+    let fake = Fake::tiny();
+    let sites =
+        atlas_api::Atlas::call_sites(&fake, atlas_api::Atlas::revision(&fake), &takes_path())
+            .expect("its sites recorded");
+    let (site, c) = sites
+        .groups
+        .iter()
+        .filter(|g| matches!(g.source, SiteSource::Corpus { .. }))
+        .flat_map(|g| &g.sites)
+        .find_map(|s| {
+            let opens = s.opens.as_ref()?;
+            let c = c_of(opens)?;
+            let own = c.lines.iter().flat_map(|l| &l.calls).any(|k| {
+                k.target
+                    .as_ref()
+                    .is_some_and(|t| t.library == opens.library)
+            });
+            own.then(|| (s.clone(), c))
+        })
+        .expect("a title's caller that calls a function of its own image, recorded");
+    h.state_mut().sites.search = "CUSA99999".into();
+    h.run_steps(4);
+    button(&mut h, &words::site_caller(&site));
+    support::probe::quiet(&mut h, &asked, delay);
+    let caller = c.function.clone();
+    assert_eq!(Some(&caller), h.state().code.followed.as_ref());
+    (h, caller, c)
+}
+
+/// The token, its text and where call of `c` leading into `library` goes.
+fn call_into(c: &atlas_api::FunctionC, library: &str) -> (atlas_api::TokenAt, String, FunctionId) {
+    c.lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            let (k, to) = l.calls.iter().enumerate().find_map(|(k, x)| {
+                x.target
+                    .clone()
+                    .filter(|t| t.library == library)
+                    .map(|t| (k, t))
+            })?;
+            let j = l
+                .tokens
+                .iter()
+                .position(|t| t.subject == Some(atlas_api::Subject::Call { call: k }))?;
+            let at = atlas_api::TokenAt {
+                function: c.function.clone(),
+                line: i,
+                token: j,
+            };
+            Some((at, l.tokens[j].text.trim().to_string(), to))
+        })
+        .unwrap_or_else(|| panic!("no call into {library}"))
+}
+
+/// The call at `at` (its token `text`), followed `way`.
+fn follow(h: &mut H, way: Way, at: &atlas_api::TokenAt, text: &str, card_title: &str) {
+    h.state_mut().sel.token = Some(at.clone());
+    h.run_steps(2);
+    match way {
+        Way::Menu => {
+            h.key_press(egui::Key::Enter);
+            h.run_steps(5);
+            assert!(h.state().code.menu_open(), "no menu of {text}");
+            button(h, "Follow it");
+        }
+        Way::Keys => {
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+            h.run_steps(4);
+            h.get_by_role_and_label(Role::TextInput, atlas_ui::blocks::palette::FIELD_NAME)
+                .type_text("Follow it");
+            h.run_steps(3);
+            h.key_press(egui::Key::Enter);
+            h.run_steps(5);
+        }
+        Way::Card => {
+            h.key_press(egui::Key::Enter);
+            h.run_steps(5);
+            button(h, "Keep its card open");
+            assert!(h.state().code.card_open(), "no card of {text}");
+            button(h, card_title);
+        }
+    }
+}
+
+/// ATL-84, the owner's 2026-10-14: in a title's caller opened from Call sites, a call of a function
+/// of the same image is followed by its menu, by the keys and by its card to that function of the
+/// same image, read only, its C drawn; Back returns to the caller. The control: before, the code
+/// shows the caller and none of the function followed to.
+#[test]
+fn a_call_in_a_titles_caller_is_followed_in_its_image_and_back_returns() {
+    for way in [Way::Menu, Way::Keys, Way::Card] {
+        let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny(), Duration::ZERO).0);
+        let (at, text, to) = call_into(&c, &caller.library);
+        assert!(to.function.starts_with("fn_"), "{to:?}");
+        let head = format!("Read only · {}", words::code_library(&caller.library));
+        let theirs = Fake::tiny()
+            .recording()
+            .c
+            .iter()
+            .find(|x| x.function == to)
+            .cloned()
+            .expect("the function followed to, recorded");
+        let signature: String = theirs.lines[0]
+            .tokens
+            .iter()
+            .map(|t| t.text.as_str())
+            .collect();
+        assert!(
+            !h.state()
+                .code
+                .shown_text()
+                .iter()
+                .any(|l| l.contains(&signature)),
+            "{way:?}: the control: {signature} drawn before"
+        );
+        follow(&mut h, way, &at, &text, &format!("{}(…)", to.function));
+        h.run_steps(6);
+        assert_eq!(Some(&to), h.state().code.followed.as_ref(), "{way:?}");
+        assert!(
+            h.state()
+                .code
+                .shown_text()
+                .iter()
+                .any(|l| l.contains(&signature)),
+            "{way:?}: {signature} not drawn"
+        );
+        assert!(has(&h, &head), "{way:?}: no {head:?}");
+        button(&mut h, atlas_ui::blocks::code_view::BACK);
+        assert_eq!(Some(&caller), h.state().code.followed.as_ref(), "{way:?}");
+    }
+}
+
+/// ATL-84: in a title's caller opened from Call sites, a call of an import from a library of the
+/// project is followed to that library's function, which is not read only; Back returns. The
+/// control: the caller's code was said read only.
+#[test]
+fn a_call_in_a_titles_caller_is_followed_into_a_library_of_the_project() {
+    let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny(), Duration::ZERO).0);
+    let tiny = takes_path().library;
+    // Not the function worked on, which Follow would show as the step's own.
+    let (at, text, to) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            let (k, to) = l.calls.iter().enumerate().find_map(|(k, x)| {
+                x.target
+                    .clone()
+                    .filter(|t| t.library == tiny && *t != takes_path())
+                    .map(|t| (k, t))
+            })?;
+            let j = l
+                .tokens
+                .iter()
+                .position(|t| t.subject == Some(atlas_api::Subject::Call { call: k }))?;
+            let at = atlas_api::TokenAt {
+                function: caller.clone(),
+                line: i,
+                token: j,
+            };
+            Some((at, l.tokens[j].text.trim().to_string(), to))
+        })
+        .expect("a call of another function of tiny");
+    let read_only = format!("Read only · {}", words::code_library(&caller.library));
+    assert!(has(&h, &read_only), "the control: the caller is read only");
+    follow(&mut h, Way::Menu, &at, &text, "");
+    h.run_steps(6);
+    assert_eq!(Some(&to), h.state().code.followed.as_ref());
+    assert!(!has(&h, &read_only));
+    assert!(!h.state().code.shown_text().is_empty(), "its C drawn");
+    button(&mut h, atlas_ui::blocks::code_view::BACK);
+    assert_eq!(Some(&caller), h.state().code.followed.as_ref());
+}
+
+/// ATL-84: a Follow whose answer is still asked (the project busy, as with a large title's image)
+/// says Loading… in the status line, and goes once it answers. The control: answered at once,
+/// nothing is said.
+#[test]
+fn a_follow_waiting_for_its_answer_says_so() {
+    let (mut probe, asked) = Probe::new(Fake::tiny(), Duration::ZERO);
+    probe.slow = vec![("follow", Duration::from_millis(1500))];
+    let (mut h, caller, c) = titles_caller_opened(probe);
+    let (at, text, to) = call_into(&c, &caller.library);
+    follow(&mut h, Way::Menu, &at, &text, "");
+    assert_eq!(
+        Some(&caller),
+        h.state().code.followed.as_ref(),
+        "not gone yet"
+    );
+    let loading = atlas_api::Refusal::Loading.to_string();
+    assert_eq!(Some(&loading), h.state().status.as_ref());
+    support::probe::quiet(&mut h, &asked, Duration::from_millis(500));
+    assert_eq!(Some(&to), h.state().code.followed.as_ref());
+    assert_ne!(Some(&loading), h.state().status.as_ref());
+    // The control: answered at once.
+    let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny(), Duration::ZERO).0);
+    let (at, text, to) = call_into(&c, &caller.library);
+    follow(&mut h, Way::Menu, &at, &text, "");
+    assert_eq!(Some(&to), h.state().code.followed.as_ref());
+    assert_ne!(Some(&loading), h.state().status.as_ref());
+}

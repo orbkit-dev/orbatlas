@@ -253,3 +253,49 @@ fn an_address_a_line_takes_is_the_global_or_the_function_there() {
     let t = &q.lines[0].tokens[0];
     assert_eq!((None, None), (t.global, t.passed));
 }
+
+/// ATL-84: what a function's `lea`s point at is read for a string from at most a string's bytes,
+/// never the rest of its segment: a title's eboot.bin of tens of megabytes made a caller's summary,
+/// which reads every function of its image, take minutes (3 min for CUSA05952's), every query
+/// asked after it waiting, a Follow among them. sceTinyLarge takes 64 addresses in a 32 MiB array.
+/// The control: reading the segment's rest at each of those addresses, as it was read, takes many
+/// times longer than the function's whole effects.
+#[test]
+fn a_string_is_read_from_its_own_bytes_not_the_rest_of_its_segment() {
+    let dir = std::env::temp_dir().join(format!("atlas-decomp-large-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let module = atlas_testkit::sce::build_exporting(
+        &dir,
+        &[
+            "-DTINY_LARGE_DATA",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &["sceTinyLarge"],
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let raw = std::fs::read(module).expect("tiny.oelf");
+    let _ = std::fs::remove_dir_all(&dir);
+    let image = Image::read(raw).expect("tiny's image");
+    let large = image
+        .export_address(&nid("sceTinyLarge"))
+        .expect("exported");
+    let started = std::time::Instant::now();
+    let e = effects::of(&image, large).expect("its effects");
+    let effects = started.elapsed();
+    assert!(e.taken.len() >= 64, "{} addresses taken", e.taken.len());
+    assert!(e.strings.is_empty(), "zeros are no string: {:?}", e.strings);
+    // The control: each address's segment rest, read as it was.
+    let started = std::time::Instant::now();
+    let copied: usize = e
+        .taken
+        .iter()
+        .map(|(_, a)| image.bytes_from(*a).map_or(0, |b| b.len()))
+        .sum();
+    let rest = started.elapsed();
+    assert!(copied >= 64 << 20, "{copied} bytes");
+    assert!(
+        effects * 4 < rest,
+        "effects {effects:?}, the segments' rests {rest:?}"
+    );
+}

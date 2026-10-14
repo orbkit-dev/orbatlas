@@ -212,6 +212,14 @@ families of names), so a game's C reads its `sce*` calls as you named them; its 
 locals stay the decompiler's. Its code is read from the store's corpus (`atlas-cli store
 add-callers`) and never leaves your machine.
 
+In a corpus caller, **Follow it** (from the token's menu, a click on the call's card, or the
+palette) goes where the call goes: a call of one of the image's own functions (`fn_<address>`)
+opens that function's C and assembly in the same image, read only, decompiled when it opens and
+kept as a caller is; a call of an import opens the function of the library that exports it, as
+Follow does from a library's code. **← Back** returns to the caller. The first time a large
+image's caller opens, its facts are read from the whole image (seconds); a Follow asked meanwhile
+says *Loading…* in the status line and goes once its answer is in.
+
 A corpus caller's C is kept across runs of the app, in `~/.cache/orbatlas-c/` (one file per
 function, by its image's sha256 and its address), written as soon as it is decompiled (and, where
 that failed, when the app closes). The next time you open that caller its C is there at once.

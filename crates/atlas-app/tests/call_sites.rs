@@ -12,8 +12,9 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
-    Atlas, CallSites, Command, CorpusImage, CorpusKind, CustomizeLocal, Edit, FunctionId, LocalId,
-    NotReached, SiteKind, SiteRecord, SiteSource, Source, Subject,
+    Action, Atlas, CallAt, CallSites, Command, CorpusImage, CorpusKind, CustomizeLocal, Edit,
+    Followed, FunctionId, LocalId, NotReached, SiteKind, SiteRecord, SiteSource, Source, Subject,
+    TokenAt, View,
 };
 use atlas_app::api::App;
 use atlas_app::tiny;
@@ -224,6 +225,122 @@ fn a_titles_caller_is_decompiled_when_asked_and_read_only(app: &mut App) {
     assert!(applied.is_ok(), "{applied:?}");
 }
 
+/// The title's caller whose C calls a function of its own image: sceTinyCallerTwo, which calls
+/// tinyCallerCounter, a function tiny_caller.c does not export; and that C.
+fn titles_caller_two(app: &App) -> (FunctionId, atlas_api::FunctionC) {
+    let s = sites(app, tiny::TINY_PAGE);
+    of(&s, &title())
+        .iter()
+        .filter_map(|x| x.opens.clone())
+        .find_map(|opens| {
+            let c = app.function_c(app.revision(), &opens).ok()?;
+            c.lines
+                .iter()
+                .flat_map(|l| &l.calls)
+                .any(|k| {
+                    k.target
+                        .as_ref()
+                        .is_some_and(|t| t.library == opens.library)
+                })
+                .then_some((opens, c))
+        })
+        .expect("a caller of the title that calls a function of its own image")
+}
+
+/// Where call `k` (token `j`) of line `i` of the C of `f` leads, as its menu, its card and
+/// Follow say: each offers it.
+fn followed(app: &App, f: &FunctionId, i: usize, j: usize, k: usize) -> FunctionId {
+    let at = app.revision();
+    let call = CallAt {
+        function: f.clone(),
+        line: i,
+        call: k,
+    };
+    let token = TokenAt {
+        function: f.clone(),
+        line: i,
+        token: j,
+    };
+    let menu = app.token_menu(at, &token).unwrap_or_else(|r| panic!("{r}"));
+    let item = menu
+        .items
+        .iter()
+        .find(|x| x.action == Action::Follow)
+        .expect("Follow it in the menu");
+    assert_eq!(None, item.disabled, "{item:?}");
+    let card = app.call_card(at, &call).unwrap_or_else(|r| panic!("{r}"));
+    assert!(card.followable, "{card:?}");
+    match app
+        .follow(at, View::C, &call)
+        .unwrap_or_else(|r| panic!("{r}"))
+    {
+        Followed::Place { function, .. } => function,
+        other => panic!("not a function: {other:?}"),
+    }
+}
+
+/// The line, token and call of the first call of `c` leading into `library`.
+fn call_into(c: &atlas_api::FunctionC, library: &str) -> (usize, usize, usize) {
+    c.lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            let k = l
+                .calls
+                .iter()
+                .position(|k| k.target.as_ref().is_some_and(|t| t.library == library))?;
+            let j = l
+                .tokens
+                .iter()
+                .position(|t| t.subject == Some(Subject::Call { call: k }))?;
+            Some((i, j, k))
+        })
+        .unwrap_or_else(|| panic!("no call into {library}"))
+}
+
+/// ATL-84, the owner's 2026-10-14: in a title's caller, a call of a function of the same image is
+/// followed (its menu, its card, Follow) to that function of the same read-only image, its C
+/// decompiled when asked and kept, its assembly read. The control: following decompiles nothing,
+/// and the function followed to is not the caller.
+fn a_call_of_the_titles_own_function_is_followed_in_its_image(app: &App) {
+    let (caller, c) = titles_caller_two(app);
+    let (i, j, k) = call_into(&c, &caller.library);
+    let before = app.built().1;
+    let to = followed(app, &caller, i, j, k);
+    assert_eq!(before, app.built().1, "following decompiles nothing");
+    assert_eq!(caller.library, to.library, "the same image");
+    assert_ne!(caller, to, "the control: another function of it");
+    assert!(to.function.starts_with("fn_"), "{to:?}");
+    let at = app.revision();
+    let its = app.function_c(at, &to).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(before + 1, app.built().1, "its C decompiled when asked");
+    let banner = its.banner.expect("read only");
+    assert!(banner.contains("retail title CUSA99999"), "{banner}");
+    app.function_c(at, &to).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(before + 1, app.built().1, "and kept");
+    let listing = app.listing(at, &to).unwrap_or_else(|r| panic!("{r}"));
+    assert!(!listing.lines.is_empty());
+    assert!(listing.banner.is_some(), "its assembly read only too");
+}
+
+/// ATL-84: in a title's caller, a call of an import from a library of the project is followed to
+/// that library's function, which is not read only. The control: the title's own function,
+/// followed from the same C, is.
+fn a_call_of_an_import_is_followed_into_the_projects_library(app: &App) {
+    let (caller, c) = titles_caller_two(app);
+    let (i, j, k) = call_into(&c, tiny::TINY);
+    let to = followed(app, &caller, i, j, k);
+    assert_eq!(tiny::TINY, to.library);
+    let at = app.revision();
+    let its = app.function_c(at, &to).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(None, its.banner, "a library of the project: not read only");
+    // The control: the title's own function is read only.
+    let (i, j, k) = call_into(&c, &caller.library);
+    let own = followed(app, &caller, i, j, k);
+    let own = app.function_c(at, &own).unwrap_or_else(|r| panic!("{r}"));
+    assert!(own.banner.is_some());
+}
+
 /// A site the sweep left out is listed with the words it read that a relocation left unwritten,
 /// and an image it did not run is listed with how many relocations land nowhere. The control: the
 /// same site, its record taken away and nothing planted, is one the measurement records nothing at.
@@ -300,6 +417,8 @@ fn the_call_sites_of_a_function() {
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
     the_list_is_read_by_source_and_decompiles_nothing(&app);
     a_titles_caller_is_decompiled_when_asked_and_read_only(&mut app);
+    a_call_of_the_titles_own_function_is_followed_in_its_image(&app);
+    a_call_of_an_import_is_followed_into_the_projects_library(&app);
     drop(app);
     a_site_left_out_is_listed_with_why(&dir);
     std::fs::remove_dir_all(&dir).ok();

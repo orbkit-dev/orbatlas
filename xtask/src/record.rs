@@ -607,6 +607,27 @@ pub fn found(
                 if !q.c.contains(&opens) && a.function_c(at, &opens).is_ok() {
                     ask_function(a, &opens, &mut q)?;
                 }
+                // ATL-84: and each function of a corpus image its caller's C calls, read as a
+                // call followed there reads it.
+                if atlas_api::CorpusImage::of(&opens.library).is_none() {
+                    continue;
+                }
+                let own: Vec<FunctionId> = a
+                    .function_c(at, &opens)
+                    .map(|c| {
+                        c.lines
+                            .iter()
+                            .flat_map(|l| &l.calls)
+                            .filter_map(|k| k.target.clone())
+                            .filter(|t| t.library == opens.library)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for to in own {
+                    if !q.c.contains(&to) && a.function_c(at, &to).is_ok() {
+                        ask_function(a, &to, &mut q)?;
+                    }
+                }
             }
         }
     }

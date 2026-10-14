@@ -516,12 +516,12 @@
         {
           "group": "ps4/callers/cusa-99999",
           "files": 1,
-          "bytes": 85600
+          "bytes": 85640
         },
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 354128
+          "bytes": 354208
         },
         {
           "group": "ps5/firmware/7.00",
@@ -659,12 +659,12 @@
         {
           "group": "ps4/callers/cusa-99999",
           "files": 1,
-          "bytes": 85600
+          "bytes": 85640
         },
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 354128
+          "bytes": 354208
         },
         {
           "group": "ps5/firmware/7.00",
@@ -679,7 +679,7 @@
       "dump": "../dump",
       "platform": "ps4",
       "files": 4,
-      "bytes": 354128,
+      "bytes": 354208,
       "notes": [
         "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
       ]
@@ -785,7 +785,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 354128 bytes copied and recorded in MANIFEST.tsv",
+              "<store>/ps4/firmware/9.00: 4 file(s), 354208 bytes copied and recorded in MANIFEST.tsv",
               "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "done": 4,
@@ -806,17 +806,17 @@
                 {
                   "group": "ps4/callers/cusa-99999",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1014,7 +1014,7 @@
               "id": "tinyapps"
             },
             "lines": [
-              "<store>/ps4/callers/tinyapps: 1 file(s), 85600 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/callers/tinyapps: 1 file(s), 85640 bytes copied and recorded in MANIFEST.tsv"
             ],
             "done": 1,
             "total": 1,
@@ -1034,22 +1034,22 @@
                 {
                   "group": "ps4/callers/cusa-99999",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1253,22 +1253,22 @@
                 {
                   "group": "ps4/callers/cusa-99999",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1480,22 +1480,22 @@
                 {
                   "group": "ps4/callers/cusa-99999",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/callers/tinyapps",
                   "files": 1,
-                  "bytes": 85600
+                  "bytes": 85640
                 },
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 354128
+                  "bytes": 354208
                 },
                 {
                   "group": "ps5/firmware/7.00",
