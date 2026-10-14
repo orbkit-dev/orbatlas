@@ -3,7 +3,7 @@
 
 //! The values a result takes, read from the function's code (ATL-86): the constant one return path
 //! leaves in `rax` ([`returned::returned_constant`]), and the constants a caller compares a
-//! callee's result with after the call.
+//! callee's result with after the call ([`compared::compared_constants`]).
 //!
 //! Both read a path in a small instruction form of their own, [`Step`]: the few operations they
 //! follow, and [`Op::Other`] for every other instruction, by the registers it writes and whether it
@@ -28,6 +28,7 @@
 //! [`crate::patterns`], never an observation of a run: which way the code goes at a branch is the
 //! caller's choice of path, not something read here.
 
+pub mod compared;
 pub mod returned;
 
 /// A general register, whole: the sixteen of x86-64.
