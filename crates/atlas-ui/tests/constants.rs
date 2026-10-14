@@ -384,3 +384,33 @@ fn a_family_s_type_is_changed_in_its_panel() {
     assert!(!lines.contains(&"typedef int32_t clockid;".to_string()));
     assert!(contains(&h, "int64_t"), "the card says its type");
 }
+
+/// The type panel's source is asked of the family's type, though the form is the binding's: its
+/// question names the type and the base typed, never the binding (owner, 2026-10-14). The control:
+/// the binding's wording, the form's own title, is what the panel said before.
+#[test]
+fn the_type_panel_asks_the_source_of_the_type() {
+    use atlas_ui::blocks::edit_panel::{CHANGE as CHANGE_SOURCE, SAY_HOW};
+    use atlas_ui::views::base_panel::CHANGE;
+    let mut h = open(tiny());
+    at(&mut h, "clockid");
+    button(&mut h, CHANGE);
+    let link = [CHANGE_SOURCE, SAY_HOW]
+        .into_iter()
+        .find(|l| h.query_all_by_label(l).next().is_some())
+        .expect("the panel's source row offers to change it");
+    pick(&mut h, link);
+    let panel = support::panel(&h);
+    assert!(
+        support::has_in(
+            &h,
+            panel,
+            "How do you know the type of the set clockid is int32_t?"
+        ),
+        "the question names the type and the base"
+    );
+    assert!(
+        !contains(&h, "the binding of the set clockid"),
+        "control: the binding's wording is not the type's"
+    );
+}

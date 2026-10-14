@@ -49,6 +49,12 @@ pub fn step_subject(step_words: &str) -> String {
     }
 }
 
+/// What a family's type panel asks the source of: the set's type (its base), not its binding,
+/// though the form is the binding's (decision-24).
+pub fn base_subject(set: &str) -> String {
+    format!("the type of the set {set}")
+}
+
 /// What the panel says under its question: whether a source already given is picked for you.
 pub fn source_about(of: &FormFor, reused: bool) -> &'static str {
     match (of, reused) {

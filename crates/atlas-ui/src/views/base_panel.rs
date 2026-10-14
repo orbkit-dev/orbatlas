@@ -56,9 +56,10 @@ impl BasePanel {
 
     /// The panel drawn; what it did.
     pub fn ui(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, line: Option<&LineAt>) -> Done {
+        // The binding's form, asked of the type: its own subject, the base typed what is said.
         let ask = crate::components::Ask {
-            subject: None,
-            said: Some(self.set.clone()),
+            subject: Some(crate::words::base_subject(&self.set)),
+            said: Some(self.base.trim().to_string()).filter(|b| !b.is_empty()),
         };
         if self.source.panel_ui(ui, &*atlas, &ask, None, line).drawn() {
             return Done::Open;
