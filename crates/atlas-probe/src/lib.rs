@@ -22,6 +22,7 @@ pub mod sandbox;
 pub mod signature;
 pub mod taint;
 pub mod trace;
+pub mod values;
 
 pub use disasm::{disassemble, DisasmError, Insn};
 pub use module::{LoadSpec, Module, ModuleError, Reloc, RelocKind, RelocTable, Segment, TableBase};
