@@ -375,7 +375,7 @@ impl Atlas for App {
                         "{part:?} is no part of a set: value or binding"
                     )));
                 }
-                Ok(wb.session.check_pick(part, &[], &pick, &|_| None))
+                Ok(wb.check_pick(part, &[], &pick, &|_| None))
             })?
         } else {
             let (f, part) = Self::part_of(of)?;

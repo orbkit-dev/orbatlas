@@ -427,8 +427,7 @@ impl Workbench {
         }
         let quote = self.quote_address(shown);
         let source = |part: &str, also: &[String], pick: &serde_json::Map<String, _>| {
-            self.session
-                .source_of(part, also, pick, &quote)
+            self.held_source_of(part, also, pick, &quote)
                 .map(|(s, _)| s)
         };
         let reshape = match change {

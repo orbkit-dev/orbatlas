@@ -227,6 +227,7 @@ fn a_refusal_names_its_field_and_takes_the_edit_back_whole() {
         },
         ty: "int".into(),
         source: atlas_api::Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "zz".into(),
         },

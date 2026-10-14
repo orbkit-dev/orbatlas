@@ -164,10 +164,7 @@ pub enum Reason {
 #[serde(tag = "by", rename_all = "snake_case")]
 pub enum By {
     /// A FreeBSD page (`rename(2)`, or a file and its line) of a pinned tree (`FreeBSD 11`).
-    Page {
-        page: String,
-        tree: String,
-    },
+    Page { page: String, tree: String },
     /// The code hands the argument on through `callees`, the last of which names its own argument;
     /// `named` is where that name comes from (`names`, a page), where it is said.
     Flow {
@@ -181,29 +178,28 @@ pub enum By {
         image: String,
     },
     /// What a console run printed.
-    Run {
-        run: String,
-    },
+    Run { run: String },
     /// A caller's call site, or a line of the code a person read.
     CallSite {
+        /// The caller corpus the image is of, where it is one (ATL-84).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corpus: Option<String>,
         image: String,
         at: String,
     },
     Reading {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corpus: Option<String>,
         image: String,
         at: String,
     },
     /// A measurement's fact.
     Measured,
     /// A name a list of known names gives (at `firmware`, where it says), which hashes to the NID.
-    KnownName {
-        firmware: Option<String>,
-    },
+    KnownName { firmware: Option<String> },
     /// A name zecoxao/sce_symbols lists at `commit` (decision-20), which hashes, by orbatlas's own
     /// hash, to the NID.
-    SceSymbols {
-        commit: String,
-    },
+    SceSymbols { commit: String },
     /// A page proposed for SEE ALSO, for what it shares with the function (ATL-59.17); `None` in
     /// an answer recorded before it said what.
     Shares {

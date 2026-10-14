@@ -73,6 +73,30 @@ pub struct Choice {
     pub next: Option<Level>,
 }
 
+/// A call site the form offers as a ready `call-site` source (ATL-84): as the list labels it, the
+/// caller corpus it lies in where it is one (never the system modules'), its image and the call's
+/// address. Nothing of the caller's code: the source names where to look, not what is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteOffer {
+    pub label: String,
+    pub corpus: Option<String>,
+    pub image: String,
+    pub at: u64,
+}
+
+impl SiteOffer {
+    /// The fields of the pick it sets.
+    pub fn set(&self) -> Map<String, Value> {
+        let mut set = Map::new();
+        if let Some(c) = &self.corpus {
+            set.insert("corpus".into(), json!(c));
+        }
+        set.insert("image".into(), json!(self.image));
+        set.insert("at".into(), json!(format!("{:#x}", self.at)));
+        set
+    }
+}
+
 /// A value a person types where no choice gives it, labelled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Typed {
@@ -296,7 +320,7 @@ impl Session {
         what: Sourced,
         part: &'static str,
         page: Option<&str>,
-        callers: Result<Vec<(String, String, u64)>, String>,
+        callers: Result<Vec<SiteOffer>, String>,
     ) -> Form {
         let name = self
             .function_value(nid)
@@ -678,6 +702,25 @@ impl Session {
                 };
                 source.insert((*key).into(), json!(v));
             }
+            // ATL-84: a reading or a call site in a caller corpus names it.
+            if let Some(c) = field(pick, "corpus").filter(|_| names::CORPUS_KINDS.contains(kind)) {
+                if !names::is_corpus_id(c) {
+                    return Err(FieldRefusal::on(
+                        "corpus",
+                        format!("{c:?} is no corpus: the store's id of one, cusa-05952 or npxs"),
+                    ));
+                }
+                if !source["image"]
+                    .as_str()
+                    .is_some_and(names::is_image_below_corpus)
+                {
+                    return Err(FieldRefusal::on(
+                        "image",
+                        "a corpus's image is its path below the corpus's root: eboot.bin",
+                    ));
+                }
+                source.insert("corpus".into(), json!(c));
+            }
         }
         if let Some(at) = source
             .get("at")
@@ -691,7 +734,8 @@ impl Session {
                     format!("{at:?} is not an address: 0x followed by hex digits"),
                 ));
             };
-            if *kind == "reading" {
+            // The code shown is the library's: a line of a corpus's is not quoted from it.
+            if *kind == "reading" && !source.contains_key("corpus") {
                 quoted = quote(address);
             }
         }

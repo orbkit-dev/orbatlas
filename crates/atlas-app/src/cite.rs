@@ -35,8 +35,8 @@ pub fn cite(source: &Value, trees: &[Tree]) -> Cited {
         "console-run" => format!("console run {}", field("run")),
         "measurement" => format!("measured: {}", clip(field("fact"), PROSE)),
         "sony-string" => format!("Sony string \"{}\"", clip(field("text"), PROSE)),
-        "call-site" => format!("call site {} {}", field("image"), field("at")),
-        "reading" => format!("reading {} {}", field("image"), field("at")),
+        "call-site" => format!("call site {} {}", image_of(source), field("at")),
+        "reading" => format!("reading {} {}", image_of(source), field("at")),
         "argument-flow" => flow(field("chain"), trees),
         other => other.to_string(),
     };
@@ -70,10 +70,12 @@ pub fn by(source: &Value, trees: &[Tree]) -> atlas_api::By {
             image: field("image"),
         },
         "call-site" => By::CallSite {
+            corpus: source["corpus"].as_str().map(str::to_string),
             image: field("image"),
             at: field("at"),
         },
         "reading" => By::Reading {
+            corpus: source["corpus"].as_str().map(str::to_string),
             image: field("image"),
             at: field("at"),
         },
@@ -114,6 +116,19 @@ pub fn cited_sources(sources: &[atlas_choices::entries::Source], trees: &[Tree])
         .iter()
         .map(|s| cite(&serde_json::to_value(s).unwrap_or(Value::Null), trees))
         .collect()
+}
+
+/// The image a reading or a call site names, with the title it is of where it lies in a caller
+/// corpus (ATL-84): `libSceTiny.sprx`, `CUSA05952 eboot.bin`, `npxs NPXS20001/eboot.bin`.
+fn image_of(source: &Value) -> String {
+    let image = source["image"].as_str().unwrap_or("");
+    match source["corpus"].as_str() {
+        Some(c) => match atlas_api::CorpusKind::of(c) {
+            atlas_api::CorpusKind::Title { title } => format!("{title} {image}"),
+            _ => format!("{c} {image}"),
+        },
+        None => image.to_string(),
+    }
 }
 
 /// The tree a commit is pinned as (`FreeBSD 11`), or the commit cut to 12 hex where none is.
@@ -293,6 +308,22 @@ mod tests {
         assert_eq!(
             "call site libc.sprx 0x10",
             label(json!({"kind": "call-site", "image": "libc.sprx", "at": "0x10"}))
+        );
+        // ATL-84: a line read in a caller corpus says its title; the control, a library's image
+        // above, says none.
+        assert_eq!(
+            "reading CUSA99999 eboot.bin 0x40",
+            label(
+                json!({"kind": "reading", "corpus": "cusa-99999", "image": "eboot.bin",
+                         "at": "0x40"})
+            )
+        );
+        assert_eq!(
+            "call site npxs NPXS99999/eboot.bin 0x44",
+            label(
+                json!({"kind": "call-site", "corpus": "npxs", "image": "NPXS99999/eboot.bin",
+                         "at": "0x44"})
+            )
         );
         let fact =
             "returns: a 32-bit write to eax before the ret (ABI-18); the signedness is a choice";

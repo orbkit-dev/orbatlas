@@ -24,6 +24,7 @@ pub mod code;
 pub mod commands;
 pub mod compare;
 pub mod constants;
+pub mod corpus_source;
 pub mod findings;
 pub mod generator;
 pub mod globals;

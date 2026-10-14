@@ -248,3 +248,41 @@ written to does not declare yet: that function is taken there first (decision-20
 | code | when |
 |---|---|
 | `bad-from` | a `from` that names no platform, or the file's own (a PS4 file's `"ps4"`, a PS5 file's `"ps5"`); it replaces `from-outside-ps5` |
+
+## A source read in a caller corpus (ATL-84)
+
+A `reading` or a `call-site` source may name a **caller corpus** of the store, `corpus`, when the
+code it points at is a title's or Sony's application (a line of a caller's code read from the code
+view's Call sites), not the library's own image:
+
+```yaml
+{"for": ["doc"], "kind": "reading", "corpus": "cusa-05952", "image": "eboot.bin", "at": "0xa64c8a"}
+```
+
+| key | | |
+|---|---|---|
+| `corpus` | optional, on `reading` and `call-site` only | the corpus's id as the store files it (`<store>/<platform>/callers/<id>`): `cusa-<title>` for a retail title, `npxs` for Sony's applications |
+| `image` | required | the image's path below the corpus's root, as the measurement names it (`eboot.bin`, `NPXS20001/eboot.bin`, `sce_module/libc.prx`) |
+| `at` | required | the address in that image, load base 0, as the code view and measured/callers/ give it |
+
+Nothing of the title's code is written: the corpus's id, the image's name and the address are
+what `measured/callers/` already holds. A source without `corpus` is in the library's own image, as
+before. Typed (the TUI's, or a commit's next line), its image is `corpus:<id>/<image>`, as the
+code view names a corpus image: `reading corpus:cusa-05952/eboot.bin 0xa64c8a`. A header's source
+line says it: `doc: reading eboot.bin 0xa64c8a in corpus cusa-05952`.
+
+The file's own check holds its shape (`bad-source`: a corpus on another kind, an id that is no
+directory's name, an image above the corpus's root). `check` holds it to the store, the one it is
+given (`--store <dir>`), else the one it locates (`$ORBATLAS_STORE`, else the configuration's
+`store`), as `atlas-cli store` does; `--no-store` leaves it out. An annotations file's sources are
+held alike.
+
+| code | when |
+|---|---|
+| `unknown-corpus` | the store holds no corpus of that id (no directory of `<store>/<platform>/callers`) |
+| `image-not-in-corpus` | the image is none of the corpus's images, as the caller sweep lists them |
+| `address-not-in-code` | the address lies in no executable segment of the image |
+| `corpus-source-not-verified` | pending, not a contradiction: no store is read (or the image does not read), so the source is neither passed nor refused, and `check` says so for each |
+
+The app holds a pick to the same store before anything is written: the source form refuses it on
+its field (`corpus`, `image`, `at`), as `check` would.

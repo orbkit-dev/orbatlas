@@ -76,6 +76,19 @@ pub struct Row {
     pub text: String,
 }
 
+impl Row {
+    /// The site as the source form offers it (ATL-84): its corpus where it lies in one, not the
+    /// system modules.
+    pub fn offer(&self) -> crate::source_form::SiteOffer {
+        crate::source_form::SiteOffer {
+            label: self.text.clone(),
+            corpus: (self.corpus != xrefs::SYSTEM).then(|| self.corpus.clone()),
+            image: self.image.clone(),
+            at: self.at,
+        }
+    }
+}
+
 /// Every site of a function.
 #[derive(Debug, Clone, Serialize)]
 pub struct Sites {
@@ -192,6 +205,12 @@ pub struct Xrefs {
 }
 
 impl Xrefs {
+    /// The store whose caller corpora are indexed, where one is (ATL-84: a corpus source is held
+    /// to it).
+    pub fn store(&self) -> Option<&std::path::Path> {
+        self.config.corpora.as_deref()
+    }
+
     pub fn new(config: Config) -> Xrefs {
         Xrefs {
             config,

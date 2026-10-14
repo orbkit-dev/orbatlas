@@ -38,6 +38,7 @@ fn tok(text: &str, kind: TokenKind, subject: Option<Subject>) -> Token {
 
 fn reading() -> Source {
     Source::Reading {
+        corpus: None,
         image: "libSceTiny.sprx".into(),
         at: "0x40".into(),
     }

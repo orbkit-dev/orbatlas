@@ -259,6 +259,7 @@ fn an_errno_wrappers_errors_are_proposed_as_the_values_it_returns() {
                 section: "2".into(),
             },
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },

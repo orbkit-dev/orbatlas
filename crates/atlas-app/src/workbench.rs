@@ -850,6 +850,9 @@ pub struct Workbench {
     pub code: Option<Code>,
     /// The cross-references (ps4-abi ABI-65), when an index can be built.
     pub xrefs: Option<Xrefs>,
+    /// ATL-84: the store's caller corpora a corpus source is held to, read once per store and
+    /// platform.
+    corpora: RefCell<BTreeMap<(std::path::PathBuf, String), crate::corpus_source::Corpora>>,
     /// The list's marks and the contradictions, per library, for one revision of each.
     marks: RefCell<BTreeMap<String, Arc<Marks>>>,
     /// How many times the marks were built: once per change, never per request.
@@ -912,6 +915,7 @@ impl Workbench {
             trials: RefCell::new(BTreeMap::new()),
             code: None,
             xrefs: None,
+            corpora: RefCell::new(BTreeMap::new()),
             marks: RefCell::new(Default::default()),
             marks_built: Cell::new(0),
             marks_of: RefCell::new(Vec::new()),

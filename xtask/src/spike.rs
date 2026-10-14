@@ -249,6 +249,7 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         _ => format!("{LIBRARY}.sprx"),
     };
     let read = Source::Reading {
+        corpus: None,
         image,
         at: format!("{address:#x}"),
     };
@@ -360,6 +361,7 @@ fn name_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Pla
         also: vec![],
     }));
     let bad = Source::Reading {
+        corpus: None,
         image: format!("{LIBRARY}.sprx"),
         at: "zz".into(),
     };
@@ -566,6 +568,7 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         name: typed::OBJECT.into(),
         ty: None,
         source: Source::Reading {
+            corpus: None,
             image: "libkernel.sprx".into(),
             at: "0x61410".into(),
         },

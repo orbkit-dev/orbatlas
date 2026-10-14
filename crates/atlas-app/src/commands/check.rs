@@ -26,6 +26,10 @@ pub struct Check {
     pub no_corpora: bool,
     pub no_hardware: bool,
     pub older: Vec<String>,
+    /// ATL-84: the store a source read in a caller corpus is held to (atlas-cli's `--store`, else
+    /// the one the process locates); none, or `no_store`, holds it to nothing and says so.
+    pub store: Option<PathBuf>,
+    pub no_store: bool,
 }
 
 /// The exit code of a usage error; its text is written to `err`, and the caller adds its usage.
@@ -73,7 +77,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
                 })
         };
         if std::fs::read_to_string(first).is_ok_and(|t| t.lines().any(annotations)) {
-            return check_annotations(first, c.positional.get(1).map(String::as_str), io);
+            return check_annotations(first, c.positional.get(1).map(String::as_str), c, io);
         }
     }
     let checked = read_inputs(c).and_then(|inputs| {
@@ -84,7 +88,11 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
                 inputs.names_path, d.at, d.code, d.message
             ));
         }
-        let faults = faults(&inputs, report.faults.clone(), settings)?;
+        let mut faults = faults(&inputs, report.faults.clone(), settings)?;
+        let platform = platform_of(inputs.measured.as_ref());
+        let (held, unverified) = corpus_faults(&inputs.names, store_of(c), &platform);
+        unverified_said(&inputs.names_path, &unverified, io);
+        faults.extend(held);
         Ok((inputs, report, faults))
     });
     match checked {
@@ -249,7 +257,7 @@ fn said(inputs: &Inputs, report: &names::Report, faults: &[Fault], io: &mut Io<'
 }
 
 /// `check annotations/<platform>/<firmware>/<lib>.yaml [<measured.json>]` (ps4-abi decision-38).
-fn check_annotations(path: &str, measured: Option<&str>, io: &mut Io<'_>) -> i32 {
+fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<'_>) -> i32 {
     let doc = match std::fs::read_to_string(path)
         .map_err(|e| format!(": {e}"))
         .and_then(|t| atlas_choices::annotations::read(&t).map_err(|e| e.to_string()))
@@ -277,7 +285,10 @@ fn check_annotations(path: &str, measured: Option<&str>, io: &mut Io<'_>) -> i32
             return 1;
         }
     };
-    let report = atlas_choices::annotations::check(&doc, Some(&measured));
+    let mut report = atlas_choices::annotations::check(&doc, Some(&measured));
+    let (held, unverified) = corpus_faults(&doc, store_of(c), &platform_of(Some(&measured)));
+    report.faults.extend(held);
+    unverified_said(path, &unverified, io);
     for w in &report.pending {
         io.out(&format!(
             "{path}:{}: pending: {}: {}",
@@ -423,4 +434,71 @@ fn corpora_beside(dir: &Path, library: &str) -> Vec<String> {
         .collect();
     paths.sort();
     paths
+}
+
+/// The store `c` holds a corpus source to: none where it is left out.
+fn store_of(c: &Check) -> Option<&Path> {
+    c.store.as_deref().filter(|_| !c.no_store)
+}
+
+/// The platform of the measurement, as the store files its corpora (`<store>/<platform>/callers`).
+fn platform_of(measured: Option<&Value>) -> String {
+    measured
+        .and_then(|m| m["image"]["platform"].as_str())
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+        .to_string()
+}
+
+/// ATL-84: every source of `doc` read in a caller corpus held to the store at `store`
+/// ([`crate::corpus_source`]): what it refuses (`unknown-corpus`, `image-not-in-corpus`,
+/// `address-not-in-code`), and what is not verified (`corpus-source-not-verified`), every one of
+/// them where no store is read: never passed unsaid, never refused for want of a store.
+pub fn corpus_faults(
+    doc: &Map<String, Value>,
+    store: Option<&Path>,
+    platform: &str,
+) -> (Vec<Fault>, Vec<Fault>) {
+    use crate::corpus_source::{Corpora, Verdict};
+    let cited = names::corpus_sources(doc);
+    let (mut faults, mut unverified) = (Vec::new(), Vec::new());
+    let mut corpora = store.map(|s| Corpora::of(s, platform));
+    for c in cited {
+        let place = format!("{} {} {}", c.corpus, c.image, address_words(c.address));
+        let verdict = match corpora.as_mut() {
+            Some(read) => read.verify(&c.corpus, &c.image, c.address),
+            None => Verdict::Unverified(
+                "no store is read (--store, ORBATLAS_STORE or the configuration's store), and a \
+                 source in a caller corpus is held to the store's corpora"
+                    .into(),
+            ),
+        };
+        match verdict {
+            Verdict::Holds => {}
+            Verdict::Refused { code, why, .. } => faults.push(Fault {
+                at: c.at,
+                code,
+                message: why,
+            }),
+            Verdict::Unverified(why) => unverified.push(Fault {
+                at: c.at,
+                code: names::CORPUS_NOT_VERIFIED,
+                message: format!("{place}: not verified: {why}"),
+            }),
+        }
+    }
+    (faults, unverified)
+}
+
+fn address_words(at: Option<u64>) -> String {
+    at.map_or_else(|| "?".to_string(), |a| format!("{a:#x}"))
+}
+
+/// What is not verified, said pending, as what an older version differs in is: exit 0.
+fn unverified_said(path: &str, unverified: &[Fault], io: &mut Io<'_>) {
+    for u in unverified {
+        io.out(&format!(
+            "{path}:{}: pending: {}: {}",
+            u.at, u.code, u.message
+        ));
+    }
 }

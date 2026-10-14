@@ -110,6 +110,7 @@ fn own_name(c: &FunctionC) -> TokenAt {
 
 fn reading(f: &FunctionId) -> Source {
     Source::Reading {
+        corpus: None,
         image: format!("{}.sprx", tiny::TINY),
         at: format!("{:#x}", address(f)),
     }

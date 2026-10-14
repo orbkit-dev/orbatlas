@@ -268,6 +268,7 @@ fn rename(a: &mut dyn Atlas, to: &str) {
             part: Part::Name,
             text: to.into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },
@@ -349,6 +350,7 @@ fn a_contradiction_is_the_generators_refusal() {
             part: Part::Type,
             text: "char".into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },
@@ -503,6 +505,7 @@ fn the_pages_refusal_is_asked_once_per_revision() {
             part: Part::Type,
             text: "char".into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },
@@ -538,6 +541,7 @@ fn the_result_says_when_its_library_is_not_written() {
                 param: None,
                 text: "Tried.".into(),
                 source: Source::Reading {
+                    corpus: None,
                     image: "libSceTiny.sprx".into(),
                     at: "0x0".into(),
                 },
@@ -560,6 +564,7 @@ fn the_result_says_when_its_library_is_not_written() {
             part: Part::Type,
             text: "char".into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },
@@ -642,6 +647,7 @@ fn the_header_s_declarations_are_its_own_lines() {
             part: Part::Type,
             text: "char".into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },

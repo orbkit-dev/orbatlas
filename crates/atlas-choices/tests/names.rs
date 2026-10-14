@@ -1718,6 +1718,86 @@ fn a_typed_source_reads_into_its_keys() {
     assert!(atlas_choices::names::parse_source(&["name"], "call-site libc.sprx").is_err());
 }
 
+/// ATL-84: a reading typed in a caller corpus's image (`corpus:<id>/<image>`) reads as the corpus
+/// and the image, and is described with its corpus. The control: a library's image reads as it
+/// is, with no corpus.
+#[test]
+fn a_reading_in_a_corpus_names_the_corpus() {
+    let s =
+        names::parse_source(&["doc"], "reading corpus:cusa-99999/eboot.bin 0x40").expect("parses");
+    assert_eq!(
+        json!({"for": ["doc"], "kind": "reading", "corpus": "cusa-99999", "image": "eboot.bin",
+               "at": "0x40"}),
+        s
+    );
+    assert_eq!(
+        "doc: reading eboot.bin 0x40 in corpus cusa-99999",
+        names::describe_source(&s)
+    );
+    let own = names::parse_source(&["doc"], "reading libSceIme.sprx 0x40").expect("parses");
+    assert_eq!(None, own.get("corpus"));
+    assert_eq!(
+        "doc: reading libSceIme.sprx 0x40",
+        names::describe_source(&own)
+    );
+}
+
+/// ATL-84: a corpus is named by a reading or a call site, by the store's id, its image a path
+/// below the corpus's root; each other is `bad-source`. The control: a good one is accepted by the
+/// file's own check (whether the store holds it is `check`'s, over the store), and is listed for
+/// that check where the check places it.
+#[test]
+fn a_corpus_is_named_by_a_reading_or_a_call_site() {
+    let with = |source: Value| {
+        let mut doc = real_names();
+        let p = doc["functions"][0]["params"][0]
+            .as_object_mut()
+            .expect("a parameter");
+        p["sources"]
+            .as_array_mut()
+            .expect("its sources")
+            .push(source);
+        doc
+    };
+    let good = with(
+        json!({"for": ["name"], "kind": "call-site", "corpus": "cusa-99999",
+                           "image": "eboot.bin", "at": "0x44"}),
+    );
+    accept(&good, &measured());
+    let listed = names::corpus_sources(&good);
+    assert_eq!(1, listed.len(), "{listed:?}");
+    let name = good["functions"][0]["function"].as_str().expect("named");
+    let n = good["functions"][0]["params"][0]["sources"]
+        .as_array()
+        .map_or(0, Vec::len)
+        - 1;
+    assert_eq!(
+        format!("functions.{name}.params[0].sources[{n}]"),
+        listed[0].at
+    );
+    assert_eq!(
+        ("cusa-99999", "eboot.bin", Some(0x44)),
+        (
+            listed[0].corpus.as_str(),
+            listed[0].image.as_str(),
+            listed[0].address
+        )
+    );
+    // A Sony string names no corpus; nor is a corpus a path; nor its image above its root.
+    for bad in [
+        json!({"for": ["name"], "kind": "sony-string", "corpus": "cusa-99999",
+               "image": "eboot.bin", "at": "0x44", "text": "t"}),
+        json!({"for": ["name"], "kind": "reading", "corpus": "../cusa-99999",
+               "image": "eboot.bin", "at": "0x44"}),
+        json!({"for": ["name"], "kind": "reading", "corpus": "cusa-99999",
+               "image": "../eboot.bin", "at": "0x44"}),
+    ] {
+        reject(&with(bad), "bad-source", &measured(), Some("sources"));
+    }
+    // The control: a library's own reading names no corpus and is listed for nothing.
+    assert!(names::corpus_sources(&real_names()).is_empty());
+}
+
 // --- labels: moved to annotations/ (ps4-abi ABI-76, decision-38) -------------------------------------------
 
 /// An unexported function's name lives in annotations/, keyed to its image (ps4-abi decision-38): names/

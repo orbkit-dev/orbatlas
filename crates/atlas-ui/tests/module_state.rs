@@ -128,6 +128,7 @@ fn proposed(image: &FunctionId, offset: u64, size: u64, fact: &str, at: u64) -> 
                 name,
                 ty: None,
                 source: Source::Reading {
+                    corpus: None,
                     image: "libSceTiny.sprx".into(),
                     at: format!("{at:#x}"),
                 },
@@ -605,6 +606,7 @@ fn adjacent() -> (Recording, atlas_api::Range) {
             end: after.end,
             name: "TinyBoth".into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: format!("{START:#x}"),
             },

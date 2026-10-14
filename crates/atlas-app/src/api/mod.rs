@@ -181,8 +181,11 @@ fn pick_map(source: &Source) -> Map<String, Value> {
         m.insert(k.into(), v);
     };
     match source {
-        Source::Reading { image, at } => {
+        Source::Reading { corpus, image, at } => {
             put("kind", "reading".into());
+            if let Some(c) = corpus {
+                put("corpus", c.clone().into());
+            }
             put("image", image.clone().into());
             put("at", at.clone().into());
         }
@@ -202,8 +205,11 @@ fn pick_map(source: &Source) -> Map<String, Value> {
             put("at", at.clone().into());
             put("text", text.clone().into());
         }
-        Source::CallSite { image, at } => {
+        Source::CallSite { corpus, image, at } => {
             put("kind", "call-site".into());
+            if let Some(c) = corpus {
+                put("corpus", c.clone().into());
+            }
             put("image", image.clone().into());
             put("at", at.clone().into());
         }
@@ -840,6 +846,7 @@ impl App {
             .ok_or("the reading picked names no image and address")?;
         match (set["image"].as_str(), set["at"].as_str()) {
             (Some(image), Some(at)) => Ok(Source::Reading {
+                corpus: None,
                 image: image.into(),
                 at: at.into(),
             }),

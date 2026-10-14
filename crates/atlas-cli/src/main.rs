@@ -41,8 +41,10 @@ const USAGE: &str = "usage:
   atlas-cli validate [--measured] <file>...
   atlas-cli check <names.yaml> [<measured.json>] [--hardware <measured/hardware/lib.json>]
                 [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
-                [--older <measured/firmware/fw/lib.json>]...
-  atlas-cli check <annotations/platform/fw/lib.yaml> [<measured.json>]
+                [--older <measured/firmware/fw/lib.json>]... [--store <dir> | --no-store]
+  atlas-cli check <annotations/platform/fw/lib.yaml> [<measured.json>] [--store <dir> | --no-store]
+                 a source read in a caller corpus is held to the store (named, else
+                 $ORBATLAS_STORE or the configuration's); without one it is said not verified
                  reads external/ps4libdoc and external/freebsd-man in the working directory
   atlas-cli generate [--library <name>]... [--out <dir>] [--measured <dir>] [--names <dir>]
                    [--external <dir>] [--freebsd-man <dir>] [--check]
@@ -127,12 +129,13 @@ const VALIDATE: Spec = Spec {
 };
 const CHECK: Spec = Spec {
     name: "check",
-    switches: &["--no-corpora", "--no-hardware"],
-    values: &["--hardware"],
+    switches: &["--no-corpora", "--no-hardware", "--no-store"],
+    values: &["--hardware", "--store"],
     repeated: &["--corpus", "--older"],
     exclusive: &[
         ("--no-corpora", "--corpus"),
         ("--no-hardware", "--hardware"),
+        ("--no-store", "--store"),
     ],
     positional: (1, 2),
 };
@@ -560,6 +563,14 @@ fn check(p: &Parsed) -> Check {
         no_corpora: p.has("--no-corpora"),
         no_hardware: p.has("--no-hardware"),
         older: p.all("--older").to_vec(),
+        // ATL-84: the store a corpus source is held to, as `store` locates it.
+        store: path(p, "--store").or_else(|| {
+            (!p.has("--no-store"))
+                .then(|| atlas_app::commands::store::located(&Locator::from_process()).ok())
+                .flatten()
+                .map(|s| s.root)
+        }),
+        no_store: p.has("--no-store"),
     }
 }
 

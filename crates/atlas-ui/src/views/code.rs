@@ -13,9 +13,9 @@
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, CodeLine, Command, Destination, FindAsk, Fold, Followed,
-    FunctionC, FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal, Revision,
-    StepState, Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
+    Action, Atlas, CallAt, CallCard, CodeLine, Command, CorpusImage, Destination, FindAsk, Fold,
+    Followed, FunctionC, FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal,
+    Revision, StepState, Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
@@ -3124,7 +3124,7 @@ impl CodeView {
                     false,
                     None,
                 );
-                if !read_only {
+                if !read_only || CorpusImage::of(&token.function.library).is_some() {
                     if let Some(l) = self.line_of(&token.function, token.line) {
                         let why = l
                             .address
@@ -3473,7 +3473,9 @@ impl CodeView {
             None => "recorded as code you read".to_string(),
         };
         if let Some(l) = &at {
-            if !read_only && self.view == View::C {
+            // ATL-84: a corpus caller's line is cited in its corpus, so it is citable though read only.
+            if (!read_only || CorpusImage::of(&function.library).is_some()) && self.view == View::C
+            {
                 let why = l
                     .address
                     .is_none()

@@ -98,8 +98,8 @@ impl Session {
     }
 
     /// The call sites that pass a constant to an argument `set` is bound to, `(label, image, at)`.
-    pub(crate) fn constant_sites(&self, set: &str) -> Vec<(String, String, u64)> {
-        let mut out: Vec<(String, String, u64)> = Vec::new();
+    pub(crate) fn constant_sites(&self, set: &str) -> Vec<SiteOffer> {
+        let mut out: Vec<SiteOffer> = Vec::new();
         for (nid, record) in self.lib.measured["functions"]
             .as_object()
             .into_iter()
@@ -133,8 +133,13 @@ impl Session {
                             "{id} passes {} to argument {position}",
                             v["value"].as_str().unwrap_or("?")
                         );
-                        if !out.iter().any(|o| o.0 == label) {
-                            out.push((label, image.to_string(), at));
+                        if !out.iter().any(|o| o.label == label) {
+                            out.push(SiteOffer {
+                                label,
+                                corpus: None,
+                                image: image.to_string(),
+                                at,
+                            });
                         }
                     }
                 }
@@ -259,16 +264,19 @@ pub(crate) fn define_lines(root: &Path, header: &str, prefix: &str) -> Level {
 }
 
 /// The sites serve lists for the function, as choices.
-pub(crate) fn callers_level(callers: &Result<Vec<(String, String, u64)>, String>) -> Level {
+pub(crate) fn callers_level(callers: &Result<Vec<SiteOffer>, String>) -> Level {
     match callers {
         Err(why) => Level::of("caller", Vec::new()).none(why.clone()),
         Ok(rows) => Level::of(
             "caller",
             rows.iter()
-                .map(|(label, image, at)| Choice {
-                    label: label.clone(),
-                    detail: None,
-                    set: map(json!({"image": image, "at": format!("{at:#x}")})),
+                .map(|s| Choice {
+                    label: s.label.clone(),
+                    detail: s
+                        .corpus
+                        .as_ref()
+                        .map(|c| format!("in the corpus {c}: its image and the call's address")),
+                    set: s.set(),
                     next: None,
                 })
                 .collect(),

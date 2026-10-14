@@ -419,6 +419,7 @@ fn main() {
         .function_c(rev, &time)
         .expect("sceKernelGetProcessTime's C");
     let read = |at: u64| Source::Reading {
+        corpus: None,
         image: "libkernel.sprx".into(),
         at: format!("{at:#x}"),
     };

@@ -99,6 +99,7 @@ fn an_image_structure_a_function_hands_out_moves_to_structures() {
     // A person lays TinyScaled over it in Module state, its two words named and typed.
     let function = detail.users[0].clone();
     let source = Source::Reading {
+        corpus: None,
         image: detail.image.clone(),
         at: format!("{:#x}", detail.accesses[0].at),
     };

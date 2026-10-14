@@ -572,6 +572,7 @@ fn an_internal_rename_of_libkernel_answers_its_c_at_once() {
         function: "fn_16ff0".into(),
     };
     let reading = Source::Reading {
+        corpus: None,
         image: "libkernel.sprx".into(),
         at: "0x16ff0".into(),
     };

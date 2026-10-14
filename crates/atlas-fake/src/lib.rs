@@ -1857,6 +1857,7 @@ mod tests {
 
     fn reading() -> Source {
         Source::Reading {
+            corpus: None,
             image: "libtiny.sprx".into(),
             at: "0x10".into(),
         }

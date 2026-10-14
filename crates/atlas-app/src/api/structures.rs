@@ -81,6 +81,7 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
                                 source: match p.padding {
                                     Some(_) => Source::Measurement { fact: p.fact },
                                     None => Source::Reading {
+                                        corpus: None,
                                         image: p.image,
                                         at: format!("{:#x}", p.at),
                                     },

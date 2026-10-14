@@ -169,6 +169,7 @@ fn nothing_of_a_trial_is_kept() {
         param: None,
         text: "atlas: what it does.".into(),
         source: atlas_api::Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "0x0".into(),
         },
@@ -432,6 +433,7 @@ fn the_after_preview_of_the_page_shows_only_what_the_page_shows() {
         param: None,
         text: "atlas: what it does.".into(),
         source: atlas_api::Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "0x0".into(),
         },

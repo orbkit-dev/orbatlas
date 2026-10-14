@@ -196,6 +196,7 @@ fn a_prototype_is_typed_with_the_name_in_one_edit() {
         address: 0xba0,
         name: typed::LABEL.into(),
         source: atlas_api::Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "0xba0".into(),
         },

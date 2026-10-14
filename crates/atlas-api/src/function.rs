@@ -757,7 +757,10 @@ impl Source {
             p.insert(k.into(), v.into());
         };
         match self {
-            Source::Reading { image, at } | Source::CallSite { image, at } => {
+            Source::Reading { corpus, image, at } | Source::CallSite { corpus, image, at } => {
+                if let Some(c) = corpus {
+                    set("corpus", c);
+                }
                 set("image", image);
                 set("at", at);
             }
@@ -797,8 +800,11 @@ impl Source {
             })
         };
         let kind = get("kind")?;
+        // A corpus is named only where the line was read in one (a title's or Sony's application).
+        let corpus = pick.get("corpus").filter(|c| !c.is_empty()).cloned();
         Ok(match kind.as_str() {
             "reading" => Source::Reading {
+                corpus,
                 image: get("image")?,
                 at: get("at")?,
             },
@@ -817,6 +823,7 @@ impl Source {
                 text: get("text")?,
             },
             "call-site" => Source::CallSite {
+                corpus,
                 image: get("image")?,
                 at: get("at")?,
             },
@@ -874,6 +881,7 @@ mod tests {
     fn a_source_s_pick_writes_it_back() {
         let sources = [
             Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x4".into(),
             },
@@ -888,18 +896,45 @@ mod tests {
                 text: "t".into(),
             },
             Source::Measurement { fact: "f".into() },
+            Source::Reading {
+                corpus: Some("cusa-99999".into()),
+                image: "eboot.bin".into(),
+                at: "0x40".into(),
+            },
+            Source::CallSite {
+                corpus: Some("cusa-99999".into()),
+                image: "eboot.bin".into(),
+                at: "0x44".into(),
+            },
         ];
         for s in sources {
             assert_eq!(Source::from_pick(&s.pick()), Ok(s.clone()));
         }
+        // ATL-84: a corpus's reading says it, a library's does not (the control).
+        let titled = Source::Reading {
+            corpus: Some("cusa-99999".into()),
+            image: "eboot.bin".into(),
+            at: "0x40".into(),
+        };
+        assert_eq!(Some(&"cusa-99999".to_string()), titled.pick().get("corpus"));
+        assert_eq!("reading corpus:cusa-99999/eboot.bin 0x40", titled.words());
+        let own = Source::Reading {
+            corpus: None,
+            image: "libSceTiny.sprx".into(),
+            at: "0x4".into(),
+        };
+        assert_eq!(None, own.pick().get("corpus"));
+        assert_eq!("reading libSceTiny.sprx 0x4", own.words());
         // Control: a pick of a call site is not a reading's, though its fields are the same.
         let site = Source::CallSite {
+            corpus: None,
             image: "a".into(),
             at: "0x1".into(),
         };
         assert_ne!(
             Source::from_pick(&site.pick()),
             Ok(Source::Reading {
+                corpus: None,
                 image: "a".into(),
                 at: "0x1".into()
             })

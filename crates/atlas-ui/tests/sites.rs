@@ -556,3 +556,102 @@ fn a_follow_waiting_for_its_answer_says_so() {
     assert_eq!(Some(&to), h.state().code.followed.as_ref());
     assert_ne!(Some(&loading), h.state().status.as_ref());
 }
+
+/// The view's menu of the line `token` is on, opened by a right click right of it.
+fn line_menu(h: &mut H, token: &str) {
+    use egui::{Event, Modifiers, PointerButton};
+    let at = h
+        .query_all_by_label(token)
+        .next()
+        .expect("the token drawn")
+        .rect();
+    let pos = egui::pos2(at.right() + 120.0, at.center().y);
+    h.hover_at(pos);
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::default(),
+        });
+    }
+    h.run_steps(5);
+    assert!(h.state().code.view_menu_open(), "no menu of the line");
+}
+
+/// ATL-84, the owner's 2026-10-14: in a title's caller opened from Call sites, read only, the
+/// line's menu offers Cite this line for the current step; it opens the step's source panel with
+/// the title's image chosen and the line's address taken. The control: the library's own line is
+/// cited as a_line_is_cited_for_the_current_step has it (code_view.rs), in the library's image.
+#[test]
+fn a_line_of_a_titles_caller_is_cited_from_its_menu() {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    app.show_tab(Tab::Steps);
+    app.show_tab(Tab::Sites);
+    app.sel.function = Some(takes_path());
+    let mut h = harness_sized(app, (1600.0, 1600.0));
+    h.run_steps(6);
+    let sites = {
+        let a = h.state().atlas.as_ref();
+        a.call_sites(a.revision(), &takes_path()).expect("recorded")
+    };
+    let site = sites
+        .groups
+        .iter()
+        .filter(|g| matches!(g.source, SiteSource::Corpus { .. }))
+        .flat_map(|g| &g.sites)
+        .find(|s| {
+            let a = h.state().atlas.as_ref();
+            s.opens
+                .as_ref()
+                .is_some_and(|o| a.function_c(a.revision(), o).is_ok())
+        })
+        .expect("a title's site recorded with its caller's C")
+        .clone();
+    let caller = site.opens.clone().expect("in a function");
+    h.state_mut().sites.search = "CUSA99999".into();
+    h.run_steps(4);
+    button(&mut h, &words::site_caller(&site));
+    h.run_steps(6);
+    h.state_mut().code.both = false;
+    h.run_steps(4);
+    let c = {
+        let a = h.state().atlas.as_ref();
+        a.function_c(a.revision(), &caller).expect("its C")
+    };
+    let line = c
+        .lines
+        .iter()
+        .position(|l| l.addresses.contains(&site.at))
+        .expect("the call's line");
+    let first = c.lines[line].addresses[0];
+    let once = |text: &str| {
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .filter(|t| t.text.trim() == text)
+            .count()
+            == 1
+    };
+    let token = c.lines[line]
+        .tokens
+        .iter()
+        .find(|t| t.text.trim().len() > 3 && once(t.text.trim()))
+        .map(|t| t.text.trim().to_string())
+        .expect("a token");
+    line_menu(&mut h, &token);
+    button(&mut h, atlas_ui::views::code::CITE_LINE);
+    h.run_steps(6);
+    let image = CorpusImage::of(&caller.library).expect("a title's image");
+    assert!(
+        has(&h, &words::corpus_row(&image)),
+        "the title's image is not chosen"
+    );
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::TextInput, "address")
+            .next()
+            .and_then(|n| n.value()),
+        Some(format!("{first:#x}")),
+        "the line's address is not taken"
+    );
+}

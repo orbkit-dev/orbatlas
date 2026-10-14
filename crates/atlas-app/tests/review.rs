@@ -518,6 +518,7 @@ fn what_i_changed_is_reviewed_against_head_its_unsaved_edits_named_and_left_out(
             param: None,
             text: doc.into(),
             source: atlas_api::Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },

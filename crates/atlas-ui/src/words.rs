@@ -702,8 +702,15 @@ pub fn source_said(s: &atlas_api::Source) -> String {
     use atlas_api::Source;
     match s {
         Source::Freebsd { file, line, .. } => format!("FreeBSD, {file}:{line}"),
-        Source::Reading { image, at } => format!("{image}, {at}"),
-        Source::CallSite { image, at } => format!("a call site in {image}, {at}"),
+        Source::Reading { corpus, image, at } => {
+            format!("{}, {at}", image_in(corpus.as_deref(), image))
+        }
+        Source::CallSite { corpus, image, at } => {
+            format!(
+                "a call site in {}, {at}",
+                image_in(corpus.as_deref(), image)
+            )
+        }
         Source::Measurement { fact } => plain(fact),
         Source::ConsoleRun { run } => format!("console run {run}"),
         Source::SonyString { image, text, .. } => format!("a string in {image}: {text}"),

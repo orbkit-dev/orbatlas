@@ -270,3 +270,51 @@ pub fn corpus_image(
 pub fn is_corpus_image(measured: &Value) -> bool {
     measured["image"]["corpus"].is_string()
 }
+
+/// ATL-84: the code of the image at `path` (a decrypted SELF or a plain ELF): each executable
+/// segment's `[start, end)` at load base 0, as the loader lays it out for the measurement and the
+/// code view (`atlas_probe::Module`), the addresses a call site and a line of its code are given
+/// at. Nothing of the image is kept.
+pub fn image_code(path: &Path) -> Result<Vec<(u64, u64)>, String> {
+    let raw = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let elf = atlas_image::sce::unwrap_self(raw)?;
+    let image = atlas_image::sce::SceImage::parse(&elf).map_err(|e| e.to_string())?;
+    let module =
+        atlas_probe::Module::parse_with(&elf, &image.load_spec()).map_err(|e| e.to_string())?;
+    Ok(module
+        .segments
+        .iter()
+        .filter(|s| s.executable)
+        .map(|s| (s.vaddr, s.vaddr.saturating_add(s.memsz)))
+        .collect())
+}
+
+/// ATL-84: every caller corpus of `platform` the store at `store` holds, by id, as the caller
+/// sweep finds them ([`crate::xrefs::sources`]): each directory of `<store>/<platform>/callers`,
+/// by name.
+pub fn corpus_ids(store: &Path, platform: &str) -> Vec<String> {
+    let mut ids: Vec<String> = std::fs::read_dir(corpora_dir(store, platform))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// ATL-84: the images of the caller corpus `corpus` of `platform` in the store at `store`, each by
+/// its path below the corpus's root, as the sweep lists them ([`crate::ceilings::Corpus::scan`]);
+/// `None` where the store holds no such corpus.
+pub fn corpus_images(store: &Path, platform: &str, corpus: &str) -> Option<Vec<String>> {
+    if corpus.is_empty() || corpus.contains('/') || corpus == "." || corpus == ".." {
+        return None;
+    }
+    let root = corpora_dir(store, platform).join(corpus);
+    if !root.is_dir() {
+        return None;
+    }
+    let scanned = crate::ceilings::Corpus::scan(&root, corpus).ok()?;
+    Some(scanned.images.iter().map(|p| scanned.label(p)).collect())
+}

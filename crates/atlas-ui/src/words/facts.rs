@@ -9,7 +9,7 @@ use atlas_api::{
     Registers, Step, StepRef, StepState, StepTake, StructurePart, UseKind, Way, Where,
 };
 
-use super::{argument, cap, plain};
+use super::{argument, cap, image_in, plain};
 
 /// `n` and its noun, singular or plural: `1 argument`, `2 arguments`.
 fn count(n: u64, one: &str, many: &str) -> String {
@@ -204,8 +204,18 @@ pub fn by(b: &By) -> String {
         }
         By::SonyString { text, image } => format!("a string in {image}: \u{201c}{text}\u{201d}"),
         By::Run { run } => format!("console run {run}"),
-        By::CallSite { image, at } => format!("a call site in {image} at {at}"),
-        By::Reading { image, at } => format!("code you read, {image} at {at}"),
+        By::CallSite { corpus, image, at } => {
+            format!(
+                "a call site in {} at {at}",
+                image_in(corpus.as_deref(), image)
+            )
+        }
+        By::Reading { corpus, image, at } => {
+            format!(
+                "code you read, {} at {at}",
+                image_in(corpus.as_deref(), image)
+            )
+        }
         By::Measured => "what the code shows".into(),
         By::KnownName { firmware } => match firmware {
             Some(f) => {

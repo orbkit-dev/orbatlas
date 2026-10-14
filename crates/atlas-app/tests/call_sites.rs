@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use atlas_api::{
     Action, Atlas, CallAt, CallSites, Command, CorpusImage, CorpusKind, CustomizeLocal, Edit,
-    Followed, FunctionId, LocalId, NotReached, SiteKind, SiteRecord, SiteSource, Source, Subject,
-    TokenAt, View,
+    Followed, FormFor, FunctionId, LocalId, NotReached, SiteKind, SiteRecord, SiteSource, Source,
+    Subject, TokenAt, View,
 };
 use atlas_app::api::App;
 use atlas_app::tiny;
@@ -203,6 +203,7 @@ fn a_titles_caller_is_decompiled_when_asked_and_read_only(app: &mut App) {
             ty: "int".into(),
             array: None,
             source: Source::Reading {
+                corpus: None,
                 image: "eboot.bin".into(),
                 at: format!("{:#x}", c.address),
             },
@@ -419,7 +420,225 @@ fn the_call_sites_of_a_function() {
     a_titles_caller_is_decompiled_when_asked_and_read_only(&mut app);
     a_call_of_the_titles_own_function_is_followed_in_its_image(&app);
     a_call_of_an_import_is_followed_into_the_projects_library(&app);
+    the_source_form_offers_the_titles_sites_in_their_corpus(&app);
+    a_source_in_the_title_is_held_to_the_store(&app);
+    let at = titles_site(&app).at;
     drop(app);
+    check_holds_a_corpus_source_to_the_store(&dir, at);
     a_site_left_out_is_listed_with_why(&dir);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The form of sceTinyTakesPath's return type, which takes a call site.
+fn returns_form() -> FormFor {
+    FormFor::Part {
+        function: f(tiny::TINY_PAGE),
+        part: "returns".into(),
+    }
+}
+
+/// A site of the title's that a run reached.
+fn titles_site(app: &App) -> atlas_api::CallSite {
+    of(&sites(app, tiny::TINY_PAGE), &title())
+        .iter()
+        .find(|x| matches!(x.record, SiteRecord::Reached { .. }))
+        .expect("a site of the title reached")
+        .clone()
+}
+
+/// ATL-84: the source form offers each site of the title as a ready call site with its corpus,
+/// its image and the call's address. The control: a site of a library of the store names no
+/// corpus.
+fn the_source_form_offers_the_titles_sites_in_their_corpus(app: &App) {
+    let form = app
+        .source_form(app.revision(), &returns_form())
+        .unwrap_or_else(|r| panic!("{r}"));
+    let sites = form
+        .kinds
+        .iter()
+        .find(|k| k.kind == "call-site")
+        .and_then(|k| k.level.as_ref())
+        .expect("the call sites offered");
+    let site = titles_site(app);
+    let titled = sites
+        .choices
+        .iter()
+        .find(|c| {
+            c.set.get("at") == Some(&format!("{:#x}", site.at))
+                && c.set.get("image").map(String::as_str) == Some("eboot.bin")
+        })
+        .unwrap_or_else(|| panic!("the title's site {:#x} offered: {sites:?}", site.at));
+    assert_eq!(
+        Some(&tiny::TINY_TITLE.to_string()),
+        titled.set.get("corpus")
+    );
+    assert_eq!(Some(&"eboot.bin".to_string()), titled.set.get("image"));
+    // The control: a library's site names its image and no corpus.
+    let library = sites
+        .choices
+        .iter()
+        .find(|c| {
+            c.set
+                .get("image")
+                .is_some_and(|i| i.starts_with(tiny::TINY_CALLER))
+        })
+        .expect("a site of libSceTinyCaller offered");
+    assert_eq!(None, library.set.get("corpus"));
+}
+
+/// The check of a pick of the returns step's form.
+fn checked(app: &App, pick: &[(&str, &str)]) -> atlas_api::Checked {
+    let ask = atlas_api::CheckAsk {
+        of: returns_form(),
+        pick: pick
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+        also: Vec::new(),
+    };
+    app.check_source(app.revision(), &ask)
+        .unwrap_or_else(|r| panic!("{r}"))
+}
+
+/// ATL-84: a reading in the title's eboot.bin at a call's address is accepted, labelled with its
+/// title, its names/ line naming the corpus; the store's refusals, each on its field: a corpus it
+/// does not hold, an image not in the title, an address in no code of the image. The control is
+/// the accepted one.
+fn a_source_in_the_title_is_held_to_the_store(app: &App) {
+    let at = format!("{:#x}", titles_site(app).at);
+    let good = checked(
+        app,
+        &[
+            ("kind", "reading"),
+            ("corpus", tiny::TINY_TITLE),
+            ("image", "eboot.bin"),
+            ("at", &at),
+        ],
+    );
+    assert_eq!(None, good.refused, "{good:?}");
+    let cited = good.cited.expect("cited");
+    assert_eq!(format!("reading CUSA99999 eboot.bin {at}"), cited.label);
+    assert!(
+        good.line
+            .as_deref()
+            .is_some_and(|l| l.contains("\"corpus\": \"cusa-99999\"")),
+        "{:?}",
+        good.line
+    );
+    for (corpus, image, address, field) in [
+        ("cusa-00000", "eboot.bin", at.as_str(), "corpus"),
+        (
+            tiny::TINY_TITLE,
+            "sce_module/libc.prx",
+            at.as_str(),
+            "image",
+        ),
+        (tiny::TINY_TITLE, "eboot.bin", "0xfffffff0", "at"),
+    ] {
+        let bad = checked(
+            app,
+            &[
+                ("kind", "reading"),
+                ("corpus", corpus),
+                ("image", image),
+                ("at", address),
+            ],
+        );
+        let refused = bad
+            .refused
+            .unwrap_or_else(|| panic!("{corpus} {image} {address} accepted"));
+        assert_eq!(field, refused.field, "{refused:?}");
+    }
+}
+
+/// tiny's names file with `source` added to sceTinyTakesPath's, written beside the project and
+/// checked against the store (or with none): the exit code and what it says.
+fn check_with(dir: &Path, source: serde_json::Value, store: bool) -> (i32, String) {
+    let repo = dir.join(tiny::REPO);
+    let text = std::fs::read_to_string(repo.join(format!("names/{}.yaml", tiny::TINY)))
+        .expect("tiny's names");
+    let mut doc = atlas_choices::names::read(&text).expect("reads");
+    let entry = doc["functions"]
+        .as_array_mut()
+        .and_then(|l| l.iter_mut().find(|e| e["function"] == tiny::TINY_PAGE))
+        .expect("sceTinyTakesPath named");
+    if entry.get("sources").is_none() {
+        entry["sources"] = serde_json::json!([]);
+    }
+    entry["sources"]
+        .as_array_mut()
+        .expect("its sources")
+        .push(source);
+    let path = dir.join("corpus-source.yaml");
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).expect("written");
+    let check = atlas_app::commands::check::Check {
+        positional: vec![
+            path.display().to_string(),
+            repo.join(format!("measured/{}.json", tiny::TINY))
+                .display()
+                .to_string(),
+        ],
+        store: Some(dir.join("store")),
+        no_store: !store,
+        ..Default::default()
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = atlas_app::commands::check::check(
+        &check,
+        &support::settings(),
+        &mut atlas_app::commands::Io {
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    (
+        code,
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err)
+        ),
+    )
+}
+
+/// ATL-84: `check` holds a source read in the title to the store: at a call's address `at` in its
+/// eboot.bin it passes (the control); a corpus the store does not hold is `unknown-corpus`, an
+/// image not in it `image-not-in-corpus`, an address in no code of it `address-not-in-code`.
+/// Without the store the same unknown corpus is said not verified, pending, and passes: neither
+/// passed unsaid nor refused for want of a store.
+fn check_holds_a_corpus_source_to_the_store(dir: &Path, at: u64) {
+    let at = format!("{at:#x}");
+    let site = |corpus: &str, image: &str, at: &str| {
+        serde_json::json!({"for": ["function"], "kind": "call-site", "corpus": corpus,
+                           "image": image, "at": at})
+    };
+    let (code, said) = check_with(dir, site(tiny::TINY_TITLE, "eboot.bin", &at), true);
+    assert_eq!(0, code, "{said}");
+    assert!(!said.contains("corpus-source-not-verified"), "{said}");
+    for (corpus, image, address, refusal) in [
+        ("cusa-00000", "eboot.bin", at.as_str(), "unknown-corpus"),
+        (
+            tiny::TINY_TITLE,
+            "sce_module/libc.prx",
+            at.as_str(),
+            "image-not-in-corpus",
+        ),
+        (
+            tiny::TINY_TITLE,
+            "eboot.bin",
+            "0xfffffff0",
+            "address-not-in-code",
+        ),
+    ] {
+        let (code, said) = check_with(dir, site(corpus, image, address), true);
+        assert_eq!(1, code, "{said}");
+        assert!(said.contains(&format!(": {refusal}: ")), "{said}");
+    }
+    let (code, said) = check_with(dir, site("cusa-00000", "eboot.bin", &at), false);
+    assert_eq!(0, code, "{said}");
+    assert!(
+        said.contains("pending: corpus-source-not-verified: cusa-00000 eboot.bin"),
+        "{said}"
+    );
+    assert!(!said.contains("unknown-corpus"), "{said}");
 }

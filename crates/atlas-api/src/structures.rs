@@ -95,6 +95,7 @@ impl ImageStructure {
             .min();
         let at = first.unwrap_or_else(|| self.instances.first().map_or(0, |i| i.at) + offset);
         Source::Reading {
+            corpus: None,
             image: self.image.clone(),
             at: format!("{at:#x}"),
         }

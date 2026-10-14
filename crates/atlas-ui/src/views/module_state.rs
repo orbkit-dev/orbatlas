@@ -1432,6 +1432,7 @@ impl ModuleStateView {
                 return;
             }
             None => Source::Reading {
+                corpus: None,
                 image: d.image.clone(),
                 at: format!("{:#x}", range.start),
             },

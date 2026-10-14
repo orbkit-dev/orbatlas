@@ -87,8 +87,7 @@ impl Workbench {
         }
         let function = self.shown_address(shown).map_err(FieldRefusal::whole)?;
         let (source, _) =
-            self.session
-                .source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
+            self.held_source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
         let (named, taken) = self
             .session
             .shown_annotations()

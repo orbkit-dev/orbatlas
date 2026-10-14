@@ -62,7 +62,9 @@ so: **FreeBSD** (a page, or a line of one), **you** (the line selected in the co
 typed) or **measured** (a console run, a string in Sony's image, a call site, where an argument
 goes, a measured fact). The card chosen shows what is already on the function first, with what each
 backs, then a new one of its kind. While the line selected in the code is the reading, selecting
-another line takes its address. **It backs** ticks the other parts the same source backs, and
+another line takes its address. A line of a title's or Sony's application (a corpus caller opened from
+**Call sites**) is read in that corpus's image, and the card says so ([Call sites](code.md#call-sites)).
+The call-site card lists every call site of the function, a corpus's with its corpus. **It backs** ticks the other parts the same source backs, and
 **Will be recorded as** says what the check makes of the pick, its *names/* line on request; a
 pick refused is said beside the field it is about. **Use this source** (Enter) keeps the pick for
 the edit, **Cancel** (Esc) drops it; while the panel is open the edit waits for one of the two.

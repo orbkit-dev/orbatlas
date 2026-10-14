@@ -317,9 +317,7 @@ impl Workbench {
                 "a library nothing measures is read-only: its names/ is not this session's",
             ));
         }
-        let (source, _) = self
-            .session
-            .source_of("name", &[], pick, &self.quote_address(shown))?;
+        let (source, _) = self.held_source_of("name", &[], pick, &self.quote_address(shown))?;
         let (nid, library) = object;
         let ty = ty.map(str::trim).filter(|t| !t.is_empty());
         let stands = self
@@ -357,8 +355,7 @@ impl Workbench {
             ));
         }
         let (source, _) =
-            self.session
-                .source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
+            self.held_source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
         let stands = self
             .session
             .set_global_instance(at, structure, name, count)

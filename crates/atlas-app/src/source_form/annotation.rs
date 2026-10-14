@@ -27,7 +27,7 @@ impl Session {
         &self,
         what: &AnnotationPart,
         nid: Option<&str>,
-        callers: Result<Vec<(String, String, u64)>, String>,
+        callers: Result<Vec<SiteOffer>, String>,
     ) -> Form {
         let part = what.part;
         let kinds = KINDS

@@ -919,6 +919,7 @@ pub fn stale_jobs() -> Vec<atlas_api::Job> {
 fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
     let mut app = open(scratch, settings)?;
     let reading = Source::Reading {
+        corpus: None,
         image: "libSceTiny.sprx".into(),
         at: "0x0".into(),
     };

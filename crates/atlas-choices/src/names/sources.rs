@@ -25,8 +25,12 @@ pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-stri
 /// match of a FreeBSD page, `freebsd_page` (ps4-abi decision-40).
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
-    "for", "key", "kind", "fact", "image", "at", "text", "commit", "run", "chain", "note",
+    "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain", "note",
 ];
+/// ATL-84: the kinds of source that may name a caller corpus, `corpus`, beside their image: a line
+/// read, or a call site, in a title's or Sony's application. Its id is the store's
+/// (`<store>/<platform>/callers/<id>`), its image a path below the corpus's root.
+pub const CORPUS_KINDS: &[&str] = &["reading", "call-site"];
 
 /// Each source on `entry` as a line a header's reader can follow: what it backs, its kind, and where
 /// to look (ps4-abi decision-18). A person's `freebsd_page` is among them: it chooses the header's `.Nd`
@@ -63,7 +67,25 @@ pub fn describe_source(s: &Value) -> String {
     let of = s["key"]
         .as_str()
         .map_or_else(String::new, |k| format!(" of {k}"));
-    format!("{}{of}: {kind} {}", parts.join(" and "), detail.join(" "))
+    // ATL-84: a line read in a caller corpus says which corpus its image is of.
+    let corpus = s["corpus"]
+        .as_str()
+        .map_or_else(String::new, |c| format!(" in corpus {c}"));
+    format!(
+        "{}{of}: {kind} {}{corpus}",
+        parts.join(" and "),
+        detail.join(" ")
+    )
+}
+
+/// The prefix a typed image takes in a caller corpus: `corpus:<id>/<image>`, as the code view
+/// names a corpus image (ATL-84).
+const CORPUS_PREFIX: &str = "corpus:";
+
+/// `corpus:<id>/<image>` read as the corpus and the image, where `typed` is one.
+pub fn corpus_image(typed: &str) -> Option<(&str, &str)> {
+    let (corpus, image) = typed.strip_prefix(CORPUS_PREFIX)?.split_once('/')?;
+    (!corpus.is_empty() && !image.is_empty()).then_some((corpus, image))
 }
 
 /// A source as a person types it, backing `parts`: the kind, then its keys in [`SOURCE_KINDS`]'
@@ -92,6 +114,15 @@ pub fn parse_source(parts: &[&str], text: &str) -> Result<Value, String> {
         };
         if value.trim().is_empty() {
             return Err(format!("a {kind} source is: {kind} {}", keys.join(" ")));
+        }
+        // ATL-84: an image of a caller corpus is typed `corpus:<id>/<image>`.
+        if let Some((corpus, image)) = (*key == "image" && CORPUS_KINDS.contains(kind))
+            .then(|| corpus_image(value.trim()))
+            .flatten()
+        {
+            out.insert("corpus".into(), Value::from(corpus));
+            out.insert("image".into(), Value::from(image));
+            continue;
         }
         out.insert((*key).into(), Value::from(value.trim()));
     }
@@ -263,6 +294,38 @@ pub(super) fn check_entry_sources(
                     &here,
                     "bad-source",
                     format!("{address:?} is not an address: 0x followed by hex digits"),
+                );
+            }
+        }
+        // ATL-84: a reading or a call site in a caller corpus names the corpus, by the store's id.
+        // Whether the store holds it, its image and the address is `check`'s, which reads the
+        // store (atlas-app's `corpus_source`).
+        if let Some(corpus) = source.get("corpus") {
+            if !CORPUS_KINDS.contains(&kind) {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!(
+                        "a {kind} source names no corpus: only {} is read in a caller corpus",
+                        CORPUS_KINDS.join(" or ")
+                    ),
+                );
+            } else if !corpus.as_str().is_some_and(is_corpus_id) {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!("{corpus} is no corpus: the store's id of one, cusa-05952 or npxs"),
+                );
+            } else if source
+                .get("image")
+                .and_then(Value::as_str)
+                .is_some_and(|i| !is_image_below_corpus(i))
+            {
+                f.add(
+                    &here,
+                    "bad-source",
+                    "a corpus's image is its path below the corpus's root: eboot.bin, \
+                     sce_module/libc.prx",
                 );
             }
         }
@@ -676,4 +739,109 @@ pub(super) fn check_provenance(f: &mut Faults, names: &Map<String, Value>) {
             }
         }
     }
+}
+
+/// Whether `id` can be a caller corpus's id as the store files it (`cusa-05952`, `npxs`): one
+/// directory's name, of letters, digits, `-`, `_` and `.`.
+pub fn is_corpus_id(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && id != ".."
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// Whether `image` is a path below a corpus's root (`eboot.bin`, `NPXS20001/eboot.bin`): relative,
+/// each part named, none `..`.
+pub fn is_image_below_corpus(image: &str) -> bool {
+    !image.starts_with('/')
+        && image
+            .split('/')
+            .all(|p| !p.is_empty() && p != "." && p != "..")
+}
+
+/// ATL-84: `check`'s refusal of a source whose corpus the store does not hold.
+pub const UNKNOWN_CORPUS: &str = "unknown-corpus";
+/// ATL-84: of a source whose image is none of its corpus's images.
+pub const IMAGE_NOT_IN_CORPUS: &str = "image-not-in-corpus";
+/// ATL-84: of a source whose address lies in no code of its image (no executable segment).
+pub const ADDRESS_NOT_IN_CODE: &str = "address-not-in-code";
+/// ATL-84: what `check` says, pending, of a source in a corpus where it reads no store: not
+/// verified, neither passed nor refused.
+pub const CORPUS_NOT_VERIFIED: &str = "corpus-source-not-verified";
+
+/// A source of a names or annotations file read in a caller corpus: where it is in the file (as
+/// a fault about it is placed), its corpus, its image, and its address where it reads as one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorpusCited {
+    pub at: String,
+    pub corpus: String,
+    pub image: String,
+    pub address: Option<u64>,
+}
+
+/// Every source of `doc` (a names file, or an annotations file) of a [`CORPUS_KINDS`] kind that
+/// names a corpus, in the file's order: what `check` holds to the store. Its place is said as the
+/// check says a source's (`functions.sceFoo.sources[0]`, `functions.sceFoo.params[1].sources[0]`),
+/// an entry of another section by its index.
+pub fn corpus_sources(doc: &Map<String, Value>) -> Vec<CorpusCited> {
+    fn walk(v: &Value, at: &str, out: &mut Vec<CorpusCited>) {
+        let Some(map) = v.as_object() else {
+            return;
+        };
+        for (key, x) in map {
+            match x {
+                Value::Array(list) if key == "sources" => {
+                    for (j, s) in list.iter().enumerate() {
+                        let kind = s["kind"].as_str().unwrap_or("");
+                        let (Some(corpus), true) =
+                            (s["corpus"].as_str(), CORPUS_KINDS.contains(&kind))
+                        else {
+                            continue;
+                        };
+                        out.push(CorpusCited {
+                            at: format!("{at}.sources[{j}]"),
+                            corpus: corpus.to_string(),
+                            image: s["image"].as_str().unwrap_or("").to_string(),
+                            address: s["at"]
+                                .as_str()
+                                .and_then(|a| a.strip_prefix("0x"))
+                                .and_then(|h| u64::from_str_radix(h, 16).ok()),
+                        });
+                    }
+                }
+                Value::Array(list) => {
+                    for (j, y) in list.iter().enumerate() {
+                        walk(y, &format!("{at}.{key}[{j}]"), out);
+                    }
+                }
+                Value::Object(_) => walk(x, &format!("{at}.{key}"), out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (section, v) in doc {
+        match v {
+            Value::Array(list) => {
+                let named = match section.as_str() {
+                    "functions" => Some("function"),
+                    "structures" => Some("structure"),
+                    "objects" => Some("nid"),
+                    _ => None,
+                };
+                for (i, e) in list.iter().enumerate() {
+                    let at = match named.and_then(|k| e[k].as_str()) {
+                        Some(n) => format!("{section}.{n}"),
+                        None => format!("{section}[{i}]"),
+                    };
+                    walk(e, &at, &mut out);
+                }
+            }
+            Value::Object(_) => walk(v, section, &mut out),
+            _ => {}
+        }
+    }
+    out
 }

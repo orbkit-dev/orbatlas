@@ -630,3 +630,104 @@ fn the_return_type_step_offers_the_library_s_families_as_types() {
     h.run_steps(4);
     assert!(!has(&h, "It returns clockid"));
 }
+
+/// A site of sceTinyTakesPath in the synthetic title, as the recording's Call sites lists it: its
+/// caller (a function of `corpus:cusa-99999/eboot.bin`) and the call's address.
+fn titles_caller() -> (FunctionId, u64) {
+    let fake = Fake::tiny();
+    let a: &dyn atlas_api::Atlas = &fake;
+    let s = a
+        .call_sites(a.revision(), &named("sceTinyTakesPath"))
+        .expect("recorded");
+    s.groups
+        .iter()
+        .filter(|g| matches!(g.source, atlas_api::SiteSource::Corpus { .. }))
+        .flat_map(|g| &g.sites)
+        .find_map(|x| Some((x.opens.clone()?, x.at)))
+        .expect("a site of the title in a function")
+}
+
+/// A line of `function`'s code at `address`, as the code view selects one.
+fn line_at(function: FunctionId, address: u64) -> atlas_ui::LineAt {
+    atlas_ui::LineAt {
+        function,
+        view: atlas_api::View::Listing,
+        line: 0,
+        address: Some(address),
+    }
+}
+
+/// The form of the return type step of `name`, as the step card asks it.
+fn returns_form(name: &str) -> atlas_api::FormFor {
+    atlas_api::FormFor::Part {
+        function: named(name),
+        part: "returns".into(),
+    }
+}
+
+/// ATL-84: a line of a title's caller cited for a step writes the corpus, its image and the
+/// line's address, never the library's image. The control: a line of the library's own code
+/// writes the library's image and no corpus.
+#[test]
+fn a_line_of_a_titles_caller_is_cited_in_its_corpus() {
+    use atlas_ui::components::source::SourceChoice;
+    let fake = Fake::tiny();
+    let atlas: &dyn atlas_api::Atlas = &fake;
+    let (caller, at) = titles_caller();
+    let of = returns_form(NO_ARGUMENTS);
+    let mut c = SourceChoice::new(of.clone(), None);
+    assert_eq!(Ok(true), c.cite(atlas, &line_at(caller.clone(), at)));
+    let pick = c.panel_pick().expect("a pick");
+    assert_eq!(Some("reading"), pick.get("kind").map(String::as_str));
+    assert_eq!(Some("cusa-99999"), pick.get("corpus").map(String::as_str));
+    assert_eq!(Some("eboot.bin"), pick.get("image").map(String::as_str));
+    assert_eq!(Some(format!("{at:#x}")), pick.get("at").cloned());
+    assert_eq!(
+        Ok(atlas_api::Source::Reading {
+            corpus: Some("cusa-99999".into()),
+            image: "eboot.bin".into(),
+            at: format!("{at:#x}"),
+        }),
+        atlas_api::Source::from_pick(&pick)
+    );
+    // The control: a line of the library's own code.
+    let mut own = SourceChoice::new(of, None);
+    assert_eq!(
+        Ok(true),
+        own.cite(atlas, &line_at(named(NO_ARGUMENTS), 0x10))
+    );
+    let pick = own.panel_pick().expect("a pick");
+    assert_eq!(None, pick.get("corpus"));
+    assert_eq!(
+        Some("libSceTiny.sprx"),
+        pick.get("image").map(String::as_str)
+    );
+}
+
+/// ATL-84, by the step card: a line of a title's caller cited for the returns step opens the
+/// source panel with the title's image chosen, said as where the line is read. The control: a
+/// line of the function's own code cited shows no title's image.
+#[test]
+fn the_source_panel_says_a_cited_line_of_a_title_is_read_in_it() {
+    let (caller, at) = titles_caller();
+    let row = atlas_ui::words::corpus_row(&atlas_api::CorpusImage {
+        corpus: "cusa-99999".into(),
+        image: "eboot.bin".into(),
+    });
+    let cite = |line: atlas_ui::LineAt| {
+        let mut h = harness(NO_ARGUMENTS);
+        h.get_by_role_and_label(Role::Button, "step returns")
+            .click();
+        h.run_steps(4);
+        h.state_mut().sel.cite = Some(line);
+        h.run_steps(6);
+        h
+    };
+    let h = cite(line_at(caller, at));
+    let open = |h: &H| has(h, "Use this source");
+    assert!(open(&h), "the source panel is open");
+    assert!(has(&h, &row), "the title's image is not said");
+    let h = cite(line_at(named(NO_ARGUMENTS), 0x10));
+    assert!(open(&h), "the source panel is open");
+    assert!(!has(&h, &row), "the control: the library's line");
+}

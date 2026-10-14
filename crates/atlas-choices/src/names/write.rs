@@ -75,7 +75,7 @@ pub(super) const BINDING_ORDER: &[&str] = &[
     "note",
 ];
 pub(super) const SOURCE_ORDER: &[&str] = &[
-    "for", "key", "kind", "fact", "commit", "image", "at", "text", "run", "chain", "note",
+    "for", "key", "kind", "fact", "commit", "corpus", "image", "at", "text", "run", "chain", "note",
 ];
 
 pub(super) fn ordered<'m>(

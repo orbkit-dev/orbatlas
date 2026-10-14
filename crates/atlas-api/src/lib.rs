@@ -387,8 +387,14 @@ pub struct SourceLine {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Source {
-    /// Code I read: an address of Sony's image.
-    Reading { image: String, at: String },
+    /// Code I read: an address of Sony's image, or of an image of a caller corpus (`corpus`, its
+    /// id: `cusa-05952`), where the line was read in a title's or Sony's application.
+    Reading {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corpus: Option<String>,
+        image: String,
+        at: String,
+    },
     /// A line of a pinned FreeBSD tree: the tree's commit, the file and its line.
     Freebsd {
         commit: String,
@@ -403,23 +409,45 @@ pub enum Source {
         at: String,
         text: String,
     },
-    /// A caller's call site.
-    CallSite { image: String, at: String },
+    /// A caller's call site, in the corpus `corpus` where it lies in one.
+    CallSite {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corpus: Option<String>,
+        image: String,
+        at: String,
+    },
     /// The chain an argument follows, written out.
     ArgumentFlow { chain: String },
     /// A measurement's fact (types only).
     Measurement { fact: String },
 }
 
+/// An image as a source's words name it: `eboot.bin`, or `corpus:cusa-05952/eboot.bin` in a
+/// corpus, as [`CorpusImage::library`] names it (names/'s typed source reads it back).
+pub fn in_corpus(corpus: Option<&str>, image: &str) -> String {
+    match corpus {
+        Some(c) => CorpusImage {
+            corpus: c.to_string(),
+            image: image.to_string(),
+        }
+        .library(),
+        None => image.to_string(),
+    }
+}
+
 impl Source {
     /// In words, as serve cites it.
     pub fn words(&self) -> String {
         match self {
-            Source::Reading { image, at } => format!("reading {image} {at}"),
+            Source::Reading { corpus, image, at } => {
+                format!("reading {} {at}", in_corpus(corpus.as_deref(), image))
+            }
             Source::Freebsd { commit, file, line } => format!("freebsd {commit} {file}:{line}"),
             Source::ConsoleRun { run } => format!("console-run {run}"),
             Source::SonyString { image, at, text } => format!("sony-string {image} {at} {text}"),
-            Source::CallSite { image, at } => format!("call-site {image} {at}"),
+            Source::CallSite { corpus, image, at } => {
+                format!("call-site {} {at}", in_corpus(corpus.as_deref(), image))
+            }
             Source::ArgumentFlow { chain } => format!("argument-flow {chain}"),
             Source::Measurement { fact } => format!("measured: {fact}"),
         }
@@ -1465,6 +1493,7 @@ mod tests {
     #[test]
     fn a_source_serialises_as_serve_s_pick() {
         let reading = Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "0x4".into(),
         };

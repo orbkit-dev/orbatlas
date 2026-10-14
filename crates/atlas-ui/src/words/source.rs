@@ -111,11 +111,11 @@ pub fn pick_words(pick: &Pick) -> String {
     let kind = pick.get("kind").map(String::as_str).unwrap_or("");
     let at = |k: &str| pick.get(k).cloned().unwrap_or_default();
     match kind {
-        "reading" => format!("code you read: {} {}", at("image"), at("at")),
+        "reading" => format!("code you read: {} {}", pick_image(pick), at("at")),
         "freebsd" => format!("FreeBSD's {}:{}", at("file"), at("line")),
         "console-run" => format!("a console run: {}", at("run")),
         "sony-string" => format!("a string in {}: {}", at("image"), at("text")),
-        "call-site" => format!("a call site: {} {}", at("image"), at("at")),
+        "call-site" => format!("a call site: {} {}", pick_image(pick), at("at")),
         "argument-flow" => format!("where the argument goes: {}", at("chain")),
         "measurement" => format!("measured: {}", at("fact")),
         other => plain(other),
@@ -142,6 +142,43 @@ pub const PICK_FIRST: &str = "pick a source first";
 pub const FIX_FIRST: &str = "fix what is refused first";
 /// Why an edit waits while its source panel is open.
 pub const PANEL_OPEN: &str = "the source panel is open: Use this source, or Cancel it, first";
+
+/// ATL-84: an image a source names, with the title or the applications it is of where it lies in
+/// a caller corpus: `libSceTiny.sprx`, `eboot.bin of CUSA05952`, `NPXS20001/eboot.bin of Sony's
+/// applications`.
+pub fn image_in(corpus: Option<&str>, image: &str) -> String {
+    use atlas_api::CorpusKind;
+    match corpus.map(CorpusKind::of) {
+        None => image.to_string(),
+        Some(CorpusKind::Title { title }) => format!("{image} of {title}"),
+        Some(CorpusKind::Sony) => format!("{image} of Sony's applications"),
+        Some(CorpusKind::Other { id }) => format!("{image} of the corpus {id}"),
+    }
+}
+
+/// The image a pick names, as [`image_in`] says it.
+fn pick_image(pick: &Pick) -> String {
+    image_in(
+        pick.get("corpus").map(String::as_str),
+        pick.get("image").map_or("", String::as_str),
+    )
+}
+
+/// ATL-84: why a line of a caller corpus's code cannot be cited for a form that takes no reading.
+pub fn no_corpus_reading(c: &atlas_api::CorpusImage) -> String {
+    format!(
+        "This source takes no code you read, so a line of {} cannot be cited for it.",
+        image_in(Some(&c.corpus), &c.image)
+    )
+}
+
+/// ATL-84: the reading's image row where its line was taken from a caller corpus's code.
+pub fn corpus_row(c: &atlas_api::CorpusImage) -> String {
+    format!(
+        "{}, where the line is read (read only)",
+        image_in(Some(&c.corpus), &c.image)
+    )
+}
 
 #[cfg(test)]
 mod tests {

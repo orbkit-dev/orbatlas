@@ -774,6 +774,7 @@ fn an_edit_of_a_taken_part_makes_the_entry_this_platform_s_own() {
         part: atlas_api::Part::Name,
         text: to.into(),
         source: atlas_api::Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "0x0".into(),
         },

@@ -158,6 +158,7 @@ mod tests {
     #[test]
     fn an_origin_is_the_source_s_kind() {
         let reading = Source::Reading {
+            corpus: None,
             image: "libSceTiny.sprx".into(),
             at: "0x4".into(),
         };

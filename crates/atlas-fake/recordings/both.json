@@ -47238,18 +47238,20 @@
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_0 0x4 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x4",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_30 0x45 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x45",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
@@ -47793,18 +47795,20 @@
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_0 0x4 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x4",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_30 0x45 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x45",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
@@ -48120,18 +48124,20 @@
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_0 0x4 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x4",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_30 0x45 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x45",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
@@ -48446,18 +48452,20 @@
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_0 0x4 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x4",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_30 0x45 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x45",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
@@ -60187,18 +60195,20 @@
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_0 0x4 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x4",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_30 0x45 call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x45",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
@@ -62414,9 +62424,10 @@
                     },
                     {
                       "label": "● run cusa-99999 eboot.bin fn_30 0x3a call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x3a",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null
@@ -62587,9 +62598,10 @@
                     },
                     {
                       "label": "○     cusa-99999 eboot.bin fn_60 0x6e call",
-                      "detail": null,
+                      "detail": "in the corpus cusa-99999: its image and the call's address",
                       "set": {
                         "at": "0x6e",
+                        "corpus": "cusa-99999",
                         "image": "eboot.bin"
                       },
                       "next": null

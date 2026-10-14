@@ -288,8 +288,7 @@ impl Workbench {
             None => None,
             Some(_) => {
                 let (mut source, _) =
-                    self.session
-                        .source_of("type", &[], pick, &self.quote_address(shown))?;
+                    self.held_source_of("type", &[], pick, &self.quote_address(shown))?;
                 source["for"] = serde_json::json!(["prototype"]);
                 Some(source)
             }

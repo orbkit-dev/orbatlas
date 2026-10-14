@@ -1052,6 +1052,7 @@ fn freebsd_384() -> Source {
 /// The reading of `c`'s own address, which the edits of it cite.
 fn reading_of(c: &atlas_api::FunctionC) -> Source {
     Source::Reading {
+        corpus: None,
         image: format!("{}.sprx", c.function.library),
         at: format!("{:#x}", c.address),
     }
@@ -1191,6 +1192,7 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
         let (start, end) = (*start, *end);
         let size = end - start;
         let source = Source::Reading {
+            corpus: None,
             image: d.image.clone(),
             at: format!("{start:#x}"),
         };
@@ -1321,6 +1323,7 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
                         param: None,
                         text: typed::DOC.into(),
                         source: Source::Reading {
+                            corpus: None,
                             image: image.clone(),
                             at: "zz".into(),
                         },
@@ -1395,6 +1398,7 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
                 function: at.function.clone(),
                 ty: ty.clone(),
                 source: Source::Reading {
+                    corpus: None,
                     image: format!("{}.sprx", at.function.library),
                     at: format!("{address:#x}"),
                 },
@@ -1910,6 +1914,7 @@ fn annotation_commands(
         .map(|(g, _)| g.clone())
         .ok_or("no function")?;
     let data = |at: &str| Source::Reading {
+        corpus: None,
         image: "libSceTiny.sprx".into(),
         at: at.into(),
     };
@@ -2097,6 +2102,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
             value: 16,
             name: "SCE_CLOCK_EXAMPLE".into(),
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },
@@ -2117,6 +2123,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
                 param: 0,
             },
             source: Source::Reading {
+                corpus: None,
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },

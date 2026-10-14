@@ -483,6 +483,7 @@ pub fn take_edit(
     use crate::workbench::global_names::Takes;
     use atlas_api::Edit;
     let source = Source::Reading {
+        corpus: None,
         image: n.image.clone(),
         at: format!("{:#x}", n.at),
     };
@@ -557,6 +558,7 @@ pub fn label_take(
         address,
         name: n.name.clone(),
         source: Source::Reading {
+            corpus: None,
             image: n.image.clone(),
             at: format!("{:#x}", n.at),
         },

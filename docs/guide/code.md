@@ -212,6 +212,17 @@ families of names), so a game's C reads its `sce*` calls as you named them; its 
 locals stay the decompiler's. Its code is read from the store's corpus (`atlas-cli store
 add-callers`) and never leaves your machine.
 
+A line of a corpus caller can be **cited** as evidence for the step you are on, as any line of code
+can: right-click it for **Cite this line for the current step** (or select it while the source
+panel's *Code you read* is chosen). The source written names the corpus, its image and the line's
+address, `{"kind": "reading", "corpus": "cusa-99999", "image": "eboot.bin", "at": "0x3a"}`,
+and the panel says the image is the title's (*eboot.bin of CUSA99999, where the line is read*):
+never the library's image, whose address it is not. Nothing of the title's code is written, only
+where to look. The panel, and `check` after it, hold the source to the store: the corpus must be
+one the store holds, the image one of its images, the address in its code. A step whose source
+takes no code you read says that a title's line cannot be cited for it. A step that takes a call
+site offers each site of the list as one, its corpus with it.
+
 In a corpus caller, **Follow it** (from the token's menu, a click on the call's card, or the
 palette) goes where the call goes: a call of one of the image's own functions (`fn_<address>`)
 opens that function's C and assembly in the same image, read only, decompiled when it opens and
