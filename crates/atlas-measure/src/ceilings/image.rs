@@ -75,6 +75,8 @@ pub(super) fn sweep_image(
         .filter(|s| matches!(s.class, callsites::Class::Call | callsites::Class::Indirect))
         .map(|s| (s.at, image.imports[s.import].nid.clone()))
         .collect();
+    // ATL-86: each containing function's extent, which the reading after a call walks.
+    let extents: BTreeMap<u64, u64> = all_sites.iter().filter_map(|s| s.function).collect();
     let listed: Vec<(String, u64, Option<u64>)> = all_sites
         .into_iter()
         .filter(|s| s.class == callsites::Class::Call && wanted.contains(&s.import))
@@ -174,6 +176,14 @@ pub(super) fn sweep_image(
                 .get(&(function, plant, at))
                 .map(|c| c.iter().copied().collect())
                 .unwrap_or_default(),
+            compared: extents.get(&function).and_then(|end| {
+                atlas_probe::values::walk::after_call(
+                    &module,
+                    function,
+                    end.saturating_sub(function),
+                    at,
+                )
+            }),
         });
     }
     Ok(ImageSweep {

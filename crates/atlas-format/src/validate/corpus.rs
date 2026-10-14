@@ -143,6 +143,7 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
                 "usage",
                 "sdk_arms",
                 "call_constants",
+                "result_compares",
             ],
         ) else {
             continue;
@@ -156,6 +157,9 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
         }
         if let Some(u) = r.get("return_use") {
             c.return_use(&join(&at, "return_use"), u);
+        }
+        if let Some(v) = r.get("result_compares") {
+            c.result_compares(&join(&at, "result_compares"), v);
         }
         if let Some(u) = r.get("usage") {
             c.usage(&join(&at, "usage"), u, ids.as_ref());

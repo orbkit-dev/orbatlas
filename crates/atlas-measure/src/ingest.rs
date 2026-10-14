@@ -45,6 +45,7 @@ mod stack;
 mod structures;
 mod syscalls;
 mod uses;
+mod values;
 pub(crate) use caller_sdk::*;
 pub use callers::*;
 pub(crate) use constants::*;
@@ -61,6 +62,7 @@ use stack::*;
 pub use structures::*;
 use syscalls::*;
 use uses::*;
+use values::*;
 
 /// The sha256 of the sources that produce a number in the output, computed by `build.rs`. A content
 /// digest rather than a git revision, so a file regenerated at a later commit that changed nothing
@@ -926,6 +928,7 @@ fn measure_export(
     ioctl_facts(&mut record, &report, m.callees, None);
     use_facts(&mut record, &report);
     return_facts(&mut record, &report, export.address, export.size);
+    returned_values(&mut record, m.module, export, m.reader);
     floor_over_paths(&mut record, prober, export.address, base, m.callees)
         .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
     shape_facts(&mut record, m.module, m.image, export, m.library);
@@ -1717,6 +1720,7 @@ mod tests {
             shared: Vec::new(),
             neighbours: None,
             constants: Vec::new(),
+            compared: None,
         }
     }
 

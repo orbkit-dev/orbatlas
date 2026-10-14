@@ -23,6 +23,7 @@ mod file;
 mod function;
 mod gates;
 mod structure;
+mod values;
 pub use corpus::*;
 
 /// The versions this validator knows. A file naming any other is rejected, not read hopefully.

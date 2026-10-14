@@ -1781,3 +1781,81 @@ fn an_exported_object_has_its_size_or_says_why_not() {
     remove(&mut bad["objects"]["DDDDDDDDDDD"]["size"], "method");
     reject(&bad, "missing-method", "objects.DDDDDDDDDDD.size");
 }
+
+// --- ATL-86: the values a result takes -----------------------------------------------------------
+
+fn with_values() -> Value {
+    let mut doc = good();
+    doc["functions"][FN]["returned_values"] = json!({
+        "exits": [
+            {"at": "0x2650", "in": "0x2370", "value": "0xffffffea", "signed": -22, "bits": 32,
+             "set_at": "0x2646"},
+            {"at": "0x2660", "in": "0x2370", "none": "call", "set_at": "0x2655"},
+            {"at": "0x2670", "in": "0x2370", "none": "jump_out", "to": "0x9000"},
+            {"at": "0x2680", "in": "0x2370", "none": "entry"},
+        ],
+        "method": "m", "assumes": "a", "task": "ATL-86",
+    });
+    doc["functions"][FN]["callers"][0]["result_compared"] = json!({
+        "compared": [{"at": "0x3146", "register": "rax", "bits": 32, "value": "0x1", "signed": 1,
+                      "offset": "0x0",
+                      "jump": {"at": "0x3149", "condition": "je", "target": "0x3130"}}],
+        "ends": [{"end": "call", "at": "0x3141"}, {"end": "path_ends"}],
+        "complete": true,
+    });
+    doc["functions"][FN]["result_compares"] = json!({
+        "sites": 2, "unread": 0, "compared": 1, "switch": 0, "incomplete": 0,
+        "values": [{"value": "0x1", "signed": 1, "bits": 32, "sites": 1}],
+        "source": "2 call site(s)", "method": "m", "assumes": "a", "task": "ATL-86",
+    });
+    doc
+}
+
+/// ATL-86: a way out has its constant or says why none, never both; the constant's signed reading
+/// agrees with its bits; a compare's jump and ends are named; no count exceeds its sites. Each
+/// rejection's control is the accepted document.
+#[test]
+fn the_values_a_result_takes_are_values_and_where_never_a_meaning() {
+    accept(&with_values(), false);
+    let exit = |doc: &mut Value, i: usize, k: &str, v: Value| {
+        doc["functions"][FN]["returned_values"]["exits"][i][k] = v;
+    };
+    let mut doc = with_values();
+    exit(&mut doc, 0, "none", json!("call"));
+    reject(&doc, "bad-value", "returned_values.exits[0]");
+    let mut doc = with_values();
+    exit(&mut doc, 0, "signed", json!(4294967274i64));
+    reject(&doc, "bad-value", "returned_values.exits[0].signed");
+    let mut doc = with_values();
+    exit(&mut doc, 0, "bits", json!(24));
+    reject(&doc, "bad-value", "returned_values.exits[0].bits");
+    let mut doc = with_values();
+    exit(&mut doc, 1, "none", json!("unknown"));
+    reject(&doc, "bad-value", "returned_values.exits[1]");
+    let mut doc = with_values();
+    exit(&mut doc, 3, "set_at", json!("0x1"));
+    reject(&doc, "bad-value", "returned_values.exits[3].set_at");
+    let mut doc = with_values();
+    exit(&mut doc, 0, "meaning", json!("EINVAL"));
+    reject(&doc, "unknown-key", "returned_values.exits[0]");
+    let mut doc = with_values();
+    doc["functions"][FN]["callers"][0]["result_compared"]["compared"][0]["jump"]["condition"] =
+        json!("jz");
+    reject(
+        &doc,
+        "bad-value",
+        "result_compared.compared[0].jump.condition",
+    );
+    let mut doc = with_values();
+    doc["functions"][FN]["callers"][0]["result_compared"]["ends"][1]["at"] = json!("0x1");
+    reject(&doc, "bad-value", "result_compared.ends[1].at");
+    let mut doc = with_values();
+    doc["functions"][FN]["callers"][0]["result_compared"]["ends"] = json!([]);
+    reject(&doc, "empty-array", "result_compared.ends");
+    let mut doc = with_values();
+    doc["functions"][FN]["result_compares"]["values"][0]["sites"] = json!(2);
+    reject(&doc, "bad-value", "result_compares.values[0].sites");
+    let mut doc = with_values();
+    doc["functions"][FN]["result_compares"]["compared"] = json!(3);
+    reject(&doc, "bad-value", "result_compares.compared");
+}

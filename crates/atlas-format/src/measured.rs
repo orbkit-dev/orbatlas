@@ -291,6 +291,12 @@ pub struct Function {
     /// How the callers used the return value (ps4-abi ABI-28).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_use: Option<ReturnUse>,
+    /// The constants each way out of its code leaves in rax (ATL-86).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returned_values: Option<ReturnedValues>,
+    /// The constants its callers compare its result with (ATL-86).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_compares: Option<ResultCompares>,
     /// The errno-wrapper template (ps4-abi ABI-43, ABI-92).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errno_wrapper: Option<ErrnoWrapper>,
@@ -1000,6 +1006,121 @@ pub struct ReturnUse {
     pub method: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
+}
+
+/// The constants each way out of a function leaves in `rax`, read from its code (ATL-86).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReturnedValues {
+    #[serde(default)]
+    pub exits: Vec<ReturnExit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumes: Option<String>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// One way out of a function (ATL-86): a `ret` or a jump (`at`), in the code of the function
+/// starting at `function` (the function's own, or a tail callee's), with the constant it leaves
+/// (`value`, its low `bits` bits; `signed`; `set_at` the instruction that set it) or why none.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReturnExit {
+    pub at: String,
+    #[serde(rename = "in")]
+    pub function: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_at: Option<String>,
+    /// Why it leaves no constant: `entry`, `call`, `load`, `address`, `computed`, `other`, `paths`,
+    /// `indirect_jump`, `jump_out`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub none: Option<String>,
+    /// Where a jump out goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// Over a function's call sites, the constants the callers compare its result with (ATL-86).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ResultCompares {
+    /// The call sites read after the call.
+    #[serde(default)]
+    pub sites: u64,
+    /// Of those, how many compare the result with a constant at all.
+    #[serde(default)]
+    pub compared: u64,
+    #[serde(default)]
+    pub values: Vec<ComparedValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumes: Option<String>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// A constant the result is compared with, and at how many call sites.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ComparedValue {
+    pub value: String,
+    pub signed: i64,
+    pub bits: u8,
+    pub sites: u64,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// What one call site compares the result with (`callers[].result_compared`, ATL-86).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ResultCompared {
+    #[serde(default)]
+    pub compared: Vec<Compare>,
+    /// Where reading stopped, on each path: `{"end": "call", "at": …}`.
+    #[serde(default)]
+    pub ends: Vec<Value>,
+    /// Every path was read.
+    #[serde(default)]
+    pub complete: bool,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// One compare of a result with a constant: the instruction, the register it names and its
+/// width, the constant, what was taken off the result before it, and the jump reading its flags.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Compare {
+    pub at: String,
+    pub register: String,
+    pub bits: u8,
+    pub value: String,
+    pub signed: i64,
+    pub offset: String,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub jump: Nullable<Jump>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// A conditional jump: where, its mnemonic (`je`), and its target.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Jump {
+    pub at: String,
+    pub condition: String,
+    pub target: String,
 }
 
 /// The errno-wrapper template (ps4-abi ABI-43): the callee's result, or `0x80020000 | errno`.

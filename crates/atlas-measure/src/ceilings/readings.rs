@@ -170,3 +170,83 @@ pub(super) fn result_from_json(v: &serde_json::Value) -> Option<ResultUse> {
         _ => return None,
     })
 }
+
+/// What a caller compares a call's result with (ATL-86), as `measured/` and the cache write it:
+/// each compare (its instruction, the register and width it names, the constant, signed, and
+/// what was taken off the result before it, and the jump reading its flags), where the reading
+/// stopped on each path, and whether every path was read.
+pub fn compared_to_json(a: &AfterCall) -> serde_json::Value {
+    use atlas_probe::values::form::{gpr_name, mnemonic};
+    let hex = |v: u64| format!("{v:#x}");
+    serde_json::json!({
+        "compared": a.compared.iter().map(|c| serde_json::json!({
+            "at": hex(c.at),
+            "register": gpr_name(c.reg.gpr),
+            "bits": c.reg.bits,
+            "value": hex(c.value),
+            "signed": c.signed,
+            "offset": hex(c.offset),
+            "jump": c.jcc.map(|j| serde_json::json!({
+                "at": hex(j.at), "condition": mnemonic(j.cond), "target": hex(j.target),
+            })),
+        })).collect::<Vec<_>>(),
+        "ends": a.ends.iter().map(|e| match *e {
+            End::Overwritten { at } => serde_json::json!({"end": "overwritten", "at": hex(at)}),
+            End::Call { at } => serde_json::json!({"end": "call", "at": hex(at)}),
+            End::Switch { at } => serde_json::json!({"end": "switch", "at": hex(at)}),
+            End::Returned { at } => serde_json::json!({"end": "returned", "at": hex(at)}),
+            End::PathEnds => serde_json::json!({"end": "path_ends"}),
+        }).collect::<Vec<_>>(),
+        "complete": a.complete,
+    })
+}
+
+pub(super) fn compared_from_json(v: &serde_json::Value) -> Option<AfterCall> {
+    use atlas_probe::values::compared::{Branch, Compared};
+    use atlas_probe::values::form::{cond_of, gpr_of};
+    use atlas_probe::values::Reg;
+    let compared = v["compared"]
+        .as_array()?
+        .iter()
+        .map(|c| {
+            Some(Compared {
+                at: hex_u64(&c["at"])?,
+                reg: Reg {
+                    gpr: gpr_of(c["register"].as_str()?)?,
+                    bits: u8::try_from(c["bits"].as_u64()?).ok()?,
+                },
+                value: hex_u64(&c["value"])?,
+                signed: c["signed"].as_i64()?,
+                offset: hex_u64(&c["offset"])?,
+                jcc: match &c["jump"] {
+                    serde_json::Value::Null => None,
+                    j => Some(Branch {
+                        at: hex_u64(&j["at"])?,
+                        cond: cond_of(j["condition"].as_str()?)?,
+                        target: hex_u64(&j["target"])?,
+                    }),
+                },
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let ends = v["ends"]
+        .as_array()?
+        .iter()
+        .map(|e| {
+            let at = || hex_u64(&e["at"]);
+            Some(match e["end"].as_str()? {
+                "overwritten" => End::Overwritten { at: at()? },
+                "call" => End::Call { at: at()? },
+                "switch" => End::Switch { at: at()? },
+                "returned" => End::Returned { at: at()? },
+                "path_ends" => End::PathEnds,
+                _ => return None,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(AfterCall {
+        compared,
+        ends,
+        complete: v["complete"].as_bool()?,
+    })
+}

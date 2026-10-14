@@ -81,13 +81,14 @@ code says *Not this one: it hashes to a different code. Keep typing.*, and the b
 
 ### The return type
 
-The return type step rests on two measurements, both in its evidence ([The evidence](evidence.md)):
+The return type step rests on three measurements, all in its evidence ([The evidence](evidence.md)):
 what last wrote the return register in the function's own code (*It returns a 32-bit value.*), and
 how its callers use the result, counted over the call sites in the system modules and each corpus
 (*2 call sites, in system modules, read the result as 32 bits; none sign- or zero-extends it,
-none uses it as an address.*). Neither gives the type: a write is an
-instruction's width, a read the width one caller uses, so the type is a FreeBSD page's or yours,
-with its source.
+none uses it as an address.*). and the values it takes, read from the code: the constants its ways out leave and those its
+callers compare the result with (*The code returns -22 or 0.*). None gives the type: a write is an
+instruction's width, a read the width one caller uses, a value one that occurs, so the type is a
+FreeBSD page's or yours, with its source.
 
 ### A return type of a family of names
 

@@ -25,7 +25,12 @@ From top to bottom:
   or zero-extends it, none uses it as an address.*), each site named where it is
   seen, or *No call site reached shows how the result is used.* A read is the width that caller
   uses: it bounds the return from below and never gives its type, which the hover says with the
-  method. A FreeBSD page that agrees with the measurement shows the prototype it declares, and a
+  method. Then the values the result takes, read from the code: the constants the
+  function's ways out leave, each seen where its code sets it, the ways out that leave none with
+  why, and the constants the callers compare the result with, each seen at the compare (*The code
+  returns -22 or 0. 1 call site, in cusa-99999, compares the result with -22.*); the hover lists
+  every way out and every site's compares with their jumps, and the methods. These are values and
+  where they occur, never what they mean. A FreeBSD page that agrees with the measurement shows the prototype it declares, and a
   second page with the same one says *The same names and types.*; the ready step
   says it is a judgement, then how many values come from each kind of source with the steps that
   hold them (*2 values were read from the code.*, *name, returns*), then either *No measurement

@@ -36,6 +36,7 @@ pub mod marks;
 pub mod preview;
 pub mod projects;
 pub mod result_use;
+pub mod result_values;
 mod session;
 pub use session::{NameList, ProposedName};
 pub mod sets;

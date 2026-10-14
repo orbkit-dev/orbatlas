@@ -19,7 +19,7 @@ pub(super) fn cache_key(
     // The name is in the key because a site carries it: the same bytes under another path are
     // another site.
     let material = format!(
-        "ps4-abi sweep 15\n{}\n{}\n{library}\n{}\n{image_sha}\n{image_name}\n{base:?}",
+        "ps4-abi sweep 16\n{}\n{}\n{library}\n{}\n{image_sha}\n{image_name}\n{base:?}",
         crate::ingest::MEASURING_DIGEST,
         atlas_probe::report::X86JIT_REVISION,
         targets.iter().cloned().collect::<Vec<_>>().join(","),
@@ -37,6 +37,7 @@ pub(super) fn site_to_json(s: &Site) -> serde_json::Value {
         "shared": s.shared.iter().map(|x| serde_json::json!([x.position, x.nid, x.other_position, x.other_at, x.region])).collect::<Vec<_>>(),
         "neighbours": s.neighbours.as_ref().map(|n| serde_json::json!([n.before, n.after])),
         "constants": s.constants.iter().map(|c| serde_json::json!([c.position, c.value, c.bits, c.load])).collect::<Vec<_>>(),
+        "compared": s.compared.as_ref().map(compared_to_json),
     })
 }
 
@@ -199,6 +200,10 @@ pub(super) fn site_from_json(v: &serde_json::Value) -> Option<Site> {
                 })
             })
             .collect::<Option<Vec<_>>>()?,
+        compared: match &v["compared"] {
+            serde_json::Value::Null => None,
+            c => Some(compared_from_json(c)?),
+        },
     })
 }
 

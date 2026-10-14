@@ -25,8 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atlas_probe::Module;
 use iced_x86::{
-    Code, ConditionCode, Decoder, DecoderOptions, FlowControl, Instruction, InstructionInfoFactory,
-    OpAccess, OpKind, Register,
+    Code, ConditionCode, FlowControl, Instruction, InstructionInfoFactory, OpAccess, OpKind,
+    Register,
 };
 
 /// The export whose answer a gate compares (ps4-abi decision-29 §5), by name; its NID is the hash.
@@ -65,21 +65,7 @@ pub struct Gate {
 }
 
 fn decode(module: &Module, address: u64, size: u64) -> Option<Vec<Instruction>> {
-    if size == 0 {
-        return None;
-    }
-    let bytes = module.bytes_from(address).ok()?;
-    let bytes = bytes.get(..usize::try_from(size).ok()?)?;
-    let mut decoder = Decoder::with_ip(64, bytes, address, DecoderOptions::NONE);
-    let mut insns = Vec::new();
-    while decoder.can_decode() {
-        let insn = decoder.decode();
-        if insn.is_invalid() {
-            return None;
-        }
-        insns.push(insn);
-    }
-    Some(insns)
+    atlas_probe::disasm::decode_extent(module, address, size)
 }
 
 /// The function's control flow, over instruction indices. `None` with an indirect jump, whose

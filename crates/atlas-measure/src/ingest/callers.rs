@@ -85,6 +85,8 @@ pub(crate) fn apply_ceilings(
                             "result_use": s.detail.as_ref()
                                 .and_then(|d| d.result.as_ref())
                                 .map(crate::ceilings::result_to_json),
+                            "result_compared": s.compared.as_ref()
+                                .map(crate::ceilings::compared_to_json),
                             "arg_address": s.detail.as_ref().map(|d| d.address),
                             "arg_zero": s.detail.as_ref().map(|d| d.zero),
                             "before": s.neighbours.as_ref().map(|n| &n.before),
@@ -125,6 +127,9 @@ pub(crate) fn apply_ceilings(
         apply_stack_ceiling(record, &reached, corpus);
         if let Some(uses) = return_use(&reached, corpus) {
             record["return_use"] = uses;
+        }
+        if let Some(compares) = super::values::result_compares(&reached, corpus) {
+            record["result_compares"] = compares;
         }
         if let Some(protocol) = usage(&reached, corpus) {
             record["usage"] = protocol;

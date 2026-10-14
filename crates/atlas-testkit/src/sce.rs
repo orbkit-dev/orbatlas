@@ -97,6 +97,7 @@ const CALLER_EXPORTS: &[&str] = &[
     "sceTinyCallerTwo",
     "sceTinyCallerGated",
     "sceTinyCallerNone",
+    "sceTinyCallerRetries",
 ];
 const CALLER_MODULE: &str = "libSceTinyCaller";
 

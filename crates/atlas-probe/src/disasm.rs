@@ -93,6 +93,27 @@ pub fn disassemble(module: &Module, address: u64, limit: usize) -> Result<Vec<In
         .collect())
 }
 
+/// Every instruction of the function `[address, address + size)`, decoded straight through its
+/// extent. `None` with no extent (`size` 0), an extent the module does not hold, or bytes that do
+/// not decode.
+pub fn decode_extent(module: &Module, address: u64, size: u64) -> Option<Vec<Instruction>> {
+    if size == 0 {
+        return None;
+    }
+    let bytes = module.bytes_from(address).ok()?;
+    let bytes = bytes.get(..usize::try_from(size).ok()?)?;
+    let mut decoder = Decoder::with_ip(64, bytes, address, DecoderOptions::NONE);
+    let mut insns = Vec::new();
+    while decoder.can_decode() {
+        let insn = decoder.decode();
+        if insn.is_invalid() {
+            return None;
+        }
+        insns.push(insn);
+    }
+    Some(insns)
+}
+
 /// The same listing as [`disassemble`], as iced's decoded instructions.
 pub fn decode(
     module: &Module,

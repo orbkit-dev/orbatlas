@@ -46,6 +46,8 @@ impl Checker {
                 "other_images",
                 "only_in",
                 "call_constants",
+                "returned_values",
+                "result_compares",
             ],
         ) else {
             return;
@@ -66,6 +68,12 @@ impl Checker {
         let caller_ids = self.callers(&join(at, "callers"), func.get("callers"));
         if let Some(u) = func.get("return_use") {
             self.return_use(&join(at, "return_use"), u);
+        }
+        if let Some(v) = func.get("returned_values") {
+            self.returned_values(&join(at, "returned_values"), v);
+        }
+        if let Some(v) = func.get("result_compares") {
+            self.result_compares(&join(at, "result_compares"), v);
         }
         if let Some(u) = func.get("usage") {
             self.usage(&join(at, "usage"), u, caller_ids.as_ref());
@@ -898,6 +906,7 @@ impl Checker {
                     "accepted",
                     "arg_writers",
                     "result_use",
+                    "result_compared",
                     "arg_address",
                     "arg_zero",
                     "stack_written",
@@ -973,6 +982,9 @@ impl Checker {
             }
             if let Some(w) = caller.get("arg_writers").filter(|v| !v.is_null()) {
                 self.arg_writers(&join(&at, "arg_writers"), w);
+            }
+            if let Some(r) = caller.get("result_compared").filter(|v| !v.is_null()) {
+                self.result_compared(&join(&at, "result_compared"), r);
             }
             if let Some(r) = caller.get("result_use").filter(|v| !v.is_null()) {
                 let known = matches!(

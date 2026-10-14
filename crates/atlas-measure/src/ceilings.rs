@@ -34,6 +34,8 @@ mod cache;
 mod image;
 mod progress;
 mod readings;
+use atlas_probe::values::compared::End;
+use atlas_probe::values::walk::AfterCall;
 pub use cache::*;
 use image::*;
 use progress::*;
@@ -140,6 +142,9 @@ pub struct Site {
     /// The constants the caller loaded into an argument register for this call (ps4-abi ABI-160), from
     /// every run the readings come from, either mode.
     pub constants: Vec<CallConstant>,
+    /// What the caller compares the call's result with (ATL-86), read from its code after the call,
+    /// not from the run: `None` where its function does not decode.
+    pub compared: Option<atlas_probe::values::walk::AfterCall>,
 }
 
 /// A constant a caller loaded into an argument register for one call (ps4-abi ABI-160): probe-core's
@@ -631,6 +636,7 @@ mod tests {
             shared: Vec::new(),
             neighbours: None,
             constants: Vec::new(),
+            compared: None,
         }
     }
 

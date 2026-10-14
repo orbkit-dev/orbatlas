@@ -5,8 +5,9 @@
 //! each fact's `precise`, for a hover.
 
 use atlas_api::{
-    ArgPart, By, CarrySection, Element, EvidenceEntry, Fact, Held, LeftOut, Origin, Reason,
-    Registers, Step, StepRef, StepState, StepTake, StructurePart, UseKind, Way, Where,
+    ArgPart, By, CarrySection, Element, EvidenceEntry, Fact, Held, LeftOut, NoValue, Origin,
+    Reason, Registers, Step, StepRef, StepState, StepTake, StructurePart, UseKind, ValueSeen, Way,
+    Where,
 };
 
 use super::{argument, cap, image_in, plain};
@@ -415,6 +416,99 @@ fn result_use_sentence(f: &Fact) -> String {
     format!("{said}.")
 }
 
+/// A value the result takes, as a person reads it: small ones in decimal (`-22`, `1`), others
+/// as the hex of their bits (`0x80020001`).
+pub fn result_value(v: &ValueSeen) -> String {
+    if (-0xffff..=0xffff).contains(&v.value) {
+        return v.value.to_string();
+    }
+    let bits = v.bits.min(64) as u32;
+    let mask = if bits >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << bits) - 1
+    };
+    format!("{:#x}", (v.value as u64) & mask)
+}
+
+/// Why a way out leaves no constant, as a phrase: `what a call returned`.
+fn no_value(why: NoValue) -> &'static str {
+    match why {
+        NoValue::Entry => "what the function was entered with",
+        NoValue::Call => "what a call returned",
+        NoValue::Load => "a value read from memory",
+        NoValue::Address => "an address",
+        NoValue::Computed => "a value computed from one not known",
+        NoValue::Other => "what an instruction not followed wrote",
+        NoValue::Paths => "more paths than are read",
+        NoValue::IndirectJump => "an indirect jump, not followed",
+        NoValue::JumpOut => "a jump to code not read",
+    }
+}
+
+/// The values the result takes (ATL-86), as [`Fact::ResultValues`] has them: `The code returns
+/// -22 or 0. 1 way out returns what a call returned. 1 call site, in cusa-99999, compares the
+/// result with -22.` Values and where, never what they mean.
+fn result_values_sentence(f: &Fact) -> String {
+    let Fact::ResultValues {
+        returned,
+        unsettled,
+        compared,
+        sites,
+        corpora,
+    } = f
+    else {
+        return String::new();
+    };
+    let values = |vs: &[ValueSeen], or: &str| {
+        let words: Vec<String> = vs.iter().map(result_value).collect();
+        match words.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [rest @ .., last] => format!("{} {or} {last}", rest.join(", ")),
+        }
+    };
+    let mut said: Vec<String> = Vec::new();
+    if !returned.is_empty() {
+        said.push(format!("The code returns {}.", values(returned, "or")));
+    }
+    let open: u64 = unsettled.iter().map(|(_, n)| n).sum();
+    if open > 0 {
+        let why: Vec<String> = unsettled
+            .iter()
+            .map(|(w, _)| no_value(*w).to_string())
+            .collect();
+        said.push(format!(
+            "{} {} no constant: {}.",
+            count(open, "way out", "ways out"),
+            if open == 1 { "returns" } else { "return" },
+            listed(&why)
+        ));
+    }
+    if returned.is_empty() && open == 0 {
+        said.push("No way out of the code is read.".into());
+    }
+    if *sites > 0 {
+        let inside: Vec<String> = corpora.iter().map(|c| corpus(c)).collect();
+        let verb = if *sites == 1 { "compares" } else { "compare" };
+        said.push(if compared.is_empty() {
+            format!(
+                "{}, in {}, {verb} the result with no constant.",
+                count(*sites, "call site", "call sites"),
+                listed(&inside)
+            )
+        } else {
+            format!(
+                "{}, in {}, {verb} the result with {}.",
+                count(*sites, "call site", "call sites"),
+                listed(&inside),
+                values(compared, "and")
+            )
+        });
+    }
+    said.join(" ")
+}
+
 /// How many arguments of a kind the code shows: `The code shows at least 2 arguments.`
 fn count_sentence(of: Registers, floor: Option<u64>, ceiling: Option<u64>) -> String {
     match of {
@@ -660,6 +754,7 @@ pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
             }
         }
         Fact::ResultUse { .. } => result_use_sentence(f),
+        Fact::ResultValues { .. } => result_values_sentence(f),
         Fact::PageAgrees { page: p, prototype } => match prototype {
             Some(proto) => proto.clone(),
             None => format!("FreeBSD's {} has its shape.", page(p)),
@@ -1569,6 +1664,47 @@ mod tests {
             "cusa-01234 eboot.bin fn_1000, 0x1024"
         );
         assert_eq!(place(&site(None)), "eboot.bin fn_1000, 0x1024");
+    }
+
+    /// ATL-86: the values the result takes, each as a person reads it, the ways out that leave
+    /// none with why, and the callers' compares with their sets of programs. The controls: no
+    /// way out read and no site says so, a site comparing with nothing says that, and a large
+    /// value is its bits in hex.
+    #[test]
+    fn the_result_values_say_which_values_occur() {
+        let v = |value: i64| ValueSeen {
+            value,
+            bits: 32,
+            at: Vec::new(),
+        };
+        let values = |returned, unsettled, compared, sites| Fact::ResultValues {
+            returned,
+            unsettled,
+            compared,
+            sites,
+            corpora: vec!["system".into(), "cusa-01234".into()],
+        };
+        assert_eq!(
+            fact(&values(
+                vec![v(-22), v(0)],
+                vec![(NoValue::Call, 1)],
+                vec![v(-22)],
+                2
+            )),
+            "The code returns -22 or 0. 1 way out returns no constant: what a call returned. 2 \
+             call sites, in system modules and cusa-01234, compare the result with -22."
+        );
+        assert_eq!(
+            fact(&values(vec![], vec![], vec![], 0)),
+            "No way out of the code is read."
+        );
+        assert_eq!(
+            fact(&values(vec![v(1)], vec![], vec![], 1)),
+            "The code returns 1. 1 call site, in system modules and cusa-01234, compares the \
+             result with no constant."
+        );
+        assert_eq!("0x80020001", result_value(&v(0x80020001u32 as i32 as i64)));
+        assert_eq!("-1", result_value(&v(-1)));
     }
 
     /// Board NoMeasurement: the least the code shows, and why nothing shows the most. The

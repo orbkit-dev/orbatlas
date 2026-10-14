@@ -14,6 +14,8 @@
  *   sceTinyCallerNone  calls sceTinyStateGet twice with no argument: at the second, every
  *                     argument register still holds what the first call clobbered, so it is
  *                     measured with exactly 0 arguments (ATL-76).
+ *   sceTinyCallerRetries  calls fnFlagsGate again while it returns -22 (ATL-86): a caller
+ *                     comparing the result with a constant.
  *
  * So sceTinyTakesPath has two sites here, sceTinyPassesSecond one, and fnNoArgs none: the control,
  * an export nothing in either module calls.
@@ -72,6 +74,17 @@ int32_t sceTinyCallerNone(void)
 {
 	int32_t first = sceTinyStateGet();
 	return first + sceTinyStateGet() + gCallerCounter; /* not a tail call */
+}
+
+/* ATL-86: a caller that asks again while fnFlagsGate's result is -22, each time with the flags
+ * shifted: the constant it compares the result with, and the jump that reads the compare. */
+extern int32_t fnFlagsGate(uint32_t flags, int32_t *out, int32_t value);
+
+int32_t sceTinyCallerRetries(uint32_t flags, int32_t *out)
+{
+	while (fnFlagsGate(flags, out, 1) == -22)
+		flags >>= 1;
+	return *out + gCallerCounter;
 }
 
 void _init(void) {}

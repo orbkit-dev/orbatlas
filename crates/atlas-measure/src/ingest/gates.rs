@@ -134,7 +134,7 @@ impl SdkReader {
 
     /// The extent of the function starting at `at`: an export's `st_size`, else its `.eh_frame`
     /// entry. `None` where no function starts there.
-    fn extent(&self, at: u64) -> Option<u64> {
+    pub(super) fn extent(&self, at: u64) -> Option<u64> {
         self.sizes
             .get(&at)
             .copied()

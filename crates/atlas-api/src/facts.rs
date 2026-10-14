@@ -239,6 +239,39 @@ pub enum Where {
     Run { run: String },
 }
 
+/// A value a result takes (ATL-86): a signed integer of `bits` bits, and every place it is seen
+/// (where the code sets it before a way out, or where a caller compares the result with it).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ValueSeen {
+    pub value: i64,
+    pub bits: u64,
+    pub at: Vec<Where>,
+}
+
+/// Why a way out of a function leaves no constant in its result (ATL-86).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoValue {
+    /// What the function was entered with, passed through.
+    Entry,
+    /// What a call it makes returned.
+    Call,
+    /// A value read from memory.
+    Load,
+    /// An address.
+    Address,
+    /// Computed from a value that is not known.
+    Computed,
+    /// An instruction the reading does not follow.
+    Other,
+    /// More paths than the reading follows.
+    Paths,
+    /// An indirect jump, whose target is not read.
+    IndirectJump,
+    /// A jump to code that is not read.
+    JumpOut,
+}
+
 /// Which arguments a count is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -384,6 +417,19 @@ pub enum Fact {
         overwritten: u64,
         returned: u64,
         call_before: u64,
+    },
+    /// The values its result takes, read from the code (ATL-86): each constant a way out of its
+    /// code leaves (`returned`), with where the code sets it; the ways out that leave none, by why,
+    /// each how many (`unsettled`); and each constant its callers compare the result with
+    /// (`compared`), with where each compare is, over the `sites` call sites a run reached and
+    /// read after the call, in these sets of programs (`corpora`). Which values occur and where,
+    /// never what they mean.
+    ResultValues {
+        returned: Vec<ValueSeen>,
+        unsettled: Vec<(NoValue, u64)>,
+        compared: Vec<ValueSeen>,
+        sites: u64,
+        corpora: Vec<String>,
     },
     /// A FreeBSD page has its shape (argument count, kinds, variable list): `prototype` as it
     /// declares it, where read.

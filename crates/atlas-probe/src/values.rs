@@ -26,10 +26,14 @@
 //!
 //! ⚠ A path is a listing read along one way through the code, `Static` evidence like
 //! [`crate::patterns`], never an observation of a run: which way the code goes at a branch is the
-//! caller's choice of path, not something read here.
+//! caller's choice of path, not something read here. [`walk`] chooses them: every path of a
+//! function's code to each of its `ret`s, and every path after a call site, converted by
+//! [`form`].
 
 pub mod compared;
+pub mod form;
 pub mod returned;
+pub mod walk;
 
 /// A general register, whole: the sixteen of x86-64.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

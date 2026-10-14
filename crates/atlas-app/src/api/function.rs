@@ -547,6 +547,8 @@ pub struct Reads {
     pub callers: Result<crate::xrefs::Sites, Refusal>,
     /// How the callers use the result (ps4-abi ABI-28).
     pub result_use: Result<crate::result_use::Uses, Refusal>,
+    /// The values the result takes (ATL-86).
+    pub result_values: Result<crate::result_values::Values, Refusal>,
     pub progress: Result<Option<atlas_generate::reader::EntryView>, Refusal>,
     pub see_also: Result<Vec<atlas_api::SeeAlsoProposal>, Refusal>,
     pub freebsd: Result<Vec<crate::workbench::FreeBsdPage>, Refusal>,
@@ -872,6 +874,139 @@ fn result_use(uses: &crate::result_use::Uses, r: &Reads) -> EvidenceEntry {
     measured(uses.fact(), at, precise.join("\n"))
 }
 
+/// The values the result takes (ATL-86), one entry: each constant a way out of the function's code
+/// leaves, seen where the code sets it, and each constant a caller compares the result with, seen
+/// at the compare (a site in the function's own image a link, as the call sites are); on hover
+/// every way out with what it leaves or why nothing, each set of programs' source, each site's
+/// compares with their jumps and where its reading stopped, and the methods and assumptions.
+fn result_values(values: &crate::result_values::Values, r: &Reads) -> EvidenceEntry {
+    let mut precise = Vec::new();
+    match (&values.returned, &values.not_read) {
+        (Some(rv), _) => {
+            for e in &rv.exits {
+                let what = match (&e.none, &e.value) {
+                    (None, Some(v)) => format!(
+                        "{v} ({}, {} bits), set at {}",
+                        e.signed.unwrap_or_default(),
+                        e.bits.unwrap_or_default(),
+                        e.set_at.as_deref().unwrap_or("?")
+                    ),
+                    (Some(why), _) => format!(
+                        "no constant: {why}{}{}",
+                        e.set_at
+                            .as_deref()
+                            .map(|a| format!(" at {a}"))
+                            .unwrap_or_default(),
+                        e.to.as_deref()
+                            .map(|a| format!(" to {a}"))
+                            .unwrap_or_default()
+                    ),
+                    _ => "(nothing recorded)".to_string(),
+                };
+                precise.push(format!(
+                    "way out at {} (code of {}): {what}",
+                    e.at, e.function
+                ));
+            }
+            for (k, v) in [("method", &rv.method), ("assumes", &rv.assumes)] {
+                precise.push(format!(
+                    "{k}: {}",
+                    v.as_deref().unwrap_or("(none recorded)")
+                ));
+            }
+        }
+        (None, Some(why)) => precise.push(format!("the function's code was not read: {why}")),
+        (None, None) => precise.push("no way out of the function is measured".to_string()),
+    }
+    for g in &values.groups {
+        precise.push(format!(
+            "{} — {}",
+            g.corpus,
+            g.summary["source"]
+                .as_str()
+                .unwrap_or("(no source recorded)")
+        ));
+        for (id, _, read) in &g.sites {
+            let compares: Vec<String> = read
+                .compared
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{} ({}) at {}{}",
+                        c.value,
+                        c.signed,
+                        c.at,
+                        match &c.jump {
+                            Some(Some(j)) => format!(", {} to {}", j.condition, j.target),
+                            _ => String::new(),
+                        }
+                    )
+                })
+                .collect();
+            let ends: Vec<String> = read
+                .ends
+                .iter()
+                .map(|e| match e["at"].as_str() {
+                    Some(at) => format!("{} at {at}", e["end"].as_str().unwrap_or("?")),
+                    None => e["end"].as_str().unwrap_or("?").to_string(),
+                })
+                .collect();
+            precise.push(format!(
+                "  {id}: {}; ends: {}{}",
+                if compares.is_empty() {
+                    "compared with no constant".to_string()
+                } else {
+                    format!("compared with {}", compares.join(", "))
+                },
+                ends.join(", "),
+                if read.complete {
+                    ""
+                } else {
+                    " (not every path read)"
+                }
+            ));
+        }
+    }
+    if let Some(s) = values.groups.first().map(|g| &g.summary) {
+        for k in ["method", "assumes"] {
+            precise.push(format!(
+                "callers' {k}: {}",
+                s[k].as_str().unwrap_or("(none recorded)")
+            ));
+        }
+    }
+    let site = |corpus: &str, id: &str, image: &str, address: u64| {
+        let Some(Where::Site {
+            module, function, ..
+        }) = site_of(id)
+        else {
+            return None;
+        };
+        let own = !values.own_image.is_empty() && image == values.own_image;
+        let opens = opens(&r.library, &r.libraries, (corpus, &module, own, &function));
+        Some(Where::Site {
+            module,
+            function,
+            address,
+            corpus: corpus_of(corpus),
+            opens,
+        })
+    };
+    let fact = values.fact(&site);
+    let mut at = Vec::new();
+    if let Fact::ResultValues {
+        returned, compared, ..
+    } = &fact
+    {
+        for p in returned.iter().chain(compared).flat_map(|v| &v.at) {
+            if !at.contains(p) {
+                at.push(p.clone());
+            }
+        }
+    }
+    measured(fact, at, precise.join("\n"))
+}
+
 /// A call site's first use of the result, as measured/ records it, in the backend's words.
 fn first_use(used: &serde_json::Value) -> String {
     let at = used["at"].as_str().unwrap_or("?");
@@ -999,6 +1134,10 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
             }),
             Evidence::ResultUse => out.push(match &r.result_use {
                 Ok(uses) => result_use(uses, r),
+                Err(e) => unread(e),
+            }),
+            Evidence::ResultValues => out.push(match &r.result_values {
+                Ok(values) => result_values(values, r),
                 Err(e) => unread(e),
             }),
             Evidence::Page => match &r.freebsd {

@@ -100,6 +100,44 @@ states no SDK, toward none (`sdk_arms`). A gate whose arms differ in nothing mea
 callers: each site counts toward every arm, and the record's ceilings are made from all of them, as
 at a function with no gate (decision-23, owner 2026-10-12).
 
+## The values a result takes
+
+For an argument the measurement gives what callers pass; for the result, besides its width
+(`returns`, `return_use`), which values occur and where (ATL-86). Both are read from the code, not
+from a run, and say nothing of what a value means.
+
+- **`returned_values`**, per function: each way out of its code and what it leaves in `rax`. The
+  code read is the function's over its extent (its `st_size`, else the `.eh_frame` entry starting
+  there) and that of every function a direct jump out of it lands at the start of, a tail jump as
+  the SDK gates read one (at most 64 functions). From each `ret` reachable from the entry every
+  path is walked back, splitting where several instructions lead to one, until `rax` is settled
+  or the path reaches the entry; no instruction is twice on one path, so a loop is walked once
+  round. An exit is `{at, in, value, signed, bits, set_at}` (`in` the function whose code holds
+  it, `set_at` the instruction that set the constant), or `{at, in, none, set_at?, to?}` with why
+  there is none: `entry` (what the function was entered with), `call`, `load`, `address`,
+  `computed` (from a value not known), `other` (an instruction the reading does not follow:
+  `setz al`, `cmove`, a `syscall`), `paths` (more than 256 paths, or one longer than 4096
+  instructions), `indirect_jump`, `jump_out` (`to` where no function starts: an import's entry).
+  Every exit is listed, each distinct one once: a path the reading cannot settle is said, never
+  dropped. A function whose code does not decode says so in `not_established.returned_values`.
+- **`callers[].result_compared`**, per call site a run reached: from the instruction after the
+  call, every path through the caller's function, both ways at each conditional jump, the result
+  held in `rax` and in each register it is moved into (`mov ebx, eax`), until it is overwritten, a
+  call or a `ret` takes it, a switch reads it, or the path leaves the function or comes back onto
+  itself (`ends`). A compare is a `cmp` of a holder with an immediate, a `test` of one with
+  itself (0), or an `add`, `sub`, `inc` or `dec` of one whose flags a jump reads (`dec eax; je`
+  compares with 1); each is `{at, register, bits, value, signed, offset, jump}`, `offset` what
+  was taken off the result before it and `jump` the conditional jump that reads its flags
+  (`{at, condition, target}`). `complete` is false where a bound cut the walk. In
+  CUSA05952's eboot.bin, `fn_a64c30`'s call of sceImeDialogGetStatus compares the result with 0
+  (`test eax, eax; je`), 1 (`cmp eax, 1; je`) and 2 (`cmp eax, 2; jne`), and the function's own
+  code returns 0, 1 or 2 on the paths that set a constant, and a callee's value on one more.
+- **`result_compares`**, per function and per corpus file: over the sites read, how many compare
+  the result with a constant, each value with how many sites, how many end at a switch and how
+  many were not read whole, with the method and the assumptions.
+
+Generated the same twice, like every fact here; the measuring digest names the code that reads them.
+
 ## `--all`: measured/ regenerated
 
 `measure --all` regenerates every file of measured/, the way ps4-abi's ingest regenerated its own,

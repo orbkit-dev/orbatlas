@@ -98,6 +98,8 @@ pub enum Evidence {
     Callers,
     /// How the callers use the result (ps4-abi ABI-28), counted per set of programs.
     ResultUse,
+    /// The values the result takes, read from the code (ATL-86).
+    ResultValues,
     Page,
     SeeAlso,
     Param {
@@ -340,7 +342,12 @@ pub fn unreached_findings(steps: &Steps, findings: usize) -> Vec<usize> {
 fn other_evidence(kind: Kind, position: Option<usize>) -> Vec<Evidence> {
     match kind {
         Kind::Name => vec![Evidence::Page],
-        Kind::Returns => vec![Evidence::ResultUse, Evidence::Page, Evidence::Declaration],
+        Kind::Returns => vec![
+            Evidence::ResultUse,
+            Evidence::ResultValues,
+            Evidence::Page,
+            Evidence::Declaration,
+        ],
         Kind::Arity => vec![Evidence::Callers],
         Kind::Param => vec![
             Evidence::Param {

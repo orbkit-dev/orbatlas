@@ -510,3 +510,129 @@ fn the_callers_use_of_the_result_is_counted_in_every_corpus() {
     assert!(uses.groups.is_empty(), "{uses:?}");
     assert!(matches!(uses.fact(), Fact::ResultUse { sites: 0, .. }));
 }
+
+/// ATL-86: the values the result takes, each with where it is seen: the constants the code's ways
+/// out leave at the instructions that set them, the ways out that leave none counted by why, and
+/// each corpus's compares at the compare in its caller. The controls: with neither read, no
+/// value is shown; a site that compares nothing adds a site and no value.
+#[test]
+fn the_values_the_result_takes_are_shown_where_each_is_seen() {
+    use atlas_api::{Fact, NoValue, Where};
+    let dir = Scratch::new("result-values");
+    support::ime::project(&dir.0);
+    let file = dir.0.join("measured/libSceIme.json");
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
+    doc["functions"][PANEL_SIZE]["returned_values"] = json!({
+        "exits": [
+            {"at": "0x2650", "in": "0x2370", "value": "0x1", "signed": 1, "bits": 32,
+             "set_at": "0x2646"},
+            {"at": "0x2660", "in": "0x2370", "value": "0x1", "signed": 1, "bits": 32,
+             "set_at": "0x2656"},
+            {"at": "0x2670", "in": "0x2370", "value": "0x0", "signed": 0, "bits": 32,
+             "set_at": "0x2668"},
+            {"at": "0x2680", "in": "0x2370", "none": "call", "set_at": "0x2678"},
+        ],
+        "method": "written for the tests", "assumes": "written for the tests", "task": "ATL-86",
+    });
+    std::fs::write(&file, doc.to_string()).expect("written");
+    let compares = |value: &str, signed: i64| {
+        json!({"compared": [{"at": "0x1029", "register": "rax", "bits": 32, "value": value,
+            "signed": signed, "offset": "0x0",
+            "jump": {"at": "0x102c", "condition": "je", "target": "0x1020"}}],
+            "ends": [{"end": "call", "at": "0x1024"}], "complete": true})
+    };
+    let corpus_with = |id: &str, sites: serde_json::Value| {
+        let doc = json!({
+            "schema": "ps4-abi-callers/2", "library": "libSceIme", "corpus": {"id": id},
+            "callee": {"image_sha256": "1e".repeat(32)},
+            "functions": {PANEL_SIZE: {
+                "callers": sites,
+                "result_compares": {"sites": 2, "unread": 0, "compared": 1, "switch": 0,
+                    "incomplete": 0, "values": [{"value": "0x1", "signed": 1, "bits": 32, "sites": 1}],
+                    "source": "written for the tests", "method": "written for the tests",
+                    "assumes": "written for the tests", "task": "ATL-86"},
+            }},
+        });
+        let out = dir.0.join(format!("measured/callers/{id}"));
+        std::fs::create_dir_all(&out).expect("mkdir");
+        std::fs::write(out.join("libSceIme.json"), doc.to_string()).expect("written");
+    };
+    corpus_with(
+        "cusa-01234",
+        json!([
+            {"id": "eboot.bin:fn_1000:0x1024", "image_sha256": "4b".repeat(32),
+             "result_compared": compares("0x1", 1)},
+            {"id": "eboot.bin:fn_2000:0x2040", "image_sha256": "4b".repeat(32),
+             "result_compared": {"compared": [], "ends": [{"end": "overwritten", "at": "0x2048"}],
+                                 "complete": true}},
+        ]),
+    );
+    let path = NamesPath::new(dir.0.join("names/libSceIme.yaml")).expect("a names path");
+    let session = Session::open(path, &file).expect("opens");
+    let values = atlas_app::result_values::of(&session, PANEL_SIZE);
+    let site = |corpus: &str, id: &str, _: &str, address: u64| {
+        let (module, rest) = id.split_once(':')?;
+        Some(Where::Site {
+            module: module.into(),
+            function: rest.split(':').next()?.into(),
+            address,
+            corpus: Some(corpus.into()),
+            opens: None,
+        })
+    };
+    let Fact::ResultValues {
+        returned,
+        unsettled,
+        compared,
+        sites,
+        corpora,
+    } = values.fact(&site)
+    else {
+        panic!("a ResultValues fact");
+    };
+    let module = values.module.clone();
+    let code = |address| Where::Code {
+        module: module.clone(),
+        address,
+    };
+    assert_eq!(
+        vec![
+            (0, vec![code(0x2668)]),
+            (1, vec![code(0x2646), code(0x2656)])
+        ],
+        returned
+            .iter()
+            .map(|v| (v.value, v.at.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(vec![(NoValue::Call, 1)], unsettled);
+    assert_eq!(2, sites);
+    assert_eq!(vec!["cusa-01234".to_string()], corpora);
+    assert_eq!(1, compared.len());
+    assert_eq!(1, compared[0].value);
+    assert_eq!(
+        vec![Where::Site {
+            module: "eboot.bin".into(),
+            function: "fn_1000".into(),
+            address: 0x1029,
+            corpus: Some("cusa-01234".into()),
+            opens: None,
+        }],
+        compared[0].at
+    );
+
+    // Control: nothing read, nothing shown.
+    let bare = Scratch::new("result-values-none");
+    let session = ime(&bare.0, false);
+    let values = atlas_app::result_values::of(&session, PANEL_SIZE);
+    assert!(
+        values.groups.is_empty() && values.returned.is_none(),
+        "{values:?}"
+    );
+    assert!(matches!(
+        values.fact(&site),
+        Fact::ResultValues { sites: 0, ref returned, ref compared, .. }
+            if returned.is_empty() && compared.is_empty()
+    ));
+}
