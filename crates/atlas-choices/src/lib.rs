@@ -5,6 +5,7 @@
 //!   [`entries`]: its entries typed, unknown keys kept.
 //! - [`scopes`]: an entry's `when` and `from`, and the check over every version (ps4-abi decision-29).
 //! - [`constant_sets`]: the sets and their bindings (ps4-abi decision-41).
+//!   [`family_rows`]: the rows of a family's values as typed, each refused at its field (ATL-85).
 //! - [`carry`], [`see_also`]: what a manual page a function takes is held to (ps4-abi decision-40, -33).
 //! - [`described`]: what each type is, as decomp is told it and the site shows it (ATL-23, ATL-35).
 //! - [`layout`]: a FreeBSD structure held to a measured layout (ps4-abi decision-20, -21).
@@ -27,6 +28,7 @@ pub mod carry;
 pub mod constant_sets;
 pub mod described;
 pub mod entries;
+pub mod family_rows;
 pub mod headers;
 pub mod layout;
 pub mod libc;
