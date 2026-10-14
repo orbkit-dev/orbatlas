@@ -381,3 +381,169 @@ fn a_row_is_refused_at_its_field_and_nothing_is_written() {
     assert_eq!(f, "source");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// ATL-86's values at the step's width: a wider value's low bits, sign extended; a narrower one,
+/// or one with no width measured, as it is. The control: a value that fits is unchanged.
+#[test]
+fn a_value_is_read_at_the_step_s_width() {
+    use atlas_app::api::function::at_width;
+    assert_eq!(at_width(0xffff_ffea, 64, Some(32)), -22);
+    assert_eq!(at_width(-22, 32, Some(32)), -22, "control: it fits");
+    assert_eq!(at_width(-1, 8, Some(32)), -1);
+    assert_eq!(at_width(0xffff_ffea, 64, None), 0xffff_ffea);
+}
+
+/// ATL-86: fnFlagsGate's return type step proposes the values its result takes, one value once:
+/// -22, which its code returns and sceTinyCallerRetries compares the result with, and 0, which it
+/// returns; each place a reading of that instruction, in its image (the caller's for the compare),
+/// and the rows taking them are no refusal. The controls: sceTinyPassesSecond's return, which
+/// leaves a computed value, proposes none and says why; an argument's step proposes none.
+#[test]
+fn the_return_type_step_proposes_the_values_its_result_takes() {
+    let _one = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = build("values");
+    let mut app = opened(&dir);
+    let gate = FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_RESULT_VALUES),
+    };
+    apply(
+        &mut app,
+        Edit::FunctionName {
+            function: gate.clone(),
+            name: tiny::TINY_RESULT_VALUES.into(),
+        },
+    )
+    .expect("named");
+    let own_of = |app: &App, f: &FunctionId, kind: &str| {
+        let steps = app.steps(app.revision(), f).expect("the steps");
+        let step = steps
+            .steps
+            .iter()
+            .position(|s| s.kind == kind)
+            .unwrap_or_else(|| panic!("no {kind} step"));
+        app.fill_in(
+            app.revision(),
+            &StepAt {
+                function: f.clone(),
+                step,
+            },
+        )
+        .expect("its form")
+        .own
+    };
+    let own = own_of(&app, &gate, "returns").expect("a type of its own offered");
+    assert_eq!(own.base.as_deref(), Some("int32_t"));
+    let values: Vec<i64> = own.values.iter().map(|v| v.value).collect();
+    assert_eq!(values, vec![-22, 0], "{own:?}");
+    assert!(own.unsettled.is_empty(), "{:?}", own.unsettled);
+    // -22 is seen where the code sets it and where the caller compares the result with it.
+    let minus = &own.values[0];
+    let code = minus
+        .seen
+        .iter()
+        .find(|(w, _)| matches!(w, atlas_api::Where::Code { .. }))
+        .expect("where the code sets it");
+    assert!(
+        matches!(&code.1, Source::Reading { corpus: None, image, .. } if image == "libSceTiny.sprx"),
+        "{code:?}"
+    );
+    let compare = minus
+        .seen
+        .iter()
+        .find(|(w, _)| matches!(w, atlas_api::Where::Site { .. }))
+        .expect("where a caller compares the result with it");
+    let atlas_api::Where::Site {
+        module, address, ..
+    } = &compare.0
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        compare.1,
+        Source::Reading {
+            corpus: None,
+            image: module.clone(),
+            at: format!("{address:#x}"),
+        }
+    );
+    assert!(module.contains("Caller"), "{module}");
+    assert!(
+        own.values[1]
+            .seen
+            .iter()
+            .all(|(w, _)| matches!(w, atlas_api::Where::Code { .. })),
+        "control: 0 is only returned"
+    );
+    // The rows taking the places proposed (the last of each: for -22 a caller corpus's compare,
+    // with its corpus) are no refusal.
+    let rows: Vec<ValueRow> = own
+        .values
+        .iter()
+        .zip(["SCE_TINY_EINVAL", "SCE_TINY_OK"])
+        .map(|(v, name)| {
+            row(
+                &v.value.to_string(),
+                name,
+                Some(v.seen.last().expect("seen").1.clone()),
+                None,
+            )
+        })
+        .collect();
+    let checked = app
+        .value_rows(
+            app.revision(),
+            &RowsAsk {
+                library: tiny::TINY.into(),
+                base: "int32_t".into(),
+                rows: rows.clone(),
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert!(checked.refusals.is_empty(), "{:?}", checked.refusals);
+    // And they make the set, each value resting on the place it is seen.
+    apply(
+        &mut app,
+        Edit::ConstantOwn {
+            library: tiny::TINY.into(),
+            set: "SceTinyGate".into(),
+            kind: SetKind::Enum,
+            base: "int32_t".into(),
+            note: None,
+            rows,
+            of: Some(own.of.clone()),
+            bind: None,
+            source: own.source.as_ref().map(|l| l.pick.clone()),
+        },
+    )
+    .unwrap_or_else(|r| panic!("{r}"));
+    let s = app
+        .constant_set(app.revision(), tiny::TINY, "SceTinyGate")
+        .expect("the set made");
+    let made: Vec<i64> = s.values.iter().map(|v| v.value).collect();
+    assert_eq!(made, vec![-22, 0]);
+    let Source::Reading { at, .. } = &own.values[0].seen.last().expect("seen").1 else {
+        unreachable!()
+    };
+    assert!(
+        s.values[0].from.contains(at.as_str()),
+        "{}",
+        s.values[0].from
+    );
+    // The controls: a return the code computes proposes no value and says why; an argument none.
+    let none = own_of(&app, &function(), "returns").expect("offered");
+    assert!(none.values.is_empty(), "{none:?}");
+    assert!(
+        !none.unsettled.is_empty(),
+        "the ways out not settled are said"
+    );
+    let arg = own_of(&app, &gate, "param");
+    assert!(
+        arg.as_ref()
+            .is_none_or(|a| a.values.is_empty() && a.unsettled.is_empty()),
+        "{arg:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}

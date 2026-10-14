@@ -877,6 +877,98 @@ fn result_use(uses: &crate::result_use::Uses, r: &Reads) -> EvidenceEntry {
     measured(uses.fact(), at, precise.join("\n"))
 }
 
+/// The values the result takes (ATL-86) as one fact, each compare's place a site of its caller (a
+/// site in the function's own image, or a library opened, a link, as the call sites are): what
+/// the returns step's evidence shows and the family panel proposes, one reading.
+fn values_fact(values: &crate::result_values::Values, r: &Reads) -> Fact {
+    let site = |corpus: &str, id: &str, image: &str, address: u64| {
+        let Some(Where::Site {
+            module, function, ..
+        }) = site_of(id)
+        else {
+            return None;
+        };
+        let own = !values.own_image.is_empty() && image == values.own_image;
+        let opens = opens(&r.library, &r.libraries, (corpus, &module, own, &function));
+        Some(Where::Site {
+            module,
+            function,
+            address,
+            corpus: corpus_of(corpus),
+            opens,
+        })
+    };
+    values.fact(&site)
+}
+
+/// A value of `bits` bits as a signed integer of `width` bits: its low `width` bits, sign
+/// extended, where it is wider; as it is where it is not (a value compared at fewer bits is that
+/// value), or where no width is measured.
+pub fn at_width(value: i64, bits: u64, width: Option<u64>) -> i64 {
+    match width {
+        Some(w @ 1..=63) if bits > w => {
+            let shift = 64 - w as u32;
+            (value << shift) >> shift
+        }
+        _ => value,
+    }
+}
+
+/// ATL-86: what the family panel proposes for a type of its own of a return, from the values its
+/// result takes ([`Fact::ResultValues`]): every value returned or compared, one value once at
+/// `width` (the base's bits), in order of value, each with every place it is seen and the source
+/// a row takes there, a reading of that instruction in its image (a caller corpus's with its
+/// corpus, as citing the line writes it); and the ways out that leave no constant.
+pub fn own_values(
+    fact: &Fact,
+    width: Option<u64>,
+) -> (Vec<atlas_api::OwnValue>, Vec<(atlas_api::NoValue, u64)>) {
+    let Fact::ResultValues {
+        returned,
+        unsettled,
+        compared,
+        ..
+    } = fact
+    else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut by_value: std::collections::BTreeMap<i64, Vec<(Where, Source)>> =
+        std::collections::BTreeMap::new();
+    for v in returned.iter().chain(compared) {
+        let seen = by_value
+            .entry(at_width(v.value, v.bits, width))
+            .or_default();
+        for w in &v.at {
+            let source = match w {
+                Where::Code { module, address } => Source::Reading {
+                    corpus: None,
+                    image: module.clone(),
+                    at: format!("{address:#x}"),
+                },
+                Where::Site {
+                    module,
+                    address,
+                    corpus,
+                    ..
+                } => Source::Reading {
+                    corpus: corpus.clone(),
+                    image: module.clone(),
+                    at: format!("{address:#x}"),
+                },
+                _ => continue,
+            };
+            if !seen.iter().any(|(x, _)| x == w) {
+                seen.push((w.clone(), source));
+            }
+        }
+    }
+    let values = by_value
+        .into_iter()
+        .map(|(value, seen)| atlas_api::OwnValue { value, seen })
+        .collect();
+    (values, unsettled.clone())
+}
+
 /// The values the result takes (ATL-86), one entry: each constant a way out of the function's code
 /// leaves, seen where the code sets it, and each constant a caller compares the result with, seen
 /// at the compare (a site in the function's own image a link, as the call sites are); on hover
@@ -978,24 +1070,7 @@ fn result_values(values: &crate::result_values::Values, r: &Reads) -> EvidenceEn
             ));
         }
     }
-    let site = |corpus: &str, id: &str, image: &str, address: u64| {
-        let Some(Where::Site {
-            module, function, ..
-        }) = site_of(id)
-        else {
-            return None;
-        };
-        let own = !values.own_image.is_empty() && image == values.own_image;
-        let opens = opens(&r.library, &r.libraries, (corpus, &module, own, &function));
-        Some(Where::Site {
-            module,
-            function,
-            address,
-            corpus: corpus_of(corpus),
-            opens,
-        })
-    };
-    let fact = values.fact(&site);
+    let fact = values_fact(values, r);
     let mut at = Vec::new();
     if let Fact::ResultValues {
         returned, compared, ..
@@ -1399,14 +1474,25 @@ pub fn fill_in(
             // decision-24: the library's sets, each a type it may return.
             fill.types.clone_from(&r.set_types);
             // ATL-85: a type of its own, a typedef of the width the return is established at.
+            // ATL-86: the values its result is seen to take, proposed as its rows.
+            let base = r.return_bits.as_ref().and_then(|(b, _)| own_base(*b));
+            let (values, unsettled) = match &r.result_values {
+                Ok(v) => own_values(
+                    &values_fact(v, r),
+                    base.as_ref().and(r.return_bits.as_ref().map(|(b, _)| *b)),
+                ),
+                Err(_) => (Vec::new(), Vec::new()),
+            };
             fill.own = Some(atlas_api::OwnType {
                 of: atlas_api::OwnFor::Returns {
                     function: at.function.clone(),
                 },
-                base: r.return_bits.as_ref().and_then(|(b, _)| own_base(*b)),
+                base,
                 source: r.return_bits.as_ref().map(|(b, rests)| {
                     measured_width(format!("it returns a {b}-bit value: {rests}"))
                 }),
+                values,
+                unsettled,
             });
         }
         Kind::Arity => {
@@ -1518,6 +1604,9 @@ pub fn fill_in(
                                     "the code uses argument {index}'s register at {b} bits"
                                 ))
                             }),
+                            // ATL-86 measures results only: an argument's step proposes none.
+                            values: Vec::new(),
+                            unsettled: Vec::new(),
                         });
                     }
                 }

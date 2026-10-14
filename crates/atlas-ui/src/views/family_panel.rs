@@ -14,8 +14,11 @@
 //! held to atlas-choices' rules as it is typed ([`Atlas::value_rows`]) and refused at its row and
 //! field, and nothing is written while a refusal stands. Under each row the panel proposes its
 //! evidence: the line selected in the code (the library's, or a caller corpus's with its corpus)
-//! and the function's call sites; and, once ATL-86 gives them, the values measured with where each
-//! is seen ([`FamilyPanel::propose`]).
+//! and the function's call sites. ATL-86: for a return, the values measured (each constant a way
+//! out of its code leaves, each one a caller compares the result with, [`OwnType::values`]) are
+//! rows of their own ([`FamilyPanel::propose`]), each place a value is seen proposed under its row
+//! as a ready source; the ways out that leave no constant are said. A proposed row is the
+//! person's to name or drop: what a value means is never read from the measurement.
 
 use egui::{Id, Ui};
 
@@ -57,6 +60,17 @@ pub const PROPOSED: &str = "evidence proposed";
 /// A proposal: the line selected in the code cited.
 pub const CITE_LINE: &str = "Cite the line selected in the code";
 pub const ANOTHER_SOURCE: &str = "another source…";
+/// ATL-86: a row taken away, a proposed one or one typed.
+pub const DROP: &str = "drop this value";
+/// What a measured value proposed under a row says of its place.
+pub const SEEN_HERE: &str = "measured: the value is seen here";
+/// The tag of a row whose value the measurement proposes.
+pub const MEASURED_TAG: &str = "value measured";
+/// What the panel says of the values proposed (ATL-86).
+pub const MEASURED_ROWS: &str =
+    "Measured: the values the code returns and its callers compare the \
+                                 result with, each a row to name or drop. What a value means is \
+                                 your reading, not the measurement's.";
 /// Why Apply waits.
 pub const FIX_ROWS: &str = "fix what is refused in the rows first";
 pub const CHECKING: &str = "checking the rows…";
@@ -146,6 +160,8 @@ pub struct FamilyPanel {
     rows: Vec<Row>,
     /// ATL-86: the values the measurement proposes, with where each is seen.
     proposed: Vec<ProposedValue>,
+    /// ATL-86: the ways out that leave no constant, said in the panel.
+    unsettled: Option<String>,
     /// ATL-85: the source the step's type is offered to rest on (its measured width).
     offered: Option<SourceLine>,
     /// The source of what the family is bound to: the binding of an argument's, or the step's
@@ -197,7 +213,7 @@ pub fn parse_value(text: &str) -> Option<i64> {
 }
 
 /// The keys of row `k`'s parts.
-fn keys(k: usize) -> [String; 6] {
+fn keys(k: usize) -> [String; 7] {
     let n = k + 1;
     [
         format!("Value {n}"),
@@ -206,6 +222,7 @@ fn keys(k: usize) -> [String; 6] {
         format!("note {n}"),
         format!("source {n}"),
         format!("evidence {n}"),
+        format!("drop {n}"),
     ]
 }
 
@@ -265,6 +282,7 @@ impl FamilyPanel {
             note: String::new(),
             rows: vec![Row::new(String::new())],
             proposed: Vec::new(),
+            unsettled: None,
             offered: None,
             source: None,
             refusal: None,
@@ -327,14 +345,33 @@ impl FamilyPanel {
                 format!("{function}, {}", crate::words::argument(*index))
             }
         };
-        FamilyPanel {
+        let mut panel = FamilyPanel {
             of: Some(own.of.clone()),
             about,
             base: default_base(SetKind::Enum, own.base.as_deref()),
             base_proposed: own.base.clone(),
             offered: own.source.clone(),
+            unsettled: crate::words::unsettled_ways(&own.unsettled),
             ..FamilyPanel::blank(&own.of.function().library)
-        }
+        };
+        // ATL-86: the values measured, each a row, each place it is seen a ready source.
+        panel.propose(
+            own.values
+                .iter()
+                .map(|v| ProposedValue {
+                    value: v.value.to_string(),
+                    seen: v
+                        .seen
+                        .iter()
+                        .map(|(w, pick)| SourceLine {
+                            label: crate::words::value_seen_at(w),
+                            pick: pick.clone(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        );
+        panel
     }
 
     /// Names of one's own for the family `s`, which applies where it applies now.
@@ -601,7 +638,7 @@ impl FamilyPanel {
             .collect();
         // decision-24: a family made of one's own names is a type, a typedef of its base.
         let typedef = format!("+ typedef {} {};", self.base.trim(), self.name.trim());
-        let row_keys: Vec<[String; 6]> = (0..self.rows.len()).map(keys).collect();
+        let row_keys: Vec<[String; 7]> = (0..self.rows.len()).map(keys).collect();
         // What each row's evidence proposes: the line selected, the measured values' sightings,
         // the function's call sites.
         let sites: Vec<(String, Source)> = match &self.of {
@@ -643,7 +680,7 @@ impl FamilyPanel {
                     for s in &p.seen {
                         out.push((
                             crate::words::plain(&s.label),
-                            "measured: the value is seen here".into(),
+                            SEEN_HERE.into(),
                             Some(s.pick.clone()),
                         ));
                     }
@@ -739,16 +776,28 @@ impl FamilyPanel {
                     &self.note,
                 )));
             }
+            // ATL-86: what the measurement proposes said, and the ways out it leaves unsettled.
+            if !self.proposed.is_empty() {
+                parts.push(PanelPart::Text(MEASURED_ROWS));
+            }
+            if let Some(u) = &self.unsettled {
+                parts.push(PanelPart::Text(u));
+            }
+            let droppable = self.rows.len() > 1;
             for (k, row) in self.rows.iter().enumerate() {
-                let [title, vk, nk, notek, sk, ek] = &row_keys[k];
+                let [title, vk, nk, notek, sk, ek, dk] = &row_keys[k];
                 let [rv, rn, rs] = &row_refusals[k];
                 fn refused(r: &Option<String>) -> Option<crate::atoms::Refusal<'_>> {
                     r.as_deref()
                         .map(|text| crate::atoms::Refusal { text, fixes: &[] })
                 }
+                let measured = self
+                    .proposed
+                    .iter()
+                    .any(|p| p.value.trim() == row.value.trim());
                 parts.push(PanelPart::Group {
                     title,
-                    tag: None,
+                    tag: measured.then_some(MEASURED_TAG),
                     text: "",
                     fields: vec![
                         PanelField::new(vk, "value", &row.value)
@@ -784,6 +833,12 @@ impl FamilyPanel {
                             .collect(),
                         chosen: None,
                         more: Some(ANOTHER_SOURCE),
+                    });
+                }
+                if droppable || !row.empty() {
+                    parts.push(PanelPart::Link {
+                        key: dk,
+                        text: DROP,
                     });
                 }
             }
@@ -997,6 +1052,17 @@ impl FamilyPanel {
             }
             Some(PanelAction::Link(k)) if k == "another" => {
                 self.rows.push(Row::new(String::new()));
+                Done::Open
+            }
+            // ATL-86: a row dropped, proposed or typed; the panel keeps one row to type in.
+            Some(PanelAction::Link(k)) if row_keys.iter().any(|keys| keys[6] == k) => {
+                if let Some(k) = row_keys.iter().position(|keys| keys[6] == k) {
+                    self.rows.remove(k);
+                    if self.rows.is_empty() {
+                        self.rows.push(Row::new(String::new()));
+                    }
+                }
+                self.refusal = None;
                 Done::Open
             }
             // ATL-85: a row's source given or changed, or another than those proposed: its own

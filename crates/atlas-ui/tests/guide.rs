@@ -395,6 +395,38 @@ fn s_own_type() -> H {
     h
 }
 
+/// ATL-86: fnFlagsGate's return type step, A type of its own… taken: the values measured
+/// proposed as rows, the first named, each place it is seen a ready source under it.
+fn s_own_type_measured() -> H {
+    use atlas_fake::typed::values;
+    // The function by its NID (tiny names it not): the one whose type of its own has values.
+    let function = tiny()
+        .recording()
+        .function_views
+        .fill_ins
+        .iter()
+        .find(|(_, fill)| {
+            fill.as_ref()
+                .ok()
+                .and_then(|f| f.own.as_ref())
+                .is_some_and(|o| !o.values.is_empty())
+        })
+        .map(|(at, _)| at.function.clone())
+        .expect("a return type step with values proposed");
+    let mut h = window(tiny(), Some(function));
+    show(&mut h, Tab::Steps);
+    steps_button(&mut h, "step returns");
+    button(&mut h, atlas_ui::words::OWN_TYPE_BUTTON);
+    type_into(&mut h, "family", values::SET);
+    type_into(&mut h, "name 1", values::NAME);
+    assert!(
+        h.query_all_by_label_contains("returned at ")
+            .any(|n| n.accesskit_node().role() == Role::RadioButton),
+        "no place the value is returned proposed"
+    );
+    h
+}
+
 fn s_steps_refused() -> H {
     let mut h = s_steps_take();
     let steps = h.state().tab_rect(Tab::Steps).expect("the steps");
@@ -1109,6 +1141,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("steps-no-measurement", s_steps_no_measurement),
     ("steps-stack-open", s_steps_stack_open),
     ("own-type", s_own_type),
+    ("own-type-measured", s_own_type_measured),
     ("steps-refused", s_steps_refused),
     ("steps-not-ready", s_steps_not_ready),
     ("steps-void", s_steps_void),

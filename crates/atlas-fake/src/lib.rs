@@ -50,6 +50,57 @@ pub mod typed {
                 .collect()
         }
     }
+    /// ATL-86: a type of its own made from fnFlagsGate's return type step, from the values the
+    /// panel proposes (-22, which its code returns and a caller compares the result with, and 0):
+    /// the rows as proposed, nothing typed; then the first named, its first place taken as its
+    /// source, the others dropped.
+    pub mod values {
+        pub const FUNCTION: &str = "fnFlagsGate";
+        pub const SET: &str = "SceTinyGate";
+        pub const NAME: &str = "SCE_TINY_GATE_REFUSED";
+
+        /// The rows as the panel proposes them: each value measured, no name, no source.
+        pub fn proposed(own: &atlas_api::OwnType) -> Vec<atlas_api::ValueRow> {
+            own.values
+                .iter()
+                .map(|v| atlas_api::ValueRow {
+                    value: v.value.to_string(),
+                    name: String::new(),
+                    source: None,
+                    note: None,
+                })
+                .collect()
+        }
+
+        /// The row kept: the first value, named, the first place it is seen its source.
+        pub fn kept(own: &atlas_api::OwnType) -> Vec<atlas_api::ValueRow> {
+            own.values
+                .first()
+                .map(|v| atlas_api::ValueRow {
+                    value: v.value.to_string(),
+                    name: NAME.into(),
+                    source: v.seen.first().map(|(_, s)| s.clone()),
+                    note: None,
+                })
+                .into_iter()
+                .collect()
+        }
+
+        /// The edit Apply makes of the row kept.
+        pub fn edit(own: &atlas_api::OwnType, library: &str) -> atlas_api::Edit {
+            atlas_api::Edit::ConstantOwn {
+                library: library.into(),
+                set: SET.into(),
+                kind: atlas_api::SetKind::Enum,
+                base: own.base.clone().unwrap_or_else(|| "int32_t".into()),
+                note: None,
+                rows: kept(own),
+                of: Some(own.of.clone()),
+                bind: None,
+                source: own.source.as_ref().map(|l| l.pick.clone()),
+            }
+        }
+    }
     pub const DOC: &str = "atlas: a doc.";
     /// ATL-55.4: what RETURN VALUES says, typed.
     pub const RETURNS_DOC: &str = "atlas: 0 on success.";

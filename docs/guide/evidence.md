@@ -30,7 +30,8 @@ From top to bottom:
   why, and the constants the callers compare the result with, each seen at the compare (*The code
   returns -22 or 0. 1 call site, in cusa-99999, compares the result with -22.*); the hover lists
   every way out and every site's compares with their jumps, and the methods. These are values and
-  where they occur, never what they mean. A FreeBSD page that agrees with the measurement shows the prototype it declares, and a
+  where they occur, never what they mean; **A type of its own…** proposes them as its rows, each
+  place a value is seen a source for it ([steps](steps.md#a-type-of-its-own)). A FreeBSD page that agrees with the measurement shows the prototype it declares, and a
   second page with the same one says *The same names and types.*; the ready step
   says it is a judgement, then how many values come from each kind of source with the steps that
   hold them (*2 values were read from the code.*, *name, returns*), then either *No measurement

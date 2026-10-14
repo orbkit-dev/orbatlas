@@ -71,6 +71,9 @@ pub const TINY_ERRNO_PAGE: &str = TINY_ERRNO;
 /// ATL-76: the export a caller calls with no argument, measured exactly 0, named with its return
 /// type and no list: its ready step offers to declare it (void).
 pub const TINY_NO_ARGUMENTS: &str = "sceTinyStateGet";
+/// ATL-86: the export whose code returns -22 or 0, and whose result sceTinyCallerRetries (in
+/// libSceTinyCaller) compares with -22: the values a type of its own of its return is proposed.
+pub const TINY_RESULT_VALUES: &str = "fnFlagsGate";
 /// The set of functions written for it (ATL-74: two of libSceTiny and one of libSceTinyCaller, a
 /// set across two libraries), and the console run.
 pub const SET: &str = "tiny";

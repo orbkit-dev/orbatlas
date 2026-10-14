@@ -116,6 +116,21 @@ value: its value (`16`, `0x10`, `-1`), its name, **your note** if you have one, 
 source**. A value's meaning is your reading or a source's: the code shows which values occur,
 not what they mean.
 
+![A type of its own… of a return whose values are measured: -22 and 0 proposed as rows, each place a value is seen a ready source](img/own-type-measured.png)
+
+For a return, the panel opens with the values the code is seen to give it
+([evidence](evidence.md): each constant a way out of the function's code leaves, and each one a
+caller compares the result with), each value once and read at the type's width, each a row of its
+own tagged **value measured**: *Measured: the values the code returns and its callers compare the
+result with, each a row to name or drop.* Under such a row each place the value is seen is
+proposed as its source, ready to take: **returned at libSceTiny.sprx, 0x494** (a reading of the
+instruction that sets it, in the library's image) or **compared at cusa-99999 eboot.bin fn_c0,
+0xe3** (a reading of the compare, in its caller's image, with its corpus), the same source citing
+that line gives. A proposed row has no name until you give one, so it is refused at its name
+until you name it or **drop this value**; nothing is named for you. The ways out that leave no
+constant are said above the rows (*1 way out returns no constant: what a call returned.*), never
+left out: their values are not known. An argument's step proposes no values.
+
 Under each row the panel proposes its evidence: **Cite the line selected in the code** (a line of
 the function's own code, or of a caller's in a caller corpus, cited with its corpus), and the
 first call site of each source in [Call sites](code.md) (the function's own image, the other

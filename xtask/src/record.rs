@@ -222,7 +222,8 @@ fn f(name: &str) -> FunctionId {
 /// local of (ATL-45), and the errno-wrapper whose ERRORS are carried as the values it returns
 /// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20); the one measured with no
 /// argument and named with no list (ATL-76); the one only a string of its image names (ATL-59.5);
-/// and the set tiny's member in libSceTinyCaller (ATL-74).
+/// the set tiny's member in libSceTinyCaller (ATL-74); and the one whose result takes values its
+/// code returns and a caller compares it with (ATL-86).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -242,6 +243,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_LONE,
         tiny::TINY_NO_ARGUMENTS,
         tiny::TINY_STRING_NAMED,
+        tiny::TINY_RESULT_VALUES,
     ]
     .iter()
     .map(|n| f(n))
@@ -453,6 +455,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         },
     )];
     own_questions(a, &mut q);
+    values_questions(a, &mut q);
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
     // ATL-55.4: and of each command of a function's entry, as a person types it.
@@ -524,9 +527,40 @@ fn own_questions(a: &dyn Atlas, q: &mut Questions) {
     }
 }
 
+/// ATL-86: what fnFlagsGate's return type step offers for a type of its own, its values proposed.
+fn values_plan(a: &dyn Atlas) -> Option<atlas_api::OwnType> {
+    let at = a.revision();
+    let function = f(typed::values::FUNCTION);
+    let steps = a.steps(at, &function).ok()?;
+    let step = steps.steps.iter().position(|s| s.kind == "returns")?;
+    a.fill_in(at, &StepAt { function, step }).ok()?.own
+}
+
+/// ATL-86: the rows the panel proposes, as it asks them before anything is typed (each refused
+/// at its name), and the row kept once named and sourced.
+fn values_questions(a: &dyn Atlas, q: &mut Questions) {
+    let Some(own) = values_plan(a) else {
+        return;
+    };
+    for rows in [typed::values::proposed(&own), typed::values::kept(&own)] {
+        once(
+            &mut q.value_rows,
+            atlas_api::RowsAsk {
+                library: tiny::TINY.into(),
+                base: own.base.clone().unwrap_or_else(|| "int32_t".into()),
+                rows,
+            },
+        );
+    }
+}
+
 /// ATL-85: the type of its own made in one edit, its rows each with its source; refused at the
 /// row with none; and a family of one's own made in Constants' panel, named and nothing more.
+/// ATL-86: the type of its own made from the values proposed, one kept.
 fn own_commands(a: &dyn Atlas, add: &mut dyn FnMut(Edit)) {
+    if let Some(own) = values_plan(a) {
+        add(typed::values::edit(&own, tiny::TINY));
+    }
     add(Edit::ConstantOwn {
         library: tiny::TINY.into(),
         set: "atlas_set".into(),

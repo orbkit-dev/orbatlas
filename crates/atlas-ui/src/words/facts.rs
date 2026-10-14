@@ -416,6 +416,34 @@ fn result_use_sentence(f: &Fact) -> String {
     format!("{said}.")
 }
 
+/// The ways out of a function that leave no constant (ATL-86), as a sentence: `1 way out returns
+/// no constant: what a call returned.`; `None` where every way out leaves one.
+pub fn unsettled_ways(unsettled: &[(NoValue, u64)]) -> Option<String> {
+    let open: u64 = unsettled.iter().map(|(_, n)| n).sum();
+    if open == 0 {
+        return None;
+    }
+    let why: Vec<String> = unsettled
+        .iter()
+        .map(|(w, _)| no_value(*w).to_string())
+        .collect();
+    Some(format!(
+        "{} {} no constant: {}.",
+        count(open, "way out", "ways out"),
+        if open == 1 { "returns" } else { "return" },
+        listed(&why)
+    ))
+}
+
+/// ATL-86: a place a value is seen, as the family panel proposes it as a row's source: `returned
+/// at libSceTiny.sprx, 0x2668`, `compared at libSceTinyCaller.sprx fn_1000, 0x1029`.
+pub fn value_seen_at(w: &Where) -> String {
+    match w {
+        Where::Code { .. } => format!("returned at {}", place(w)),
+        _ => format!("compared at {}", place(w)),
+    }
+}
+
 /// A value the result takes, as a person reads it: small ones in decimal (`-22`, `1`), others
 /// as the hex of their bits (`0x80020001`).
 pub fn result_value(v: &ValueSeen) -> String {
@@ -473,17 +501,8 @@ fn result_values_sentence(f: &Fact) -> String {
         said.push(format!("The code returns {}.", values(returned, "or")));
     }
     let open: u64 = unsettled.iter().map(|(_, n)| n).sum();
-    if open > 0 {
-        let why: Vec<String> = unsettled
-            .iter()
-            .map(|(w, _)| no_value(*w).to_string())
-            .collect();
-        said.push(format!(
-            "{} {} no constant: {}.",
-            count(open, "way out", "ways out"),
-            if open == 1 { "returns" } else { "return" },
-            listed(&why)
-        ));
+    if let Some(s) = unsettled_ways(unsettled) {
+        said.push(s);
     }
     if returned.is_empty() && open == 0 {
         said.push("No way out of the code is read.".into());

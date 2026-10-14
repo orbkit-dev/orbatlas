@@ -191,3 +191,128 @@ fn an_argument_s_step_offers_a_type_of_its_own() {
     button(&mut h, "step name");
     assert!(!has(&h, WAY), "control: the name step");
 }
+
+/// ATL-86: the return type step whose result the measurement sees take values (tiny's
+/// fnFlagsGate: -22 returned and compared by a caller, 0 returned), and what its type of its own
+/// is offered with, found in the recording.
+fn measured_step() -> (atlas_api::StepAt, atlas_api::OwnType) {
+    Fake::tiny()
+        .recording()
+        .function_views
+        .fill_ins
+        .iter()
+        .find_map(|(at, fill)| {
+            let own = fill.as_ref().ok()?.own.clone()?;
+            (!own.values.is_empty()).then(|| (at.clone(), own))
+        })
+        .expect("a return type step with values proposed")
+}
+
+/// ATL-86: the panel opened from the returns step is proposed the values measured, each a row of
+/// its own with every place it is seen proposed under it as a ready source; a proposed row is no
+/// name (refused at its name, Apply held, nothing sent: the control); a row is dropped; the one
+/// kept, named and sourced, is sent as one edit, the one recorded.
+#[test]
+fn the_returns_step_proposes_the_values_measured() {
+    use atlas_fake::typed::values;
+    let (at, own) = measured_step();
+    let values_seen: Vec<i64> = own.values.iter().map(|v| v.value).collect();
+    assert_eq!(values_seen, vec![-22, 0]);
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    app.show_tab(Tab::Evidence);
+    app.show_tab(Tab::Steps);
+    app.sel.function = Some(at.function.clone());
+    let mut h = harness_sized(app, TALL);
+    h.run_steps(4);
+    button(&mut h, "step returns");
+    button(&mut h, OWN_TYPE_BUTTON);
+    assert!(has(&h, OWN_TYPE), "the panel is not open");
+    assert!(
+        has(&h, family_panel::MEASURED_ROWS),
+        "the proposal is not said"
+    );
+    assert_eq!(support::value_of(&h, "value 1").as_deref(), Some("-22"));
+    assert_eq!(support::value_of(&h, "value 2").as_deref(), Some("0"));
+    assert!(has(&h, family_panel::MEASURED_TAG));
+    // Each place a value is seen is a ready source under its row: where the code returns it,
+    // where a caller compares the result with it, a caller corpus's with its corpus.
+    for (w, _) in &own.values[0].seen {
+        let words = atlas_ui::words::value_seen_at(w);
+        assert!(
+            h.query_all_by_role_and_label(Role::RadioButton, &words)
+                .next()
+                .is_some(),
+            "{words:?} is not proposed"
+        );
+    }
+    assert!(
+        own.values[0].seen.iter().any(|(w, _)| matches!(
+            w,
+            atlas_api::Where::Site {
+                corpus: Some(_),
+                ..
+            }
+        )),
+        "a caller corpus's compare: {own:?}"
+    );
+    type_into(&mut h, "family", values::SET);
+    // A value proposed is no name: refused at it, nothing sent.
+    assert!(
+        has(&h, "a name is needed"),
+        "the proposed rows are not refused"
+    );
+    assert!(has(&h, FIX_ROWS), "Apply is not held");
+    let before = revision(&h);
+    button(&mut h, "Apply");
+    assert_eq!(before, revision(&h), "control: nothing is sent");
+    // The second dropped, the first named and given the place its code returns it.
+    h.query_all_by_role_and_label(Role::Button, family_panel::DROP)
+        .nth(1)
+        .expect("row 2's drop")
+        .click();
+    h.run_steps(4);
+    assert!(
+        support::value_of(&h, "value 2").is_none(),
+        "row 2 not dropped"
+    );
+    type_into(&mut h, "name 1", values::NAME);
+    pick(
+        &mut h,
+        &atlas_ui::words::value_seen_at(&own.values[0].seen[0].0),
+    );
+    assert!(!has(&h, "a name is needed"));
+    button(&mut h, "Apply");
+    // The edit sent is the one recorded (atlas_fake::typed::values::edit): the row kept, its
+    // value and the place taken as its source. tiny's fnFlagsGate is not named, so the project
+    // answers it as it answers any edit of an unnamed function (atlas-app's own_type makes the set
+    // once the function is named); an edit not recorded would say so instead.
+    assert_eq!(before, revision(&h));
+    assert!(
+        h.query_all_by_label_contains("name the function first")
+            .next()
+            .is_some(),
+        "the edit sent is not the one recorded"
+    );
+}
+
+/// ATL-86's control: a return whose value the code computes proposes no value, and the panel says
+/// why; its rows are typed as before.
+#[test]
+fn a_return_the_code_computes_proposes_no_value() {
+    // The control: a return whose value the code computes proposes none, and says why.
+    let mut h = harness(own::FUNCTION);
+    button(&mut h, "step returns");
+    button(&mut h, OWN_TYPE_BUTTON);
+    assert!(has(&h, OWN_TYPE));
+    assert!(
+        !has(&h, family_panel::MEASURED_ROWS),
+        "control: nothing proposed"
+    );
+    assert!(
+        h.query_all_by_label_contains("returns no constant")
+            .next()
+            .is_some(),
+        "the ways out not settled are not said"
+    );
+    assert_eq!(support::value_of(&h, "value 1").unwrap_or_default(), "");
+}

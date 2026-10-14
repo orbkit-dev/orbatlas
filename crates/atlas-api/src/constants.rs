@@ -368,9 +368,13 @@ impl OwnFor {
 /// base its measured width proposes (decision-24: what a return is established at, the width an
 /// argument's register is used at), `None` where nothing measured one.
 ///
-/// ⚠ ATL-86's measured values (the values the code is seen to return or callers to pass, each with
-/// where it is seen) are to be added here, beside the base, as proposed rows; the panel already
-/// takes them ([`ValueRow`]s, each with its occurrences as proposed sources).
+/// ATL-86: for a return, the values the measurement sees it take ([`crate::Fact::ResultValues`]),
+/// proposed as rows: each constant a way out of the code leaves and each one a caller compares
+/// the result with, one value once, read at the step's width (the base's bits), each with every
+/// place it is seen and the source a row may take there; and the ways out that leave no constant,
+/// by why, each how many, said, never dropped. Proposals: the person names a value or drops it;
+/// what a value means is never read from them. An argument's step proposes none (ATL-86 measures
+/// results).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnType {
     pub of: OwnFor,
@@ -380,6 +384,21 @@ pub struct OwnType {
     /// as a measurement's fact; the person may give another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::SourceLine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<OwnValue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsettled: Vec<(crate::NoValue, u64)>,
+}
+
+/// ATL-86: a value proposed for a type of one's own, as a signed integer of the step's width, and
+/// each place it is seen ([`crate::Where::Code`] where the code sets it before a way out,
+/// [`crate::Where::Site`] where a caller compares the result with it) with the source a row of it
+/// takes there: a reading of that instruction, in its image (a caller corpus's with its corpus),
+/// as citing the line writes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnValue {
+    pub value: i64,
+    pub seen: Vec<(crate::Where, Source)>,
 }
 
 /// ATL-85: the rows asked ([`RowsAsk`]) as atlas-choices reads them: each field refused, in row

@@ -38330,7 +38330,13 @@
                   "kind": "measurement",
                   "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                 }
-              }
+              },
+              "unsettled": [
+                [
+                  "computed",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -38790,7 +38796,32 @@
                   "kind": "measurement",
                   "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                 }
-              }
+              },
+              "values": [
+                {
+                  "value": -1,
+                  "seen": [
+                    [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1582
+                      },
+                      {
+                        "kind": "reading",
+                        "image": "libSceTiny.sprx",
+                        "at": "0x62e"
+                      }
+                    ]
+                  ]
+                }
+              ],
+              "unsettled": [
+                [
+                  "load",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -39232,7 +39263,26 @@
                   "kind": "measurement",
                   "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                 }
-              }
+              },
+              "values": [
+                {
+                  "value": 0,
+                  "seen": [
+                    [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 2276
+                      },
+                      {
+                        "kind": "reading",
+                        "image": "libSceTiny.sprx",
+                        "at": "0x8e4"
+                      }
+                    ]
+                  ]
+                }
+              ]
             }
           }
         }
@@ -39571,7 +39621,13 @@
                   "kind": "measurement",
                   "fact": "it returns a 32-bit value: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                 }
-              }
+              },
+              "unsettled": [
+                [
+                  "computed",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -40057,7 +40113,17 @@
                   "kind": "measurement",
                   "fact": "it returns a 32-bit value: the errno-wrapper template returns eax: on success the callee's result, else 0x80020000 | errno read through __error, NID 9BcDykPmo1I (ABI-43, ABI-92; every argument goes to the function at null)"
                 }
-              }
+              },
+              "unsettled": [
+                [
+                  "call",
+                  1
+                ],
+                [
+                  "other",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -40604,7 +40670,13 @@
                   "kind": "measurement",
                   "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                 }
-              }
+              },
+              "unsettled": [
+                [
+                  "computed",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -40990,7 +41062,13 @@
                   "kind": "measurement",
                   "fact": "it returns a 64-bit value: no caller read rax, and every ret the run reached follows a 64-bit write by the function's own code (ABI-18)"
                 }
-              }
+              },
+              "unsettled": [
+                [
+                  "address",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -41407,7 +41485,13 @@
                   "library": "libSceTiny",
                   "function": "uMei1W9uyNo"
                 }
-              }
+              },
+              "unsettled": [
+                [
+                  "entry",
+                  1
+                ]
+              ]
             }
           }
         }
@@ -166395,7 +166479,13 @@
                         "kind": "measurement",
                         "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "unsettled": [
+                      [
+                        "computed",
+                        1
+                      ]
+                    ]
                   }
                 }
               }
@@ -166868,7 +166958,32 @@
                         "kind": "measurement",
                         "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "values": [
+                      {
+                        "value": -1,
+                        "seen": [
+                          [
+                            {
+                              "at": "code",
+                              "module": "libSceTiny.sprx",
+                              "address": 1582
+                            },
+                            {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x62e"
+                            }
+                          ]
+                        ]
+                      }
+                    ],
+                    "unsettled": [
+                      [
+                        "load",
+                        1
+                      ]
+                    ]
                   }
                 }
               }
@@ -167267,7 +167382,26 @@
                         "kind": "measurement",
                         "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "values": [
+                      {
+                        "value": 0,
+                        "seen": [
+                          [
+                            {
+                              "at": "code",
+                              "module": "libSceTiny.sprx",
+                              "address": 2276
+                            },
+                            {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x8e4"
+                            }
+                          ]
+                        ]
+                      }
+                    ]
                   }
                 }
               }
@@ -167692,7 +167826,13 @@
                         "kind": "measurement",
                         "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "unsettled": [
+                      [
+                        "computed",
+                        1
+                      ]
+                    ]
                   }
                 }
               }
@@ -168079,7 +168219,17 @@
                         "kind": "measurement",
                         "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "unsettled": [
+                      [
+                        "call",
+                        1
+                      ],
+                      [
+                        "other",
+                        1
+                      ]
+                    ]
                   }
                 }
               }
@@ -168640,7 +168790,13 @@
                         "kind": "measurement",
                         "fact": "it returns a 32-bit value: no caller read rax, and every ret the run reached follows a 32-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "unsettled": [
+                      [
+                        "computed",
+                        1
+                      ]
+                    ]
                   }
                 }
               }
@@ -169041,7 +169197,13 @@
                         "kind": "measurement",
                         "fact": "it returns a 64-bit value: no caller read rax, and every ret the run reached follows a 64-bit write by the function's own code (ABI-18)"
                       }
-                    }
+                    },
+                    "unsettled": [
+                      [
+                        "address",
+                        1
+                      ]
+                    ]
                   }
                 }
               }
