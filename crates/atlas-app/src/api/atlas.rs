@@ -505,6 +505,8 @@ impl Atlas for App {
             p.firmware = Some(fw.clone());
         }
         p.notes = notes;
+        // ATL-84: a file of the callers' C kept that did not read, said once, after the others.
+        p.notes.extend(self.kept_said());
         // ATL-12: the digest note sets itself right with Regenerate.
         p.actions = self
             .digest_note
@@ -878,6 +880,16 @@ impl Atlas for App {
         self.at(at)?;
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         self.on_function(lib, nid, |wb| wb.call_sites(nid, function).map_err(refused))
+    }
+
+    fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
+        self.at(at)?;
+        self.kept_c_of(function)
+    }
+
+    fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal> {
+        self.at(at)?;
+        self.kept_current_of(function)
     }
 
     fn library_find(

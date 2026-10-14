@@ -6,8 +6,9 @@
 //!     --project <a clone of orbdata> --library libkernel --function 9UK1vLZQft4 [--decompile]
 //! ```
 //!
-//! It opens the project as `orbatlas` does and reads only: nothing is saved. With `--decompile`, the
-//! first site of each corpus is opened as the tab opens it (its C, then its assembly), each timed.
+//! It opens the project as `orbatlas` does and saves nothing to it. With `--decompile`, the
+//! first site of each corpus is opened as the tab opens it (its C, then its assembly), each timed;
+//! a corpus caller's C is kept in `~/.cache/orbatlas-c` (ATL-84), so a second run reads it.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -120,6 +121,14 @@ fn main() {
             "{:?}: {} {:?} at {:#x}",
             g.source, site.image, opens, site.at
         );
+        // ATL-84: the C a run before kept (`~/.cache/orbatlas-c`), read as the code view reads it
+        // before its C: run twice, the second run reads what the first kept.
+        let t = Instant::now();
+        let kept = app.kept_c(rev, &opens);
+        eprintln!("  kept C: {:.0} ms, kept {}", ms(t), kept.is_ok());
+        let t = Instant::now();
+        let current = app.kept_current(rev, &opens);
+        eprintln!("  kept C current: {:.0} ms, {current:?}", ms(t));
         for round in ["first", "again"] {
             let t = Instant::now();
             let c = app.function_c(rev, &opens);

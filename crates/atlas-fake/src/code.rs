@@ -35,6 +35,10 @@ pub struct CodeViews {
     /// ATL-84: each recorded function's call sites.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub call_sites: Vec<(FunctionId, Result<atlas_api::CallSites, Refusal>)>,
+    /// ATL-84: a caller's C kept from an earlier run, and whether it is what decomp is told for
+    /// now. A recording holds none (it is made fresh); a test plants one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<(FunctionId, (atlas_api::FunctionC, bool))>,
 }
 
 /// ATL-45: the tokens of a function's C a split names, and the name.

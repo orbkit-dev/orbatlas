@@ -435,6 +435,9 @@ pub struct CodeView {
     /// ATL-55.12b: the facts' line over the C opened to their list, each leading to its line.
     pub facts_open: bool,
     c: Option<(Revision, FunctionId, Result<FunctionC, Refusal>)>,
+    /// ATL-84: `c` holds the C of this caller an earlier run kept, shown while its C is asked,
+    /// and whether it is what decomp is told for now (`None` until that is known).
+    kept: Option<(FunctionId, Option<bool>)>,
     listing: Option<(Revision, FunctionId, Result<Listing, Refusal>)>,
     /// The tab shown: the C or the listing.
     pub view: View,
@@ -528,6 +531,7 @@ impl Default for CodeView {
         CodeView {
             facts_open: false,
             c: None,
+            kept: None,
             listing: None,
             view: View::C,
             shown_view: View::C,
@@ -1334,8 +1338,25 @@ impl CodeView {
     /// the edit changed.
     fn read(&mut self, atlas: &dyn Atlas, function: &FunctionId) {
         let rev = atlas.revision();
-        let fresh = matches!(&self.c, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
+        // ATL-84: a caller's C kept from an earlier run is shown while its C is asked, never
+        // taken for the answer.
+        let showing_kept = self.kept.as_ref().is_some_and(|(f, _)| f == function);
+        if !showing_kept {
+            self.kept = None;
+        }
+        let fresh = !showing_kept
+            && matches!(&self.c, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
         let moved = !matches!(&self.c, Some((_, f, _)) if f == function);
+        // ATL-84: no C of it shown yet, the one kept is asked first, so the worker reads it
+        // before it decompiles.
+        let ask_kept = !fresh && (moved || showing_kept || self.shown().is_none());
+        let (held, current) = match ask_kept {
+            true => (
+                atlas.kept_c(rev, function).ok(),
+                atlas.kept_current(rev, function).ok(),
+            ),
+            false => (None, None),
+        };
         // ATL-38: the answer before the edit, while the new one is asked, is kept as it was.
         let (answer, at) = match fresh {
             true => (None, rev),
@@ -1344,7 +1365,31 @@ impl CodeView {
                 (Some(a), at)
             }
         };
-        let kept = matches!(&self.c, Some((r, f, a)) if *r == at && f == function && !crate::cache::loading(a));
+        let mut answer = answer;
+        if let (Some(c), Some(a)) = (held, &answer) {
+            if crate::cache::loading(a) {
+                if !showing_kept {
+                    self.hover = None;
+                    self.card = None;
+                    self.menu = None;
+                    self.view_menu = None;
+                    self.range = None;
+                    self.uses.clear();
+                    self.find_at = None;
+                }
+                self.c = Some((rev, function.clone(), Ok(plain_comments(c))));
+                self.kept = Some((function.clone(), current));
+                self.changed = Changed::default();
+                answer = None;
+            }
+        }
+        if showing_kept && answer.is_some() {
+            // The answer replaces the kept C, which no edit made: no line is marked changed.
+            self.kept = None;
+            self.c = None;
+        }
+        let kept = self.kept.is_none()
+            && matches!(&self.c, Some((r, f, a)) if *r == at && f == function && !crate::cache::loading(a));
         if let Some(answer) = answer.filter(|_| !kept) {
             let answer = answer.map(plain_comments);
             // ATL-55.7: the lines the edit changed, against the C of the same function before.
@@ -1600,6 +1645,10 @@ impl CodeView {
                 &crate::words::code_library(&function.library),
                 &crate::words::plain(b),
             );
+        }
+        // ATL-84: a kept C whose image's names changed since, shown while it is decompiled again.
+        if matches!(&self.kept, Some((f, Some(false))) if *f == function) {
+            crate::views::quiet(ui, crate::words::KEPT_STALE);
         }
         if self.view == View::Listing {
             if let Some((_, _, Err(r))) = &self.listing {

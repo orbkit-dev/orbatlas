@@ -14,6 +14,7 @@ pub mod generate;
 pub mod hints;
 pub mod in_project;
 pub mod jobs;
+pub mod kept_c;
 pub mod klog;
 pub mod measure;
 pub mod names_report;

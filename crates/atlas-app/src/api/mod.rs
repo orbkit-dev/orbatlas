@@ -872,6 +872,35 @@ impl App {
         Ok(c)
     }
 
+    /// ATL-84: the C of the caller `f` an earlier run kept, as [`Self::c_of`] shows it; nothing
+    /// decompiled.
+    pub(crate) fn kept_c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
+        let none = || missing(format!("no C of {} is kept", f.function));
+        let p = self.on_code(&f.library, |wb| {
+            wb.kept_c(&f.library, &f.function).ok_or_else(none)
+        })?;
+        let mut c = code::function_c(f, &p).map_err(unread)?;
+        c.banner = Some(crate::workbench::unmeasured_banner(&f.library));
+        Ok(c)
+    }
+
+    /// ATL-84: whether the kept C of the caller `f` is what decomp is told for now.
+    pub(crate) fn kept_current_of(&self, f: &FunctionId) -> Result<bool, Refusal> {
+        self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.kept_current(shown)
+                .ok_or_else(|| missing(format!("no C of {} is kept", f.function)))
+        })
+    }
+
+    /// ATL-84: what reading the callers' C kept found wrong, where the workbench is open.
+    pub(crate) fn kept_said(&self) -> Option<String> {
+        let held = self.held.borrow();
+        held.workbench
+            .as_ref()
+            .and_then(|wb| wb.code.as_ref())
+            .and_then(|c| c.kept_said())
+    }
+
     /// Token `token` of line `line` of the code: what its menu answers.
     fn menu_value(
         &self,

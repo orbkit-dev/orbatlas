@@ -21560,7 +21560,7 @@
         }
       ],
       "warnings": [],
-      "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's",
+      "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved into the project. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's",
       "values": []
     },
     {
@@ -22075,7 +22075,7 @@
         }
       ],
       "warnings": [],
-      "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's",
+      "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved into the project. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's",
       "values": []
     },
     {
@@ -284023,7 +284023,7 @@
                 }
               }
             ],
-            "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's"
+            "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved into the project. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's"
           }
         }
       ],
@@ -284340,7 +284340,7 @@
                 }
               }
             ],
-            "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's"
+            "banner": "eboot.bin is retail title CUSA99999's own code, a caller read from the store's corpus cusa-99999, read only: nothing of it is named or annotated, and nothing of it is saved into the project. What the libraries name applies to its calls into them; its own functions and locals stay the decompiler's"
           }
         }
       ],

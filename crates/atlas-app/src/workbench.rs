@@ -612,8 +612,9 @@ pub fn unmeasured_banner(library: &str) -> String {
         };
         return format!(
             "{} is {whose}, a caller read from the store's corpus {}, read only: nothing of it is \
-             named or annotated, and nothing of it is saved. What the libraries name applies to \
-             its calls into them; its own functions and locals stay the decompiler's",
+             named or annotated, and nothing of it is saved into the project. What the \
+             libraries name applies to its calls into them; its own functions and locals stay \
+             the decompiler's",
             c.image, c.corpus
         );
     }

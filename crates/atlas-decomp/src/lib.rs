@@ -18,7 +18,8 @@
 //!   shows (ATL-45).
 //!
 //! ⚠ Nothing here is written anywhere but a scratch copy of the image's XML: the C and the listing
-//! are built from the user's image at run time and dropped. decomp's path is the caller's
+//! are built from the user's image at run time; a caller's C is kept only by atlas-app, on the
+//! person's machine (ATL-84), which [`Pseudo`](c::Pseudo) can be serialized for. decomp's path is the caller's
 //! ([`decomp::Decomp`]): nothing here reads pins.toml or knows where a tool is.
 #![forbid(unsafe_code)]
 
@@ -33,3 +34,28 @@ pub mod ghidra_facts;
 pub mod listing;
 pub mod objects;
 pub mod split;
+mod wire;
+
+include!(concat!(env!("OUT_DIR"), "/sources.rs"));
+
+/// ATL-84: the digest of every source of this crate (sha256 over each path and its bytes): what
+/// makes a C from decomp's answer. A C kept on disk under another digest is dropped, never shown.
+pub fn code_digest() -> &'static str {
+    static DIGEST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DIGEST.get_or_init(|| {
+        let mut material = Vec::new();
+        for (name, text) in SOURCES {
+            material.extend_from_slice(name.as_bytes());
+            material.push(0);
+            material.extend_from_slice(&(text.len() as u64).to_le_bytes());
+            material.extend_from_slice(text);
+        }
+        atlas_shared::sha256(&material)
+    })
+}
+
+/// The sources [`code_digest`] hashes, by their path under `src/`: what a test holds to the
+/// directory.
+pub fn code_sources() -> Vec<&'static str> {
+    SOURCES.iter().map(|(n, _)| *n).collect()
+}

@@ -235,3 +235,95 @@ fn a_long_list_draws_only_the_rows_in_view() {
     assert!(in_view > 0 && in_view < 100, "{in_view} rows drawn");
     assert_eq!(3000, rows_drawn(false), "the control: every row drawn");
 }
+
+/// A caller of the title recorded with its C, and that C.
+fn titles_caller() -> atlas_api::FunctionC {
+    Fake::tiny()
+        .recording()
+        .c
+        .iter()
+        .find(|c| CorpusImage::of(&c.function.library).is_some())
+        .cloned()
+        .expect("a title's caller recorded with its C")
+}
+
+/// The code view on `caller`, its C answered after `slow`, `kept` planted as the C an earlier
+/// run kept (current or not).
+fn kept_harness(
+    caller: &FunctionId,
+    kept: Option<(atlas_api::FunctionC, bool)>,
+    slow: Duration,
+) -> H {
+    let mut fake = Fake::tiny();
+    if let Some((c, current)) = kept {
+        fake = fake.with_kept(c, current);
+    }
+    let (mut probe, _) = Probe::new(fake, Duration::ZERO);
+    probe.slow = vec![("function_c", slow)];
+    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    app.show_tab(Tab::Code);
+    app.sel.function = Some(caller.clone());
+    harness_sized(app, SIZE)
+}
+
+/// Frames until `done` holds, for at most `secs`.
+fn until(h: &mut H, secs: u64, done: impl Fn(&H) -> bool) -> bool {
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(secs) {
+        h.run_steps(1);
+        if done(h) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+/// ATL-84: a caller's C an earlier run kept is shown at once while its C is asked, with a quiet
+/// note where the names its image is told changed since, then replaced by the C decompiled
+/// again. The controls: a kept C still current says nothing; with none kept, the code is Loading
+/// until its C answers.
+#[test]
+fn a_kept_callers_c_is_shown_at_once_and_replaced() {
+    let c = titles_caller();
+    let mut kept = c.clone();
+    kept.lines[0].tokens[0].text = "kept_from_before".into();
+    let slow = Duration::from_millis(1500);
+    let shows_kept = |h: &H| {
+        h.state()
+            .code
+            .shown_text()
+            .iter()
+            .any(|l| l.contains("kept_from_before"))
+    };
+
+    let mut h = kept_harness(&c.function, Some((kept.clone(), false)), slow);
+    assert!(until(&mut h, 1, shows_kept), "the kept C at once");
+    assert!(
+        until(&mut h, 1, |h| has(h, words::KEPT_STALE)),
+        "the note over it"
+    );
+    assert!(
+        until(&mut h, 10, |h| !shows_kept(h)),
+        "replaced by the C answered"
+    );
+    h.run_steps(4);
+    assert!(!has(&h, words::KEPT_STALE), "the note gone with it");
+    assert_eq!(c.lines.len(), h.state().code.shown_text().len());
+
+    // The control: current, shown with no note.
+    let mut h = kept_harness(&c.function, Some((kept, true)), slow);
+    assert!(until(&mut h, 1, shows_kept));
+    h.run_steps(4);
+    assert!(!has(&h, words::KEPT_STALE));
+
+    // The control: none kept, Loading until the C answers.
+    let mut h = kept_harness(&c.function, None, slow);
+    assert!(until(&mut h, 1, |h| has(h, "Loading…")));
+    assert!(h.state().code.shown_text().is_empty());
+    assert!(until(&mut h, 10, |h| !h
+        .state()
+        .code
+        .shown_text()
+        .is_empty()));
+}

@@ -270,6 +270,8 @@ pub fn open_on(
         home: home.map(Path::to_path_buf),
         sweep_cache: Some(super::measure::sweep_cache(None, home)),
         review_cache: home.map(|h| h.join(crate::commands::review::CACHE)),
+        // ATL-84: the callers' C kept across runs, in the app's cache beside the review's.
+        c_cache: home.map(|h| h.join(crate::commands::kept_c::CACHE)),
         ..Inputs::new(root, store.root.clone(), settings)
     };
     // ATL-66.5: the session opens the platform's measured/ and names/ directories.

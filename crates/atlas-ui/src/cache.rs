@@ -1123,6 +1123,18 @@ impl Atlas for Cached {
         })
     }
 
+    fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
+        let f = function.clone();
+        self.ask(key!("kept_c", function), at, move |a| a.kept_c(at, &f))
+    }
+
+    fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal> {
+        let f = function.clone();
+        self.ask(key!("kept_current", function), at, move |a| {
+            a.kept_current(at, &f)
+        })
+    }
+
     fn library_find(
         &self,
         at: Revision,

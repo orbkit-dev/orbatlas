@@ -1336,6 +1336,15 @@ pub trait Atlas: Send {
     /// the cross-reference index and the measurement, nothing decompiled. A caller's code is read
     /// when its [`CallSite::opens`] is asked for, as any function's is.
     fn call_sites(&self, at: Revision, function: &FunctionId) -> Result<CallSites, Refusal>;
+    /// ATL-84: a caller's C as an earlier run of the app decompiled it and kept it on this
+    /// machine, read without decompiling or checking anything, so it is shown while
+    /// [`Atlas::function_c`] is asked; not found where none is kept (a function of a library, a
+    /// caller never decompiled, one whose decompiling code changed since).
+    fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal>;
+    /// ATL-84: whether the [`Atlas::kept_c`] of `function` is the C decomp is told for now:
+    /// false where what the libraries name for its image changed since it was kept, and
+    /// [`Atlas::function_c`] decompiles it again; not found where none is kept.
+    fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal>;
     /// ATL-59.12: what a [`Job::Find`] for `ask` found, once it finished at this revision; refused
     /// as not found before.
     fn library_find(&self, at: Revision, ask: &FindAsk) -> Result<LibraryFound, Refusal>;

@@ -452,6 +452,14 @@ impl Atlas for Closed {
         none()
     }
 
+    fn kept_c(&self, _at: Revision, _function: &FunctionId) -> Result<FunctionC, Refusal> {
+        none()
+    }
+
+    fn kept_current(&self, _at: Revision, _function: &FunctionId) -> Result<bool, Refusal> {
+        none()
+    }
+
     fn library_find(&self, _at: Revision, _ask: &FindAsk) -> Result<LibraryFound, Refusal> {
         none()
     }

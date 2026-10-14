@@ -387,6 +387,27 @@ impl Fake {
         &self.recording
     }
 
+    /// ATL-84: `c` planted as the C of its function an earlier run kept, `current` or not.
+    pub fn with_kept(mut self, c: FunctionC, current: bool) -> Fake {
+        self.recording
+            .code_views
+            .kept
+            .push((c.function.clone(), (c, current)));
+        self
+    }
+
+    fn kept(&self, f: &FunctionId) -> Result<(FunctionC, bool), Refusal> {
+        self.recording
+            .code_views
+            .kept
+            .iter()
+            .find(|(g, _)| g == f)
+            .map(|(_, k)| k.clone())
+            .ok_or_else(|| Refusal::NotFound {
+                why: format!("no C of {} is kept", f.function),
+            })
+    }
+
     /// Every query the front end can make of the recorded functions that has no recorded answer:
     /// each token without a menu, each call without a card, each local without a form.
     pub fn gaps(&self) -> Vec<String> {
@@ -1357,6 +1378,16 @@ impl Atlas for Fake {
     ) -> Result<atlas_api::CallSites, Refusal> {
         self.at(at)?;
         self.recording.code_views.call_sites(function)
+    }
+
+    fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
+        self.at(at)?;
+        self.kept(function).map(|(c, _)| c)
+    }
+
+    fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal> {
+        self.at(at)?;
+        self.kept(function).map(|(_, current)| current)
     }
 
     fn library_find(

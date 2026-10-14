@@ -181,6 +181,8 @@ impl Atlas for Timed {
         summary(f: &FunctionId) -> Result<Summary, Refusal>;
         touches(l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
         call_sites(f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;
+        kept_c(f: &FunctionId) -> Result<FunctionC, Refusal>;
+        kept_current(f: &FunctionId) -> Result<bool, Refusal>;
         library_find(a: &atlas_api::FindAsk) -> Result<atlas_api::LibraryFound, Refusal>;
         internal(f: &FunctionId) -> Result<Internal, Refusal>;
         image_structures(f: &FunctionId) -> Result<ImageStructures, Refusal>;

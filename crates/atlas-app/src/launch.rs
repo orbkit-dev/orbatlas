@@ -206,6 +206,9 @@ pub struct Inputs {
     pub sweep_cache: Option<PathBuf>,
     /// Where a review fetches and lays out a pull request (ATL-51); `None` reviews none.
     pub review_cache: Option<PathBuf>,
+    /// ATL-84: where the callers' C is kept across runs (`~/.cache/orbatlas-c`, [`crate::commands::kept_c`]);
+    /// `None` keeps none.
+    pub c_cache: Option<PathBuf>,
     /// What git is given beside the environment for a commit from the review (ATL-72): nothing
     /// for the person, whose own HOME, identity and hooks git reads; a test's HOME and fixed
     /// dates, so no configuration of the machine is read and a synthetic commit is the same
@@ -236,6 +239,7 @@ impl Inputs {
             home: None,
             sweep_cache: None,
             review_cache: None,
+            c_cache: None,
             git_env: Vec::new(),
         }
     }
@@ -395,7 +399,8 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
     // ps4-abi ABI-82: the C, read by the pinned Ghidra decompiler when first asked for (ps4-abi decision-25).
     code = code
         .with_ghidra(settings.decomp.clone())
-        .with_timeout(inputs.decomp_timeout);
+        .with_timeout(inputs.decomp_timeout)
+        .with_kept(inputs.c_cache.as_deref());
     let xrefs = Xrefs::new(Config {
         modules: inputs.modules.clone(),
         corpora: inputs.corpora.clone(),

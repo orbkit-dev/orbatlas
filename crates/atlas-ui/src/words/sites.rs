@@ -21,6 +21,9 @@ pub const SITES_NONE_FOUND: &str = "No call site matches this search.";
 /// What a click on a site does, under the list.
 pub const SITES_HINT_ROW: &str = "Click a site to read its caller's C and assembly at the call: \
                                   only that function is decompiled, once.";
+/// ATL-84: over a caller's C kept from an earlier run whose image's names changed since, shown
+/// while it is decompiled again.
+pub const KEPT_STALE: &str = "Names changed since; decompiling again.";
 
 /// What the list says of the store's images that could not be read.
 pub fn sites_unread(n: usize) -> String {

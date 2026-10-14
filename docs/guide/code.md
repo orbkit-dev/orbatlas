@@ -203,15 +203,26 @@ libkernel's functions) draws only the rows in view.
 ![A site of retail title CUSA99999 clicked: its caller's C beside its assembly, at the call, read only](img/call-sites-caller.png)
 
 **Click a site** to read its caller. Only that function is decompiled, when you click, and it is
-kept for the session: a second click is at once. Its C opens beside its assembly (**Both**), at
-the call, as a call followed is: your step does not move, **← Back** returns, and Follow works in
-it as in any code. A caller in a library of the project opens as that library's function. A caller
+kept: a second click is at once. Its C opens beside its assembly (**Both**), at the call, as a call
+followed is: your step does not move, **← Back** returns, and Follow works in it as in any code. A caller in a library of the project opens as that library's function. A caller
 in a corpus is a title's or Sony's application, and its code is **read only**: the dashed banner
-says whose it is, and nothing of it is named, annotated or saved. What the libraries name still
-applies to its calls into them (the names, the prototypes, the types and the families of names),
-so a game's C reads its `sce*` calls as you named them; its own functions and locals stay the
-decompiler's. Its code is read from the store's corpus (`atlas-cli store add-callers`) and never
-leaves your machine.
+says whose it is, and nothing of it is named or annotated, nor saved into the project. What the
+libraries name still applies to its calls into them (the names, the prototypes, the types and the
+families of names), so a game's C reads its `sce*` calls as you named them; its own functions and
+locals stay the decompiler's. Its code is read from the store's corpus (`atlas-cli store
+add-callers`) and never leaves your machine.
+
+A corpus caller's C is kept across runs of the app, in `~/.cache/orbatlas-c/` (one file per
+function, by its image's sha256 and its address), written as soon as it is decompiled (and, where
+that failed, when the app closes). The next time you open that caller its C is there at once.
+Where something the libraries give its image has changed since (you named a function it calls,
+gave a prototype, a type, a family of names), the kept C is still shown, with a quiet *Names changed since;
+decompiling again.*, while it is decompiled again in the background; the new C then takes its
+place. A C kept by another build of orbatlas (another decompiling code) is never shown: it is
+decompiled again. A file of that directory that does not read is ignored, and the project's notes
+say so once. That directory holds a game's or Sony's code: it stays on your machine, and is never
+put in a project, orbdata or any repository. A library's own C is not kept: it is decompiled again
+in each run.
 
 ## A function passed by its address
 

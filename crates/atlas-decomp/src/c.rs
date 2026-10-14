@@ -70,7 +70,7 @@ pub fn text(line: &Line) -> String {
 // --- the C (ps4-abi ABI-82, decision-25) ------------------------------------------------------------------
 
 /// What a prototype, a type or a called function's name in the C rests on (ps4-abi ABI-82).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Said {
     /// Ours: a `names/` entry.
     Names,
@@ -198,7 +198,7 @@ impl Said {
 }
 
 /// One token of the C, and for a function's name or a type, what it rests on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CToken {
     pub kind: TokenKind,
     pub text: String,
@@ -207,6 +207,7 @@ pub struct CToken {
     /// Where decomp keeps the local this token names, which is what keys a person's name for it
     /// (ps4-abi decision-38): a register from its first write, or a stack slot. `None` for any other token,
     /// and for a value decomp keeps nowhere a name can be keyed by.
+    #[serde(with = "crate::wire::storage_opt")]
     pub local: Option<Storage>,
     /// The local this token names is one decomp keeps in its temporary space (`print
     /// map`'s `u`), with no register or stack slot to key a person's name by.
@@ -241,7 +242,7 @@ pub struct CToken {
 
 /// What a constant of the C is shown as instead of the number decomp printed (ATL-27): display
 /// only, the token's value is `number`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Reading {
     /// The number as decomp printed it.
     pub number: String,
@@ -271,12 +272,13 @@ impl CToken {
 
 /// One value of a variable decomp merged from several (ps4-abi ABI-156), as `print high` lists its merge
 /// group: a name for it alone is keyed by its register and usepoint.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MergedValue {
     /// The variable, as the C names it.
     pub variable: String,
     /// The register and decomp's usepoint of the value; `None` where no register holds it, which
     /// no name can be keyed by.
+    #[serde(with = "crate::wire::storage_opt")]
     pub storage: Option<Storage>,
     /// The instructions whose p-code writes it, `0x…`.
     pub writes: Vec<String>,
@@ -299,10 +301,11 @@ pub fn ram_address(name: &str) -> Option<u64> {
 pub const PERSON_MARK: char = '✎';
 
 /// A function the C names on a line: what its prototype rests on, and where following it leads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Call {
     pub name: String,
     pub said: Said,
+    #[serde(with = "crate::wire::jump_opt")]
     pub jump: Option<Jump>,
     /// The address it is passed by, where the line passes, assigns or stores the function rather
     /// than calls it (ATL-25): decomp's op takes its address. `None` for a call.
@@ -320,7 +323,7 @@ impl Call {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct CLine {
     pub tokens: Vec<CToken>,
     /// Every function named on the line but the one shown, once each, in order: called, or passed
@@ -455,8 +458,9 @@ pub fn c_text(c: Option<Result<Arc<Pseudo>, String>>, cursor: Option<usize>) -> 
 }
 
 /// One function's C as Ghidra's decompiler read it from the user's image: a reading aid, drawn and
-/// dropped, never saved (ps4-abi decision-25).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// dropped, never saved into a repository (ps4-abi decision-25); a caller's is kept on the person's
+/// machine alone, in the app's cache (ATL-84).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Pseudo {
     pub name: String,
     pub address: u64,

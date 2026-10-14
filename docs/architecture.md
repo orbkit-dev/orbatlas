@@ -202,7 +202,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   with what its run recorded or why none did; a site clicked shows its caller's code at the call as
   a call followed is, decompiled then and kept. A corpus image is a library of its own
   (`CorpusImage`, `corpus:<id>/<image>`), its code read from the store's corpus as a library
-  nothing measures is: read only, the libraries' names applied to its calls into them.
+  nothing measures is: read only, the libraries' names applied to its calls into them. Its C is
+  kept across runs by atlas-app (`kept_c`, `~/.cache/orbatlas-c/<sha256>/<address>.json`, local
+  only, never in a project or a repository), keyed by the image and address, the decompiling
+  code's digest (an entry of another is dropped) and what decomp is told of the image (one told
+  otherwise is shown, `Atlas::kept_c` / `kept_current`, while `function_c` decompiles it again).
 - **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
   (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
   `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a

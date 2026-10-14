@@ -600,7 +600,7 @@ fn detect(
 
 /// Compiler-inserted code the C shows folded into one line (ATL-24): display only, the C keeping
 /// every line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
     /// What the compiler inserted: [`STACK_PROTECTOR`].
     pub what: String,
@@ -615,6 +615,7 @@ pub struct Fold {
     pub dedent: Vec<usize>,
     pub by: usize,
     /// The canary's slot as decomp keeps the local, and what the frame's locals label it.
+    #[serde(with = "crate::wire::storage")]
     pub slot: Storage,
     pub role: String,
 }

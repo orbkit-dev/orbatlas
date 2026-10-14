@@ -119,7 +119,7 @@ impl std::error::Error for Failure {}
 
 /// What a token of the C is, for colouring: Ghidra's `syntax_highlight` where it gives one, else
 /// the kind of markup element it came in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TokenKind {
     Keyword,

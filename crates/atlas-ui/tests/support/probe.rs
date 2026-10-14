@@ -19,6 +19,8 @@ pub struct Probe {
     pub progress_delay: Duration,
     /// Each query that reached the fake, by its name, in order (ATL-38).
     pub order: Arc<Mutex<Vec<&'static str>>>,
+    /// ATL-84: queries slower than the others, by name, each with its own delay besides.
+    pub slow: Vec<(&'static str, Duration)>,
 }
 
 impl Probe {
@@ -30,6 +32,7 @@ impl Probe {
             delay,
             progress_delay: Duration::ZERO,
             order: Arc::default(),
+            slow: Vec::new(),
         };
         (p, asked)
     }
@@ -42,6 +45,9 @@ impl Probe {
             .push(name);
         if !self.delay.is_zero() {
             std::thread::sleep(self.delay);
+        }
+        if let Some((_, d)) = self.slow.iter().find(|(n, _)| *n == name) {
+            std::thread::sleep(*d);
         }
     }
 }
@@ -142,6 +148,8 @@ impl Atlas for Probe {
         summary(at: Revision, f: &FunctionId) -> Result<atlas_api::Summary, Refusal>;
         touches(at: Revision, l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
         call_sites(at: Revision, f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;
+        kept_c(at: Revision, f: &FunctionId) -> Result<FunctionC, Refusal>;
+        kept_current(at: Revision, f: &FunctionId) -> Result<bool, Refusal>;
         library_find(at: Revision, a: &atlas_api::FindAsk) -> Result<atlas_api::LibraryFound, Refusal>;
         internal(at: Revision, f: &FunctionId) -> Result<atlas_api::Internal, Refusal>;
         image_structures(at: Revision, f: &FunctionId) -> Result<atlas_api::ImageStructures, Refusal>;

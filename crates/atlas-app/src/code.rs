@@ -50,6 +50,8 @@ pub struct Code {
     /// Per image, the facts decomp would be told, made for a call's card when the image is not
     /// open in decomp (ps4-abi ABI-136.23), with what they rest on.
     facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
+    /// ATL-84: the callers' C kept across runs, of the images of caller corpora alone.
+    kept: RefCell<crate::commands::kept_c::Kept>,
 }
 
 /// An image read for its code, and the data objects it exports (ATL-16), which the image's own
@@ -137,6 +139,7 @@ impl Code {
             print_options: true,
             unmeasured: RefCell::new(BTreeMap::new()),
             facts: RefCell::new(BTreeMap::new()),
+            kept: RefCell::new(crate::commands::kept_c::Kept::none()),
         }
     }
 
@@ -604,6 +607,64 @@ impl Code {
             return done;
         }
         let library = image_key(measured);
+        if self.open_now(session, measured).is_some() {
+            // ATL-38: kept open, told nothing new, its C read already is the C now.
+            if let Some(done) = self.decompiled_of(session, measured, address) {
+                return done;
+            }
+        }
+        // ATL-84: a caller's C kept from an earlier run, decomp told for its image what it is
+        // told now, is the C now: nothing is decompiled.
+        let kept = self.kept_entry(measured, address);
+        if let (Some((told, c)), Some(now)) = (&kept, self.told_now(&library)) {
+            if *told == now {
+                if let Some((_, Ok(open))) = self.reader.borrow_mut().open.get_mut(&library) {
+                    open.c.insert(address, Ok(Arc::clone(c)));
+                }
+                // Kept again where its file is another now (written again, the same bytes).
+                self.keep(measured, address, now, c, true);
+                return Ok(Arc::clone(c));
+            }
+        }
+        let result = self.read(session, measured, address);
+        if let Some((_, Ok(open))) = self.reader.borrow_mut().open.get_mut(&library) {
+            open.c.insert(address, result.clone());
+        }
+        if let (Ok(c), Some(told)) = (&result, self.told_now(&library)) {
+            self.keep(measured, address, told, c, false);
+        }
+        result
+    }
+
+    /// ATL-84: `c`, the C of `address` of the caller image `measured` names, decomp told `told`,
+    /// kept across runs and written; where `moved` only, only if its image's file is not the one
+    /// it was kept for. Nothing for a library's image.
+    fn keep(
+        &self,
+        measured: &serde_json::Value,
+        address: u64,
+        told: u64,
+        c: &Arc<Pseudo>,
+        moved: bool,
+    ) {
+        let Some(sha256) = Self::kept_image(measured) else {
+            return;
+        };
+        let platform = measured["image"]["platform"]
+            .as_str()
+            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+        let place = self.place(platform, measured["library"].as_str().unwrap_or(""));
+        let mut kept = self.kept.borrow_mut();
+        if moved && kept.place(sha256, address) == place {
+            return;
+        }
+        kept.put(sha256, address, told, place, Arc::clone(c));
+    }
+
+    /// The image open in decomp for what the session says now, opened where it was not; what
+    /// decomp is told of it ([`told`]), `None` where it cannot be opened.
+    fn open_now(&self, session: &Session, measured: &serde_json::Value) -> Option<u64> {
+        let library = image_key(measured);
         let fresh = self
             .reader
             .borrow()
@@ -612,16 +673,95 @@ impl Code {
             .is_some_and(|(key, open)| open.is_ok() && Self::is_current(session, measured, key));
         if !fresh {
             self.open_image(session, measured);
-            // ATL-38: kept open, told nothing new, its C read already is the C now.
-            if let Some(done) = self.decompiled_of(session, measured, address) {
-                return done;
-            }
         }
-        let result = self.read(session, measured, address);
-        if let Some((_, Ok(open))) = self.reader.borrow_mut().open.get_mut(&library) {
-            open.c.insert(address, result.clone());
+        self.told_now(&library)
+    }
+
+    /// What decomp is told of the image open for `library` ([`told`]).
+    fn told_now(&self, library: &str) -> Option<u64> {
+        match self.reader.borrow().open.get(library) {
+            Some((_, Ok(open))) => Some(open.told),
+            _ => None,
         }
-        result
+    }
+
+    /// ATL-84: the sha256 of the image `measured` names where its C is kept across runs: an
+    /// image of a caller corpus, a title's or Sony's application, which no edit of its own
+    /// changes. `None` for a library's.
+    fn kept_image(measured: &serde_json::Value) -> Option<&str> {
+        if !atlas_measure::module_cache::is_corpus_image(measured) {
+            return None;
+        }
+        measured["image"]["sha256"].as_str()
+    }
+
+    fn kept_entry(&self, measured: &serde_json::Value, address: u64) -> Option<(u64, Arc<Pseudo>)> {
+        let sha256 = Self::kept_image(measured)?;
+        self.kept.borrow().get(sha256, address)
+    }
+
+    /// ATL-84: the callers' C kept across runs in `dir` (the app's cache), read now; `None`
+    /// keeps nothing. After [`Self::with_ghidra`]: the decompiler's path is in the code digest.
+    pub fn with_kept(self, dir: Option<&Path>) -> Code {
+        if let Some(dir) = dir {
+            let decompiler = self
+                .ghidra
+                .as_ref()
+                .map(|g| g.binary.clone())
+                .unwrap_or_default();
+            *self.kept.borrow_mut() = crate::commands::kept_c::Kept::load(
+                dir,
+                &crate::commands::kept_c::digest(&decompiler),
+            );
+        }
+        self
+    }
+
+    /// ATL-84: what reading the callers' C kept found wrong, said once.
+    pub fn kept_said(&self) -> Option<String> {
+        self.kept.borrow().said().map(str::to_string)
+    }
+
+    /// ATL-84: how many callers' C are kept.
+    pub fn kept_count(&self) -> usize {
+        self.kept.borrow().len()
+    }
+
+    /// ATL-84: where the image of the caller corpus `library` names lies in the store, and what
+    /// its file is now; `None` for a library's, or a file that cannot be read.
+    fn place(&self, platform: &str, library: &str) -> Option<crate::commands::kept_c::Place> {
+        let c = atlas_api::CorpusImage::of(library)?;
+        let path = atlas_measure::module_cache::corpora_dir(&self.cache, platform)
+            .join(&c.corpus)
+            .join(&c.image);
+        crate::commands::kept_c::Place::of(&path, library, platform)
+    }
+
+    /// ATL-84: the C of the function at `address` of the caller image `library` names, as an
+    /// earlier run kept it, found by where the image lies and what its file is (its size, when
+    /// it was written), so neither the image is read nor anything decompiled or checked: what
+    /// the code shows at once. `None` where none is kept.
+    pub fn kept_c(&self, session: &Session, library: &str, address: u64) -> Option<Arc<Pseudo>> {
+        let place = self.place(&session.selection().platform, library)?;
+        self.kept.borrow().get_at(&place, address).map(|(_, c)| c)
+    }
+
+    /// ATL-84: whether that kept C is what decomp is told for its image now: the image's facts
+    /// are made (and kept for the C asked next); nothing is decompiled. `None` where none is
+    /// kept.
+    pub fn kept_current(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Option<bool> {
+        let Some((told, _)) = self.kept_entry(measured, address) else {
+            // Kept for the file at this place, which is another image now: not the C now.
+            let library = measured["library"].as_str().unwrap_or("");
+            let place = self.place(&session.selection().platform, library)?;
+            return self.kept.borrow().get_at(&place, address).map(|_| false);
+        };
+        Some(self.open_now(session, measured) == Some(told))
     }
 
     /// What decomp is told of the function `jump` leads to from the image `measured` names, by the

@@ -92,6 +92,25 @@ impl Workbench {
         code.decompile(&self.session, self.shown_address(shown)?)
     }
 
+    /// ATL-84: the C of the caller `function` (`fn_<address>`) of the corpus image `library`
+    /// names as an earlier run kept it, neither the image read nor anything decompiled or
+    /// checked; `None` for a library's function or a caller none is kept of.
+    pub fn kept_c(&self, library: &str, function: &str) -> Option<Arc<Pseudo>> {
+        let code = self.code.as_ref()?;
+        let address = u64::from_str_radix(function.strip_prefix("fn_")?, 16).ok()?;
+        code.kept_c(&self.session, library, address)
+    }
+
+    /// ATL-84: whether that kept C is what decomp is told for its image now; `None` where none
+    /// is kept.
+    pub fn kept_current(&self, shown: &Shown) -> Option<bool> {
+        let code = self.code.as_ref()?;
+        match shown {
+            Shown::Unmeasured(u) => code.kept_current(&self.session, &u.image, u.start),
+            _ => None,
+        }
+    }
+
     /// The unexported function a label is for: the one line `line` of the listing calls, else the
     /// one listed (ps4-abi ABI-76); refused where the image lists no function start there it does not
     /// export.
