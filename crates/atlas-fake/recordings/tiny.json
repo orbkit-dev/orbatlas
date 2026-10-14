@@ -81969,10 +81969,27 @@
         "edit": "constant_new",
         "library": "libSceTiny",
         "set": "atlas_set",
-        "kind": "enum"
+        "kind": "enum",
+        "base": "int32_t"
       },
       {
         "Ok": "a new set atlas_set (enum)"
+      }
+    ],
+    [
+      {
+        "edit": "constant_new",
+        "library": "libSceTiny",
+        "set": "atlas_unbased",
+        "kind": "enum"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "base",
+            "why": "constants[1].base: set-without-base: atlas_unbased records no base: a set of one's own records its base, one of int8_t, uint8_t, int16_t, uint16_t, int32_t, uint32_t, int64_t, uint64_t (decision-24), which the header's typedef of it names"
+          }
+        }
       }
     ],
     [
@@ -82290,6 +82307,43 @@
       },
       {
         "Ok": "nothing changed: nothing to discard"
+      }
+    ],
+    [
+      {
+        "edit": "constant_base",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "base": "int64_t",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Ok": "clockid is a typedef of int64_t"
+      }
+    ],
+    [
+      {
+        "edit": "constant_base",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "base": "int",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "base",
+            "why": "constants[0].base: bad-set: a base is a fixed-width integer, one of int8_t, uint8_t, int16_t, uint16_t, int32_t, uint32_t, int64_t, uint64_t"
+          }
+        }
       }
     ]
   ],
@@ -88664,7 +88718,8 @@
         "edit": "constant_new",
         "library": "libSceTiny",
         "set": "atlas_set",
-        "kind": "enum"
+        "kind": "enum",
+        "base": "int32_t"
       },
       {
         "files": [
@@ -88946,6 +89001,30 @@
           "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
           "file": "sys/sys/time.h",
           "line": 384
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_base",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "base": "int64_t",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
         }
       },
       {

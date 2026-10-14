@@ -323,6 +323,7 @@ pub fn set(
         header: v.header.clone(),
         include: v.include.clone(),
         base: v.base.clone(),
+        freebsd_type: v.freebsd_type,
     })
 }
 

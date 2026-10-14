@@ -309,10 +309,7 @@ impl Told {
         // decision-24: a set whose base decomp's 4-byte enum cannot be is a typedef of its base,
         // so a parameter or a return spelling its name still reads, as a number.
         for lib in libraries {
-            for (name, base) in crate::constant_sets::bases(lib.names, Some(lib.measured)) {
-                let Some(base) = base.spelling().map(str::to_string) else {
-                    continue;
-                };
+            for (name, base) in crate::constant_sets::bases(lib.names) {
                 let size = crate::constant_sets::base_bits(&base).map(|b| b / 8);
                 let (Some(size), Some(core)) = (size, kept_core(&base)) else {
                     continue;

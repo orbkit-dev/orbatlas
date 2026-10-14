@@ -1,5 +1,5 @@
 //! ATL-2.6: the constant sets of a recording, what of them has no recorded answer, and an applied
-//! edit's effect on them: a value named or not, a kind, a family, a binding, a set made or
+//! edit's effect on them: a value named or not, a kind, a base, a family, a binding, a set made or
 //! removed. What a family yields is not read again: a set given a family keeps the values it had.
 
 use atlas_api::{
@@ -192,6 +192,7 @@ impl Fake {
             header: header_lines(set, base.as_deref(), include.as_deref(), &members),
             values: members,
             base: base.clone(),
+            freebsd_type: false,
             gaps: vec![],
             used_by: vec![],
             preview: vec![],
@@ -258,6 +259,16 @@ impl Fake {
                     s.kind = *kind;
                 }
             }
+            // decision-24: its base changed, its typedef with it.
+            Edit::ConstantBase {
+                library, set, base, ..
+            } => {
+                if let Some(s) = self.set_mut(library, set) {
+                    s.base = Some(base.clone());
+                    s.header =
+                        header_lines(&s.name, s.base.as_deref(), s.include.as_deref(), &s.values);
+                }
+            }
             Edit::ConstantFrom { library, set, from } => {
                 if let Some(s) = self.set_mut(library, set) {
                     s.from.clone_from(from);
@@ -316,6 +327,7 @@ impl Fake {
                     header: header_lines(set, base.as_deref(), None, &[]),
                     include: None,
                     base: base.clone(),
+                    freebsd_type: false,
                     steps: StepList {
                         name: set.clone(),
                         group: "untouched".into(),

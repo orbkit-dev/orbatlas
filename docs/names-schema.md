@@ -185,13 +185,15 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
 | code | when |
 |---|---|
 | `bad-set` | a `base` that is no fixed-width integer of the list |
-| `set-without-base` | no `base`, no width read from the places it is bound to (none measured, or they disagree), and no pinned FreeBSD header declares its name |
-| `binding-not-the-base` | a binding to a parameter used at more bits than the base, or to a return established at another width |
+| `set-without-base` | no `base`, and no pinned FreeBSD header declares its name |
+| `binding-not-the-base` | a binding that reaches a parameter used at more bits than the base, or a return established at another width |
 | `set-name-taken` | a set named as a standard type (`int32_t`) or a structure of the file |
 
 A place spelling the set's name is held by its type's own rules (`type-narrower-than-the-measured-width`,
-`returns-not-the-measured-width`), the type sized by the base. The app's edits leave a set without
-a base until a binding gives it one, and a save refuses it then, as a set without values.
+`returns-not-the-measured-width`), the type sized by the base. Every edit of the app that makes a
+set writes its base (a set of one's own made without one is refused, at `base`), and
+`Edit::ConstantBase` changes it after, held to the bindings as `check` holds them; the source it
+rests on is recorded among the set's `sources`, `for: ["base"]`, in place of an earlier base's.
 
 ## What a function returns (decision-18)
 

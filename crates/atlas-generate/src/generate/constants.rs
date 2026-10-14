@@ -27,7 +27,6 @@ const TYPES_HEADING: &str =
 /// check refuses before this is written (`set-without-base`).
 pub fn set_typedef(
     names_doc: &Map<String, Value>,
-    measured: &Value,
     names_path: &str,
     declares: &dyn Fn(&str) -> bool,
     name: &str,
@@ -47,20 +46,12 @@ pub fn set_typedef(
         return Vec::new();
     }
     let kind = entry.get("kind").and_then(Value::as_str).unwrap_or("enum");
-    let (base, said) = match sets::base_of(names_doc, Some(measured), entry) {
-        sets::Base::Given(b) => (b, "its base as names/ records it".to_string()),
-        sets::Base::Read { base, from } => (
-            base,
-            format!("its base the width measured of {}", from.join(", ")),
-        ),
-        sets::Base::Unread(_) => return Vec::new(),
-    };
-    if !sets::BASES.contains(&base.as_str()) {
+    let Some(base) = sets::base_of(entry) else {
         return Vec::new();
-    }
+    };
     let mut out = comment(&format!(
-        "{name} ({names_path} constants[{i}]): a constant set ({kind}) is a type, {said}; its \
-         names are the #defines after the prototypes (decision-24)."
+        "{name} ({names_path} constants[{i}]): a constant set ({kind}) is a type, its base as \
+         names/ records it; its names are the #defines after the prototypes (decision-24)."
     ));
     out.push(format!("typedef {base} {name};"));
     out
@@ -70,7 +61,6 @@ pub fn set_typedef(
 /// the structures, which may hold a field of one. Empty where no set writes one.
 pub fn types_section(
     names_doc: &Map<String, Value>,
-    measured: &Value,
     names_path: &str,
     declares: &dyn Fn(&str) -> bool,
 ) -> Vec<String> {
@@ -84,7 +74,7 @@ pub fn types_section(
     names.sort_unstable();
     let mut out = Vec::new();
     for name in names {
-        let lines = set_typedef(names_doc, measured, names_path, declares, name);
+        let lines = set_typedef(names_doc, names_path, declares, name);
         if lines.is_empty() {
             continue;
         }

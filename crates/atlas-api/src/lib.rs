@@ -884,7 +884,8 @@ pub enum Edit {
         name: String,
         source: Source,
     },
-    /// A new set, with no values yet (ATL-2.6), and its base (decision-24), where it is given.
+    /// A new set, with no values yet (ATL-2.6), and its base (decision-24): a set of one's own is
+    /// refused without one, at `base`; a name a pinned FreeBSD header declares takes none.
     ConstantNew {
         library: String,
         set: String,
@@ -896,6 +897,15 @@ pub enum Edit {
         library: String,
         set: String,
         kind: SetKind,
+    },
+    /// The set's base changed after it is made (decision-24): the fixed-width integer its header's
+    /// typedef names, held to the places its bindings reach as check holds it, with the source it
+    /// rests on.
+    ConstantBase {
+        library: String,
+        set: String,
+        base: String,
+        source: Source,
     },
     /// The set's values from a FreeBSD header's family, or no family (`None`). It cites the
     /// pinned tree's header, which is its source.
@@ -930,7 +940,7 @@ pub enum Edit {
         library: String,
         set: String,
         kind: SetKind,
-        /// Its base (decision-24), where it is given; else read from its binding's width.
+        /// Its base (decision-24): a set of one's own is refused without one, at `base`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<String>,
         from: Option<Family>,
@@ -1019,7 +1029,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 54] = [
+    pub const FAMILIES: [&'static str; 55] = [
         "function_name",
         "param",
         "returns",
@@ -1049,6 +1059,7 @@ impl Edit {
         "constant_value",
         "constant_new",
         "constant_kind",
+        "constant_base",
         "constant_from",
         "constant_remove_value",
         "constant_bind",
@@ -1108,6 +1119,7 @@ impl Edit {
             Edit::ConstantValue { .. } => "constant_value",
             Edit::ConstantNew { .. } => "constant_new",
             Edit::ConstantKind { .. } => "constant_kind",
+            Edit::ConstantBase { .. } => "constant_base",
             Edit::ConstantFrom { .. } => "constant_from",
             Edit::ConstantRemoveValue { .. } => "constant_remove_value",
             Edit::ConstantBind { .. } => "constant_bind",

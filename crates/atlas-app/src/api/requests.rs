@@ -220,6 +220,11 @@ pub(crate) enum ConstantAsk {
     /// A new set: its kind, and its base where it is given (decision-24).
     New(String, Option<String>),
     Kind(String),
+    /// Its base changed (decision-24), with the source it rests on.
+    Base {
+        base: String,
+        source: Source,
+    },
     From(Option<(String, String, String)>),
     Value {
         value: i64,
@@ -351,6 +356,7 @@ impl App {
             Edit::ConstantValue { .. }
             | Edit::ConstantNew { .. }
             | Edit::ConstantKind { .. }
+            | Edit::ConstantBase { .. }
             | Edit::ConstantFrom { .. }
             | Edit::ConstantRemoveValue { .. }
             | Edit::ConstantBind { .. }
@@ -1194,6 +1200,20 @@ impl App {
                 ConstantAsk::Kind(set_kind(*kind).into()),
                 None,
             )],
+            Edit::ConstantBase {
+                library,
+                set,
+                base,
+                source,
+            } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::Base {
+                    base: base.clone(),
+                    source: source.clone(),
+                },
+                Some("base"),
+            )],
             Edit::ConstantFrom { library, set, from } => vec![self.constant(
                 library,
                 set,
@@ -1373,6 +1393,11 @@ pub(crate) fn constant_edit(
         ConstantAsk::Kind(kind) => E::Kind {
             name,
             kind: kind.clone(),
+        },
+        ConstantAsk::Base { base, source: s } => E::Base {
+            name,
+            base: base.clone(),
+            source: source("base", s)?,
         },
         ConstantAsk::From(from) => E::From {
             name,

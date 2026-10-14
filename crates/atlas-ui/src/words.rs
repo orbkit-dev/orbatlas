@@ -604,6 +604,7 @@ pub fn applied(edit: &Edit, message: &str) -> String {
                 atlas_api::SetKind::Flags => "flags",
             }
         ),
+        Edit::ConstantBase { set, base, .. } => format!("{set} is a type of {base}"),
         Edit::ConstantFrom { set, from, .. } => match from {
             Some(f) => format!("{set} takes {}* from FreeBSD's {}", f.prefix, f.header),
             None => format!("{set} takes nothing from FreeBSD"),

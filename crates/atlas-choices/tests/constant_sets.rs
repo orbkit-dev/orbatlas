@@ -58,8 +58,9 @@ fn names_with(set: Value, binding: Value) -> Map<String, Value> {
     doc
 }
 
+/// The set clockid, of FreeBSD 11's CLOCK_* family, its base recorded (decision-24).
 fn clock_set() -> Value {
-    json!({"set": "clockid", "kind": "enum",
+    json!({"set": "clockid", "kind": "enum", "base": "int32_t",
            "from": {"tree": "11", "header": "sys/sys/time.h", "prefix": "CLOCK_"}})
 }
 
@@ -143,15 +144,15 @@ fn check_refuses_what_a_constant_set_may_not_say() {
         .iter()
         .any(|f| f.ends_with("missing-source")));
     // A type a pinned tree declares may be bound, though no parameter of the file spells it; the
-    // set, measured nowhere then, records its base (decision-24).
+    // set records its base (decision-24), as every set of one's own does.
     let clockid = json!({"set": "clockid", "type": "clockid_t", "sources": [source("binding")]});
+    let mut unbased = clock_set();
+    unbased.as_object_mut().expect("a set").remove("base");
     assert_eq!(
-        refused(clock_set(), clockid.clone()),
-        ["constants[0]: set-without-base"]
+        refused(unbased, clockid.clone()),
+        ["constants[0].base: set-without-base"]
     );
-    let mut based = clock_set();
-    based["base"] = json!("int32_t");
-    assert!(refused(based, clockid).is_empty());
+    assert!(refused(clock_set(), clockid).is_empty());
     // A type the file's parameters spell may be bound.
     let int = json!({"set": "clockid", "type": "int32_t", "sources": [source("binding")]});
     assert!(refused(clock_set(), int).is_empty());
@@ -166,7 +167,7 @@ fn check_refuses_a_name_of_one_s_own_that_freebsd_defines() {
     let m = measured();
     let own = |name: &str| {
         names_with(
-            json!({"set": "clockid", "kind": "enum",
+            json!({"set": "clockid", "kind": "enum", "base": "int32_t",
                    "values": [{"value": 15, "name": name, "sources": [source("value")]}]}),
             to_arg0("clockid"),
         )
@@ -349,40 +350,47 @@ fn a_set_s_base_is_a_fixed_width_integer_its_bindings_are_held_to() {
     assert!(!found.iter().any(|f| f.contains("narrower")), "{found:#?}");
 }
 
-/// decision-24: a set without a base is read as the width its bindings measure, signed for an enum
-/// and unsigned for flags; with none measured check asks for it, unless a pinned FreeBSD header
-/// declares its name (`clockid_t`), whose typedef is that header's.
+/// decision-24, settled by the owner 2026-10-14: a set of a person's own always records its base;
+/// none is read from its bindings, though every one of them is measured at one width. A name a
+/// pinned FreeBSD header declares (`clockid_t`) is that header's type, whose typedef is FreeBSD's:
+/// it is asked no base. The controls: the set with its base passes, and the FreeBSD-declared one
+/// renamed to a name of one's own is asked its base.
 #[test]
-fn a_set_without_a_base_is_read_from_its_bindings_or_asked_for() {
+fn a_set_of_one_s_own_always_records_its_base() {
     let m = measured();
-    let doc = names_with(clock_set(), to_arg0("clockid"));
-    let entry = doc["constants"][0].as_object().expect("a set").clone();
+    let mut unbased = clock_set();
+    unbased.as_object_mut().expect("a set").remove("base");
+    let doc = names_with(unbased.clone(), to_arg0("clockid"));
+    // sceTinyClockGet's argument 0 is measured at 32 bits, and no base is read from it.
     assert_eq!(
-        constant_sets::base_of(&doc, Some(&m), &entry).spelling(),
+        constant_sets::sites(&doc, Some(&m), "clockid")
+            .iter()
+            .map(|s| s.bits)
+            .collect::<Vec<_>>(),
+        [32]
+    );
+    let entry = doc["constants"][0].as_object().expect("a set").clone();
+    assert_eq!(constant_sets::base_of(&entry), None);
+    assert!(constant_sets::bases(&doc).is_empty());
+    assert_eq!(faults(&doc, &m), ["constants[0].base: set-without-base"]);
+    // The control: its base recorded, it passes and is its base.
+    let based = names_with(clock_set(), to_arg0("clockid"));
+    assert_eq!(faults(&based, &m), Vec::<String>::new());
+    assert_eq!(
+        constant_sets::bases(&based)
+            .get("clockid")
+            .map(String::as_str),
         Some("int32_t")
     );
-    let mut flags = entry.clone();
-    flags.insert("kind".into(), json!("flags"));
-    assert_eq!(
-        constant_sets::base_of(&doc, Some(&m), &flags).spelling(),
-        Some("uint32_t")
-    );
-    assert!(faults(&doc, &m).is_empty());
-    // The control: nothing measured, it is asked for.
-    let mut unmeasured = m.clone();
-    unmeasured["functions"][nid("sceTinyClockGet")]
-        .as_object_mut()
-        .expect("a record")
-        .remove("widths");
-    assert_eq!(
-        faults(&doc, &unmeasured),
-        ["constants[0]: set-without-base"]
-    );
     // A name a pinned header declares is that header's type: no typedef of ours, no base asked.
-    let mut freebsd = clock_set();
+    let mut freebsd = unbased;
     freebsd["set"] = json!("clockid_t");
-    let doc = names_with(freebsd, to_arg0("clockid_t"));
-    assert_eq!(faults(&doc, &unmeasured), Vec::<String>::new());
+    let doc = names_with(freebsd.clone(), to_arg0("clockid_t"));
+    assert_eq!(faults(&doc, &m), Vec::<String>::new());
+    // The control: the same set named as no FreeBSD header declares is asked its base.
+    freebsd["set"] = json!("clockid_own");
+    let doc = names_with(freebsd, to_arg0("clockid_own"));
+    assert_eq!(faults(&doc, &m), ["constants[0].base: set-without-base"]);
 }
 
 /// decision-24: a set's name is no type the file has already. The control: a name of its own.

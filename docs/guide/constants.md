@@ -71,10 +71,12 @@ before the prototypes and its names as `#define`s after them, so a caller's code
 declares (`clockid_t`) is that header's type and gets no typedef. A parameter, a field or a return
 spelled with the family's name takes its names in the code with no binding of its own; the
 [return type step](steps.md#a-return-type-of-a-family-of-names) offers the library's families as
-types. The type's base is a fixed-width integer, recorded with the family, or read from the width
-its arguments and returns are measured at where they agree; `atlas-cli check` asks for it where
-neither gives one (`set-without-base`), and refuses a place measured at another width
-(`binding-not-the-base`).
+types. The type's base is a fixed-width integer, always recorded with a family of your own, never
+read from where its names apply; `atlas-cli check` asks for it where it is not
+(`set-without-base`), and refuses an argument used at more bits than the base or a return of
+another width (`binding-not-the-base`). A family is made with its type; **Change its type…** in a
+family's card opens the panel in the evidence's place: **its type (a fixed-width integer)**, the
+source, **Apply**, held to where its names apply, a refusal said under the field.
 
 ## A family
 

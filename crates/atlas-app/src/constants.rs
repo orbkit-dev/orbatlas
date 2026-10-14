@@ -365,9 +365,9 @@ fn best_set(
 }
 
 /// The library's sets as types a step may spell (decision-24): each by its name, with its kind
-/// and its base, recorded or read from its bindings, where it has one.
+/// and the base it records, where it records one.
 pub fn set_types(session: &Session) -> Vec<(String, String, Option<String>)> {
-    let bases = sets::bases(session.names(), Some(session.measured()));
+    let bases = sets::bases(session.names());
     let mut out: Vec<(String, String, Option<String>)> = session
         .names()
         .get("constants")
@@ -377,10 +377,7 @@ pub fn set_types(session: &Session) -> Vec<(String, String, Option<String>)> {
         .filter_map(|e| {
             let name = e["set"].as_str()?.to_string();
             let kind = e["kind"].as_str().unwrap_or("enum").to_string();
-            let base = bases
-                .get(&name)
-                .and_then(|b| b.spelling())
-                .map(str::to_string);
+            let base = bases.get(&name).cloned();
             Some((name, kind, base))
         })
         .collect();
@@ -708,6 +705,8 @@ pub struct SetView {
     pub include: Option<String>,
     /// The base the header's typedef of it names (decision-24), where it writes one.
     pub base: Option<String>,
+    /// Whether a pinned FreeBSD header declares its name as a type: no typedef, no base of ours.
+    pub freebsd_type: bool,
 }
 
 /// The set named `name` of `library`, with its values, the gaps, where it is used, its steps and
@@ -850,7 +849,6 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
     let headers = session.tools().headers();
     let typedef = atlas_generate::generate::set_typedef(
         session.names(),
-        session.measured(),
         &path,
         &|t| headers.declares_type(t),
         name,
@@ -879,11 +877,9 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
             .collect(),
         include: atlas_generate::generate::family_include(&set),
         base: (!typedef.is_empty())
-            .then(|| {
-                let bases = sets::bases(session.names(), Some(session.measured()));
-                bases.get(name)?.spelling().map(str::to_string)
-            })
+            .then(|| sets::bases(session.names()).remove(name))
             .flatten(),
+        freebsd_type: headers.declares_type(name),
     })
 }
 
@@ -1151,6 +1147,13 @@ pub enum Edit {
         name: String,
         kind: String,
     },
+    /// Its base changed after it is made (decision-24), with the source it rests on, recorded among
+    /// the set's `sources` for `base`, in place of the one an earlier base had.
+    Base {
+        name: String,
+        base: String,
+        source: Value,
+    },
     /// The family it takes, or none.
     From {
         name: String,
@@ -1232,6 +1235,18 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
         Edit::Kind { name, kind } => {
             let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
             constants[i]["kind"] = json!(kind);
+        }
+        Edit::Base { name, base, source } => {
+            let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
+            let o = constants[i]
+                .as_object_mut()
+                .ok_or(Refusal("a set".into()))?;
+            o.insert("base".into(), json!(base));
+            let sources = o.entry("sources").or_insert_with(|| json!([]));
+            if let Some(list) = sources.as_array_mut() {
+                list.retain(|s| s["for"] != json!(["base"]));
+                list.push(source.clone());
+            }
         }
         Edit::From { name, from } => {
             let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
@@ -1322,6 +1337,7 @@ pub fn said(edit: &Edit) -> String {
     match edit {
         Edit::New { name, kind, .. } => format!("a new set {name} ({kind})"),
         Edit::Kind { name, kind } => format!("{name} is {kind}"),
+        Edit::Base { name, base, .. } => format!("{name} is a typedef of {base}"),
         Edit::From {
             name,
             from: Some((t, h, p)),
@@ -1344,6 +1360,13 @@ pub fn said(edit: &Edit) -> String {
     }
 }
 
+/// The field of a set a refusal of [`Session::edit_constants`] is about, where it names one: the
+/// set's `base` (decision-24), missing or no fixed-width integer, so the field asking it says it.
+pub fn refused_field(r: &Refusal) -> Option<&'static str> {
+    let at = r.0.split(": ").next()?;
+    at.ends_with(".base").then_some("base")
+}
+
 impl Session {
     /// `edit`, held to check's rules for sets and bindings ([`sets::check`]) before it is made: a
     /// fault it would add refuses it, and nothing changes (ps4-abi decision-35).
@@ -1354,11 +1377,10 @@ impl Session {
             self.constant_faults(self.names()).into_iter().collect();
         let after = self.constant_faults(&doc);
         // A set made and not yet given values is the one fault an edit may leave: its values are
-        // the next step, and a save refuses it until then. So is one with no base yet, read from
-        // the binding a step later gives it (decision-24).
-        let empty = |(_, code, why): &sets::Found| {
-            *code == "bad-set" && why == sets::EMPTY_SET || *code == sets::NO_BASE
-        };
+        // the next step, and a save refuses it until then. A set of one's own is made with its
+        // base (decision-24, owner 2026-10-14): one without is refused here, at `base`
+        // ([`refused_field`]).
+        let empty = |(_, code, why): &sets::Found| *code == "bad-set" && why == sets::EMPTY_SET;
         if let Some((at, code, why)) = after.iter().find(|f| !before.contains(*f) && !empty(f)) {
             return refuse(format!("{at}: {code}: {why}"));
         }

@@ -154,7 +154,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         .collect();
     structures.sort_by(by("structure"));
     // decision-24: each set a typedef of its base, before what may spell it.
-    out.extend(types_section(names_doc, measured, names_path, &|t| {
+    out.extend(types_section(names_doc, names_path, &|t| {
         headers.declares_type(t)
     }));
     out.extend(structures_section(&structures, measured, names_path)?);

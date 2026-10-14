@@ -288,7 +288,12 @@ impl App {
             }
             Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
                 let edit = constant_edit(&wb.session, set, ask)?;
-                wb.session.edit_constants(&edit).map_err(|r| refused(r.0))?;
+                wb.session
+                    .edit_constants(&edit)
+                    .map_err(|r| Refusal::Refused {
+                        field: crate::constants::refused_field(&r).map(String::from),
+                        why: r.0,
+                    })?;
                 Ok(crate::constants::said(&edit))
             }),
         };

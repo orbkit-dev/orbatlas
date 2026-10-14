@@ -33,19 +33,15 @@ pub fn structures_by_size(names: &Map<String, Value>, measured: &Value) -> BTree
 }
 
 /// The types this file declares, by name, with their sizes: each structure it binds by its
-/// measured size ([`structures_by_size`]), and each constant set by its base, the one it records
-/// or the one its bindings read (decision-24, [`crate::constant_sets::base_of`]), so a parameter,
-/// a field or a return spelling either can be sized.
+/// measured size ([`structures_by_size`]), and each constant set by the base it records
+/// (decision-24, [`crate::constant_sets::base_of`]), so a parameter, a field or a return spelling
+/// either can be sized.
 pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> Sizes {
     let structures = structures_by_size(names, measured);
-    let integers =
-        crate::constant_sets::bases_over(names, Some(measured), Some(structures.clone()))
-            .into_iter()
-            .filter_map(|(set, base)| {
-                let bits = crate::constant_sets::base_bits(base.spelling()?)?;
-                Some((set, bits / 8))
-            })
-            .collect();
+    let integers = crate::constant_sets::bases(names)
+        .into_iter()
+        .filter_map(|(set, base)| Some((set, crate::constant_sets::base_bits(&base)? / 8)))
+        .collect();
     Sizes {
         structures,
         integers,

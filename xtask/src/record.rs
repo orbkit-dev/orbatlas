@@ -1056,6 +1056,7 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     annotation_commands(r, &read, &mut add)?;
     take_commands(r, &mut add);
     set_commands(&read, &mut add);
+    set_base_commands(r, &mut add);
     let _ = at;
     Ok(out)
 }
@@ -2031,9 +2032,16 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
         prefix: "CLOCK_".into(),
     };
     for edit in [
+        // decision-24: a set of one's own is made with its base, refused at `base` without one.
         Edit::ConstantNew {
             library: lib.clone(),
             set: "atlas_set".into(),
+            kind: atlas_api::SetKind::Enum,
+            base: Some("int32_t".into()),
+        },
+        Edit::ConstantNew {
+            library: lib.clone(),
+            set: "atlas_unbased".into(),
             kind: atlas_api::SetKind::Enum,
             base: None,
         },
@@ -2194,6 +2202,30 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
     }
     add(Edit::Save { confirmed: vec![] });
     add(Edit::Discard);
+}
+
+/// decision-24 (owner, 2026-10-14): the base of the set the project holds changed, as the family's
+/// panel sends it, with the source its steps offer first: to a wider integer, and to one that is no
+/// fixed-width integer (refused at `base`).
+fn set_base_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
+    let Some(s) = r
+        .constant_sets
+        .iter()
+        .find(|s| s.library == tiny::TINY && s.name == tiny::CONSTANTS)
+    else {
+        return;
+    };
+    let Some(offered) = s.steps.sources.first() else {
+        return;
+    };
+    for base in ["int64_t", "int"] {
+        add(Edit::ConstantBase {
+            library: s.library.clone(),
+            set: s.name.clone(),
+            base: base.into(),
+            source: offered.pick.clone(),
+        });
+    }
 }
 
 /// ATL-6's edits of a recording: a suggestion taken and one no parameter has; a flow's name taken,

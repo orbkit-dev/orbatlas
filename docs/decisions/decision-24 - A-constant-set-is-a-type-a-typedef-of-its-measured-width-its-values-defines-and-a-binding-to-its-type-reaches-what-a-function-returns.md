@@ -41,6 +41,11 @@ value above INT_MAX, and in C++ a type an integer or an OR of flags does not con
 ## Consequences
 
 - The generator, `check` and the type sizing change; orbabi is generated again.
-- A set's base is a new key of `constants:`; a set of the data without one is read as its
-  bindings' measured width where they agree, else `check` asks for it.
+- A set's base is a new key of `constants:`. Settled by the owner (2026-10-14): a set of a
+  person's own always records its base, and none is read from its bindings; `check` refuses a set
+  without one (`set-without-base`), except a set whose name a pinned FreeBSD header declares
+  (`clockid_t`), which is FreeBSD's type and has no base of ours. Every edit that makes a set
+  writes its base, and an edit of its own changes it after, held to the bindings as `check` holds
+  them: a parameter's binding is refused only where the base is narrower than the width the
+  parameter is used at, a return's where the base is not the width it is established at.
 - The app's return type step offers the library's sets as types.

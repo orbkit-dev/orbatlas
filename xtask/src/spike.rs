@@ -577,11 +577,12 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
 /// Every edit of a set but a value, each over the set `set` made.
 fn set_plans(read: &Source, set: String) -> Vec<Plan> {
     let mut plans = Vec::new();
+    // decision-24: a set of one's own is made with its base (owner, 2026-10-14).
     let made = Edit::ConstantNew {
         library: LIBRARY.into(),
         set: set.clone(),
         kind: SetKind::Enum,
-        base: None,
+        base: Some("int32_t".into()),
     };
     plans.push(plan(made.clone()));
     let ty = BindTarget::Type {
@@ -592,6 +593,12 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
             library: LIBRARY.into(),
             set: set.clone(),
             kind: SetKind::Flags,
+        },
+        Edit::ConstantBase {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            base: "int64_t".into(),
+            source: read.clone(),
         },
         Edit::ConstantFrom {
             library: LIBRARY.into(),
@@ -633,7 +640,7 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
         library: LIBRARY.into(),
         set: format!("{set}_made"),
         kind: SetKind::Enum,
-        base: None,
+        base: Some("int32_t".into()),
         from: Some(atlas_api::Family {
             tree: "11".into(),
             header: "sys/sys/time.h".into(),

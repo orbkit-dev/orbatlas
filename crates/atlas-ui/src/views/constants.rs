@@ -348,6 +348,8 @@ pub struct ConstantsView {
     source: Option<crate::components::SourceChoice>,
     /// The panel in the evidence's place (board `Family`).
     pub panel: Option<FamilyPanel>,
+    /// The panel that changes a family's type, in the evidence's place (decision-24).
+    pub base_panel: Option<super::base_panel::BasePanel>,
     /// The panel's Use it enabled before FreeBSD's family answered (only a control of the
     /// tests sets it).
     pub early: bool,
@@ -364,6 +366,7 @@ impl ConstantsView {
     /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
     pub fn editing(&self) -> bool {
         self.panel.is_some()
+            || self.base_panel.is_some()
             || self
                 .source
                 .as_ref()
@@ -412,6 +415,7 @@ impl ConstantsView {
             self.source = None;
             self.refused = None;
             self.panel = None;
+            self.base_panel = None;
             self.removing = false;
         }
         self.item = Some(item);
@@ -544,6 +548,28 @@ impl ConstantsView {
                     if for_argument.is_none() {
                         self.open(Item::Family(set));
                     }
+                }
+            }
+        }
+        // decision-24: a family's type changed, in the evidence's place too.
+        if let (Some(e), None, true) = (cols.evidence, &self.panel, self.base_panel.is_some()) {
+            panel_at = Some(e);
+            let mut done = super::base_panel::Done::Open;
+            let line: Option<LineAt> = sel.line.clone();
+            column(ui, e, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("constants-base-panel")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if let Some(p) = &mut self.base_panel {
+                            done = p.ui(ui, atlas, line.as_ref());
+                        }
+                    });
+            });
+            match done {
+                super::base_panel::Done::Open => {}
+                super::base_panel::Done::Closed | super::base_panel::Done::Changed => {
+                    self.base_panel = None;
                 }
             }
         }
@@ -1126,6 +1152,7 @@ impl ConstantsView {
         let mut remove = false;
         let mut confirmed = false;
         let mut unbind = None;
+        let mut change_base = false;
         if let Some(r) = cols.result {
             let removing = self.removing;
             column(ui, r, |ui| {
@@ -1213,6 +1240,34 @@ impl ConstantsView {
                                         }
                                     }
                                 });
+                                // decision-24: a family of one's own is a type of its base,
+                                // changed in the panel; a name FreeBSD declares is FreeBSD's.
+                                if !s.freebsd_type {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(
+                                            RichText::new(family_panel::BASE)
+                                                .font(tk.font(tk.text.small))
+                                                .color(tk.colour.muted),
+                                        );
+                                        ui.label(
+                                            RichText::new(s.base.as_deref().unwrap_or("none yet"))
+                                                .font(tk.font(tk.text.body))
+                                                .color(tk.colour.fg),
+                                        );
+                                        if ui
+                                            .add(
+                                                crate::atoms::Button::new(
+                                                    super::base_panel::CHANGE,
+                                                    crate::atoms::ButtonKind::Secondary,
+                                                )
+                                                .small(),
+                                            )
+                                            .clicked()
+                                        {
+                                            change_base = true;
+                                        }
+                                    });
+                                }
                                 ui.horizontal_wrapped(|ui| {
                                     if ui
                                         .add(crate::atoms::Button::new(
@@ -1314,11 +1369,16 @@ impl ConstantsView {
             }
         }
         if add {
+            self.base_panel = None;
             let mut p = FamilyPanel::new_in(library);
             p.bind_to(&s);
             self.panel = Some(p);
         }
-        if let (Some(e), None) = (cols.evidence, &self.panel) {
+        if change_base {
+            self.panel = None;
+            self.base_panel = Some(super::base_panel::BasePanel::of(&s));
+        }
+        if let (Some(e), None, None) = (cols.evidence, &self.panel, &self.base_panel) {
             let items: Vec<EvidenceItem> = s
                 .values
                 .iter()

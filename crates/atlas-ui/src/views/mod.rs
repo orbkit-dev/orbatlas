@@ -1,6 +1,7 @@
 //! The views, each drawn in a column of its workspace (ATL-55.5, [`crate::workspace`]).
 
 pub mod annotate;
+pub mod base_panel;
 pub mod code;
 pub mod constants;
 pub mod customize;

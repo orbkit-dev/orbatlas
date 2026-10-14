@@ -4,7 +4,6 @@
 //! Constant sets, as enums (ps4-abi decision-41).
 
 use super::*;
-use crate::constant_sets::Base;
 
 /// The constant sets names/ binds, as decomp's enums (ps4-abi ABI-161): each bound set once per name it is
 /// given, a type's binding under the type's own name (`clockid_t`) unless that is a spelling decomp
@@ -34,15 +33,14 @@ impl Enums {
             // decision-24: a set is a type, its own name bound to it; decomp's enum is 4 bytes,
             // so a set of another base is told under its own name as a typedef of its base
             // instead ([`Told::of`]).
-            let bases = constant_sets::bases(lib.names, Some(lib.measured));
+            let bases = constant_sets::bases(lib.names);
             for b in constant_sets::with_own_types(lib.names) {
                 let Some((set, _)) = sets.iter().find(|(s, _)| s.name == b.set) else {
                     continue;
                 };
                 let bits = bases
                     .get(&set.name)
-                    .and_then(Base::spelling)
-                    .and_then(constant_sets::base_bits);
+                    .and_then(|b| constant_sets::base_bits(b));
                 let own = b.target == constant_sets::Target::Type(set.name.clone());
                 if own && bits.is_some_and(|b| b != 32) {
                     continue;

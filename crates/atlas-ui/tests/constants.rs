@@ -346,3 +346,41 @@ fn the_result_shows_what_the_header_writes() {
         "which the header includes once the family is taken"
     ));
 }
+
+/// decision-24 (owner, 2026-10-14): a family of one's own records its type, changed in its panel:
+/// a field, the source its steps offer, Apply, one edit; the header's typedef with it. The
+/// controls: a type that is no fixed-width integer is refused under the field and nothing changes.
+#[test]
+fn a_family_s_type_is_changed_in_its_panel() {
+    use atlas_ui::views::base_panel::{CHANGE, TITLE};
+    use atlas_ui::views::family_panel::BASE;
+    let header = |h: &Harness<'_, AtlasUi>| {
+        let a = &h.state().atlas;
+        a.constant_set(a.revision(), "libSceTiny", "clockid")
+            .expect("the family")
+            .header
+    };
+    let mut h = open(tiny());
+    at(&mut h, "clockid");
+    assert!(header(&h).contains(&"typedef int32_t clockid;".to_string()));
+    assert!(!has(&h, TITLE), "control: no panel before it is asked");
+    button(&mut h, CHANGE);
+    assert!(has(&h, TITLE));
+    assert_eq!(support::value_of(&h, BASE).as_deref(), Some("int32_t"));
+    let before = revision(&h);
+    type_into(&mut h, BASE, "int");
+    button(&mut h, "Apply");
+    assert_eq!(before, revision(&h), "control: refused, nothing changes");
+    assert!(contains(&h, "a base is a fixed-width integer"));
+    type_into(&mut h, BASE, "int64_t");
+    button(&mut h, "Apply");
+    assert_eq!(before + 1, revision(&h));
+    assert!(!has(&h, TITLE), "the panel closes once it is changed");
+    let lines = header(&h);
+    assert!(
+        lines.contains(&"typedef int64_t clockid;".to_string()),
+        "{lines:?}"
+    );
+    assert!(!lines.contains(&"typedef int32_t clockid;".to_string()));
+    assert!(contains(&h, "int64_t"), "the card says its type");
+}

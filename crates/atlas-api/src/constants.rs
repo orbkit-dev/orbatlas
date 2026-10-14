@@ -235,11 +235,15 @@ pub struct ConstantSet {
     /// The `#include` its FreeBSD family is reached by (`<sys/time.h>`), where it takes one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include: Option<String>,
-    /// The base its header's typedef names (decision-24: a set is a type), recorded or read from
-    /// its bindings; `None` where the header writes no typedef of it (a name a pinned FreeBSD
-    /// header declares, or no base yet).
+    /// The base its header's typedef names (decision-24: a set is a type), as names/ records it;
+    /// `None` where the header writes no typedef of it (a name a pinned FreeBSD header declares,
+    /// or no base yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
+    /// Whether a pinned FreeBSD header declares its name as a type (`clockid_t`): that header's
+    /// type, with no typedef and no base of ours.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub freebsd_type: bool,
 }
 
 /// A constant set of the library as a type a step may spell (decision-24): its name, how its
