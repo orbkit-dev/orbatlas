@@ -261,6 +261,7 @@ mod tests {
             ],
             warnings: Vec::new(),
             banner: None,
+            image: None,
             values: Vec::new(),
             folds: Vec::new(),
         };

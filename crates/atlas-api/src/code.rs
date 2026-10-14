@@ -36,6 +36,12 @@ pub struct Listing {
     pub lines: Vec<ListingLine>,
     /// Why its code is read-only, for a library nothing measures.
     pub banner: Option<String>,
+    /// The image the code is read from, as a reading cites it (`libSceTiny.sprx`, a library
+    /// nothing measures its store file's `libSceTinyUnmeasured.sprx`): a line of it cited is read
+    /// in this image, whichever library the source is for. `None` for a caller corpus's image,
+    /// which its library's id names (`CorpusImage::of`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     /// ATL-59.15: the argument registers passed along and no argument.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passed_along: Vec<PassedAlong>,

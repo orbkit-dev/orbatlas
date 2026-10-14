@@ -173,6 +173,12 @@ pub struct FunctionC {
     /// Why its code is read-only, for a library nothing measures (ATL-2.4).
     #[serde(default)]
     pub banner: Option<String>,
+    /// The image the code is read from, as a reading cites it (`libSceTiny.sprx`, a library
+    /// nothing measures its store file's `libSceTinyUnmeasured.sprx`): a line of it cited is read
+    /// in this image, whichever library the source is for. `None` for a caller corpus's image,
+    /// which its library's id names (`CorpusImage::of`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     /// The values of each variable the decompiler merged from several.
     #[serde(default)]
     pub values: Vec<MergedValue>,

@@ -1038,6 +1038,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -1288,6 +1289,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -2466,6 +2468,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -3588,6 +3591,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": [
         {
           "variable": "iVar1",
@@ -4410,6 +4414,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -4802,6 +4807,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -5150,6 +5156,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -6118,6 +6125,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -7228,6 +7236,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": [],
       "folds": [
         {
@@ -8040,6 +8049,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -8622,6 +8632,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -10053,6 +10064,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": [
         {
           "variable": "iVar1",
@@ -10671,6 +10683,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -11839,6 +11852,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": [
         {
           "variable": "iVar1",
@@ -12185,6 +12199,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -12644,6 +12659,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -13169,6 +13185,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -13638,6 +13655,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -14206,6 +14224,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTinyCaller.sprx",
       "values": []
     },
     {
@@ -14809,6 +14828,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -15092,6 +15112,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -17886,6 +17907,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": [
         {
           "variable": "iVar2",
@@ -19301,6 +19323,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -20118,6 +20141,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -21026,6 +21050,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTinyCaller.sprx",
       "values": []
     },
     {
@@ -23210,6 +23235,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -23575,6 +23601,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -24353,6 +24380,532 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
+      "values": []
+    },
+    {
+      "function": {
+        "library": "libSceTinyUnmeasured",
+        "function": "1ZoQ5gVVHjk"
+      },
+      "name": "sceTinyPassesSecond",
+      "address": 1344,
+      "said": {
+        "kind": "guess",
+        "mark": "○",
+        "words": "Ghidra's guess (no names entry and no measurement)"
+      },
+      "lines": [
+        {
+          "tokens": [
+            {
+              "text": "/* Ghidra's guess: decomp recovered the parameters of sceTinyTakesPath from their own code (ABI-131) */",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "int4",
+              "kind": "type",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (the prototype is Ghidra's guess)"
+              },
+              "subject": {
+                "type": {
+                  "name": "int4"
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "sceTinyPassesSecond",
+              "kind": "function",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (no names entry and no measurement)"
+              },
+              "subject": null
+            },
+            {
+              "text": "(",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "int4",
+              "kind": "type",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (the prototype is Ghidra's guess)"
+              },
+              "subject": {
+                "type": {
+                  "name": "int4"
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "param_1",
+              "kind": "parameter",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": ",",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "char",
+              "kind": "type",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (the prototype is Ghidra's guess)"
+              },
+              "subject": {
+                "type": {
+                  "name": "char"
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "*",
+              "kind": "operator",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "param_2",
+              "kind": "parameter",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": ")",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "{",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "  ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "int4",
+              "kind": "type",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (a local's or a cast's type: decomp's reading)"
+              },
+              "subject": {
+                "type": {
+                  "name": "int4"
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "iVar1",
+              "kind": "variable",
+              "said": null,
+              "subject": {
+                "local": {
+                  "storage": {
+                    "register": {
+                      "register": "RAX",
+                      "at": "0x54b"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "text": ";",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "  ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "  ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "/* ",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "prototype:",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "Ghidra's",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "guess",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "(no",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "names",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "entry",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "and",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "no",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "measurement)",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " */",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "  ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "iVar1",
+              "kind": "variable",
+              "said": null,
+              "subject": {
+                "local": {
+                  "storage": {
+                    "register": {
+                      "register": "RAX",
+                      "at": "0x54b"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "=",
+              "kind": "operator",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "sceTinyTakesPath",
+              "kind": "function",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (no names entry and no measurement)"
+              },
+              "subject": {
+                "call": {
+                  "call": 0
+                }
+              }
+            },
+            {
+              "text": "(",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "param_2",
+              "kind": "parameter",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": ")",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": ";",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": [
+            {
+              "name": "sceTinyTakesPath",
+              "said": {
+                "kind": "guess",
+                "mark": "○",
+                "words": "Ghidra's guess (no names entry and no measurement)"
+              },
+              "target": {
+                "library": "libSceTinyUnmeasured",
+                "function": "MJ0kZzetO8g"
+              }
+            }
+          ],
+          "addresses": [
+            1355
+          ]
+        },
+        {
+          "tokens": [
+            {
+              "text": "  ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "return",
+              "kind": "keyword",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "iVar1",
+              "kind": "variable",
+              "said": null,
+              "subject": {
+                "local": {
+                  "storage": {
+                    "register": {
+                      "register": "RAX",
+                      "at": "0x54b"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "+",
+              "kind": "operator",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "param_1",
+              "kind": "parameter",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": ";",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": [],
+          "addresses": [
+            1360,
+            1368
+          ]
+        },
+        {
+          "tokens": [
+            {
+              "text": "}",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        }
+      ],
+      "warnings": [],
+      "banner": "libSceTinyUnmeasured is not measured: measured/ holds no libSceTinyUnmeasured.json; orbatlas measures the Sony APIs open source cannot replace (ps4-abi decision-37), and this library is not among those measured. Its code is read from your own image in the store, read only: no steps, nothing of names/ or annotations/; its calls can be followed",
+      "image": "libSceTinyUnmeasured.sprx",
       "values": []
     }
   ],
@@ -25761,6 +26314,36 @@
             "field": null,
             "why": "invalidInstructionException: nowhere to go, it is no export, import or function start of the image"
           }
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "call": 0
+      },
+      {
+        "Ok": {
+          "callee": {
+            "library": "libSceTinyUnmeasured",
+            "function": "MJ0kZzetO8g"
+          },
+          "name": "sceTinyTakesPath",
+          "state": "not measured",
+          "said": {
+            "kind": "guess",
+            "mark": "○",
+            "words": "Ghidra's guess (no names entry and no measurement)"
+          },
+          "signature": null,
+          "doc": null,
+          "from": "Ghidra's guess (ABI-131)",
+          "follow": "libSceTinyUnmeasured: MJ0kZzetO8g, not measured: its code, read-only",
+          "followable": true
         }
       }
     ]
@@ -65975,6 +66558,842 @@
           "title": "}"
         }
       }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 0,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "/* Ghidra's guess: decomp recovered the parameters of sceTinyTakesPath from their own code (ABI-131) */",
+          "items": [],
+          "title": "/* Ghidra's guess: decomp recovered the parameters of sceTinyTakesPath from their own code (ABI-131) */"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "int4",
+          "items": [],
+          "title": "int4"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "call",
+          "head": "sceTinyPassesSecond · a call",
+          "items": [
+            {
+              "action": "card",
+              "label": "Show the declaration",
+              "detail": "the call card",
+              "group": "go"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "sceTinyPassesSecond",
+              "group": "copy"
+            }
+          ],
+          "title": "sceTinyPassesSecond"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "(",
+          "items": [],
+          "title": "("
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "int4",
+          "items": [],
+          "title": "int4"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 6
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "param_1",
+          "items": [],
+          "title": "param_1"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 7
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ",",
+          "items": [],
+          "title": ","
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 8
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "char",
+          "items": [],
+          "title": "char"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 10
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "*",
+          "items": [],
+          "title": "*"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 11
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "param_2",
+          "items": [],
+          "title": "param_2"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 1,
+        "token": 12
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ")",
+          "items": [],
+          "title": ")"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 3,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "{",
+          "items": [],
+          "title": "{"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 4,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "int4",
+          "items": [],
+          "title": "int4"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 4,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "local",
+          "head": "iVar1 · a local, RAX from 0x54b",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "name and type, in annotations/",
+              "group": "name"
+            },
+            {
+              "action": "split",
+              "label": "Split…",
+              "detail": "its definitions and uses, or its ranges, from the instructions",
+              "group": "name"
+            },
+            {
+              "action": "split_here",
+              "label": "Split here",
+              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
+              "group": "name"
+            },
+            {
+              "action": "uses",
+              "label": "Show every use",
+              "detail": "its lines in this function",
+              "group": "go",
+              "count": 3
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "iVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "iVar1",
+          "destination": "reading",
+          "about": "A local variable in a register."
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 4,
+        "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ";",
+          "items": [],
+          "title": ";"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "/* ",
+          "items": [],
+          "title": "/* "
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "prototype:",
+          "items": [],
+          "title": "prototype:"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "Ghidra's",
+          "items": [],
+          "title": "Ghidra's"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 6
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "guess",
+          "items": [],
+          "title": "guess"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 8
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "(no",
+          "items": [],
+          "title": "(no"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 10
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "names",
+          "items": [],
+          "title": "names"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 12
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "entry",
+          "items": [],
+          "title": "entry"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 14
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "and",
+          "items": [],
+          "title": "and"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 16
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "no",
+          "items": [],
+          "title": "no"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 18
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "measurement)",
+          "items": [],
+          "title": "measurement)"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 6,
+        "token": 19
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": " */",
+          "items": [],
+          "title": " */"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "local",
+          "head": "iVar1 · a local, RAX from 0x54b",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "name and type, in annotations/",
+              "group": "name"
+            },
+            {
+              "action": "split",
+              "label": "Split…",
+              "detail": "its definitions and uses, or its ranges, from the instructions",
+              "group": "name"
+            },
+            {
+              "action": "split_here",
+              "label": "Split here",
+              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
+              "group": "name"
+            },
+            {
+              "action": "uses",
+              "label": "Show every use",
+              "detail": "its lines in this function",
+              "group": "go",
+              "count": 3
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "iVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "iVar1",
+          "destination": "reading",
+          "about": "A local variable in a register."
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "=",
+          "items": [],
+          "title": "="
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 5
+      },
+      {
+        "Ok": {
+          "kind": "call",
+          "head": "sceTinyTakesPath · a call",
+          "items": [
+            {
+              "action": "card",
+              "label": "Show the declaration",
+              "detail": "the call card",
+              "group": "go"
+            },
+            {
+              "action": "follow",
+              "label": "Follow it",
+              "detail": "libSceTinyUnmeasured: MJ0kZzetO8g, not measured: its code, read-only",
+              "group": "go"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "sceTinyTakesPath",
+              "group": "copy"
+            }
+          ],
+          "title": "sceTinyTakesPath"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 6
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "(",
+          "items": [],
+          "title": "("
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 7
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "param_2",
+          "items": [],
+          "title": "param_2"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 8
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ")",
+          "items": [],
+          "title": ")"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 7,
+        "token": 9
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ";",
+          "items": [],
+          "title": ";"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 8,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "return",
+          "items": [],
+          "title": "return"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 8,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "local",
+          "head": "iVar1 · a local, RAX from 0x54b",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "name and type, in annotations/",
+              "group": "name"
+            },
+            {
+              "action": "split",
+              "label": "Split…",
+              "detail": "its definitions and uses, or its ranges, from the instructions",
+              "group": "name"
+            },
+            {
+              "action": "split_here",
+              "label": "Split here",
+              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
+              "group": "name"
+            },
+            {
+              "action": "uses",
+              "label": "Show every use",
+              "detail": "its lines in this function",
+              "group": "go",
+              "count": 3
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "iVar1",
+              "group": "copy"
+            }
+          ],
+          "title": "iVar1",
+          "destination": "reading",
+          "about": "A local variable in a register."
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 8,
+        "token": 5
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "+",
+          "items": [],
+          "title": "+"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 8,
+        "token": 7
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "param_1",
+          "items": [],
+          "title": "param_1"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 8,
+        "token": 8
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ";",
+          "items": [],
+          "title": ";"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "line": 9,
+        "token": 0
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "}",
+          "items": [],
+          "title": "}"
+        }
+      }
     ]
   ],
   "forms": [
@@ -67847,6 +69266,51 @@
           "kind": "reading",
           "image": "libSceTinyCaller.sprx",
           "at": "0x4"
+        }
+      }
+    },
+    {
+      "local": {
+        "function": {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "storage": {
+          "register": {
+            "register": "RAX",
+            "at": "0x54b"
+          }
+        }
+      },
+      "name": "iVar1",
+      "ty": "int4",
+      "array": null,
+      "types": [
+        "char",
+        "char *",
+        "const char *",
+        "int16_t",
+        "int32_t",
+        "int64_t",
+        "int8_t",
+        "size_t",
+        "uint16_t",
+        "uint32_t",
+        "uint64_t",
+        "uint8_t",
+        "void *"
+      ],
+      "uses": [
+        4,
+        7,
+        8
+      ],
+      "source": {
+        "label": "reading libSceTinyCaller.sprx 0x54b",
+        "pick": {
+          "kind": "reading",
+          "image": "libSceTinyCaller.sprx",
+          "at": "0x54b"
         }
       }
     }
@@ -81438,6 +82902,38 @@
         "Err": {
           "not_found": {
             "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x54b"
+            }
+          }
+        },
+        "name": "atlas_local_39",
+        "ty": "int4",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTinyCaller.sprx",
+          "at": "0x54b"
+        }
+      },
+      {
+        "Err": {
+          "not_found": {
+            "why": "libSceTinyUnmeasured: measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
           }
         }
       }
@@ -107630,6 +109126,21 @@
             ]
           }
         }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "view": "all",
+          "set": null,
+          "search": ""
+        },
+        {
+          "Err": {
+            "not_found": {
+              "why": "libSceTinyUnmeasured: measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
+            }
+          }
+        }
       ]
     ],
     "declarations": [
@@ -109037,6 +110548,19 @@
               "F cannot copy: clock_gettime has no sce prefix: libc declares it, not names/ (decision-17)"
             ],
             "sources": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Err": {
+            "not_found": {
+              "why": "libSceTinyUnmeasured: measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
+            }
           }
         }
       ]
@@ -129707,6 +131231,19 @@
                 ]
               }
             ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Err": {
+            "not_found": {
+              "why": "libSceTinyUnmeasured: measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
+            }
           }
         }
       ]
@@ -192189,6 +193726,416 @@
                   ],
                   "picked": 0,
                   "typed": null,
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "local",
+          "local": {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "storage": {
+              "register": {
+                "register": "RAX",
+                "at": "0x54b"
+              }
+            }
+          },
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "local",
+              "local": {
+                "function": {
+                  "library": "libSceTinyUnmeasured",
+                  "function": "1ZoQ5gVVHjk"
+                },
+                "storage": {
+                  "register": {
+                    "register": "RAX",
+                    "at": "0x54b"
+                  }
+                }
+              },
+              "part": "name"
+            },
+            "title": "the name of the local at RAX from 0x54b of 0x540",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "name and type: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "pair",
+                  "TinyPair",
+                  "TinyPair.first",
+                  "TinyPair.second"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
+                      "detail": "0x54b, where this line is read",
+                      "set": {
+                        "at": "0x54b",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "the code shown is no export: no call sites of it are listed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "an unexported function: the hints read the strings of exports"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "local",
+          "local": {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "storage": {
+              "register": {
+                "register": "RAX",
+                "at": "0x54b"
+              }
+            }
+          },
+          "part": "type"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "local",
+              "local": {
+                "function": {
+                  "library": "libSceTinyUnmeasured",
+                  "function": "1ZoQ5gVVHjk"
+                },
+                "storage": {
+                  "register": {
+                    "register": "RAX",
+                    "at": "0x54b"
+                  }
+                }
+              },
+              "part": "type"
+            },
+            "title": "the type of the local at RAX from 0x54b of 0x540",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "name and type: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "pair",
+                  "TinyPair",
+                  "TinyPair.first",
+                  "TinyPair.second"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    },
+                    {
+                      "label": "synthetic older @ 111111111111",
+                      "detail": null,
+                      "set": {
+                        "commit": "111111111111"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
+                      "detail": "0x54b, where this line is read",
+                      "set": {
+                        "at": "0x54b",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "the code shown is no export: no call sites of it are listed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "an unexported function: the hints read the strings of exports"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              },
+              {
+                "kind": "measurement",
+                "label": "A measurement",
+                "says": "a measured fact, for a type",
+                "level": {
+                  "label": "fact",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "fact",
+                    "label": "the measured fact",
+                    "cursor": false
+                  },
                   "none": null
                 }
               }
@@ -269149,6 +271096,623 @@
             }
           }
         }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x0",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "name: reading libSceTiny.sprx 0x0"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x54b",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x54b",
+              "text": "name: reading libSceTiny.sprx 0x54b"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x54b\"}",
+            "quote": "0x54b  54b  call   sceTinyTakesPath",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "kind": "console-run",
+            "run": "2026-09-28-tiny"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "console-run",
+              "label": "console run 2026-09-28-tiny",
+              "text": "name: console-run 2026-09-28-tiny"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"console-run\", \"run\": \"2026-09-28-tiny\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "name"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "at": "0x0",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "type: reading libSceTiny.sprx 0x0"
+            },
+            "line": "{\"for\": [\"type\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "at": "0x54b",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x54b",
+              "text": "type: reading libSceTiny.sprx 0x54b"
+            },
+            "line": "{\"for\": [\"type\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x54b\"}",
+            "quote": "0x54b  54b  call   sceTinyTakesPath",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "kind": "console-run",
+            "run": "2026-09-28-tiny"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "console-run",
+              "label": "console run 2026-09-28-tiny",
+              "text": "type: console-run 2026-09-28-tiny"
+            },
+            "line": "{\"for\": [\"type\"], \"kind\": \"console-run\", \"run\": \"2026-09-28-tiny\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "kind": "measurement"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "fact",
+              "message": "pick fact"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "local",
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "part": "type"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
       ]
     ]
   },
@@ -270653,6 +273217,14 @@
       },
       "manual": null,
       "freebsd": null
+    },
+    {
+      "function": {
+        "library": "libSceTinyUnmeasured",
+        "function": "1ZoQ5gVVHjk"
+      },
+      "manual": null,
+      "freebsd": null
     }
   ],
   "code_views": {
@@ -271177,7 +273749,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -271454,7 +274027,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -272451,7 +275025,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -273142,7 +275717,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -273431,7 +276007,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -273766,7 +276343,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -274035,7 +276613,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -274581,7 +277160,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -275494,7 +278074,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -276206,7 +278787,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -276560,7 +279142,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -278309,7 +280892,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -278561,7 +281145,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -279340,7 +281925,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -279549,7 +282135,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -279808,7 +282395,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -280327,7 +282915,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -280662,7 +283251,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -280979,7 +283569,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTinyCaller.sprx"
           }
         }
       ],
@@ -281270,7 +283861,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -281429,7 +284021,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -284106,7 +286699,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -285075,7 +287669,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -285673,7 +288268,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -286447,7 +289043,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTinyCaller.sprx"
           }
         }
       ],
@@ -288334,7 +290931,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -288581,7 +291179,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -288928,7 +291527,485 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "lines": [
+              {
+                "address": null,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "sceTinyPassesSecond:",
+                      "kind": "function",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1344,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     540  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "push",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "   ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1345,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     541  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "mov",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rsp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1348,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     544  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "push",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "   ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbx",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1349,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     545  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "push",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "   ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rax",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1350,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     546  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "mov",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "ebx",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "edi",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1352,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     548  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "mov",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rdi",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rsi",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1355,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     54b  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "call",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "   ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "sceTinyTakesPath",
+                      "kind": "function",
+                      "said": null,
+                      "subject": {
+                        "call": {
+                          "call": 0
+                        }
+                      }
+                    }
+                  ],
+                  "calls": [
+                    {
+                      "name": "sceTinyTakesPath",
+                      "said": null,
+                      "target": {
+                        "library": "libSceTinyUnmeasured",
+                        "function": "fn_530"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "address": 1360,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     550  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "add",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "eax",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "ebx",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1362,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     552  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "add",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rsp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": ", ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "8",
+                      "kind": "constant",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1366,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     556  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "pop",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbx",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1367,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     557  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "pop",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "    ",
+                      "kind": "syntax",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "rbp",
+                      "kind": "variable",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              },
+              {
+                "address": 1368,
+                "line": {
+                  "tokens": [
+                    {
+                      "text": "     558  ",
+                      "kind": "comment",
+                      "said": null,
+                      "subject": null
+                    },
+                    {
+                      "text": "ret",
+                      "kind": "keyword",
+                      "said": null,
+                      "subject": null
+                    }
+                  ],
+                  "calls": []
+                }
+              }
+            ],
+            "banner": "libSceTinyUnmeasured is not measured: measured/ holds no libSceTinyUnmeasured.json; orbatlas measures the Sony APIs open source cannot replace (ps4-abi decision-37), and this library is not among those measured. Its code is read from your own image in the store, read only: no steps, nothing of names/ or annotations/; its calls can be followed",
+            "image": "libSceTinyUnmeasured.sprx"
           }
         }
       ]
@@ -290528,6 +293605,36 @@
               "field": null,
               "why": "a branch: no function is called on this line"
             }
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 7,
+          "call": 0
+        },
+        {
+          "Ok": {
+            "callee": {
+              "library": "libSceTinyUnmeasured",
+              "function": "MJ0kZzetO8g"
+            },
+            "name": "sceTinyTakesPath",
+            "state": "not measured",
+            "said": {
+              "kind": "guess",
+              "mark": "○",
+              "words": "Ghidra's guess (no names entry and no measurement)"
+            },
+            "signature": null,
+            "doc": null,
+            "from": "Ghidra's guess (ABI-131)",
+            "follow": "libSceTinyUnmeasured: MJ0kZzetO8g, not measured: its code, read-only",
+            "followable": true
           }
         }
       ]
@@ -325538,6 +328645,860 @@
             "title": "ud2"
           }
         }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 0,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "sceTinyPassesSecond:",
+            "items": [],
+            "title": "sceTinyPassesSecond:"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 1,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     540  ",
+            "items": [],
+            "title": "     540  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 1,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "push",
+            "items": [],
+            "title": "push"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 1,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbp",
+            "items": [],
+            "title": "rbp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 2,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     541  ",
+            "items": [],
+            "title": "     541  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 2,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "mov",
+            "items": [],
+            "title": "mov"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 2,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbp",
+            "items": [],
+            "title": "rbp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 2,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", ",
+            "items": [],
+            "title": ", "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 2,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rsp",
+            "items": [],
+            "title": "rsp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 3,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     544  ",
+            "items": [],
+            "title": "     544  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 3,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "push",
+            "items": [],
+            "title": "push"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 3,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbx",
+            "items": [],
+            "title": "rbx"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 4,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     545  ",
+            "items": [],
+            "title": "     545  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 4,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "push",
+            "items": [],
+            "title": "push"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 4,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rax",
+            "items": [],
+            "title": "rax"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 5,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     546  ",
+            "items": [],
+            "title": "     546  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 5,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "mov",
+            "items": [],
+            "title": "mov"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 5,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "ebx",
+            "items": [],
+            "title": "ebx"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 5,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", ",
+            "items": [],
+            "title": ", "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 5,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "edi",
+            "items": [],
+            "title": "edi"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 6,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     548  ",
+            "items": [],
+            "title": "     548  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 6,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "mov",
+            "items": [],
+            "title": "mov"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 6,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rdi",
+            "items": [],
+            "title": "rdi"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 6,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", ",
+            "items": [],
+            "title": ", "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 6,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rsi",
+            "items": [],
+            "title": "rsi"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 7,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     54b  ",
+            "items": [],
+            "title": "     54b  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 7,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "call",
+            "items": [],
+            "title": "call"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 7,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "call",
+            "head": "sceTinyTakesPath · a call",
+            "items": [
+              {
+                "action": "card",
+                "label": "Show the declaration",
+                "detail": "the call card",
+                "group": "go"
+              },
+              {
+                "action": "follow",
+                "label": "Follow it",
+                "detail": "libSceTinyUnmeasured: MJ0kZzetO8g, not measured: its code, read-only",
+                "group": "go"
+              },
+              {
+                "action": "copy",
+                "label": "Copy",
+                "detail": "sceTinyTakesPath",
+                "group": "copy"
+              }
+            ],
+            "title": "sceTinyTakesPath"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 8,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     550  ",
+            "items": [],
+            "title": "     550  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 8,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "add",
+            "items": [],
+            "title": "add"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 8,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "eax",
+            "items": [],
+            "title": "eax"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 8,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", ",
+            "items": [],
+            "title": ", "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 8,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "ebx",
+            "items": [],
+            "title": "ebx"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 9,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     552  ",
+            "items": [],
+            "title": "     552  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 9,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "add",
+            "items": [],
+            "title": "add"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 9,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rsp",
+            "items": [],
+            "title": "rsp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 9,
+          "token": 4
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": ", ",
+            "items": [],
+            "title": ", "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 9,
+          "token": 5
+        },
+        {
+          "Ok": {
+            "kind": "constant",
+            "head": "8 · a constant",
+            "items": [
+              {
+                "action": "copy",
+                "label": "Copy",
+                "detail": "8",
+                "group": "copy"
+              }
+            ],
+            "title": "8"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 10,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     556  ",
+            "items": [],
+            "title": "     556  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 10,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "pop",
+            "items": [],
+            "title": "pop"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 10,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbx",
+            "items": [],
+            "title": "rbx"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 11,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     557  ",
+            "items": [],
+            "title": "     557  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 11,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "pop",
+            "items": [],
+            "title": "pop"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 11,
+          "token": 3
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "rbp",
+            "items": [],
+            "title": "rbp"
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 12,
+          "token": 0
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "     558  ",
+            "items": [],
+            "title": "     558  "
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "line": 12,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "kind": "none",
+            "head": "ret",
+            "items": [],
+            "title": "ret"
+          }
+        }
       ]
     ],
     "follows": [
@@ -327818,6 +331779,52 @@
           "Ok": {
             "kind": "line",
             "line": 10
+          }
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "line": 7,
+            "call": 0
+          }
+        ],
+        {
+          "Ok": {
+            "kind": "place",
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "MJ0kZzetO8g"
+            },
+            "message": "libSceTinyUnmeasured: MJ0kZzetO8g, not measured: its code, read-only"
+          }
+        }
+      ],
+      [
+        [
+          "listing",
+          {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "line": 7,
+            "call": 0
+          }
+        ],
+        {
+          "Ok": {
+            "kind": "place",
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "MJ0kZzetO8g"
+            },
+            "message": "libSceTinyUnmeasured: MJ0kZzetO8g, not measured: its code, read-only"
           }
         }
       ]
@@ -369899,6 +373906,32 @@
             }
           }
         }
+      ],
+      [
+        {
+          "local": {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "storage": {
+              "register": {
+                "register": "RAX",
+                "at": "0x54b"
+              }
+            }
+          },
+          "name": "atlas_local_0",
+          "ty": "int4"
+        },
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "a library nothing measures is read-only: no trial"
+            }
+          }
+        }
       ]
     ],
     "globals": [
@@ -375510,6 +379543,50 @@
             "why": null
           }
         }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "name": "int4"
+        },
+        {
+          "Ok": {
+            "name": "int4",
+            "shape": "base",
+            "size": 4,
+            "fields": [],
+            "chain": [],
+            "base": null,
+            "values": [],
+            "from": "decomp's own type: nothing we told it, and nothing more is known",
+            "why": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "name": "char"
+        },
+        {
+          "Ok": {
+            "name": "char",
+            "shape": "base",
+            "size": 1,
+            "fields": [],
+            "chain": [],
+            "base": null,
+            "values": [],
+            "from": "decomp's own type: nothing we told it, and nothing more is known",
+            "why": null
+          }
+        }
       ]
     ],
     "summaries": [
@@ -376520,6 +380597,21 @@
               "calls": "called",
               "sites": 1
             }
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "sections": []
           }
         }
       ]
@@ -380858,6 +384950,99 @@
                 "kind": "reading",
                 "image": "libSceTinyCaller.sprx",
                 "at": "0x4"
+              }
+            },
+            "types": [
+              "char",
+              "char *",
+              "const char *",
+              "int16_t",
+              "int32_t",
+              "int64_t",
+              "int8_t",
+              "size_t",
+              "uint16_t",
+              "uint32_t",
+              "uint64_t",
+              "uint8_t",
+              "void *"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTinyUnmeasured",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x54b"
+            }
+          }
+        },
+        {
+          "Ok": {
+            "local": {
+              "function": {
+                "library": "libSceTinyUnmeasured",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "storage": {
+                "register": {
+                  "register": "RAX",
+                  "at": "0x54b"
+                }
+              }
+            },
+            "variable": "iVar1",
+            "definitions": [
+              {
+                "at": 1355,
+                "register": "RAX",
+                "what": "MJ0kZzetO8g()",
+                "uses": [
+                  {
+                    "at": 1360,
+                    "what": "line 9",
+                    "line": 8
+                  }
+                ],
+                "tokens": [
+                  [
+                    7,
+                    1
+                  ],
+                  [
+                    8,
+                    3
+                  ]
+                ],
+                "key": {
+                  "register": {
+                    "register": "RAX",
+                    "at": "0x54b"
+                  }
+                },
+                "decomp": true,
+                "inferred": null,
+                "name": null,
+                "ty": null
+              }
+            ],
+            "ranges": [],
+            "taken": [],
+            "unplaced": [],
+            "why": null,
+            "follows": "A definition decomp keeps in a register is split by decomp itself: a symbol from its first-use address, declared and used from that value on. One it keeps in no register is shown by its name by the display only, marked so on its tokens. Definitions given one name are one variable.",
+            "source": {
+              "label": "reading libSceTinyCaller.sprx 0x54b",
+              "pick": {
+                "kind": "reading",
+                "image": "libSceTinyCaller.sprx",
+                "at": "0x54b"
               }
             },
             "types": [
@@ -385453,6 +389638,21 @@
             }
           }
         }
+      ],
+      [
+        "libSceTinyUnmeasured",
+        {
+          "Ok": {
+            "library": "libSceTinyUnmeasured",
+            "files": [],
+            "refused": "measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)",
+            "asserts": {
+              "not_run": {
+                "why": "the generator refuses: measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
+              }
+            }
+          }
+        }
       ]
     ],
     "pages": [
@@ -385734,6 +389934,20 @@
         },
         {
           "Ok": "libSceTiny/index.html"
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
+            }
+          }
         }
       ]
     ]
@@ -387768,6 +391982,19 @@
           },
           "left_out": {
             "left_out": "libc"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "library": "libSceTinyUnmeasured",
+        "function": "1ZoQ5gVVHjk"
+      },
+      {
+        "Err": {
+          "not_found": {
+            "why": "libSceTinyUnmeasured: measured/libSceTinyUnmeasured.json: No such file or directory (os error 2)"
           }
         }
       }

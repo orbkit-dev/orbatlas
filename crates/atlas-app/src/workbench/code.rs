@@ -22,6 +22,23 @@ impl Workbench {
         }
     }
 
+    /// The image the code is read from, as a reading cites it: the measured image's
+    /// name, or the store's file of a library nothing measures (its source path's last part);
+    /// `None` for a caller corpus's image, which its library's id names, or where none is known.
+    pub fn image_read(&self, shown: &Shown) -> Option<String> {
+        let name = match shown {
+            Shown::Unmeasured(u) if atlas_api::CorpusImage::of(&u.library).is_some() => {
+                return None
+            }
+            Shown::Unmeasured(u) => u.source_path.rsplit('/').next()?.to_string(),
+            Shown::Export(_) | Shown::Unexported { .. } => self.session.shown_measured().ok()?
+                ["image"]["name"]
+                .as_str()?
+                .to_string(),
+        };
+        (!name.is_empty()).then_some(name)
+    }
+
     /// The argument registers of the function `shown` passed along and no argument (ATL-59.15):
     /// an export's alone, the one function a person settles a count for.
     pub fn passed_along(

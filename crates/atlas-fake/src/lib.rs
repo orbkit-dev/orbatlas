@@ -1911,6 +1911,7 @@ mod tests {
                 lines: vec![decl, used],
                 warnings: vec![],
                 banner: None,
+                image: None,
                 values: vec![],
                 folds: vec![],
             }],

@@ -737,17 +737,15 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
-        let (lines, passed) =
+        let (lines, passed, image) =
             self.on_shown(&function.library, &function.function, |wb, shown| {
                 let lines = wb.code_lines(shown).map_err(refused)?;
-                Ok((lines, wb.passed_along(shown).map_err(refused)?))
+                let passed = wb.passed_along(shown).map_err(refused)?;
+                Ok((lines, passed, wb.image_read(shown)))
             })?;
-        Ok(code::listing(
-            function,
-            &lines,
-            self.banner(function),
-            &passed,
-        ))
+        let mut l = code::listing(function, &lines, self.banner(function), &passed);
+        l.image = image;
+        Ok(l)
     }
 
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {

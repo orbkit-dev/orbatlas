@@ -571,6 +571,7 @@ fn a_done_step_jumped_to_is_not_the_next_and_its_shown_value_is_what_it_sets() {
             view: atlas_api::View::C,
             line: i,
             address: Some(a),
+            image: c.image.clone(),
         }
     };
     h.state_mut().sel.cite = Some(line);
@@ -647,13 +648,21 @@ fn titles_caller() -> (FunctionId, u64) {
         .expect("a site of the title in a function")
 }
 
-/// A line of `function`'s code at `address`, as the code view selects one.
+/// A line of `function`'s code at `address`, as the code view selects one: with the image its
+/// listing says it is read from.
 fn line_at(function: FunctionId, address: u64) -> atlas_ui::LineAt {
+    let fake = Fake::tiny();
+    let a: &dyn atlas_api::Atlas = &fake;
+    let image = a
+        .listing(a.revision(), &function)
+        .ok()
+        .and_then(|l| l.image);
     atlas_ui::LineAt {
         function,
         view: atlas_api::View::Listing,
         line: 0,
         address: Some(address),
+        image,
     }
 }
 
@@ -730,4 +739,70 @@ fn the_source_panel_says_a_cited_line_of_a_title_is_read_in_it() {
     let h = cite(line_at(named(NO_ARGUMENTS), 0x10));
     assert!(open(&h), "the source panel is open");
     assert!(!has(&h, &row), "the control: the library's line");
+}
+
+/// An export of the library nothing measures in the synthetic project (libSceTinyUnmeasured, the
+/// store's image of tiny.c), as the recording holds its code, read only; and an address of its
+/// listing's.
+fn unmeasured_line() -> (FunctionId, u64) {
+    let fake = Fake::tiny();
+    let a: &dyn atlas_api::Atlas = &fake;
+    let f = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.banner.is_some() && atlas_api::CorpusImage::of(&c.function.library).is_none())
+        .map(|c| c.function.clone())
+        .expect("a library nothing measures recorded");
+    let at = a
+        .listing(a.revision(), &f)
+        .expect("its listing")
+        .lines
+        .iter()
+        .find_map(|l| l.address)
+        .expect("an instruction");
+    (f, at)
+}
+
+/// A line of a library nothing measures, cited for a step of another library's function, is
+/// read in that library's image, as its code says it is read from: the reading writes it and the
+/// line's address, no corpus. The control: a line of the step's own library writes its own image,
+/// the one the form offers, with no image row of its own. Before, the form's first image was
+/// written with the other library's address.
+#[test]
+fn a_line_of_a_library_nothing_measures_is_cited_in_its_image() {
+    use atlas_ui::components::source::SourceChoice;
+    let fake = Fake::tiny();
+    let atlas: &dyn atlas_api::Atlas = &fake;
+    let (f, at) = unmeasured_line();
+    let line = line_at(f.clone(), at);
+    assert_eq!(
+        Some("libSceTinyUnmeasured.sprx"),
+        line.image.as_deref(),
+        "the listing says the image it is read from"
+    );
+    let of = returns_form(NO_ARGUMENTS);
+    let mut c = SourceChoice::new(of.clone(), None);
+    assert_eq!(Ok(true), c.cite(atlas, &line));
+    let pick = c.panel_pick().expect("a pick");
+    assert_eq!(
+        Ok(atlas_api::Source::Reading {
+            corpus: None,
+            image: "libSceTinyUnmeasured.sprx".into(),
+            at: format!("{at:#x}"),
+        }),
+        atlas_api::Source::from_pick(&pick)
+    );
+    // The control: a line of the library's own code, in the image the form offers.
+    let own = line_at(named(NO_ARGUMENTS), 0x10);
+    assert_eq!(Some("libSceTiny.sprx"), own.image.as_deref());
+    let mut c = SourceChoice::new(of, None);
+    assert_eq!(Ok(true), c.cite(atlas, &own));
+    let pick = c.panel_pick().expect("a pick");
+    assert_eq!(None, pick.get("corpus"));
+    assert_eq!(
+        Some("libSceTiny.sprx"),
+        pick.get("image").map(String::as_str)
+    );
+    assert_eq!(None, c.form.as_ref().and_then(|s| s.cited.clone()));
 }

@@ -1545,11 +1545,17 @@ impl CodeView {
     /// The line `line` of the reading shown, with its address where it has one (a line of the C
     /// its first instruction's, ATL-55.7).
     fn line_of(&self, function: &FunctionId, line: usize) -> Option<LineAt> {
-        let address = match self.view {
-            View::C => self.shown()?.lines.get(line)?.addresses.first().copied(),
+        let (address, image) = match self.view {
+            View::C => {
+                let c = self.shown()?;
+                (
+                    c.lines.get(line)?.addresses.first().copied(),
+                    c.image.clone(),
+                )
+            }
             View::Listing => match &self.listing {
-                Some((_, _, Ok(l))) => l.lines.get(line)?.address,
-                _ => None,
+                Some((_, _, Ok(l))) => (l.lines.get(line)?.address, l.image.clone()),
+                _ => (None, None),
             },
         };
         Some(LineAt {
@@ -1557,6 +1563,7 @@ impl CodeView {
             view: self.view,
             line,
             address,
+            image,
         })
     }
 
@@ -2184,6 +2191,8 @@ impl CodeView {
                         view: View::Listing,
                         line: k,
                         address: Some(a),
+                        // The image the assembly is read from: what the reading cites.
+                        image: listing.image.clone(),
                     }));
                 }
                 self.asm_menu = None;

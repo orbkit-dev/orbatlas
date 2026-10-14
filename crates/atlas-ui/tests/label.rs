@@ -155,6 +155,7 @@ fn recording() -> Recording {
             lines: vec![line],
             warnings: vec![],
             banner: None,
+            image: None,
             values: vec![],
             folds: vec![],
         }],

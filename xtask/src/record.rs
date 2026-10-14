@@ -356,6 +356,16 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         ],
     };
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
+    // ABI-136.22: an export of a library nothing measures, its C and its listing read only in
+    // the store's image of it, the image a line of it cited is read in.
+    let unmeasured = FunctionId {
+        library: tiny::TINY_UNMEASURED.into(),
+        function: atlas_testkit::nid(tiny::TINY_FUNCTION),
+    };
+    if !q.c.contains(&unmeasured) {
+        ask_function(a, &unmeasured, &mut q)?;
+    }
+    once(&mut q.lists, ListQuery::of(tiny::TINY_UNMEASURED));
     // ATL-42: the image's structures, asked by the first function recorded, and each one's table.
     if let Some(first) = whole().first() {
         q.image_structures.push(first.clone());

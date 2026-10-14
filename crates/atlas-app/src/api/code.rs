@@ -176,6 +176,7 @@ pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<Func
         said: Some(said(&p.said)),
         lines,
         banner: None,
+        image: None,
         values: p
             .values
             .iter()
@@ -286,6 +287,7 @@ pub fn listing(
         function: f.clone(),
         lines,
         banner,
+        image: None,
         passed_along,
     }
 }

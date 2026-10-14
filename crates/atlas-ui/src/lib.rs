@@ -150,6 +150,10 @@ pub struct LineAt {
     pub view: atlas_api::View,
     pub line: usize,
     pub address: Option<u64>,
+    /// The image the code shown is read from, as atlas-api names it (`FunctionC::image`): what
+    /// a reading of the line cites, whichever library the source is for. `None` for a caller
+    /// corpus's code, whose library's id names its image, or where the code names none.
+    pub image: Option<String>,
 }
 
 /// A view, drawn in a column of its workspace (ATL-55.5, [`workspace`]).

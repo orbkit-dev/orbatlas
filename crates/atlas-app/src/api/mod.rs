@@ -869,13 +869,14 @@ impl App {
         .flatten()
     }
 
-    /// The C of `f`, with the banner of a library nothing measures.
+    /// The C of `f`, with the banner of a library nothing measures and the image it is read from.
     fn c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
-        let p = self.on_shown(&f.library, &f.function, |wb, shown| {
-            wb.decompile(shown).map_err(refused)
+        let (p, image) = self.on_shown(&f.library, &f.function, |wb, shown| {
+            Ok((wb.decompile(shown).map_err(refused)?, wb.image_read(shown)))
         })?;
         let mut c = code::function_c(f, &p).map_err(unread)?;
         c.banner = self.banner(f);
+        c.image = image;
         Ok(c)
     }
 

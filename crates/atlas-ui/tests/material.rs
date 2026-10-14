@@ -270,3 +270,98 @@ fn the_assembly_beside_the_c_follows_a_click_and_an_instruction_is_cited() {
         );
     }
 }
+
+/// The instruction drawn at `label` in the assembly beside the C, right-clicked: its menu.
+fn instruction_menu(h: &mut H, label: &str) {
+    let at = h
+        .query_all_by_label(label)
+        .last()
+        .unwrap_or_else(|| panic!("no instruction {label:?} drawn"))
+        .rect();
+    h.hover_at(at.center());
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at.center(),
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+    }
+    h.run_steps(4);
+}
+
+/// The pick of the step's source panel, as Cite it for the current step left it.
+fn cited_pick(h: &H) -> atlas_api::Pick {
+    h.state()
+        .function
+        .editing
+        .as_ref()
+        .and_then(|e| e.form.as_ref())
+        .and_then(|c| c.panel_pick())
+        .expect("a pick")
+}
+
+/// The first instruction's mnemonic of `f`'s listing, drawn once in the window.
+fn mnemonic_of(h: &H, f: &FunctionId) -> String {
+    let a = h.state().atlas.as_ref();
+    let l = a.listing(a.revision(), f).expect("its listing");
+    l.lines
+        .iter()
+        .filter(|l| l.address.is_some())
+        .flat_map(|l| &l.line.tokens)
+        .map(|t| t.text.trim().to_string())
+        .find(|t| t.len() > 2 && h.query_all_by_label(t).count() == 1)
+        .expect("a mnemonic drawn once")
+}
+
+/// An instruction of a library nothing measures (read only), followed from the step's function
+/// and cited for its step from the assembly's menu, is read in that library's image, the step's
+/// source panel saying so: never the image of the step's own library with the other's address.
+/// The control: an instruction of the step's own function is cited in its own image.
+#[test]
+fn an_instruction_of_a_library_nothing_measures_is_cited_in_its_image() {
+    let fake = Fake::tiny();
+    let unmeasured = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.banner.is_some() && atlas_api::CorpusImage::of(&c.function.library).is_none())
+        .map(|c| c.function.clone())
+        .expect("a library nothing measures recorded");
+    let mut h = window("sceTinyErrnoWrapper");
+    step(&mut h, "argument 1");
+    button(&mut h, atlas_ui::MATERIAL_BOTH);
+    h.state_mut().code.followed = Some(unmeasured.clone());
+    h.run_steps(6);
+    assert!(has(&h, "Read only · libSceTinyUnmeasured"));
+    let mnemonic = mnemonic_of(&h, &unmeasured);
+    instruction_menu(&mut h, &mnemonic);
+    click(&mut h, atlas_ui::views::code::CITE_INSTRUCTION);
+    h.run_steps(6);
+    let pick = cited_pick(&h);
+    assert_eq!(pick.get("kind").map(String::as_str), Some("reading"));
+    assert_eq!(
+        pick.get("image").map(String::as_str),
+        Some("libSceTinyUnmeasured.sprx"),
+        "the image the line is read in"
+    );
+    assert_eq!(None, pick.get("corpus"));
+    let row = atlas_ui::words::cited_row(None, "libSceTinyUnmeasured.sprx");
+    assert!(has(&h, &row), "the panel says where the line is read");
+    support::shot(&mut h, "source-cite-unmeasured");
+    // The control: the step's own function, an instruction of it cited in its own image.
+    let mut h = window("sceTinyErrnoWrapper");
+    step(&mut h, "argument 1");
+    button(&mut h, atlas_ui::MATERIAL_BOTH);
+    let own = named("sceTinyErrnoWrapper");
+    let mnemonic = mnemonic_of(&h, &own);
+    instruction_menu(&mut h, &mnemonic);
+    click(&mut h, atlas_ui::views::code::CITE_INSTRUCTION);
+    h.run_steps(6);
+    let pick = cited_pick(&h);
+    assert_eq!(
+        pick.get("image").map(String::as_str),
+        Some("libSceTiny.sprx")
+    );
+    assert!(!has(&h, &row));
+}

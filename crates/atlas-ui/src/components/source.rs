@@ -43,9 +43,47 @@ pub struct SourceFormState {
     prefer: Option<String>,
     /// The pick chosen first, where the form can make it (the line a subject offers).
     preset: Option<Pick>,
-    /// ATL-84: the caller corpus's image the reading's line was taken from, where it was read in
-    /// a title's or Sony's application: the reading names it, never the library's image.
-    pub corpus: Option<CorpusImage>,
+    /// ATL-84: the image the reading's line was taken from, where the form offers it not: a
+    /// caller corpus's (a title's or Sony's application), or another library's (one nothing
+    /// measures, read only): the reading names it, never the image the form offers first.
+    pub cited: Option<CitedImage>,
+}
+
+/// The image a line cited is read in, as a reading writes it: its corpus where it lies in one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CitedImage {
+    pub corpus: Option<String>,
+    pub image: String,
+}
+
+impl CitedImage {
+    /// The image `line` is read in: a caller corpus's, as its library's id names it, else the
+    /// image the code shown says it is read from.
+    pub fn of(line: &LineAt) -> Option<CitedImage> {
+        match CorpusImage::of(&line.function.library) {
+            Some(c) => Some(CitedImage {
+                corpus: Some(c.corpus),
+                image: c.image,
+            }),
+            None => line.image.clone().map(|image| CitedImage {
+                corpus: None,
+                image,
+            }),
+        }
+    }
+}
+
+/// The choice of a reading's first level that is `image`, where the form offers it (in no
+/// corpus): a line of the form's own image is picked as the form offers it.
+fn offered(form: &SourceForm, kind: usize, image: &CitedImage) -> Option<usize> {
+    if image.corpus.is_some() {
+        return None;
+    }
+    let level = form.kinds.get(kind)?.level.as_ref()?;
+    level
+        .choices
+        .iter()
+        .position(|c| c.set.get("image") == Some(&image.image) && !c.set.contains_key("corpus"))
 }
 
 /// One level of the kind chosen, with the choice taken there.
@@ -68,7 +106,7 @@ impl SourceFormState {
             check: None,
             prefer: None,
             preset: None,
-            corpus: None,
+            cited: None,
         }
     }
 
@@ -138,16 +176,14 @@ impl SourceFormState {
         self.kind = k;
         self.picks.clear();
         self.typed.clear();
-        // ATL-84: a reading in a caller corpus keeps its corpus and its image.
-        self.corpus = match (
-            form.kinds[k].kind.as_str(),
-            pick.get("corpus"),
-            pick.get("image"),
-        ) {
-            ("reading", Some(corpus), Some(image)) => Some(CorpusImage {
-                corpus: corpus.clone(),
+        // ATL-84: a reading in a caller corpus, or of an image the form offers not, keeps its
+        // corpus and its image.
+        self.cited = match (form.kinds[k].kind.as_str(), pick.get("image")) {
+            ("reading", Some(image)) => Some(CitedImage {
+                corpus: pick.get("corpus").cloned(),
                 image: image.clone(),
-            }),
+            })
+            .filter(|c| offered(form, k, c).is_none()),
             _ => None,
         };
         let mut level = form.kinds[k].level.as_ref();
@@ -228,10 +264,13 @@ impl SourceFormState {
                 }
             }
         }
-        // ATL-84: a line read in a caller corpus is cited in its corpus's image, never in the
-        // image the form offers first.
-        if let Some(c) = self.corpus.as_ref().filter(|_| kind.kind == "reading") {
-            pick.insert("corpus".into(), c.corpus.clone());
+        // ATL-84: a line read in a caller corpus, or in a library the form offers no image of,
+        // is cited in the image it is read in, never in the image the form offers first.
+        if let Some(c) = self.cited.as_ref().filter(|_| kind.kind == "reading") {
+            pick.remove("corpus");
+            if let Some(corpus) = &c.corpus {
+                pick.insert("corpus".into(), corpus.clone());
+            }
             pick.insert("image".into(), c.image.clone());
         }
         Some(pick)
@@ -284,37 +323,48 @@ impl SourceFormState {
     }
 
     /// The address a reading takes from the line selected in the code view (ATL-2.9): the
-    /// reading chosen, the line's address typed, its image the one the form offers first; or,
-    /// for a line of a caller corpus's code (ATL-84), that corpus and its image. Why not, where
-    /// the line has no address, none is selected, or the form takes no reading.
+    /// reading chosen, the line's address typed, its image the one it is read in
+    /// ([`CitedImage::of`]): the form's own where it offers it, else that image, a caller
+    /// corpus's (ATL-84) or another library's; the form's first where the code names none. Why
+    /// not, where the line has no address, none is selected, or the form takes no reading.
     pub fn take_line(&mut self, line: Option<&LineAt>) -> Result<(), String> {
-        let (address, function) = match line {
+        let (address, line) = match line {
             None => return Err("no line is selected in the code view".into()),
             Some(LineAt { address: None, .. }) => {
                 return Err(crate::words::NO_INSTRUCTION.into());
             }
-            Some(LineAt {
-                address: Some(a),
-                function,
-                ..
-            }) => (*a, function),
+            Some(
+                l @ LineAt {
+                    address: Some(a), ..
+                },
+            ) => (*a, l),
         };
-        let corpus = CorpusImage::of(&function.library);
+        let cited = CitedImage::of(line);
         let Some(k) = self
             .form()
             .and_then(|f| f.kinds.iter().position(|k| k.kind == "reading"))
         else {
-            return Err(match &corpus {
-                Some(c) => crate::words::no_corpus_reading(c),
+            return Err(match CorpusImage::of(&line.function.library) {
+                Some(c) => crate::words::no_corpus_reading(&c),
                 None => "the form offers no reading".into(),
             });
+        };
+        let own = match (self.form(), &cited) {
+            (Some(f), Some(c)) => offered(f, k, c),
+            _ => None,
         };
         self.reuse = None;
         self.kind = k;
         self.picks.clear();
         self.typed.clear();
         self.typed.insert("at".into(), format!("{address:#x}"));
-        self.corpus = corpus;
+        match own {
+            Some(j) => {
+                self.picks.push(j);
+                self.cited = None;
+            }
+            None => self.cited = cited,
+        }
         Ok(())
     }
 
@@ -809,10 +859,11 @@ impl View {
                             .as_ref()
                             .and_then(|ty| s.typed.get(&ty.key))
                             .is_some_and(|v| !v.is_empty());
-                        // ATL-84: a line taken from a caller corpus's code is read in its image,
-                        // said first and chosen; the form's own images stay offered.
+                        // ATL-84: a line taken from a caller corpus's code, or another library's,
+                        // is read in its image, said first and chosen; the form's own images stay
+                        // offered.
                         let cited = s
-                            .corpus
+                            .cited
                             .as_ref()
                             .filter(|_| kind.kind == "reading" && sh.depth == 0);
                         let mut rows: Vec<_> = level
@@ -829,7 +880,8 @@ impl View {
                             })
                             .collect();
                         if let Some(c) = cited {
-                            rows.insert(0, (crate::words::corpus_row(c), None, true, None));
+                            let row = crate::words::cited_row(c.corpus.as_deref(), &c.image);
+                            rows.insert(0, (row, None, true, None));
                         }
                         let field = level.typed.as_ref().map(|ty| {
                             let fallback = sh
@@ -965,7 +1017,7 @@ impl View {
                 s.kind = k;
                 s.picks.clear();
                 s.typed.clear();
-                s.corpus = None;
+                s.cited = None;
                 // The line selected in the code, where one is, over a reading already given.
                 let selected = line.and_then(|l| l.address).is_some();
                 if kind == "reading" && (first.is_none() || selected) && s.take_line(line).is_ok() {
@@ -980,7 +1032,7 @@ impl View {
                     LevelOf::Reused(idx) => match idx.get(j) {
                         Some(&i) => {
                             s.reuse = Some(i);
-                            s.corpus = None;
+                            s.cited = None;
                         }
                         None => {
                             s.reuse = None;
@@ -995,7 +1047,7 @@ impl View {
                     LevelOf::Depth(depth) | LevelOf::Cited(depth) => {
                         let (depth, j) = match level.of {
                             LevelOf::Cited(_) => {
-                                s.corpus = None;
+                                s.cited = None;
                                 (*depth, j - 1)
                             }
                             _ => (*depth, j),
@@ -1150,6 +1202,7 @@ mod tests {
             view: atlas_api::View::Listing,
             line: 0,
             address: Some(0x40),
+            image: None,
         }
     }
 
@@ -1163,7 +1216,7 @@ mod tests {
             .take_line(Some(&line("corpus:cusa-99999/eboot.bin")))
             .expect_err("no reading");
         assert!(why.contains("eboot.bin of CUSA99999"), "{why}");
-        assert_eq!(None, s.corpus);
+        assert_eq!(None, s.cited);
         let why = runs_only()
             .take_line(Some(&line("libSceTiny")))
             .expect_err("no reading");

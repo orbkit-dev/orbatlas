@@ -1272,6 +1272,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -1814,6 +1815,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -2283,6 +2285,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -2533,6 +2536,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -3701,6 +3705,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": [
         {
           "variable": "iVar1",
@@ -4332,6 +4337,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -5510,6 +5516,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -6025,6 +6032,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -6390,6 +6398,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     },
     {
@@ -7168,6 +7177,7 @@
       ],
       "warnings": [],
       "banner": null,
+      "image": "libSceTiny.sprx",
       "values": []
     }
   ],
@@ -98942,7 +98952,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -99371,7 +99382,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -99706,7 +99718,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -99983,7 +99996,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -100762,7 +100776,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -101053,7 +101068,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -102050,7 +102066,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -102659,7 +102676,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -102906,7 +102924,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ],
@@ -103253,7 +103272,8 @@
                 }
               }
             ],
-            "banner": null
+            "banner": null,
+            "image": "libSceTiny.sprx"
           }
         }
       ]
@@ -129693,6 +129713,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -130235,6 +130256,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -130737,6 +130759,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -131108,6 +131131,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -132276,6 +132300,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": [
               {
                 "variable": "iVar1",
@@ -132907,6 +132932,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -134058,6 +134084,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": [
               {
                 "variable": "iVar1",
@@ -134595,6 +134622,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -134960,6 +134988,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           },
           {
@@ -135714,6 +135743,7 @@
             ],
             "warnings": [],
             "banner": null,
+            "image": "libSceTiny.sprx",
             "values": []
           }
         ],
@@ -214627,7 +214657,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -215056,7 +215087,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -215415,7 +215447,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -215692,7 +215725,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -216471,7 +216505,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -216762,7 +216797,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -217759,7 +217795,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -218368,7 +218405,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -218615,7 +218653,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ],
@@ -218938,7 +218977,8 @@
                       }
                     }
                   ],
-                  "banner": null
+                  "banner": null,
+                  "image": "libSceTiny.sprx"
                 }
               }
             ]

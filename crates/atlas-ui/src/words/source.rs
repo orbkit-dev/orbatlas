@@ -180,10 +180,19 @@ pub fn no_corpus_reading(c: &atlas_api::CorpusImage) -> String {
 
 /// ATL-84: the reading's image row where its line was taken from a caller corpus's code.
 pub fn corpus_row(c: &atlas_api::CorpusImage) -> String {
-    format!(
-        "{}, where the line is read (read only)",
-        image_in(Some(&c.corpus), &c.image)
-    )
+    cited_row(Some(&c.corpus), &c.image)
+}
+
+/// The reading's image row where its line was taken from code of an image the form offers not:
+/// a caller corpus's (read only), or another library's.
+pub fn cited_row(corpus: Option<&str>, image: &str) -> String {
+    match corpus {
+        Some(_) => format!(
+            "{}, where the line is read (read only)",
+            image_in(corpus, image)
+        ),
+        None => format!("{image}, where the line is read"),
+    }
 }
 
 #[cfg(test)]

@@ -168,7 +168,12 @@ a call. Your open step is still name of pl1SObUN+Jg*, with **Back to my step**. 
 function read is said, its library, its group and what is left of it, with **Work on this one
 instead**, which makes it the function you name. The head of the code shows **← Back** (**Back to
 where you came from**, ⌘[ or Alt+←) and the way you followed. A call that lands in a library nothing measures shows a
-neutral dashed banner, *Read only*, and why: reading there is a normal thing to do.
+neutral dashed banner, *Read only*, and why: reading there is a normal thing to do. An
+instruction of code followed into another library, read only or measured, cited for your step
+(**Cite it for the current step** in the assembly's menu, or the line selected while the source
+panel's *Code you read* is chosen) is read in that library's image: the source names its image,
+`{"kind": "reading", "image": "libSceTinyUnmeasured.sprx", "at": "0x540"}`, and the panel says so
+(*libSceTinyUnmeasured.sprx, where the line is read*), never the image of the function you name.
 
 ## Call sites
 
