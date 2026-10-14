@@ -597,6 +597,10 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         Edit::ConstantNew { set, .. } | Edit::ConstantMake { set, .. } => {
             format!("A new family of names, {set}")
         }
+        Edit::ConstantOwn {
+            set, of: Some(_), ..
+        } => format!("A type of its own, {set}"),
+        Edit::ConstantOwn { set, .. } => format!("A new family of names, {set}"),
         Edit::ConstantKind { set, kind, .. } => format!(
             "{set} is {}",
             match kind {
@@ -1260,6 +1264,33 @@ fn tidy(s: &str) -> String {
     }
     closed.trim_end_matches(['\n', ' ']).to_string()
 }
+
+/// ATL-85: a note of the person's on a family or a value, said as theirs and never as a source.
+pub fn person_note(note: &str) -> String {
+    format!("your note, not a source: {}", note.trim())
+}
+
+/// ATL-85: the return type step's and an argument's way to a type of its own, made in the family
+/// panel bound to the step: its title, what it says, and its button.
+pub fn own_type_way(returns: bool) -> (String, String, String) {
+    let what = if returns {
+        "what it returns"
+    } else {
+        "the argument"
+    };
+    (
+        OWN_TYPE.to_string(),
+        format!(
+            "A family of names of your own as the type of {what}: a typedef of the width it is \
+             measured at, each value with its own source and your note."
+        ),
+        OWN_TYPE_BUTTON.to_string(),
+    )
+}
+
+/// ATL-85: the way's title and button.
+pub const OWN_TYPE: &str = "A type of its own…";
+pub const OWN_TYPE_BUTTON: &str = "Make a type of its own";
 
 /// The return type step's way to a family of names of the library, as a type (decision-24): its
 /// title, what it says, and its button. The type is typed in for the person, who gives its source

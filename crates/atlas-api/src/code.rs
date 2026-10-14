@@ -362,6 +362,9 @@ pub struct TypeStep {
 pub struct EnumValue {
     pub name: String,
     pub value: i64,
+    /// The person's note on the value (ATL-85), where its set records one: no source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A type's card: what the decompiler was told it is, and where that came from (ATL-23). A type
@@ -385,6 +388,9 @@ pub struct TypeCard {
     pub from: String,
     /// Why an opaque type has no layout, where it is one.
     pub why: Option<String>,
+    /// The person's note on it (ATL-85), where it is a constant set that records one: no source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 impl TypeCard {

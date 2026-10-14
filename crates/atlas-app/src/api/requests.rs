@@ -230,7 +230,10 @@ pub(crate) enum ConstantAsk {
         value: i64,
         name: String,
         source: Source,
+        note: Option<String>,
     },
+    /// The person's note on the set (ATL-85), or none.
+    Note(Option<String>),
     RemoveValue(i64),
     Bind {
         target: atlas_choices::constant_sets::Target,
@@ -362,7 +365,8 @@ impl App {
             | Edit::ConstantBind { .. }
             | Edit::ConstantUnbind { .. }
             | Edit::ConstantRemove { .. }
-            | Edit::ConstantMake { .. } => self.constant_requests(edit),
+            | Edit::ConstantMake { .. }
+            | Edit::ConstantOwn { .. } => self.constant_requests(edit),
             // Save, undo, redo and discard are the history's, not the workbench's.
             Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard => Ok(Vec::new()),
         }
@@ -1173,6 +1177,7 @@ impl App {
                 value,
                 name,
                 source,
+                note,
             } => vec![self.constant(
                 library,
                 set,
@@ -1180,6 +1185,7 @@ impl App {
                     value: *value,
                     name: name.clone(),
                     source: source.clone(),
+                    note: note.clone(),
                 },
                 None,
             )],
@@ -1255,6 +1261,17 @@ impl App {
             Edit::ConstantRemove { library, set } => {
                 vec![self.constant(library, set, ConstantAsk::Remove, None)]
             }
+            Edit::ConstantOwn {
+                library,
+                set,
+                kind,
+                base,
+                note,
+                rows,
+                of,
+                bind,
+                source,
+            } => self.own_requests(library, set, *kind, base, note, rows, of, bind, source)?,
             // ATL-15: a set made whole, one edit: made, its family, each value, the binding.
             Edit::ConstantMake {
                 library,
@@ -1303,6 +1320,7 @@ impl App {
                             value: v.value,
                             name: v.name.clone(),
                             source: source.clone(),
+                            note: None,
                         },
                         Some("values"),
                     ));
@@ -1322,6 +1340,127 @@ impl App {
             }
             _ => return Err(refused("not a constant set's edit")),
         })
+    }
+
+    /// ATL-85: a set of one's own made whole from its rows, one edit: every row held to
+    /// atlas-choices' rules and its source read as a value's is, each refused at its row and field
+    /// (`rows[2].source`) before anything is asked; then the set made with its base and note, each
+    /// row a value with its source and note, and the step's type spelled as the set (what the
+    /// function returns, or an argument's type) or the binding, on `source`.
+    #[allow(clippy::too_many_arguments)]
+    fn own_requests(
+        &self,
+        library: &str,
+        set: &str,
+        kind: atlas_api::SetKind,
+        base: &str,
+        note: &Option<String>,
+        rows: &[atlas_api::ValueRow],
+        of: &Option<atlas_api::OwnFor>,
+        bind: &Option<BindTarget>,
+        source: &Option<Source>,
+    ) -> Result<Vec<Req>, Refusal> {
+        use atlas_choices::family_rows::{parse_value, Row};
+        let at_row = |row: usize, field: &str, why: String| Refusal::Refused {
+            field: Some(format!("rows[{row}].{field}")),
+            why,
+        };
+        let typed: Vec<Row> = rows
+            .iter()
+            .map(|r| Row {
+                value: r.value.clone(),
+                name: r.name.clone(),
+                sourced: r.source.is_some(),
+            })
+            .collect();
+        let refusals = self.on(library, |wb| Ok(wb.session.row_refusals(base, &typed)))?;
+        if let Some(r) = refusals.into_iter().next() {
+            return Err(at_row(r.row, r.field.key(), r.why));
+        }
+        // The rows that say something, each with its value read by the rule the refusals use.
+        let mut values = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            if r.value.trim().is_empty() && r.name.trim().is_empty() {
+                continue;
+            }
+            let (Some(value), Some(s)) = (parse_value(&r.value), r.source.clone()) else {
+                continue;
+            };
+            let ask = ConstantAsk::Value {
+                value,
+                name: r.name.trim().to_string(),
+                source: s,
+                note: r.note.clone().filter(|n| !n.trim().is_empty()),
+            };
+            // The source read as the value's is, refused at its row.
+            self.on(library, |wb| {
+                constant_edit(&wb.session, set, &ask).map(|_| ())
+            })
+            .map_err(|e| match e {
+                Refusal::Refused { why, .. } => at_row(i, "source", why),
+                other => other,
+            })?;
+            values.push(ask);
+        }
+        let needs = of.is_some() || bind.is_some();
+        let source = match source {
+            Some(s) => Some(s.clone()),
+            None if needs => {
+                return Err(Refusal::Refused {
+                    field: Some("source".into()),
+                    why: "the type needs a source: pick one".into(),
+                })
+            }
+            None => None,
+        };
+        let mut out = vec![self.constant(
+            library,
+            set,
+            ConstantAsk::New(set_kind(kind).into(), Some(base.trim().to_string())),
+            Some("name"),
+        )];
+        if let Some(n) = note.as_ref().filter(|n| !n.trim().is_empty()) {
+            out.push(self.constant(
+                library,
+                set,
+                ConstantAsk::Note(Some(n.trim().to_string())),
+                Some("note"),
+            ));
+        }
+        for v in values {
+            out.push(self.constant(library, set, v, Some("rows")));
+        }
+        if let (Some(target), Some(s)) = (bind, &source) {
+            out.push(self.constant(
+                library,
+                set,
+                ConstantAsk::Bind {
+                    target: self.bind_target(target),
+                    source: s.clone(),
+                },
+                Some("bind"),
+            ));
+        }
+        if let (Some(of), Some(s)) = (of, source) {
+            let edit = match of {
+                atlas_api::OwnFor::Returns { function } => Edit::Returns {
+                    function: function.clone(),
+                    ty: set.to_string(),
+                    source: s,
+                    also: Vec::new(),
+                },
+                atlas_api::OwnFor::Param { function, index } => Edit::Param {
+                    function: function.clone(),
+                    index: *index,
+                    part: atlas_api::Part::Type,
+                    text: set.to_string(),
+                    source: s,
+                    also: Vec::new(),
+                },
+            };
+            out.extend(self.function_requests(&edit)?);
+        }
+        Ok(out)
     }
 
     pub(crate) fn constant(
@@ -1407,11 +1546,17 @@ pub(crate) fn constant_edit(
             value,
             name: value_name,
             source: s,
+            note,
         } => E::Value {
             name,
             value: *value,
             value_name: value_name.clone(),
             source: source("value", s)?,
+            note: note.clone(),
+        },
+        ConstantAsk::Note(note) => E::Note {
+            name,
+            note: note.clone(),
         },
         ConstantAsk::RemoveValue(value) => E::RemoveValue {
             name,

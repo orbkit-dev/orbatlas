@@ -743,6 +743,7 @@ pub fn type_card(
         values: Vec::new(),
         from: undescribed(name),
         why: None,
+        note: None,
     };
     let Some(d) = c.described else {
         return Ok(card);
@@ -767,7 +768,11 @@ pub fn type_card(
             card.shape = TypeShape::Enum;
             card.values = values
                 .into_iter()
-                .map(|(name, value)| EnumValue { name, value })
+                .map(|(name, value)| EnumValue {
+                    name,
+                    value,
+                    note: None,
+                })
                 .collect();
         }
         Shape::Opaque { why } => {

@@ -16,6 +16,7 @@ fn family(of: &FormFor) -> &'static str {
         FormFor::GlobalField { .. } => "global_field",
         FormFor::ConstantValue { .. } => "constant_value",
         FormFor::Binding { .. } => "binding",
+        FormFor::OwnValue { .. } => "own_value",
     }
 }
 
@@ -51,6 +52,7 @@ fn the_one_query_answers_a_form_of_every_kind_of_subject() {
         "global_field",
         "constant_value",
         "binding",
+        "own_value",
     ];
     assert_eq!(answered.into_iter().collect::<Vec<_>>(), {
         let mut e = every.to_vec();

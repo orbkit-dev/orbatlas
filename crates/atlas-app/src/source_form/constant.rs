@@ -61,6 +61,23 @@ impl Session {
         })
     }
 
+    /// ATL-85: the form asking the source of a value of a type of one's own made from a step of
+    /// the function `nid`, the set not made yet: a value's form ([`Self::constant_source_form`]),
+    /// its call sites the function's (`callers`: its callers', a caller corpus's with its corpus).
+    pub fn own_value_source_form(
+        &self,
+        nid: &str,
+        callers: Result<Vec<SiteOffer>, String>,
+    ) -> Result<Form, String> {
+        let mut form = self.constant_source_form("", "value")?;
+        let name = crate::layouts::function_name(self, nid);
+        form.title = format!("a value of a type of its own of {name}");
+        for k in form.kinds.iter_mut().filter(|k| k.kind == "call-site") {
+            k.level = callers_level(&callers);
+        }
+        Ok(form)
+    }
+
     /// The library's measured images, the address typed.
     pub(crate) fn image_level(&self) -> Level {
         let mut choices: Vec<Choice> = Vec::new();

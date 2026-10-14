@@ -657,6 +657,8 @@ pub struct ValueRow {
     /// How many call sites pass it, and the functions that are passed it.
     pub sites: usize,
     pub passed_to: Vec<String>,
+    /// The person's note on it (ATL-85), where the entry records one.
+    pub note: Option<String>,
 }
 
 /// A value callers pass that the set does not name.
@@ -707,6 +709,8 @@ pub struct SetView {
     pub base: Option<String>,
     /// Whether a pinned FreeBSD header declares its name as a type: no typedef, no base of ours.
     pub freebsd_type: bool,
+    /// The person's note on the set (ATL-85), where the entry records one.
+    pub note: Option<String>,
 }
 
 /// The set named `name` of `library`, with its values, the gaps, where it is used, its steps and
@@ -830,6 +834,14 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 from,
                 sites,
                 passed_to: to.into_iter().collect(),
+                note: note_of(
+                    entry["values"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|v| v["value"].as_i64() == Some(m.value))
+                        .unwrap_or(&Value::Null),
+                ),
             }
         })
         .collect();
@@ -880,7 +892,17 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
             .then(|| sets::bases(session.names()).remove(name))
             .flatten(),
         freebsd_type: headers.declares_type(name),
+        note: note_of(&entry),
     })
+}
+
+/// A person's note on an entry of names/ (ATL-85), where it records one that says something.
+fn note_of(entry: &Value) -> Option<String> {
+    entry["note"]
+        .as_str()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
 }
 
 /// A set's steps: name, kind, values, bind, gaps, done.
@@ -1165,6 +1187,13 @@ pub enum Edit {
         value: i64,
         value_name: String,
         source: Value,
+        /// The person's note on it (ATL-85), where given: no source.
+        note: Option<String>,
+    },
+    /// The person's note on the set (ATL-85), or none.
+    Note {
+        name: String,
+        note: Option<String>,
     },
     RemoveValue {
         name: String,
@@ -1270,6 +1299,7 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
             value,
             value_name,
             source,
+            note,
         } => {
             let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
             let o = constants[i]
@@ -1278,7 +1308,25 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
             let values = o.entry("values").or_insert_with(|| json!([]));
             if let Some(v) = values.as_array_mut() {
                 v.retain(|x| x["value"] != json!(value));
-                v.push(json!({"value": value, "name": value_name, "sources": [source]}));
+                let mut entry = json!({"value": value, "name": value_name, "sources": [source]});
+                if let Some(n) = note.as_ref().filter(|n| !n.trim().is_empty()) {
+                    entry["note"] = json!(n.trim());
+                }
+                v.push(entry);
+            }
+        }
+        Edit::Note { name, note } => {
+            let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
+            let o = constants[i]
+                .as_object_mut()
+                .ok_or(Refusal("a set".into()))?;
+            match note.as_ref().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+                Some(n) => {
+                    o.insert("note".into(), json!(n));
+                }
+                None => {
+                    o.remove("note");
+                }
             }
         }
         Edit::RemoveValue { name, value } => {
@@ -1351,6 +1399,11 @@ pub fn said(edit: &Edit) -> String {
             value_name,
             ..
         } => format!("{name}: {value_name} = {}", sets::value_words(*value)),
+        Edit::Note {
+            name,
+            note: Some(_),
+        } => format!("{name} has your note"),
+        Edit::Note { name, note: None } => format!("{name} has no note"),
         Edit::RemoveValue { name, value } => {
             format!("{name}: {} named no more", sets::value_words(*value))
         }
@@ -1396,6 +1449,37 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// ATL-85: the person's notes on the set `name` of the names file, where it is one: the
+    /// family's, and each value's by its value. Never a source: the notes are said as theirs.
+    pub fn set_notes(&self, name: &str) -> Option<(Option<String>, BTreeMap<i64, String>)> {
+        let entry = self
+            .names()
+            .get("constants")?
+            .as_array()?
+            .iter()
+            .find(|e| e["set"] == name)?;
+        let values = entry["values"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| Some((v["value"].as_i64()?, note_of(v)?)))
+            .collect();
+        Some((note_of(entry), values))
+    }
+
+    /// ATL-85: the refusals of a set's rows as typed (`rows`), held to atlas-choices' rules for
+    /// the rows of a set of one's own of `base` ([`atlas_choices::family_rows::row_refusals`]),
+    /// a name a pinned FreeBSD header `#define`s refused as check refuses it.
+    pub fn row_refusals(
+        &self,
+        base: &str,
+        rows: &[atlas_choices::family_rows::Row],
+    ) -> Vec<atlas_choices::family_rows::RowRefusal> {
+        let headers = self.tools().headers();
+        let freebsd_define = |n: &str| headers.freebsd_define(n);
+        atlas_choices::family_rows::row_refusals(rows, base.trim(), &freebsd_define)
     }
 
     fn constant_faults(&self, doc: &Map<String, Value>) -> Vec<sets::Found> {

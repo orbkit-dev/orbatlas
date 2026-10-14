@@ -101,6 +101,32 @@ into the field for you. You give its source as for any type you type, and the bu
 header then declares the function returning that type, and the code reads what it returns by the
 family's names, as it reads an argument of that type.
 
+### A type of its own
+
+![The return type step's A type of its own…: the family panel bound to the return, each value with its own source](img/own-type.png)
+
+Where what a function returns, or what an argument holds, is a family of values of its own (a
+status, a mode), the return type step and an argument's step offer **A type of its own…** under
+the card. **Make a type of its own** opens the [family panel](constants.md#the-family-panel) in
+the evidence's place, bound to that return or argument: *For what sceTinyTakesPath returns*. Its
+type is proposed from the width it is measured at (the width the return is established at, the
+width the argument's register is used at), and the type rests on that measurement until you
+give another source. You name the family, may give **your note on it**, and fill one row per
+value: its value (`16`, `0x10`, `-1`), its name, **your note** if you have one, and **its
+source**. A value's meaning is your reading or a source's: the code shows which values occur,
+not what they mean.
+
+Under each row the panel proposes its evidence: **Cite the line selected in the code** (a line of
+the function's own code, or of a caller's in a caller corpus, cited with its corpus), and the
+first call site of each source in [Call sites](code.md) (the function's own image, the other
+libraries, each caller corpus); **another source…** opens the source panel for that row. Each row
+is checked as you type: a value that is no number, that does not fit the type, or that is given
+twice, a name that is no C identifier, a FreeBSD header's or given twice, and a value with no
+source are refused at their row, and **Apply** waits until nothing is refused. Apply makes the
+family, its values with their sources and notes, and sets the step's type to it, in one edit; the
+step is done, and Undo takes all of it back. Your notes are shown on hover over the family's name
+in the code and over each value in the family's evidence, as yours and never as a source.
+
 ### A refused edit
 
 ![A name that does not hash to the NID, refused in the card](img/steps-refused.png)

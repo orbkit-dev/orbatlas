@@ -921,6 +921,16 @@ impl Atlas for Cached {
         })
     }
 
+    // ATL-85: the rows of a set of one's own, checked as they are typed.
+    fn value_rows(
+        &self,
+        at: Revision,
+        ask: &atlas_api::RowsAsk,
+    ) -> Result<atlas_api::RowsChecked, Refusal> {
+        let k = ask.clone();
+        self.ask(key!("value_rows", ask), at, move |a| a.value_rows(at, &k))
+    }
+
     fn constant_family(
         &self,
         at: Revision,

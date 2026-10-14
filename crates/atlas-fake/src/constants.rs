@@ -97,6 +97,7 @@ impl Fake {
                         from: format!("FreeBSD {} {}:{line}", f.tree, f.header),
                         sites: 0,
                         passed_to: vec![],
+                        note: None,
                     });
                 }
             }
@@ -114,6 +115,7 @@ impl Fake {
                 ),
                 sites: 0,
                 passed_to: vec![],
+                note: None,
             });
         }
         members.sort_by_key(|v| v.value);
@@ -193,6 +195,7 @@ impl Fake {
             values: members,
             base: base.clone(),
             freebsd_type: false,
+            note: None,
             gaps: vec![],
             used_by: vec![],
             preview: vec![],
@@ -224,6 +227,7 @@ impl Fake {
                 value,
                 name,
                 source,
+                note,
             } => {
                 if let Some(s) = self.set_mut(library, set) {
                     s.gaps.retain(|g| g.value != *value);
@@ -236,6 +240,7 @@ impl Fake {
                         from: format!("a person's: value: {}", source.words()),
                         sites: 0,
                         passed_to: vec![],
+                        note: note.clone(),
                     });
                     s.values.sort_by_key(|v| v.value);
                     s.header =
@@ -328,6 +333,7 @@ impl Fake {
                     include: None,
                     base: base.clone(),
                     freebsd_type: false,
+                    note: None,
                     steps: StepList {
                         name: set.clone(),
                         group: "untouched".into(),
@@ -360,6 +366,51 @@ impl Fake {
                 bind,
                 source,
             } => self.make(library, set, *kind, base, from, values, bind, source),
+            // ATL-85: a set of one's own made from its rows: each value with its own source and
+            // note, the family's note.
+            Edit::ConstantOwn {
+                library,
+                set,
+                kind,
+                base,
+                note,
+                rows,
+                bind,
+                source,
+                ..
+            } => {
+                let typed: Vec<(NamedValue, &atlas_api::ValueRow)> = rows
+                    .iter()
+                    .filter_map(|r| {
+                        let value = typed_value(&r.value)?;
+                        let name = r.name.trim().to_string();
+                        Some((NamedValue { value, name }, r))
+                    })
+                    .collect();
+                let values: Vec<NamedValue> = typed.iter().map(|(v, _)| v.clone()).collect();
+                self.make(
+                    library,
+                    set,
+                    *kind,
+                    &Some(base.clone()),
+                    &None,
+                    &values,
+                    bind,
+                    source,
+                );
+                if let Some(s) = self.set_mut(library, set) {
+                    s.note.clone_from(note);
+                    for v in &mut s.values {
+                        if let Some((_, r)) = typed.iter().find(|(n, _)| n.value == v.value) {
+                            v.from = format!(
+                                "a person's: value: {}",
+                                r.source.as_ref().map(Source::words).unwrap_or_default()
+                            );
+                            v.note.clone_from(&r.note);
+                        }
+                    }
+                }
+            }
             Edit::ConstantRemove { library, set } => {
                 let r = &mut self.recording;
                 r.constant_sets
@@ -433,4 +484,23 @@ fn header_lines(
             .map(|v| format!("#define {} {}", v.name, v.value)),
     );
     out
+}
+
+/// A row's value as the fake mirrors atlas-choices' reading of it (ATL-85): decimal, or hex after
+/// `0x`, either negative after `-`. The rows the fake applies are those atlas-app answered for, so
+/// it reads only what atlas-app read.
+fn typed_value(text: &str) -> Option<i64> {
+    let t = text.trim();
+    let (digits, negative) = match t.strip_prefix('-') {
+        Some(rest) => (rest, true),
+        None => (t, false),
+    };
+    let magnitude = match digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+    {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None => digits.parse::<i64>().ok()?,
+    };
+    Some(if negative { -magnitude } else { magnitude })
 }

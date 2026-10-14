@@ -364,6 +364,37 @@ fn s_steps_stack_open() -> H {
 }
 
 /// Board Refused: a name typed that does not hash to the NID, refused in the card.
+/// ATL-85: sceTinyTakesPath's return type step, A type of its own… taken: the family panel bound
+/// to the return in the evidence's place, its rows typed, the first taking the call site proposed
+/// under it, the second still refused for want of one.
+fn s_own_type() -> H {
+    use atlas_fake::typed::own;
+    use atlas_ui::views::family_panel::{ANOTHER, FAMILY_NOTE};
+    let mut h = window(tiny(), Some(named(own::FUNCTION)));
+    show(&mut h, Tab::Steps);
+    steps_button(&mut h, "step returns");
+    button(&mut h, atlas_ui::words::OWN_TYPE_BUTTON);
+    type_into(&mut h, "family", own::SET);
+    type_into(&mut h, FAMILY_NOTE, own::NOTE);
+    for (k, (value, name, note)) in own::ROWS.iter().enumerate() {
+        if k > 0 {
+            click(&mut h, ANOTHER);
+        }
+        let n = k + 1;
+        type_into(&mut h, &format!("value {n}"), value);
+        type_into(&mut h, &format!("name {n}"), name);
+        if !note.is_empty() {
+            type_into(&mut h, &format!("note {n}"), note);
+        }
+    }
+    h.query_all_by_label_contains("call site in ")
+        .find(|n| n.accesskit_node().role() == Role::RadioButton)
+        .expect("a call site proposed")
+        .click();
+    h.run_steps(4);
+    h
+}
+
 fn s_steps_refused() -> H {
     let mut h = s_steps_take();
     let steps = h.state().tab_rect(Tab::Steps).expect("the steps");
@@ -1077,6 +1108,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("steps-take", s_steps_take),
     ("steps-no-measurement", s_steps_no_measurement),
     ("steps-stack-open", s_steps_stack_open),
+    ("own-type", s_own_type),
     ("steps-refused", s_steps_refused),
     ("steps-not-ready", s_steps_not_ready),
     ("steps-void", s_steps_void),

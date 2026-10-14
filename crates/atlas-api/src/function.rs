@@ -415,6 +415,10 @@ pub struct FillIn {
     /// constant sets, each a type.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub types: Vec<crate::SetType>,
+    /// ATL-85: the step offers A type of its own…: what the family panel bound to it is filled
+    /// with. The return type step's and an argument's, on a step the tool can go on with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<crate::OwnType>,
 }
 
 /// A name suggested for a parameter, with every origin that proposes it, as its sources' chips.
@@ -585,6 +589,10 @@ pub enum FormFor {
     ConstantValue { library: String, set: String },
     /// What a constant set is bound to.
     Binding { library: String, set: String },
+    /// ATL-85: a value of a type of one's own made from a step of `function`, the set not made
+    /// yet: the kinds a set's value cites, its call sites the function's (its callers', a caller
+    /// corpus's with its corpus).
+    OwnValue { function: FunctionId },
 }
 
 fn part_word(part: Part) -> &'static str {
@@ -605,7 +613,7 @@ impl FormFor {
             | FormFor::GlobalField { part, .. } => part_word(*part).into(),
             FormFor::Structure { .. } => "structure".into(),
             FormFor::Label { .. } => "name".into(),
-            FormFor::ConstantValue { .. } => "value".into(),
+            FormFor::ConstantValue { .. } | FormFor::OwnValue { .. } => "value".into(),
             FormFor::Binding { .. } => "binding".into(),
         }
     }
@@ -639,6 +647,9 @@ impl FormFor {
             ),
             FormFor::ConstantValue { set, .. } => format!("a value of the set {set}"),
             FormFor::Binding { set, .. } => format!("the binding of the set {set}"),
+            FormFor::OwnValue { function } => {
+                format!("a value of a type of its own of {}", function.function)
+            }
         }
     }
 }

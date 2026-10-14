@@ -96,6 +96,17 @@ pub fn source_subjects(r: &Recording) -> Vec<FormFor> {
             }
         }
     }
+    // ATL-85: each step offering a type of its own asks its values' sources of its function.
+    for (_, fill) in &r.function_views.fill_ins {
+        if let Some(own) = fill.as_ref().ok().and_then(|f| f.own.as_ref()) {
+            let of = FormFor::OwnValue {
+                function: own.of.function().clone(),
+            };
+            if !wanted.contains(&of) {
+                wanted.push(of);
+            }
+        }
+    }
     for set in &r.constant_sets {
         wanted.push(FormFor::ConstantValue {
             library: set.library.clone(),
@@ -318,6 +329,22 @@ impl FunctionViews {
             Edit::Returns { function, ty, .. } => {
                 self.set_field(function, &FieldOf::Returns, vec![ty.clone()])
             }
+            // ATL-85: a type of its own made from the step: the step's type is the set.
+            Edit::ConstantOwn {
+                set, of: Some(of), ..
+            } => match of {
+                atlas_api::OwnFor::Returns { function } => {
+                    self.set_field(function, &FieldOf::Returns, vec![set.clone()])
+                }
+                atlas_api::OwnFor::Param { function, index } => self.set_field(
+                    function,
+                    &FieldOf::Param {
+                        index: *index,
+                        part: atlas_api::Part::Type,
+                    },
+                    vec![set.clone()],
+                ),
+            },
             Edit::Param {
                 function,
                 index,

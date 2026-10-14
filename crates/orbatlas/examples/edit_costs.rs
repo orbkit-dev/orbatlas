@@ -163,6 +163,7 @@ impl Atlas for Timed {
         check_source(a: &CheckAsk) -> Result<Checked, Refusal>;
         constants(l: &str) -> Result<ConstantList, Refusal>;
         constant_set(l: &str, s: &str) -> Result<ConstantSet, Refusal>;
+        value_rows(k: &atlas_api::RowsAsk) -> Result<atlas_api::RowsChecked, Refusal>;
         constant_family(l: &str, f: &Family, a: Option<&(FunctionId, usize)>) -> Result<FamilyYield, Refusal>;
         constant_argument(a: &(FunctionId, usize)) -> Result<ArgumentDetails, Refusal>;
         constant_headers(l: &str, t: &str, a: &(FunctionId, usize)) -> Result<Vec<HeaderProposal>, Refusal>;

@@ -567,6 +567,9 @@ pub struct Reads {
     pub libraries: Vec<String>,
     /// The library's constant sets, each a type a return may spell (decision-24).
     pub set_types: Vec<atlas_api::SetType>,
+    /// The width the return is established at (decision-24: what a set of one's own made from the
+    /// return type step is a typedef of), where the measurement establishes one (ATL-85).
+    pub return_bits: Option<(u64, String)>,
 }
 
 fn mark(mark: &str, word: &str) -> Option<Mark> {
@@ -1329,6 +1332,23 @@ fn opt(v: &Option<String>) -> Vec<String> {
     v.iter().cloned().collect()
 }
 
+/// ATL-85: the base a set of one's own of `bits` bits proposes: the fixed-width signed integer of
+/// that width (the panel makes it unsigned for flags), where it is one of decision-24's.
+/// ATL-85: the source the type of its own is offered to rest on: the width it is measured at,
+/// a measurement's fact.
+fn measured_width(fact: String) -> atlas_api::SourceLine {
+    let pick = atlas_api::Source::Measurement { fact };
+    atlas_api::SourceLine {
+        label: pick.words(),
+        pick,
+    }
+}
+
+fn own_base(bits: u64) -> Option<String> {
+    Some(format!("int{bits}_t"))
+        .filter(|b| atlas_choices::constant_sets::BASES.contains(&b.as_str()))
+}
+
 /// A step's form, from the part of the names entry it settles (serve's editor.js drawStepForm).
 pub fn fill_in(
     at: &StepAt,
@@ -1353,6 +1373,7 @@ pub fn fill_in(
         measure: None,
         untakeable: None,
         types: vec![],
+        own: None,
     };
     fill.take = take_of(&at.function, step, all, r);
     if !fill.form {
@@ -1377,6 +1398,16 @@ pub fn fill_in(
             ));
             // decision-24: the library's sets, each a type it may return.
             fill.types.clone_from(&r.set_types);
+            // ATL-85: a type of its own, a typedef of the width the return is established at.
+            fill.own = Some(atlas_api::OwnType {
+                of: atlas_api::OwnFor::Returns {
+                    function: at.function.clone(),
+                },
+                base: r.return_bits.as_ref().and_then(|(b, _)| own_base(*b)),
+                source: r.return_bits.as_ref().map(|(b, rests)| {
+                    measured_width(format!("it returns a {b}-bit value: {rests}"))
+                }),
+            });
         }
         Kind::Arity => {
             let a = r.arity.as_ref().map_err(Clone::clone)?;
@@ -1472,6 +1503,22 @@ pub fn fill_in(
                             sourced(&x.sourced, word),
                             unsourced(&x.unsourced, word),
                         ));
+                    }
+                    // ATL-85: a type of its own for an argument the code uses as an integer, a
+                    // typedef of the width its register is used at.
+                    if x.measured.class.as_deref() != Some("pointer") {
+                        fill.own = Some(atlas_api::OwnType {
+                            of: atlas_api::OwnFor::Param {
+                                function: at.function.clone(),
+                                index,
+                            },
+                            base: x.measured.bits.and_then(own_base),
+                            source: x.measured.bits.map(|b| {
+                                measured_width(format!(
+                                    "the code uses argument {index}'s register at {b} bits"
+                                ))
+                            }),
+                        });
                     }
                 }
             }

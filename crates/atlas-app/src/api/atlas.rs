@@ -394,6 +394,40 @@ impl Atlas for App {
         })
     }
 
+    fn value_rows(
+        &self,
+        at: Revision,
+        ask: &atlas_api::RowsAsk,
+    ) -> Result<atlas_api::RowsChecked, Refusal> {
+        self.at(at)?;
+        let rows: Vec<atlas_choices::family_rows::Row> = ask
+            .rows
+            .iter()
+            .map(|r| atlas_choices::family_rows::Row {
+                value: r.value.clone(),
+                name: r.name.clone(),
+                sourced: r.source.is_some(),
+            })
+            .collect();
+        let found = self.on(&ask.library, |wb| {
+            Ok(wb.session.row_refusals(&ask.base, &rows))
+        })?;
+        Ok(atlas_api::RowsChecked {
+            refusals: found
+                .into_iter()
+                .map(|r| atlas_api::RowRefusal {
+                    row: r.row,
+                    field: r.field.key().into(),
+                    why: r.why,
+                })
+                .collect(),
+            values: rows
+                .iter()
+                .map(|r| atlas_choices::family_rows::parse_value(&r.value))
+                .collect(),
+        })
+    }
+
     fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal> {
         self.at(at)?;
         let v = self.on(library, |wb| {
@@ -846,7 +880,16 @@ impl Atlas for App {
         self.at(at)?;
         let f = &ty.function;
         self.on_shown(&f.library, &f.function, |wb, shown| {
-            code::type_card(&ty.name, |n| wb.type_described(shown, n)).map_err(refused)
+            let mut card =
+                code::type_card(&ty.name, |n| wb.type_described(shown, n)).map_err(refused)?;
+            // ATL-85: a set of one's own says the person's notes, the family's and each value's.
+            if let Some((note, values)) = wb.session.set_notes(&ty.name) {
+                card.note = note;
+                for v in &mut card.values {
+                    v.note = values.get(&v.value).cloned();
+                }
+            }
+            Ok(card)
         })
     }
 

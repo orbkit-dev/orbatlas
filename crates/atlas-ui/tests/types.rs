@@ -196,6 +196,7 @@ fn a_type_nothing_describes_says_so() {
                 values: vec![],
                 from: says.into(),
                 why: None,
+                note: None,
             });
         }
     }

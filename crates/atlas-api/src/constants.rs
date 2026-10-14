@@ -182,6 +182,9 @@ pub struct ConstantValue {
     /// How many call sites pass it, and to which functions.
     pub sites: u32,
     pub passed_to: Vec<String>,
+    /// The person's note on it (ATL-85), where there is one: no source, said as theirs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A value callers pass that the set does not name: it stays a number in the C.
@@ -244,6 +247,9 @@ pub struct ConstantSet {
     /// type, with no typedef and no base of ours.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub freebsd_type: bool,
+    /// The person's note on the family (ATL-85), where there is one: no source, said as theirs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A constant set of the library as a type a step may spell (decision-24): its name, how its
@@ -299,4 +305,88 @@ pub struct ArgValues {
     pub gaps: Vec<String>,
     /// `(set, how many of the values passed it covers)`.
     pub proposals: Vec<(String, u32)>,
+}
+
+/// ATL-85: a row of a set's values as the family panel holds it: the value as typed (`16`, `0x10`,
+/// `-1`), its name, the source it rests on where one is given, and the person's note, which is no
+/// source.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ValueRow {
+    pub value: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// ATL-85: one field of one row refused, before anything is written: the row's index among the
+/// rows given (from 0), the field (`value`, `name` or `source`), and why.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct RowRefusal {
+    pub row: usize,
+    pub field: String,
+    pub why: String,
+}
+
+/// ATL-85: the rows of a set of one's own as typed, asked for their refusals before the edit is
+/// made: the library, the base the set is a typedef of, the rows.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct RowsAsk {
+    pub library: String,
+    pub base: String,
+    pub rows: Vec<ValueRow>,
+}
+
+/// ATL-85: the step of a function a type of one's own is made from: what it returns, or an
+/// argument (from 0).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "of", rename_all = "snake_case")]
+pub enum OwnFor {
+    Returns { function: FunctionId },
+    Param { function: FunctionId, index: usize },
+}
+
+impl OwnFor {
+    pub fn function(&self) -> &FunctionId {
+        match self {
+            OwnFor::Returns { function } | OwnFor::Param { function, .. } => function,
+        }
+    }
+
+    /// The part of the function's entry the type is, as its source form names it: `returns`,
+    /// `<index>.type`.
+    pub fn part(&self) -> String {
+        match self {
+            OwnFor::Returns { .. } => "returns".into(),
+            OwnFor::Param { index, .. } => format!("{index}.type"),
+        }
+    }
+}
+
+/// ATL-85: what a type of one's own made from a step is filled with: the step it is for, and the
+/// base its measured width proposes (decision-24: what a return is established at, the width an
+/// argument's register is used at), `None` where nothing measured one.
+///
+/// ⚠ ATL-86's measured values (the values the code is seen to return or callers to pass, each with
+/// where it is seen) are to be added here, beside the base, as proposed rows; the panel already
+/// takes them ([`ValueRow`]s, each with its occurrences as proposed sources).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnType {
+    pub of: OwnFor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The source the step's type is offered to rest on: the measured width it is a typedef of,
+    /// as a measurement's fact; the person may give another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::SourceLine>,
+}
+
+/// ATL-85: the rows asked ([`RowsAsk`]) as atlas-choices reads them: each field refused, in row
+/// and field order, and each row's value as read (`None` where it is no value, or the row is
+/// empty), by the one rule a value's text is read by.
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct RowsChecked {
+    pub refusals: Vec<RowRefusal>,
+    pub values: Vec<Option<i64>>,
 }

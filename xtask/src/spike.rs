@@ -313,6 +313,7 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         value: 1,
         name: "SCE_RANDOM_ATLAS".into(),
         source: read.clone(),
+        note: None,
     }));
     plans.extend(function_view_plans(r));
     plans.extend(see_also_plans(r));
@@ -654,6 +655,24 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
             ty: "clockid_t".into(),
         }),
         source: Some(read.clone()),
+    }));
+    // ATL-85: a set of one's own made from its rows, each with its source and a note, bound to
+    // nothing.
+    plans.push(plan(Edit::ConstantOwn {
+        library: LIBRARY.into(),
+        set: format!("{set}_own"),
+        kind: SetKind::Enum,
+        base: "int32_t".into(),
+        note: Some("atlas: a note".into()),
+        rows: vec![atlas_api::ValueRow {
+            value: "1".into(),
+            name: "SCE_RANDOM_ATLAS_OWN".into(),
+            source: Some(read.clone()),
+            note: Some("atlas: a value's note".into()),
+        }],
+        of: None,
+        bind: None,
+        source: None,
     }));
     plans
 }

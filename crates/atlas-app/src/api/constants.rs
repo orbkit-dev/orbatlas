@@ -297,6 +297,7 @@ pub fn set(
                 from: x.from.clone(),
                 sites: x.sites as u32,
                 passed_to: x.passed_to.clone(),
+                note: x.note.clone(),
             })
             .collect(),
         gaps: v
@@ -324,6 +325,7 @@ pub fn set(
         include: v.include.clone(),
         base: v.base.clone(),
         freebsd_type: v.freebsd_type,
+        note: v.note.clone(),
     })
 }
 

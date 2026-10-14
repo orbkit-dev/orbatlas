@@ -1029,6 +1029,17 @@ impl App {
             libraries: self
                 .on_function(lib, nid, |wb| Ok(wb.session.libraries()))
                 .unwrap_or_default(),
+            return_bits: self
+                .on_function(lib, nid, |wb| {
+                    let record = &wb.session.measured()["functions"][nid];
+                    Ok(match atlas_choices::measured::measured_return(record) {
+                        Some((atlas_choices::names::MeasuredReturn::Bits(b), rests)) => {
+                            Some((b, rests))
+                        }
+                        _ => None,
+                    })
+                })
+                .unwrap_or_default(),
             set_types: self
                 .on_function(lib, nid, |wb| {
                     Ok(crate::constants::set_types(&wb.session)
@@ -1096,6 +1107,7 @@ impl App {
         match of {
             FormFor::ConstantValue { library, set } => Some((library, set, "value")),
             FormFor::Binding { library, set } => Some((library, set, "binding")),
+            FormFor::OwnValue { function } => Some((&function.library, "", "value")),
             _ => None,
         }
     }
@@ -1109,6 +1121,19 @@ impl App {
         if let Some((f, t)) = self.annotation_of(of)? {
             return self.on_shown(&f.library, &f.function, |wb, shown| {
                 wb.annotation_source_form(shown, t).map_err(refused)
+            });
+        }
+        if let FormFor::OwnValue { function } = of {
+            return self.on_function(&function.library, &function.function, |wb| {
+                let callers = if sites {
+                    wb.sites(&function.function)
+                        .map(|s| s.rows.iter().map(crate::xrefs::Row::offer).collect())
+                } else {
+                    Err(String::new())
+                };
+                wb.session
+                    .own_value_source_form(&function.function, callers)
+                    .map_err(refused)
             });
         }
         if let Some((library, set, part)) = Self::constant_part(of) {

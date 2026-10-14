@@ -2476,6 +2476,15 @@ impl Viewer<'_> {
             });
             return;
         }
+        // ATL-85: a type of its own made from the step, in the family panel Constants makes a
+        // family in.
+        if self.function.own_open(self.sel) {
+            *self.panel_at = Some(rect);
+            blocks::shell::column(ui, rect, |ui| {
+                self.function.own_panel(ui, self.atlas, self.sel);
+            });
+            return;
+        }
         // ATL-55.14, board `Source`: the step card's source panel, or the page pointed at's.
         if self.function.source_open() {
             *self.panel_at = Some(rect);

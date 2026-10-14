@@ -917,6 +917,9 @@ pub enum Edit {
         value: i64,
         name: String,
         source: Source,
+        /// The person's note on it (ATL-85): no source; `None` keeps none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     /// A new set, with no values yet (ATL-2.6), and its base (decision-24): a set of one's own is
     /// refused without one, at `base`; a name a pinned FreeBSD header declares takes none.
@@ -981,6 +984,28 @@ pub enum Edit {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         values: Vec<NamedValue>,
         bind: Option<BindTarget>,
+        source: Option<Source>,
+    },
+    /// ATL-85: a set of one's own made whole from its rows in one edit, in the family panel: its
+    /// kind and base (decision-24: a typedef of it), the family's note, each row a value with its
+    /// own source and the person's note (no source), and either the step whose type it becomes
+    /// (`of`: what a function returns, or an argument's type, spelled as the set) or a binding
+    /// (`bind`, Constants' argument), resting on `source`. Every row is held to the rules a set's
+    /// values are ([`RowsAsk`]) first: a refusal names its row and field (`rows[2].source`), and
+    /// nothing is written while one stands. Undo takes it back whole.
+    ConstantOwn {
+        library: String,
+        set: String,
+        kind: SetKind,
+        base: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        rows: Vec<ValueRow>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<OwnFor>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<BindTarget>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<Source>,
     },
     /// A page listed under SEE ALSO of the function's manual page, or no longer (ATL-2.9). A
@@ -1063,7 +1088,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 55] = [
+    pub const FAMILIES: [&'static str; 56] = [
         "function_name",
         "param",
         "returns",
@@ -1100,6 +1125,7 @@ impl Edit {
         "constant_unbind",
         "constant_remove",
         "constant_make",
+        "constant_own",
         "see_also",
         "ready",
         "take_suggestion",
@@ -1160,6 +1186,7 @@ impl Edit {
             Edit::ConstantUnbind { .. } => "constant_unbind",
             Edit::ConstantRemove { .. } => "constant_remove",
             Edit::ConstantMake { .. } => "constant_make",
+            Edit::ConstantOwn { .. } => "constant_own",
             Edit::SeeAlso { .. } => "see_also",
             Edit::Ready { .. } => "ready",
             Edit::TakeSuggestion { .. } => "take_suggestion",
@@ -1294,6 +1321,10 @@ pub trait Atlas: Send {
     /// A library's constant sets, and the arguments callers pass constants to with none (ATL-2.6).
     fn constants(&self, at: Revision, library: &str) -> Result<ConstantList, Refusal>;
     fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal>;
+    /// ATL-85: the refusals of a set's rows as typed, each at its row and field, before anything
+    /// is written: what [`Edit::ConstantOwn`] would be refused for. Empty where none stands.
+    /// Nothing changes: the revision stays.
+    fn value_rows(&self, at: Revision, ask: &RowsAsk) -> Result<RowsChecked, Refusal>;
     /// What a family yields, held to what callers pass `argument` where one is given.
     fn constant_family(
         &self,

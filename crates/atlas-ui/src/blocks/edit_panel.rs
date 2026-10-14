@@ -153,6 +153,15 @@ pub enum PanelPart<'a> {
         title: &'a str,
         lines: Vec<(crate::atoms::Mark, &'a str)>,
     },
+    /// ATL-85: the source of one part of the panel (a row's value), drawn as the panel's own
+    /// source line is, under its `label`: its link keyed `key` ([`PanelAction::Link`]), its
+    /// refusal under it.
+    Source {
+        key: &'a str,
+        label: &'a str,
+        row: SourceRow<'a>,
+        refusal: Option<&'a str>,
+    },
 }
 
 /// The source the panel writes, as one line: its kind's tag, what it says and "change"; or, where
@@ -190,6 +199,9 @@ pub const CHANGE: &str = "change";
 pub const KEEP: &str = "keep this line";
 /// What the source row says where a source is required and none is given.
 pub const SAY_HOW: &str = "say how you know";
+/// ATL-85: the words of a row's source line's link: its source given, or changed.
+pub const ROW_SAY_HOW: &str = "give its source";
+pub const ROW_CHANGE: &str = "change its source";
 
 pub struct EditPanel<'a> {
     id: Id,
@@ -359,24 +371,9 @@ impl<'a> EditPanel<'a> {
                     }
                 }
                 if let Some(s) = self.source {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = t.space.gap;
-                        ui.label(small("Source", c.muted));
-                        if s.required && s.kind.is_none() {
-                            ui.label(small("required", c.amber));
-                            if link(ui, &t, SAY_HOW) {
-                                action = Some(PanelAction::ChangeSource);
-                            }
-                        } else {
-                            if let Some(k) = s.kind {
-                                ui.add(Tag::source(k));
-                            }
-                            ui.add(egui::Label::new(small(s.text, c.soft)).wrap());
-                            if link(ui, &t, if s.open { KEEP } else { CHANGE }) {
-                                action = Some(PanelAction::ChangeSource);
-                            }
-                        }
-                    });
+                    if source_line(ui, &t, "Source", &s, (SAY_HOW, CHANGE)) {
+                        action = Some(PanelAction::ChangeSource);
+                    }
                 }
                 under_source(ui);
                 let enabled = self.why_not.is_none();
@@ -468,6 +465,40 @@ fn link(ui: &mut Ui, t: &Tokens, text: &str) -> bool {
     );
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
     r.clicked()
+}
+
+/// A source line: `label`, then its kind's tag, what it says and the link that changes it; or,
+/// where none is given and one is required, "required" and the way to say one. `links` are the
+/// link's words (say one, change it); whether the link was clicked.
+fn source_line(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    s: &SourceRow<'_>,
+    (say, change): (&str, &str),
+) -> bool {
+    let c = &t.colour;
+    let small = |text: &str, colour| {
+        RichText::new(text.to_string())
+            .font(t.font(t.text.small))
+            .color(colour)
+    };
+    let mut clicked = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = t.space.gap;
+        ui.label(small(label, c.muted));
+        if s.required && s.kind.is_none() {
+            ui.label(small("required", c.amber));
+            clicked = link(ui, t, say);
+        } else {
+            if let Some(k) = s.kind {
+                ui.add(Tag::source(k));
+            }
+            ui.add(egui::Label::new(small(s.text, c.soft)).wrap());
+            clicked = link(ui, t, if s.open { KEEP } else { change });
+        }
+    });
+    clicked
 }
 
 /// A field of the panel, under the panel's id and its key; what was done to it.
@@ -722,7 +753,9 @@ fn part_ui(
                             Line::Solid
                         },
                     );
-                    let r = ui.interact(rect, ui.id().with(title), Sense::click());
+                    // Keyed by the part too: two parts may offer the same title (ATL-85: the
+                    // evidence proposed under each row).
+                    let r = ui.interact(rect, id.with((key, title)), Sense::click());
                     r.widget_info(|| {
                         egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, title)
                     });
@@ -757,6 +790,19 @@ fn part_ui(
         }
         PanelPart::Refused(text) => {
             ui.add(egui::Label::new(small(text, c.red_soft)).wrap());
+        }
+        PanelPart::Source {
+            key,
+            label,
+            row,
+            refusal,
+        } => {
+            if source_line(ui, t, label, row, (ROW_SAY_HOW, ROW_CHANGE)) {
+                action = Some(PanelAction::Link(key.to_string()));
+            }
+            if let Some(r) = refusal {
+                ui.add(egui::Label::new(small(r, c.red_soft)).wrap());
+            }
         }
         PanelPart::Table { rows } => {
             egui::Frame::new()

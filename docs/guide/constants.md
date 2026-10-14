@@ -51,14 +51,21 @@ The panel is drawn in the evidence's place:
   many it covers, the families that exist already, **or another header** and its **prefix**, and
   each value with its name in that header (`19`: `no name in this header`). **Use this family**
   makes it, its first `#define` as the source; it waits while the family is read.
-- **Names of my own**: each row a value and its name, **+ another value**, and what the header
-  gets. **Apply** makes them, with the source you give.
+- **Names of my own**: each row a value, its name, **your note** (optional, yours and never a
+  source) and **its source**, the evidence proposed under it (the line selected in the code; for
+  a type of its own, the function's call sites), **+ another value**, **your note on it** for the
+  family, and what the header gets. Each row is checked as you type and a refusal is said at its
+  row and field; **Apply** waits until none stands, and makes the family, each value with its own
+  source, in one edit (bound to the argument, with the source you give at the bottom).
 
 How the values mix is **one at a time** or **flags that combine**. A family of names of your own
 asks **its type (a fixed-width integer)** too: proposed from the width the argument is measured
 at, else `int32_t` for one at a time and `uint32_t` for flags, until you type another. **A new family…** in the queue
 opens the panel for no argument: a family named, its values yours. **A family of names for it…**
 on an argument's values row in [Steps](steps.md) opens Constants with the panel open.
+The same panel is a [type of its own](steps.md#a-type-of-its-own) made from a function's return
+type step or an argument's, bound to it; Constants stays the view of every family, those made
+there included.
 
 A refusal is said under the field it is about, or under the button that asked it, and nothing
 changes.
@@ -80,7 +87,8 @@ source, **Apply**, held to where its names apply, a refusal said under the field
 
 ## A family
 
-Select a family in the queue to see its values, each with its source, where its names apply
+Select a family in the queue to see its values, each with its source (your notes on the family
+and on the value shown on hover over it, as yours and never as a source), where its names apply
 (**No longer** takes one away), how they mix, **Add a value of my own…** and **Remove the
 family…**, which asks once, small, before it removes the family and every place its names apply
 to.

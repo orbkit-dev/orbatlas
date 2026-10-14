@@ -4779,7 +4779,12 @@ fn type_card(
         }
         TypeShape::Enum => {
             for v in &card.values {
-                rows_text.push((v.name.clone(), v.value.to_string(), false, None));
+                // ATL-85: a value's note is the person's, said as theirs.
+                let value = match &v.note {
+                    Some(n) => format!("{} · {}", v.value, crate::words::person_note(n)),
+                    None => v.value.to_string(),
+                };
+                rows_text.push((v.name.clone(), value, false, None));
             }
         }
         _ => {}
@@ -4817,6 +4822,12 @@ fn type_card(
             (_, Some(why)) => Some(format!("{} · {from}", crate::words::plain(why))),
             _ => Some(from.clone()),
         },
+    };
+    // ATL-85: the family's note, the person's, never a source.
+    let about = match (about, &card.note) {
+        (Some(a), Some(n)) => Some(format!("{a} · {}", crate::words::person_note(n))),
+        (None, Some(n)) => Some(crate::words::person_note(n)),
+        (a, None) => a,
     };
     let source = match card.shape {
         TypeShape::Structure => Some((SourceKind::Measured, "size and offsets come from the code")),

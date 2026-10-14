@@ -89,6 +89,8 @@ pub struct Questions {
     pub code_comparisons: Vec<(FunctionId, String)>,
     /// ATL-55.11: the names whose NID is asked.
     pub nids: Vec<String>,
+    /// ATL-85: the rows of a set of one's own asked for their refusals.
+    pub value_rows: Vec<atlas_api::RowsAsk>,
     /// ATL-66.5: the functions whose side on the other platforms, and the questions asked of the
     /// project with its session on each other platform, by platform.
     pub other_sides: Vec<FunctionId>,
@@ -187,6 +189,7 @@ impl Questions {
             firmware_comparisons: keys(&r.firmware_comparisons),
             code_comparisons: keys(&r.code_comparisons),
             nids: keys(&r.nids),
+            value_rows: keys(&r.value_rows),
             other_sides: keys(&r.other_sides),
             platform_comparisons: keys(&r.platform_comparisons),
             platform_codes: keys(&r.platform_codes),
@@ -633,6 +636,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
         if let Ok(nid) = a.nid_of(at, n) {
             r.nids.push((n.clone(), nid));
         }
+    }
+    for k in &q.value_rows {
+        r.value_rows.push((k.clone(), a.value_rows(at, k)));
     }
     r
 }

@@ -3,20 +3,33 @@
 //! can be known of it: the headers that define names for the values callers pass (the best first),
 //! the families that exist, what each names of those values, a value no name covers said so;
 //! or names of the person's own, each row a value and its name. How the values mix (one at a time,
-//! or flags that combine) is chosen in it. One edit: `ConstantMake`, `ConstantBind` for a family
-//! that exists, or `ConstantValue` for each value of one's own of a family already bound.
+//! or flags that combine) is chosen in it. One edit: `ConstantMake` for a family of FreeBSD's,
+//! `ConstantBind` for a family that exists, `ConstantOwn` for names of one's own, or
+//! `ConstantValue` for each value of one's own of a family already bound.
+//!
+//! ATL-85: the same panel is a type of one's own made from a function's step (the return type
+//! step's, an argument's A type of its own…), bound to that return or argument: its base proposed
+//! from the measured width, and one edit that makes the set and sets the step's type. Every row
+//! of one's own has its own source and an optional note (the person's, never a source); each is
+//! held to atlas-choices' rules as it is typed ([`Atlas::value_rows`]) and refused at its row and
+//! field, and nothing is written while a refusal stands. Under each row the panel proposes its
+//! evidence: the line selected in the code (the library's, or a caller corpus's with its corpus)
+//! and the function's call sites; and, once ATL-86 gives them, the values measured with where each
+//! is seen ([`FamilyPanel::propose`]).
 
 use egui::{Id, Ui};
 
 use atlas_api::{
-    ArgumentDetails, Atlas, BindTarget, Command, Edit, Family, FamilyYield, FormFor, FunctionId,
-    NamedValue, PassedValue, Refusal, SetKind, SetProposal, Source,
+    ArgumentDetails, Atlas, BindTarget, CallSites, Command, Edit, Family, FamilyYield, FormFor,
+    FunctionId, OwnFor, OwnType, PassedValue, Refusal, RowRefusal, RowsAsk, RowsChecked, SetKind,
+    SetProposal, Source, SourceLine, ValueRow,
 };
 
 use crate::atoms::Mark;
 use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
-use crate::components::{source_words, SourceChoice};
+use crate::components::{source_words, Ask, SourceChoice};
 use crate::theme::{Destination, SourceKind};
+use crate::words::Opened;
 use crate::LineAt;
 
 /// The panel's titles (board `Family`).
@@ -25,6 +38,8 @@ use crate::LineAt;
 pub const READING: &str = "reading the family…";
 pub const FROM_FREEBSD: &str = "A family from FreeBSD";
 pub const YOUR_OWN: &str = "Your own names";
+/// ATL-85: the title of a type of one's own made from a function's step.
+pub const OWN_TYPE: &str = "A type of its own";
 /// Its buttons.
 pub const USE_IT: &str = "Use this family";
 pub const ANOTHER: &str = "+ another value";
@@ -33,6 +48,20 @@ pub const ONE_AT_A_TIME: &str = "one at a time";
 /// The base field's label (decision-24).
 pub const BASE: &str = "its type (a fixed-width integer)";
 pub const FLAGS: &str = "flags that combine";
+/// ATL-85: the notes' labels: the person's, never a source.
+pub const FAMILY_NOTE: &str = "your note on it";
+pub const VALUE_NOTE: &str = "your note";
+/// The label of a row's source line, and of what the panel proposes under it.
+pub const ITS_SOURCE: &str = "its source";
+pub const PROPOSED: &str = "evidence proposed";
+/// A proposal: the line selected in the code cited.
+pub const CITE_LINE: &str = "Cite the line selected in the code";
+pub const ANOTHER_SOURCE: &str = "another source…";
+/// Why Apply waits.
+pub const FIX_ROWS: &str = "fix what is refused in the rows first";
+pub const CHECKING: &str = "checking the rows…";
+pub const NEEDS_VALUE: &str = "needs a value, its name and a source";
+pub const NEEDS_NAME: &str = "needs the family's name";
 
 /// Where the names come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,9 +72,55 @@ pub enum Mode {
     Existing(String),
 }
 
+/// One row of names of one's own as typed: its value, its name, the person's note, the source
+/// kept for it, and its source panel while it is open.
+pub struct Row {
+    pub value: String,
+    pub name: String,
+    pub note: String,
+    pub source: Option<Source>,
+    choice: Option<SourceChoice>,
+}
+
+impl Row {
+    fn new(value: String) -> Row {
+        Row {
+            value,
+            name: String::new(),
+            note: String::new(),
+            source: None,
+            choice: None,
+        }
+    }
+
+    fn empty(&self) -> bool {
+        self.value.trim().is_empty() && self.name.trim().is_empty()
+    }
+
+    fn typed(&self) -> ValueRow {
+        ValueRow {
+            value: self.value.clone(),
+            name: self.name.clone(),
+            source: self.source.clone(),
+            note: Some(self.note.trim().to_string()).filter(|n| !n.is_empty()),
+        }
+    }
+}
+
+/// ATL-86's hook: a value the measurement proposes for a type of one's own (what the code is seen
+/// to return, or callers to pass), as the C writes it, and where it is seen, each a source a row
+/// of it may take.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProposedValue {
+    pub value: String,
+    pub seen: Vec<SourceLine>,
+}
+
 pub struct FamilyPanel {
     pub library: String,
     pub argument: Option<(FunctionId, usize)>,
+    /// ATL-85: the function's step the family is a type of one's own of, where it is one.
+    pub of: Option<OwnFor>,
     /// `clock_gettime, argument 1`.
     about: String,
     passed: Vec<PassedValue>,
@@ -65,8 +140,16 @@ pub struct FamilyPanel {
     tree: String,
     header: String,
     prefix: String,
-    /// The person's own rows: a value and its name.
-    rows: Vec<(String, String)>,
+    /// ATL-85: the person's note on the family.
+    note: String,
+    /// The person's own rows.
+    rows: Vec<Row>,
+    /// ATL-86: the values the measurement proposes, with where each is seen.
+    proposed: Vec<ProposedValue>,
+    /// ATL-85: the source the step's type is offered to rest on (its measured width).
+    offered: Option<SourceLine>,
+    /// The source of what the family is bound to: the binding of an argument's, or the step's
+    /// type (ATL-85).
     source: Option<SourceChoice>,
     refusal: Option<(Option<String>, String)>,
     /// What its names apply to where they apply to the argument alone.
@@ -103,7 +186,8 @@ pub fn default_base(kind: SetKind, proposed: Option<&str>) -> String {
     }
 }
 
-/// A value as typed: decimal, or hex after `0x`.
+/// A number as the C prints it: decimal, or hex after `0x` (a number shown, never a row typed:
+/// a row's value is read by atlas-choices, [`Atlas::value_rows`]).
 pub fn parse_value(text: &str) -> Option<i64> {
     let t = text.trim();
     match t.strip_prefix("0x") {
@@ -112,7 +196,83 @@ pub fn parse_value(text: &str) -> Option<i64> {
     }
 }
 
+/// The keys of row `k`'s parts.
+fn keys(k: usize) -> [String; 6] {
+    let n = k + 1;
+    [
+        format!("Value {n}"),
+        format!("value {n}"),
+        format!("name {n}"),
+        format!("note {n}"),
+        format!("source {n}"),
+        format!("evidence {n}"),
+    ]
+}
+
+/// The row and the field a refusal of the edit names: `rows[2].source`.
+fn row_field(field: &str) -> Option<(usize, String)> {
+    let rest = field.strip_prefix("rows[")?;
+    let (row, field) = rest.split_once("].")?;
+    Some((row.parse().ok()?, field.to_string()))
+}
+
+/// The function's call sites a row proposes as its source, the first of each source (the rest are
+/// its source panel's), each as a call site cites it (in its corpus where it lies in one), with
+/// its words.
+fn sites_proposed(sites: &CallSites) -> Vec<(String, Source)> {
+    sites
+        .cited(1)
+        .into_iter()
+        .map(|(s, source)| {
+            let caller = s
+                .caller
+                .as_ref()
+                .map_or_else(|| s.image.clone(), |(c, _)| c.clone());
+            let image = match &source {
+                Source::CallSite { corpus, image, .. } => {
+                    atlas_api::in_corpus(corpus.as_deref(), image)
+                }
+                _ => s.image.clone(),
+            };
+            (
+                format!("call site in {caller}, {image} {:#x}", s.at),
+                source,
+            )
+        })
+        .collect()
+}
+
 impl FamilyPanel {
+    fn blank(library: &str) -> FamilyPanel {
+        FamilyPanel {
+            library: library.to_string(),
+            argument: None,
+            of: None,
+            about: String::new(),
+            passed: Vec::new(),
+            sets: Vec::new(),
+            families: Vec::new(),
+            bound: None,
+            mode: Mode::Own,
+            name: String::new(),
+            kind: SetKind::Enum,
+            base: default_base(SetKind::Enum, None),
+            base_proposed: None,
+            base_typed: false,
+            tree: "11".into(),
+            header: String::new(),
+            prefix: String::new(),
+            note: String::new(),
+            rows: vec![Row::new(String::new())],
+            proposed: Vec::new(),
+            offered: None,
+            source: None,
+            refusal: None,
+            target: None,
+            early: false,
+        }
+    }
+
     /// For an argument, filled from its details: the best FreeBSD family where one is proposed
     /// (`own` asks names of one's own instead), `value` the first row of one's own where given.
     pub fn for_argument(d: &ArgumentDetails, own: bool, value: Option<i64>) -> FamilyPanel {
@@ -128,7 +288,6 @@ impl FamilyPanel {
             .or_else(|| gaps.first().cloned())
             .unwrap_or_default();
         FamilyPanel {
-            library: function.library.clone(),
             argument: Some(d.row.argument.clone()),
             about: format!("{}, {}", d.row.function, crate::words::argument(*position)),
             passed: d.passed.clone(),
@@ -144,42 +303,37 @@ impl FamilyPanel {
             kind: d.make.kind,
             base: default_base(d.make.kind, d.make.base.as_deref()),
             base_proposed: d.make.base.clone(),
-            base_typed: false,
             tree: from.map_or_else(|| "11".into(), |f| f.tree.clone()),
             header: from.map(|f| f.header.clone()).unwrap_or_default(),
             prefix: from.map(|f| f.prefix.clone()).unwrap_or_default(),
-            rows: vec![(first, String::new())],
-            source: None,
-            refusal: None,
+            rows: vec![Row::new(first)],
             target: Some(super::constants::own_target(d)),
-            early: false,
+            ..FamilyPanel::blank(&function.library)
         }
     }
 
     /// For no argument: a family named by the person, its values theirs.
     pub fn new_in(library: &str) -> FamilyPanel {
+        FamilyPanel::blank(library)
+    }
+
+    /// ATL-85: a type of one's own of a function's step (`own`, what the step's form is filled
+    /// with), `function` the function's name as the card says it: names of one's own, its base
+    /// the measured width's.
+    pub fn for_step(own: &OwnType, function: &str) -> FamilyPanel {
+        let about = match &own.of {
+            OwnFor::Returns { .. } => format!("what {function} returns"),
+            OwnFor::Param { index, .. } => {
+                format!("{function}, {}", crate::words::argument(*index))
+            }
+        };
         FamilyPanel {
-            library: library.to_string(),
-            argument: None,
-            about: String::new(),
-            passed: Vec::new(),
-            sets: Vec::new(),
-            families: Vec::new(),
-            bound: None,
-            mode: Mode::Own,
-            name: String::new(),
-            kind: SetKind::Enum,
-            base: default_base(SetKind::Enum, None),
-            base_proposed: None,
-            base_typed: false,
-            tree: "11".into(),
-            header: String::new(),
-            prefix: String::new(),
-            rows: vec![(String::new(), String::new())],
-            source: None,
-            refusal: None,
-            target: None,
-            early: false,
+            of: Some(own.of.clone()),
+            about,
+            base: default_base(SetKind::Enum, own.base.as_deref()),
+            base_proposed: own.base.clone(),
+            offered: own.source.clone(),
+            ..FamilyPanel::blank(&own.of.function().library)
         }
     }
 
@@ -190,6 +344,20 @@ impl FamilyPanel {
         self.kind = s.kind;
         self.about = format!("the family {}", s.name);
         self.mode = Mode::Own;
+    }
+
+    /// ATL-86: the values the measurement proposes, each a row of its own where none is typed for
+    /// it yet, with where it is seen proposed under it as its source.
+    pub fn propose(&mut self, values: Vec<ProposedValue>) {
+        for p in &values {
+            if !self.rows.iter().any(|r| r.value.trim() == p.value.trim()) {
+                match self.rows.iter_mut().find(|r| r.empty()) {
+                    Some(r) => r.value.clone_from(&p.value),
+                    None => self.rows.push(Row::new(p.value.clone())),
+                }
+            }
+        }
+        self.proposed = values;
     }
 
     fn family(&self) -> Family {
@@ -213,17 +381,92 @@ impl FamilyPanel {
         }
     }
 
+    /// The form a row's value's source is asked in: a type of one's own's of its function, else a
+    /// value of the family (made or not yet).
+    fn row_form(&self) -> FormFor {
+        match (&self.of, &self.bound) {
+            (Some(of), _) => FormFor::OwnValue {
+                function: of.function().clone(),
+            },
+            (None, Some(set)) => FormFor::ConstantValue {
+                library: self.library.clone(),
+                set: set.clone(),
+            },
+            (None, None) => FormFor::ConstantValue {
+                library: self.library.clone(),
+                set: self.name.trim().to_string(),
+            },
+        }
+    }
+
+    /// The form the source of what the family is bound to is asked in, where it takes one: the
+    /// step's type's (ATL-85), or the binding of the argument's family made.
+    fn bound_form(&self) -> Option<FormFor> {
+        match (&self.of, &self.bound, &self.target) {
+            (Some(of), _, _) => Some(FormFor::Part {
+                function: of.function().clone(),
+                part: of.part(),
+            }),
+            (None, None, Some(_)) => Some(FormFor::Binding {
+                library: self.library.clone(),
+                set: self.name.trim().to_string(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The rows as typed, asked for their refusals.
+    fn rows_ask(&self) -> RowsAsk {
+        RowsAsk {
+            library: self.library.clone(),
+            base: self.base.trim().to_string(),
+            rows: self.rows.iter().map(Row::typed).collect(),
+        }
+    }
+
+    /// The source panel of a row, where one is open, drawn in the panel's place; whether it was.
+    fn row_panel(&mut self, ui: &mut Ui, atlas: &dyn Atlas, line: Option<&LineAt>) -> bool {
+        let Some(k) = self.rows.iter().position(|r| r.choice.is_some()) else {
+            return false;
+        };
+        let row = &mut self.rows[k];
+        let ask = Ask {
+            subject: Some(format!("value {}", k + 1)),
+            said: Some(format!("{} {}", row.name.trim(), row.value.trim()))
+                .filter(|s| !s.trim().is_empty()),
+        };
+        let Some(c) = &mut row.choice else {
+            return false;
+        };
+        match c.panel_ui(ui, atlas, &ask, None, line) {
+            crate::components::PanelShown::Open => return true,
+            crate::components::PanelShown::Used => {
+                row.source = c.source().ok().map(|(s, _)| s);
+                row.choice = None;
+            }
+            crate::components::PanelShown::Cancelled | crate::components::PanelShown::Closed => {
+                row.choice = None;
+            }
+        }
+        self.refusal = None;
+        false
+    }
+
     /// The panel drawn; what it did.
     pub fn ui(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, line: Option<&LineAt>) -> Done {
         // ATL-55.14: the source panel in the panel's place while it is open.
         if let Some(c) = &mut self.source {
-            let ask = crate::components::Ask {
+            let ask = Ask {
                 subject: None,
                 said: Some(self.name.trim().to_string()).filter(|n| !n.is_empty()),
             };
             if c.panel_ui(ui, &*atlas, &ask, None, line).drawn() {
                 return Done::Open;
             }
+        }
+        // ATL-85: a row's source panel, in the panel's place too.
+        if self.row_panel(ui, &*atlas, line) {
+            return Done::Open;
         }
         let rev = atlas.revision();
         let callers = if self.passed.is_empty() {
@@ -298,26 +541,138 @@ impl FamilyPanel {
         };
         let about = if freebsd {
             format!("For {}.{callers}", self.about)
+        } else if self.of.is_some() {
+            format!(
+                "For {}: a type of its own, a typedef of its base, each row a #define with its own \
+                 source. The type rests on the source at the bottom.",
+                self.about
+            )
         } else if self.bound.is_some() {
             format!(
                 "For {}. Each row becomes a name of {}.",
                 self.about,
                 self.bound.clone().unwrap_or_default()
             )
+        } else if self.about.is_empty() {
+            "Each row becomes a #define.".to_string()
         } else {
             format!("For {}. Each row becomes a #define.", self.about)
         };
-        // The rows of one's own: each its value and its name.
+        // ATL-85: the rows held to atlas-choices' rules as they are typed; a row the edit was
+        // refused at, too. Not recorded (atlas-fake) is no refusal: the edit says it.
+        let typing = !freebsd && self.rows.iter().any(|r| !r.empty());
+        let checked: Option<Result<RowsChecked, Refusal>> =
+            typing.then(|| atlas.value_rows(rev, &self.rows_ask()));
+        let checking = matches!(checked, Some(Err(Refusal::Loading)));
+        let mut refusals: Vec<RowRefusal> = match &checked {
+            Some(Ok(c)) => c.refusals.clone(),
+            _ => Vec::new(),
+        };
+        if let Some((Some(f), why)) = &self.refusal {
+            if let Some((row, field)) = row_field(f) {
+                if !refusals.iter().any(|r| r.row == row && r.field == field) {
+                    refusals.push(RowRefusal {
+                        row,
+                        field,
+                        why: why.clone(),
+                    });
+                }
+            }
+        }
+        let refusal_of = |row: usize, field: &str| -> Option<String> {
+            refusals
+                .iter()
+                .find(|r| r.row == row && r.field == field)
+                .map(|r| crate::words::plain(&r.why))
+        };
+        // The rows of one's own: each its value and its name, the header's lines of those that
+        // say something and stand.
         let preview_lines: Vec<String> = self
             .rows
             .iter()
-            .filter(|(v, n)| parse_value(v).is_some() && !n.trim().is_empty())
-            .map(|(v, n)| format!("+ #define {} {}", n.trim(), v.trim()))
+            .enumerate()
+            .filter(|(k, r)| {
+                !r.value.trim().is_empty()
+                    && !r.name.trim().is_empty()
+                    && refusal_of(*k, "value").is_none()
+                    && refusal_of(*k, "name").is_none()
+            })
+            .map(|(_, r)| format!("+ #define {} {}", r.name.trim(), r.value.trim()))
             .collect();
         // decision-24: a family made of one's own names is a type, a typedef of its base.
         let typedef = format!("+ typedef {} {};", self.base.trim(), self.name.trim());
-        let row_keys: Vec<(String, String)> = (0..self.rows.len())
-            .map(|k| (format!("value {}", k + 1), format!("name {}", k + 1)))
+        let row_keys: Vec<[String; 6]> = (0..self.rows.len()).map(keys).collect();
+        // What each row's evidence proposes: the line selected, the measured values' sightings,
+        // the function's call sites.
+        let sites: Vec<(String, Source)> = match &self.of {
+            Some(of) if !freebsd => atlas
+                .call_sites(rev, of.function())
+                .ok()
+                .map(|s| sites_proposed(&s))
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let line_words = match line {
+            // The image a reading of it cites (a caller corpus's with its corpus), as the source
+            // form cites it.
+            Some(
+                l @ LineAt {
+                    address: Some(a), ..
+                },
+            ) => format!(
+                "{}, {a:#x}",
+                crate::components::source::CitedImage::of(l).map_or_else(
+                    || l.function.library.clone(),
+                    |c| atlas_api::in_corpus(c.corpus.as_deref(), &c.image)
+                )
+            ),
+            Some(_) => crate::words::NO_INSTRUCTION.to_string(),
+            None => "select a line of the code first".to_string(),
+        };
+        let row_proposals: Vec<Vec<(String, String, Option<Source>)>> = self
+            .rows
+            .iter()
+            .map(|r| {
+                let mut out: Vec<(String, String, Option<Source>)> = Vec::new();
+                out.push((CITE_LINE.to_string(), line_words.clone(), None));
+                for p in self
+                    .proposed
+                    .iter()
+                    .filter(|p| p.value.trim() == r.value.trim())
+                {
+                    for s in &p.seen {
+                        out.push((
+                            crate::words::plain(&s.label),
+                            "measured: the value is seen here".into(),
+                            Some(s.pick.clone()),
+                        ));
+                    }
+                }
+                for (words, s) in &sites {
+                    out.push((words.clone(), "a call site of it".into(), Some(s.clone())));
+                }
+                out
+            })
+            .collect();
+        let row_sources: Vec<(Option<SourceKind>, String)> = self
+            .rows
+            .iter()
+            .map(|r| match &r.source {
+                Some(s) => (
+                    Some(crate::components::source_kind_of(s)),
+                    crate::words::source_said(s),
+                ),
+                None => (None, String::new()),
+            })
+            .collect();
+        let row_refusals: Vec<[Option<String>; 3]> = (0..self.rows.len())
+            .map(|k| {
+                [
+                    refusal_of(k, "value"),
+                    refusal_of(k, "name"),
+                    refusal_of(k, "source"),
+                ]
+            })
             .collect();
         if self.argument.is_some() {
             parts.push(PanelPart::Picks {
@@ -328,7 +683,8 @@ impl FamilyPanel {
             });
         }
         let name_refusal = self.refused_at("name");
-        if self.argument.is_none() || (self.bound.is_none() && !freebsd) {
+        let own_new = self.bound.is_none() && !freebsd;
+        if self.argument.is_none() || own_new {
             parts.push(PanelPart::Field(
                 PanelField::new("family", "family", &self.name).refusal(
                     name_refusal
@@ -376,18 +732,60 @@ impl FamilyPanel {
                 parts.push(PanelPart::Text(n));
             }
         } else {
-            for (k, (value, name)) in self.rows.iter().enumerate() {
-                let (vk, nk) = &row_keys[k];
+            if own_new {
+                parts.push(PanelPart::Field(PanelField::new(
+                    "family note",
+                    FAMILY_NOTE,
+                    &self.note,
+                )));
+            }
+            for (k, row) in self.rows.iter().enumerate() {
+                let [title, vk, nk, notek, sk, ek] = &row_keys[k];
+                let [rv, rn, rs] = &row_refusals[k];
+                fn refused(r: &Option<String>) -> Option<crate::atoms::Refusal<'_>> {
+                    r.as_deref()
+                        .map(|text| crate::atoms::Refusal { text, fixes: &[] })
+                }
                 parts.push(PanelPart::Group {
-                    title: "",
+                    title,
                     tag: None,
                     text: "",
                     fields: vec![
-                        PanelField::new(vk, "value", value).width(96.0),
-                        PanelField::new(nk, "name", name),
+                        PanelField::new(vk, "value", &row.value)
+                            .width(96.0)
+                            .accessible(vk)
+                            .refusal(refused(rv)),
+                        PanelField::new(nk, "name", &row.name)
+                            .accessible(nk)
+                            .refusal(refused(rn)),
+                        PanelField::new(notek, VALUE_NOTE, &row.note).accessible(notek),
                     ],
-                    marked: false,
+                    marked: rv.is_some() || rn.is_some() || rs.is_some(),
                 });
+                let (kind, words) = &row_sources[k];
+                parts.push(PanelPart::Source {
+                    key: sk,
+                    label: ITS_SOURCE,
+                    row: SourceRow {
+                        kind: *kind,
+                        text: words,
+                        required: true,
+                        open: false,
+                    },
+                    refusal: rs.as_deref(),
+                });
+                if row.source.is_none() {
+                    parts.push(PanelPart::Options {
+                        key: ek,
+                        title: PROPOSED,
+                        options: row_proposals[k]
+                            .iter()
+                            .map(|(a, b, _)| (a.as_str(), b.as_str()))
+                            .collect(),
+                        chosen: None,
+                        more: Some(ANOTHER_SOURCE),
+                    });
+                }
             }
             parts.push(PanelPart::Link {
                 key: "another",
@@ -407,27 +805,39 @@ impl FamilyPanel {
                 });
             }
         }
-        parts.push(PanelPart::Picks {
-            key: "kind",
-            options: vec![ONE_AT_A_TIME, FLAGS],
-            chosen: Some(match self.kind {
-                SetKind::Enum => 0,
-                SetKind::Flags => 1,
-            }),
-            more: None,
-        });
+        if self.bound.is_none() {
+            parts.push(PanelPart::Picks {
+                key: "kind",
+                options: vec![ONE_AT_A_TIME, FLAGS],
+                chosen: Some(match self.kind {
+                    SetKind::Enum => 0,
+                    SetKind::Flags => 1,
+                }),
+                more: None,
+            });
+        }
         // decision-24: the base of a family made of one's own names, after how its values mix.
-        if !freebsd && self.bound.is_none() {
-            parts.push(PanelPart::Field(PanelField::new("base", BASE, &self.base)));
+        if own_new {
+            parts.push(PanelPart::Group {
+                title: BASE,
+                tag: None,
+                text: "",
+                fields: vec![PanelField::new("base", "base", &self.base).accessible(BASE)],
+                marked: false,
+            });
         }
         let general = match &self.refusal {
             Some((None, why)) => Some(crate::words::plain(why)),
+            Some((Some(f), why)) if f == "source" || f == "base" || f == "note" => {
+                Some(crate::words::plain(why))
+            }
             _ => None,
         };
         if let Some(g) = &general {
             parts.push(PanelPart::Refused(g));
         }
-        // Who says so: FreeBSD's first #define, or the person's own reading.
+        // Who says so: FreeBSD's first #define, a family's that exists, or the source of what
+        // the family of one's own is bound to.
         let family_source = match &yielded {
             Some(Ok(y)) => y.source.clone(),
             _ => None,
@@ -439,29 +849,20 @@ impl FamilyPanel {
                 .and_then(|x| x.source.clone()),
             _ => None,
         };
-        if !freebsd {
-            let of = match &self.bound {
-                Some(set) => FormFor::ConstantValue {
-                    library: self.library.clone(),
-                    set: set.clone(),
-                },
-                None => FormFor::Binding {
-                    library: self.library.clone(),
-                    set: self.name.trim().to_string(),
-                },
-            };
-            let offered = self.bound.as_ref().and_then(|set| {
-                atlas
-                    .constant_set(rev, &self.library, set)
-                    .ok()
-                    .and_then(|s| s.steps.sources.first().cloned())
-            });
-            self.source
-                .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()))
-                .about(of, offered);
+        let bound_form = (!freebsd).then(|| self.bound_form()).flatten();
+        let offered = self.offered.clone().filter(|_| self.of.is_some());
+        match &bound_form {
+            Some(of) => {
+                self.source
+                    .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()))
+                    .about(of.clone(), offered);
+            }
+            None if !freebsd => self.source = None,
+            None => {}
         }
         let (kind, words, open) = match (freebsd, &self.source) {
             (false, Some(c)) => source_words(c),
+            (false, None) => (None, String::new(), false),
             _ => {
                 let s = family_source.as_ref().or(existing_source.as_ref());
                 (
@@ -473,18 +874,24 @@ impl FamilyPanel {
                 )
             }
         };
-        let source_row = SourceRow {
+        let source_row = (freebsd || self.source.is_some()).then_some(SourceRow {
             kind,
             text: &words,
             required: !freebsd,
             open,
+        });
+        let title = match (freebsd, &self.of) {
+            (true, _) => FROM_FREEBSD,
+            (false, Some(_)) => OWN_TYPE,
+            (false, None) => YOUR_OWN,
         };
-        let title = if freebsd { FROM_FREEBSD } else { YOUR_OWN };
         let apply = match (&self.mode, self.bound.is_some()) {
             (Mode::Existing(s), _) => format!("Use {s}"),
             (Mode::Freebsd, _) => USE_IT.to_string(),
             (Mode::Own, _) => "Apply".to_string(),
         };
+        let bound_needs_values =
+            self.argument.is_some() || self.of.is_some() || self.bound.is_some();
         let why_not = match &self.mode {
             Mode::Freebsd if matches!(yielded, Some(Err(Refusal::Loading))) && !self.early => {
                 Some(READING)
@@ -492,21 +899,25 @@ impl FamilyPanel {
             Mode::Freebsd if family_source.is_none() && !self.early => {
                 Some("needs a header that names a value")
             }
-            Mode::Own if preview_lines.is_empty() && self.argument.is_some() => {
-                Some("needs a value, its name and a source")
+            Mode::Own if own_new && self.of.is_some() && self.name.trim().is_empty() => {
+                Some(NEEDS_NAME)
             }
+            Mode::Own if checking => Some(CHECKING),
+            Mode::Own if !refusals.is_empty() => Some(FIX_ROWS),
+            Mode::Own if preview_lines.is_empty() && bound_needs_values => Some(NEEDS_VALUE),
             _ => None,
         };
-        let id = Id::new(("family-panel", &self.library, &self.argument));
+        let id = Id::new(("family-panel", &self.library, &self.argument, &self.of));
+        let badge = match (freebsd, &self.of) {
+            (true, _) => "names from FreeBSD's header",
+            (false, Some(_)) => "a type of the header",
+            (false, None) => "go to the header",
+        };
         let action = EditPanel::new(id, title, Destination::Header)
-            .badge(if freebsd {
-                "names from FreeBSD's header"
-            } else {
-                "go to the header"
-            })
+            .badge(badge)
             .about(Some(&about))
             .parts(parts)
-            .source(Some(source_row))
+            .source(source_row)
             .apply(&apply, why_not)
             .show(ui);
         match action {
@@ -535,7 +946,28 @@ impl FamilyPanel {
                             self.mode = Mode::Existing(s.set.clone());
                         }
                     }
-                    _ => {}
+                    other => {
+                        // ATL-85: a row's evidence proposed, taken as its source.
+                        if let Some(k) = row_keys.iter().position(|keys| keys[5] == other) {
+                            match row_proposals[k].get(i) {
+                                Some((_, _, Some(s))) => self.rows[k].source = Some(s.clone()),
+                                Some((_, _, None)) => {
+                                    if let Some(line) = line {
+                                        let mut c = SourceChoice::new(self.row_form(), None);
+                                        match c.cite(&*atlas, line) {
+                                            Ok(_) => self.rows[k].choice = Some(c),
+                                            Err(why) => {
+                                                self.refusal =
+                                                    Some((Some(format!("rows[{k}].source")), why));
+                                                return Done::Open;
+                                            }
+                                        }
+                                    }
+                                }
+                                None => {}
+                            }
+                        }
+                    }
                 }
                 self.refusal = None;
                 Done::Open
@@ -543,6 +975,7 @@ impl FamilyPanel {
             Some(PanelAction::Edited(k, text)) => {
                 match k.as_str() {
                     "family" => self.name = text,
+                    "family note" => self.note = text,
                     "header" => self.header = text,
                     "prefix" => self.prefix = text,
                     "base" => {
@@ -550,10 +983,12 @@ impl FamilyPanel {
                         self.base_typed = true;
                     }
                     other => {
-                        if let Some(k) = row_keys.iter().position(|(v, _)| v == other) {
-                            self.rows[k].0 = text;
-                        } else if let Some(k) = row_keys.iter().position(|(_, n)| n == other) {
-                            self.rows[k].1 = text;
+                        if let Some(k) = row_keys.iter().position(|keys| keys[1] == other) {
+                            self.rows[k].value = text;
+                        } else if let Some(k) = row_keys.iter().position(|keys| keys[2] == other) {
+                            self.rows[k].name = text;
+                        } else if let Some(k) = row_keys.iter().position(|keys| keys[3] == other) {
+                            self.rows[k].note = text;
                         }
                     }
                 }
@@ -561,7 +996,24 @@ impl FamilyPanel {
                 Done::Open
             }
             Some(PanelAction::Link(k)) if k == "another" => {
-                self.rows.push((String::new(), String::new()));
+                self.rows.push(Row::new(String::new()));
+                Done::Open
+            }
+            // ATL-85: a row's source given or changed, or another than those proposed: its own
+            // source panel.
+            Some(PanelAction::Link(k)) | Some(PanelAction::More(k)) => {
+                if let Some(k) = row_keys
+                    .iter()
+                    .position(|keys| keys[4] == k || keys[5] == k)
+                {
+                    let mut c = SourceChoice::new(self.row_form(), None);
+                    c.open(if self.rows[k].source.is_some() {
+                        Opened::Change
+                    } else {
+                        Opened::Required
+                    });
+                    self.rows[k].choice = Some(c);
+                }
                 Done::Open
             }
             Some(PanelAction::ChangeSource) => {
@@ -570,7 +1022,13 @@ impl FamilyPanel {
                 }
                 Done::Open
             }
-            Some(PanelAction::Apply) if why_not.is_none() => self.apply(atlas, family_source),
+            Some(PanelAction::Apply) if why_not.is_none() => {
+                let values = match &checked {
+                    Some(Ok(c)) => c.values.clone(),
+                    _ => Vec::new(),
+                };
+                self.apply(atlas, family_source, &values)
+            }
             Some(PanelAction::Cancel) => Done::Closed,
             _ => Done::Open,
         }
@@ -594,9 +1052,30 @@ impl FamilyPanel {
         }
     }
 
+    /// The source of what the family is bound to, where it takes one: the step's type's, or the
+    /// binding's; refused where it is not given.
+    fn bound_source(&mut self) -> Result<Option<Source>, ()> {
+        let Some(c) = &self.source else {
+            return Ok(None);
+        };
+        match c.source() {
+            Ok((s, _)) => Ok(Some(s)),
+            Err(r) => {
+                self.refuse(r);
+                Err(())
+            }
+        }
+    }
+
     /// The edit the panel makes: a family made from FreeBSD's header, one that exists applied,
     /// or the person's own values (a family made of them, or each a name of the family bound).
-    fn apply(&mut self, atlas: &mut dyn Atlas, family_source: Option<Source>) -> Done {
+    /// `values` are the rows' values as atlas-choices read them ([`Atlas::value_rows`]).
+    fn apply(
+        &mut self,
+        atlas: &mut dyn Atlas,
+        family_source: Option<Source>,
+        values: &[Option<i64>],
+    ) -> Done {
         let target = self.target();
         match self.mode.clone() {
             Mode::Existing(set) => {
@@ -643,78 +1122,67 @@ impl FamilyPanel {
                 }
                 Done::Open
             }
-            Mode::Own => {
-                let mut values = Vec::new();
-                for (v, n) in &self.rows {
-                    if v.trim().is_empty() && n.trim().is_empty() {
-                        continue;
-                    }
-                    match parse_value(v) {
-                        Some(value) if !n.trim().is_empty() => values.push(NamedValue {
-                            value,
-                            name: n.trim().to_string(),
-                        }),
-                        _ => {
+            Mode::Own => match self.bound.clone() {
+                // Each row a name of the family bound, with its own source and note.
+                Some(set) => {
+                    for (k, row) in self.rows.iter().enumerate() {
+                        if row.empty() {
+                            continue;
+                        }
+                        let (Some(Some(value)), Some(source)) = (values.get(k), &row.source) else {
                             self.refusal = Some((
-                                Some("values".into()),
-                                format!("{v:?}: a value (16 or 0x10) and its name"),
+                                Some(format!("rows[{k}].source")),
+                                "no source is given for this value".into(),
                             ));
                             return Done::Open;
-                        }
-                    }
-                }
-                // A family named and nothing more says nothing that needs a source.
-                let needed = !values.is_empty() || target.is_some() || self.bound.is_some();
-                let source = match self.source.as_ref().map(|c| c.source()) {
-                    _ if !needed => None,
-                    Some(Ok((s, _))) => Some(s),
-                    Some(Err(r)) => {
-                        self.refuse(r);
-                        return Done::Open;
-                    }
-                    None => {
-                        self.refusal = Some((Some("source".into()), "no source is picked".into()));
-                        return Done::Open;
-                    }
-                };
-                match self.bound.clone() {
-                    Some(set) => {
-                        let Some(source) = source else {
-                            return Done::Open;
                         };
-                        for v in values {
-                            let e = Edit::ConstantValue {
-                                library: self.library.clone(),
-                                set: set.clone(),
-                                value: v.value,
-                                name: v.name,
-                                source: source.clone(),
-                            };
-                            if !self.send(atlas, e) {
-                                return Done::Open;
-                            }
-                        }
-                        Done::Made(set)
-                    }
-                    None => {
-                        let set = self.name.trim().to_string();
-                        let e = Edit::ConstantMake {
+                        let e = Edit::ConstantValue {
                             library: self.library.clone(),
                             set: set.clone(),
-                            kind: self.kind,
-                            base: Some(self.base.trim().to_string()),
-                            from: None,
-                            source,
-                            values,
-                            bind: target,
+                            value: *value,
+                            name: row.name.trim().to_string(),
+                            source: source.clone(),
+                            note: row.typed().note,
                         };
-                        if self.send(atlas, e) {
-                            return Done::Made(set);
+                        let (library, against) = (self.library.clone(), atlas.revision());
+                        let _ = library;
+                        if let Err(r) = atlas.command(Command { against, edit: e }) {
+                            self.refuse(match r {
+                                Refusal::Refused { why, .. } => Refusal::Refused {
+                                    field: Some(format!("rows[{k}].value")),
+                                    why,
+                                },
+                                other => other,
+                            });
+                            return Done::Open;
                         }
-                        Done::Open
                     }
+                    Done::Made(set)
                 }
-            }
+                // A family of one's own made whole, one edit: bound to the argument, or the
+                // step's type (ATL-85).
+                None => {
+                    let Ok(source) = self.bound_source() else {
+                        return Done::Open;
+                    };
+                    let set = self.name.trim().to_string();
+                    let e = Edit::ConstantOwn {
+                        library: self.library.clone(),
+                        set: set.clone(),
+                        kind: self.kind,
+                        base: self.base.trim().to_string(),
+                        note: Some(self.note.trim().to_string()).filter(|n| !n.is_empty()),
+                        rows: self.rows.iter().map(Row::typed).collect(),
+                        of: self.of.clone(),
+                        bind: if self.of.is_some() { None } else { target },
+                        source,
+                    };
+                    if self.send(atlas, e) {
+                        return Done::Made(set);
+                    }
+                    Done::Open
+                }
+            },
         }
     }
 }
@@ -737,5 +1205,16 @@ mod tests {
         let v = |s: &[&str]| words_of(&s.iter().map(|x| x.to_string()).collect::<Vec<_>>());
         assert_eq!("0, 4, 12 and 19", v(&["0", "4", "12", "19"]));
         assert_eq!("19", v(&["19"]));
+    }
+
+    /// ATL-85: a refusal of the edit names its row and field. The controls: a field of no row,
+    /// and a row with no field.
+    #[test]
+    fn a_refusal_names_its_row_and_field() {
+        assert_eq!(row_field("rows[2].source"), Some((2, "source".into())));
+        assert_eq!(row_field("rows[0].value"), Some((0, "value".into())));
+        assert_eq!(row_field("source"), None);
+        assert_eq!(row_field("rows[x].name"), None);
+        assert_eq!(row_field("rows[1]"), None);
     }
 }

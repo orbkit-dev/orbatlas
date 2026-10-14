@@ -19,6 +19,37 @@ pub use function::{source_subjects, FunctionViews};
 /// The texts the recorder records the function view's edits with (ATL-2.3), so a test that
 /// types them makes an edit that has an answer.
 pub mod typed {
+    /// ATL-85: a type of its own made from sceTinyTakesPath's return type step, in the family
+    /// panel: its name, the family's note, and its rows (value, name, the person's note), each
+    /// taking as its source the call site proposed under it at `SITES` (the first of each
+    /// source, `CallSites::cited(1)`: its own image, the other libraries, the caller corpus).
+    pub mod own {
+        pub const FUNCTION: &str = "sceTinyTakesPath";
+        pub const SET: &str = "SceTinyStatus";
+        pub const NOTE: &str = "what the last call left";
+        pub const ROWS: [(&str, &str, &str); 2] = [
+            ("0", "SCE_TINY_STATUS_NONE", ""),
+            ("1", "SCE_TINY_STATUS_DONE", "set once the call is finished"),
+        ];
+        pub const SITES: [usize; 2] = [0, 2];
+
+        /// The rows as the panel holds them, each with the call site it takes where `sourced`.
+        pub fn rows(sites: &atlas_api::CallSites, sourced: [bool; 2]) -> Vec<atlas_api::ValueRow> {
+            let cited = sites.cited(1);
+            ROWS.iter()
+                .zip(SITES)
+                .zip(sourced)
+                .map(
+                    |(((value, name, note), site), sourced)| atlas_api::ValueRow {
+                        value: value.to_string(),
+                        name: name.to_string(),
+                        source: cited.get(site).filter(|_| sourced).map(|(_, s)| s.clone()),
+                        note: Some(note.to_string()).filter(|n| !n.is_empty()),
+                    },
+                )
+                .collect()
+        }
+    }
     pub const DOC: &str = "atlas: a doc.";
     /// ATL-55.4: what RETURN VALUES says, typed.
     pub const RETURNS_DOC: &str = "atlas: 0 on success.";
@@ -242,6 +273,9 @@ pub struct Recording {
     /// ATL-55.11, board `Unnamed`: the NID each name asked hashes to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nids: Vec<(String, String)>,
+    /// ATL-85: the refusals of the rows of a set of one's own, by the rows asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub value_rows: Vec<(atlas_api::RowsAsk, Result<atlas_api::RowsChecked, Refusal>)>,
     /// ATL-66.5: each function's side on the other platforms the project holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_sides: Vec<(FunctionId, Result<Vec<atlas_api::OtherSide>, Refusal>)>,
@@ -1182,6 +1216,22 @@ impl Atlas for Fake {
                 .find(|c| c.library == library),
             || format!("the constants of {library}"),
         )
+    }
+
+    fn value_rows(
+        &self,
+        at: Revision,
+        ask: &atlas_api::RowsAsk,
+    ) -> Result<atlas_api::RowsChecked, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .value_rows
+                .iter()
+                .find(|(a, _)| a == ask)
+                .map(|(_, r)| r),
+            || format!("the refusals of {} rows of {}", ask.rows.len(), ask.library),
+        )?
     }
 
     fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal> {

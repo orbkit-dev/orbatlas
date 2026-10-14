@@ -452,6 +452,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             ..Questions::default()
         },
     )];
+    own_questions(a, &mut q);
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
     // ATL-55.4: and of each command of a function's entry, as a person types it.
@@ -470,6 +471,96 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         });
     }
     Ok(q)
+}
+
+/// ATL-85: a type of its own made from sceTinyTakesPath's return type step as the family panel
+/// makes it: the function, the base its form proposes (one value at a time), the source its type
+/// is offered to rest on, and the call sites each row is proposed.
+struct OwnPlan {
+    function: FunctionId,
+    base: String,
+    source: Option<Source>,
+    sites: atlas_api::CallSites,
+}
+
+fn own_plan(a: &dyn Atlas) -> Option<OwnPlan> {
+    let at = a.revision();
+    let function = f(typed::own::FUNCTION);
+    let steps = a.steps(at, &function).ok()?;
+    let step = steps.steps.iter().position(|s| s.kind == "returns")?;
+    let fill = a
+        .fill_in(
+            at,
+            &StepAt {
+                function: function.clone(),
+                step,
+            },
+        )
+        .ok()?;
+    let own = fill.own?;
+    Some(OwnPlan {
+        base: own.base.unwrap_or_else(|| "int32_t".into()),
+        source: own.source.map(|l| l.pick),
+        sites: a.call_sites(at, &function).ok()?,
+        function,
+    })
+}
+
+/// ATL-85: the rows of the type of its own as the panel asks them as they are typed: the second
+/// with no source yet (refused at it), and both sourced.
+fn own_questions(a: &dyn Atlas, q: &mut Questions) {
+    let Some(p) = own_plan(a) else {
+        return;
+    };
+    for sourced in [[true, false], [true, true]] {
+        once(
+            &mut q.value_rows,
+            atlas_api::RowsAsk {
+                library: tiny::TINY.into(),
+                base: p.base.clone(),
+                rows: typed::own::rows(&p.sites, sourced),
+            },
+        );
+    }
+}
+
+/// ATL-85: the type of its own made in one edit, its rows each with its source; refused at the
+/// row with none; and a family of one's own made in Constants' panel, named and nothing more.
+fn own_commands(a: &dyn Atlas, add: &mut dyn FnMut(Edit)) {
+    add(Edit::ConstantOwn {
+        library: tiny::TINY.into(),
+        set: "atlas_set".into(),
+        kind: atlas_api::SetKind::Enum,
+        base: "int32_t".into(),
+        note: None,
+        rows: vec![atlas_api::ValueRow {
+            value: String::new(),
+            name: String::new(),
+            source: None,
+            note: None,
+        }],
+        of: None,
+        bind: None,
+        source: None,
+    });
+    let Some(p) = own_plan(a) else {
+        return;
+    };
+    for sourced in [[true, true], [true, false]] {
+        add(Edit::ConstantOwn {
+            library: tiny::TINY.into(),
+            set: typed::own::SET.into(),
+            kind: atlas_api::SetKind::Enum,
+            base: p.base.clone(),
+            note: Some(typed::own::NOTE.into()),
+            rows: typed::own::rows(&p.sites, sourced),
+            of: Some(atlas_api::OwnFor::Returns {
+                function: p.function.clone(),
+            }),
+            bind: None,
+            source: p.source.clone(),
+        });
+    }
 }
 
 /// What a family yields and the headers proposed for the argument tiny's set is bound to.
@@ -1089,6 +1180,7 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     take_commands(r, &mut add);
     set_commands(&read, &mut add);
     set_base_commands(r, &mut add);
+    own_commands(a, &mut add);
     let _ = at;
     Ok(out)
 }
@@ -1178,6 +1270,7 @@ fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                     value: p.value,
                     name: "SCE_TINY_MODE_99".into(),
                     source: offered.pick.clone(),
+                    note: None,
                 });
             }
         }
@@ -2116,6 +2209,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
                 image: "libSceTiny.sprx".into(),
                 at: "0x0".into(),
             },
+            note: None,
         },
         Edit::ConstantBind {
             library: lib.clone(),
@@ -2144,6 +2238,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
             value: 17,
             name: "SCE_CLOCK_ATLAS".into(),
             source: read.clone(),
+            note: None,
         },
         Edit::ConstantRemoveValue {
             library: lib.clone(),

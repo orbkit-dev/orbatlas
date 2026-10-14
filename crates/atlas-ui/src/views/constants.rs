@@ -882,6 +882,7 @@ impl ConstantsView {
                     value: *v,
                     name,
                     source,
+                    note: None,
                 }]))
             }
             Kind::Ready => None,
@@ -1391,7 +1392,8 @@ impl ConstantsView {
                     text: format!("{} is {}.", v.words, v.name),
                     place: crate::words::plain(&v.from),
                     jump: false,
-                    hover: None,
+                    // ATL-85: the person's notes, the value's and the family's, on hover.
+                    hover: notes_of(v.note.as_deref(), s.note.as_deref(), &s.name),
                 })
                 .collect();
             column(ui, e, |ui| {
@@ -2192,6 +2194,19 @@ impl ValuesRows {
     }
 }
 
+/// ATL-85: what an entry of a family's evidence says on hover of the person's notes: the value's,
+/// and the family's, each marked as theirs, never as a source.
+pub fn notes_of(value: Option<&str>, family: Option<&str>, set: &str) -> Option<String> {
+    let mut out = Vec::new();
+    if let Some(n) = value {
+        out.push(crate::words::person_note(n));
+    }
+    if let Some(n) = family {
+        out.push(format!("on {set}, {}", crate::words::person_note(n)));
+    }
+    (!out.is_empty()).then(|| out.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2320,5 +2335,16 @@ mod tests {
     fn a_call_site_reads_with_the_value_at_its_place() {
         assert_eq!("clock_gettime(4, …);", call_words("clock_gettime", 0, "4"));
         assert_eq!("f(…, 7, …);", call_words("f", 1, "7"));
+    }
+
+    /// ATL-85: a value's note and its family's are said as the person's on hover, never as a
+    /// source. The control: no note says nothing.
+    #[test]
+    fn notes_are_said_as_the_person_s() {
+        let n = notes_of(Some("set once done"), Some("the status"), "SceTinyStatus")
+            .expect("the notes");
+        assert!(n.contains("your note, not a source: set once done"), "{n}");
+        assert!(n.contains("on SceTinyStatus, your note"), "{n}");
+        assert_eq!(notes_of(None, None, "SceTinyStatus"), None);
     }
 }

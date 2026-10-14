@@ -113,6 +113,9 @@ pub struct FunctionView {
     pub compared: Option<(String, crate::theme::Ink)>,
     /// ATL-55.11, board `Unnamed`: the name typed for the name step, and the NID it hashes to.
     pub name_hash: Option<(String, Result<String, Refusal>)>,
+    /// ATL-85: a type of its own made from the return type step or an argument's: the family
+    /// panel bound to it, in the evidence column, and the step it was opened from.
+    pub own: Option<(StepKey, super::family_panel::FamilyPanel)>,
 }
 
 /// One part of a step the card sets: what it is, its inputs' labels and values, and its source.
@@ -791,6 +794,38 @@ impl FunctionView {
         }
     }
 
+    /// ATL-85: whether the family panel of a type of its own is open, for the function shown.
+    pub fn own_open(&self, sel: &Selection) -> bool {
+        self.own
+            .as_ref()
+            .is_some_and(|(k, _)| sel.function.as_ref() == Some(&k.function))
+    }
+
+    /// ATL-85: the family panel of a type of its own, in the evidence column: the same panel
+    /// Constants makes a family in. Made, the step is done and the card goes on to the next.
+    pub fn own_panel(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, sel: &Selection) {
+        let Some((key, panel)) = &mut self.own else {
+            return;
+        };
+        let mut done = super::family_panel::Done::Open;
+        egui::ScrollArea::vertical()
+            .id_salt("own-type-panel")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                done = panel.ui(ui, atlas, sel.line.as_ref());
+            });
+        match done {
+            super::family_panel::Done::Open => {}
+            super::family_panel::Done::Closed => self.own = None,
+            super::family_panel::Done::Made(_) => {
+                self.advance = Some(key.function.clone());
+                self.editing = None;
+                self.refused = None;
+                self.own = None;
+            }
+        }
+    }
+
     /// Whether a source panel of this view is open: the step card's, or the page pointed at's.
     pub fn source_open(&self) -> bool {
         self.editing
@@ -1318,6 +1353,12 @@ impl FunctionView {
             card.ways
                 .push((title, Some(SourceKind::You), text, button, true));
         }
+        // ATL-85: a type of its own, made in the family panel bound to the step.
+        if own_way(s, fill).is_some() {
+            let (title, text, button) = crate::words::own_type_way(s.kind == "returns");
+            card.ways
+                .push((title, Some(SourceKind::You), text, button, true));
+        }
         // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
         if s.state == StepState::Waiting {
             card.tone = Tone::Blocked;
@@ -1525,6 +1566,16 @@ impl FunctionView {
                 }
                 if self.refused.as_ref().is_some_and(|r| r.at == key) {
                     self.refused = None;
+                }
+            }
+            StepCardAction::Way(k)
+                if k == set_ways(s, fill).len() && own_way(s, fill).is_some() =>
+            {
+                if let Some(own) = own_way(s, fill) {
+                    self.own = Some((
+                        key.clone(),
+                        super::family_panel::FamilyPanel::for_step(own, &steps.name),
+                    ));
                 }
             }
             StepCardAction::Way(_) => skip(self, sel),
@@ -1926,6 +1977,14 @@ fn set_ways<'f>(s: &Step, fill: &'f FillIn) -> &'f [atlas_api::SetType] {
     } else {
         &[]
     }
+}
+
+/// ATL-85: what a type of its own made from the step is filled with, on the return type step and
+/// an argument's the tool can go on with; none on any other.
+fn own_way<'f>(s: &Step, fill: &'f FillIn) -> Option<&'f atlas_api::OwnType> {
+    (matches!(s.kind.as_str(), "returns" | "param") && s.state != StepState::Waiting && fill.form)
+        .then_some(fill.own.as_ref())
+        .flatten()
 }
 
 fn no_measurement(s: &Step, fill: &FillIn) -> bool {

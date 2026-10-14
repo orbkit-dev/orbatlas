@@ -348,6 +348,14 @@ impl Atlas for Closed {
         none()
     }
 
+    fn value_rows(
+        &self,
+        _at: Revision,
+        _ask: &atlas_api::RowsAsk,
+    ) -> Result<atlas_api::RowsChecked, Refusal> {
+        none()
+    }
+
     fn constant_family(
         &self,
         _at: Revision,

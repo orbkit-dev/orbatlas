@@ -306,7 +306,7 @@ fn a_number_is_read_as_its_name_or_named_from_the_code() {
     );
     assert!(has(&h, YOUR_OWN), "the panel is not open");
     assert_eq!(
-        h.query_all_by_role_and_label(Role::TextInput, "value")
+        h.query_all_by_role_and_label(Role::TextInput, "value 1")
             .next()
             .and_then(|n| n.value())
             .as_deref(),

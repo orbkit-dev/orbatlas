@@ -271,6 +271,31 @@ impl CallSites {
     pub fn count(&self) -> usize {
         self.groups.iter().map(|g| g.sites.len()).sum()
     }
+
+    /// ATL-85: each site as a `call-site` source cites it, by source in the index's order, the
+    /// first `each` of every source: in its corpus where it lies in one (ATL-84), its image and
+    /// the call's address. A row of a type of its own proposes the first of each (its own image,
+    /// the other libraries, each caller corpus) as its evidence.
+    pub fn cited(&self, each: usize) -> Vec<(&CallSite, crate::Source)> {
+        let mut out = Vec::new();
+        for g in &self.groups {
+            let corpus = match &g.source {
+                SiteSource::Corpus { corpus, .. } => Some(corpus.clone()),
+                _ => None,
+            };
+            for s in g.sites.iter().take(each) {
+                out.push((
+                    s,
+                    crate::Source::CallSite {
+                        corpus: corpus.clone(),
+                        image: s.image.clone(),
+                        at: format!("{:#x}", s.at),
+                    },
+                ));
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]

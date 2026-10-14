@@ -127,6 +127,7 @@ impl Atlas for Probe {
         check_source(at: Revision, a: &CheckAsk) -> Result<Checked, Refusal>;
         constants(at: Revision, l: &str) -> Result<ConstantList, Refusal>;
         constant_set(at: Revision, l: &str, s: &str) -> Result<ConstantSet, Refusal>;
+        value_rows(at: Revision, k: &atlas_api::RowsAsk) -> Result<atlas_api::RowsChecked, Refusal>;
         constant_family(at: Revision, l: &str, f: &Family, a: Option<&(FunctionId, usize)>) -> Result<FamilyYield, Refusal>;
         constant_argument(at: Revision, a: &(FunctionId, usize)) -> Result<atlas_api::ArgumentDetails, Refusal>;
         constant_headers(at: Revision, l: &str, t: &str, a: &(FunctionId, usize)) -> Result<Vec<HeaderProposal>, Refusal>;

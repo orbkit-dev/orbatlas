@@ -1,0 +1,383 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-85: a type of its own made from a function's step, through the application as the family
+//! panel makes it, over atlas_app::tiny, its own copy. sceTinyPassesSecond's return type step
+//! offers it, its base the width the return is established at; one edit (`ConstantOwn`) makes the
+//! set, each row a value with its own source and the person's note, and spells the return as the
+//! set, the step done; Undo takes it back whole. A row with no source, a value that does not fit
+//! the base, a name given twice are refused at their row and field, and nothing is written. The
+//! notes reach the type's card in the C, never as a source. Each check with its control.
+
+mod support;
+
+use std::path::PathBuf;
+
+use atlas_api::{
+    Atlas, Command, Edit, FunctionId, OwnFor, Refusal, RowsAsk, SetKind, Source, StepAt, StepState,
+    TypeAt, ValueRow,
+};
+use atlas_app::api::App;
+use atlas_app::tiny;
+
+/// tiny::build works in the directory it builds in, and the project reads paths relative to it: one
+/// test at a time in this binary.
+static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn build(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("atlas-app-own-{tag}-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let out = dir.join("build");
+    let (flags, also) = tiny::flags();
+    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+    let apart = out.join("unmeasured");
+    let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
+    let modules = tiny::Modules {
+        ps5: None,
+        tiny: sce(support::sce_module::build_exporting(&out, &flags, &also)),
+        caller: sce(support::sce_module::build_caller(&out)),
+        unmeasured: sce(support::sce_module::build_exporting_as(
+            &apart,
+            &[],
+            &[],
+            tiny::TINY_UNMEASURED,
+        )),
+        outer: sce(support::sce_module::build_caller_as(
+            &apart,
+            tiny::TINY_OUTER,
+            tiny::TINY_UNMEASURED,
+        )),
+    };
+    tiny::build(&dir, &modules, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    dir
+}
+
+fn function() -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_FUNCTION),
+    }
+}
+
+fn apply(app: &mut App, edit: Edit) -> Result<(), Refusal> {
+    let against = app.revision();
+    app.command(Command { against, edit }).map(|_| ())
+}
+
+/// The project opened, the function named (every other choice hangs on its name).
+fn opened(dir: &std::path::Path) -> App {
+    let mut app = tiny::open(dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    apply(
+        &mut app,
+        Edit::FunctionName {
+            function: function(),
+            name: tiny::TINY_FUNCTION.into(),
+        },
+    )
+    .expect("named");
+    app
+}
+
+fn step_of(app: &App, kind: &str) -> usize {
+    let steps = app.steps(app.revision(), &function()).expect("the steps");
+    steps
+        .steps
+        .iter()
+        .position(|s| s.kind == kind)
+        .unwrap_or_else(|| panic!("no {kind} step"))
+}
+
+fn state_of(app: &App, kind: &str) -> StepState {
+    let steps = app.steps(app.revision(), &function()).expect("the steps");
+    steps.steps[step_of(app, kind)].state
+}
+
+const SET: &str = "SceTinyStatus";
+const NOTE: &str = "what the last call left";
+const DONE_NOTE: &str = "set once the call is finished";
+
+/// A reading of the library's image at `at`, as a row's source.
+fn reading(at: &str) -> Source {
+    Source::Reading {
+        corpus: None,
+        image: "libSceTiny.sprx".into(),
+        at: at.into(),
+    }
+}
+
+fn row(value: &str, name: &str, source: Option<Source>, note: Option<&str>) -> ValueRow {
+    ValueRow {
+        value: value.into(),
+        name: name.into(),
+        source,
+        note: note.map(str::to_string),
+    }
+}
+
+fn own(base: &str, rows: Vec<ValueRow>, source: Option<Source>) -> Edit {
+    Edit::ConstantOwn {
+        library: tiny::TINY.into(),
+        set: SET.into(),
+        kind: SetKind::Enum,
+        base: base.into(),
+        note: Some(NOTE.into()),
+        rows,
+        of: Some(OwnFor::Returns {
+            function: function(),
+        }),
+        bind: None,
+        source,
+    }
+}
+
+#[test]
+fn a_type_of_its_own_is_made_from_the_return_type_step_in_one_edit() {
+    let _one = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = build("made");
+    let mut app = opened(&dir);
+    // The return type step offers it, the base the width the return is established at, the type
+    // offered to rest on that measurement. The control: the name step offers none.
+    let fill = |app: &App, kind: &str| {
+        app.fill_in(
+            app.revision(),
+            &StepAt {
+                function: function(),
+                step: step_of(app, kind),
+            },
+        )
+        .expect("its form")
+    };
+    let offered = fill(&app, "returns")
+        .own
+        .expect("a type of its own offered");
+    assert_eq!(
+        offered.of,
+        OwnFor::Returns {
+            function: function()
+        }
+    );
+    assert_eq!(offered.base.as_deref(), Some("int32_t"));
+    let measured = offered.source.expect("the measured width offered").pick;
+    assert!(
+        matches!(measured, Source::Measurement { .. }),
+        "{measured:?}"
+    );
+    assert!(fill(&app, "name").own.is_none(), "control: the name step");
+    assert_ne!(state_of(&app, "returns"), StepState::Done);
+
+    let rows = vec![
+        row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None),
+        row("", "", None, Some("an empty row is skipped")),
+        row(
+            "0x1",
+            "SCE_TINY_STATUS_DONE",
+            Some(reading("0x4")),
+            Some(DONE_NOTE),
+        ),
+    ];
+    let before = app.revision();
+    apply(&mut app, own("int32_t", rows, Some(measured.clone()))).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(app.revision().0, before.0 + 1, "one edit");
+    assert_eq!(
+        state_of(&app, "returns"),
+        StepState::Done,
+        "the step is done"
+    );
+    let s = app
+        .constant_set(app.revision(), tiny::TINY, SET)
+        .expect("the set made");
+    assert_eq!(s.base.as_deref(), Some("int32_t"));
+    assert_eq!(s.note.as_deref(), Some(NOTE));
+    let values: Vec<(i64, &str, Option<&str>)> = s
+        .values
+        .iter()
+        .map(|v| (v.value, v.name.as_str(), v.note.as_deref()))
+        .collect();
+    assert_eq!(
+        values,
+        vec![
+            (0, "SCE_TINY_STATUS_NONE", None),
+            (1, "SCE_TINY_STATUS_DONE", Some(DONE_NOTE)),
+        ]
+    );
+    // Each value with its own source.
+    assert!(s.values[0].from.contains("0x0"), "{}", s.values[0].from);
+    assert!(s.values[1].from.contains("0x4"), "{}", s.values[1].from);
+    // The notes reach the type's card in the C, the person's, never a source.
+    let card = app
+        .type_card(
+            app.revision(),
+            &TypeAt {
+                function: function(),
+                name: SET.into(),
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(card.note.as_deref(), Some(NOTE));
+    let done = card
+        .values
+        .iter()
+        .find(|v| v.value == 1)
+        .unwrap_or_else(|| panic!("{card:?}"));
+    assert_eq!(done.note.as_deref(), Some(DONE_NOTE));
+    assert!(
+        card.values.iter().any(|v| v.value == 0 && v.note.is_none()),
+        "control: a value with no note says none"
+    );
+    // The header declares the function returning the set, a typedef of its base.
+    apply(&mut app, Edit::Save { confirmed: vec![] }).unwrap_or_else(|r| panic!("{r}"));
+    let header = app.header(app.revision(), tiny::TINY).expect("the header");
+    assert_eq!(header.refused, None);
+    let text = &header.files[0].text;
+    assert!(
+        text.contains(&format!("typedef int32_t {SET};\n")),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("{SET} {}(", tiny::TINY_FUNCTION)),
+        "{text}"
+    );
+    assert!(text.contains("#define SCE_TINY_STATUS_DONE 1 "), "{text}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn undo_takes_the_type_of_its_own_back_whole() {
+    let _one = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = build("undo");
+    let mut app = opened(&dir);
+    let returns = |app: &App| {
+        app.fill_in(
+            app.revision(),
+            &StepAt {
+                function: function(),
+                step: step_of(app, "returns"),
+            },
+        )
+        .expect("its form")
+        .fields[0]
+            .value
+            .clone()
+    };
+    let was = returns(&app);
+    let rows = vec![row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None)];
+    apply(&mut app, own("int32_t", rows, Some(reading("0x8")))).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(returns(&app), vec![SET.to_string()]);
+    assert!(app.constant_set(app.revision(), tiny::TINY, SET).is_ok());
+    apply(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(returns(&app), was, "the return as it was");
+    assert!(
+        app.constant_set(app.revision(), tiny::TINY, SET).is_err(),
+        "the set is gone with it"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_row_is_refused_at_its_field_and_nothing_is_written() {
+    let _one = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = build("refused");
+    let mut app = opened(&dir);
+    let refused = |r: Result<(), Refusal>| match r {
+        Err(Refusal::Refused {
+            field: Some(f),
+            why,
+        }) => (f, why),
+        other => panic!("not refused at a field: {other:?}"),
+    };
+    let cases: [(&str, Vec<ValueRow>, &str, &str); 3] = [
+        (
+            "int32_t",
+            vec![
+                row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None),
+                row("1", "SCE_TINY_STATUS_DONE", None, Some(DONE_NOTE)),
+            ],
+            "rows[1].source",
+            "no source",
+        ),
+        (
+            "int8_t",
+            vec![row(
+                "128",
+                "SCE_TINY_STATUS_BIG",
+                Some(reading("0x0")),
+                None,
+            )],
+            "rows[0].value",
+            "does not fit int8_t",
+        ),
+        (
+            "int32_t",
+            vec![
+                row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None),
+                row("1", "SCE_TINY_STATUS_NONE", Some(reading("0x4")), None),
+            ],
+            "rows[1].name",
+            "given already, in row 1",
+        ),
+    ];
+    for (base, rows, field, why) in cases {
+        let before = app.revision();
+        // The rows asked as they are typed say the same refusal, at the same row and field.
+        let checked = app
+            .value_rows(
+                before,
+                &RowsAsk {
+                    library: tiny::TINY.into(),
+                    base: base.into(),
+                    rows: rows.clone(),
+                },
+            )
+            .unwrap_or_else(|r| panic!("{r}"));
+        let first = checked.refusals.first().expect("a refusal");
+        assert_eq!(format!("rows[{}].{}", first.row, first.field), field);
+        let (f, w) = refused(apply(&mut app, own(base, rows, Some(reading("0x8")))));
+        assert_eq!(f, field);
+        assert!(w.contains(why), "{w}");
+        assert_eq!(app.revision(), before, "nothing is written");
+        assert!(app.constant_set(app.revision(), tiny::TINY, SET).is_err());
+    }
+    // The control: the same rows each with its source are not refused, and their values read.
+    let rows = vec![
+        row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None),
+        row("0x1", "SCE_TINY_STATUS_DONE", Some(reading("0x4")), None),
+    ];
+    let checked = app
+        .value_rows(
+            app.revision(),
+            &RowsAsk {
+                library: tiny::TINY.into(),
+                base: "int32_t".into(),
+                rows: rows.clone(),
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert!(checked.refusals.is_empty(), "{:?}", checked.refusals);
+    assert_eq!(checked.values, vec![Some(0), Some(1)]);
+    apply(&mut app, own("int32_t", rows, Some(reading("0x8")))).unwrap_or_else(|r| panic!("{r}"));
+    // And the type needs a source: none given, refused at it.
+    let (f, _) = refused(apply(
+        &mut app,
+        Edit::ConstantOwn {
+            library: tiny::TINY.into(),
+            set: "SceTinyOther".into(),
+            kind: SetKind::Enum,
+            base: "int32_t".into(),
+            note: None,
+            rows: vec![],
+            of: Some(OwnFor::Returns {
+                function: function(),
+            }),
+            bind: None,
+            source: None,
+        },
+    ));
+    assert_eq!(f, "source");
+    std::fs::remove_dir_all(&dir).ok();
+}
