@@ -360,10 +360,11 @@ fn action(a: &str) -> Result<Action, String> {
     })
 }
 
-/// `undefined1 [16]` as the element type and the count.
+/// `undefined1 [16]` as the element type and the count; a pointer to an array, `undefined1 (*)
+/// [16]`, is no array: its type whole.
 fn array_of(ty: &str) -> (String, Option<u32>) {
     if let Some((element, n)) = ty.trim().strip_suffix(']').and_then(|t| t.rsplit_once('[')) {
-        if let Ok(n) = n.trim().parse() {
+        if let (Ok(n), false) = (n.trim().parse(), element.trim().ends_with(')')) {
             return (element.trim().into(), Some(n));
         }
     }
@@ -1005,6 +1006,18 @@ mod tests {
     /// The type a card's typedef leads to (atlas-choices, below the API) is the type a click
     /// opens (atlas-api, above it): one rule written twice, held equal here. The control: a
     /// spelling each names differently would fail it.
+    /// A form's type: an array's element and count, a pointer to an array whole. The control:
+    /// a scalar has no count.
+    #[test]
+    fn a_pointer_to_an_array_is_no_array() {
+        assert_eq!(("undefined1".into(), Some(16)), array_of("undefined1 [16]"));
+        assert_eq!(
+            ("xunknown1 (*) [16]".into(), None),
+            array_of("xunknown1 (*) [16]")
+        );
+        assert_eq!(("uint8".into(), None), array_of(" uint8 "));
+    }
+
     #[test]
     fn a_cards_next_type_is_the_type_a_click_opens() {
         for ty in [

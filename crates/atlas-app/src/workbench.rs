@@ -578,27 +578,42 @@ pub struct LocalInfo {
 /// The type the C's declaration of the local `name` gives it: its declaration line's text before
 /// the name, as decomp prints it.
 fn declared_type(c: &Pseudo, name: &str) -> Option<String> {
-    c.lines.iter().find_map(|l| {
-        let text = l.text();
-        let t = text.trim();
-        let rest = t.strip_suffix(';')?;
-        let at = rest.find(name)?;
-        let after = rest[at + name.len()..].trim();
-        let before = rest[..at].trim();
-        (!before.is_empty()
-            && (after.is_empty() || after.starts_with('['))
-            && !before.contains(['=', '(', ')']))
-        .then(|| {
-            format!(
-                "{before}{}",
-                if after.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {after}")
-                }
-            )
-        })
-    })
+    c.lines
+        .iter()
+        .find_map(|l| declaration_type(l.text().trim(), name))
+}
+
+/// The type `line` declares `name` of, if it is that local's declaration: `T name;`, `T name
+/// [n];`, or a declarator in parentheses, a pointer to an array or to a function (`T (*name)
+/// [n];`, typed `T (*) [n]`). A statement (an assignment, a call) declares nothing.
+fn declaration_type(line: &str, name: &str) -> Option<String> {
+    let rest = line.strip_suffix(';')?;
+    let at = rest.find(name)?;
+    let after = rest[at + name.len()..].trim();
+    let before = rest[..at].trim();
+    if before.is_empty() || before.contains('=') {
+        return None;
+    }
+    if !before.contains(['(', ')']) {
+        return (after.is_empty() || after.starts_with('[')).then(|| {
+            if after.is_empty() {
+                before.to_string()
+            } else {
+                format!("{before} {after}")
+            }
+        });
+    }
+    // `T (*name) [n]`: one parenthesis opened before the name, only stars after it, closed
+    // right after the name, and what follows an array's or a parameter list's.
+    let (base, stars) = before.split_once('(')?;
+    let (base, stars) = (base.trim(), stars.trim());
+    let closed = after.strip_prefix(')')?.trim();
+    (!base.is_empty()
+        && !base.contains(['(', ')'])
+        && !stars.is_empty()
+        && stars.chars().all(|c| c == '*')
+        && (closed.starts_with('[') || closed.starts_with('(')))
+    .then(|| format!("{base} ({stars}) {closed}"))
 }
 
 /// Why `library` is not measured, and what that leaves of it (ps4-abi ABI-136.22).
@@ -1086,4 +1101,43 @@ pub struct FreeBsdPage {
     pub manual: crate::Manual,
     /// The page as the pinned mandoc renders it, or why it could not.
     pub rendered: Result<Vec<String>, String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::declaration_type;
+
+    /// A local declared through a pointer to an array (decomp's `T (*name) [n]`, as a caller's
+    /// C in a corpus has it) has its declared type, and so its Customize form; as have a scalar
+    /// and an array. The control: a statement naming the local, an assignment or a call, in
+    /// parentheses or not, declares nothing.
+    #[test]
+    fn a_pointer_to_an_array_is_declared_as_a_scalar_and_an_array_are() {
+        for (line, name, ty) in [
+            ("uint8 in_RCX;", "in_RCX", "uint8"),
+            (
+                "xunknown1 axStack_128 [24];",
+                "axStack_128",
+                "xunknown1 [24]",
+            ),
+            ("xunknown1 (*in_R8) [16];", "in_R8", "xunknown1 (*) [16]"),
+            (
+                "xunknown1 (**ppxStack_100) [16];",
+                "ppxStack_100",
+                "xunknown1 (**) [16]",
+            ),
+            ("int4 (*pfVar1)(int8 *);", "pfVar1", "int4 (*) (int8 *)"),
+        ] {
+            assert_eq!(Some(ty.to_string()), declaration_type(line, name), "{line}");
+        }
+        for (line, name) in [
+            ("uVar4 = (uint8)param_10;", "param_10"),
+            ("paxStack_100 = param_14;", "paxStack_100"),
+            ("fn_20e0d10(param_1,in_R8);", "in_R8"),
+            ("fn_20e0d10((*in_R8));", "in_R8"),
+            ("(*in_R8)[0] = 1;", "in_R8"),
+        ] {
+            assert_eq!(None, declaration_type(line, name), "{line}");
+        }
+    }
 }
