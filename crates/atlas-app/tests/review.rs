@@ -308,6 +308,47 @@ fn a_symbolic_link_is_never_followed_and_fails() {
     assert_eq!(outcome(&ok, "files"), Outcome::Pass);
 }
 
+/// A library's names/ and annotations/ added: each file one change of its own, then what it
+/// holds; neither file's own keys (`schema`, `library`, `image`) is listed as an entry. The
+/// control: the pull request whose file was there lists no change of the file.
+#[test]
+fn a_new_file_is_one_change_and_its_own_keys_are_no_entries() {
+    let _l = lock();
+    let (r, _) = reviewed(tiny::PR_NEW_FILES);
+    let said: Vec<(ChangeKind, &str, &str)> = r
+        .changes
+        .iter()
+        .map(|c| (c.kind, c.subject.as_str(), c.file.as_str()))
+        .collect();
+    let names = format!("names/{}.yaml", tiny::TINY_CALLER);
+    let annotations = format!("annotations/ps4/11.00/{}.yaml", tiny::TINY_CALLER);
+    assert_eq!(
+        said,
+        vec![
+            (ChangeKind::File, annotations.as_str(), annotations.as_str()),
+            (
+                ChangeKind::ImageStructure,
+                tiny::REVIEW_LONG,
+                annotations.as_str()
+            ),
+            (ChangeKind::File, names.as_str(), names.as_str()),
+        ],
+        "{}",
+        r.summary
+    );
+    assert!(r
+        .changes
+        .iter()
+        .all(|c| !["schema", "library", "image"].contains(&c.subject.as_str())));
+    // Control: a file that was there is no change of its own.
+    let (ok, _) = reviewed(tiny::PR_NAME);
+    assert!(
+        ok.changes.iter().all(|c| c.kind != ChangeKind::File),
+        "{:?}",
+        ok.changes
+    );
+}
+
 #[test]
 fn a_pull_request_named_as_an_option_or_nothing_is_refused_naming_its_field() {
     let _l = lock();

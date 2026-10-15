@@ -373,11 +373,12 @@ pub fn item_lists(ui: &mut Ui) -> Option<String> {
                     note: Some("base f18f779fbe90 → head 97a36feaf341".into()),
                     items: vec![ListItem {
                         title: "sceTinyNoSuchFunction",
-                        note: "added · not in the measurements".into(),
+                        note: "names · added · not in the measurements".into(),
                         ink: Ink::RedSoft,
                         aside: Some("libSceTiny"),
                         selected: true,
-                        label: "function sceTinyNoSuchFunction (added)".into(),
+                        label: "function sceTinyNoSuchFunction (added) in names/libSceTiny.yaml"
+                            .into(),
                     }],
                     more: None,
                 },

@@ -112,10 +112,13 @@ fn a_pull_request_reviewed_shows_its_verdict_checks_and_changes() {
     assert!(has(&h, "5 of 5 pass"));
     assert!(has(&h, "✓ Conflicts: nothing conflicts with a measurement"));
     assert!(
-        has(&h, "function sceTinyTakesPath (changed)"),
+        has(
+            &h,
+            "function sceTinyTakesPath (changed) in names/libSceTiny.yaml"
+        ),
         "no change row"
     );
-    assert!(has(&h, "argument 1 renamed: path → src"));
+    assert!(has(&h, "names · argument 1 renamed: path → src"));
     assert!(has(&h, words::NOTHING_TO_FIX));
     // A pull request that adds a conflict is rejected, and says why and how to fix it.
     assert!(matches!(
@@ -134,7 +137,7 @@ fn a_pull_request_reviewed_shows_its_verdict_checks_and_changes() {
         assert!(has(&h, fix), "{fix}");
     }
     assert!(has(&h, "- include/orbis/libSceTiny.h"), "the files lost");
-    assert!(has(&h, "added · not in the measurements"));
+    assert!(has(&h, "names · added · not in the measurements"));
     // The checker's own words, one click away.
     assert!(!any_contains(&h, "Either the name is misspelled"));
     button(&mut h, words::CHECKER_OWN);
@@ -263,7 +266,10 @@ fn what_i_changed_is_reviewed_with_its_tally_and_offers_a_commit() {
     assert!(has(&h, words::MINE_BADGE));
     assert!(has(&h, &words::unsaved_out(0)));
     assert!(has(&h, "PS4 · libSceTiny"), "no tally row");
-    assert!(has(&h, "function sceTinyTakesPath (changed)"));
+    assert!(has(
+        &h,
+        "function sceTinyTakesPath (changed) in names/libSceTiny.yaml"
+    ));
     assert!(any_contains(&h, "HEAD "), "the base is HEAD");
     assert!(h
         .query_by_role_and_label(Role::TextInput, words::COMMIT_MESSAGE)
@@ -341,4 +347,58 @@ fn review_what_i_changed_is_in_the_palette_and_in_project() {
     assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
     assert!(h.state().shown(Tab::Review));
     assert!(has(&h, words::READY_TO_COMMIT));
+}
+
+/// A library's names/ and annotations/ added (`pr/new-files`): each file one row (`a new file`),
+/// then what it holds, its entry's row saying which file it is in; no row of a file's own keys
+/// (`schema`, `library`, `image`); no two rows of one id; the structure's long name elided beside
+/// its library, never over it. The control: the review of a name, whose file was there, has no
+/// row of a file.
+#[test]
+fn new_files_are_a_row_each_with_no_id_clash_and_a_long_name_clear_of_its_library() {
+    let mut h = over();
+    assert!(matches!(
+        review(&mut h, "pr/new-files"),
+        JobState::Succeeded { .. }
+    ));
+    assert_eq!(support::clash::id_clashes(&h), Vec::<String>::new());
+    for file in [
+        "names/libSceTinyCaller.yaml",
+        "annotations/ps4/11.00/libSceTinyCaller.yaml",
+    ] {
+        assert!(has(&h, &format!("file {file} (added)")), "no row of {file}");
+    }
+    assert!(any_contains(&h, "a new file"));
+    for key in ["schema", "library", "image"] {
+        assert!(
+            !any_contains(&h, &format!("entry {key} ")),
+            "a row of {key}"
+        );
+    }
+    let long = "TinyCallerStateKeptAcrossEverySecondCall";
+    assert!(has(
+        &h,
+        &format!("image structure {long} (added) in annotations/ps4/11.00/libSceTinyCaller.yaml")
+    ));
+    assert!(has(&h, "annotations ps4 11.00 · image structure added"));
+    assert!(has(
+        &h,
+        "It changes 2 files and 1 entry. Every check passes, and nothing else moves."
+    ));
+    let name = h.get_by_role_and_label(Role::Label, long).rect();
+    let libraries: Vec<egui::Rect> = h
+        .query_all_by_role_and_label(Role::Label, "libSceTinyCaller")
+        .map(|n| n.rect())
+        .collect();
+    assert!(!libraries.is_empty());
+    for l in libraries {
+        assert!(!name.intersects(l), "{name:?} over {l:?}");
+    }
+    // Control: a name's review has no row of a file.
+    review(&mut h, "pr/name");
+    assert!(!any_contains(&h, "a new file"));
+    assert!(has(
+        &h,
+        "function sceTinyTakesPath (changed) in names/libSceTiny.yaml"
+    ));
 }

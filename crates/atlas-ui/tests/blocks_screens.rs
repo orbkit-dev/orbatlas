@@ -5,6 +5,9 @@
 //! rows in view; the checks say pass or fail by mark and words; a dialog's card holds its fields.
 //! Every check with its control.
 
+#[path = "support/clash.rs"]
+mod clash;
+
 use std::borrow::Cow;
 
 use atlas_ui::atoms::ButtonKind;
@@ -218,6 +221,79 @@ fn a_list_returns_the_item_clicked() {
     h.get_by_label("declaration TinyObject").click();
     h.run_steps(2);
     assert_eq!(h.state(), &Some((0, 0)));
+}
+
+/// Two items of one title and one label (a library's names/ and annotations/ both new, each with
+/// `schema`) are two controls, never one id drawn twice; a title too long for the row beside what
+/// is on the right is elided and what is on the right goes under it, never over it. The
+/// controls: a clash drawn on purpose is found, and a short title keeps its library on its line.
+#[test]
+fn items_of_one_label_are_two_controls_and_a_long_title_never_overlaps_its_library() {
+    const LONG: &str = "TinyCallerStateKeptAcrossEverySecondCall";
+    let mut h = harness(
+        (300.0, 500.0),
+        None,
+        |ui, picked: &mut Option<(usize, usize)>| {
+            let item = |title, aside, label: &str| ListItem {
+                title,
+                note: "entry added".into(),
+                ink: Ink::Soft,
+                aside: Some(aside),
+                selected: false,
+                label: label.into(),
+            };
+            let sections = vec![ListSection {
+                title: "What it changes",
+                count: Some(4),
+                note: None,
+                items: vec![
+                    item(LONG, "libSceTinyCaller", "structure long"),
+                    item("schema", "libSceTiny", "entry schema (added)"),
+                    item("schema", "libSceTiny", "entry schema (added)"),
+                    item("g_x", "libSceTinyOther", "global g_x"),
+                ],
+                more: None,
+            }];
+            if let Some(p) = ItemList::new(&sections).show(ui) {
+                *picked = Some(p);
+            }
+        },
+    );
+    assert_eq!(clash::id_clashes(&h), Vec::<String>::new());
+    let twins: Vec<_> = h.query_all_by_label("entry schema (added)").collect();
+    assert_eq!(twins.len(), 2, "two items, two controls");
+    twins[1].click();
+    h.run_steps(2);
+    assert_eq!(h.state(), &Some((0, 2)));
+    let rect = |h: &Harness<'_, Option<(usize, usize)>>, label: &str| {
+        h.query_by_role_and_label(Role::Label, label)
+            .unwrap_or_else(|| panic!("no text {label:?}"))
+            .rect()
+    };
+    let (long, library) = (rect(&h, LONG), rect(&h, "libSceTinyCaller"));
+    assert!(!long.intersects(library), "{long:?} over {library:?}");
+    assert!(
+        long.right() <= 300.0,
+        "the title runs out of the row: {long:?}"
+    );
+    assert!(
+        library.top() >= long.bottom(),
+        "the library is under the title"
+    );
+    // Control: a short title keeps its library on its line, on the right.
+    let (short, other) = (rect(&h, "g_x"), rect(&h, "libSceTinyOther"));
+    assert!(other.top() < short.bottom() && other.left() > short.right());
+    // Control: a clash drawn on purpose is found.
+    let h = harness((300.0, 200.0), (), |ui, _| {
+        let id = egui::Id::new("twice");
+        let at = |y: f32| egui::Rect::from_min_size(egui::pos2(10.0, y), egui::vec2(50.0, 20.0));
+        ui.interact(at(10.0), id, egui::Sense::click());
+        ui.interact(at(80.0), id, egui::Sense::click());
+    });
+    assert!(
+        !clash::id_clashes(&h).is_empty(),
+        "a clash drawn is not found"
+    );
 }
 
 #[test]

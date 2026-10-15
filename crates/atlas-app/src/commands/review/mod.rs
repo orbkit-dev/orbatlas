@@ -543,12 +543,17 @@ impl Held {
             .map_err(|r| r.to_string())
             .and_then(|h| h)
         };
-        let word = change
-            .subject
-            .split_whitespace()
-            .next()
-            .unwrap_or_default()
-            .to_string();
+        // A file's change shows its library's header whole where it differs, not a word of it.
+        let word = if change.kind == atlas_api::ChangeKind::File {
+            String::new()
+        } else {
+            change
+                .subject
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_string()
+        };
         let mut header = Vec::new();
         match (headers(base), headers(head)) {
             (Ok((_, b)), Ok((tree, h))) => {

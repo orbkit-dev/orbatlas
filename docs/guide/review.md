@@ -68,9 +68,13 @@ says there is **nothing for you to fix**, with the sources its changes keep.
 ## What it changes
 
 In the queue, under the pull request, its changes are listed by what they do to a function, a
-structure or a constant, not by the lines of the YAML file: each entry's name, its library, and
-what it does (`argument 1 renamed: path → src`, `added · not in the measurements`). The base and
-the head it is held to are named above them.
+structure or a constant, not by the lines of the YAML file: each entry's name, its library, the
+file it is in and what it does (`names · argument 1 renamed: path → src`, `annotations ps4 11.00 ·
+global added`, `names · added · not in the measurements`). The base and the head it is held to are
+named above them. A file the pull request adds or removes whole is one row of its own (*a new
+file*), followed by what it holds; a file's own keys (`schema`, `library`, `image`) are no entries,
+and are said only where they change (*the file's schema: … → …*). A name too long for the column
+is cut short, the whole of it shown when you point at it, and its library goes under it.
 
 ![A change: what it does to the C, as the lines that differ](img/review-change.png)
 

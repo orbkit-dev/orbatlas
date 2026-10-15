@@ -3,6 +3,11 @@
 //! a note under the title, its items (each a title, a note in the ink of where it stands, the
 //! library or the kind on the right, the one selected outlined), and how many more there are.
 //! It takes plain data and returns the item clicked, by its section and its place.
+//!
+//! A title too long for the row beside what is on the right is elided, the whole of it on hover,
+//! and what is on the right goes under it: the two never overlap. Each item is its own control
+//! by its section, its place and its label, so two items of the same title or label never share
+//! an id.
 
 use egui::{RichText, Sense, Ui, WidgetInfo, WidgetType};
 
@@ -89,7 +94,7 @@ impl<'a> ItemList<'a> {
                         );
                     }
                     for (i, item) in section.items.iter().enumerate() {
-                        if row(ui, &t, item) {
+                        if row(ui, &t, item, (s, i)) {
                             clicked = Some((s, i));
                         }
                     }
@@ -111,8 +116,8 @@ impl<'a> ItemList<'a> {
     }
 }
 
-/// One item: whether it was clicked.
-fn row(ui: &mut Ui, t: &Tokens, item: &ListItem) -> bool {
+/// One item, at `at` (its section and its place): whether it was clicked.
+fn row(ui: &mut Ui, t: &Tokens, item: &ListItem, at: (usize, usize)) -> bool {
     let c = &t.colour;
     let (fill, border) = if item.selected {
         (c.teal_fill, c.teal_line)
@@ -126,25 +131,48 @@ fn row(ui: &mut Ui, t: &Tokens, item: &ListItem) -> bool {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = t.space.tight;
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(item.title)
-                            .font(t.font(t.text.body))
-                            .color(c.bright),
-                    )
-                    .truncate(),
-                );
-                if let Some(aside) = item.aside {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(aside)
-                                .font(t.font(t.text.small))
-                                .color(c.blue),
-                        );
+            let title = || {
+                egui::Label::new(
+                    RichText::new(item.title)
+                        .font(t.font(t.text.body))
+                        .color(c.bright),
+                )
+                .truncate()
+            };
+            let aside = |a: &str| {
+                egui::Label::new(RichText::new(a).font(t.font(t.text.small)).color(c.blue))
+                    .truncate()
+            };
+            // The title and what is on the right on one line where both fit whole; the title
+            // alone on its line, what is on the right under it, where they do not.
+            let wide = |text: &str, size: f32| {
+                ui.fonts_mut(|f| {
+                    f.layout_no_wrap(text.to_string(), t.font(size), c.bright)
+                        .size()
+                        .x
+                })
+            };
+            let fits = item.aside.is_none_or(|a| {
+                wide(item.title, t.text.body) + ui.spacing().item_spacing.x + wide(a, t.text.small)
+                    <= ui.available_width()
+            });
+            match item.aside {
+                Some(a) if fits => {
+                    ui.horizontal(|ui| {
+                        ui.add(title());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add(aside(a));
+                        });
                     });
                 }
-            });
+                Some(a) => {
+                    ui.add(title());
+                    ui.add(aside(a));
+                }
+                None => {
+                    ui.add(title());
+                }
+            }
             if !item.note.is_empty() {
                 ui.add(
                     egui::Label::new(
@@ -166,7 +194,11 @@ fn row(ui: &mut Ui, t: &Tokens, item: &ListItem) -> bool {
             crate::theme::Line::Solid,
         );
     }
-    let r = ui.interact(r.rect, ui.id().with(("item", &item.label)), Sense::click());
+    let r = ui.interact(
+        r.rect,
+        ui.id().with(("item", at, &item.label)),
+        Sense::click(),
+    );
     if r.hovered() && !item.selected {
         ui.painter().rect_stroke(
             r.rect.shrink(0.5),

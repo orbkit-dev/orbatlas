@@ -775,8 +775,18 @@ pub fn check_note(id: &str, outcome: Outcome, found: Option<&Found>, said: &str)
 /// What a change does, in its row's note (board `Review`: `argument 1 renamed: path → src`,
 /// `added · not in the measurements`).
 pub fn change_note(c: &ReviewChange, conflicts: &[&str]) -> String {
-    use atlas_api::ChangeState;
+    use atlas_api::{ChangeKind, ChangeState};
     let noted = conflicts.contains(&c.subject.as_str());
+    if c.kind == ChangeKind::File {
+        return match c.state {
+            ChangeState::Added => "a new file".into(),
+            ChangeState::Removed => "the file removed".into(),
+            ChangeState::Changed => {
+                let parts: Vec<String> = c.fields.iter().map(field_change).collect();
+                format!("the file's {}", parts.join(", "))
+            }
+        };
+    }
     match c.state {
         ChangeState::Added if noted => "added · not in the measurements".into(),
         ChangeState::Added => format!("{} added", c.kind.words()),
@@ -789,6 +799,32 @@ pub fn change_note(c: &ReviewChange, conflicts: &[&str]) -> String {
                 [first, rest @ ..] => format!("{first}, and {} more", rest.len()),
             }
         }
+    }
+}
+
+/// What a change does in its row, after the file its entry is in where that is a library's
+/// names/ or annotations/ (`annotations ps4 11.00 · global added`): a library's two files may hold
+/// entries of the same name. A file's own row, and a set's, say it alone.
+pub fn change_row_note(c: &ReviewChange, conflicts: &[&str]) -> String {
+    let note = change_note(c, conflicts);
+    if c.kind == atlas_api::ChangeKind::File {
+        return note;
+    }
+    match file_area(&c.file) {
+        Some(area) => format!("{area} · {note}"),
+        None => note,
+    }
+}
+
+/// Which of a library's files a file is: `names`, `names ps5`, `annotations ps4 11.00`; none for
+/// another file.
+pub fn file_area(file: &str) -> Option<String> {
+    let parts: Vec<&str> = file.split('/').collect();
+    match parts.as_slice() {
+        ["names", _] => Some("names".into()),
+        ["names", p, _] => Some(format!("names {p}")),
+        ["annotations", p, fw, _] => Some(format!("annotations {p} {fw}")),
+        _ => None,
     }
 }
 
@@ -832,6 +868,23 @@ pub fn added_line(field: &str, value: &str) -> String {
 
 /// What the verdict says of a pull request that is taken whole.
 pub fn accept_text(changes: &[ReviewChange]) -> String {
+    // A file added, removed or whose own keys change is a file, not an entry.
+    let files = changes
+        .iter()
+        .filter(|c| c.kind == atlas_api::ChangeKind::File)
+        .count();
+    if files > 0 {
+        let entries = changes.len() - files;
+        let f = if files == 1 { "file" } else { "files" };
+        let e = match entries {
+            0 => "no entry".to_string(),
+            1 => "1 entry".to_string(),
+            n => format!("{n} entries"),
+        };
+        return format!(
+            "It changes {files} {f} and {e}. Every check passes, and nothing else moves."
+        );
+    }
     let what = match changes {
         [] => "It changes no entry.".to_string(),
         [one] => {

@@ -153,6 +153,15 @@ pub(crate) fn libraries(changes: &[ReviewChange], files: &[ChangedFile]) -> Vec<
             put(&mut l.other, said);
             continue;
         }
+        if c.kind == atlas_api::ChangeKind::File {
+            // A file added or removed is in its files and names no entry; its own keys changed
+            // are a change of the file.
+            if c.state == ChangeState::Changed {
+                let keys: Vec<&str> = c.fields.iter().map(|f| f.field.as_str()).collect();
+                put(&mut l.other, format!("{} ({})", c.subject, keys.join(", ")));
+            }
+            continue;
+        }
         tally(l, c);
     }
     by.into_values().collect()
@@ -439,6 +448,32 @@ mod tests {
         assert!(ps5.named.is_empty());
         assert_eq!(l[2].platform, None);
         assert_eq!(l[2].files, vec!["sets/s.list"]);
+    }
+
+    /// A new file names nothing of itself: only what it holds is told. The control: its own key
+    /// changed is told as a change of the file.
+    #[test]
+    fn a_file_added_is_no_entry_named_and_its_own_key_changed_is_said_of_it() {
+        let mut new = change(
+            "names/libY.yaml",
+            "names/libY.yaml",
+            ChangeState::Added,
+            &[
+                ("library", None, Some("libY")),
+                ("schema", None, Some("n/1")),
+            ],
+        );
+        new.kind = ChangeKind::File;
+        let held = change("names/libY.yaml", "sceY", ChangeState::Added, &[]);
+        let l = libraries(&[new.clone(), held], &[file("names/libY.yaml")]);
+        assert_eq!(l[0].named, vec!["sceY"]);
+        assert!(l[0].other.is_empty(), "{:?}", l[0].other);
+        let mut changed = new;
+        changed.state = ChangeState::Changed;
+        changed.fields.truncate(1);
+        let l = libraries(&[changed], &[file("names/libY.yaml")]);
+        assert_eq!(l[0].other, vec!["names/libY.yaml (library)"]);
+        assert!(l[0].named.is_empty());
     }
 
     #[test]

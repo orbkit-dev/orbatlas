@@ -248,8 +248,10 @@ pub enum ChangeKind {
     Local,
     /// sets/: a set of functions.
     Set,
-    /// A key of a file outside the entries above.
-    Other,
+    /// A file of names/ or annotations/ added or removed whole, or its own keys (`schema`,
+    /// `library`, `image`) changed: one change, the file's path its subject and the keys its
+    /// fields; the entries it adds, removes or changes follow it, each a change of its own.
+    File,
 }
 
 impl ChangeKind {
@@ -265,7 +267,7 @@ impl ChangeKind {
             ChangeKind::Global => "global",
             ChangeKind::Local => "local",
             ChangeKind::Set => "set of functions",
-            ChangeKind::Other => "entry",
+            ChangeKind::File => "file",
         }
     }
 }

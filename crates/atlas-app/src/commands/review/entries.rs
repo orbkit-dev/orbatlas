@@ -323,9 +323,38 @@ struct List<'a> {
     function: &'a dyn Fn(&Value) -> Option<FunctionId>,
 }
 
-/// One file's lists compared, and every other top-level key as an entry of its own.
+/// One file's lists compared, entry by entry, after the file itself where it is added or removed
+/// whole or its own keys (every top-level key but its lists: `schema`, `library`, `image`)
+/// change: one change of the file, those keys its fields, never a change of each.
 fn compare(library: &str, lists: &[List<'_>], sides: Sides<'_>, out: &mut Vec<ReviewChange>) {
     let (file, before, after) = sides;
+    let listed: Vec<&str> = lists.iter().map(|l| l.key).collect();
+    let mut tops: BTreeSet<&String> = BTreeSet::new();
+    tops.extend(before.into_iter().flat_map(|m| m.keys()));
+    tops.extend(after.into_iter().flat_map(|m| m.keys()));
+    let fields: Vec<FieldChange> = tops
+        .into_iter()
+        .filter(|k| !listed.contains(&k.as_str()))
+        .map(|k| FieldChange {
+            field: k.clone(),
+            before: before.and_then(|m| m.get(k)).map(words),
+            after: after.and_then(|m| m.get(k)).map(words),
+        })
+        .filter(|f| f.before != f.after)
+        .collect();
+    if before.is_some() != after.is_some() || !fields.is_empty() {
+        out.push(ReviewChange {
+            id: 0,
+            library: library.to_string(),
+            file: file.to_string(),
+            kind: ChangeKind::File,
+            subject: file.to_string(),
+            state: state(before.is_some(), after.is_some()),
+            function: None,
+            fields,
+            sources: Vec::new(),
+        });
+    }
     for l in lists {
         let b = keyed(before.and_then(|m| m.get(l.key)), l.keyed);
         let a = keyed(after.and_then(|m| m.get(l.key)), l.keyed);
@@ -340,33 +369,6 @@ fn compare(library: &str, lists: &[List<'_>], sides: Sides<'_>, out: &mut Vec<Re
             let now = a.iter().find(|(x, _)| x == k).map(|(_, e)| e);
             let change = entry_change(library, file, l, was, now);
             out.extend(change);
-        }
-    }
-    let listed: Vec<&str> = lists.iter().map(|l| l.key).collect();
-    let mut tops: BTreeSet<&String> = BTreeSet::new();
-    tops.extend(before.into_iter().flat_map(|m| m.keys()));
-    tops.extend(after.into_iter().flat_map(|m| m.keys()));
-    for k in tops.into_iter().filter(|k| !listed.contains(&k.as_str())) {
-        let (b, a) = (
-            before.and_then(|m| m.get(k)).map(words),
-            after.and_then(|m| m.get(k)).map(words),
-        );
-        if b != a {
-            out.push(ReviewChange {
-                id: 0,
-                library: library.to_string(),
-                file: file.to_string(),
-                kind: ChangeKind::Other,
-                subject: k.clone(),
-                state: state(b.is_some(), a.is_some()),
-                function: None,
-                fields: vec![FieldChange {
-                    field: k.clone(),
-                    before: b,
-                    after: a,
-                }],
-                sources: Vec::new(),
-            });
         }
     }
 }
@@ -748,5 +750,72 @@ mod tests {
             &mut same,
         );
         assert!(same.is_empty(), "{same:?}");
+    }
+
+    /// A new file is one change of the file, its own keys (`schema`, `library`, `image`) the
+    /// change's fields, then what it holds; a file whose own keys are the same says nothing of
+    /// itself. The control: a file's own key changed is said, as the file's.
+    #[test]
+    fn a_new_file_is_one_change_then_its_entries_and_its_own_keys_are_no_entries() {
+        let doc = |image: &str| {
+            let mut m = Map::new();
+            m.insert("schema".into(), "annotations/1".into());
+            m.insert("library".into(), "libX".into());
+            m.insert("image".into(), serde_json::json!({"sha256": image}));
+            m.insert(
+                "globals".into(),
+                serde_json::json!([{"name": "g_state", "type": "int"}]),
+            );
+            m
+        };
+        let file = "annotations/ps4/11.00/libX.yaml";
+        let (a, b) = (doc("aa"), doc("bb"));
+        let mut out = Vec::new();
+        annotations(
+            "libX",
+            &Addresses::default(),
+            (file, None, Some(&a)),
+            &mut out,
+        );
+        let said: Vec<(ChangeKind, ChangeState, &str)> = out
+            .iter()
+            .map(|c| (c.kind, c.state, c.subject.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            vec![
+                (ChangeKind::File, ChangeState::Added, file),
+                (ChangeKind::Global, ChangeState::Added, "g_state"),
+            ]
+        );
+        let keys: Vec<&str> = out[0].fields.iter().map(|f| f.field.as_str()).collect();
+        assert_eq!(keys, ["image", "library", "schema"]);
+        // A global renamed in a file whose own keys are the same: the global alone.
+        let mut renamed = a.clone();
+        renamed.insert(
+            "globals".into(),
+            serde_json::json!([{"name": "g_other", "type": "int"}]),
+        );
+        let mut out = Vec::new();
+        annotations(
+            "libX",
+            &Addresses::default(),
+            (file, Some(&a), Some(&renamed)),
+            &mut out,
+        );
+        assert!(out.iter().all(|c| c.kind == ChangeKind::Global), "{out:?}");
+        // Control: the image's key changed is said, as one change of the file.
+        let mut out = Vec::new();
+        annotations(
+            "libX",
+            &Addresses::default(),
+            (file, Some(&a), Some(&b)),
+            &mut out,
+        );
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(
+            (out[0].kind, out[0].state, out[0].fields.len()),
+            (ChangeKind::File, ChangeState::Changed, 1)
+        );
     }
 }

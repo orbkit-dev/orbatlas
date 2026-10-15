@@ -1417,6 +1417,732 @@
     ],
     [
       {
+        "job": "review",
+        "pr": "pr/new-files"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "review",
+              "pr": "pr/new-files"
+            },
+            "lines": [
+              "fetching pr/new-files of the project",
+              "base 00057745bd10 (the merge base), head a2a3988367cd",
+              "2 file(s) changed; reading names/, annotations/ and sets/ on each side",
+              "opening each side as a project, read only",
+              "checking each side",
+              "generating include/ and man/ from each side",
+              "measured/ and the console's runs",
+              "accept: every check passes"
+            ],
+            "done": 6,
+            "total": 6,
+            "state": {
+              "state": "succeeded",
+              "message": "the pull request pr/new-files reviewed: accept: every check passes"
+            }
+          },
+          "finished": {
+            "Ok": "the pull request pr/new-files reviewed: accept: every check passes"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85832
+                },
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 354592
+                },
+                {
+                  "group": "ps5/firmware/7.00",
+                  "files": 1,
+                  "bytes": 102512
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "platforms": [
+              {
+                "platform": "ps4",
+                "firmware": "11.00"
+              },
+              {
+                "platform": "ps5",
+                "firmware": "7.00"
+              }
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 90,
+                "mean_percent": 23.347141,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      4
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      57
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      2
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 66,
+                  "permille": 247
+                }
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 6,
+                "mean_percent": 17.195452,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      5
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 5,
+                  "permille": 206
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [],
+                  "queued": 0,
+                  "permille": 0
+                },
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "pr/new-files",
+              "head": "a2a3988367cd697c32bc32f3e916b4176a2d88ce",
+              "base": "00057745bd108582d1099b97dd396f8f4ca89564",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "2 file(s) changed, each a plain file",
+                  "lines": [
+                    "A annotations/ps4/11.00/libSceTinyCaller.yaml",
+                    "A names/libSceTinyCaller.yaml"
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 2,
+                    "not_plain": 0
+                  }
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (0 before, 0 after)",
+                  "lines": [
+                    "checked: libSceTinyCaller, the libraries it changes"
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "0 file(s) of include/ and man/ changed, 1 new, 0 no longer generated",
+                  "lines": [
+                    "include/orbis/libSceTinyCaller.h: new, 25 line(s)"
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 0,
+                    "added": 1,
+                    "gone": [],
+                    "refused": []
+                  }
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTinyCaller",
+                  "file": "annotations/ps4/11.00/libSceTinyCaller.yaml",
+                  "kind": "file",
+                  "subject": "annotations/ps4/11.00/libSceTinyCaller.yaml",
+                  "state": "added",
+                  "function": null,
+                  "fields": [
+                    {
+                      "field": "image",
+                      "before": null,
+                      "after": "{\"path\":\"/system/common/lib/libSceTinyCaller.sprx\",\"sha256\":\"538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8\"}"
+                    },
+                    {
+                      "field": "library",
+                      "before": null,
+                      "after": "libSceTinyCaller"
+                    },
+                    {
+                      "field": "schema",
+                      "before": null,
+                      "after": "orbatlas-annotations/1"
+                    }
+                  ],
+                  "sources": []
+                },
+                {
+                  "id": 1,
+                  "library": "libSceTinyCaller",
+                  "file": "annotations/ps4/11.00/libSceTinyCaller.yaml",
+                  "kind": "image_structure",
+                  "subject": "TinyCallerStateKeptAcrossEverySecondCall",
+                  "state": "added",
+                  "function": null,
+                  "fields": [
+                    {
+                      "field": "fields.0.name",
+                      "before": null,
+                      "after": "state"
+                    },
+                    {
+                      "field": "fields.0.offset",
+                      "before": null,
+                      "after": "0"
+                    },
+                    {
+                      "field": "fields.0.size",
+                      "before": null,
+                      "after": "8"
+                    },
+                    {
+                      "field": "fields.0.type",
+                      "before": null,
+                      "after": "uint64_t"
+                    },
+                    {
+                      "field": "name",
+                      "before": null,
+                      "after": "TinyCallerStateKeptAcrossEverySecondCall"
+                    },
+                    {
+                      "field": "size",
+                      "before": null,
+                      "after": "8"
+                    }
+                  ],
+                  "sources": [
+                    "fields.0: name and type: reading libSceTinyCaller.sprx 0x0",
+                    "structure: reading libSceTinyCaller.sprx 0x0"
+                  ]
+                },
+                {
+                  "id": 2,
+                  "library": "libSceTinyCaller",
+                  "file": "names/libSceTinyCaller.yaml",
+                  "kind": "file",
+                  "subject": "names/libSceTinyCaller.yaml",
+                  "state": "added",
+                  "function": null,
+                  "fields": [
+                    {
+                      "field": "library",
+                      "before": null,
+                      "after": "libSceTinyCaller"
+                    },
+                    {
+                      "field": "schema",
+                      "before": null,
+                      "after": "orbatlas-names/1"
+                    }
+                  ],
+                  "sources": []
+                }
+              ],
+              "files": [
+                {
+                  "status": "A",
+                  "path": "annotations/ps4/11.00/libSceTinyCaller.yaml"
+                },
+                {
+                  "status": "A",
+                  "path": "names/libSceTinyCaller.yaml"
+                }
+              ],
+              "summary": "Review of pr/new-files: base 00057745bd10 (the merge base), head a2a3988367cd\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 2 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 1 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (3):\n  libSceTinyCaller\n    file annotations/ps4/11.00/libSceTinyCaller.yaml: added\n      image: (none) -> {\"path\":\"/system/common/lib/libSceTinyCaller.sprx\",\"sha256\":\"538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8\"}\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-annotations/1\n    image structure TinyCallerStateKeptAcrossEverySecondCall: added\n      fields.0.name: (none) -> state\n      fields.0.offset: (none) -> 0\n      fields.0.size: (none) -> 8\n      fields.0.type: (none) -> uint64_t\n      name: (none) -> TinyCallerStateKeptAcrossEverySecondCall\n      size: (none) -> 8\n      source: fields.0: name and type: reading libSceTinyCaller.sprx 0x0\n      source: structure: reading libSceTinyCaller.sprx 0x0\n    file names/libSceTinyCaller.yaml: added\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-names/1\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTinyCaller.h"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "/* include/orbis/libSceTinyCaller.h -- generated by orbatlas from orbdata at no commit (not the top of a"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * git repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5 with x86jit"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 96fd5c6d53ad401eaecfc94c8748378d52bcbd1d."
+                      },
+                      {
+                        "kind": "added",
+                        "text": " *"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTinyCaller.sprx firmware"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 11.00, sha256 538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8). Names and types are"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * a person's choices, sourced in names/libSceTinyCaller.yaml. The evidence for each declaration is on"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * the site, orbkit.dev/libSceTinyCaller/index.html, and in its manual page's EVIDENCE. Do not edit:"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * regenerate with atlas-cli generate --library libSceTinyCaller."
+                      },
+                      {
+                        "kind": "added",
+                        "text": " */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifndef ORBIS_LIBSCETINYCALLER_H"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#define ORBIS_LIBSCETINYCALLER_H"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#include <orbis/types.h>"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifdef __cplusplus"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "extern \"C\" {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifdef __cplusplus"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "}"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif /* ORBIS_LIBSCETINYCALLER_H */"
+                      }
+                    ],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "a file is of no one function: its header is shown"
+                    ]
+                  }
+                }
+              ],
+              [
+                1,
+                {
+                  "Ok": {
+                    "change": 1,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTinyCaller.h"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "/* include/orbis/libSceTinyCaller.h -- generated by orbatlas from orbdata at no commit (not the top of a"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * git repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5 with x86jit"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 96fd5c6d53ad401eaecfc94c8748378d52bcbd1d."
+                      },
+                      {
+                        "kind": "added",
+                        "text": " *"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTinyCaller.sprx firmware"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 11.00, sha256 538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8). Names and types are"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * a person's choices, sourced in names/libSceTinyCaller.yaml. The evidence for each declaration is on"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * the site, orbkit.dev/libSceTinyCaller/index.html, and in its manual page's EVIDENCE. Do not edit:"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * regenerate with atlas-cli generate --library libSceTinyCaller."
+                      },
+                      {
+                        "kind": "added",
+                        "text": " */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifndef ORBIS_LIBSCETINYCALLER_H"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#define ORBIS_LIBSCETINYCALLER_H"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#include <orbis/types.h>"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifdef __cplusplus"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "extern \"C\" {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifdef __cplusplus"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "}"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif /* ORBIS_LIBSCETINYCALLER_H */"
+                      }
+                    ],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "a image structure is of no one function: its header is shown"
+                    ]
+                  }
+                }
+              ],
+              [
+                2,
+                {
+                  "Ok": {
+                    "change": 2,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTinyCaller.h"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "/* include/orbis/libSceTinyCaller.h -- generated by orbatlas from orbdata at no commit (not the top of a"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * git repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5 with x86jit"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 96fd5c6d53ad401eaecfc94c8748378d52bcbd1d."
+                      },
+                      {
+                        "kind": "added",
+                        "text": " *"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTinyCaller.sprx firmware"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * 11.00, sha256 538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8). Names and types are"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * a person's choices, sourced in names/libSceTinyCaller.yaml. The evidence for each declaration is on"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * the site, orbkit.dev/libSceTinyCaller/index.html, and in its manual page's EVIDENCE. Do not edit:"
+                      },
+                      {
+                        "kind": "added",
+                        "text": " * regenerate with atlas-cli generate --library libSceTinyCaller."
+                      },
+                      {
+                        "kind": "added",
+                        "text": " */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifndef ORBIS_LIBSCETINYCALLER_H"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#define ORBIS_LIBSCETINYCALLER_H"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#include <orbis/types.h>"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifdef __cplusplus"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "extern \"C\" {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#ifdef __cplusplus"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "}"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "added",
+                        "text": ""
+                      },
+                      {
+                        "kind": "added",
+                        "text": "#endif /* ORBIS_LIBSCETINYCALLER_H */"
+                      }
+                    ],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "a file is of no one function: its header is shown"
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
         "job": "review_changes"
       },
       {

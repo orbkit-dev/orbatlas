@@ -298,7 +298,7 @@ fn every_atom_is_found_by_its_words() {
             &[
                 "declaration sceTinyTakesMode",
                 "and 2 more declarations",
-                "function sceTinyNoSuchFunction (added)",
+                "function sceTinyNoSuchFunction (added) in names/libSceTiny.yaml",
                 "base f18f779fbe90 → head 97a36feaf341",
             ][..],
         ),

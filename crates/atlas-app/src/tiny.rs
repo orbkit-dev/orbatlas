@@ -991,7 +991,10 @@ pub const REVIEW_ROOT: &str = "tiny-review";
 ///   [`PR_REGENERATED`] makes measured/ again, so it does;
 /// - [`PR_UNMASKED`] adds a console run whose klog holds a user id, and [`PR_MASKED`] the same run
 ///   cut as the cut masks it;
-/// - [`PR_LINK`] adds a names file that is a symbolic link out of the repository.
+/// - [`PR_LINK`] adds a names file that is a symbolic link out of the repository;
+/// - [`PR_NEW_FILES`] adds [`TINY_CALLER`]'s names/ and annotations/, each a new file with the
+///   same own keys (`schema`, `library`), the annotations holding a structure of the image named
+///   [`REVIEW_LONG`].
 pub const PR_NAME: &str = "pr/name";
 pub const PR_CONTRADICTION: &str = "pr/contradiction";
 pub const PR_MEASURED: &str = "pr/measured";
@@ -999,6 +1002,9 @@ pub const PR_REGENERATED: &str = "pr/regenerated";
 pub const PR_UNMASKED: &str = "pr/unmasked-id";
 pub const PR_MASKED: &str = "pr/masked-id";
 pub const PR_LINK: &str = "pr/link";
+pub const PR_NEW_FILES: &str = "pr/new-files";
+/// The structure of the image [`PR_NEW_FILES`] adds: a name longer than the queue column is wide.
+pub const REVIEW_LONG: &str = "TinyCallerStateKeptAcrossEverySecondCall";
 
 /// The name [`PR_NAME`] gives sceTinyTakesPath's parameter, and the function
 /// [`PR_CONTRADICTION`] adds.
@@ -1218,6 +1224,7 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
         std::os::unix::fs::symlink("/etc/hosts", &link).map_err(io(link.display()))?;
         Ok(())
     })?;
+    branch(PR_NEW_FILES, &|r| new_files(r))?;
     // ATL-72: the person's own identity, in the repository's configuration, which a commit from
     // the review is made as; and where its first commit is, which opening it puts back.
     review_git(&repo, &["config", "user.name", MINE_AUTHOR_NAME])?;
@@ -1225,6 +1232,54 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
     review_git(&repo, &["update-ref", MINE_START, "HEAD"])?;
     std::fs::create_dir_all(to.join(MINE_HOME)).map_err(io(MINE_HOME))?;
     Ok(to)
+}
+
+/// [`PR_NEW_FILES`]: [`TINY_CALLER`]'s names/, its own keys alone, and its annotations/ for the
+/// image its measurement names, a structure of the image named [`REVIEW_LONG`] read in it.
+fn new_files(repo: &Path) -> Result<(), String> {
+    write(
+        &repo
+            .join(format!("names/{TINY_CALLER}.yaml"))
+            .display()
+            .to_string(),
+        &format!(
+            "schema: \"{}\"\nlibrary: \"{TINY_CALLER}\"\n",
+            atlas_choices::names::SCHEMA
+        ),
+    )?;
+    let path = repo.join(format!("measured/{TINY_CALLER}.json"));
+    let text = std::fs::read_to_string(&path).map_err(io(path.display()))?;
+    let measured: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut doc = atlas_choices::annotations::empty(
+        TINY_CALLER,
+        measured["image"]["source_path"].as_str().unwrap_or(""),
+        measured["image"]["sha256"]
+            .as_str()
+            .ok_or("the caller's measurement records no sha256")?,
+    );
+    let reading = |parts: &str| {
+        serde_json::json!([{"for": serde_json::from_str::<serde_json::Value>(parts)
+            .unwrap_or_default(), "kind": "reading", "image": format!("{TINY_CALLER}.sprx"),
+            "at": "0x0"}])
+    };
+    doc.insert(
+        "structures".into(),
+        serde_json::json!([{"name": REVIEW_LONG, "size": 8,
+                            "fields": [{"offset": 0, "size": 8, "name": "state",
+                                        "type": "uint64_t",
+                                        "sources": reading("[\"name\", \"type\"]")}],
+                            "sources": reading("[\"structure\"]")}]),
+    );
+    write(
+        &repo
+            .join(format!("annotations/ps4/11.00/{TINY_CALLER}.yaml"))
+            .display()
+            .to_string(),
+        &atlas_choices::annotations::write(
+            &doc,
+            &atlas_choices::annotations::default_preamble(TINY_CALLER),
+        ),
+    )
 }
 
 /// ATL-72: where the review project's first commit is kept, which [`open_review`] puts `main`
@@ -1297,7 +1352,7 @@ pub fn open_review(review: &Path, settings: &Settings) -> Result<App, String> {
 }
 
 /// The jobs recorded of tiny's review project: a pull request every check passes, one that adds
-/// a contradiction, and one named as no pull request is; the working tree reviewed (ATL-72), and
+/// a contradiction, one that adds a library's files, and one named as no pull request is; the working tree reviewed (ATL-72), and
 /// committed from its review (each after a review of it, `atlas_fake::replay::ask_jobs`): whole,
 /// one commit per library, and with a message whose first line is empty, which is refused.
 pub fn review_jobs() -> Vec<atlas_api::Job> {
@@ -1309,6 +1364,9 @@ pub fn review_jobs() -> Vec<atlas_api::Job> {
         Job::Review { pr: PR_NAME.into() },
         Job::Review {
             pr: PR_CONTRADICTION.into(),
+        },
+        Job::Review {
+            pr: PR_NEW_FILES.into(),
         },
         Job::ReviewChanges,
         Job::Commit {

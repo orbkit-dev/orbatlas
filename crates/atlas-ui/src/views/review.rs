@@ -53,9 +53,15 @@ pub struct ReviewView {
     pub edited: Vec<Option<String>>,
 }
 
-/// The label a change's row is found by.
+/// The label a change's row is found by: what it is, its entry, how it changes and, for an entry,
+/// the file it is in (a library's names/ and annotations/ may hold an entry of the same name).
 pub fn row_label(c: &ReviewChange) -> String {
-    format!("{} {} ({})", c.kind.words(), c.subject, c.state.words())
+    let said = format!("{} {} ({})", c.kind.words(), c.subject, c.state.words());
+    if c.kind == atlas_api::ChangeKind::File {
+        said
+    } else {
+        format!("{said} in {}", c.file)
+    }
 }
 
 /// The conflicts the review's `check` found, new with the pull request.
@@ -347,7 +353,7 @@ impl ReviewView {
                 .zip(&labels)
                 .map(|(c, label)| ListItem {
                     title: &c.subject,
-                    note: words::change_note(c, &conflicted),
+                    note: words::change_row_note(c, &conflicted),
                     ink: if conflicted.contains(&c.subject.as_str()) {
                         Ink::RedSoft
                     } else {
