@@ -793,14 +793,9 @@ impl FunctionView {
                 }]));
             }
         }
-        // Several suggestions, one picked: its own edit.
+        // Several suggestions, one picked (else the one the entry holds): its own edit.
         let key = StepKey::of(&steps.function, s);
-        if let Some(k) = self
-            .picked
-            .as_ref()
-            .filter(|(g, _)| *g == key)
-            .map(|(_, k)| *k)
-        {
+        if let Some(k) = self.pick_at(&key, fill) {
             if let Some(edit) = choices_of(fill).get(k).map(|c| c.3.clone()) {
                 return Ok(Some(vec![edit]));
             }
@@ -810,6 +805,16 @@ impl FunctionView {
             .as_ref()
             .map(|p| vec![p.edit.clone()])
             .or_else(|| choices_of(fill).first().map(|c| vec![c.3.clone()])))
+    }
+
+    /// Which of several proposals that disagree the card picks: the one the person picked, else
+    /// the one the entry holds (never the recommended other one as if nothing were chosen).
+    fn pick_at(&self, key: &StepKey, fill: &FillIn) -> Option<usize> {
+        self.picked
+            .as_ref()
+            .filter(|(g, _)| g == key)
+            .map(|(_, k)| *k)
+            .or_else(|| disagree(fill).then(|| held_choice(fill)).flatten())
     }
 
     /// What is typed into the step's card, kept while it is shown: its inputs' values the first
@@ -1081,15 +1086,10 @@ impl FunctionView {
         // An argument's proposals: each suggestion, and the name its flow proposes; several
         // that disagree are picked from, the first recommended (board StepVariants).
         let choices = choices_of(fill);
-        let disagree = choices.len() > 1 && fill.suggestions.iter().any(|x| x.conflict)
-            || choices.len() > 1 && fill.flow.is_some();
-        match (&fill.take, disagree) {
+        match (&fill.take, disagree(fill)) {
             (_, true) => {
-                let at = self
-                    .picked
-                    .as_ref()
-                    .filter(|(g, _)| *g == key)
-                    .map_or(0, |(_, k)| *k);
+                // The one picked, else the one the entry holds, else the recommended first.
+                let at = self.pick_at(&key, fill).unwrap_or(0);
                 card.proposal = CardProposal::Pick(
                     choices
                         .iter()
@@ -1212,12 +1212,25 @@ impl FunctionView {
             };
             card.source = Some((kind, words, true, true));
         } else if sourced && card.source.is_none() {
-            card.source = Some((
-                None,
-                "a source is asked when you type your own".into(),
-                true,
-                true,
-            ));
+            // The pick the entry holds is said with the source it holds, never as one required.
+            let holds = match &card.proposal {
+                CardProposal::Pick(_, k) if held_choice(fill) == Some(*k) => held_source(fill),
+                _ => None,
+            };
+            card.source = Some(match holds {
+                Some(c) => (
+                    Some(crate::components::source::kind_of(&c.kind)),
+                    crate::words::plain(&c.label),
+                    false,
+                    true,
+                ),
+                None => (
+                    None,
+                    "a source is asked when you type your own".into(),
+                    true,
+                    true,
+                ),
+            });
         }
         // What the result gets.
         let file = result.map_or("the header", |r| r.file.as_str()).to_string();
@@ -1316,8 +1329,9 @@ impl FunctionView {
             };
         let what_named = what.clone();
         // A proposal the entry holds already, with its sources, is not offered again: taken, it
-        // changes nothing, and a step still waiting on a measurement would ask it once more.
-        let held = fill.take.is_none().then(|| held_choice(fill)).flatten();
+        // changes nothing. Of several, the one held is so said whatever the backend offers to
+        // take (the recommended other one); a single proposal only where it offers none.
+        let held = held_choice(fill);
         let holds = |k: usize| (held == Some(k)).then(|| crate::words::HOLDS_PICK.to_string());
         card.primary = match (candidate, typing) {
             (Err(why), _) => Some((what, Some(why.clone()))),
@@ -1325,7 +1339,7 @@ impl FunctionView {
             (Ok(Some(_)), false) => match (&card.proposal, s.kind.as_str()) {
                 (_, "ready") => Some(("Mark ready".into(), None)),
                 (CardProposal::Pick(c, k), _) => Some((format!("Accept {}", c[*k].0), holds(*k))),
-                (CardProposal::One(v), _) if !choices.is_empty() => {
+                (CardProposal::One(v), _) if !choices.is_empty() && fill.take.is_none() => {
                     Some((format!("Accept {v}"), holds(0)))
                 }
                 (CardProposal::One(v), _) => Some((format!("Accept {v}"), None)),
@@ -1343,6 +1357,18 @@ impl FunctionView {
             }
             _ => None,
         };
+        // The pick held is not taken again: what taking it would rewrite is not what this card does.
+        if card
+            .primary
+            .as_ref()
+            .is_some_and(|(_, why)| why.as_deref() == Some(crate::words::HOLDS_PICK))
+        {
+            if let Some(p) = card.preview.as_mut() {
+                p.1.clear();
+                p.2 = Some("Nothing in the header or the manual page changes.".into());
+            }
+            card.preview_page.clear();
+        }
         // ATL-55.11, board `Unnamed`: a name typed for an export is checked on every letter: it
         // is right when its hash is the export's NID, and the hash is the proof.
         if s.kind == "name" {
@@ -2162,6 +2188,29 @@ fn choices_of(fill: &FillIn) -> Vec<(String, SourceKind, String, Edit)> {
         ));
     }
     out
+}
+
+/// The source the argument's entry holds its name by.
+fn held_source(fill: &FillIn) -> Option<&atlas_api::Cited> {
+    fill.fields
+        .iter()
+        .find(|x| {
+            matches!(
+                x.of,
+                FieldOf::Param {
+                    part: atlas_api::Part::Name,
+                    ..
+                }
+            )
+        })
+        .filter(|x| !x.unsourced)
+        .and_then(|x| x.source.as_ref())
+}
+
+/// Whether an argument's proposals disagree, and are picked from (board StepVariants).
+fn disagree(fill: &FillIn) -> bool {
+    choices_of(fill).len() > 1
+        && (fill.suggestions.iter().any(|x| x.conflict) || fill.flow.is_some())
 }
 
 /// Which of [`choices_of`] the argument's entry holds already, sourced: its name, and its type

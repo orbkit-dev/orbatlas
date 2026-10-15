@@ -257,16 +257,25 @@ fn enabled(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
 }
 
 /// The owner's sceKernelStat (2026-10-15): two sources name an argument, the entry holds the one
-/// not recommended. Accept takes the recommended one in one command, whatever "or type your own"
-/// shows, and the card moves on. Shown again (the step still waits on a measurement), the card
-/// says the entry holds it and does not offer it again; the other is still taken by its pick.
+/// not recommended. The card picks the one held, says it holds it and does not offer it again,
+/// never the recommended other one as if nothing were chosen; the recommended one, picked, is
+/// taken in one command, whatever "or type your own" shows. Held, the recommended pick is said
+/// held too; the other is still taken by its pick.
 #[test]
 fn a_recommended_pick_is_taken_and_then_said_held() {
-    // The entry holds the other name: Accept is the recommended pick's, and takes it.
+    // The entry holds the other name: picked by default, said held, Accept cannot take it again.
     let mut h = step_of(conflicting("other"), takes_path(), "argument 1");
     assert!(has(&h, "Two sources disagree on the name."));
+    assert!(has(&h, atlas_ui::words::HOLDS_PICK));
+    assert!(!enabled(&h, "Accept other"));
+    assert!(!has_button(&h, "Accept const char *path"));
+    // Said with the source it holds, never as a source still required.
+    assert!(!has(&h, "required here"));
+    // Control: the recommended one, picked, is offered and taken, and asks a source.
+    click(&mut h, "pick const char *path");
     assert!(enabled(&h, "Accept const char *path"));
     assert!(!has(&h, atlas_ui::words::HOLDS_PICK));
+    assert!(has(&h, "required here"));
     let before = revision(&h);
     button(&mut h, "Accept const char *path");
     assert_eq!(revision(&h), before + 1, "the pick was not taken");

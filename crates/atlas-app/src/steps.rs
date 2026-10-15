@@ -228,7 +228,9 @@ pub struct Steps {
 }
 
 /// The step progress element `what` belongs to, and an argument's position. A layout's element
-/// (`<key>: size`) is its argument's, or the return's; what nothing else claims is ready's.
+/// (`<key>: size`) is ready's, never its argument's or the return's: those steps settle a name and a
+/// type, and the structure's size and fields are settled in Structures; what nothing else claims
+/// is ready's too.
 pub fn step_of(what: &str) -> (Kind, Option<usize>) {
     if let Some(n) = what
         .strip_prefix("arg ")
@@ -237,17 +239,12 @@ pub fn step_of(what: &str) -> (Kind, Option<usize>) {
     {
         return (Kind::Param, Some(n));
     }
+    // A layout's element (`<library>:<nid>:arg<n>: size`, a field's name) is the structure's, not
+    // its argument's: the argument's step is its name and type, done once they are; what the
+    // structure it points to still waits on is ready's, said there, and the structure's own steps.
     if let Some((key, _)) = what.split_once(": ") {
         if key.contains(':') {
-            return match key
-                .rsplit(':')
-                .next()
-                .and_then(|a| a.strip_prefix("arg"))
-                .and_then(|n| n.parse().ok())
-            {
-                Some(n) => (Kind::Param, Some(n)),
-                None => (Kind::Returns, None),
-            };
+            return (Kind::Ready, None);
         }
     }
     match what {

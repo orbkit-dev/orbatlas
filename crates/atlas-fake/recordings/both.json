@@ -18898,10 +18898,10 @@
         {
           "label": "arg 0",
           "text": "buffer: const char *",
-          "state": "todo",
-          "why": "libSceTiny:y8KQ-PJxzxI:arg0: size — console read-extent run; libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0 — a person: a field name, with its source",
+          "state": "done",
+          "why": "established",
           "reason": {
-            "reason": "yours"
+            "reason": "settled"
           },
           "held": {
             "held": "param",
@@ -18911,44 +18911,9 @@
           "kind": "param",
           "position": 0,
           "form": true,
-          "open": [
-            {
-              "what": "libSceTiny:y8KQ-PJxzxI:arg0: size",
-              "methods": "console read-extent run",
-              "person": false,
-              "element": {
-                "element": "structure",
-                "argument": 0,
-                "part": {
-                  "part": "size"
-                }
-              },
-              "ways": [
-                {
-                  "way": "console_read_extent"
-                }
-              ]
-            },
-            {
-              "what": "libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0",
-              "methods": "a person: a field name, with its source",
-              "person": true,
-              "element": {
-                "element": "structure",
-                "argument": 0,
-                "part": {
-                  "part": "field",
-                  "offset": 0
-                }
-              },
-              "ways": [
-                {
-                  "way": "you"
-                }
-              ]
-            }
-          ],
-          "notes": []
+          "open": [],
+          "notes": [],
+          "origin": "person"
         },
         {
           "label": "doc",
@@ -19114,12 +19079,47 @@
                   ]
                 }
               ]
+            },
+            {
+              "what": "libSceTiny:y8KQ-PJxzxI:arg0: size",
+              "methods": "console read-extent run",
+              "person": false,
+              "element": {
+                "element": "structure",
+                "argument": 0,
+                "part": {
+                  "part": "size"
+                }
+              },
+              "ways": [
+                {
+                  "way": "console_read_extent"
+                }
+              ]
+            },
+            {
+              "what": "libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0",
+              "methods": "a person: a field name, with its source",
+              "person": true,
+              "element": {
+                "element": "structure",
+                "argument": 0,
+                "part": {
+                  "part": "field",
+                  "offset": 0
+                }
+              },
+              "ways": [
+                {
+                  "way": "you"
+                }
+              ]
             }
           ],
           "notes": []
         }
       ],
-      "done": 2,
+      "done": 3,
       "total": 8,
       "name": "sceTinyTakesBuffer",
       "group": "in_progress",
@@ -19467,9 +19467,7 @@
           "position": 0,
           "form": true,
           "open": [],
-          "notes": [
-            "libSceTiny:MJ0kZzetO8g:arg0: a string, lib/libc/sys/sceTinyTakesPath.2:12 says const char *: no size, no fields, no console run"
-          ],
+          "notes": [],
           "origin": "person"
         },
         {
@@ -19577,7 +19575,9 @@
           "position": null,
           "form": true,
           "open": [],
-          "notes": [],
+          "notes": [
+            "libSceTiny:MJ0kZzetO8g:arg0: a string, lib/libc/sys/sceTinyTakesPath.2:12 says const char *: no size, no fields, no console run"
+          ],
           "take": {
             "value": "ready",
             "from": [
@@ -20191,7 +20191,7 @@
           "label": "arg 0",
           "text": "not declared",
           "state": "todo",
-          "why": "arg 0 name — a person: a parameter name, with its source; arg 0 type — a person: a parameter type, with its source; libSceTiny:pl1SObUN+Jg:arg0: console size — console two-fills run (an out-buffer console-candidates lists); libSceTiny:pl1SObUN+Jg:arg0: field name at +0x8 — a person: a field name, with its source; libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10 — a person: a field name, with its source",
+          "why": "arg 0 name — a person: a parameter name, with its source; arg 0 type — a person: a parameter type, with its source",
           "reason": {
             "reason": "yours"
           },
@@ -20222,59 +20222,6 @@
                 "element": "argument",
                 "position": 0,
                 "part": "type"
-              },
-              "ways": [
-                {
-                  "way": "you"
-                }
-              ]
-            },
-            {
-              "what": "libSceTiny:pl1SObUN+Jg:arg0: console size",
-              "methods": "console two-fills run (an out-buffer console-candidates lists)",
-              "person": false,
-              "element": {
-                "element": "structure",
-                "argument": 0,
-                "part": {
-                  "part": "console_size"
-                }
-              },
-              "ways": [
-                {
-                  "way": "console_two_fills"
-                }
-              ]
-            },
-            {
-              "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x8",
-              "methods": "a person: a field name, with its source",
-              "person": true,
-              "element": {
-                "element": "structure",
-                "argument": 0,
-                "part": {
-                  "part": "field",
-                  "offset": 8
-                }
-              },
-              "ways": [
-                {
-                  "way": "you"
-                }
-              ]
-            },
-            {
-              "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10",
-              "methods": "a person: a field name, with its source",
-              "person": true,
-              "element": {
-                "element": "structure",
-                "argument": 0,
-                "part": {
-                  "part": "field",
-                  "offset": 16
-                }
               },
               "ways": [
                 {
@@ -20422,6 +20369,59 @@
                   ]
                 }
               ]
+            },
+            {
+              "what": "libSceTiny:pl1SObUN+Jg:arg0: console size",
+              "methods": "console two-fills run (an out-buffer console-candidates lists)",
+              "person": false,
+              "element": {
+                "element": "structure",
+                "argument": 0,
+                "part": {
+                  "part": "console_size"
+                }
+              },
+              "ways": [
+                {
+                  "way": "console_two_fills"
+                }
+              ]
+            },
+            {
+              "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x8",
+              "methods": "a person: a field name, with its source",
+              "person": true,
+              "element": {
+                "element": "structure",
+                "argument": 0,
+                "part": {
+                  "part": "field",
+                  "offset": 8
+                }
+              },
+              "ways": [
+                {
+                  "way": "you"
+                }
+              ]
+            },
+            {
+              "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10",
+              "methods": "a person: a field name, with its source",
+              "person": true,
+              "element": {
+                "element": "structure",
+                "argument": 0,
+                "part": {
+                  "part": "field",
+                  "offset": 16
+                }
+              },
+              "ways": [
+                {
+                  "way": "you"
+                }
+              ]
             }
           ],
           "notes": []
@@ -20472,7 +20472,7 @@
           "label": "returns",
           "text": "not declared",
           "state": "todo",
-          "why": "return type — a person: a return type, with its source; libSceTiny:fRXxGGDh09A:ret: field name at +0x0 — a person: a field name, with its source; libSceTiny:fRXxGGDh09A:ret: field name at +0x4 — a person: a field name, with its source",
+          "why": "return type — a person: a return type, with its source",
           "reason": {
             "reason": "yours"
           },
@@ -20486,42 +20486,6 @@
               "person": true,
               "element": {
                 "element": "return_type"
-              },
-              "ways": [
-                {
-                  "way": "you"
-                }
-              ]
-            },
-            {
-              "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0",
-              "methods": "a person: a field name, with its source",
-              "person": true,
-              "element": {
-                "element": "structure",
-                "argument": null,
-                "part": {
-                  "part": "field",
-                  "offset": 0
-                }
-              },
-              "ways": [
-                {
-                  "way": "you"
-                }
-              ]
-            },
-            {
-              "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4",
-              "methods": "a person: a field name, with its source",
-              "person": true,
-              "element": {
-                "element": "structure",
-                "argument": null,
-                "part": {
-                  "part": "field",
-                  "offset": 4
-                }
               },
               "ways": [
                 {
@@ -20786,6 +20750,42 @@
                       "element": "most_stack"
                     }
                   ]
+                }
+              ]
+            },
+            {
+              "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0",
+              "methods": "a person: a field name, with its source",
+              "person": true,
+              "element": {
+                "element": "structure",
+                "argument": null,
+                "part": {
+                  "part": "field",
+                  "offset": 0
+                }
+              },
+              "ways": [
+                {
+                  "way": "you"
+                }
+              ]
+            },
+            {
+              "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4",
+              "methods": "a person: a field name, with its source",
+              "person": true,
+              "element": {
+                "element": "structure",
+                "argument": null,
+                "part": {
+                  "part": "field",
+                  "offset": 4
+                }
+              },
+              "ways": [
+                {
+                  "way": "you"
                 }
               ]
             }
@@ -29961,11 +29961,6 @@
                         "state": "current"
                       },
                       {
-                        "kind": "param",
-                        "position": 0,
-                        "state": "todo"
-                      },
-                      {
                         "kind": "doc",
                         "state": "todo"
                       },
@@ -34545,6 +34540,19 @@
             },
             {
               "fact": {
+                "fact": "sourced",
+                "count": 1,
+                "steps": [
+                  {
+                    "kind": "param",
+                    "position": 0
+                  }
+                ]
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
                 "fact": "progress",
                 "established": 8,
                 "applicable": 15
@@ -34630,6 +34638,35 @@
               "fact": {
                 "fact": "open",
                 "element": {
+                  "element": "declaration"
+                },
+                "ways": [
+                  {
+                    "way": "follows",
+                    "elements": [
+                      {
+                        "element": "most_arguments"
+                      },
+                      {
+                        "element": "exact_count"
+                      },
+                      {
+                        "element": "most_float"
+                      },
+                      {
+                        "element": "most_stack"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
                   "element": "structure",
                   "argument": 0,
                   "part": {
@@ -34664,35 +34701,6 @@
               },
               "origin": "measured",
               "precise": "libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0 — a person: a field name, with its source"
-            },
-            {
-              "fact": {
-                "fact": "open",
-                "element": {
-                  "element": "declaration"
-                },
-                "ways": [
-                  {
-                    "way": "follows",
-                    "elements": [
-                      {
-                        "element": "most_arguments"
-                      },
-                      {
-                        "element": "exact_count"
-                      },
-                      {
-                        "element": "most_float"
-                      },
-                      {
-                        "element": "most_stack"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "origin": "measured",
-              "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
             }
           ]
         }
@@ -37082,6 +37090,35 @@
               "fact": {
                 "fact": "open",
                 "element": {
+                  "element": "declaration"
+                },
+                "ways": [
+                  {
+                    "way": "follows",
+                    "elements": [
+                      {
+                        "element": "most_arguments"
+                      },
+                      {
+                        "element": "exact_count"
+                      },
+                      {
+                        "element": "most_float"
+                      },
+                      {
+                        "element": "most_stack"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
                   "element": "structure",
                   "argument": 0,
                   "part": {
@@ -37136,35 +37173,6 @@
               },
               "origin": "measured",
               "precise": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10 — a person: a field name, with its source"
-            },
-            {
-              "fact": {
-                "fact": "open",
-                "element": {
-                  "element": "declaration"
-                },
-                "ways": [
-                  {
-                    "way": "follows",
-                    "elements": [
-                      {
-                        "element": "most_arguments"
-                      },
-                      {
-                        "element": "exact_count"
-                      },
-                      {
-                        "element": "most_float"
-                      },
-                      {
-                        "element": "most_stack"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "origin": "measured",
-              "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
             }
           ]
         }
@@ -37535,46 +37543,6 @@
               "fact": {
                 "fact": "open",
                 "element": {
-                  "element": "structure",
-                  "argument": null,
-                  "part": {
-                    "part": "field",
-                    "offset": 0
-                  }
-                },
-                "ways": [
-                  {
-                    "way": "you"
-                  }
-                ]
-              },
-              "origin": "measured",
-              "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0 — a person: a field name, with its source"
-            },
-            {
-              "fact": {
-                "fact": "open",
-                "element": {
-                  "element": "structure",
-                  "argument": null,
-                  "part": {
-                    "part": "field",
-                    "offset": 4
-                  }
-                },
-                "ways": [
-                  {
-                    "way": "you"
-                  }
-                ]
-              },
-              "origin": "measured",
-              "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4 — a person: a field name, with its source"
-            },
-            {
-              "fact": {
-                "fact": "open",
-                "element": {
                   "element": "most_arguments"
                 },
                 "ways": [
@@ -37707,6 +37675,46 @@
               },
               "origin": "measured",
               "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "structure",
+                  "argument": null,
+                  "part": {
+                    "part": "field",
+                    "offset": 0
+                  }
+                },
+                "ways": [
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0 — a person: a field name, with its source"
+            },
+            {
+              "fact": {
+                "fact": "open",
+                "element": {
+                  "element": "structure",
+                  "argument": null,
+                  "part": {
+                    "part": "field",
+                    "offset": 4
+                  }
+                },
+                "ways": [
+                  {
+                    "way": "you"
+                  }
+                ]
+              },
+              "origin": "measured",
+              "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4 — a person: a field name, with its source"
             }
           ]
         }
@@ -150072,10 +150080,10 @@
               {
                 "label": "arg 0",
                 "text": "data: const char *",
-                "state": "todo",
-                "why": "libSceTiny:y8KQ-PJxzxI:arg0: size — console read-extent run; libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0 — a person: a field name, with its source",
+                "state": "done",
+                "why": "established",
                 "reason": {
-                  "reason": "yours"
+                  "reason": "settled"
                 },
                 "held": {
                   "held": "param",
@@ -150085,44 +150093,9 @@
                 "kind": "param",
                 "position": 0,
                 "form": true,
-                "open": [
-                  {
-                    "what": "libSceTiny:y8KQ-PJxzxI:arg0: size",
-                    "methods": "console read-extent run",
-                    "person": false,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "size"
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "console_read_extent"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "field",
-                        "offset": 0
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  }
-                ],
-                "notes": []
+                "open": [],
+                "notes": [],
+                "origin": "person"
               },
               {
                 "label": "doc",
@@ -150263,12 +150236,47 @@
                         ]
                       }
                     ]
+                  },
+                  {
+                    "what": "libSceTiny:y8KQ-PJxzxI:arg0: size",
+                    "methods": "console read-extent run",
+                    "person": false,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "size"
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "console_read_extent"
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "field",
+                        "offset": 0
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
+                      }
+                    ]
                   }
                 ],
                 "notes": []
               }
             ],
-            "done": 2,
+            "done": 3,
             "total": 8,
             "name": "sceTinyTakesBuffer",
             "group": "in_progress",
@@ -150781,7 +150789,7 @@
                 "label": "arg 0",
                 "text": "not declared",
                 "state": "todo",
-                "why": "arg 0 name — a person: a parameter name, with its source; arg 0 type — a person: a parameter type, with its source; libSceTiny:MJ0kZzetO8g:arg0: size — console read-extent run; libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0 — a person: a field name, with its source",
+                "why": "arg 0 name — a person: a parameter name, with its source; arg 0 type — a person: a parameter type, with its source",
                 "reason": {
                   "reason": "yours"
                 },
@@ -150812,41 +150820,6 @@
                       "element": "argument",
                       "position": 0,
                       "part": "type"
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:MJ0kZzetO8g:arg0: size",
-                    "methods": "console read-extent run",
-                    "person": false,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "size"
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "console_read_extent"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "field",
-                        "offset": 0
-                      }
                     },
                     "ways": [
                       {
@@ -150984,6 +150957,41 @@
                             "element": "most_stack"
                           }
                         ]
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:MJ0kZzetO8g:arg0: size",
+                    "methods": "console read-extent run",
+                    "person": false,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "size"
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "console_read_extent"
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "field",
+                        "offset": 0
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
                       }
                     ]
                   }
@@ -151604,7 +151612,7 @@
                 "label": "arg 0",
                 "text": "not declared",
                 "state": "todo",
-                "why": "arg 0 name — a person: a parameter name, with its source; arg 0 type — a person: a parameter type, with its source; libSceTiny:pl1SObUN+Jg:arg0: console size — console two-fills run (an out-buffer console-candidates lists); libSceTiny:pl1SObUN+Jg:arg0: field name at +0x4 — a person: a field name, with its source; libSceTiny:pl1SObUN+Jg:arg0: field name at +0x8 — a person: a field name, with its source; libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10 — a person: a field name, with its source",
+                "why": "arg 0 name — a person: a parameter name, with its source; arg 0 type — a person: a parameter type, with its source",
                 "reason": {
                   "reason": "yours"
                 },
@@ -151635,77 +151643,6 @@
                       "element": "argument",
                       "position": 0,
                       "part": "type"
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:pl1SObUN+Jg:arg0: console size",
-                    "methods": "console two-fills run (an out-buffer console-candidates lists)",
-                    "person": false,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "console_size"
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "console_two_fills"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x4",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "field",
-                        "offset": 4
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x8",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "field",
-                        "offset": 8
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": 0,
-                      "part": {
-                        "part": "field",
-                        "offset": 16
-                      }
                     },
                     "ways": [
                       {
@@ -151861,6 +151798,77 @@
                         ]
                       }
                     ]
+                  },
+                  {
+                    "what": "libSceTiny:pl1SObUN+Jg:arg0: console size",
+                    "methods": "console two-fills run (an out-buffer console-candidates lists)",
+                    "person": false,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "console_size"
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "console_two_fills"
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x4",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "field",
+                        "offset": 4
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x8",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "field",
+                        "offset": 8
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": 0,
+                      "part": {
+                        "part": "field",
+                        "offset": 16
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
+                      }
+                    ]
                   }
                 ],
                 "notes": []
@@ -151933,7 +151941,7 @@
                 "label": "returns",
                 "text": "not declared",
                 "state": "todo",
-                "why": "return type — a person: a return type, with its source; libSceTiny:fRXxGGDh09A:ret: field name at +0x0 — a person: a field name, with its source; libSceTiny:fRXxGGDh09A:ret: field name at +0x4 — a person: a field name, with its source",
+                "why": "return type — a person: a return type, with its source",
                 "reason": {
                   "reason": "yours"
                 },
@@ -151947,42 +151955,6 @@
                     "person": true,
                     "element": {
                       "element": "return_type"
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": null,
-                      "part": {
-                        "part": "field",
-                        "offset": 0
-                      }
-                    },
-                    "ways": [
-                      {
-                        "way": "you"
-                      }
-                    ]
-                  },
-                  {
-                    "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4",
-                    "methods": "a person: a field name, with its source",
-                    "person": true,
-                    "element": {
-                      "element": "structure",
-                      "argument": null,
-                      "part": {
-                        "part": "field",
-                        "offset": 4
-                      }
                     },
                     "ways": [
                       {
@@ -152247,6 +152219,42 @@
                             "element": "most_stack"
                           }
                         ]
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": null,
+                      "part": {
+                        "part": "field",
+                        "offset": 0
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
+                      }
+                    ]
+                  },
+                  {
+                    "what": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4",
+                    "methods": "a person: a field name, with its source",
+                    "person": true,
+                    "element": {
+                      "element": "structure",
+                      "argument": null,
+                      "part": {
+                        "part": "field",
+                        "offset": 4
+                      }
+                    },
+                    "ways": [
+                      {
+                        "way": "you"
                       }
                     ]
                   }
@@ -159030,11 +159038,6 @@
                               "state": "current"
                             },
                             {
-                              "kind": "param",
-                              "position": 0,
-                              "state": "todo"
-                            },
-                            {
                               "kind": "doc",
                               "state": "todo"
                             },
@@ -163259,10 +163262,14 @@
                   {
                     "fact": {
                       "fact": "sourced",
-                      "count": 1,
+                      "count": 2,
                       "steps": [
                         {
                           "kind": "returns"
+                        },
+                        {
+                          "kind": "param",
+                          "position": 0
                         }
                       ]
                     },
@@ -163355,6 +163362,35 @@
                     "fact": {
                       "fact": "open",
                       "element": {
+                        "element": "declaration"
+                      },
+                      "ways": [
+                        {
+                          "way": "follows",
+                          "elements": [
+                            {
+                              "element": "most_arguments"
+                            },
+                            {
+                              "element": "exact_count"
+                            },
+                            {
+                              "element": "most_float"
+                            },
+                            {
+                              "element": "most_stack"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "origin": "measured",
+                    "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+                  },
+                  {
+                    "fact": {
+                      "fact": "open",
+                      "element": {
                         "element": "structure",
                         "argument": 0,
                         "part": {
@@ -163389,35 +163425,6 @@
                     },
                     "origin": "measured",
                     "precise": "libSceTiny:y8KQ-PJxzxI:arg0: field name at +0x0 — a person: a field name, with its source"
-                  },
-                  {
-                    "fact": {
-                      "fact": "open",
-                      "element": {
-                        "element": "declaration"
-                      },
-                      "ways": [
-                        {
-                          "way": "follows",
-                          "elements": [
-                            {
-                              "element": "most_arguments"
-                            },
-                            {
-                              "element": "exact_count"
-                            },
-                            {
-                              "element": "most_float"
-                            },
-                            {
-                              "element": "most_stack"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    "origin": "measured",
-                    "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
                   }
                 ]
               }
@@ -164423,6 +164430,35 @@
                     "fact": {
                       "fact": "open",
                       "element": {
+                        "element": "declaration"
+                      },
+                      "ways": [
+                        {
+                          "way": "follows",
+                          "elements": [
+                            {
+                              "element": "most_arguments"
+                            },
+                            {
+                              "element": "exact_count"
+                            },
+                            {
+                              "element": "most_float"
+                            },
+                            {
+                              "element": "most_stack"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "origin": "measured",
+                    "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+                  },
+                  {
+                    "fact": {
+                      "fact": "open",
+                      "element": {
                         "element": "structure",
                         "argument": 0,
                         "part": {
@@ -164457,35 +164493,6 @@
                     },
                     "origin": "measured",
                     "precise": "libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0 — a person: a field name, with its source"
-                  },
-                  {
-                    "fact": {
-                      "fact": "open",
-                      "element": {
-                        "element": "declaration"
-                      },
-                      "ways": [
-                        {
-                          "way": "follows",
-                          "elements": [
-                            {
-                              "element": "most_arguments"
-                            },
-                            {
-                              "element": "exact_count"
-                            },
-                            {
-                              "element": "most_float"
-                            },
-                            {
-                              "element": "most_stack"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    "origin": "measured",
-                    "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
                   }
                 ]
               }
@@ -165722,6 +165729,35 @@
                     "fact": {
                       "fact": "open",
                       "element": {
+                        "element": "declaration"
+                      },
+                      "ways": [
+                        {
+                          "way": "follows",
+                          "elements": [
+                            {
+                              "element": "most_arguments"
+                            },
+                            {
+                              "element": "exact_count"
+                            },
+                            {
+                              "element": "most_float"
+                            },
+                            {
+                              "element": "most_stack"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "origin": "measured",
+                    "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+                  },
+                  {
+                    "fact": {
+                      "fact": "open",
+                      "element": {
                         "element": "structure",
                         "argument": 0,
                         "part": {
@@ -165796,35 +165832,6 @@
                     },
                     "origin": "measured",
                     "precise": "libSceTiny:pl1SObUN+Jg:arg0: field name at +0x10 — a person: a field name, with its source"
-                  },
-                  {
-                    "fact": {
-                      "fact": "open",
-                      "element": {
-                        "element": "declaration"
-                      },
-                      "ways": [
-                        {
-                          "way": "follows",
-                          "elements": [
-                            {
-                              "element": "most_arguments"
-                            },
-                            {
-                              "element": "exact_count"
-                            },
-                            {
-                              "element": "most_float"
-                            },
-                            {
-                              "element": "most_stack"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    "origin": "measured",
-                    "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
                   }
                 ]
               }
@@ -166195,46 +166202,6 @@
                     "fact": {
                       "fact": "open",
                       "element": {
-                        "element": "structure",
-                        "argument": null,
-                        "part": {
-                          "part": "field",
-                          "offset": 0
-                        }
-                      },
-                      "ways": [
-                        {
-                          "way": "you"
-                        }
-                      ]
-                    },
-                    "origin": "measured",
-                    "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0 — a person: a field name, with its source"
-                  },
-                  {
-                    "fact": {
-                      "fact": "open",
-                      "element": {
-                        "element": "structure",
-                        "argument": null,
-                        "part": {
-                          "part": "field",
-                          "offset": 4
-                        }
-                      },
-                      "ways": [
-                        {
-                          "way": "you"
-                        }
-                      ]
-                    },
-                    "origin": "measured",
-                    "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4 — a person: a field name, with its source"
-                  },
-                  {
-                    "fact": {
-                      "fact": "open",
-                      "element": {
                         "element": "most_arguments"
                       },
                       "ways": [
@@ -166367,6 +166334,46 @@
                     },
                     "origin": "measured",
                     "precise": "exact declaration — follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling"
+                  },
+                  {
+                    "fact": {
+                      "fact": "open",
+                      "element": {
+                        "element": "structure",
+                        "argument": null,
+                        "part": {
+                          "part": "field",
+                          "offset": 0
+                        }
+                      },
+                      "ways": [
+                        {
+                          "way": "you"
+                        }
+                      ]
+                    },
+                    "origin": "measured",
+                    "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x0 — a person: a field name, with its source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "open",
+                      "element": {
+                        "element": "structure",
+                        "argument": null,
+                        "part": {
+                          "part": "field",
+                          "offset": 4
+                        }
+                      },
+                      "ways": [
+                        {
+                          "way": "you"
+                        }
+                      ]
+                    },
+                    "origin": "measured",
+                    "precise": "libSceTiny:fRXxGGDh09A:ret: field name at +0x4 — a person: a field name, with its source"
                   }
                 ]
               }

@@ -53,8 +53,10 @@ with a source, and the card says which: the source already on the function is pi
 **change** opens the source panel, floating over the columns, to pick another (see below). The button
 stays grey until what you typed can be written, and says what is missing. Where two sources disagree, both are
 shown and one is recommended, with why where the sources say (a manual page over the kernel's
-table: callers are promised the page); pick one, and the button takes the one picked. The one you
-did not pick stays in the evidence, marked *not chosen*.
+table: callers are promised the page); pick one, and the button takes the one picked. Where the function already holds one of them, with
+its source, that one is picked and said held (*it holds this already, with its sources*), with the
+source it holds; picking the other takes it. The one you did not pick stays in the evidence, marked
+*not chosen*.
 
 The **source panel** (*How do you know …?*) opens in the floating window over the columns (see
 [the screen](README.md)), whichever step, panel or page it was opened from: the code, Both and the
@@ -183,6 +185,13 @@ the prototype blocks it, because the header would say less than the function tak
 offers to go to it; a skipped description, errors or see also does not. The project refuses ready,
 with why, while the header declares the function with unspecified arguments; `atlas-cli check`
 reports such a mark as `ready-but-unspecified`.
+
+An argument's step settles its name and type (and its class, width and values); the structure it
+points to is not asked there. Where that structure's size or a field's name is still open (the
+size of `struct stat`, which a console run that finds how far the function reads its input
+settles), the argument's step is done and the ready card says what is still open: *Still open:
+the size of the structure argument 2 points to.* The structure's size and fields are settled in
+Structures.
 
 ![sceTinyStateGet, measured with no argument: its one button declares it (void)](img/steps-void.png)
 

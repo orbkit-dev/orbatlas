@@ -282,12 +282,71 @@ fn no_argument_step_is_offered_at_or_above_the_ceiling() {
         .iter()
         .find(|x| x.kind == Kind::Param && x.position == Some(1))
         .expect("arg 1");
-    assert!(
-        arg1.elements
-            .iter()
-            .any(|e| e.starts_with(&format!("libSceIme:{}:arg1:", nid(RENAME)))),
-        "{:?}",
-        arg1.elements
-    );
+    // Its elements are listed (ready's, the structure's: see the test below), never arg 1's.
+    assert!(holds(&s, 1), "{s:?}");
+    assert!(arg1.elements.iter().all(|e| !e.contains(":arg1:")));
     assert!(!notes.iter().any(|n| n.contains("reached through")));
+}
+
+/// The owner's sceKernelStat (2026-10-15): an argument `struct X *` whose name and type are held,
+/// sourced, is done, though the size of the structure it points to is not measured; that size is
+/// not asked on the argument's step but is still listed as open, on ready's, and waits on a console
+/// run there. The control: an argument whose own name and type are open (arg 2 under the ceiling)
+/// stays a step to do; and the size, unmeasured, is in no step's elements but ready's.
+#[test]
+fn an_argument_is_done_while_the_structure_it_points_to_waits_on_its_size() {
+    let tree = Tree::new("points-to");
+    let names = tree.0.join("names/libSceIme.yaml");
+    let text = std::fs::read_to_string(&names).expect("read");
+    let typed = text.replacen(
+        "\"name\": \"to\", \"type\": \"char *\"",
+        "\"name\": \"to\", \"type\": \"struct points_to *\"",
+        1,
+    );
+    assert_ne!(text, typed);
+    std::fs::write(&names, typed).expect("write");
+    let file = tree.0.join("measured/libSceIme.json");
+    let mut measured: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("JSON");
+    let key = format!("libSceIme:{}:arg1", nid(RENAME));
+    measured["structures"][&key] = serde_json::json!({
+        "from": {"function_nid": nid(RENAME), "arg": 1},
+        "accesses": [],
+    });
+    std::fs::write(&file, measured.to_string()).expect("write");
+    let wb = tree.wb();
+    let (s, _) = steps_of(&wb);
+    let param = |p: usize| {
+        s.steps
+            .iter()
+            .find(|x| x.kind == Kind::Param && x.position == Some(p))
+            .expect("the argument's step")
+    };
+    let size = format!("{key}: size");
+    let arg1 = param(1);
+    assert_eq!("to: struct points_to *", arg1.text);
+    assert_eq!(State::Done, arg1.state, "{}: {:?}", arg1.why, arg1.open);
+    assert!(
+        arg1.open.iter().all(|o| !o.what.contains(":arg1: ")),
+        "{:?}",
+        arg1.open
+    );
+    // Control: arg 2's own name and type are open, so its step is still to do.
+    assert_ne!(State::Done, param(2).state);
+    // The size is still open, said where it now lives: ready's, waiting on a console run.
+    let ready = step(&s, Kind::Ready);
+    assert!(ready.elements.contains(&size), "{:?}", ready.elements);
+    assert!(
+        ready.open.iter().any(|o| o.what == size && o.console),
+        "{:?}",
+        ready.open
+    );
+    assert!(ready.why.contains(&size), "{}", ready.why);
+    let holders: Vec<_> = s
+        .steps
+        .iter()
+        .filter(|x| x.elements.contains(&size))
+        .map(|x| x.kind)
+        .collect();
+    assert_eq!(vec![Kind::Ready], holders);
 }
