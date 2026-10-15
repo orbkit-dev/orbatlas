@@ -452,7 +452,12 @@ impl FunctionView {
                 };
                 let result = atlas.result(rev, &f);
                 let kind = step.map_or("", |s| s.kind.as_str());
-                self.result(ui, &result, kind, preview.as_ref());
+                if let Some(fault) = self.result(ui, &result, kind, preview.as_ref()) {
+                    // The step not done, opened from the result panel as from the save's card.
+                    crate::overlays::open_fault(&*atlas, sel, &fault);
+                    self.editing = None;
+                    self.refused = None;
+                }
                 strip(ui);
                 // ATL-55.11, board `Unnamed`: the name typed, hashed as it is typed.
                 self.name_hash = match (step, &self.editing) {
@@ -568,21 +573,22 @@ impl FunctionView {
     /// The result panel: the header's lines, or the manual page for a documentation step as the
     /// Manual view shows it (rendered, never its mdoc: docs/ui/redesign.md 11.4), what the last
     /// edit made here changed and what the step now asked will change marked, and the status
-    /// line.
+    /// line. Where its library is not written now only for a step not done, the fault whose
+    /// step the link to it was clicked for.
     fn result(
         &mut self,
         ui: &mut Ui,
         result: &Result<FunctionResult, Refusal>,
         kind: &str,
         preview: Option<&Result<EditPreview, Refusal>>,
-    ) {
+    ) -> Option<atlas_api::SaveFault> {
         let documentation = model::documentation(kind);
         let sections = model::sections_of(kind);
         let r = match result {
             Ok(r) => r,
             Err(r) => {
                 crate::blocks::Refused::new(&crate::words::refusal(r)).show(ui);
-                return;
+                return None;
             }
         };
         let manual = match self.shows {
@@ -670,10 +676,32 @@ impl FunctionView {
             r.written.header.as_deref()
         }
         .map(crate::words::plain);
+        // Refused only for a step not done (a part not given yet): said as work left, with the
+        // way to the step, never as a contradiction.
+        let unfinished = not_written
+            .as_ref()
+            .and_then(|_| crate::words::unfinished(&r.written.faults))
+            .cloned();
+        let unfinished_words = unfinished.as_ref().map(|f| {
+            let what = if manual {
+                "Its manual page".to_string()
+            } else {
+                r.file.clone()
+            };
+            (
+                crate::words::written_once_finished(f, &r.written.faults, &what),
+                crate::words::go_to_part(f),
+            )
+        });
         let when_applied = matches!(preview, Some(Ok(p)) if p.after.written.when_applied);
-        ResultPanel::new(&title, &lines, status)
+        let shown = ResultPanel::new(&title, &lines, status)
             .page(&page_rows)
             .not_written(not_written.as_deref())
+            .unfinished(
+                unfinished_words
+                    .as_ref()
+                    .map(|(w, l)| (w.as_str(), l.as_str())),
+            )
             .when_applied(when_applied)
             .compared(
                 self.compared
@@ -681,7 +709,8 @@ impl FunctionView {
                     .filter(|_| !manual)
                     .map(|(w, i)| (w.as_str(), *i)),
             )
-            .show(ui);
+            .show_all(ui);
+        unfinished.filter(|_| shown.step)
     }
 
     /// The edits a typed card makes, or the proposal's; why not, where what is typed makes none.

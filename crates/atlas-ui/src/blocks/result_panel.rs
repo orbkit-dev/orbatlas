@@ -3,8 +3,9 @@
 //! step now asked, or standing for lines folded (and saying how many, all of them in the file);
 //! under it the status line: "Matches everything you entered", or what is left out and why; while a
 //! change is tried, that it is checked when it is applied; and,
-//! where its library's check refuses, that it is not written now, and why. It takes plain data and
-//! returns the line clicked.
+//! where its library's check refuses, that it is not written now, and why; where it refuses only
+//! because a function's steps are not done, that the function is not finished, in plain ink, with
+//! a link to its next step. It takes plain data and returns what was clicked.
 
 use egui::{RichText, Ui, WidgetInfo, WidgetType};
 
@@ -52,6 +53,8 @@ pub struct ResultPanel<'a> {
     page: &'a [(Mark, &'a Prose)],
     status: Status<'a>,
     written: Option<&'a str>,
+    /// Not written now only for work not finished: what it says, and the link to the step.
+    unfinished: Option<(&'a str, &'a str)>,
     when_applied: bool,
     /// What another firmware compared says of it (ATL-55.11, board `Firmware`), in its ink.
     compared: Option<(&'a str, Ink)>,
@@ -70,6 +73,7 @@ impl<'a> ResultPanel<'a> {
             page: &[],
             status,
             written: None,
+            unfinished: None,
             when_applied: false,
             compared: None,
         }
@@ -88,6 +92,14 @@ impl<'a> ResultPanel<'a> {
         self
     }
 
+    /// Where its library is not written now only because a function's steps are not done (a
+    /// part not given yet, no contradiction): what it says, in plain ink, and the link that opens
+    /// the step. It takes the place of [`Self::not_written`]'s line.
+    pub fn unfinished(mut self, unfinished: Option<(&'a str, &'a str)>) -> ResultPanel<'a> {
+        self.unfinished = unfinished;
+        self
+    }
+
     /// Whether the change about to be made is checked only when it is applied: said so in a line
     /// of its own under the status line (owner, 2026-10-09), while a change is tried.
     pub fn when_applied(mut self, when: bool) -> ResultPanel<'a> {
@@ -103,9 +115,15 @@ impl<'a> ResultPanel<'a> {
 
     /// Drawn the width of `ui`; the line clicked, by its index.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        self.show_all(ui).line
+    }
+
+    /// Drawn the width of `ui`; the line clicked, and whether the link to the step not done was.
+    pub fn show_all(self, ui: &mut Ui) -> Shown {
         let t = Tokens::of(ui.ctx());
         let c = &t.colour;
         let mut clicked = None;
+        let mut step = false;
         let r = egui::Frame::new()
             .fill(c.raised)
             .stroke(egui::Stroke::new(1.0, c.line))
@@ -196,7 +214,26 @@ impl<'a> ResultPanel<'a> {
                         .wrap(),
                     );
                 }
-                if let Some(why) = self.written {
+                if let Some((words, link)) = self.unfinished {
+                    // Work not done yet, no contradiction: said in plain ink, with the way on.
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(words).font(t.font(t.text.small)).color(c.fg),
+                        )
+                        .wrap(),
+                    );
+                    let r = ui.add(
+                        egui::Label::new(
+                            RichText::new(link)
+                                .font(t.font(t.text.small))
+                                .color(c.teal)
+                                .underline(),
+                        )
+                        .sense(egui::Sense::click()),
+                    );
+                    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, link));
+                    step = r.clicked();
+                } else if let Some(why) = self.written {
                     ui.add(
                         egui::Label::new(
                             RichText::new(format!("{NOT_WRITTEN}: {why}"))
@@ -210,6 +247,18 @@ impl<'a> ResultPanel<'a> {
             .response;
         let words = label(self.title);
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &words));
-        clicked
+        Shown {
+            line: clicked,
+            step,
+        }
     }
+}
+
+/// What was clicked in a [`ResultPanel`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    /// A line, by its index.
+    pub line: Option<usize>,
+    /// The link to the step not done ([`ResultPanel::unfinished`]).
+    pub step: bool,
 }

@@ -102,6 +102,10 @@ pub struct Written {
     /// For an edit tried (the after-preview): the check is not made for it; `header` and
     /// `manual` say what it says now, and the edit is checked when applied.
     pub when_applied: bool,
+    /// The check's faults the header is refused for, each with where it is fixed, where the
+    /// library's check refuses it: what tells work not finished from a contradiction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faults: Vec<crate::SaveFault>,
 }
 
 /// An edit tried and not applied (the after-preview, the redesign's rule 2): what the function's

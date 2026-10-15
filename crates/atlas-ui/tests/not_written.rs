@@ -74,3 +74,51 @@ fn a_change_tried_says_under_the_status_that_it_is_checked_when_applied() {
         "control: nothing tried, nothing said"
     );
 }
+
+/// Where the library is not written now only for a step not done, the panel says that in plain
+/// words in the refusal's place, with a link to the step, and reports the link clicked. The
+/// control: with the same refusal and no such work, it says "Not written now", and no link.
+#[test]
+fn a_function_not_finished_is_said_with_a_link_to_its_step() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let words = "sceTinyTakesPath is not finished: its return type is the next step.";
+    let link = "Go to its return type";
+    let build = |unfinished: bool| {
+        let clicked = Rc::new(Cell::new(false));
+        let seen = clicked.clone();
+        let mut fresh = true;
+        let mut h = Harness::builder()
+            .with_size((560.0, 300.0))
+            .build_ui(move |ui| {
+                if std::mem::take(&mut fresh) {
+                    atlas_ui::gallery::prepare(ui.ctx());
+                    return;
+                }
+                let lines = [(Mark::Plain, "int32_t sceTinyTakesPath(const char *path);")];
+                let shown = ResultPanel::new("libSceTiny.h", &lines, Status::Matches)
+                    .not_written(Some("names/libSceTiny.yaml conflicts with the measurement"))
+                    .unfinished(unfinished.then_some((words, link)))
+                    .show_all(ui);
+                if shown.step {
+                    seen.set(true);
+                }
+            });
+        h.run_steps(2);
+        (h, clicked)
+    };
+    let (h, clicked) = build(true);
+    assert!(h.query_by_label_contains(words).is_some(), "not said");
+    assert!(
+        h.query_by_label_contains("Not written now").is_none(),
+        "said as a refusal"
+    );
+    h.query_by_label(link).expect("no link").click();
+    let mut h = h;
+    h.run_steps(2);
+    assert!(clicked.get(), "the link's click is not reported");
+    let (h, clicked) = build(false);
+    assert!(h.query_by_label_contains("Not written now").is_some());
+    assert!(h.query_by_label(link).is_none(), "control: a link");
+    assert!(!clicked.get());
+}

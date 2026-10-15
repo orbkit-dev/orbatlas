@@ -115,9 +115,42 @@ fn save_all_saves_every_edit() {
 
 // --- ATL-62: saving per file -----------------------------------------------------------------
 
+/// The contradiction a save of sceTinyPassesSecond's name is refused for, at its name step: the
+/// name hashes to no NID measured.
+fn contradiction() -> atlas_api::SaveFault {
+    atlas_api::SaveFault {
+        function: Some(named("sceTinyPassesSecond")),
+        name: Some("sceTinyPassesSecond".into()),
+        step: Some("name".into()),
+        position: None,
+        code: "not-measured".into(),
+        message: "nothing in the measurements is AAAAAAAAAAA, the NID of this name".into(),
+        unfinished: false,
+    }
+}
+
+/// What a save of sceTinyPassesSecond's name before its return type is refused for: the return
+/// type not given yet, at its returns step (work not finished, no contradiction).
+fn not_given_yet() -> atlas_api::SaveFault {
+    atlas_api::SaveFault {
+        function: Some(named("sceTinyPassesSecond")),
+        name: Some("sceTinyPassesSecond".into()),
+        step: Some("returns".into()),
+        position: None,
+        code: "missing-returns".into(),
+        message: "a return type is required. ⚠ The type is a choice".into(),
+        unfinished: true,
+    }
+}
+
 /// tiny's recording with its save refusing libSceTiny's names file for sceTinyPassesSecond's
 /// name step, as atlas-app's report says it, the edit it was refused for at `edit` of Undo's list.
 fn refusing(edit: Option<usize>) -> atlas_fake::Recording {
+    refusing_for(edit, contradiction())
+}
+
+/// [`refusing`] for `fault`.
+fn refusing_for(edit: Option<usize>, fault: atlas_api::SaveFault) -> atlas_fake::Recording {
     let mut r = Fake::tiny().recording().clone();
     r.save_refused = vec![atlas_api::FileRefused {
         library: "libSceTiny".into(),
@@ -126,13 +159,7 @@ fn refusing(edit: Option<usize>) -> atlas_fake::Recording {
         path: "names/libSceTiny.yaml".into(),
         why: "not saved names/libSceTiny.yaml: 1 contradiction(s)".into(),
         changed_on_disk: false,
-        faults: vec![atlas_api::SaveFault {
-            function: Some(named("sceTinyPassesSecond")),
-            step: Some("name".into()),
-            position: None,
-            code: "missing-returns".into(),
-            message: "a return type is required".into(),
-        }],
+        faults: vec![fault],
         edit,
     }];
     r
@@ -219,7 +246,7 @@ fn a_save_writes_what_passes_and_names_the_file_it_refused() {
     assert!(has(&h, &format!("✗ {}", part.edits[1].0)));
     assert!(h
         .query_all_by_label_contains(
-            "names/libSceTiny.yaml was not written: a return type is required."
+            "names/libSceTiny.yaml was not written: nothing in the measurements is AAAAAAAAAAA"
         )
         .next()
         .is_some());
@@ -370,4 +397,150 @@ fn a_file_changed_on_disk_is_written_over_only_when_asked() {
     h.run_steps(4);
     assert_eq!(1, undo_list(&h).len());
     assert!(unsaved(&h) > 0);
+}
+
+// --- a function not finished: work left, not a contradiction ----------------------------------
+
+/// A save refused only for a step not done (sceTinyPassesSecond named before its return type) is
+/// said as work left: the function is not finished, its return type is the next step, the edit is
+/// kept unsaved, with the way to that step by name, which opens it. No check code, no "conflicts",
+/// no ✗. The control: the same save refused for a contradiction says why the file was not
+/// written, as before, and none of that.
+#[test]
+fn a_save_refused_for_a_step_not_done_says_what_is_left() {
+    let go = atlas_ui::words::go_to_part(&not_given_yet());
+    assert_eq!("Go to its return type", go);
+    let mut h = one_edit_of(refusing_for(Some(0), not_given_yet()));
+    save_all(&mut h);
+    let said = "sceTinyPassesSecond is not finished: its return type is the next step. Your edit \
+                is kept, unsaved; names/libSceTiny.yaml is written once the function's steps are \
+                done.";
+    assert!(
+        h.query_all_by_label_contains(said).next().is_some(),
+        "the card does not say what is left"
+    );
+    for not in ["missing-returns", "conflicts with", "was not written", "✗"] {
+        assert!(
+            h.query_all_by_label_contains(not).next().is_none(),
+            "the card says {not:?}"
+        );
+    }
+    assert!(!is_button(&h, atlas_ui::words::GO_TO_IT));
+    button(&mut h, &go);
+    let f = named("sceTinyPassesSecond");
+    assert_eq!(h.state().sel.function.as_ref(), Some(&f));
+    let steps = h
+        .state()
+        .atlas
+        .steps(h.state().atlas.revision(), &f)
+        .expect("its steps");
+    let at = steps.steps.iter().position(|s| s.kind == "returns");
+    assert!(at.is_some(), "tiny has no returns step");
+    assert_eq!(h.state().sel.step, at, "not at the returns step");
+    assert_eq!(1, unsaved(&h), "the edit was not kept");
+
+    // Control: a contradiction is said as one.
+    let mut h = one_edit_of(refusing(Some(0)));
+    save_all(&mut h);
+    assert!(h
+        .query_all_by_label_contains("names/libSceTiny.yaml was not written: nothing in the")
+        .next()
+        .is_some());
+    assert!(h
+        .query_all_by_label_contains("is not finished")
+        .next()
+        .is_none());
+    assert!(is_button(&h, atlas_ui::words::GO_TO_IT));
+    assert!(!is_button(&h, &go));
+}
+
+/// tiny's sceTinyPassesSecond named from its step over `r`: one unsaved edit.
+fn one_edit_of(r: atlas_fake::Recording) -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.show_tab(Tab::Code);
+    app.sel.function = Some(named("sceTinyPassesSecond"));
+    let mut h = support::harness_of(app);
+    h.run_steps(6);
+    h.state_mut().show_tab(Tab::Steps);
+    h.run_steps(4);
+    button(&mut h, "Accept sceTinyPassesSecond");
+    h
+}
+
+/// tiny with sceTinyPassesSecond's result saying its library is not written now, for `fault`,
+/// in the generator's words.
+fn not_written_for(fault: atlas_api::SaveFault) -> H {
+    let mut r = Fake::tiny().recording().clone();
+    let f = named("sceTinyPassesSecond");
+    let why = format!(
+        "names/libSceTiny.yaml conflicts with measured/libSceTiny.json: \
+         functions.sceTinyPassesSecond: {}: {}",
+        fault.code, fault.message
+    );
+    for (g, result) in r.results.iter_mut() {
+        if *g == f {
+            let result = result.as_mut().expect("tiny's result");
+            result.written.header = Some(why.clone());
+            result.written.manual = Some(why.clone());
+            result.written.faults = vec![fault.clone()];
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.sel.function = Some(f);
+    let mut h = support::harness_of(app);
+    h.run_steps(6);
+    h.state_mut().show_tab(Tab::Steps);
+    h.run_steps(4);
+    h
+}
+
+/// The result panel, where its library is not written now only for a step not done, says so in
+/// plain words, with the link to that step, which opens it; no "Not written now", no check code.
+/// The control: for a contradiction it says "Not written now" and the generator's words, as
+/// before, and offers no such link.
+#[test]
+fn the_result_panel_says_a_function_not_finished_and_opens_its_step() {
+    let mut h = not_written_for(not_given_yet());
+    assert!(
+        h.query_all_by_label_contains(
+            "sceTinyPassesSecond is not finished: its return type is the next step."
+        )
+        .next()
+        .is_some(),
+        "the panel does not say what is left"
+    );
+    for not in ["Not written now", "missing-returns", "conflicts with"] {
+        assert!(
+            h.query_all_by_label_contains(not).next().is_none(),
+            "the panel says {not:?}"
+        );
+    }
+    h.state_mut().sel.step = Some(0);
+    h.run_steps(4);
+    button(&mut h, "Go to its return type");
+    let f = named("sceTinyPassesSecond");
+    let steps = h
+        .state()
+        .atlas
+        .steps(h.state().atlas.revision(), &f)
+        .expect("its steps");
+    let at = steps.steps.iter().position(|s| s.kind == "returns");
+    assert!(at.is_some() && at != Some(0), "tiny's returns step");
+    assert_eq!(h.state().sel.step, at, "the link did not open the step");
+
+    // Control: a contradiction is said as one, as the generator words it.
+    let h = not_written_for(contradiction());
+    assert!(h
+        .query_all_by_label_contains("Not written now: names/libSceTiny.yaml conflicts with")
+        .next()
+        .is_some());
+    assert!(h
+        .query_all_by_label_contains("nothing in the measurements is AAAAAAAAAAA")
+        .next()
+        .is_some());
+    assert!(h
+        .query_all_by_label_contains("is not finished")
+        .next()
+        .is_none());
+    assert!(!is_button(&h, "Go to its return type"));
 }

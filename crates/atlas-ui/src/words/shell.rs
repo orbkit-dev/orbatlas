@@ -107,6 +107,94 @@ pub fn not_written(r: &atlas_api::FileRefused) -> String {
     format!("{file} was not written: {why}.")
 }
 
+/// The fault to say where every fault a refusal is for says only that a part is not given yet
+/// (a step not done): the first, the work left, not a contradiction. `None` where there is none,
+/// or where one contradicts the measurement: that is said as a contradiction.
+pub fn unfinished(faults: &[atlas_api::SaveFault]) -> Option<&atlas_api::SaveFault> {
+    if faults.iter().all(|f| f.unfinished) {
+        faults.first()
+    } else {
+        None
+    }
+}
+
+/// The part a step not done gives, as a sentence names it: `its return type`, `argument 2's
+/// type`.
+fn part_left(f: &atlas_api::SaveFault) -> String {
+    match (f.step.as_deref(), f.position) {
+        (Some("returns"), _) => "its return type".into(),
+        (Some("param"), Some(p)) => format!("{}'s type", super::argument(p)),
+        (Some("param"), None) => "an argument's type".into(),
+        (Some("name"), _) => "its name".into(),
+        (Some(k), _) => format!("its {} step", k.replace('_', " ")),
+        (None, _) => "a step".into(),
+    }
+}
+
+/// `sceTinyPassesSecond is not finished: its return type is the next step.`, and how many more
+/// functions are not finished where `faults` names others.
+pub fn not_finished(f: &atlas_api::SaveFault, faults: &[atlas_api::SaveFault]) -> String {
+    let name = f
+        .name
+        .clone()
+        .or_else(|| f.function.as_ref().map(|g| g.function.clone()))
+        .unwrap_or_else(|| "A function".into());
+    let mut said = format!("{name} is not finished: {} is the next step.", part_left(f));
+    let mut others: Vec<&atlas_api::FunctionId> = faults
+        .iter()
+        .filter_map(|g| g.function.as_ref())
+        .filter(|g| Some(*g) != f.function.as_ref())
+        .collect();
+    others.sort();
+    others.dedup();
+    match others.len() {
+        0 => {}
+        1 => said.push_str(" 1 more function is not finished either."),
+        n => said.push_str(&format!(" {n} more functions are not finished either.")),
+    }
+    said
+}
+
+/// The link that opens the step not done: `Go to its return type`.
+pub fn go_to_part(f: &atlas_api::SaveFault) -> String {
+    format!("Go to {}", part_left(f))
+}
+
+/// What a save says of a file refused only for work not finished (no contradiction): the
+/// function, its next step, and that the edits stay, unsaved, until it is done.
+pub fn not_written_unfinished(
+    r: &atlas_api::FileRefused,
+    f: &atlas_api::SaveFault,
+    edits: usize,
+) -> String {
+    let file = match (&r.platform, r.file.as_str()) {
+        (Some(p), "names") => format!("names/{p}/{}.yaml", r.library),
+        _ => file_named(&r.library, &r.file),
+    };
+    let kept = if edits == 1 {
+        "Your edit is kept, unsaved"
+    } else {
+        "Your edits are kept, unsaved"
+    };
+    format!(
+        "{} {kept}; {file} is written once the function's steps are done.",
+        not_finished(f, &r.faults)
+    )
+}
+
+/// What the result panel says where its library is not written now only for work not finished:
+/// `what` (`libSceTiny.h`, `its manual page`) is written once the function's steps are done.
+pub fn written_once_finished(
+    f: &atlas_api::SaveFault,
+    faults: &[atlas_api::SaveFault],
+    what: &str,
+) -> String {
+    format!(
+        "{} {what} is written once the function's steps are done; what you entered is kept.",
+        not_finished(f, faults)
+    )
+}
+
 /// What Undo takes back first where the edit a file was refused for is not the last (Undo is
 /// linear, docs/ui/redesign.md 11.6): `Undo takes back "Argument 2 is const char *to" first; that
 /// edit is 2 back.`

@@ -48,6 +48,33 @@ pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> Sizes {
     }
 }
 
+/// The codes of [`check`]'s faults that say a part of an entry is not given yet (its step is not
+/// done), not that what is given contradicts the measurement: a return type, a parameter's type.
+pub const NOT_GIVEN_YET: &[&str] = &["missing-returns", "missing-type"];
+
+/// Whether a fault of `code` says only that a part is not given yet ([`NOT_GIVEN_YET`]).
+pub fn not_given_yet(code: &str) -> bool {
+    NOT_GIVEN_YET.contains(&code)
+}
+
+/// Why an entry needs a return type: it is a choice either way, and where the measurement
+/// establishes the return's width (`record`), that width bounds the type chosen.
+fn missing_returns(record: Option<&Function>) -> String {
+    let held = match record.and_then(crate::measured::measured_return) {
+        Some((MeasuredReturn::Bits(bits), _)) => {
+            format!("the measured return is {bits} bits wide, and the type is held to that width")
+        }
+        Some((MeasuredReturn::Address, _)) => {
+            "the measured return is an address, and the type is held to a pointer".to_string()
+        }
+        None => "no measurement here establishes its width".to_string(),
+    };
+    format!(
+        "a return type is required. ⚠ The type is a choice, and the generated header says so; \
+         {held}. Leaving it out would make the generator choose instead"
+    )
+}
+
 pub(super) fn check_functions(
     f: &mut Faults,
     names: &Map<String, Value>,
@@ -86,6 +113,15 @@ pub(super) fn check_functions(
                 ),
             );
         }
+        // ⚠ The link between a name and a measurement is a hash, not a lookup. This is also what
+        // makes `unmeasured: true` honest: it says "this NID is not in the measurements", not "I
+        // could not find it".
+        let nid = is_ident(name).then(|| nid(name));
+        let record = nid
+            .as_deref()
+            .and_then(|n| measured["functions"].get(n))
+            .filter(|r| r.is_object())
+            .map(|r| r.function().into_owned());
         match entry.get("returns").and_then(Value::as_str) {
             Some(r) if !r.trim().is_empty() => {
                 if type_size(r, sizes).is_none() && r.trim() != "void" {
@@ -99,20 +135,10 @@ pub(super) fn check_functions(
             _ => f.add(
                 format!("{at}.returns"),
                 "missing-returns",
-                "a return type is required. ⚠ Nothing here measures it, so it is a choice and the \
-                 generated header says so; leaving it out would make the generator choose instead",
+                missing_returns(record.as_ref()),
             ),
         }
 
-        // ⚠ The link between a name and a measurement is a hash, not a lookup. This is also what
-        // makes `unmeasured: true` honest: it says "this NID is not in the measurements", not "I
-        // could not find it".
-        let nid = is_ident(name).then(|| nid(name));
-        let record = nid
-            .as_deref()
-            .and_then(|n| measured["functions"].get(n))
-            .filter(|r| r.is_object())
-            .map(|r| r.function().into_owned());
         let shown = nid.as_deref().unwrap_or("no NID");
         if entry.get("unmeasured") == Some(&Value::Bool(true)) {
             if record.is_some() {

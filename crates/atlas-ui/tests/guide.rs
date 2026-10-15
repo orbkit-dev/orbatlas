@@ -1056,6 +1056,59 @@ fn s_name_it() -> H {
     h
 }
 
+/// A function named before its return type: its library is not written now, said as work not
+/// finished in the result panel; a save refuses names/ for it, as atlas-app's report says it
+/// (planted over tiny's answers).
+fn s_not_finished_result() -> H {
+    let f = named("sceTinyPassesSecond");
+    let fault = atlas_api::SaveFault {
+        function: Some(f.clone()),
+        name: Some("sceTinyPassesSecond".into()),
+        step: Some("returns".into()),
+        position: None,
+        code: "missing-returns".into(),
+        message: "a return type is required".into(),
+        unfinished: true,
+    };
+    let mut r = tiny().recording().clone();
+    // What the result says once the name is taken: the after-preview of the name's edit.
+    for (e, p) in r.edit_previews.iter_mut() {
+        if let (atlas_api::Edit::FunctionName { function, .. }, Ok(p)) = (e, p.as_mut()) {
+            if *function == f {
+                let why = "names/libSceTiny.yaml conflicts with measured/libSceTiny.json";
+                p.after.written = atlas_api::Written {
+                    header: Some(why.into()),
+                    manual: Some(why.into()),
+                    when_applied: false,
+                    faults: vec![fault.clone()],
+                };
+            }
+        }
+    }
+    r.save_refused = vec![atlas_api::FileRefused {
+        library: "libSceTiny".into(),
+        file: "names".into(),
+        platform: None,
+        path: "names/libSceTiny.yaml".into(),
+        why: "not saved names/libSceTiny.yaml".into(),
+        changed_on_disk: false,
+        faults: vec![fault],
+        edit: Some(0),
+    }];
+    let mut h = window(Fake::new(r), Some(f));
+    show(&mut h, Tab::Steps);
+    button(&mut h, "Accept sceTinyPassesSecond");
+    h
+}
+
+/// [`s_not_finished_result`], then saved: the save refuses names/ for the step not done.
+fn s_not_finished() -> H {
+    let mut h = s_not_finished_result();
+    support::command(&mut h, "Save");
+    h.run_steps(4);
+    h
+}
+
 fn s_quit() -> H {
     let mut h = s_steps_take();
     button(&mut h, "Accept sceTinyPassesSecond");
@@ -1190,6 +1243,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("review-committed", s_review_committed),
     ("unsaved", s_unsaved),
     ("discard", s_discard),
+    ("not-finished-result", s_not_finished_result),
+    ("not-finished", s_not_finished),
     ("quit", s_quit),
     ("cannot-show", s_cannot_show),
     ("no-match", s_no_match),

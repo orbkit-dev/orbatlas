@@ -434,17 +434,48 @@ impl AtlasUi {
             return run;
         };
         let title = words::saved_of(report.saved(), report.edits.len());
+        // Every file refused only for work not finished (a step not done, no contradiction): said
+        // as the work left, in plain ink, with the way to the step.
+        let unfinished: Vec<Option<&atlas_api::SaveFault>> = report
+            .refused
+            .iter()
+            .map(|r| {
+                (!r.changed_on_disk)
+                    .then(|| words::unfinished(&r.faults))
+                    .flatten()
+            })
+            .collect();
+        let only_unfinished = unfinished.iter().all(Option::is_some);
+        let kept = part.edits.iter().filter(|(_, saved)| !*saved).count();
         let lines: Vec<AskLine<'_>> = part
             .edits
             .iter()
             .map(|(w, saved)| AskLine {
                 words: w,
-                ink: if *saved { Ink::GreenSoft } else { Ink::RedSoft },
-                mark: Some(if *saved { "✓" } else { "✗" }),
+                ink: match (*saved, only_unfinished) {
+                    (true, _) => Ink::GreenSoft,
+                    (false, true) => Ink::Soft,
+                    (false, false) => Ink::RedSoft,
+                },
+                mark: Some(match (*saved, only_unfinished) {
+                    (true, _) => "✓",
+                    (false, true) => "·",
+                    (false, false) => "✗",
+                }),
             })
             .collect();
-        let mut body: Vec<String> = report.refused.iter().map(words::not_written).collect();
-        body.push(words::SAVED_PARTLY_AFTER.to_string());
+        let mut body: Vec<String> = report
+            .refused
+            .iter()
+            .zip(&unfinished)
+            .map(|(r, u)| match u {
+                Some(f) => words::not_written_unfinished(r, f, kept),
+                None => words::not_written(r),
+            })
+            .collect();
+        if !only_unfinished {
+            body.push(words::SAVED_PARTLY_AFTER.to_string());
+        }
         if let Some(k) = first.edit.filter(|k| *k > 0) {
             if let Some(last) = self.done.last() {
                 body.push(words::undo_first(&last.words, k));
@@ -452,6 +483,11 @@ impl AtlasUi {
         }
         let body = body.join(" ");
         let go = first.faults.iter().find(|f| f.function.is_some()).cloned();
+        // Work not finished goes to its step by name (`Go to its return type`).
+        let go_label = match unfinished.first().copied().flatten() {
+            Some(f) => words::go_to_part(f),
+            None => words::GO_TO_IT.to_string(),
+        };
         // A file changed on disk since it was read: written over only when the person says so,
         // by the save's own confirmation (`Save { confirmed }`).
         let theirs: Vec<String> = report
@@ -463,7 +499,7 @@ impl AtlasUi {
         let mut row = Vec::new();
         if go.is_some() {
             row.push(AskButton {
-                label: words::GO_TO_IT,
+                label: &go_label,
                 kind: ButtonKind::Primary,
                 hint: Some("Enter"),
             });
@@ -492,6 +528,11 @@ impl AtlasUi {
             });
         }
         let rows = [row];
+        let look = if only_unfinished {
+            AskLook::Plain
+        } else {
+            AskLook::Warn
+        };
         let width = UNSAVED_WIDTH.min(save.right() - 16.0);
         let at = egui::pos2(save.right() - width, save.bottom() + 8.0);
         let r = egui::Area::new(Id::new("saved-partly"))
@@ -500,7 +541,7 @@ impl AtlasUi {
             .show(ctx, |ui| {
                 backed(ui, |ui| {
                     ui.set_width(width);
-                    AskCard::new(AskLook::Warn, &title)
+                    AskCard::new(look, &title)
                         .lines(&lines)
                         .after(Some(&body))
                         .rows(&rows)
@@ -515,7 +556,7 @@ impl AtlasUi {
             )
         });
         let pressed = r.inner.button.map(|(_, k)| rows[0][k].label);
-        if enter || pressed == Some(words::GO_TO_IT) {
+        if enter || (go.is_some() && pressed == Some(go_label.as_str())) {
             if let Some(f) = go.as_ref() {
                 self.go_to_fault(f);
             }
@@ -539,20 +580,33 @@ impl AtlasUi {
     /// The step a contradiction is fixed at, opened (ATL-62's Go to it): its function, and the
     /// step of its kind and position where its steps are read.
     fn go_to_fault(&mut self, f: &atlas_api::SaveFault) {
-        let Some(function) = f.function.clone() else {
-            return;
-        };
-        let steps = self.atlas.steps(self.atlas.revision(), &function).ok();
-        self.sel.step = steps.and_then(|s| {
-            s.steps.iter().position(|x| {
-                Some(x.kind.as_str()) == f.step.as_deref()
-                    && (f.position.is_none() || x.position == f.position)
-            })
-        });
-        self.sel.function = Some(function);
-        self.sel.show_steps = true;
-        self.workspace = Workspace::Functions;
+        if open_fault(&*self.atlas, &mut self.sel, f) {
+            self.workspace = Workspace::Functions;
+        }
     }
+}
+
+/// The step a fault is fixed at selected: its function, and the step of its kind and position
+/// where its steps are read; whether it names a function. The one way there, from the save's
+/// card and from the result panel alike.
+pub(crate) fn open_fault(
+    atlas: &dyn atlas_api::Atlas,
+    sel: &mut Selection,
+    f: &atlas_api::SaveFault,
+) -> bool {
+    let Some(function) = f.function.clone() else {
+        return false;
+    };
+    let steps = atlas.steps(atlas.revision(), &function).ok();
+    sel.step = steps.and_then(|s| {
+        s.steps.iter().position(|x| {
+            Some(x.kind.as_str()) == f.step.as_deref()
+                && (f.position.is_none() || x.position == f.position)
+        })
+    });
+    sel.function = Some(function);
+    sel.show_steps = true;
+    true
 }
 
 /// What was pressed over the columns.

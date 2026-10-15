@@ -45,8 +45,8 @@ and Esc all keep the edits.
 
 A save writes every file whose check passes, and names each file it refuses, under **Save**
 where it was pressed: how many edits were written (*1 of 2 edits saved*), each edit marked written
-(✓) or not (✗), and why the file was not written (*names/libSceTiny.yaml was not written: a return
-type is required.*). One refused file never holds the others back. The edits of the file refused
+(✓) or not (✗), and why the file was not written: what in it contradicts the measurement
+(*names/libSceTiny.yaml was not written: …*). One refused file never holds the others back. The edits of the file refused
 stay in the unsaved list, in their order; the others are written and gone from it.
 
 - **Go to it** (Enter) opens the step its contradiction is fixed at.
@@ -54,6 +54,33 @@ stay in the unsaved list, in their order; the others are written and gone from i
   takes edits back the last first, and never in another order: where that edit is not the last,
   the card says what Undo takes back first, and offers **Undo the last edit**.
 - Esc puts it away.
+
+### A function not finished yet
+
+A file is written only once its check passes, and a function's entry needs its steps done: a
+name alone, with no return type yet, is not an entry the header can be made from. That is work
+not finished, not a mistake, and it is said so, in plain ink, from the moment the function is
+named.
+
+![The result panel, after naming sceTinyPassesSecond: it is not finished, its return type is the next step, with Go to its return type](img/not-finished-result.png)
+
+Under the result: *sceTinyPassesSecond is not finished: its return type is the next step.
+libSceTiny.h is written once the function's steps are done; what you entered is kept.* **Go to its
+return type** opens that step.
+
+![0 of 1 edit saved: sceTinyPassesSecond is not finished, your edit is kept, unsaved, with Go to its return type and Undo that edit](img/not-finished.png)
+
+A save pressed then writes every other file and keeps that one's edits, unsaved:
+*sceTinyPassesSecond is not finished: its return type is the next step. Your edit is kept, unsaved;
+names/libSceTiny.yaml is written once the function's steps are done.* **Go to its return type**
+(Enter) opens the step; **Undo that edit** takes the name back. Once the step is done, Save writes
+the file.
+
+A part not given yet is a step not done: the return type, an argument's type. Anything else check
+refuses contradicts what is measured, and is said as above, with why (and, under the result, *Not
+written now:* and the check's words).
+
+### Changed on disk, or not saved at all
 
 A file that changed on disk since it was read (another program wrote it, or a checkout) is not
 written over unasked: it is named the same way, and its edits stay. **Write mine over it** saves

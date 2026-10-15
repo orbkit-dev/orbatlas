@@ -136,17 +136,25 @@ pub struct FileRefused {
     pub edit: Option<usize>,
 }
 
-/// A contradiction a save was refused for, and the step it is fixed at.
+/// A fault a save was refused for (a contradiction, or a part not given yet), and the step it is
+/// fixed at.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveFault {
     /// The function whose entry holds it, where one does.
     pub function: Option<crate::FunctionId>,
+    /// That function's name as its entry writes it, where one does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Its step's kind (`arity`, `param`) and an argument's position (from 0).
     pub step: Option<String>,
     pub position: Option<usize>,
     /// check's code (`fewer-than-the-floor`) and its own words.
     pub code: String,
     pub message: String,
+    /// It says only that a part is not given yet, its step not done (`missing-returns`), not that
+    /// what is given contradicts the measurement (atlas-choices' `not_given_yet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unfinished: bool,
 }
 
 #[cfg(test)]

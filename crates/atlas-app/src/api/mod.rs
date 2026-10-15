@@ -1448,24 +1448,8 @@ impl App {
                     let changed = saved.changed_on_disk.contains(path);
                     // check's contradictions in a names file, each with where it is fixed.
                     let faults = if file == crate::FileOf::Names && !changed {
-                        self.on(&library, |wb| Ok(wb.save_faults()))
+                        self.on(&library, |wb| Ok(wb.api_faults()))
                             .unwrap_or_default()
-                            .into_iter()
-                            .map(|f| atlas_api::SaveFault {
-                                function: f.nid.map(|n| FunctionId {
-                                    library: f.library.clone(),
-                                    function: n,
-                                }),
-                                step: f.step.and_then(|k| {
-                                    serde_json::to_value(k)
-                                        .ok()
-                                        .and_then(|v| v.as_str().map(str::to_string))
-                                }),
-                                position: f.position,
-                                code: f.code,
-                                message: f.message,
-                            })
-                            .collect()
                     } else {
                         Vec::new()
                     };

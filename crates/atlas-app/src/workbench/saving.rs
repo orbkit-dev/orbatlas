@@ -110,15 +110,13 @@ impl Workbench {
                         None,
                     ),
                 };
-                let function = nid.as_deref().map_or_else(
-                    || f.at.clone(),
-                    |n| {
-                        entry(n)
-                            .and_then(|e| e["function"].as_str())
-                            .unwrap_or(n)
-                            .to_string()
-                    },
-                );
+                let name = nid.as_deref().map(|n| {
+                    entry(n)
+                        .and_then(|e| e["function"].as_str())
+                        .unwrap_or(n)
+                        .to_string()
+                });
+                let function = name.clone().unwrap_or_else(|| f.at.clone());
                 let what = match (step, position) {
                     (Some(Kind::Param), Some(p)) => format!("arg {p}"),
                     (Some(k), _) => serde_json::to_value(k)
@@ -131,11 +129,37 @@ impl Workbench {
                     library: library.clone(),
                     label: format!("{function} · {what}"),
                     nid,
+                    name,
                     step,
                     position,
                     code: f.code.to_string(),
                     message: f.message.clone(),
+                    unfinished: atlas_choices::names::not_given_yet(f.code),
                 }
+            })
+            .collect()
+    }
+
+    /// [`Self::save_faults`] as the API carries them: each with its function, its step's kind,
+    /// and whether it says only that a part is not given yet.
+    pub(crate) fn api_faults(&self) -> Vec<atlas_api::SaveFault> {
+        self.save_faults()
+            .into_iter()
+            .map(|f| atlas_api::SaveFault {
+                function: f.nid.map(|n| atlas_api::FunctionId {
+                    library: f.library.clone(),
+                    function: n,
+                }),
+                name: f.name,
+                step: f.step.and_then(|k| {
+                    serde_json::to_value(k)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_string))
+                }),
+                position: f.position,
+                code: f.code,
+                message: f.message,
+                unfinished: f.unfinished,
             })
             .collect()
     }

@@ -220,6 +220,7 @@ fn written(v: crate::preview::Verdict) -> Written {
         header: v.headers.err(),
         manual: v.pages.err(),
         when_applied: false,
+        faults: Vec::new(),
     }
 }
 
@@ -254,7 +255,8 @@ impl App {
         self.on_function(&f.library, &f.function, |_| Ok(()))?;
         let (lib, nid) = (f.library.as_str(), f.function.as_str());
         let mandoc = self.mandoc()?.0;
-        let (block, page, now) = self.with_preview(|p, g| {
+        let checked = tried.is_none();
+        let (block, page, mut now) = self.with_preview(|p, g| {
             let now = match tried {
                 Some(t) => t,
                 None => written(p.verdict(g, lib)),
@@ -262,6 +264,11 @@ impl App {
             (p.header_block(g, lib, nid), p.page_alone(g, lib, nid), now)
         })?;
         self.on_function(lib, nid, |wb| {
+            // Where the header is refused, the check's faults it is refused for, with where each
+            // is fixed: a part not given yet is told from a contradiction (the save's own).
+            if checked && now.header.is_some() {
+                now.faults = wb.api_faults();
+            }
             // ATL-55.12b: what progress counts open of it, what the status line says it waits on.
             let open = wb
                 .function_progress(nid)

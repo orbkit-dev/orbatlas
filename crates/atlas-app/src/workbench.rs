@@ -661,18 +661,23 @@ pub struct Saved {
     pub faults: Vec<SaveFault>,
 }
 
-/// A contradiction a save was refused for, and where it is fixed: the function and its step.
+/// A fault a save was refused for (a contradiction, or a part not given yet), and where it is
+/// fixed: the function and its step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SaveFault {
     pub library: String,
     /// The function's NID, where the contradiction is in a function's entry.
     pub nid: Option<String>,
+    /// That function's name as its entry writes it.
+    pub name: Option<String>,
     /// `sceKernelUnlink · doc`.
     pub label: String,
     pub step: Option<crate::steps::Kind>,
     pub position: Option<usize>,
     pub code: String,
     pub message: String,
+    /// It says only that a part is not given yet ([`atlas_choices::names::not_given_yet`]).
+    pub unfinished: bool,
 }
 
 /// What a discard did: the names files whose unsaved edits were dropped, and a sentence.

@@ -125,6 +125,33 @@ fn a_save_writes_what_passes_and_keeps_the_edits_of_a_file_it_refused() {
     );
     // Named with no return type: check refuses names/ (missing-returns).
     let planted = std::fs::read_to_string(&names).expect("names");
+    // The result says so before Save: the header is not written now, for the return type not
+    // given yet, at the function's returns step, work not finished, not a contradiction.
+    let written = app
+        .result(app.revision(), &function())
+        .expect("the result")
+        .written;
+    assert!(written.header.is_some(), "the header is written");
+    assert_eq!(
+        vec![(
+            Some(function()),
+            Some(tiny::TINY_FUNCTION),
+            Some("returns"),
+            "missing-returns",
+            true
+        )],
+        written
+            .faults
+            .iter()
+            .map(|f| (
+                f.function.clone(),
+                f.name.as_deref(),
+                f.step.as_deref(),
+                f.code.as_str(),
+                f.unfinished
+            ))
+            .collect::<Vec<_>>()
+    );
 
     let before = app.revision();
     apply(&mut app, Edit::Save { confirmed: vec![] });
@@ -165,13 +192,15 @@ fn a_save_writes_what_passes_and_keeps_the_edits_of_a_file_it_refused() {
     // Its contradiction, with where it is fixed: the function's return type.
     let fault = refused.faults.first().expect("a contradiction");
     assert_eq!(
-        (Some(function()), Some("returns"), "missing-returns"),
+        (Some(function()), Some("returns"), "missing-returns", true),
         (
             fault.function.clone(),
             fault.step.as_deref(),
-            fault.code.as_str()
+            fault.code.as_str(),
+            fault.unfinished
         )
     );
+    assert_eq!(Some(tiny::TINY_FUNCTION), fault.name.as_deref());
     assert!(
         names.ends_with(&refused.path),
         "{} is not {}",
@@ -189,6 +218,16 @@ fn a_save_writes_what_passes_and_keeps_the_edits_of_a_file_it_refused() {
     assert!(std::fs::read_to_string(&annotations)
         .expect("annotations")
         .contains("kept_local"));
+    // Control: with the name taken back the header is written, and no fault is said.
+    let written = app
+        .result(app.revision(), &function())
+        .expect("the result")
+        .written;
+    assert_eq!(
+        (None, 0),
+        (written.header.as_deref(), written.faults.len()),
+        "{written:?}"
+    );
 
     // Control: with nothing check refuses, the save writes everything and nothing is left to
     // undo.

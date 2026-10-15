@@ -647,12 +647,64 @@ fn test_a_structure_declared_in_this_file_can_size_a_by_value_parameter() {
     assert_eq!(Some(96), type_size("SceImeParam", &sizes));
 }
 
-/// Nothing measures a return type, so it is a choice the person has to make.
+/// A return type is a choice the person has to make, whatever bounds it.
 #[test]
 fn test_a_missing_return_type_is_refused() {
     let mut doc = real_names();
     obj(function(&mut doc, "sceImeClose")).remove("returns");
     reject(&doc, "missing-returns", &measured(), None);
+}
+
+/// The missing return type's words say what the measurement establishes of it: sceImeClose's
+/// every ret follows a 32-bit write, so the type is a choice held to 32 bits, never "nothing
+/// measures it". The control: with its returns measured away, the words say nothing establishes
+/// the width.
+#[test]
+fn test_a_missing_return_type_says_the_width_measured() {
+    let mut doc = real_names();
+    obj(function(&mut doc, "sceImeClose")).remove("returns");
+    let said = |m: &Value| {
+        check(&doc, m)
+            .into_iter()
+            .find(|f| f.code == "missing-returns")
+            .map(|f| f.message)
+            .expect("missing-returns")
+    };
+    let measured_width = said(&measured());
+    assert!(
+        measured_width.contains("the measured return is 32 bits wide")
+            && measured_width.contains("is a choice")
+            && !measured_width.contains("establishes its width"),
+        "{measured_width}"
+    );
+    let mut none = measured();
+    none["functions"][nid("sceImeClose")]["returns"] = Value::Null;
+    let unmeasured = said(&none);
+    assert!(
+        unmeasured.contains("no measurement here establishes its width")
+            && !unmeasured.contains("bits wide"),
+        "control: {unmeasured}"
+    );
+}
+
+/// A fault that says a part is not given yet is told from one that contradicts the measurement:
+/// a missing return type is not given yet; the control, a return type of the wrong width, is a
+/// contradiction.
+#[test]
+fn test_a_part_not_given_yet_is_no_contradiction() {
+    use names::not_given_yet;
+    assert!(not_given_yet("missing-returns") && not_given_yet("missing-type"));
+    let mut doc = real_names();
+    function(&mut doc, "sceImeClose")["returns"] = json!("int64_t");
+    let codes = codes(&doc, &measured());
+    assert!(
+        codes.contains(&"returns-not-the-measured-width"),
+        "{codes:?}"
+    );
+    assert!(
+        codes.iter().all(|c| !not_given_yet(c)),
+        "control: {codes:?}"
+    );
 }
 
 // --- the ellipsis agrees with the measurement -----------------------------------------------------
