@@ -187,6 +187,8 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
     if a.project(at).map_or(0, |p| p.platforms.len()) > 1 {
         q.other_sides = vec![whole[0].clone()];
     }
+    // The functions with a note, every library, as the palette and atlas-cli notes ask.
+    q.notes = true;
     let mut r = replay::ask_queries(&q, a.as_ref());
     drop(a);
     // The functions the spike lists: those it records whole, under the names their C gives.

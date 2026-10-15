@@ -1127,7 +1127,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 58] = [
+    pub const FAMILIES: [&'static str; 59] = [
         "function_name",
         "param",
         "returns",
