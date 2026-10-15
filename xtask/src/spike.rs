@@ -8,6 +8,8 @@
 //!
 //! The project is a scratch copy (`git archive` of the checkout at that commit), so the commands
 //! recorded write the copy's names/ and annotations/, never the clone's; it is removed after.
+//! Before anything is asked, the judgements on the functions recorded whole are put to the spike's
+//! own starting point ([`start`]), so the owner's naming never moves what the spike's tests see.
 
 use std::path::{Path, PathBuf};
 
@@ -81,7 +83,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         home: std::env::var_os("HOME").map(PathBuf::from),
         store_var: Some(store),
     };
-    let recording = record(&locator, &commit);
+    let recording = start(&locator).and_then(|()| record(&locator, &commit));
     std::env::set_current_dir(back).map_err(|e| e.to_string())?;
     drop(scratch);
     let recording = recording?;
@@ -126,6 +128,112 @@ fn open(locator: &atlas_app::commands::Locator) -> Result<Box<dyn Atlas>, String
         atlas_app::settings::Settings::located(),
     )?;
     Ok(Box::new(opened.app))
+}
+
+/// The judgements on the functions recorded whole, as the spike's tests start from them whatever
+/// the owner has judged since (decision-22: no test follows the owner's naming): the spike's
+/// function ready, the others not; no section of a FreeBSD page carried and no page under SEE
+/// ALSO. Made as a person makes them, by atlas-app's commands, and saved into the scratch copy
+/// before anything is recorded; a judgement atlas-app refuses fails the recording.
+fn start(locator: &atlas_app::commands::Locator) -> Result<(), String> {
+    let mut a = open(locator)?;
+    let mut edits = Vec::new();
+    let mut last = Vec::new();
+    for (k, (l, n)) in FUNCTIONS.iter().enumerate() {
+        let function = f(l, n);
+        let wanted = k == 0;
+        let at = a.revision();
+        // A library nothing measures has no steps and takes no judgement (ATL-2.4): nothing of
+        // it to put.
+        let Ok(steps) = a.steps(at, &function) else {
+            continue;
+        };
+        let mut ready = false;
+        let mut listed = Vec::new();
+        let mut arity = None;
+        let params = steps.steps.iter().filter(|s| s.kind == "param").count() as u32;
+        for (step, s) in steps.steps.iter().enumerate() {
+            let open_arity = s.kind == "arity" && wanted && s.state != atlas_api::StepState::Done;
+            if !open_arity && !matches!(s.kind.as_str(), "see_also" | "ready") {
+                continue;
+            }
+            let at_step = atlas_api::StepAt {
+                function: function.clone(),
+                step,
+            };
+            let fill = a
+                .fill_in(at, &at_step)
+                .map_err(|r| format!("{l} {n}'s {} step: {r}", s.kind))?;
+            match s.kind.as_str() {
+                "ready" => ready = fill.ready.unwrap_or(false),
+                "see_also" => listed.extend(fill.see_also.map(|c| c.listed).unwrap_or_default()),
+                _ => arity = fill.arity.map(|c| c.values),
+            }
+        }
+        // The function judged ready settles its count first where the measurement leaves it
+        // open: the arguments its entry names, chosen within the bounds and read at its entry.
+        if let Some(values) = arity {
+            if !values.contains(&params) {
+                return Err(format!(
+                    "{l} {n}: its {params} arguments are not within the measured bounds {values:?}"
+                ));
+            }
+            let entry = a
+                .function_c(at, &function)
+                .map_err(|r| format!("{l} {n}'s C: {r}"))?
+                .address;
+            last.push(Edit::Arity {
+                function: function.clone(),
+                arity: params,
+                source: Source::Reading {
+                    corpus: None,
+                    image: format!("{l}.sprx"),
+                    at: format!("{entry:#x}"),
+                },
+                also: vec![],
+            });
+        }
+        // Not ready first, so nothing of it is taken back from a ready entry; ready last, over
+        // the rest.
+        let judged = Edit::Ready {
+            function: function.clone(),
+            ready: wanted,
+        };
+        if ready && !wanted {
+            edits.push(judged.clone());
+        }
+        if let Ok(carry) = a.carry(at, &function) {
+            for s in carry.sections.iter().filter(|s| s.carried) {
+                edits.push(Edit::Carry {
+                    function: function.clone(),
+                    section: s.section,
+                    carried: false,
+                    chosen: None,
+                });
+            }
+        }
+        for page in listed {
+            edits.push(Edit::SeeAlso {
+                function: function.clone(),
+                page,
+                listed: false,
+            });
+        }
+        if wanted && !ready {
+            last.push(judged);
+        }
+    }
+    edits.extend(last);
+    edits.push(Edit::Save { confirmed: vec![] });
+    for edit in edits {
+        let against = a.revision();
+        a.command(Command {
+            against,
+            edit: edit.clone(),
+        })
+        .map_err(|r| format!("the spike's starting judgement {edit:?} was refused: {r}"))?;
+    }
+    Ok(())
 }
 
 fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Recording, String> {

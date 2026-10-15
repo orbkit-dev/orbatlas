@@ -542,10 +542,18 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     assert_eq!(h.state().workspace, Workspace::Project);
     // ATL-55.13 (docs/ui/redesign.md 12.6), board Project: picked there in selects, the firmware
     // the names are for fixed; the platform a select only where the project holds two (ATL-66.5,
-    // tests/platforms.rs), a line here.
-    assert!(h
-        .query_by_role_and_label(Role::ComboBox, "platform")
-        .is_none());
+    // tests/platforms.rs, whose tiny holds two), a line where it holds one. The spike's project
+    // holds what the owner's does, so the select is held to its count, either way.
+    let platforms = {
+        let a = &h.state().atlas;
+        a.project(a.revision()).expect("a project").platforms.len()
+    };
+    assert_eq!(
+        h.query_by_role_and_label(Role::ComboBox, "platform")
+            .is_some(),
+        platforms > 1,
+        "the platform select over a project of {platforms} platforms"
+    );
     for label in ["SDK level", "compare to"] {
         assert!(
             h.query_by_role_and_label(Role::ComboBox, label).is_some(),

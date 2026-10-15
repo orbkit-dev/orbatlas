@@ -565,14 +565,23 @@ fn every_part_asks_its_source_through_the_one_panel() {
 #[test]
 fn the_step_commands_are_in_the_menus_and_move_the_step() {
     let mut h = harness();
+    // The step shown is the first to do, whichever the names leave it; Next moves to the one
+    // after it.
+    let shown = {
+        let a = &h.state().atlas;
+        let steps = a.steps(a.revision(), &rename()).expect("the steps");
+        let shown = steps.current.expect("sceKernelRename has a step to do");
+        assert!(shown + 1 < steps.steps.len(), "no step after {shown}");
+        shown
+    };
+    assert_eq!(h.state().sel.step, None, "a step jumped to before Next");
     support::command(&mut h, "Next step");
-    // The doc step is next; the one after it is errors.
-    assert_eq!(h.state().sel.step, Some(6));
+    assert_eq!(h.state().sel.step, Some(shown + 1));
     support::command(&mut h, "Evidence for the step");
     assert!(has(&h, atlas_ui::views::evidence::ONLY));
-    // Control: Previous step goes back to the doc, where Next came from.
+    // Control: Previous step goes back to the step shown, where Next came from.
     support::command(&mut h, "Previous step");
-    assert_eq!(h.state().sel.step, Some(5));
+    assert_eq!(h.state().sel.step, Some(shown));
 }
 
 /// ATL-54 AC6, in the result's status line (ATL-55.4): tiny's sceTinyTakesMode waits for exact
