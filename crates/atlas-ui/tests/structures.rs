@@ -172,13 +172,11 @@ fn a_field_s_menu_shapes_it_and_names_it_in_a_panel() {
     right_click(&mut h, "field +0x08");
     button(&mut h, "Name and type it…");
     assert!(has(&h, "Name bytes +8 to +24"));
+    assert!(h.state().panel_rect().is_some(), "no panel drawn");
+    // Owner, 2026-10-15: in the floating window over the columns.
     assert!(
-        h.state().panel_rect().is_some(),
-        "drawn in the evidence's place"
-    );
-    assert!(
-        !has(&h, "for this step: bytes +8 to +24"),
-        "control: no evidence beside it"
+        support::in_panel(&h, "Name bytes +8 to +24"),
+        "not in the floating window"
     );
 }
 

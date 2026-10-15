@@ -1,7 +1,8 @@
 //! ATL-55.5: the shell over atlas-fake, by accessibility label (docs/ui/redesign.md 4). The queue
 //! folds to its rail while a function is worked on, opens by its round button and by Ctrl+L (the
 //! platform's Cmd+L), and by itself once the function is ready; while it is open the evidence is
-//! not drawn. A panel that edits stands in the evidence column's place, never over the page. Each
+//! not drawn. A panel that edits floats in its window over the columns, which stay as they were
+//! (owner, 2026-10-15). Each
 //! workspace of the top bar opens in its columns, and the bar says what is looked at and what is
 //! unsaved. Every check is paired with a control.
 
@@ -146,41 +147,58 @@ fn the_queue_opens_by_itself_when_the_function_becomes_ready() {
 }
 
 #[test]
-fn a_panel_that_edits_stands_in_the_evidence_column() {
+fn a_panel_that_edits_floats_over_the_columns() {
     let mut h = support::harness();
     // The spike's function is ready: its queue is open, the evidence not drawn.
     assert!(h.state().queue.open);
-    let wide = h.state().tab_rect(Tab::Steps).expect("the steps");
+    let before = h.state().tab_rect(Tab::Steps).expect("the steps");
     assert!(h.state().panel_rect().is_none());
+    assert!(support::floating(&h).is_none(), "control: no window yet");
     support::right_click(&mut h, "iVar2");
     button(&mut h, "Rename or retype…");
     h.run_steps(3);
     assert!(h.state().code.editing(), "no panel opened");
-    // The queue folded for it; the panel is the right-hand column, beside the steps.
+    // Owner, 2026-10-15: the panel floats in its window over the columns, which stay as they
+    // were: the queue open, the steps where they were.
     assert!(
-        !h.state().queue.open,
-        "the queue stayed open beside the panel"
+        support::in_panel(&h, "Rename or retype iVar2"),
+        "the panel's title is not in the floating window"
+    );
+    assert!(h.state().queue.open, "the queue folded for the panel");
+    assert_eq!(
+        h.state().tab_rect(Tab::Steps),
+        Some(before),
+        "the columns moved for the panel"
     );
     let panel = support::panel(&h);
-    let steps = h.state().tab_rect(Tab::Steps).expect("the steps");
+    let screen = h.ctx.content_rect();
     assert!(
-        panel.left() >= steps.right(),
-        "{panel:?} is not right of {steps:?}"
+        screen.contains_rect(panel) && panel.width() >= 260.0,
+        "{panel:?} is not a panel's width inside {screen:?}"
     );
-    assert!(!h.state().shown(Tab::Evidence));
-    assert!(h.state().tab_rect(Tab::Evidence).is_none());
-    assert!(
-        support::has_in(&h, panel, "Rename or retype iVar2"),
-        "the panel's title is not in its column"
-    );
-    // No window: nothing is drawn over the steps.
-    assert!(steps.width() > 300.0 && wide.width() > 300.0);
-    // Control: Esc puts it away and the evidence comes back.
+    // Its head says what it is and closes it.
+    assert!(support::in_panel(&h, atlas_ui::words::FLOATING_EDIT));
+    // Control: Esc puts it away, the window with it.
     h.key_press(Key::Escape);
     h.run_steps(4);
     assert!(!h.state().code.editing(), "Esc left the panel");
     assert!(h.state().panel_rect().is_none());
-    assert!(h.state().tab_rect(Tab::Evidence).is_some());
+    assert!(support::floating(&h).is_none(), "Esc left the window");
+}
+
+/// The floating window's ×: the panel closed as its Cancel closes it. The control: the panel is
+/// open until it is pressed.
+#[test]
+fn the_floating_window_s_close_closes_the_panel() {
+    let mut h = support::harness();
+    support::right_click(&mut h, "iVar2");
+    button(&mut h, "Rename or retype…");
+    h.run_steps(3);
+    assert!(h.state().code.editing(), "control: the panel is open");
+    support::panel_button(&h, atlas_ui::blocks::floating::CLOSE).click();
+    h.run_steps(3);
+    assert!(!h.state().code.editing(), "× left the panel open");
+    assert!(support::floating(&h).is_none());
 }
 
 #[test]

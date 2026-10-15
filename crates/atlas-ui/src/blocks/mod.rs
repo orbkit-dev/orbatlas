@@ -7,7 +7,7 @@
 //! (the groups of a workspace's queue, each row with what is left of it, its scope and search);
 //! ATL-55.7's [`CodeView`] (the code, its lines marked, returning what the pointer did),
 //! [`TokenMenu`] (a token's menu in fixed groups), [`HoverCard`] and [`EditPanel`] (the panel that
-//! names or types something of the code, in the evidence column's place); ATL-55.8's [`ManualPage`]
+//! names or types something of the code, in the floating panel); ATL-55.8's [`ManualPage`]
 //! (the manual page section by section, filled in place) and [`FreebsdPage`] (FreeBSD's page on
 //! demand, or the ways on where none matches); ATL-55.10's [`JobRow`] (a long job in the row it
 //! belongs to), [`TallyTable`] (sets and libraries counted), [`InfoCard`] (where something
@@ -17,7 +17,8 @@
 //! that finds anything), [`ShortcutSheet`] (the keys, and where the old menus went),
 //! [`UnsavedList`] and [`AskCard`] (board `Saving`), [`CodeCompare`] and [`CompareList`] (board
 //! `Firmware`); [`Prose`] (a manual page's text with the structure mandoc gives it); ATL-55.14's [`SourcePanel`]
-//! (board `Source`: "How do you know?", in the evidence column's place). Like the
+//! (board `Source`: "How do you know?", in the floating panel); [`FloatingPanel`] (owner,
+//! 2026-10-15: the one window, over every view, every panel that edits is drawn in). Like the
 //! atoms they take plain data, draw from [`crate::theme::Tokens`] alone and return what the person
 //! did; none applies anything, and none names a type of atlas-api.
 
@@ -34,6 +35,7 @@ pub mod evidence;
 pub mod field_table;
 pub mod file_view;
 pub mod firmware_pick;
+pub mod floating;
 pub mod freebsd_page;
 pub mod hover_card;
 pub mod info_card;
@@ -68,6 +70,7 @@ pub use evidence::{EvidenceColumn, EvidenceItem};
 pub use field_table::{FieldRow, FieldTable, RowMark, TableAction};
 pub use file_view::{FileLine, FileView};
 pub use firmware_pick::{FirmwarePick, PickAction, PlatformPick, PlatformPicked};
+pub use floating::{FloatingOutput, FloatingPanel};
 pub use freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, PageRow};
 pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
 pub use info_card::{CardLook, CardOutput, CardPart, InfoCard};

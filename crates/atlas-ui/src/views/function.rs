@@ -4,7 +4,7 @@
 //! proposal, who says so and what the result gets before it is accepted; and every step, a click
 //! jumping to it. What the card cannot hold yet stays under it as its material: FreeBSD's
 //! paragraphs to pull, the pages under SEE ALSO and the values callers pass an argument. The
-//! source of what is typed is the source panel's, in the evidence column (ATL-55.14).
+//! source of what is typed is the source panel's, in the floating panel (ATL-55.14).
 
 use std::collections::BTreeMap;
 
@@ -26,7 +26,7 @@ use crate::theme::{SourceKind, Tokens};
 use crate::{LineAt, Selection};
 
 /// What is typed into the card of one step: each input's text (an error's code and text are two),
-/// and the one source every part of it is set with, its panel in the evidence column (ATL-55.14).
+/// and the one source every part of it is set with, its panel in the floating panel (ATL-55.14).
 pub struct FieldEdit {
     pub at: StepAt,
     pub text: Vec<String>,
@@ -114,7 +114,7 @@ pub struct FunctionView {
     /// ATL-55.11, board `Unnamed`: the name typed for the name step, and the NID it hashes to.
     pub name_hash: Option<(String, Result<String, Refusal>)>,
     /// ATL-85: a type of its own made from the return type step or an argument's: the family
-    /// panel bound to it, in the evidence column, and the step it was opened from.
+    /// panel bound to it, in the floating panel, and the step it was opened from.
     pub own: Option<(StepKey, super::family_panel::FamilyPanel)>,
 }
 
@@ -498,7 +498,7 @@ impl FunctionView {
                         };
                         let asked = self.asked.take();
                         // ATL-55.14: what the source panel asks about, and Enter kept for it
-                        // while it is open in the evidence column.
+                        // while it is open in the floating panel.
                         if let Some(e) = self.editing.as_mut().filter(|e| e.at == fill.at) {
                             let said: Vec<&str> = e
                                 .text
@@ -830,7 +830,7 @@ impl FunctionView {
             .is_some_and(|(k, _)| sel.function.as_ref() == Some(&k.function))
     }
 
-    /// ATL-85: the family panel of a type of its own, in the evidence column: the same panel
+    /// ATL-85: the family panel of a type of its own, in the floating panel: the same panel
     /// Constants makes a family in. Made, the step is done and the card goes on to the next.
     pub fn own_panel(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, sel: &Selection) {
         let Some((key, panel)) = &mut self.own else {
@@ -864,7 +864,17 @@ impl FunctionView {
             || self.point_form.as_ref().is_some_and(SourceChoice::is_open)
     }
 
-    /// The source panel (board `Source`, ATL-55.14) in the evidence column, where one is open:
+    /// The source panels closed, as their Cancel closes them: the floating window's ×.
+    pub fn close_source(&mut self) {
+        if let Some(c) = self.editing.as_mut().and_then(|e| e.form.as_mut()) {
+            c.close();
+        }
+        if let Some(c) = &mut self.point_form {
+            c.close();
+        }
+    }
+
+    /// The source panel (board `Source`, ATL-55.14) in the floating window, where one is open:
     /// the step card's, else the page pointed at's; whether it was drawn.
     pub fn source_panel(&mut self, ui: &mut Ui, atlas: &dyn Atlas, sel: &Selection) -> bool {
         let line = sel.line.as_ref();

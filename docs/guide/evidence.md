@@ -1,7 +1,8 @@
 # The evidence
 
 The evidence is Functions' right-hand column. It shows what the current subject rests on, and is
-not drawn while the queue is open, nor while a panel that edits stands in its place. It never shows a
+not drawn while the queue is open, nor beside Both; a panel that edits floats over it in its own window
+(see [the screen](README.md)), and the evidence stays under it. It never shows a
 conclusion without the measurement or the source behind it.
 
 ![sceTinyTakesPath's name step selected: its declaration's source, and the evidence for the step](img/evidence.png)

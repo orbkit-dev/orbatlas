@@ -642,8 +642,8 @@ fn fields(ui: &mut Ui) -> Option<String> {
 }
 
 /// Shell (board `Main`, ATL-55.5): the top bar and the four columns, with the queue folded to its
-/// rail beside the evidence, then open with the evidence not drawn; and a panel that edits, wider,
-/// in the evidence's place. Each column says what it is.
+/// rail beside the evidence, then open with the evidence not drawn; and where a panel that edits
+/// first floats (owner, 2026-10-15: over the evidence, which stays). Each column says what it is.
 fn shell(ui: &mut Ui) -> Option<String> {
     let t = Tokens::of(ui.ctx());
     let mut did = None;
@@ -663,7 +663,11 @@ fn shell(ui: &mut Ui) -> Option<String> {
             false,
         ),
         ("the queue open: the evidence is not drawn", true, false),
-        ("a panel that edits, in the evidence's place", false, true),
+        (
+            "a panel that edits floats over the evidence, which stays",
+            false,
+            true,
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -693,7 +697,7 @@ fn shell(ui: &mut Ui) -> Option<String> {
                     // Each column says what it is, drawn where the shell laid it out.
                     let c = out.columns;
                     let evidence = if editing {
-                        "a panel that edits"
+                        "evidence for this step, a panel that edits floating over it"
                     } else {
                         "evidence for this step"
                     };

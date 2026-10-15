@@ -1,7 +1,7 @@
 //! Shell (docs/ui/redesign.md 4, 5.4; board `Main`, ATL-55.5): the top bar (orbatlas, the
 //! workspaces, the context line, the unsaved edits, Save and the palette's key) and the four fixed
 //! columns under it: the queue, folded to a 52-point rail while an item is worked on; the material;
-//! the result; the evidence of the current step, or a panel that edits in its place. While the
+//! the result; the evidence of the current step (a panel that edits floats over it). While the
 //! queue is open the evidence column is not drawn: the two never show together. The shell lays
 //! the columns out and returns where each is; the caller draws into them, so a column knows
 //! nothing of another. Like every block it takes plain data and returns what the person did.
@@ -50,8 +50,11 @@ pub struct Columns {
     /// The material; the whole width beside the queue where the workspace has no result column.
     pub material: Rect,
     pub result: Option<Rect>,
-    /// The evidence, or the panel that edits in its place.
+    /// The evidence of the current step.
     pub evidence: Option<Rect>,
+    /// Where a panel that edits opens the first time: the evidence column's place, drawn or not
+    /// (owner, 2026-10-15: the panel floats over every view, [`super::FloatingPanel`]).
+    pub panel: Rect,
     /// The context line's button: what it opens is drawn under it.
     pub context: Rect,
     /// The unsaved edits' words and Save, where they are drawn: what they open, or a save
@@ -347,12 +350,10 @@ impl<'a> Shell<'a> {
         } else {
             0.0
         };
-        // ATL-55.7: a panel that edits takes the evidence's own width (board `Global`).
-        let evidence_w = if evidence {
-            t.space.evidence.min(body.width() * 0.3)
-        } else {
-            0.0
-        };
+        // ATL-55.7: a panel that edits takes the evidence's own width (board `Global`); it floats
+        // over the evidence's place, drawn or not (owner, 2026-10-15).
+        let panel_w = t.space.evidence.min(body.width() * 0.3);
+        let evidence_w = if evidence { panel_w } else { 0.0 };
         let rest = (body.width() - queue_w - evidence_w - given).max(0.0);
         let (material_w, result_w) = if let Some(w) = self.result_width.filter(|_| self.result) {
             let w = w.min(rest * 0.45);
@@ -448,6 +449,7 @@ impl<'a> Shell<'a> {
                 material: inner(material_r),
                 result: self.result.then(|| inner(result_r)),
                 evidence: evidence.then(|| inner(evidence_r)),
+                panel: inner(column(body.right() - panel_w, panel_w)),
                 context: bar,
                 unsaved: unsaved_at,
                 save: save_at,
@@ -515,7 +517,7 @@ pub fn choice(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
 }
 
 /// The queue's round button, teal while it opens the queue.
-fn round(ui: &mut Ui, glyph: &str, label: &str, opens: bool) -> egui::Response {
+pub(crate) fn round(ui: &mut Ui, glyph: &str, label: &str, opens: bool) -> egui::Response {
     let t = Tokens::of(ui.ctx());
     let c = &t.colour;
     let (fill, border, text) = if opens {

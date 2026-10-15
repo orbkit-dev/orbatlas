@@ -422,17 +422,14 @@ fn change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown(
     let mut h = harness();
     open_customize_first(&mut h);
     // Control: the source is one line until change is clicked.
-    let panel = support::panel(&h);
+    assert!(support::floating(&h).is_some(), "the panel is not floating");
     let opened = atlas_ui::words::opened_with(atlas_ui::words::Opened::Change);
-    assert!(!support::has_in(&h, panel, opened));
-    h.query_all_by_role_and_label(Role::Button, atlas_ui::blocks::edit_panel::CHANGE)
-        .find(|n| panel.x_range().contains(n.rect().center().x))
-        .expect("the panel's change")
-        .click();
+    assert!(!support::in_panel(&h, opened));
+    support::panel_button(&h, atlas_ui::blocks::edit_panel::CHANGE).click();
     h.run_steps(3);
     // ATL-55.14: the source panel in the dialog's place, the line offered picked in it.
     assert!(
-        support::has_in(&h, panel, opened),
+        support::in_panel(&h, opened),
         "change opens no source panel"
     );
     assert!(
@@ -445,10 +442,7 @@ fn change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown(
     h.get_by_role_and_label(Role::Button, atlas_ui::blocks::source_panel::USE)
         .click();
     h.run_steps(3);
-    assert!(
-        !support::has_in(&h, panel, opened),
-        "Use leaves the panel open"
-    );
+    assert!(!support::in_panel(&h, opened), "Use leaves the panel open");
     // The code is the preview (ATL-55.7): decomp's C with the pending name tried, its lines
     // marked as what Apply would change.
     type_into(&mut h, "name", &typed::local(0));

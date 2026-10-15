@@ -729,6 +729,13 @@ pub fn send_words(platform: &str, e: &atlas_api::EntrySend) -> TakeWords {
     )
 }
 
+/// The floating panel's head (owner, 2026-10-15): what the panel in it is. The panel's own title
+/// says what it edits.
+pub const FLOATING_EDIT: &str = "Edit";
+pub const FLOATING_SOURCE: &str = "Source";
+pub const FLOATING_FAMILY: &str = "Family";
+pub const FLOATING_TYPE: &str = "Type";
+
 #[cfg(test)]
 mod tests {
     use super::*;

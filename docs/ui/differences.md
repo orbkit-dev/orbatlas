@@ -17,7 +17,7 @@ different from the boards.
 | 3. Board should change | 11 |
 | 4. egui limits | 9 |
 | 5. Performance | 9 |
-| 6. Accepted additions | 11 |
+| 6. Accepted additions | 12 |
 | Unclear | 12 |
 | Left to stage 9 (not counted) | 8 |
 
@@ -438,6 +438,22 @@ ATL-55.5 (owner), ATL-56.1.
 **A10.** Redo kept (Edit menu, ⇧⌘Z) (11.6). ATL-55.3.
 
 **A11.** Button as a sixth atom (Field's fixes need it). Gallery. ATL-55.2.
+
+**A12. Panels that edit float over the columns.** Boards `Main`, `Local`, `Global`, `Split`,
+`Source`, `Family`, `ModuleState`, `Structures` (redesign.md 4). Board: a panel that edits is drawn in
+the evidence column's place. App: every such panel (the token menu's, a source, a family, a type of
+its own, a family's type, a field's) opens in one window, `blocks::FloatingPanel`, over every view:
+never modal, dragged by its head, opened where it was left for the session, at first over the
+evidence column; it stays open, with what is typed in it, whatever the code view shows (C, Assembly,
+Both, Manual page, Call sites), when a call is followed and when another view of the same function
+is chosen; its head says what it is and closes it (×), as Cancel and Esc do; the queue no longer
+folds for it, and the evidence stays under it. FreeBSD's page stays in the evidence column. Owner,
+2026-10-15: "teraz mam taki problem że każdy "popup" który mamy wyskakuje w prawej wąskiej kolumnie
+- tam gdzie zwykle jest evidence. Z tym że znika kiedy ktoś uruchomi c + assembly. Więc powiedzmy że
+ustawiam sobie return type, chce wpisać dowody z biblioteki - jak włączę widok callsites to znika mi
+prawa kolumna i nie mogę wpisać. I tak jest z każdym z tych formularzy które się wyświetlają w
+prawej kolumnie. Trzeba zmienić ten design żeby one wyskakiwały w pływającym okienku które jest
+zawsze na wierzchu". Tests: tests/floating.rs, tests/columns.rs.
 
 ---
 

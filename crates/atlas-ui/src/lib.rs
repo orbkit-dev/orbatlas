@@ -285,13 +285,13 @@ pub struct AtlasUi {
     pub material: Material,
     /// The material by the step shown, and the person's choice for one step (ATL-55.8).
     pub material_choice: MaterialChoice,
-    /// What its evidence column shows, where no panel edits in its place.
+    /// What its evidence column shows.
     pub aside: Aside,
     /// Whether the queue is open or folded to its rail.
     pub queue: QueueState,
     /// Where each view was drawn last frame.
     drawn_at: Vec<(Tab, Rect)>,
-    /// Where a panel that edits was drawn last frame, in the evidence column's place.
+    /// Where a panel that edits was drawn last frame: the floating panel's body.
     panel_at: Option<Rect>,
     /// What the top bar and the rail say, as read after the views last frame.
     shell_read: ShellRead,
@@ -569,7 +569,8 @@ impl AtlasUi {
         if Workspace::of(tab) != self.workspace {
             return false;
         }
-        let evidence = !self.queue.open && !self.code.editing() && !self.function.source_open();
+        // A panel that edits floats over the columns (owner, 2026-10-15): the evidence stays.
+        let evidence = !self.queue.open;
         match tab {
             Tab::Functions => self.queue.open,
             Tab::Code => self.material == Material::Code,
@@ -1499,8 +1500,8 @@ impl AtlasUi {
             .map(|(_, r)| *r)
     }
 
-    /// Where a panel that edits (Rename or retype, Name it, Split…) was drawn last frame, in the
-    /// evidence column's place, if one was.
+    /// Where a panel that edits (Rename or retype, Name it, Split…) was drawn last frame, if one
+    /// was: the floating panel's body (owner, 2026-10-15).
     pub fn panel_rect(&self) -> Option<egui::Rect> {
         self.panel_at
     }
@@ -1642,22 +1643,9 @@ impl AtlasUi {
         self.settle_material();
         self.function.manual_shown = self.material == Material::Manual;
         // ATL-55.8: the C and the assembly side by side take the evidence's width too.
-        let wide = ws == Workspace::Functions
-            && self.material == Material::Code
-            && self.code.both
-            && !self.code.editing()
-            && !self.function.source_open();
-        // A panel that edits is drawn where the evidence is: the queue folds for it.
-        let editing = match ws {
-            Workspace::Functions => self.code.editing() || self.function.source_open(),
-            Workspace::Structures => self.structures.editing(),
-            Workspace::Constants => self.constants.editing(),
-            Workspace::ModuleState => self.module_state.editing(),
-            _ => false,
-        };
-        if editing && self.queue.open {
-            self.queue.turn(false);
-        }
+        // A panel that edits floats over every view (owner, 2026-10-15): Both widens under it, and
+        // the queue stays as it is.
+        let wide = ws == Workspace::Functions && self.material == Material::Code && self.code.both;
         let ShellRead {
             rail,
             context,
@@ -2308,6 +2296,7 @@ impl Viewer<'_> {
                 if let Some(e) = cols.evidence {
                     self.evidence(ui, e, drawn);
                 }
+                self.floating(ui);
             }
             Workspace::Structures => self.spanning(ui, Tab::Structures, drawn),
             Workspace::Constants => self.spanning(ui, Tab::Constants, drawn),
@@ -2465,34 +2454,49 @@ impl Viewer<'_> {
         self.pane(ui, tab, rest, drawn);
     }
 
-    /// The evidence column: a panel that edits in its place, else FreeBSD's page asked for, else
-    /// the current step's evidence.
-    fn evidence(&mut self, ui: &mut Ui, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
+    /// The panel that edits, where one is open (owner, 2026-10-15): in the floating window over
+    /// every view, so the code, the assembly, Both and Call sites stay usable under it. One at a
+    /// time: the token menu's, else a type of its own, else the step card's source.
+    fn floating(&mut self, ui: &mut Ui) {
         let t = self.theme;
+        let at = self.cols.panel;
         if self.code.editing() {
-            *self.panel_at = Some(rect);
-            blocks::shell::column(ui, rect, |ui| {
+            let out = blocks::FloatingPanel::new(words::FLOATING_EDIT, at).show(ui, |ui| {
                 self.code.panel(ui, t, self.atlas, self.sel);
             });
+            *self.panel_at = Some(out.rect);
+            if out.closed {
+                self.code.close_panels();
+            }
             return;
         }
         // ATL-85: a type of its own made from the step, in the family panel Constants makes a
         // family in.
         if self.function.own_open(self.sel) {
-            *self.panel_at = Some(rect);
-            blocks::shell::column(ui, rect, |ui| {
+            let out = blocks::FloatingPanel::new(words::FLOATING_FAMILY, at).show(ui, |ui| {
                 self.function.own_panel(ui, self.atlas, self.sel);
             });
+            *self.panel_at = Some(out.rect);
+            if out.closed {
+                self.function.own = None;
+            }
             return;
         }
         // ATL-55.14, board `Source`: the step card's source panel, or the page pointed at's.
         if self.function.source_open() {
-            *self.panel_at = Some(rect);
-            blocks::shell::column(ui, rect, |ui| {
+            let out = blocks::FloatingPanel::new(words::FLOATING_SOURCE, at).show(ui, |ui| {
                 self.function.source_panel(ui, &*self.atlas, self.sel);
             });
-            return;
+            *self.panel_at = Some(out.rect);
+            if out.closed {
+                self.function.close_source();
+            }
         }
+    }
+
+    /// The evidence column: FreeBSD's page asked for, else the current step's evidence.
+    fn evidence(&mut self, ui: &mut Ui, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
+        let t = self.theme;
         match self.aside {
             Aside::Evidence => self.pane(ui, Tab::Evidence, rect, drawn),
             // ATL-55.8: FreeBSD's page on demand (board `Errors`), the step's sections pulled

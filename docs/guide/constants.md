@@ -45,7 +45,7 @@ number, and the step is settled for you.
 
 ![A family from FreeBSD's headers, the header picked by you](img/constants-family.png)
 
-The panel is drawn in the evidence's place:
+The panel is drawn in the floating window over the columns (see [the screen](README.md)):
 
 - **From a FreeBSD header**: the headers that define names for these values, each saying how
   many it covers, the families that exist already, **or another header** and its **prefix**, and
@@ -82,7 +82,7 @@ types. The type's base is a fixed-width integer, always recorded with a family o
 read from where its names apply; `atlas-cli check` asks for it where it is not
 (`set-without-base`), and refuses an argument used at more bits than the base or a return of
 another width (`binding-not-the-base`). A family is made with its type; **Change its type…** in a
-family's card opens the panel in the evidence's place: **its type (a fixed-width integer)**, the
+family's card opens the panel in the floating window: **its type (a fixed-width integer)**, the
 source, **Apply**, held to where its names apply, a refusal said under the field.
 
 ## A family

@@ -1,5 +1,5 @@
 //! EditPanel (docs/ui/redesign.md 5.4, boards `Local`, `Global`, `Split`, ATL-55.7): the panel
-//! that names or types something of the code, drawn where the evidence column was. Its title and
+//! that names or types something of the code, drawn in the floating panel. Its title and
 //! the destination's badge; a sentence of what it is; the form, field by field, each refusal under
 //! the field that caused it with its fixes; the proposal, quick picks, a choice of what it is; the
 //! source as one line; Apply (Enter) and Cancel (Esc), and how many lines of the code would change

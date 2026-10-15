@@ -56,9 +56,21 @@ Every working workspace has the same columns, left to right:
   page](manual.md), [The code](code.md)).
 - **the result**: what orbsdk gets, the confirmation strip, the next step and all the steps
   ([Steps](steps.md)).
-- **the evidence**: what the current step rests on ([Evidence](evidence.md)). A panel that edits
-  (Rename or retype, Name it, Split, Name this function) opens in its place, never over the page,
-  and so does FreeBSD's page.
+- **the evidence**: what the current step rests on ([Evidence](evidence.md)). FreeBSD's page opens
+  in its place.
+
+![The family panel of a type of its own floating over Both: the C and the assembly side by side under it](img/floating-both.png)
+
+A **panel that edits** (Rename or retype, Name it, Split, Name this function, a source panel, a
+family, a type of its own, a field's panel) opens in a window of its own that floats over the
+columns, at first where the evidence is. It is never modal: the code, the assembly, **Both**,
+**Call sites** and the steps stay usable under it, so you can choose another view, follow a call or
+select a line and cite it while the panel is open, and what you typed in it stays. Drag it by its
+head to move it; it opens where you left it until you quit. Its head says what it is (*Edit*,
+*Source*, *Family*, *Type*), and **×** closes it as **Cancel** and **Esc** do. One panel is open at
+a time.
+
+![The same panel over the call sites, what was typed in it kept](img/floating-sites.png)
 
 ![The function queue opened by its round button: the evidence is not drawn while it is open](img/functions-queue.png)
 

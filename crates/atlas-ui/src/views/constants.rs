@@ -4,7 +4,7 @@
 //! number; the families of names they draw from under them. The material is what callers pass,
 //! each value with its call sites and its name; the result is the header fragment and every call
 //! site as the C reads; the steps are the names, where they apply, each value with no name, ready.
-//! A new family is the panel in the evidence's place ([`super::family_panel`]); removing a family
+//! A new family is the panel in the floating panel ([`super::family_panel`]); removing a family
 //! asks a small confirmation. An argument's values row in the function view opens it here.
 
 use std::collections::BTreeSet;
@@ -23,9 +23,9 @@ use crate::atoms::Mark;
 use crate::blocks::shell::column;
 use crate::blocks::step_card::Tone;
 use crate::blocks::{
-    Columns, EvidenceColumn, EvidenceItem, FieldRow, FieldTable, Queue, QueueAction, QueueGroup,
-    QueueRow, QueueScope, ResultPanel, RowMark, RowState, RowTone, Status, StepCardAction,
-    StepList as StepListBlock, StepRow,
+    Columns, EvidenceColumn, EvidenceItem, FieldRow, FieldTable, FloatingPanel, Queue, QueueAction,
+    QueueGroup, QueueRow, QueueScope, ResultPanel, RowMark, RowState, RowTone, Status,
+    StepCardAction, StepList as StepListBlock, StepRow,
 };
 use crate::theme::{SourceKind, Tokens};
 use crate::{LineAt, Selection};
@@ -346,9 +346,9 @@ pub struct ConstantsView {
     typed: String,
     /// The source a value's name is written with, where "change" opened its form.
     source: Option<crate::components::SourceChoice>,
-    /// The panel in the evidence's place (board `Family`).
+    /// The panel in the floating panel (board `Family`).
     pub panel: Option<FamilyPanel>,
-    /// The panel that changes a family's type, in the evidence's place (decision-24).
+    /// The panel that changes a family's type, in the floating panel (decision-24).
     pub base_panel: Option<super::base_panel::BasePanel>,
     /// The panel's Use it enabled before FreeBSD's family answered (only a control of the
     /// tests sets it).
@@ -363,7 +363,7 @@ pub struct ConstantsView {
 }
 
 impl ConstantsView {
-    /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
+    /// Whether a panel that edits is open in the floating panel.
     pub fn editing(&self) -> bool {
         self.panel.is_some()
             || self.base_panel.is_some()
@@ -510,8 +510,11 @@ impl ConstantsView {
         if new_family {
             self.panel = Some(FamilyPanel::new_in(&library));
         }
+        let mut panel_at = None;
         match self.item.clone() {
-            Some(Item::Argument(a)) => self.argument(ui, atlas, sel, own, cols, strip, &a),
+            Some(Item::Argument(a)) => {
+                self.argument(ui, atlas, sel, own, cols, strip, &a, &mut panel_at)
+            }
             Some(Item::Family(name)) => self.family(ui, t, atlas, cols, strip, &library, &name),
             None => {
                 column(ui, cols.material, |ui| {
@@ -519,25 +522,29 @@ impl ConstantsView {
                 });
             }
         }
-        // The panel, in the evidence's place.
+        // The panel, in the floating panel.
         if let Some(p) = &mut self.panel {
             p.early = self.early;
         }
-        let mut panel_at = None;
-        if let (Some(e), true) = (cols.evidence, self.panel.is_some()) {
-            panel_at = Some(e);
+        // Owner, 2026-10-15: every panel floats over the columns, one at a time.
+        if self.panel.is_some() {
             let mut done = family_panel::Done::Open;
             let line: Option<LineAt> = sel.line.clone();
-            column(ui, e, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("constants-panel")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        if let Some(p) = &mut self.panel {
-                            done = p.ui(ui, atlas, line.as_ref());
-                        }
-                    });
-            });
+            let out =
+                FloatingPanel::new(crate::words::FLOATING_FAMILY, cols.panel).show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("constants-panel")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            if let Some(p) = &mut self.panel {
+                                done = p.ui(ui, atlas, line.as_ref());
+                            }
+                        });
+                });
+            panel_at = Some(out.rect);
+            if out.closed {
+                done = family_panel::Done::Closed;
+            }
             match done {
                 family_panel::Done::Open => {}
                 family_panel::Done::Closed => self.panel = None,
@@ -551,12 +558,11 @@ impl ConstantsView {
                 }
             }
         }
-        // decision-24: a family's type changed, in the evidence's place too.
-        if let (Some(e), None, true) = (cols.evidence, &self.panel, self.base_panel.is_some()) {
-            panel_at = Some(e);
+        // decision-24: a family's type changed, in the floating panel too.
+        if let (None, true) = (&self.panel, self.base_panel.is_some()) {
             let mut done = super::base_panel::Done::Open;
             let line: Option<LineAt> = sel.line.clone();
-            column(ui, e, |ui| {
+            let out = FloatingPanel::new(crate::words::FLOATING_TYPE, cols.panel).show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("constants-base-panel")
                     .auto_shrink([false, false])
@@ -566,6 +572,10 @@ impl ConstantsView {
                         }
                     });
             });
+            panel_at = Some(out.rect);
+            if out.closed {
+                done = super::base_panel::Done::Closed;
+            }
             match done {
                 super::base_panel::Done::Open => {}
                 super::base_panel::Done::Closed | super::base_panel::Done::Changed => {
@@ -591,6 +601,7 @@ impl ConstantsView {
         cols: &Columns,
         strip: &mut dyn FnMut(&mut Ui),
         a: &(FunctionId, usize),
+        panel_at: &mut Option<egui::Rect>,
     ) {
         let rev = atlas.revision();
         let d = match atlas.constant_argument(rev, a) {
@@ -769,12 +780,15 @@ impl ConstantsView {
                 _ => {}
             }
         }
-        // ATL-55.14: the card's source panel, open, in the evidence's place.
-        let card_source = self
-            .source
-            .as_ref()
-            .is_some_and(crate::components::SourceChoice::is_open);
-        if let (Some(e), true) = (cols.evidence, card_source) {
+        // ATL-55.14: the card's source panel, open, floating (owner, 2026-10-15), where no
+        // family's panel is.
+        let card_source = self.panel.is_none()
+            && self.base_panel.is_none()
+            && self
+                .source
+                .as_ref()
+                .is_some_and(crate::components::SourceChoice::is_open);
+        if card_source {
             let ask = crate::components::Ask {
                 subject: step
                     .as_ref()
@@ -782,14 +796,21 @@ impl ConstantsView {
                 said: Some(self.typed.trim().to_string()).filter(|t| !t.is_empty()),
             };
             let line = sel.line.clone();
-            column(ui, e, |ui| {
+            let out =
+                FloatingPanel::new(crate::words::FLOATING_SOURCE, cols.panel).show(ui, |ui| {
+                    if let Some(c) = &mut self.source {
+                        c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                    }
+                });
+            *panel_at = Some(out.rect);
+            if out.closed {
                 if let Some(c) = &mut self.source {
-                    c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                    c.close();
                 }
-            });
+            }
         }
-        // The evidence, where no panel is in its place.
-        if let (Some(e), None, false) = (cols.evidence, &self.panel, card_source) {
+        // The evidence, under any panel.
+        if let Some(e) = cols.evidence {
             let (about, items) = match &step {
                 Some(s) => (
                     format!("for this step: {}", s.label().to_lowercase()),
@@ -1379,7 +1400,7 @@ impl ConstantsView {
             self.panel = None;
             self.base_panel = Some(super::base_panel::BasePanel::of(&s));
         }
-        if let (Some(e), None, None) = (cols.evidence, &self.panel, &self.base_panel) {
+        if let Some(e) = cols.evidence {
             let items: Vec<EvidenceItem> = s
                 .values
                 .iter()

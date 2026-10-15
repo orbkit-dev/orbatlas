@@ -41,7 +41,7 @@ beside it, and each call by the callee's name.
 ![sceTinyErrnoWrapper's C and its assembly side by side, an instruction clicked](img/assembly-both.png)
 
 **Both** shows the C and the assembly side by side, the material taking the evidence column's
-width. Over the assembly a line says where the arguments arrive (*rdi argument 1, x*). The current
+width; a panel open stays open over it. Over the assembly a line says where the arguments arrive (*rdi argument 1, x*). The current
 step's places are marked on both sides. A line clicked on either side is outlined, and so are the
 instructions it came from, or the line of the C an instruction is in. Right click an instruction
 for **Cite it for the current step** (the step's source panel opens with it taken as code you read, as
@@ -128,7 +128,7 @@ saved*. A click anywhere or Esc puts it away. An edit made is said in a strip ab
 
 ![Every function that touches xRam0000000000010068: fn_ba0 writes it, sceTinyDeviceSize reads it](img/touching.png)
 
-A global's **Show every function that touches it** lists, in the evidence column's place, each
+A global's **Show every function that touches it** lists, in the floating panel, each
 function of the library whose code reads it, writes it, reads and writes it in one instruction, or
 takes its address, every access with its width and its instruction's address. The tool reads them
 from the code (*measured*); an access it cannot classify is said so, never given a kind. A click on
@@ -275,7 +275,7 @@ keyed by its address in this image, and nothing of it reaches a header or the si
   under the selection, or for the internal function shown when nothing that can be named is
   selected.
 
-The **Name this function** panel, in the evidence column's place, has:
+The **Name this function** panel, in the floating panel, has:
 
 - the **name**, and the Takes;
 - the **prototype**: what it **returns**, and its parameters, each a type and a name (**+
@@ -293,15 +293,15 @@ card's *reached by*, the call cards and the functions list.
 
 ![Rename or retype on iVar1: its name, its type and quick picks, the source](img/customize.png)
 
-**Rename or retype…** (F2) on a local opens its panel where the evidence was, beside the C and the
-result (the queue folds for it). It says what the local is (a register written at an address, a
+**Rename or retype…** (F2) on a local opens its panel in the floating window, over the columns
+(see [the screen](README.md)): the C and the result stay usable under it. It says what the local is (a register written at an address, a
 stack slot, how many lines use it), then:
 
 - the **name**;
 - the **type**, typed (an array as `char [32]`) or one of the **quick picks**, or **a structure…**,
   which makes a new structure of the image in place: its name and size, **Make it and use it**;
 - the **source** of the choice, *you: code you read, …*; **change** opens the source panel in the
-  panel's place.
+  same window.
 
 ![A name typed: the code is the preview, the lines Apply would change marked green](img/local-preview.png)
 
@@ -312,7 +312,7 @@ field that caused it as you type, Apply waits and says why (*fix the name first*
 typed is kept, the code unchanged.
 
 **Apply** (Enter) writes the change for reading only (into annotations/, for this image), and the
-lines it changed stay marked. **Cancel** or **Esc** closes the panel, and the evidence comes back.
+lines it changed stay marked. **Cancel**, **Esc** or the window's **×** closes the panel.
 Where the decompiler merged several values into one local, **Name only the value used here…** names
 one of them and leaves the others (its panel offers to name all of them at once in the split).
 **Show every use** marks every line of the function that uses the local.
@@ -323,7 +323,7 @@ one of them and leaves the others (its panel offers to name all of them at once 
 
 Decomp often keeps two variables of the source in one local: a register reused for a second value,
 or a stack slot reused for a second purpose. **Split…** in a local's menu (or in the command
-palette, on the local selected) opens its **split panel** in the evidence column's place;
+palette, on the local selected) opens its **split panel** in the floating window;
 selecting or clicking a local opens nothing. **Cancel** or **Esc** closes it. Everything in it is
 read from the function's instructions, never from the C's text:
 

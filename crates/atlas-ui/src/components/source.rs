@@ -1,6 +1,6 @@
 //! The one source of every edit that asks one (ATL-55.14): the line a subject offers, or the pick
 //! the person made in the source panel (board `Source`), drawn by [`crate::blocks::source_panel`]
-//! in the evidence column's place. One path for every caller: the step cards (Functions,
+//! in the floating panel. One path for every caller: the step cards (Functions,
 //! Structures, Constants), the code's edit panels (Local, Global, Split, a function's name), the
 //! families, a range of the module's state, a FreeBSD page pointed at, and a line cited from the
 //! code. The choices and the check are atlas-api's; nothing here computes a source.
@@ -508,6 +508,11 @@ impl SourceChoice {
 
     pub fn is_open(&self) -> bool {
         self.panel.is_some()
+    }
+
+    /// The panel closed as Cancel closes it, the pick kept as it was.
+    pub fn close(&mut self) {
+        self.panel = None;
     }
 
     /// The pick in the open panel, not kept yet.

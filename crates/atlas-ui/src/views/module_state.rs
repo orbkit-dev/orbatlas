@@ -24,10 +24,10 @@ use crate::blocks::step_card::Tone;
 use crate::blocks::token_menu::MenuItem;
 use crate::blocks::{
     ByteAction, ByteMap, CardField, ChoiceAction, ChoiceCard, ChoiceCards, Columns, EditPanel,
-    EvidenceColumn, EvidenceItem, FieldTable, MenuAside, MenuGroup, PanelAction, PanelField,
-    PanelPart, Queue, QueueAction, QueueGroup, QueueRow, ResultPanel, RowMark, RowState, RowTone,
-    SourceRow, Status, StepCardAction, StepList as StepListBlock, StepRow, TableAction,
-    TokenMenu as MenuBlock,
+    EvidenceColumn, EvidenceItem, FieldTable, FloatingPanel, MenuAside, MenuGroup, PanelAction,
+    PanelField, PanelPart, Queue, QueueAction, QueueGroup, QueueRow, ResultPanel, RowMark,
+    RowState, RowTone, SourceRow, Status, StepCardAction, StepList as StepListBlock, StepRow,
+    TableAction, TokenMenu as MenuBlock,
 };
 use crate::theme::{Destination, SourceKind, Tokens};
 use crate::Selection;
@@ -121,7 +121,7 @@ struct Answer {
     source: Option<crate::components::SourceChoice>,
 }
 
-/// A field of a structure being renamed or retyped, in the evidence's place.
+/// A field of a structure being renamed or retyped, in the floating panel.
 struct FieldPanel {
     structure: String,
     offset: u64,
@@ -269,7 +269,7 @@ pub const MARK_PADDING: &str = "Mark as padding";
 pub const LEAVE_GAP: &str = "Leave them untouched";
 
 impl ModuleStateView {
-    /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
+    /// Whether a panel that edits is open in the floating panel.
     pub fn editing(&self) -> bool {
         self.panel.is_some()
             || self
@@ -295,7 +295,7 @@ impl ModuleStateView {
         self.item.as_ref()
     }
 
-    /// Drawn into the workspace's columns; the rect of a panel drawn in the evidence's place.
+    /// Drawn into the workspace's columns; the rect of a panel drawn in the floating panel.
     #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
@@ -642,18 +642,22 @@ impl ModuleStateView {
                 _ => {}
             }
         }
-        // The evidence, or the panel in its place.
+        // The panel, floating over the columns (owner, 2026-10-15); the evidence under it.
         let mut panel_at = None;
+        if self.panel.is_some() {
+            let out = FloatingPanel::new(crate::words::FLOATING_EDIT, cols.panel).show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("module-state-panel")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.field_panel(ui, t, atlas, &s));
+            });
+            panel_at = Some(out.rect);
+            if out.closed {
+                self.panel = None;
+            }
+        }
         if let Some(e) = cols.evidence {
-            if self.panel.is_some() {
-                panel_at = Some(e);
-                column(ui, e, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("module-state-panel")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.field_panel(ui, t, atlas, &s));
-                });
-            } else {
+            {
                 let items = shown.map(|p| proposal_evidence(&s, p)).unwrap_or_default();
                 let about = match shown {
                     Some(p) if p.padding.is_some() => {
@@ -830,7 +834,7 @@ impl ModuleStateView {
         }
     }
 
-    /// Rename or retype a field (board `ModuleState`: click a field), in the evidence's place: its
+    /// Rename or retype a field (board `ModuleState`: click a field), in the floating panel: its
     /// name, its type, its size from the type where the image can say it, a refusal beside the
     /// field it is about; the source the reading of the image at the field.
     fn field_panel(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, s: &ImageStructure) {
@@ -1110,23 +1114,28 @@ impl ModuleStateView {
                     });
             });
         }
-        // ATL-55.14: the answer's source panel, open, in the evidence's place.
+        // ATL-55.14: the answer's source panel, open, in the floating panel.
         let source_open = self
             .answer
             .source
             .as_ref()
             .is_some_and(crate::components::SourceChoice::is_open);
-        if let (Some(e), true) = (cols.evidence, source_open) {
+        if source_open {
             let ask = crate::components::Ask::default();
             let line = sel.line.clone();
-            column(ui, e, |ui| {
+            let out =
+                FloatingPanel::new(crate::words::FLOATING_SOURCE, cols.panel).show(ui, |ui| {
+                    if let Some(c) = &mut self.answer.source {
+                        c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                    }
+                });
+            if out.closed {
                 if let Some(c) = &mut self.answer.source {
-                    c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
+                    c.close();
                 }
-            });
-            return;
+            }
         }
-        // The evidence: its accesses.
+        // The evidence: its accesses, under any panel.
         if let Some(e) = cols.evidence {
             let items: Vec<EvidenceItem> = d
                 .accesses

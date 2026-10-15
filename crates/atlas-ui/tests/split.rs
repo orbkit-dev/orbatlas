@@ -410,11 +410,11 @@ fn the_palette_command_opens_the_split_window_on_the_local_selected() {
     assert!(has(&h, &title), "the palette's Split… opened no window");
 }
 
-/// ATL-55.5: the split is a panel in the evidence column's place, no window: its title is drawn
-/// there and a drag on it moves nothing; its ✕ puts it away. The control: before it opens, no
-/// panel is drawn and the evidence is.
+/// The split is a panel in the floating window over the columns (owner, 2026-10-15): the
+/// evidence stays as it was under it, a drag on the window's head moves the window and the panel
+/// with it, and Cancel puts it away. The control: before it opens, no panel and no window.
 #[test]
-fn the_split_panel_stands_in_the_evidence_column() {
+fn the_split_panel_floats_and_moves_by_its_head() {
     let g = f("sceTinySplitsRegister");
     let p = panel(&g);
     let title = format!("Split {}", p.variable);
@@ -423,6 +423,11 @@ fn the_split_panel_stands_in_the_evidence_column() {
         h.state().panel_rect().is_none(),
         "a panel before any opened"
     );
+    assert!(
+        support::floating(&h).is_none(),
+        "a window before any opened"
+    );
+    let evidence = h.state().shown(Tab::Evidence);
     split_window(&mut h, token_of(&g, &p.local.storage));
     let place = support::panel(&h);
     let at = |h: &Harness<'_, AtlasUi>| h.get_by_label(&title).rect().min;
@@ -431,31 +436,49 @@ fn the_split_panel_stands_in_the_evidence_column() {
         place.contains(start),
         "the title is not in the panel's place"
     );
-    assert!(
-        !h.state().shown(atlas_ui::Tab::Evidence),
-        "the evidence beside the panel"
+    assert!(support::in_panel(&h, &title), "the panel is not floating");
+    assert_eq!(
+        h.state().shown(Tab::Evidence),
+        evidence,
+        "the evidence changed for the panel"
     );
-    let grab = start + egui::vec2(6.0, 4.0);
-    h.hover_at(grab);
+    let head = support::floating(&h)
+        .expect("the window")
+        .get_by_label(atlas_ui::words::FLOATING_EDIT)
+        .rect()
+        .center();
+    h.hover_at(head);
     h.event(egui::Event::PointerButton {
-        pos: grab,
+        pos: head,
         button: egui::PointerButton::Primary,
         pressed: true,
         modifiers: egui::Modifiers::default(),
     });
     h.run_steps(1);
     for k in 1..=4 {
-        h.hover_at(grab + egui::vec2(30.0 * k as f32, 20.0 * k as f32));
+        h.hover_at(head + egui::vec2(-30.0 * k as f32, 20.0 * k as f32));
         h.run_steps(1);
     }
     h.event(egui::Event::PointerButton {
-        pos: grab + egui::vec2(120.0, 80.0),
+        pos: head + egui::vec2(-120.0, 80.0),
         button: egui::PointerButton::Primary,
         pressed: false,
         modifiers: egui::Modifiers::default(),
     });
     h.run_steps(3);
-    assert_eq!(start, at(&h), "the panel moved with its title");
+    let moved = at(&h) - start;
+    assert_eq!(moved.x, -120.0, "the window did not move with its head");
+    // No lower than the window lets it: it stays whole on the screen.
+    let screen = h.ctx.content_rect();
+    assert!(
+        moved.y < 80.0 && screen.contains_rect(support::panel(&h)),
+        "the window left the screen: {moved:?}"
+    );
+    assert_eq!(
+        support::panel(&h).min - place.min,
+        moved,
+        "the panel stayed"
+    );
     h.query_all_by_role_and_label(Role::Button, "Cancel")
         .last()
         .expect("the panel's Cancel")
@@ -463,4 +486,5 @@ fn the_split_panel_stands_in_the_evidence_column() {
     h.run_steps(3);
     assert!(!has(&h, &title), "Cancel left the panel");
     assert!(h.state().panel_rect().is_none());
+    assert!(support::floating(&h).is_none());
 }

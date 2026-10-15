@@ -365,7 +365,7 @@ fn s_steps_stack_open() -> H {
 
 /// Board Refused: a name typed that does not hash to the NID, refused in the card.
 /// ATL-85: sceTinyTakesPath's return type step, A type of its own… taken: the family panel bound
-/// to the return in the evidence's place, its rows typed, the first taking the call site proposed
+/// to the return in the floating panel, its rows typed, the first taking the call site proposed
 /// under it, the second still refused for want of one.
 fn s_own_type() -> H {
     use atlas_fake::typed::own;
@@ -392,6 +392,21 @@ fn s_own_type() -> H {
         .expect("a call site proposed")
         .click();
     h.run_steps(4);
+    h
+}
+
+/// Owner, 2026-10-15: the family panel of a type of its own floating over Both, the C and the
+/// assembly side by side under it.
+fn s_floating_both() -> H {
+    let mut h = s_own_type();
+    button(&mut h, atlas_ui::MATERIAL_BOTH);
+    h
+}
+
+/// The same panel over the call sites, open with what was typed in it.
+fn s_floating_sites() -> H {
+    let mut h = s_own_type();
+    show(&mut h, Tab::Sites);
     h
 }
 
@@ -1195,6 +1210,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("steps-stack-open", s_steps_stack_open),
     ("own-type", s_own_type),
     ("own-type-measured", s_own_type_measured),
+    ("floating-both", s_floating_both),
+    ("floating-sites", s_floating_sites),
     ("steps-refused", s_steps_refused),
     ("steps-not-ready", s_steps_not_ready),
     ("steps-void", s_steps_void),

@@ -50,14 +50,15 @@ now** leaves the step for later; a skipped step stays in the list.
 
 Under the proposal you can type your own: a name, a type, a count, a text. What you type is set
 with a source, and the card says which: the source already on the function is picked for you, and
-**change** opens the source panel in the evidence column to pick another (see below). The button
+**change** opens the source panel, floating over the columns, to pick another (see below). The button
 stays grey until what you typed can be written, and says what is missing. Where two sources disagree, both are
 shown and one is recommended, with why where the sources say (a manual page over the kernel's
 table: callers are promised the page); pick one, and the button takes the one picked. The one you
 did not pick stays in the evidence, marked *not chosen*.
 
-The **source panel** (*How do you know …?*) takes the evidence column's place while it is open,
-whichever step, panel or page it was opened from. Each kind of source is a card that says who says
+The **source panel** (*How do you know …?*) opens in the floating window over the columns (see
+[the screen](README.md)), whichever step, panel or page it was opened from: the code, Both and the
+call sites stay usable under it, so a line selected or cited from them is what it reads. Each kind of source is a card that says who says
 so: **FreeBSD** (a page, or a line of one), **you** (the line selected in the code, or an address
 typed) or **measured** (a console run, a string in Sony's image, a call site, where an argument
 goes, a measured fact). The card chosen shows what is already on the function first, with what each
@@ -108,7 +109,7 @@ family's names, as it reads an argument of that type.
 Where what a function returns, or what an argument holds, is a family of values of its own (a
 status, a mode), the return type step and an argument's step offer **A type of its own…** under
 the card. **Make a type of its own** opens the [family panel](constants.md#the-family-panel) in
-the evidence's place, bound to that return or argument: *For what sceTinyTakesPath returns*. Its
+the floating window, bound to that return or argument: *For what sceTinyTakesPath returns*. Its
 type is proposed from the width it is measured at (the width the return is established at, the
 width the argument's register is used at), and the type rests on that measurement until you
 give another source. You name the family, may give **your note on it**, and fill one row per

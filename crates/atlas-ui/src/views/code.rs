@@ -8,7 +8,7 @@
 //! step's places, the lines the last edit changed and the lines a pending edit will change (the
 //! code is the edit's preview); a fold says how many lines it folds; Find counts and moves between
 //! its matches. The panels the menu opens (Rename or retype, Name only this value, Split, Name it,
-//! Name this function) are drawn in the evidence column's place.
+//! Name this function) are drawn in the floating panel.
 
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
@@ -279,7 +279,7 @@ pub enum CodeAction {
     NameValue((FunctionId, usize), i64, bool),
     /// Module state opened on what a global is part of (ATL-55.9).
     InModuleState(super::module_state::Item),
-    /// ATL-59.10: every function that touches a global, in the evidence's place.
+    /// ATL-59.10: every function that touches a global, in the floating panel.
     Touching(super::xref::Touching),
     /// Copy the line, the function, the text selected; select everything.
     CopyLine(Option<usize>),
@@ -753,6 +753,16 @@ impl CodeView {
             || self.global.is_some()
             || self.label.is_some()
             || self.touching.is_some()
+    }
+
+    /// The token menu's panels closed, as their Cancel closes them: the floating window's ×.
+    pub fn close_panels(&mut self) {
+        self.customize = None;
+        self.value = None;
+        self.split = None;
+        self.global = None;
+        self.label = None;
+        self.touching = None;
     }
 
     /// A popup or a panel of the view is open: the plain keys are theirs.
@@ -3259,7 +3269,7 @@ impl CodeView {
                 false,
                 why,
             );
-            // ATL-59.10: the functions that touch it, listed in the evidence's place.
+            // ATL-59.10: the functions that touch it, listed in the floating panel.
             let touching = atlas.touches(rev, library, address);
             let functions = touching.as_ref().ok().map(|t| t.functions.len());
             let name = tok
@@ -3750,7 +3760,7 @@ impl CodeView {
     }
 
     /// The panels the token menu opens (Rename or retype, Name only this value, Split, Name it,
-    /// Name this function), drawn in `ui`, the evidence column's place (ATL-55.5): none is a modal
+    /// Name this function), drawn in `ui`, the floating panel (owner, 2026-10-15): none is a modal
     /// window. The line selected in the code is what their source forms take.
     pub fn panel(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, sel: &mut Selection) {
         // Name this function scrolls in its own panel; an EditPanel longer than the column

@@ -99,7 +99,8 @@ Every working screen has the same four columns under one top bar.
 - **Material** switches by step: code for prototype steps, the manual page for documentation steps
   (board `Main`). The person can override the switch.
 - **Panels that edit** (rename, name a global, split, FreeBSD's page) open in place of the evidence
-  column. They are not modal windows.
+  column. They are not modal windows. (Owner, 2026-10-15: they float over the columns in a window
+  of their own instead, FreeBSD's page staying in the column; docs/ui/differences.md A12.)
 
 | Workspace | Queue lists | Material | Result | Steps |
 |---|---|---|---|---|

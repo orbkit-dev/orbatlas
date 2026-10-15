@@ -102,9 +102,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   edits, Save, the palette's key) and, under it, the workspace's columns: the **queue** (folded
   to a 52-point rail while an item is worked on, opened by its button, ⌘L, or by itself once the
   item is ready), the **material**, the **result** and the **evidence** of the current step; the
-  queue and the evidence never show together, and a panel that edits (Rename or retype, Name it,
-  Split, Name this function, FreeBSD's page) is drawn in the evidence's place, never as a modal
-  window. `atlas_ui::workspace` says which view is which column of which workspace (Functions,
+  queue and the evidence never show together. FreeBSD's page is drawn in the evidence's place; a
+  panel that edits (Rename or retype, Name it, Split, Name this function, a source, a family, a
+  field) floats over the columns in one window, `blocks::FloatingPanel`, never modal, staying open
+  whatever the code view shows (owner, 2026-10-15; docs/ui/differences.md A12). `atlas_ui::workspace` says which view is which column of which workspace (Functions,
   Structures, Constants, Module state, Project, Header, Review); a view is drawn in the rect its
   column was laid out at, and the views whose own list, subject and steps were three panels
   (Structures, Constants, Module state) draw them into the queue, the material and the result.
@@ -192,7 +193,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   line clicked on either side outlined with what it came from on the other (`CodeLine::addresses`),
   an instruction cited for the step from its menu.
 - **Cross-references** (ATL-59.10–59.12): a global's Show every function that touches it lists,
-  in the evidence's place, each function and its accesses (`Atlas::touches`, measured/'s globals
+  in the floating panel, each function and its accesses (`Atlas::touches`, measured/'s globals
   scan, a kind it does not classify said so); the facts line and a function's card say when no call
   site of its library calls it directly (`Summary::direct`); Find over the whole library is a job
   (`Job::Find`) in Find's own row, matched by the code view's own test (`atlas_api::finds`).
@@ -222,7 +223,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   a new measurement. Constants is the arguments callers pass numbers to and the families of
   names, each argument's steps (its names, where they apply, each value with no name, ready)
   and its header fragment with its call sites as they will read; a new family is the
-  `FamilyPanel` in the evidence's place. Since ATL-59.23 (decision-19) the fragment is the
+  `FamilyPanel` in the floating panel. Since ATL-59.23 (decision-19) the fragment is the
   generator's own lines of the set (`ConstantSet::header`, `constants::set_block`): its family's
   `#include` and the person's `#define`s, written after the prototypes. A number of the C is read as its family's name, or
   given one of one's own, from its menu; a global opens Module state on what it is part of.

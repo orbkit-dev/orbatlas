@@ -233,18 +233,42 @@ pub fn has_in(h: &Harness<'_, AtlasUi>, rect: egui::Rect, label: &str) -> bool {
         .any(|n| rect.x_range().contains(n.rect().center().x))
 }
 
-/// Where the panel that edits is drawn (ATL-55.5: in the evidence column's place).
+/// Where the panel that edits is drawn (owner, 2026-10-15: in the floating window's body).
 pub fn panel(h: &Harness<'_, AtlasUi>) -> egui::Rect {
     h.state().panel_rect().expect("no panel drawn")
+}
+
+/// The floating window a panel that edits is drawn in, where one is open: its accessibility node
+/// (a window named by its title), whose descendants are what the panel draws.
+pub fn floating<'h>(h: &'h Harness<'_, AtlasUi>) -> Option<egui_kittest::Node<'h>> {
+    h.query_all(
+        egui_kittest::kittest::by()
+            .predicate(|n| n.author_id() == Some(atlas_ui::blocks::floating::AUTHOR)),
+    )
+    .next()
+}
+
+/// Whether a node labelled `label` is drawn in the floating window.
+pub fn in_panel<'h>(h: &'h Harness<'_, AtlasUi>, label: &'h str) -> bool {
+    floating(h).is_some_and(|w| w.query_all_by_label(label).next().is_some())
+}
+
+/// The button labelled `label` the floating window draws.
+pub fn panel_button<'h>(h: &'h Harness<'_, AtlasUi>, label: &'h str) -> egui_kittest::Node<'h> {
+    floating(h)
+        .expect("no floating panel")
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, label)
+        .next()
+        .unwrap_or_else(|| panic!("no button {label:?} in the panel"))
 }
 
 /// The text box labelled `label` a person types into: the panel's where a panel edits (the step
 /// card beside it may have a box of the same name), else the one drawn.
 pub fn input<'h>(h: &'h Harness<'_, AtlasUi>, label: &'h str) -> egui_kittest::Node<'h> {
-    match h.state().panel_rect() {
-        Some(panel) => h
+    match floating(h) {
+        Some(w) => w
             .query_all_by_role_and_label(egui::accesskit::Role::TextInput, label)
-            .find(|n| panel.x_range().contains(n.rect().center().x))
+            .next()
             .unwrap_or_else(|| panic!("no box {label:?} in the panel")),
         None => h.get_by_role_and_label(egui::accesskit::Role::TextInput, label),
     }
@@ -323,13 +347,10 @@ pub fn source_panel_round_trip(h: &mut Harness<'_, AtlasUi>, changes: &[&str], s
     press_at(h, target.center());
     h.run_steps(3);
     assert!(drawn(h), "{change:?} opens no source panel");
-    let column = h.state().panel_rect();
-    if let Some(c) = column {
-        assert!(
-            kickers.iter().any(|k| has_in(h, c, k)),
-            "the source panel is not in the evidence column"
-        );
-    }
+    assert!(
+        kickers.iter().any(|k| in_panel(h, k)),
+        "the source panel is not in the floating window"
+    );
     shot(h, shot_name);
     h.query_all_by_role_and_label(
         egui::accesskit::Role::Button,

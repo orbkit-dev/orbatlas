@@ -152,24 +152,28 @@ fn the_names_step_takes_freebsd_s_family_in_one_edit() {
     assert!(contains(&h, "was not recorded"));
 }
 
-/// The names step's secondary opens a new family in the evidence's place, no dialog: names of
+/// The names step's secondary opens a new family in the floating window, no dialog: names of
 /// one's own, or a header to pick, what it names of the values shown and a value no name covers
 /// said so; Use this family makes it. The control: a family named as one that exists is refused.
 #[test]
-fn a_new_family_is_a_panel_in_the_evidence_s_place() {
+fn a_new_family_is_a_floating_panel() {
     let mut h = open(tiny());
+    assert!(
+        support::floating(&h).is_none(),
+        "control: no window before it is asked"
+    );
     button(&mut h, MY_OWN);
     assert!(has(&h, YOUR_OWN));
-    assert!(h.state().panel_rect().is_some(), "in the evidence's place");
-    // ATL-55.14: the family's source panel, in the evidence column's place.
+    assert!(h.state().panel_rect().is_some(), "no panel drawn");
+    assert!(
+        support::in_panel(&h, YOUR_OWN),
+        "not in the floating window"
+    );
+    // ATL-55.14: the family's source panel, in the same window.
     support::source_panel_round_trip(
         &mut h,
         &["change", "say how you know", "change: the source"],
         "source-family",
-    );
-    assert!(
-        !contains(&h, "for this step: names"),
-        "the evidence gives way"
     );
     button(&mut h, "From a FreeBSD header");
     assert!(has(&h, FROM_FREEBSD));

@@ -5,7 +5,7 @@
 //! writes it, then the confirmation of the last edit, the one next step and every step; the
 //! evidence is what bears on that step. A field's menu (a right click on its row or its bytes)
 //! shapes it, names it or shows its code; naming a field, splitting it somewhere else and the kind
-//! of structure are panels in the evidence's place. A structure of the image alone lives in Module
+//! of structure are panels in the floating panel. A structure of the image alone lives in Module
 //! state. Every change is one of atlas-api's commands, one undo step each.
 
 use egui::{Id, RichText, Ui};
@@ -23,9 +23,9 @@ use crate::blocks::shell::column;
 use crate::blocks::token_menu::MenuItem;
 use crate::blocks::{
     ByteAction, ByteMap, ChoiceAction, ChoiceCard, ChoiceCards, Columns, EditPanel, EvidenceColumn,
-    FieldTable, MenuAside, MenuGroup, PanelAction, PanelField, PanelPart, Queue, QueueAction,
-    QueueGroup, QueueRow, QueueScope, ResultPanel, RowTone, SourceRow, Status, StepCardAction,
-    StepList as StepListBlock, TableAction, TokenMenu as MenuBlock,
+    FieldTable, FloatingPanel, MenuAside, MenuGroup, PanelAction, PanelField, PanelPart, Queue,
+    QueueAction, QueueGroup, QueueRow, QueueScope, ResultPanel, RowTone, SourceRow, Status,
+    StepCardAction, StepList as StepListBlock, TableAction, TokenMenu as MenuBlock,
 };
 use crate::components::{source_words, SourceChoice};
 use crate::theme::{Destination, SourceKind, Tokens};
@@ -74,7 +74,7 @@ pub struct StructuresView {
     refused: Option<(String, String)>,
     /// A field's menu open: its row, at the pointer, and whether it was drawn yet.
     menu: Option<(usize, egui::Pos2, bool)>,
-    /// A panel in the evidence's place.
+    /// A panel in the floating panel.
     panel: Option<Panel>,
     /// A candidate picked of several, for the structure's name step, by its rank.
     picked: Option<(String, u32)>,
@@ -128,7 +128,7 @@ fn first_key(l: &atlas_api::Layouts) -> Option<String> {
 }
 
 impl StructuresView {
-    /// Whether a panel that edits is open in the evidence's place: the queue folds for it.
+    /// Whether a panel that edits is open in the floating panel.
     pub fn editing(&self) -> bool {
         self.panel.is_some() || self.source.as_ref().is_some_and(SourceChoice::is_open)
     }
@@ -272,40 +272,50 @@ impl StructuresView {
             });
         }
 
-        // The evidence, or a panel in its place.
+        // A panel, floating over the columns (owner, 2026-10-15); the evidence under it.
         let mut panel_at = None;
-        if let Some(e) = cols.evidence {
-            // ATL-55.14: the step card's source panel, open, in the evidence's place.
-            let card_source = step.is_some_and(|s| {
-                matches!(s.kind, StepKind::Structure | StepKind::Field)
-                    && self.source.as_ref().is_some_and(SourceChoice::is_open)
-            });
-            if card_source {
-                panel_at = Some(e);
-                let ask = crate::components::Ask {
-                    subject: step
-                        .map(|s| crate::words::step_subject(&model::step_label(s).to_lowercase())),
-                    said: self
-                        .typed
-                        .as_ref()
-                        .map(|(_, t)| t.trim().to_string())
-                        .filter(|t| !t.is_empty()),
-                };
-                let line = sel.line.clone();
-                column(ui, e, |ui| {
+        // ATL-55.14: the step card's source panel, open.
+        let card_source = step.is_some_and(|s| {
+            matches!(s.kind, StepKind::Structure | StepKind::Field)
+                && self.source.as_ref().is_some_and(SourceChoice::is_open)
+        });
+        if card_source {
+            let ask = crate::components::Ask {
+                subject: step
+                    .map(|s| crate::words::step_subject(&model::step_label(s).to_lowercase())),
+                said: self
+                    .typed
+                    .as_ref()
+                    .map(|(_, t)| t.trim().to_string())
+                    .filter(|t| !t.is_empty()),
+            };
+            let line = sel.line.clone();
+            let out =
+                FloatingPanel::new(crate::words::FLOATING_SOURCE, cols.panel).show(ui, |ui| {
                     if let Some(c) = &mut self.source {
                         c.panel_ui(ui, &*atlas, &ask, None, line.as_ref());
                     }
                 });
-            } else if self.panel.is_some() {
-                panel_at = Some(e);
-                column(ui, e, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("structures-panel")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.panel(ui, atlas, sel, layout.as_ref()));
-                });
-            } else if let (Some(l), Some(s)) = (&layout, step) {
+            panel_at = Some(out.rect);
+            if out.closed {
+                if let Some(c) = &mut self.source {
+                    c.close();
+                }
+            }
+        } else if self.panel.is_some() {
+            let out = FloatingPanel::new(crate::words::FLOATING_EDIT, cols.panel).show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("structures-panel")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.panel(ui, atlas, sel, layout.as_ref()));
+            });
+            panel_at = Some(out.rect);
+            if out.closed {
+                self.panel = None;
+            }
+        }
+        if let Some(e) = cols.evidence {
+            if let (Some(l), Some(s)) = (&layout, step) {
                 let items = model::evidence(l, s);
                 let about = format!("for this step: {}", model::step_label(s).to_lowercase());
                 let mut clicked = None;
@@ -962,7 +972,7 @@ impl StructuresView {
         }
     }
 
-    /// The panel in the evidence's place.
+    /// The panel in the floating panel.
     fn panel(
         &mut self,
         ui: &mut Ui,

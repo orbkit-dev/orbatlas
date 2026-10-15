@@ -210,7 +210,7 @@ fn every_atom_is_found_by_its_words() {
                 "Hide the function list",
                 "libSceTiny · 3 your move",
                 "evidence for this step",
-                "a panel that edits",
+                "evidence for this step, a panel that edits floating over it",
             ][..],
         ),
         (

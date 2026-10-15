@@ -266,7 +266,7 @@ pub fn choice_cards(ui: &mut Ui) -> Option<String> {
     })
 }
 
-/// Board `Family`: the panel in the evidence's place, FreeBSD's names of what callers pass in
+/// Board `Family`: the panel in the floating panel, FreeBSD's names of what callers pass in
 /// its table, and one's own names with what the header gets.
 pub fn family(ui: &mut Ui) -> Option<String> {
     columns(ui, 2, |ui, k| {

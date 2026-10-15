@@ -42,7 +42,7 @@ offered.
 
 ![The field at +0 named in its panel, a type that does not fit it refused beside it](img/structures-field.png)
 
-**Name and type it…** opens its panel in the evidence's place: its name, its type, the source,
+**Name and type it…** opens its panel in the floating window: its name, its type, the source,
 **Apply**. A type that does not fit is refused under it, with the type that fits (**Use
 uint32_t**), and nothing changes.
 
@@ -78,7 +78,7 @@ Its queue has four groups:
 A structure of the image is a type: any number of globals are instances of it, each with its own
 name ([Globals](globals.md)). Its bytes and its field table are drawn as in Structures, and the
 result is the C of the image as you will read it. Click a field to rename or retype it: its panel
-opens in the evidence's place, its size from the type (any pointer is 8 bytes, `int` 4). A typed
+opens in the floating window, its size from the type (any pointer is 8 bytes, `int` 4). A typed
 edit is recorded as your reading of the code unless you change the source. A field's menu holds
 **Rename or retype…**, **Split it at…**, **Join with the field after it** and **Take the name
 away**.

@@ -1,6 +1,6 @@
 //! ATL-85: a type of its own made from a function's step, over atlas-fake's recording of the
 //! synthetic project (tiny.c), by accessibility label. The return type step offers A type of its
-//! own…; the family panel opens in the evidence's place bound to the return, its base proposed from
+//! own…; the family panel opens in the floating window bound to the return, its base proposed from
 //! the measured width; each row a value with its own source, proposed under it from the
 //! function's call sites (its own image's, a caller corpus's with its corpus); a row with no source
 //! is refused at the row and nothing is sent; one edit makes the set and sets the step's type. An
@@ -98,7 +98,7 @@ fn site_words(k: usize) -> String {
     format!("call site in {caller}, {image} {:#x}", s.at)
 }
 
-/// The return type step offers a type of its own; its panel takes the evidence's place, bound to
+/// The return type step offers a type of its own; its panel floats over the columns, bound to
 /// the return, its base the measured width's; a row with no source is refused at its row and
 /// nothing is sent; each source given, one edit makes the set and spells the return as it. The
 /// controls: no panel before the way is taken; Apply refused while a row is.
@@ -110,7 +110,10 @@ fn the_return_type_step_makes_a_type_of_its_own() {
     assert!(!has(&h, OWN_TYPE), "control: no panel before it is asked");
     button(&mut h, OWN_TYPE_BUTTON);
     assert!(has(&h, OWN_TYPE), "the panel is not open");
-    assert!(h.state().panel_rect().is_some(), "in the evidence's place");
+    assert!(
+        support::in_panel(&h, OWN_TYPE),
+        "not in the floating window"
+    );
     assert_eq!(support::value_of(&h, BASE).as_deref(), Some("int32_t"));
     type_into(&mut h, "family", own::SET);
     type_into(&mut h, family_panel::FAMILY_NOTE, own::NOTE);
