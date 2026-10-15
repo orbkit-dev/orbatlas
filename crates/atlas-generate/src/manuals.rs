@@ -144,6 +144,15 @@ pub fn text_lines(text: &str) -> Vec<String> {
         from = to;
         let mut line = String::new();
         for word in sentence.split_whitespace() {
+            // A function named in prose, `name()`, is the macro mandoc's style asks for, its
+            // closing punctuation the macro's delimiter (`.Fn name .`).
+            if let Some(fn_line) = function_word(word) {
+                if !line.is_empty() {
+                    out.push(escaped(&std::mem::take(&mut line)));
+                }
+                out.push(fn_line);
+                continue;
+            }
             if !line.is_empty() && escaped(&format!("{line} {word}")).len() > WIDTH {
                 out.push(escaped(&std::mem::take(&mut line)));
             }
@@ -157,6 +166,28 @@ pub fn text_lines(text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// `word` as an `.Fn` line when it names a function the way prose does, a C identifier followed
+/// by `()` and then only closing punctuation (`foo().` gives `.Fn foo .`); `None` for any other
+/// word, a call with arguments (`foo(x)`) included.
+fn function_word(word: &str) -> Option<String> {
+    let (name, rest) = word.split_once("()")?;
+    let ident = name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let closing = rest.chars().all(|c| ".,;:?!)]".contains(c));
+    if !ident || !closing {
+        return None;
+    }
+    let mut line = format!(".Fn {name}");
+    for c in rest.chars() {
+        line.push(' ');
+        line.push(c);
+    }
+    Some(line)
 }
 
 /// A declaration as SYNOPSIS gives it: the return type, and each parameter as the header spells it,
@@ -1680,6 +1711,31 @@ mod tests {
         // A line that would be a macro or a control line, and a backslash.
         assert_eq!(vec!["\\&.Sh here. 'x \\e"], text_lines(".Sh here. 'x \\"));
         assert_eq!(vec!["\\&'xy.", "Yes."], text_lines("'xy.  Yes."));
+    }
+
+    /// mandoc's style refuses a function named in prose without markup ("function name without
+    /// markup"): `name()` is an `.Fn` line, its closing punctuation the macro's delimiters. The
+    /// control: a call with arguments, a word that is no identifier, and text after `()` stay text.
+    #[test]
+    fn a_function_named_in_prose_is_marked_up() {
+        assert_eq!(
+            vec![
+                "The frequency reported by",
+                ".Fn sceKernelGetProcessTimeCounterFrequency .",
+                "Then it ends."
+            ],
+            text_lines(
+                "The frequency reported by sceKernelGetProcessTimeCounterFrequency(). Then it ends."
+            )
+        );
+        assert_eq!(
+            vec!["Call", ".Fn f ,", "then g."],
+            text_lines("Call f(), then g.")
+        );
+        assert_eq!(
+            vec!["Call f(x) or 1() or a()b."],
+            text_lines("Call f(x) or 1() or a()b.")
+        );
     }
 
     #[test]

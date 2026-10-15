@@ -469,7 +469,13 @@ fn nothing_decision_34_keeps_out_reaches_the_site() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let flat = everything.split_whitespace().collect::<Vec<_>>().join(" ");
+    // A function named in prose is an `.Fn` (`<code class="Fn">munmap</code>()`), which
+    // `visible` reads as `munmap ()`: the planted sentence's `munmap()` is that text.
+    let flat = everything
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(" ()", "()");
     let held = atlas_generate::archive::read(&files[reader::ARCHIVE]).expect("the archive");
     assert!(
         String::from_utf8_lossy(&held["include/orbis/libSceIme.h"]).contains(HEADER_HOST.trim()),

@@ -611,8 +611,19 @@ fn test_an_unmeasured_arity_is_unspecified_and_never_void() {
 }
 
 /// Every function `text` declares `(void)` whose record in `measured` does not bound the integer,
-/// float and stack arguments at 0 and say it is not variadic (ps4-abi decision-14).
-fn unearned_voids(text: &str, measured: &Value) -> Vec<String> {
+/// float and stack arguments at 0 and say it is not variadic (ps4-abi decision-14), unless its
+/// entry in `names` holds a count of 0 the person chose with a source (ATL-78: the chosen count 0
+/// says no argument of any kind, and the header's note says it is the person's).
+fn unearned_voids(text: &str, measured: &Value, names: &Map<String, Value>) -> Vec<String> {
+    let chose_none = |name: &str| {
+        names
+            .get("functions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|e| e["function"] == name)
+            .is_some_and(|e| atlas_choices::names::chosen_arity(e) == Some(0))
+    };
     text.lines()
         .filter_map(|l| l.strip_suffix("(void);"))
         .filter_map(|l| {
@@ -622,18 +633,20 @@ fn unearned_voids(text: &str, measured: &Value) -> Vec<String> {
         .filter(|name| {
             let r = &measured["functions"][atlas_shared::nid(name)];
             let zero = |key: &str| r[key]["ceiling"]["value"].as_u64() == Some(0);
-            !(zero("arity")
+            let measured = zero("arity")
                 && zero("float_arity")
                 && zero("stack_arity")
-                && r["variadic"]["value"] == false)
+                && r["variadic"]["value"] == false;
+            !(measured || chose_none(name))
         })
         .map(str::to_string)
         .collect()
 }
 
 /// ⚠ `(void)` is a claim, legal only behind a measured ceiling of 0 for every kind of argument and a
-/// measurement that the function is not variadic: held here in every header include/ carries, not
-/// only in one written for a test. The control is a `(void)` planted over a record without them.
+/// measurement that the function is not variadic, or a count of 0 the person chose (ATL-78): held
+/// here in every header include/ carries, not only in one written for a test. The controls: a
+/// `(void)` planted over a record without them is caught, and the same with a chosen 0 is not.
 #[test]
 fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceiling() {
     let mut checked = 0;
@@ -668,7 +681,10 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
         for owner in owners {
             let measured = atlas_generate::generate::measured_for(&root().join("measured"), &owner)
                 .expect("measured");
-            let here = unearned_voids(&text, &measured);
+            let names = std::fs::read_to_string(root().join(format!("names/{owner}.yaml")))
+                .map(|t| read(&t).expect("names reads"))
+                .unwrap_or_default();
+            let here = unearned_voids(&text, &measured, &names);
             wrong = Some(match wrong {
                 None => here,
                 Some(w) => w.into_iter().filter(|v| here.contains(v)).collect(),
@@ -678,7 +694,19 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
     }
     assert!(checked > 0, "no header: the check above ran over nothing");
     let planted = "int32_t sceImeClose(void);\n";
-    assert_eq!(vec!["sceImeClose"], unearned_voids(planted, &floors_doc()));
+    assert_eq!(
+        vec!["sceImeClose"],
+        unearned_voids(planted, &floors_doc(), &Map::new())
+    );
+    let chosen: Map<String, Value> = serde_json::from_value(json!({"functions": [{
+        "function": "sceImeClose",
+        "arity": {"value": 0, "sources": [{"for": ["arity"], "kind": "reading"}]}
+    }]}))
+    .expect("a names document");
+    assert_eq!(
+        Vec::<String>::new(),
+        unearned_voids(planted, &floors_doc(), &chosen)
+    );
 }
 
 /// The decompiler is given the list a person wrote even while the header waits for exact arity

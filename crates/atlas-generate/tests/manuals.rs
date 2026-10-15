@@ -894,16 +894,17 @@ fn digits(word: &[u8], at: usize, n: usize) -> bool {
 
 /// Whether `w`, in section `name`, is a value an errno-wrapper returns, `0x80020016`: ERRORS writes
 /// each of its errors so (decision-17), a value, not an address.
-fn kernel_error(name: &str, w: &str) -> bool {
+fn sce_error(name: &str, w: &str) -> bool {
     name == "ERRORS"
         && w.len() == 10
-        && w.starts_with("0x8002")
-        && w[6..].bytes().all(|b| b.is_ascii_hexdigit())
+        && (w.starts_with("0x8") || w.starts_with("0X8"))
+        && w[3..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Each way a page's section says how a fact was learned, as (section, what, word): a task, a
 /// decision, a method, an address, the NID outside LIBRARY, a run, a firmware outside HISTORY.
-/// `0x80020000`, SCE's error base, and an error under it in ERRORS are values the function returns,
+/// `0x80020000`, SCE's error base, and an SCE error code (`0x8` and seven hex digits, a kernel
+/// error or another facility's, such as `0x80B80002`) in ERRORS are values the function returns,
 /// not addresses.
 fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
     let nid = section(page, "LIBRARY")
@@ -934,7 +935,7 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
                 Some("a decision")
             } else if lower.starts_with("method") {
                 Some("a method")
-            } else if lower.starts_with("0x") && w != "0x80020000" && !kernel_error(name, w) {
+            } else if lower.starts_with("0x") && w != "0x80020000" && !sce_error(name, w) {
                 Some("an address")
             } else if name != "LIBRARY" && w == nid {
                 Some("the NID")
