@@ -110,6 +110,8 @@ pub const COMMANDS: &[CommandDef] = &[
         "The next function in your queue",
         Group::Go,
     ),
+    // Every function with a person's note, ready ones included, each opening it.
+    def("go.notes", "Functions with a note", Group::Go),
     def("view.functions", "Functions", Group::Go),
     def("view.structures", "Structures", Group::Go),
     def("view.constants", "Constants", Group::Go),
@@ -224,6 +226,8 @@ pub struct Palette {
     /// The row Enter runs, among every row the palette shows; the arrows move it.
     pub row: usize,
     pub focus: bool,
+    /// Whether it lists the functions with a note (`go.notes`) in place of what it finds.
+    pub notes: bool,
 }
 
 impl Palette {
@@ -232,6 +236,13 @@ impl Palette {
         self.query.clear();
         self.row = 0;
         self.focus = true;
+        self.notes = false;
+    }
+
+    /// Opened on the functions with a note, the query narrowing them.
+    pub fn show_notes(&mut self) {
+        self.show();
+        self.notes = true;
     }
 
     /// The commands the query finds by their title or their group's, in the order of

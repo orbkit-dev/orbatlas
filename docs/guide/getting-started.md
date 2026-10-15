@@ -107,6 +107,8 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
 - `check <names/lib.yaml>`: holds a names file to the measurement;
 - `generate`, `manuals`, `site`, `libc-report`: the outputs ([What is generated](generated.md));
   `--check` compares them with what is there and writes nothing.
+- `notes [--library <name>] [--json]`: every function with a note of yours, ready or not, read
+  only ([Your note](steps.md#your-note)).
 
 ## The tests
 

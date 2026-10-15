@@ -122,7 +122,8 @@ and the step shown, as `Here: sceTinyTakesPath, step "description"`) the step ca
 **Skip this step**, **Undo the last edit** and **Save**; under **Show**, **The assembly next to the
 C**, **The manual page**, **FreeBSD's page for this function**, **The compiler's folded code** and
 **The list on the left**; under **Go to**, **The next function in your queue** (in a set, it may be
-in another library, which it opens as a click on its row does), then Structures ·
+in another library, which it opens as a click on its row does), **Functions with a note**
+([Your note](steps.md#your-note)), then Structures ·
 Constants · Module state · Project, then The whole header · Review a pull request….
 
 ![The palette with "Takes" typed: the functions found with where each stands, the FreeBSD pages matched for them, and the commands](img/palette-found.png)

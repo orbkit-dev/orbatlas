@@ -754,6 +754,7 @@ fn row(title: &str, side: Option<&str>, note: &str, tag: Option<&str>, selected:
         tag: tag.map(str::to_string),
         selected,
         hover: None,
+        remark: None,
     }
 }
 
@@ -813,13 +814,17 @@ fn queue(ui: &mut Ui) -> Option<String> {
                     None,
                     true,
                 ),
-                row(
-                    "sceTinyTakesMode",
-                    None,
-                    "left: argument 1, description",
-                    None,
-                    false,
-                ),
+                // A person's note: its mark, the first line on hover.
+                QueueRow {
+                    remark: Some("returns an error code: come back to it later".into()),
+                    ..row(
+                        "sceTinyTakesMode",
+                        None,
+                        "left: argument 1, description",
+                        None,
+                        false,
+                    )
+                },
                 row(
                     "sceTinyTakesBuffer",
                     None,

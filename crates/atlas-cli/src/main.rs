@@ -1,6 +1,6 @@
 //! The command line over atlas-app (ATL-5.11): ps4-abi's `ingest` (as `measure`), `validate`,
 //! `check`, `generate`, `manuals`, `libc-report`, `site` and `store`, and (ATL-7.9)
-//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, and (ATL-9.3) `resave`, read one way ([`args`]) and
+//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, and (ATL-9.3) `resave`, and `notes` (a person's notes on functions, read only), read one way ([`args`]) and
 //! run by `atlas_app::commands`. Nothing here reads a file of its own.
 #![forbid(unsafe_code)]
 
@@ -72,6 +72,9 @@ const USAGE: &str = "usage:
                  every names/, annotations/ and sets/ file and every run's record under hardware/
                  written again under orbatlas's schema names: names/ and annotations/ through the
                  desktop's save, held to check; a set and a record by its schema line alone
+  atlas-cli notes [--library <name>] [--json] (in a project)
+                 every function with a note of yours, read only: its platform, library, name,
+                 ready or not, and the note whole; --json the same as an array
   atlas-cli store init <dir>
   atlas-cli store add-firmware <dump> --platform <p> --firmware <fw>
   atlas-cli store add-callers <dir> [--id <id>] [--platform <p>]
@@ -238,6 +241,14 @@ const RESAVE: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const NOTES: Spec = Spec {
+    name: "notes",
+    switches: &["--json"],
+    values: &["--library"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
 const STORE: Spec = Spec {
     name: "store",
     switches: &[],
@@ -262,6 +273,7 @@ const SPECS: &[&Spec] = &[
     &INGEST_KLOG,
     &HINTS,
     &RESAVE,
+    &NOTES,
     &STORE,
 ];
 
@@ -389,6 +401,14 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
         "resave" => {
             let s = located!();
             atlas_app::commands::resave::resave(&s, io)
+        }
+        "notes" => {
+            let n = atlas_app::commands::notes::Notes {
+                library: owned(&p, "--library"),
+                json: p.has("--json"),
+            };
+            let settings = atlas_app::settings::Settings::located();
+            atlas_app::commands::notes::notes(&n, &Locator::from_process(), settings, io)
         }
         "external-freebsd-man" => {
             let s = located!();

@@ -19,6 +19,31 @@ impl Session {
         Ok(())
     }
 
+    /// The person's note on the function at `nid` (atlas-api's `Edit::Note`): the entry's `note`,
+    /// its lines as typed, the trailing blanks dropped; an empty text takes it away. Nothing else
+    /// of the entry changes: `ready`, `when` and `from` stay (a take writes no note, so the entry
+    /// is still the copy it took). `Ok(true)` where a note was written. ⚠ Refused where the
+    /// function has no entry yet, and where the note says that already.
+    pub fn set_note(&mut self, nid: &str, text: &str) -> Result<bool, Refusal> {
+        let note = text.trim_end().trim_start_matches(['\n', '\r']);
+        let Some(i) = self.function_entry(nid) else {
+            return refuse("name the function first: a note is written on its names entry");
+        };
+        let now = crate::notes::of(&self.lib.names["functions"][i]);
+        if note.trim().is_empty() {
+            if now.is_none() {
+                return refuse("there is no note to take away");
+            }
+            self.function_mut(nid)?.remove("note");
+            return Ok(false);
+        }
+        if now == Some(note) {
+            return refuse("the note says that already");
+        }
+        self.function_mut(nid)?.insert("note".into(), json!(note));
+        Ok(true)
+    }
+
     /// Whether `name` is the function's at `nid`: the check [`Self::name_function`] makes, asked
     /// as the name is typed (ps4-abi ABI-136.8). A sentence naming the NID it hashes to, or the refusal
     /// naming both hashes.

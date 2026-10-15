@@ -1016,6 +1016,17 @@ impl Atlas for Cached {
         self.ask(key!("history"), at, move |a| a.history(at))
     }
 
+    fn notes(
+        &self,
+        at: Revision,
+        library: Option<&str>,
+    ) -> Result<Vec<atlas_api::FunctionNote>, Refusal> {
+        let l = library.map(str::to_string);
+        self.ask(key!("notes", library), at, move |a| {
+            a.notes(at, l.as_deref())
+        })
+    }
+
     fn result(
         &self,
         at: Revision,

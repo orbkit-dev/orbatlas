@@ -13,6 +13,14 @@ use egui::{Id, Rect, RichText, Sense, Ui, WidgetInfo, WidgetType};
 
 use crate::theme::{Line, Tokens};
 
+/// The mark of a row with a person's note.
+pub const NOTE_MARK: &str = "¶";
+
+/// What the mark of a note is found by: its first line after this.
+pub fn note_words(first_line: &str) -> String {
+    format!("note: {first_line}")
+}
+
 /// How many rows a group shows before "and N more" (board `Main`).
 pub const FIRST_ROWS: usize = 5;
 
@@ -62,6 +70,9 @@ pub struct QueueRow {
     pub selected: bool,
     /// What the row says on hover: the precise words.
     pub hover: Option<String>,
+    /// A person's note on it: the note's first line, said on the hover of its mark
+    /// ([`NOTE_MARK`]) at the title's right.
+    pub remark: Option<String>,
 }
 
 /// One group: its key, title, how many it holds, what it means, its tone, its rows, and whether it
@@ -563,11 +574,17 @@ fn row(ui: &mut Ui, t: &Tokens, r: &QueueRow, tone: RowTone) -> egui::Response {
         .as_ref()
         .map(|s| p.layout_no_wrap(s.clone(), t.font(t.text.small), c.blue));
     let side_w = side.as_ref().map_or(0.0, |g| g.size().x + t.space.gap);
+    // A person's note: its mark at the title's right, before the side.
+    let mark = r
+        .remark
+        .as_ref()
+        .map(|_| p.layout_no_wrap(NOTE_MARK.into(), t.font(t.text.small), c.teal));
+    let mark_w = mark.as_ref().map_or(0.0, |g| g.size().x + t.space.gap);
     let title = p.layout(
         r.title.clone(),
         t.font(t.text.body),
         c.bright,
-        (inner - side_w).max(20.0),
+        (inner - side_w - mark_w).max(20.0),
     );
     let note_colour = if tone == RowTone::Conflict {
         c.red_soft
@@ -597,6 +614,13 @@ fn row(ui: &mut Ui, t: &Tokens, r: &QueueRow, tone: RowTone) -> egui::Response {
         ),
         egui::vec2(inner, note_h),
     );
+    let mark_rect = mark.as_ref().map(|m| {
+        let at = egui::pos2(
+            rect.right() - pad.x - side_w - m.size().x,
+            rect.top() + pad.y + (title.size().y - m.size().y) / 2.0,
+        );
+        Rect::from_min_size(at, m.size())
+    });
     if ui.is_rect_visible(rect) {
         let (fill, border) = match (tone, r.selected) {
             (RowTone::Conflict, _) => (c.red_fill, c.red_line),
@@ -617,6 +641,9 @@ fn row(ui: &mut Ui, t: &Tokens, r: &QueueRow, tone: RowTone) -> egui::Response {
                 top.y + (title_h - s.size().y) / 2.0,
             );
             p.galley(at, s, c.blue);
+        }
+        if let (Some(m), Some(at)) = (mark, mark_rect) {
+            p.galley(at.min, m, c.teal);
         }
         let mut below = note_rect.min;
         if let Some(n) = note {
@@ -647,9 +674,18 @@ fn row(ui: &mut Ui, t: &Tokens, r: &QueueRow, tone: RowTone) -> egui::Response {
         let words = text.clone();
         n.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &words));
     }
+    // The note's mark: its first line on hover, in place of the row's, findable by it.
+    let mut on_mark = false;
+    if let (Some(first), Some(at)) = (&r.remark, mark_rect) {
+        let words = note_words(first);
+        let m = ui.interact(at, resp.id.with("remark"), Sense::hover());
+        m.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &words));
+        on_mark = m.hovered();
+        m.on_hover_text(first);
+    }
     match &r.hover {
-        Some(h) => resp.on_hover_text(h),
-        None => resp,
+        Some(h) if !on_mark => resp.on_hover_text(h),
+        _ => resp,
     }
 }
 

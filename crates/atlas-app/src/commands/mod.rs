@@ -18,6 +18,7 @@ pub mod kept_c;
 pub mod klog;
 pub mod measure;
 pub mod names_report;
+pub mod notes;
 pub mod project;
 pub mod resave;
 pub mod review;

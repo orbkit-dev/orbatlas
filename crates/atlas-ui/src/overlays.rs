@@ -70,6 +70,7 @@ impl AtlasUi {
             here: &here,
             key: &key,
             enabled: &enabled,
+            notes: self.palette.notes,
         };
         palette::content(&input, &self.palette.query)
     }
@@ -109,6 +110,12 @@ impl AtlasUi {
                 Run::Function(f) if out.keep => {
                     self.sel.follow = Some(f);
                     self.show_tab(Tab::Code);
+                }
+                // A function of another library (a note's, a set's): that library opened at it, by
+                // the path a row of a set's queue takes; its steps shown once it opened.
+                Run::Function(f) if self.library().is_some_and(|l| l != f.library) => {
+                    self.open_at(f);
+                    self.show_opened = true;
                 }
                 Run::Function(f) => {
                     self.sel = Selection {

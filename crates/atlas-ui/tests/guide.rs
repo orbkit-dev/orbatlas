@@ -1244,6 +1244,71 @@ fn s_review_committed() -> H {
     h
 }
 
+/// `edit` applied as its view applies it.
+fn applied(h: &mut H, edit: atlas_api::Edit) {
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command { against, edit })
+        .unwrap_or_else(|r| panic!("{r}"));
+    h.run_steps(6);
+}
+
+fn noted(function: &str) -> atlas_api::Edit {
+    atlas_api::Edit::Note {
+        function: named(function),
+        text: atlas_fake::typed::NOTE.into(),
+    }
+}
+
+/// A person's note at the foot of the steps, and its mark on the function's row of the queue.
+fn s_function_note() -> H {
+    let mut h = s_window();
+    applied(&mut h, noted("sceTinyTakesPath"));
+    button(
+        &mut h,
+        &atlas_ui::blocks::shell::show_label("function list"),
+    );
+    // The steps scrolled to their foot, low in the column (the result above scrolls on its own).
+    let label = atlas_ui::words::notes::EDIT;
+    for _ in 0..80 {
+        let shown = support::visible_of(&h, Tab::Steps);
+        let at = h
+            .query_all_by_role_and_label(Role::Button, label)
+            .next()
+            .map(|n| n.rect());
+        if at.is_some_and(|r| shown.contains_rect(r)) {
+            break;
+        }
+        h.hover_at(egui::pos2(shown.center().x, shown.bottom() - 30.0));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -40.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
+    h
+}
+
+/// The palette's Functions with a note: one ready, one not.
+fn s_palette_notes() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyPassesSecond")));
+    applied(
+        &mut h,
+        atlas_api::Edit::Ready {
+            function: named("sceTinyTakesPath"),
+            ready: true,
+        },
+    );
+    applied(&mut h, noted("sceTinyTakesPath"));
+    applied(&mut h, noted("sceTinyTakesMode"));
+    support::command(&mut h, atlas_ui::words::notes::LIST);
+    h.run_steps(4);
+    h
+}
+
 /// How a screenshot is made: the window, brought to what it shows.
 type Make = fn() -> H;
 
@@ -1254,6 +1319,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("functions-conflict", s_functions_conflict),
     ("palette", s_palette),
     ("palette-found", s_palette_found),
+    ("palette-notes", s_palette_notes),
     ("shortcuts", s_shortcuts),
     ("project", s_project),
     ("functions-set", s_functions_set),
@@ -1272,6 +1338,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("steps-refused", s_steps_refused),
     ("steps-not-ready", s_steps_not_ready),
     ("steps-void", s_steps_void),
+    ("function-note", s_function_note),
     ("evidence", s_evidence),
     ("code-summary", s_code_summary),
     ("code-listing", s_code_listing),

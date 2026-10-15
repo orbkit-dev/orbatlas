@@ -103,6 +103,33 @@ pub struct ListRow {
     pub conflict: Option<String>,
 }
 
+/// A function's note, the person's own ([`crate::Edit::Note`]), with what says where it
+/// stands: the platform of the names file it is in, the function, its name in names/, whether it
+/// is judged ready, and the note whole.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FunctionNote {
+    pub platform: String,
+    pub function: FunctionId,
+    pub name: String,
+    pub ready: bool,
+    pub note: String,
+}
+
+impl FunctionNote {
+    /// The note's first line that says anything: what a list shows of it.
+    pub fn first_line(&self) -> &str {
+        first_line(&self.note)
+    }
+}
+
+/// The first line of `note` that says anything, trimmed.
+pub fn first_line(note: &str) -> &str {
+    note.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("")
+}
+
 /// A step of a function not done yet, as the function's steps carry it (ATL-55.6): its kind and
 /// position ([`crate::Step::kind`], [`crate::Step::position`]) and its state; `console` where what
 /// it waits on is a console run.

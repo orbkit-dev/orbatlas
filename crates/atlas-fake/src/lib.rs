@@ -188,6 +188,8 @@ pub mod typed {
     pub const LABEL: &str = "atlas_label";
     /// ATL-2.9: a page typed under SEE ALSO.
     pub const SEE_ALSO: &str = "atlas_see_also(3)";
+    /// A person's note on a function, two lines: the first is what a list shows of it.
+    pub const NOTE: &str = "returns an error code: come back to it once constants read as names\nthe value is an int32_t";
     /// ATL-42: a field of an image's structure typed in its field table, and what a structure
     /// renamed is renamed with (its name, then this).
     pub const FIELD: &str = "atlas_table_field";
@@ -334,6 +336,10 @@ pub struct Recording {
     /// ATL-31: the project's progress, every library computed.
     #[serde(default)]
     pub progress: Option<atlas_api::ProjectProgress>,
+    /// The functions with a note in every library (`Atlas::notes` of none): what the fake answers
+    /// of a library too, those of it, and what a note or ready edit applied changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<atlas_api::FunctionNote>>,
     #[serde(default)]
     pub stores: Vec<atlas_api::Store>,
     /// ATL-59.26: each firmware dump read before it is added, by its directory.
@@ -816,6 +822,7 @@ impl Fake {
         }
         self.recording.function_views.apply(edit);
         self.recording.structures.apply(edit);
+        self.apply_note(edit);
         // ATL-55.5: a function judged ready is in the ready group of its steps' head, as the
         // queue reads it; judged ready no longer, it is back among those in progress.
         if let Edit::Ready { function, ready } = edit {
@@ -850,6 +857,56 @@ impl Fake {
         }
         self.took(edit);
         self.result_after(edit);
+    }
+
+    /// A note written or taken away (`Edit::Note`), and a function judged ready or no longer, in
+    /// the functions with a note, as atlas-app reads them from names/: a new note last, named as
+    /// the recording names its function, ready as its steps' head is.
+    fn apply_note(&mut self, edit: &Edit) {
+        let Some(notes) = self.recording.notes.as_mut() else {
+            return;
+        };
+        match edit {
+            Edit::Note { function, text } => {
+                let note = text.trim_end().trim_start_matches(['\n', '\r']);
+                if note.trim().is_empty() {
+                    notes.retain(|n| n.function != *function);
+                } else if let Some(n) = notes.iter_mut().find(|n| n.function == *function) {
+                    n.note = note.to_string();
+                } else {
+                    let name = self
+                        .recording
+                        .functions
+                        .iter()
+                        .find(|(f, _)| f == function)
+                        .map_or_else(|| function.function.clone(), |(_, n)| n.clone());
+                    let ready = self
+                        .recording
+                        .steps
+                        .iter()
+                        .any(|s| s.function == *function && s.group == "ready");
+                    let platform = self
+                        .recording
+                        .project
+                        .as_ref()
+                        .map(|p| p.platform.clone())
+                        .unwrap_or_default();
+                    notes.push(atlas_api::FunctionNote {
+                        platform,
+                        function: function.clone(),
+                        name,
+                        ready,
+                        note: note.to_string(),
+                    });
+                }
+            }
+            Edit::Ready { function, ready } => {
+                for n in notes.iter_mut().filter(|n| n.function == *function) {
+                    n.ready = *ready;
+                }
+            }
+            _ => {}
+        }
     }
 
     /// A save applied (ATL-62): what is written is not undone. Where the recording says files were
@@ -1443,6 +1500,19 @@ impl Atlas for Fake {
             revision: self.revision,
             message,
         })
+    }
+
+    fn notes(
+        &self,
+        at: Revision,
+        library: Option<&str>,
+    ) -> Result<Vec<atlas_api::FunctionNote>, Refusal> {
+        self.at(at)?;
+        let all = found(self.recording.notes.as_ref(), || "the notes".into())?;
+        Ok(all
+            .into_iter()
+            .filter(|n| library.is_none_or(|l| n.function.library == l))
+            .collect())
     }
 
     fn store_at(&self, at: Revision, path: &str) -> Result<atlas_api::Store, Refusal> {

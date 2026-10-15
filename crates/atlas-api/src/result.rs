@@ -145,6 +145,7 @@ impl Edit {
             | Edit::Paragraph { function, .. }
             | Edit::SeeAlso { function, .. }
             | Edit::Ready { function, .. }
+            | Edit::Note { function, .. }
             | Edit::TakeSuggestion { function, .. }
             | Edit::AcceptFlow { function, .. }
             | Edit::Take { function, .. } => Some(function),

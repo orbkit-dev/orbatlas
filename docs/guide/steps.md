@@ -210,6 +210,30 @@ measured float floor 1*). A function whose floor is above 0 is never offered it,
 Taking away the last argument leaves no list, which claims nothing, unless the count is 0: then it
 leaves `(void)`.
 
+### Your note
+
+![sceTinyTakesPath with a note of yours at the foot of its steps, and the note's mark on its row of the function list](img/function-note.png)
+
+At the foot of the steps, at every step and on a ready function too, is **Your note**: a reminder
+of your own about the function, such as *returns an error code: come back to it once constants
+read as names*. **Write a note** (or **Edit the note**) opens a box of several lines; **Keep the
+note** writes it, one edit that **Undo** takes back whole and **Save** saves with the rest, as the
+entry's `note` in names/. Kept empty, it takes the note away. A note claims nothing and takes no
+source: no header, manual page or site carries it, and it changes nothing of the steps, ready
+included. Only a function with a name has an entry to write it on.
+
+A function with a note carries a mark, ¶, at the right of its name in the function list, the
+note's first line on its hover. The palette's **Functions with a note** lists every one in the
+libraries of the platform you are on, ready ones included: its name, its library and the note's
+first line, `ready` or `not ready` beside it. What you type narrows the list by name or by the
+note's words, and **Enter** opens the function, in another library too.
+
+![The palette's Functions with a note: sceTinyTakesPath, ready, and sceTinyTakesMode, not ready, each with its library and the note's first line](img/palette-notes.png)
+
+`atlas-cli notes` lists the same from what is saved, on every platform the project holds: each
+function's platform, library, name, ready or not, and its note whole (`--library <name>` for one
+library, `--json` as an array).
+
 ### The errors of a function inherited from FreeBSD
 
 A function measured as an errno-wrapper returns `0x80020000 | errno` where FreeBSD would set

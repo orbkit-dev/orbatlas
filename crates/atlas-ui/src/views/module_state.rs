@@ -2459,6 +2459,7 @@ pub fn groups(
                     tag: None,
                     selected: selected(Item::Structure(s.name.clone())),
                     hover: Some(l.path.clone()),
+                    remark: None,
                 })
                 .collect()
         })
@@ -2489,6 +2490,7 @@ pub fn groups(
                     tag: None,
                     selected: selected(Item::Global(g.at)),
                     hover: None,
+                    remark: None,
                 })
                 .collect()
         })
@@ -2514,6 +2516,7 @@ pub fn groups(
         tag: None,
         selected: selected(Item::Range(r.start, r.end)),
         hover: None,
+        remark: None,
     };
     let unnamed: Vec<QueueRow> = ranges
         .iter()

@@ -585,6 +585,38 @@ impl Atlas for App {
         Ok(p)
     }
 
+    fn notes(
+        &self,
+        at: Revision,
+        library: Option<&str>,
+    ) -> Result<Vec<atlas_api::FunctionNote>, Refusal> {
+        self.at(at)?;
+        // ATL-64: a project that measures nothing yet has no names entry to read.
+        if self.library.is_none() {
+            return Ok(Vec::new());
+        }
+        let libraries = match library {
+            Some(l) => vec![l.to_string()],
+            None => self.with_preview(|p, g| p.libraries(g))?.map_err(refused)?,
+        };
+        let held = self.held.borrow();
+        let platform = held.inputs.platform().to_string();
+        let wb = held
+            .workbench
+            .as_ref()
+            .ok_or_else(|| missing("no library is open"))?;
+        // Each library's names as the session holds them, its unsaved edits included, read
+        // without making it the current one.
+        Ok(libraries
+            .iter()
+            .flat_map(|lib| {
+                wb.session
+                    .with_library(lib, |l| crate::notes::in_names(&platform, lib, &l.names))
+                    .unwrap_or_default()
+            })
+            .collect())
+    }
+
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
         self.at(at)?;
         // ATL-64: a project that measures nothing yet has nothing to count.

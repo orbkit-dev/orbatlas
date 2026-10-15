@@ -396,6 +396,14 @@ impl Atlas for Closed {
         none()
     }
 
+    fn notes(
+        &self,
+        _at: Revision,
+        _library: Option<&str>,
+    ) -> Result<Vec<atlas_api::FunctionNote>, Refusal> {
+        none()
+    }
+
     fn configure(&mut self, _configure: Configure) -> Configured {
         none()
     }

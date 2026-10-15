@@ -1036,6 +1036,13 @@ pub enum Edit {
     },
     /// The function judged ready, or no longer: a person's judgement, it takes no source.
     Ready { function: FunctionId, ready: bool },
+    /// The person's note on the function: the entry's `note` in names/, a reminder of the
+    /// person's own (what to come back to, and why), at any step and on a ready function too. It
+    /// takes no source and claims nothing: no header, manual page or site carries it, and it
+    /// changes neither the entry's `ready`, `when` nor `from`. Its lines are kept as typed, the
+    /// trailing blanks dropped; an empty text takes the note away. Refused where the function is
+    /// not named yet, or the note says that already.
+    Note { function: FunctionId, text: String },
     /// Suggestion `rank` for a parameter taken (ATL-6): its name, the type where an origin gives
     /// one, and every origin's source, as the suggestion lists them ([`FillIn::suggestions`]).
     TakeSuggestion {
@@ -1106,7 +1113,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 57] = [
+    pub const FAMILIES: [&'static str; 58] = [
         "function_name",
         "param",
         "returns",
@@ -1147,6 +1154,7 @@ impl Edit {
         "constant_own",
         "see_also",
         "ready",
+        "note",
         "take_suggestion",
         "accept_flow",
         "bind_structure",
@@ -1209,6 +1217,7 @@ impl Edit {
             Edit::ConstantOwn { .. } => "constant_own",
             Edit::SeeAlso { .. } => "see_also",
             Edit::Ready { .. } => "ready",
+            Edit::Note { .. } => "note",
             Edit::TakeSuggestion { .. } => "take_suggestion",
             Edit::AcceptFlow { .. } => "accept_flow",
             Edit::BindStructure { .. } => "bind_structure",
@@ -1377,6 +1386,11 @@ pub trait Atlas: Send {
     /// How far each library of the project is named (ATL-31), computed apart from every other
     /// query: an answer with libraries still `computing` is asked again.
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal>;
+    /// Every function with a person's note ([`Edit::Note`]) in the libraries of the session's
+    /// platform, or in `library` alone where one is given, unsaved edits included: by library,
+    /// then in the order of its names file. What the palette's "Functions with a note", the
+    /// queue's mark and `atlas-cli notes` read, one path.
+    fn notes(&self, at: Revision, library: Option<&str>) -> Result<Vec<FunctionNote>, Refusal>;
     /// A change of the project's settings, made against the revision it was read at. Applied,
     /// it bumps the revision.
     fn configure(&mut self, configure: Configure) -> Configured;

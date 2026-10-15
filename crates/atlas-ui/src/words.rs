@@ -27,6 +27,7 @@ mod platforms;
 mod sites;
 pub use platforms::*;
 pub use sites::*;
+pub mod notes;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";
@@ -629,6 +630,13 @@ pub fn applied(edit: &Edit, message: &str) -> String {
                 format!("{page} added under SEE ALSO")
             } else {
                 format!("{page} taken off SEE ALSO")
+            }
+        }
+        Edit::Note { text, .. } => {
+            if text.trim().is_empty() {
+                "The note taken away".into()
+            } else {
+                "Note kept: yours alone, in no header, page or site".into()
             }
         }
         Edit::Ready { ready, .. } | Edit::StructureReady { ready, .. } => {

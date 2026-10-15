@@ -33,6 +33,7 @@ pub mod image_strings;
 pub mod launch;
 pub mod layouts;
 pub mod marks;
+pub mod notes;
 pub mod preview;
 pub mod projects;
 pub mod result_use;

@@ -116,6 +116,9 @@ pub struct FunctionView {
     /// ATL-85: a type of its own made from the return type step or an argument's: the family
     /// panel bound to it, in the floating panel, and the step it was opened from.
     pub own: Option<(StepKey, super::family_panel::FamilyPanel)>,
+    /// The person's note being typed, at the foot of the steps (`Edit::Note`), and why it was refused.
+    pub note: Option<String>,
+    pub note_refused: Option<String>,
 }
 
 /// One part of a step the card sets: what it is, its inputs' labels and values, and its source.
@@ -306,6 +309,8 @@ impl FunctionView {
             self.point_at.clear();
             self.point_refused = None;
             self.point_form = None;
+            self.note = None;
+            self.note_refused = None;
         }
         let rev = atlas.revision();
         let line = sel.line.clone();
@@ -567,6 +572,9 @@ impl FunctionView {
                 if let (Some(s), Some(fill)) = (step, &fill) {
                     self.material(ui, t, atlas, s, fill, status, values, line.as_ref());
                 }
+                // The person's note, at every step and on a ready function, last: what the
+                // step works with stays where it was.
+                self.note_ui(ui, t, atlas, &f);
             });
     }
 
@@ -1816,6 +1824,87 @@ impl FunctionView {
             })
             .collect();
         StepList::new(&rows).show(ui)
+    }
+
+    /// The person's note on the function (`Edit::Note`), at the foot of the steps, at every step
+    /// and on a ready function: the note as it is, Write or Edit opening a box of several lines,
+    /// kept as one edit (one Undo, saved with the rest). It claims nothing, so it takes no source.
+    fn note_ui(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, f: &FunctionId) {
+        use crate::atoms::{Button, ButtonKind};
+        use crate::words::notes as w;
+        let c = &t.colour;
+        let rev = atlas.revision();
+        let now = atlas
+            .notes(rev, Some(&f.library))
+            .ok()
+            .and_then(|all| all.into_iter().find(|n| n.function == *f))
+            .map(|n| n.note);
+        let small = |text: &str, colour| {
+            RichText::new(text.to_string())
+                .font(t.font(t.text.small))
+                .color(colour)
+        };
+        let (mut open, mut cancel, mut keep) = (false, false, None);
+        ui.label(small(w::HEADING, c.muted));
+        match &mut self.note {
+            Some(text) => {
+                crate::blocks::TextArea::new(egui::Id::new(("function-note", f)), w::FIELD, 3)
+                    .show(ui, text);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = t.space.gap;
+                    if ui
+                        .add(Button::new(w::KEEP, ButtonKind::Primary).small())
+                        .clicked()
+                    {
+                        keep = Some(text.clone());
+                    }
+                    if ui
+                        .add(Button::new(w::CANCEL, ButtonKind::Secondary).small())
+                        .clicked()
+                    {
+                        cancel = true;
+                    }
+                });
+                ui.label(small(w::UNDER, c.soft));
+            }
+            None => {
+                match &now {
+                    Some(n) => ui.label(RichText::new(n).font(t.font(t.text.body)).color(c.fg)),
+                    None => ui.label(small(w::NONE, c.soft)),
+                };
+                let label = if now.is_some() { w::EDIT } else { w::WRITE };
+                if ui
+                    .add(Button::new(label, ButtonKind::Secondary).small())
+                    .clicked()
+                {
+                    open = true;
+                }
+            }
+        }
+        if let Some(why) = &self.note_refused {
+            refused(ui, why);
+        }
+        if open {
+            self.note = Some(now.unwrap_or_default());
+            self.note_refused = None;
+        }
+        if cancel {
+            self.note = None;
+            self.note_refused = None;
+        }
+        if let Some(text) = keep {
+            let e = Edit::Note {
+                function: f.clone(),
+                text,
+            };
+            match run(atlas, e) {
+                Ok(_) => {
+                    self.note = None;
+                    self.note_refused = None;
+                }
+                Err(r) => self.note_refused = Some(crate::words::refusal(&r)),
+            }
+        }
     }
 
     /// The pages under SEE ALSO, each removable, and those proposed beyond the card's, each

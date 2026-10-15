@@ -878,6 +878,13 @@ fn see_also_plans(r: &Recording) -> Vec<Plan> {
                 function: f.clone(),
                 ready: !ready,
             }));
+            // The person's note, on a named function at any step.
+            if named(f) {
+                plans.push(plan(Edit::Note {
+                    function: f.clone(),
+                    text: typed::NOTE.into(),
+                }));
+            }
         }
     }
     plans

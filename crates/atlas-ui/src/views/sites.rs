@@ -56,6 +56,7 @@ pub fn groups(sites: &CallSites, search: &str) -> Vec<QueueGroup> {
                     tag: None,
                     selected: false,
                     hover: None,
+                    remark: None,
                 })
                 .collect(),
             folded: false,

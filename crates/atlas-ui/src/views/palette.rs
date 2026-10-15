@@ -44,6 +44,8 @@ pub struct PaletteIn<'a> {
     pub key: &'a dyn Fn(&str) -> Option<String>,
     /// Whether a command can run now.
     pub enabled: &'a dyn Fn(&str) -> bool,
+    /// Whether it lists the functions with a note (`go.notes`) in place of what it finds.
+    pub notes: bool,
 }
 
 /// One row, owned for the frame.
@@ -125,6 +127,9 @@ fn section(heading: impl Into<String>, rows: Vec<Row>) -> Section {
 /// The palette's content for `query`.
 pub fn content(input: &PaletteIn<'_>, query: &str) -> Content {
     let q = query.trim();
+    if input.notes {
+        return noted(input, q);
+    }
     if q.is_empty() {
         return Content {
             sections: nothing_typed(input),
@@ -183,7 +188,7 @@ fn nothing_typed(input: &PaletteIn<'_>) -> Vec<Section> {
     .collect();
     let go = section(
         GO_TO,
-        ["go.next-function"]
+        ["go.next-function", "go.notes"]
             .into_iter()
             .filter_map(|id| command_row(input, id))
             .collect(),
@@ -206,6 +211,44 @@ fn nothing_typed(input: &PaletteIn<'_>) -> Vec<Section> {
         ]),
         inline(&["view.header-file", "file.review"]),
     ]
+}
+
+/// The functions with a person's note in every library of the platform (`go.notes`), ready ones
+/// included, in the order `Atlas::notes` answers them: each its name, its library and the note's
+/// first line, whether it is ready, Enter opening it. What is typed narrows them by name or note.
+fn noted(input: &PaletteIn<'_>, q: &str) -> Content {
+    use crate::words::notes as w;
+    let rev = input.atlas.revision();
+    let all = input.atlas.notes(rev, None).unwrap_or_default();
+    let q = q.to_lowercase();
+    let rows: Vec<Row> = all
+        .iter()
+        .filter(|n| {
+            q.is_empty() || n.name.to_lowercase().contains(&q) || n.note.to_lowercase().contains(&q)
+        })
+        .map(|n| Row {
+            title: n.name.clone(),
+            under: Some(w::under(&n.function.library, n.first_line())),
+            tag: Some(if n.ready {
+                (w::READY.to_string(), Ink::Green)
+            } else {
+                (w::NOT_READY.to_string(), Ink::Muted)
+            }),
+            hint: None,
+            enabled: true,
+            run: Run::Function(n.function.clone()),
+        })
+        .collect();
+    let mut s = section(w::LIST, rows);
+    s.empty = Some(if q.is_empty() {
+        w::NO_NOTES.to_string()
+    } else {
+        none_match(&q)
+    });
+    Content {
+        sections: vec![s],
+        footer: w::FOOTER.into(),
+    }
 }
 
 /// The functions of the queue's scope whose name or NID holds `q`, in the queue's order.

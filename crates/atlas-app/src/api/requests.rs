@@ -104,6 +104,12 @@ pub(crate) enum Req {
         lib: String,
         nid: String,
     },
+    /// The person's note on the function, or none.
+    Note {
+        lib: String,
+        nid: String,
+        text: String,
+    },
     /// ATL-76: `params: []`, the function declared `(void)`.
     NoArguments {
         lib: String,
@@ -278,6 +284,7 @@ impl Req {
             | Req::Carry { lib, .. }
             | Req::Paragraph { lib, .. }
             | Req::Ready { lib, .. }
+            | Req::Note { lib, .. }
             | Req::NoArguments { lib, .. }
             | Req::Take { lib, .. }
             | Req::TakeThere { lib, .. }
@@ -323,6 +330,7 @@ impl App {
             | Edit::Arity { .. }
             | Edit::NoArguments { .. }
             | Edit::Ready { .. }
+            | Edit::Note { .. }
             | Edit::TakeSuggestion { .. }
             | Edit::AcceptFlow { .. } => self.function_requests(edit),
             Edit::Doc { .. }
@@ -473,6 +481,14 @@ impl App {
                     )));
                 }
                 vec![Req::Ready { lib, nid }]
+            }
+            Edit::Note { function, text } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Note {
+                    lib,
+                    nid,
+                    text: text.clone(),
+                }]
             }
             Edit::TakeSuggestion {
                 function,

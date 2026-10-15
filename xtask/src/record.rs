@@ -454,6 +454,8 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             ..Questions::default()
         },
     )];
+    // The functions with a note, every library, as the palette and atlas-cli notes ask.
+    q.notes = true;
     own_questions(a, &mut q);
     values_questions(a, &mut q);
     in_place_questions(a, &mut q);
@@ -1675,6 +1677,11 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
             add(Edit::Ready {
                 function: g.clone(),
                 ready: !ready,
+            });
+            // The person's note, written on a named function at any step, ready or not.
+            add(Edit::Note {
+                function: g.clone(),
+                text: typed::NOTE.into(),
             });
         }
     }

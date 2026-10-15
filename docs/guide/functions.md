@@ -48,7 +48,9 @@ what is left of it, in the words of its steps: `left: argument 2, description`, 
 measurement comes after the rest: `waits for a measurement: argument count`, tagged `needs a
 console run` where only a console run can give it. A step written with no source is `a source for
 <step>`. In Conflicts a row says what it conflicts with, in the check's words. The NID, and the
-FreeBSD page that could give the whole prototype, are on the row's hover.
+FreeBSD page that could give the whole prototype, are on the row's hover. A function with a note of
+yours carries ¶ at the right of its name, the note's first line on its hover ([Your
+note](steps.md#your-note)).
 
 ![A conflict, the queue's first group](img/functions-conflict.png)
 

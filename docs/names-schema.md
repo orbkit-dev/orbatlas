@@ -255,6 +255,16 @@ written to does not declare yet: that function is taken there first (decision-20
 |---|---|
 | `bad-from` | a `from` that names no platform, or the file's own (a PS4 file's `"ps4"`, a PS5 file's `"ps5"`); it replaces `from-outside-ps5` |
 
+## A function's note: the person's own
+
+A function entry's `note` (ps4-abi's schema has it: optional text) is the person's own reminder
+about the function: what to come back to, and why. orbatlas writes it as one edit (`Edit::Note`,
+at any step and on a ready entry), keeps its lines as typed, the trailing blank ones dropped, and
+removes the key where it is emptied. It claims nothing, so it takes no source, and no generator
+reads it: no header, manual page or site carries it. Writing it changes no other key: `ready`,
+`when` and `from` stay, and a take neither writes it nor drops `from` for it (above).
+`atlas-cli notes` lists every function with one.
+
 ## A source read in a caller corpus (ATL-84)
 
 A `reading` or a `call-site` source may name a **caller corpus** of the store, `corpus`, when the

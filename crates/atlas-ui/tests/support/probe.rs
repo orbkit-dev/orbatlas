@@ -137,6 +137,7 @@ impl Atlas for Probe {
         dump_at(at: Revision, p: &str) -> Result<atlas_api::DumpRead, Refusal>;
         pages_of(at: Revision, f: &FunctionId) -> Result<FunctionPages, Refusal>;
         history(at: Revision) -> Result<History, Refusal>;
+        notes(at: Revision, l: Option<&str>) -> Result<Vec<atlas_api::FunctionNote>, Refusal>;
         unsaved(at: Revision) -> Result<Unsaved, Refusal>;
         listing(at: Revision, f: &FunctionId) -> Result<Listing, Refusal>;
         listing_card(at: Revision, c: &CallAt) -> Result<CallCard, Refusal>;

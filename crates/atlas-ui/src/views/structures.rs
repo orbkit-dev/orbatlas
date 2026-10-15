@@ -1599,6 +1599,7 @@ pub fn api_groups(l: &atlas_api::Layouts, selected: Option<&str>) -> Vec<QueueGr
                     tag: r.name.is_none().then(|| "no name yet".to_string()),
                     selected: selected == Some(r.key.as_str()),
                     hover: Some(r.key.clone()),
+                    remark: None,
                 })
                 .collect();
             let (tone, folded, always) = match *title {

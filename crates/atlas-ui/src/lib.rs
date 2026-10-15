@@ -868,6 +868,7 @@ impl AtlasUi {
                 self.code.find_library = true;
             }
             "view.palette" => self.palette.show(),
+            "go.notes" => self.palette.show_notes(),
             "file.quit" => self.quit.ask(quit::Leave::Quit),
             // ATL-55.10: a job's form is a panel of the screen it belongs to, its progress that
             // screen's row: Review's pull request, Project's dump and title, a library's Measure.

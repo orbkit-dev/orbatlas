@@ -233,6 +233,13 @@ impl App {
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }
+            Req::Note { lib, nid, text } => self.on_session(lib, nid, |s| {
+                Ok(if s.set_note(nid, text)? {
+                    "the note written: yours alone, carried by no header, page or site".into()
+                } else {
+                    "the note taken away".into()
+                })
+            }),
             Req::NoArguments { lib, nid } => self.on_session(lib, nid, |s| {
                 s.declare_no_arguments(nid)?;
                 Ok("declared (void): it takes no argument".into())

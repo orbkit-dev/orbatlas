@@ -112,6 +112,17 @@ pub fn note_hover(list: &FunctionList, set: Option<&str>) -> String {
     }
 }
 
+/// Each row of `groups` whose function has a person's note in `notes` marked, the note's first
+/// line said on the mark's hover; a row whose function has none is left unmarked.
+pub fn mark_notes(groups: &mut [QueueGroup], notes: &[atlas_api::FunctionNote]) {
+    for row in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
+        row.remark = notes
+            .iter()
+            .find(|n| format!("{}/{}", n.function.library, n.function.function) == row.key)
+            .map(|n| n.first_line().to_string());
+    }
+}
+
 /// The queue's groups of `list` (ATL-55.6): conflicts first and only where there are any, your
 /// move, later (in progress and untouched, one group), ready, and not yours where there are any;
 /// the internal view's groups as they come. `selected` is the function worked on.
@@ -139,6 +150,7 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
             tag: crate::words::left_tag(&r.left).map(str::to_string),
             selected: selected == Some(&r.function),
             hover: Some(hover.join(" · ")),
+            remark: None,
         }
     };
     // Each group in the list's order; your move with the fewest steps left first (ATL-55.6),
@@ -367,6 +379,12 @@ impl FunctionsView {
             {
                 row.side = Some(m.clone());
             }
+        }
+        // A function with a person's note carries its mark (the library's notes, or the
+        // project's in a set's scope).
+        let of = self.set.is_none().then_some(library.as_str());
+        if let Ok(notes) = atlas.notes(atlas.revision(), of) {
+            mark_notes(&mut groups, &notes);
         }
         let search = self.search.clone();
         // The list still asked, the queue says so (ATL-55.8: the material no longer reads a page
@@ -670,6 +688,7 @@ pub fn close_matches(list: &FunctionList, search: &str) -> Vec<QueueRow> {
                         tag: None,
                         selected: false,
                         hover: None,
+                        remark: None,
                     },
                 ));
             }

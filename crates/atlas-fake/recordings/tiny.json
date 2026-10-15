@@ -82015,6 +82015,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82034,6 +82052,19 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": "the note written: yours alone, carried by no header, page or site"
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82071,6 +82102,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "pl1SObUN+Jg"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82102,6 +82151,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82145,6 +82212,19 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": "the note written: yours alone, carried by no header, page or site"
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82176,6 +82256,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "-rgrC7sMLYM"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82219,6 +82317,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "PrU+N+Xx37k"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82250,6 +82366,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "0s75ZeJXMU0"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82293,6 +82427,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "efz4QBEyqHc"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82324,6 +82476,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "QL1emo7cbhc"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82367,6 +82537,19 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": "the note written: yours alone, carried by no header, page or site"
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82404,6 +82587,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "usD2xTR+XWw"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82435,6 +82636,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "a3MmBF4kTMI"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82478,6 +82697,19 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": "the note written: yours alone, carried by no header, page or site"
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82509,6 +82741,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82552,6 +82802,19 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": "the note written: yours alone, carried by no header, page or site"
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82583,6 +82846,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "QHb0dComj3M"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82626,6 +82907,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "kAasipRXjIc"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82657,6 +82956,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82700,6 +83017,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTinyCaller",
+          "function": "ojRZtAEqu7w"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTinyCaller",
@@ -82731,6 +83066,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTinyCaller",
+          "function": "B93woHfYt+A"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -82774,6 +83127,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fRXxGGDh09A"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -82805,6 +83176,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "uMei1W9uyNo"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -90330,6 +90719,111 @@
             "file": "names",
             "parts": [
               "functions Fy0Ob1yWhY8 carry"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g note"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 note"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions m9DUHFBdE5c note"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Fy0Ob1yWhY8 note"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions 8IQEsfSk1oo note"
             ]
           }
         ]
@@ -291020,6 +291514,7 @@
       }
     ]
   },
+  "notes": [],
   "stores": [
     {
       "root": "../store",
@@ -452142,6 +452637,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452161,6 +452674,243 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "note",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+          },
+          "header": [],
+          "manual": [],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+              "int32_t sceTinyTakesPath(const char *path);"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYTAKESPATH 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyTakesPath",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"MJ0kZzetO8g\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"int32_t\"",
+              ".Fn sceTinyTakesPath \"const char *path\"",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Sh RETURN VALUES",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyTakesPath \\(em NID MJ0kZzetO8g.",
+              ".It",
+              "arity floor 1 \\(em the callee itself at 0x540.",
+              ".It",
+              "floor method: sigprobe run of the callee: the highest integer argument register",
+              "seen in use, plus one (see reproduce[])",
+              ".It",
+              "floor assumes: the run followed one path through the function, so a register it",
+              "never reached is silence and not absence.",
+              "Nothing about a kernel or a caller is assumed",
+              ".It",
+              "arity ceiling 1 \\(em tiny.c, by construction, from 1 call site(s): tiny.c.",
+              ".It",
+              "ceiling method: written by the test",
+              ".It",
+              "ceiling assumes: tiny.c declares it",
+              ".It",
+              "float ceiling 0 \\(em tiny.c, by construction.",
+              ".It",
+              "float ceiling method: written by the test",
+              ".It",
+              "stack ceiling 0 \\(em tiny.c, by construction.",
+              ".It",
+              "stack ceiling method: written by the test",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 6 instruction(s) / 12 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "system, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "function's own code (ABI-18).",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,",
+              "ABI-97.",
+              ".It",
+              "Warning: Every parameter name and type below, and the return type, are choices",
+              "from names/libSceTiny.yaml.",
+              "Nothing here measures a name or a return type.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".It",
+              "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYTAKESPATH(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyTakesPath** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**MJ0kZzetO8g**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*int32\\_t*  ",
+              "**sceTinyTakesPath**(*const char \\*path*);",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.",
+              "",
+              "*\tarity floor 1 &#8212; the callee itself at 0x540.",
+              "",
+              "*\tfloor method: sigprobe run of the callee: the highest integer argument register",
+              "\tseen in use, plus one (see reproduce\\[])",
+              "",
+              "*\tfloor assumes: the run followed one path through the function, so a register it",
+              "\tnever reached is silence and not absence.",
+              "\tNothing about a kernel or a caller is assumed",
+              "",
+              "*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c.",
+              "",
+              "*\tceiling method: written by the test",
+              "",
+              "*\tceiling assumes: tiny.c declares it",
+              "",
+              "*\tfloat ceiling 0 &#8212; tiny.c, by construction.",
+              "",
+              "*\tfloat ceiling method: written by the test",
+              "",
+              "*\tstack ceiling 0 &#8212; tiny.c, by construction.",
+              "",
+              "*\tstack ceiling method: written by the test",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 6 instruction(s) / 12 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "\tfunction's own code (ABI-18).",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,",
+              "\tABI-97.",
+              "",
+              "*\tWarning: Every parameter name and type below, and the return type, are choices",
+              "\tfrom names/libSceTiny.yaml.",
+              "\tNothing here measures a name or a return type.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x0",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "int32_t sceTinyTakesPath(const char *path);",
+              "cxx": null,
+              "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452198,6 +452948,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "pl1SObUN+Jg"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452229,6 +452997,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452272,6 +453058,288 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "note",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+          },
+          "header": [],
+          "manual": [],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
+              "#ifdef __cplusplus",
+              "int32_t sceTinyTakesMode(...);",
+              "#else",
+              "int32_t sceTinyTakesMode();",
+              "#endif"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyTakesMode.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYTAKESMODE 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyTakesMode",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"Zvyo9tPRsR8\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"int32_t\"",
+              ".Fn sceTinyTakesMode",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Pp",
+              "The arguments are not known.",
+              ".Sh RETURN VALUES",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyTakesMode \\(em NID Zvyo9tPRsR8.",
+              ".It",
+              "arity floor 1 \\(em the callee itself at 0x610.",
+              ".It",
+              "floor method: sigprobe run of the callee: the highest integer argument register",
+              "seen in use, plus one (see reproduce[])",
+              ".It",
+              "floor assumes: the run followed one path through the function, so a register it",
+              "never reached is silence and not absence.",
+              "Nothing about a kernel or a caller is assumed",
+              ".It",
+              "of that floor the other uses in registers give 0, and reads as an operand, a",
+              "move alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 6 instruction(s) / 11 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: no caller read rax, and every ret the run reached follows",
+              "a 32-bit write by the function's own code (ABI-18).",
+              ".It",
+              "not established \\(em ceiling: no call site in the caller corpus (test system):",
+              "nothing bounds the arity from above",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-130,",
+              "ABI-6.",
+              ".It",
+              "Warning: Every parameter name and type below, and the return type, are choices",
+              "from names/libSceTiny.yaml.",
+              "Nothing here measures a name or a return type.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".It",
+              "param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0",
+              ".It",
+              "Warning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
+              "sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED",
+              "arguments until the measurement fixes that list.",
+              "Missing: no integer ceiling; no float ceiling; no stack ceiling.",
+              "Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYTAKESMODE(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyTakesMode** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**Zvyo9tPRsR8**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*int32\\_t*  ",
+              "**sceTinyTakesMode**();",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "The arguments are not known.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyTakesMode &#8212; NID Zvyo9tPRsR8.",
+              "",
+              "*\tarity floor 1 &#8212; the callee itself at 0x610.",
+              "",
+              "*\tfloor method: sigprobe run of the callee: the highest integer argument register",
+              "\tseen in use, plus one (see reproduce\\[])",
+              "",
+              "*\tfloor assumes: the run followed one path through the function, so a register it",
+              "\tnever reached is silence and not absence.",
+              "\tNothing about a kernel or a caller is assumed",
+              "",
+              "*\tof that floor the other uses in registers give 0, and reads as an operand, a",
+              "\tmove alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 6 instruction(s) / 11 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: no caller read rax, and every ret the run reached follows",
+              "\ta 32-bit write by the function's own code (ABI-18).",
+              "",
+              "*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):",
+              "\tnothing bounds the arity from above",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-130,",
+              "\tABI-6.",
+              "",
+              "*\tWarning: Every parameter name and type below, and the return type, are choices",
+              "\tfrom names/libSceTiny.yaml.",
+              "\tNothing here measures a name or a return type.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "*\tparam 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0",
+              "",
+              "*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
+              "\tsceTinyTakesMode(int32\\_t mode), and the declaration below has UNSPECIFIED",
+              "\targuments until the measurement fixes that list.",
+              "\tMissing: no integer ceiling; no float ceiling; no stack ceiling.",
+              "\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "int32_t sceTinyTakesMode();",
+              "cxx": "int32_t sceTinyTakesMode(...);",
+              "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyTakesMode();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t mode"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452303,6 +453371,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "-rgrC7sMLYM"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452346,6 +453432,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "PrU+N+Xx37k"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452377,6 +453481,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "0s75ZeJXMU0"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452420,6 +453542,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "efz4QBEyqHc"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452451,6 +453591,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "QL1emo7cbhc"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452494,6 +453652,246 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "note",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+          },
+          "header": [],
+          "manual": [],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyDeviceSize.html#evidence */",
+              "#ifdef __cplusplus",
+              "uint64_t sceTinyDeviceSize(...);",
+              "#else",
+              "uint64_t sceTinyDeviceSize();",
+              "#endif"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyDeviceSize.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYDEVICESIZE 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyDeviceSize",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"m9DUHFBdE5c\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"uint64_t\"",
+              ".Fn sceTinyDeviceSize",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Pp",
+              "The arguments are not known.",
+              ".Sh RETURN VALUES",
+              "The return value is 64 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc names the export, and none of its firmware dumps lists it for this",
+              "module.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyDeviceSize.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyDeviceSize \\(em NID m9DUHFBdE5c.",
+              ".It",
+              "arity ceiling 0 \\(em written by the test, from 1 call site(s): tiny.c.",
+              ".It",
+              "ceiling method: written by the test",
+              ".It",
+              "ceiling assumes: a caller's locals above rsp count too",
+              ".It",
+              "float ceiling 0 \\(em written by the test.",
+              ".It",
+              "float ceiling method: written by the test",
+              ".It",
+              "stack ceiling 3 \\(em written by the test.",
+              ".It",
+              "stack ceiling method: written by the test",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 8 instruction(s) / 32 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: no caller read rax, and every ret the run reached follows",
+              "a 64-bit write by the function's own code (ABI-18).",
+              ".It",
+              "not established \\(em arity: the run returned without a use of any integer",
+              "argument register, so nothing was established in either direction: arity",
+              "unknown, which is a result, and not arity zero",
+              ".It",
+              "not established \\(em ceiling: no call site in the caller corpus (test system):",
+              "nothing bounds the arity from above",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-6, ATL-78.",
+              ".It",
+              "Warning: No parameter is declared, and that is deliberate: this prototype has",
+              "UNSPECIFIED arguments and claims nothing about them.",
+              "It is not (void), which would claim there are none.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYDEVICESIZE(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyDeviceSize** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**m9DUHFBdE5c**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*uint64\\_t*  ",
+              "**sceTinyDeviceSize**();",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "The arguments are not known.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 64 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc names the export, and none of its firmware dumps lists it for this",
+              "module.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyDeviceSize.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyDeviceSize &#8212; NID m9DUHFBdE5c.",
+              "",
+              "*\tarity ceiling 0 &#8212; written by the test, from 1 call site(s): tiny.c.",
+              "",
+              "*\tceiling method: written by the test",
+              "",
+              "*\tceiling assumes: a caller's locals above rsp count too",
+              "",
+              "*\tfloat ceiling 0 &#8212; written by the test.",
+              "",
+              "*\tfloat ceiling method: written by the test",
+              "",
+              "*\tstack ceiling 3 &#8212; written by the test.",
+              "",
+              "*\tstack ceiling method: written by the test",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 8 instruction(s) / 32 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: no caller read rax, and every ret the run reached follows",
+              "\ta 64-bit write by the function's own code (ABI-18).",
+              "",
+              "*\tnot established &#8212; arity: the run returned without a use of any integer",
+              "\targument register, so nothing was established in either direction: arity",
+              "\tunknown, which is a result, and not arity zero",
+              "",
+              "*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):",
+              "\tnothing bounds the arity from above",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-6, ATL-78.",
+              "",
+              "*\tWarning: No parameter is declared, and that is deliberate: this prototype has",
+              "\tUNSPECIFIED arguments and claims nothing about them.",
+              "\tIt is not (void), which would claim there are none.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "uint64_t sceTinyDeviceSize();",
+              "cxx": "uint64_t sceTinyDeviceSize(...);",
+              "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            },
+            "writes_less": {
+              "header": "uint64_t sceTinyDeviceSize();",
+              "arguments": [],
+              "left_out": null
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452531,6 +453929,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "usD2xTR+XWw"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452562,6 +453978,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "a3MmBF4kTMI"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452605,6 +454039,280 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "note",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Fy0Ob1yWhY8"
+            },
+            "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+          },
+          "header": [],
+          "manual": [],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "Fy0Ob1yWhY8"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
+              "#ifdef __cplusplus",
+              "int32_t sceTinyErrnoWrapper(...);",
+              "#else",
+              "int32_t sceTinyErrnoWrapper();",
+              "#endif"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyErrnoWrapper.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYERRNOWRAPPER 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyErrnoWrapper",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"Fy0Ob1yWhY8\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"int32_t\"",
+              ".Fn sceTinyErrnoWrapper",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Pp",
+              "The arguments are not known.",
+              ".Sh RETURN VALUES",
+              "On failure it returns 0x80020000 | errno.",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
+              "orbis/libSceTiny.h links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyErrnoWrapper \\(em NID Fy0Ob1yWhY8.",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 14 instruction(s) / 35 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: the errno-wrapper template returns eax: on success the",
+              "callee's result, else 0x80020000 | errno read through __error, NID 9BcDykPmo1I",
+              "(ABI-43, ABI-92; every argument goes to the function at null).",
+              ".It",
+              "not established \\(em arity: the run returned without a use of any integer",
+              "argument register, so nothing was established in either direction: arity",
+              "unknown, which is a result, and not arity zero",
+              ".It",
+              "not established \\(em ceiling: no call site in the caller corpus (test system):",
+              "nothing bounds the arity from above",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-6.",
+              ".It",
+              "Warning: Every parameter name and type below, and the return type, are choices",
+              "from names/libSceTiny.yaml.",
+              "Nothing here measures a name or a return type.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".It",
+              "param 0 (x): source of the name and type: reading libSceTiny.sprx 0x0",
+              ".It",
+              "Warning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
+              "sceTinyErrnoWrapper(int32_t x), and the declaration below has UNSPECIFIED",
+              "arguments until the measurement fixes that list.",
+              "Missing: no integer ceiling; no float ceiling; no stack ceiling.",
+              "Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.",
+              ".It",
+              "0x80020000 | errno on failure, SCE's conversion of a Free\\&BSD error number: its",
+              "errno-wrapper template, ABI-43.",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYERRNOWRAPPER(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyErrnoWrapper** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**Fy0Ob1yWhY8**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*int32\\_t*  ",
+              "**sceTinyErrnoWrapper**();",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "The arguments are not known.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "On failure it returns 0x80020000 | errno.",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
+              "orbis/libSceTiny.h links.",
+              "",
+              "*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 14 instruction(s) / 35 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: the errno-wrapper template returns eax: on success the",
+              "\tcallee's result, else 0x80020000 | errno read through \\_\\_error, NID 9BcDykPmo1I",
+              "\t(ABI-43, ABI-92; every argument goes to the function at null).",
+              "",
+              "*\tnot established &#8212; arity: the run returned without a use of any integer",
+              "\targument register, so nothing was established in either direction: arity",
+              "\tunknown, which is a result, and not arity zero",
+              "",
+              "*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):",
+              "\tnothing bounds the arity from above",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-6.",
+              "",
+              "*\tWarning: Every parameter name and type below, and the return type, are choices",
+              "\tfrom names/libSceTiny.yaml.",
+              "\tNothing here measures a name or a return type.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "*\tparam 0 (x): source of the name and type: reading libSceTiny.sprx 0x0",
+              "",
+              "*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
+              "\tsceTinyErrnoWrapper(int32\\_t x), and the declaration below has UNSPECIFIED",
+              "\targuments until the measurement fixes that list.",
+              "\tMissing: no integer ceiling; no float ceiling; no stack ceiling.",
+              "\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.",
+              "",
+              "*\t0x80020000 | errno on failure, SCE's conversion of a FreeBSD error number: its",
+              "\terrno-wrapper template, ABI-43.",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "int32_t sceTinyErrnoWrapper();",
+              "cxx": "int32_t sceTinyErrnoWrapper(...);",
+              "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyErrnoWrapper();",
+              "arguments": [
+                [
+                  0,
+                  "int32_t x"
+                ]
+              ],
+              "left_out": {
+                "left_out": "arguments",
+                "until": [
+                  {
+                    "element": "most_arguments"
+                  },
+                  {
+                    "element": "exact_count"
+                  },
+                  {
+                    "element": "most_float"
+                  },
+                  {
+                    "element": "most_stack"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452636,6 +454344,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "InSuHaB0TEk"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452679,6 +454405,281 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "note",
+            "function": {
+              "library": "libSceTiny",
+              "function": "8IQEsfSk1oo"
+            },
+            "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+          },
+          "header": [],
+          "manual": [],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "8IQEsfSk1oo"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyStateGet.html#evidence */",
+              "#ifdef __cplusplus",
+              "int32_t sceTinyStateGet(...);",
+              "#else",
+              "int32_t sceTinyStateGet();",
+              "#endif"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyStateGet.3 - GENERATED by atlas-cli manuals from measured/libSceTiny.json and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYSTATEGET 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyStateGet",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"8IQEsfSk1oo\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"int32_t\"",
+              ".Fn sceTinyStateGet",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Pp",
+              "The arguments are not known.",
+              ".Sh RETURN VALUES",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyStateGet.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyStateGet \\(em NID 8IQEsfSk1oo.",
+              ".It",
+              "arity ceiling 0 \\(em 1 call site(s) in 1 caller image(s) of test system, from 1",
+              "call site(s): libSceTinyCaller.sprx:fn_90:0x9d.",
+              ".It",
+              "ceiling method: the caller run to each call site in both import-return modes,",
+              "and the argument registers read at the call: 1 + the highest position not",
+              "holding the clobber marker an earlier emulated call left (decision-7). A later",
+              "call counts only when both modes reach it and agree; the ceiling is the lowest",
+              "such site's",
+              ".It",
+              "ceiling assumes: each caller was compiled against Sony's prototype and",
+              "type-checked against it, so a register it provably did not set since an earlier",
+              "call is no argument.",
+              "Warning: An untouched register proves only that the caller did not set it; that",
+              "assumption is the whole of the ceiling.",
+              "It bounds the integer register arguments only: a seventh argument would go on",
+              "the stack, which nothing here reads",
+              ".It",
+              "float ceiling 0 \\(em 1 call site(s) in 1 caller image(s) of test system.",
+              ".It",
+              "float ceiling method: the caller run to each call site in both import-return",
+              "modes, and xmm0-xmm7 read at the call: 1 + the highest one not holding the",
+              "clobber marker an earlier emulated call left there (decision-7, applied to the",
+              "vector registers). A later call counts only when both modes reach it and agree;",
+              "the ceiling is the lowest such site's",
+              ".It",
+              "stack ceiling 0 \\(em 1 call site(s) in 1 caller image(s) of test system.",
+              ".It",
+              "stack ceiling method: the caller run to each call site in both import-return",
+              "modes, and the eightbytes above rsp at the call that the caller's own code wrote",
+              "since its previous call, pushes included: 1 + the highest.",
+              "A later call counts only when both modes reach it and agree; the ceiling is the",
+              "lowest such site's",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 6 instruction(s) / 18 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "system, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "function's own code (ABI-18).",
+              ".It",
+              "not established \\(em arity: the run returned without a use of any integer",
+              "argument register, so nothing was established in either direction: arity",
+              "unknown, which is a result, and not arity zero",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-31, ABI-38,",
+              "ABI-6, ABI-7.",
+              ".It",
+              "Warning: No parameter is declared, and that is deliberate: this prototype has",
+              "UNSPECIFIED arguments and claims nothing about them.",
+              "It is not (void), which would claim there are none.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYSTATEGET(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyStateGet** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**8IQEsfSk1oo**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*int32\\_t*  ",
+              "**sceTinyStateGet**();",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "The arguments are not known.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyStateGet.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyStateGet &#8212; NID 8IQEsfSk1oo.",
+              "",
+              "*\tarity ceiling 0 &#8212; 1 call site(s) in 1 caller image(s) of test system, from 1",
+              "\tcall site(s): libSceTinyCaller.sprx:fn\\_90:0x9d.",
+              "",
+              "*\tceiling method: the caller run to each call site in both import-return modes,",
+              "\tand the argument registers read at the call: 1 + the highest position not",
+              "\tholding the clobber marker an earlier emulated call left (decision-7). A later",
+              "\tcall counts only when both modes reach it and agree; the ceiling is the lowest",
+              "\tsuch site's",
+              "",
+              "*\tceiling assumes: each caller was compiled against Sony's prototype and",
+              "\ttype-checked against it, so a register it provably did not set since an earlier",
+              "\tcall is no argument.",
+              "\tWarning: An untouched register proves only that the caller did not set it; that",
+              "\tassumption is the whole of the ceiling.",
+              "\tIt bounds the integer register arguments only: a seventh argument would go on",
+              "\tthe stack, which nothing here reads",
+              "",
+              "*\tfloat ceiling 0 &#8212; 1 call site(s) in 1 caller image(s) of test system.",
+              "",
+              "*\tfloat ceiling method: the caller run to each call site in both import-return",
+              "\tmodes, and xmm0-xmm7 read at the call: 1 + the highest one not holding the",
+              "\tclobber marker an earlier emulated call left there (decision-7, applied to the",
+              "\tvector registers). A later call counts only when both modes reach it and agree;",
+              "\tthe ceiling is the lowest such site's",
+              "",
+              "*\tstack ceiling 0 &#8212; 1 call site(s) in 1 caller image(s) of test system.",
+              "",
+              "*\tstack ceiling method: the caller run to each call site in both import-return",
+              "\tmodes, and the eightbytes above rsp at the call that the caller's own code wrote",
+              "\tsince its previous call, pushes included: 1 + the highest.",
+              "\tA later call counts only when both modes reach it and agree; the ceiling is the",
+              "\tlowest such site's",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 6 instruction(s) / 18 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "\tfunction's own code (ABI-18).",
+              "",
+              "*\tnot established &#8212; arity: the run returned without a use of any integer",
+              "\targument register, so nothing was established in either direction: arity",
+              "\tunknown, which is a result, and not arity zero",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-31, ABI-38,",
+              "\tABI-6, ABI-7.",
+              "",
+              "*\tWarning: No parameter is declared, and that is deliberate: this prototype has",
+              "\tUNSPECIFIED arguments and claims nothing about them.",
+              "\tIt is not (void), which would claim there are none.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "int32_t sceTinyStateGet();",
+              "cxx": "int32_t sceTinyStateGet(...);",
+              "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            },
+            "writes_less": {
+              "header": "int32_t sceTinyStateGet();",
+              "arguments": [],
+              "left_out": null,
+              "takes_none": true
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452710,6 +454711,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "QHb0dComj3M"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452753,6 +454772,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "kAasipRXjIc"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452784,6 +454821,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452827,6 +454882,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTinyCaller",
+          "function": "ojRZtAEqu7w"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTinyCaller",
@@ -452858,6 +454931,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTinyCaller",
+          "function": "B93woHfYt+A"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }
@@ -452901,6 +454992,24 @@
     ],
     [
       {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fRXxGGDh09A"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "see_also",
         "function": {
           "library": "libSceTiny",
@@ -452932,6 +455041,24 @@
           "refused": {
             "field": null,
             "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "note",
+        "function": {
+          "library": "libSceTiny",
+          "function": "uMei1W9uyNo"
+        },
+        "text": "returns an error code: come back to it once constants read as names\nthe value is an int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: a note is written on its names entry"
           }
         }
       }

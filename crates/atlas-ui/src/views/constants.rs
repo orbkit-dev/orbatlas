@@ -2187,6 +2187,7 @@ pub fn groups(
             tag: None,
             selected: item == Some(&i),
             hover: None,
+            remark: None,
         }
     };
     let moves: Vec<QueueRow> = rows
@@ -2219,6 +2220,7 @@ pub fn groups(
                 tag: None,
                 selected: item == Some(&i),
                 hover: None,
+                remark: None,
             }
         })
         .collect();
