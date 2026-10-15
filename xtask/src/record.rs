@@ -2577,7 +2577,7 @@ fn unexported_at(f: &FunctionId) -> Option<u64> {
 /// ATL-66.7: the first function's take from each other platform, offered or not (tiny's PS5
 /// measures nothing, so it is refused there), and every take an entry on another platform offers;
 /// ATL-73: the same of a take there.
-fn take_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
+pub fn take_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
     for (k, (function, sides)) in r.other_sides.iter().enumerate() {
         for s in sides.iter().flatten() {
             if k == 0 || s.entry.is_some() {

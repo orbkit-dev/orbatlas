@@ -181,6 +181,12 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
     if !q.pages.contains(&unlink) {
         q.pages.insert(0, unlink);
     }
+    // ATL-66.7, ATL-73: a project holding more than one platform has the spike's function on
+    // each other platform, whose takes and takes there are planned as tiny's are.
+    let at = a.revision();
+    if a.project(at).map_or(0, |p| p.platforms.len()) > 1 {
+        q.other_sides = vec![whole[0].clone()];
+    }
     let mut r = replay::ask_queries(&q, a.as_ref());
     drop(a);
     // The functions the spike lists: those it records whole, under the names their C gives.
@@ -320,6 +326,8 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
     plans.extend(see_also_plans(r));
     plans.extend(set_plans(&read, set));
     plans.extend(code_view_plans(r, first)?);
+    // ATL-66.7, ATL-73: the spike's function's take from each other platform and take there.
+    crate::record::take_commands(r, &mut |e| plans.push(plan(e)));
 
     // Save and discard, each over the first local named.
     let named = Edit::Local(CustomizeLocal {
