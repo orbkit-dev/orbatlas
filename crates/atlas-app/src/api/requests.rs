@@ -241,6 +241,8 @@ pub(crate) enum ConstantAsk {
     },
     Unbind(atlas_choices::constant_sets::Target),
     Remove,
+    /// The set renamed (decision-24: wherever names/ spells it).
+    Rename(String),
 }
 
 impl Req {
@@ -365,6 +367,7 @@ impl App {
             | Edit::ConstantBind { .. }
             | Edit::ConstantUnbind { .. }
             | Edit::ConstantRemove { .. }
+            | Edit::ConstantRename { .. }
             | Edit::ConstantMake { .. }
             | Edit::ConstantOwn { .. } => self.constant_requests(edit),
             // Save, undo, redo and discard are the history's, not the workbench's.
@@ -1178,17 +1181,39 @@ impl App {
                 name,
                 source,
                 note,
-            } => vec![self.constant(
-                library,
-                set,
-                ConstantAsk::Value {
+                was,
+            } => {
+                let ask = ConstantAsk::Value {
                     value: *value,
                     name: name.clone(),
                     source: source.clone(),
                     note: note.clone(),
-                },
-                None,
-            )],
+                };
+                match was {
+                    None => vec![self.constant(library, set, ask, None)],
+                    Some(was) => self.value_edited(library, set, *was, *value, name, ask)?,
+                }
+            }
+            Edit::ConstantRename { library, set, to } => {
+                let freebsd = self.on(library, |wb| {
+                    Ok(wb.session.tools().headers().declares_type(set))
+                })?;
+                if freebsd {
+                    return Err(Refusal::Refused {
+                        field: Some("to".into()),
+                        why: format!(
+                            "{set} is the type a pinned FreeBSD header declares: its name is \
+                             that header's"
+                        ),
+                    });
+                }
+                vec![self.constant(
+                    library,
+                    set,
+                    ConstantAsk::Rename(to.trim().to_string()),
+                    Some("to"),
+                )]
+            }
             Edit::ConstantNew {
                 library,
                 set,
@@ -1463,6 +1488,55 @@ impl App {
         Ok(out)
     }
 
+    /// A value of the person's of `set` edited in place (the family panel): `was` must be one,
+    /// the row held to the rules a set's rows are and to the set's other values, each refused at
+    /// its field (`value`, `name`); then, the value changed, `was` named no more and `ask` made, in
+    /// one edit.
+    fn value_edited(
+        &self,
+        library: &str,
+        set: &str,
+        was: i64,
+        value: i64,
+        name: &str,
+        ask: ConstantAsk,
+    ) -> Result<Vec<Req>, Refusal> {
+        use atlas_choices::family_rows::Row;
+        let row = [Row {
+            value: value.to_string(),
+            name: name.to_string(),
+            sourced: true,
+        }];
+        let (yours, refusals) = self.on(library, |wb| {
+            let s = &wb.session;
+            Ok((
+                s.person_value(set, was),
+                s.set_row_refusals(set, Some(was), &row),
+            ))
+        })?;
+        if !yours {
+            return Err(Refusal::Refused {
+                field: Some("value".into()),
+                why: format!(
+                    "{set} has no value {was} of yours: a value a FreeBSD header defines is that \
+                     header's, and not edited"
+                ),
+            });
+        }
+        if let Some(r) = refusals.into_iter().next() {
+            return Err(Refusal::Refused {
+                field: Some(r.field.key().into()),
+                why: r.why,
+            });
+        }
+        let mut out = Vec::new();
+        if was != value {
+            out.push(self.constant(library, set, ConstantAsk::RemoveValue(was), Some("value")));
+        }
+        out.push(self.constant(library, set, ask, Some("name")));
+        Ok(out)
+    }
+
     pub(crate) fn constant(
         &self,
         library: &str,
@@ -1572,6 +1646,10 @@ pub(crate) fn constant_edit(
             target: target.clone(),
         },
         ConstantAsk::Remove => E::Remove { name },
+        ConstantAsk::Rename(to) => E::Rename {
+            name,
+            to: to.clone(),
+        },
     })
 }
 

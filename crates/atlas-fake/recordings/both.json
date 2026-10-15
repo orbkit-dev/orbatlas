@@ -100506,7 +100506,14 @@
           "origin": "yours",
           "from": "a person's: value: reading libSceTiny.sprx 0x0",
           "sites": 0,
-          "passed_to": []
+          "passed_to": [],
+          "sources": [
+            {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          ]
         }
       ],
       "gaps": [

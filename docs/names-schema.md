@@ -194,6 +194,12 @@ A place spelling the set's name is held by its type's own rules (`type-narrower-
 set writes its base (a set of one's own made without one is refused, at `base`), and
 `Edit::ConstantBase` changes it after, held to the bindings as `check` holds them; the source it
 rests on is recorded among the set's `sources`, `for: ["base"]`, in place of an earlier base's.
+`Edit::ConstantRename` renames a set wherever names/ spells it, in one edit: its entry, its
+bindings and a binding to its type, and every `returns`, parameter `type` and field `type` naming
+it (a pointer to it included); the sources stay as they are, and the new name is held to the
+codes above (`set-name-taken`, `set-twice`, `bad-set`). A set whose name a pinned FreeBSD header
+declares is not renamed. `Edit::ConstantValue` with `was` changes a value of the person's in place
+(its entry keeps its place in `values`), held to the rules of a row and to the set's other values.
 
 ## What a function returns (decision-18)
 

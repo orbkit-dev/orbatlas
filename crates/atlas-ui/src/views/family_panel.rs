@@ -77,6 +77,24 @@ pub const CHECKING: &str = "checking the rows…";
 pub const NEEDS_VALUE: &str = "needs a value, its name and a source";
 pub const NEEDS_NAME: &str = "needs the family's name";
 
+/// The panel's title for a value of one's own changed in place, and for the family renamed.
+pub const EDIT_VALUE: &str = "A value of your own";
+pub const RENAME: &str = "The family's name";
+/// The family card's button that opens the panel to rename it.
+pub const RENAME_IT: &str = "Rename the family…";
+/// The name field's label, the family renamed.
+pub const NEW_NAME: &str = "its name";
+/// Why Apply waits, the family renamed.
+pub const NEEDS_NEW_NAME: &str = "type its new name";
+
+/// What the panel changes of a family that exists, in place: a value of one's own (the value it
+/// was), or the family's name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Editing {
+    Value(i64),
+    Name,
+}
+
 /// Where the names come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -172,6 +190,10 @@ pub struct FamilyPanel {
     target: Option<BindTarget>,
     /// Use it enabled before FreeBSD's family answered (only a control of the tests sets it).
     pub early: bool,
+    /// What it changes of the family bound, in place, where it changes something.
+    pub editing: Option<Editing>,
+    /// The family renamed: every place typed or bound as it, in words, which follow the name.
+    follows: Vec<String>,
 }
 
 /// What the panel did: closed, or a family made or bound, by its name.
@@ -288,7 +310,45 @@ impl FamilyPanel {
             refusal: None,
             target: None,
             early: false,
+            editing: None,
+            follows: Vec::new(),
         }
+    }
+
+    /// A value of one's own of the family `s` changed in place: the panel bound to the family,
+    /// its one row filled with the value, its name, the person's note and the source it records.
+    /// A value a FreeBSD header defines is that header's: no panel (`None`).
+    pub fn edit_value(s: &atlas_api::ConstantSet, v: &atlas_api::ConstantValue) -> Option<Self> {
+        if v.origin != "yours" {
+            return None;
+        }
+        let mut p = FamilyPanel::blank(&s.library);
+        p.bind_to(s);
+        p.base = s.base.clone().unwrap_or_else(|| default_base(s.kind, None));
+        p.about = format!("{} of the family {}", v.name, s.name);
+        p.rows = vec![Row {
+            value: v.words.clone(),
+            name: v.name.clone(),
+            note: v.note.clone().unwrap_or_default(),
+            source: v.sources.first().cloned(),
+            choice: None,
+        }];
+        p.editing = Some(Editing::Value(v.value));
+        Some(p)
+    }
+
+    /// The family `s` renamed: its name a field, every place typed or bound as it said, which
+    /// follow. A family whose name a pinned FreeBSD header declares is that header's: no panel.
+    pub fn rename(s: &atlas_api::ConstantSet) -> Option<Self> {
+        if s.freebsd_type {
+            return None;
+        }
+        let mut p = FamilyPanel::blank(&s.library);
+        p.bind_to(s);
+        p.base = s.base.clone().unwrap_or_default();
+        p.editing = Some(Editing::Name);
+        p.follows = super::constants::applies_to(s);
+        Some(p)
     }
 
     /// For an argument, filled from its details: the best FreeBSD family where one is proposed
@@ -454,10 +514,17 @@ impl FamilyPanel {
 
     /// The rows as typed, asked for their refusals.
     fn rows_ask(&self) -> RowsAsk {
+        let was = match self.editing {
+            Some(Editing::Value(v)) => Some(v),
+            _ => None,
+        };
         RowsAsk {
             library: self.library.clone(),
             base: self.base.trim().to_string(),
             rows: self.rows.iter().map(Row::typed).collect(),
+            // A value edited in place is held to the family's other values too.
+            set: was.and(self.bound.clone()),
+            was,
         }
     }
 
@@ -504,6 +571,9 @@ impl FamilyPanel {
         // ATL-85: a row's source panel, in the panel's place too.
         if self.row_panel(ui, &*atlas, line) {
             return Done::Open;
+        }
+        if self.editing == Some(Editing::Name) {
+            return self.rename_ui(ui, atlas);
         }
         let rev = atlas.revision();
         let callers = if self.passed.is_empty() {
@@ -582,6 +652,11 @@ impl FamilyPanel {
             format!(
                 "For {}: a type of its own, a typedef of its base, each row a #define with its own \
                  source. The type rests on the source at the bottom.",
+                self.about
+            )
+        } else if matches!(self.editing, Some(Editing::Value(_))) {
+            format!(
+                "{}: its value, its name, your note and its source, changed in one edit.",
                 self.about
             )
         } else if self.bound.is_some() {
@@ -721,7 +796,8 @@ impl FamilyPanel {
         }
         let name_refusal = self.refused_at("name");
         let own_new = self.bound.is_none() && !freebsd;
-        if self.argument.is_none() || own_new {
+        // A value edited in place is of the family bound: its name is not asked again.
+        if (self.argument.is_none() && self.editing.is_none()) || own_new {
             parts.push(PanelPart::Field(
                 PanelField::new("family", "family", &self.name).refusal(
                     name_refusal
@@ -835,17 +911,20 @@ impl FamilyPanel {
                         more: Some(ANOTHER_SOURCE),
                     });
                 }
-                if droppable || !row.empty() {
+                // A value edited in place is the one row: nothing to drop or add.
+                if (droppable || !row.empty()) && self.editing.is_none() {
                     parts.push(PanelPart::Link {
                         key: dk,
                         text: DROP,
                     });
                 }
             }
-            parts.push(PanelPart::Link {
-                key: "another",
-                text: ANOTHER,
-            });
+            if self.editing.is_none() {
+                parts.push(PanelPart::Link {
+                    key: "another",
+                    text: ANOTHER,
+                });
+            }
             if let Some(v) = &values_refusal {
                 parts.push(PanelPart::Refused(v));
             }
@@ -938,6 +1017,7 @@ impl FamilyPanel {
         let title = match (freebsd, &self.of) {
             (true, _) => FROM_FREEBSD,
             (false, Some(_)) => OWN_TYPE,
+            (false, None) if self.editing.is_some() => EDIT_VALUE,
             (false, None) => YOUR_OWN,
         };
         let apply = match (&self.mode, self.bound.is_some()) {
@@ -1100,6 +1180,82 @@ impl FamilyPanel {
         }
     }
 
+    /// The family renamed (decision-24: a set is a type): its new name, every place typed or
+    /// bound as it that follows, the header's typedef before and after; Apply renames it in one
+    /// edit, refused under the field as check refuses a set's name.
+    fn rename_ui(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas) -> Done {
+        let Some(set) = self.bound.clone() else {
+            return Done::Closed;
+        };
+        let to = self.name.trim().to_string();
+        let refusal = self.refused_at("to");
+        let general = match &self.refusal {
+            Some((f, why)) if f.as_deref() != Some("to") => Some(crate::words::plain(why)),
+            _ => None,
+        };
+        let about = format!(
+            "{set} is a type, a typedef of its base. Renamed, every place typed or bound as it \
+             follows, in one edit."
+        );
+        let follows = if self.follows.is_empty() {
+            "Nothing is typed or bound as it yet.".to_string()
+        } else {
+            format!("Follows: {}.", self.follows.join("; "))
+        };
+        let base = self.base.trim().to_string();
+        let lines = [
+            format!("typedef {base} {set};"),
+            format!("typedef {base} {to};"),
+        ];
+        let mut parts = vec![
+            PanelPart::Field(
+                PanelField::new("family", NEW_NAME, &self.name).refusal(
+                    refusal
+                        .as_deref()
+                        .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
+                ),
+            ),
+            PanelPart::Text(&follows),
+        ];
+        if !to.is_empty() && to != set {
+            parts.push(PanelPart::Diff {
+                title: "the header gets",
+                lines: vec![(Mark::Removed, &lines[0]), (Mark::Added, &lines[1])],
+            });
+        }
+        if let Some(g) = &general {
+            parts.push(PanelPart::Refused(g));
+        }
+        let why_not = (to.is_empty() || to == set).then_some(NEEDS_NEW_NAME);
+        let id = Id::new(("family-panel-rename", &self.library, &set));
+        let action = EditPanel::new(id, RENAME, Destination::Header)
+            .badge("a type of the header")
+            .about(Some(&about))
+            .parts(parts)
+            .apply("Rename it", why_not)
+            .show(ui);
+        match action {
+            Some(PanelAction::Edited(k, text)) if k == "family" => {
+                self.name = text;
+                self.refusal = None;
+                Done::Open
+            }
+            Some(PanelAction::Apply) if why_not.is_none() => {
+                let e = Edit::ConstantRename {
+                    library: self.library.clone(),
+                    set,
+                    to: to.clone(),
+                };
+                if self.send(atlas, e) {
+                    return Done::Made(to);
+                }
+                Done::Open
+            }
+            Some(PanelAction::Cancel) => Done::Closed,
+            _ => Done::Open,
+        }
+    }
+
     fn refuse(&mut self, r: Refusal) {
         self.refusal = Some(match r {
             Refusal::Refused { field, why } => (field, why),
@@ -1209,13 +1365,24 @@ impl FamilyPanel {
                             name: row.name.trim().to_string(),
                             source: source.clone(),
                             note: row.typed().note,
+                            // A value edited in place: the value it was, in the same edit.
+                            was: match self.editing {
+                                Some(Editing::Value(v)) => Some(v),
+                                _ => None,
+                            },
                         };
-                        let (library, against) = (self.library.clone(), atlas.revision());
-                        let _ = library;
+                        let against = atlas.revision();
                         if let Err(r) = atlas.command(Command { against, edit: e }) {
                             self.refuse(match r {
-                                Refusal::Refused { why, .. } => Refusal::Refused {
-                                    field: Some(format!("rows[{k}].value")),
+                                // Said at the row's field the edit names, else at its value.
+                                Refusal::Refused { field, why } => Refusal::Refused {
+                                    field: Some(format!(
+                                        "rows[{k}].{}",
+                                        field
+                                            .filter(|f| ["value", "name", "source"]
+                                                .contains(&f.as_str()))
+                                            .unwrap_or_else(|| "value".into())
+                                    )),
                                     why,
                                 },
                                 other => other,

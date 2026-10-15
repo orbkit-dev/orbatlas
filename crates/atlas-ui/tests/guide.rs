@@ -1058,6 +1058,63 @@ fn s_constants_own() -> H {
     h
 }
 
+/// Owner, 2026-10-15: clockid's value of one's own, 16, clicked: the family panel in the floating
+/// window, its row filled to be changed in place.
+fn s_constants_edit_value() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesMode")));
+    h.state_mut().constants.open_family("clockid");
+    show(&mut h, Tab::Constants);
+    click(&mut h, "field 16");
+    h
+}
+
+/// decision-24: clockid renamed in its panel, the new name typed, what follows it said.
+fn s_constants_rename() -> H {
+    use atlas_ui::views::family_panel::{NEW_NAME, RENAME_IT};
+    let mut h = window(tiny(), Some(named("sceTinyTakesMode")));
+    h.state_mut().constants.open_family("clockid");
+    show(&mut h, Tab::Constants);
+    button(&mut h, RENAME_IT);
+    h.get_by_role_and_label(Role::TextInput, NEW_NAME).click();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, NEW_NAME)
+        .type_text("SceTinyClock");
+    h.run_steps(4);
+    h
+}
+
+/// decision-24: a type of its own made from sceTinyTakesPath's return type step, in Constants:
+/// where its names apply lists what the function returns, typed as it.
+fn s_constants_typed() -> H {
+    let own = Fake::tiny()
+        .recording()
+        .commands
+        .iter()
+        .find_map(|(e, r)| match (e, r) {
+            (
+                atlas_api::Edit::ConstantOwn {
+                    set, of: Some(_), ..
+                },
+                Ok(_),
+            ) if set == atlas_fake::typed::own::SET => Some(e.clone()),
+            _ => None,
+        })
+        .expect("the type of its own recorded");
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command { against, edit: own })
+        .expect("made");
+    h.state_mut()
+        .constants
+        .open_family(atlas_fake::typed::own::SET);
+    show(&mut h, Tab::Constants);
+    h
+}
+
 fn s_name_it() -> H {
     let f = named("sceTinyDeviceSize");
     let mut h = window(tiny(), Some(f.clone()));
@@ -1253,6 +1310,9 @@ const SHOTS: &[(&str, Make)] = &[
     ("constants", s_constants),
     ("constants-family", s_constants_family),
     ("constants-value", s_constants_own),
+    ("constants-edit-value", s_constants_edit_value),
+    ("constants-rename", s_constants_rename),
+    ("constants-typed", s_constants_typed),
     ("name-it", s_name_it),
     ("review", s_review),
     ("review-change", s_review_change),

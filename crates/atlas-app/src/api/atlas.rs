@@ -409,8 +409,12 @@ impl Atlas for App {
                 sourced: r.source.is_some(),
             })
             .collect();
+        // A set that exists: its rows held to its other values too (a value edited in place).
         let found = self.on(&ask.library, |wb| {
-            Ok(wb.session.row_refusals(&ask.base, &rows))
+            Ok(match &ask.set {
+                Some(set) => wb.session.set_row_refusals(set, ask.was, &rows),
+                None => wb.session.row_refusals(&ask.base, &rows),
+            })
         })?;
         Ok(atlas_api::RowsChecked {
             refusals: found

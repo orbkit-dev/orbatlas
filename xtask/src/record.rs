@@ -456,6 +456,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     )];
     own_questions(a, &mut q);
     values_questions(a, &mut q);
+    in_place_questions(a, &mut q);
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
     // ATL-55.4: and of each command of a function's entry, as a person types it.
@@ -522,6 +523,8 @@ fn own_questions(a: &dyn Atlas, q: &mut Questions) {
                 library: tiny::TINY.into(),
                 base: p.base.clone(),
                 rows: typed::own::rows(&p.sites, sourced),
+                set: None,
+                was: None,
             },
         );
     }
@@ -549,6 +552,8 @@ fn values_questions(a: &dyn Atlas, q: &mut Questions) {
                 library: tiny::TINY.into(),
                 base: own.base.clone().unwrap_or_else(|| "int32_t".into()),
                 rows,
+                set: None,
+                was: None,
             },
         );
     }
@@ -1215,6 +1220,7 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     set_commands(&read, &mut add);
     set_base_commands(r, &mut add);
     own_commands(a, &mut add);
+    in_place_commands(a, &mut add);
     let _ = at;
     Ok(out)
 }
@@ -1305,6 +1311,7 @@ fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                     name: "SCE_TINY_MODE_99".into(),
                     source: offered.pick.clone(),
                     note: None,
+                    was: None,
                 });
             }
         }
@@ -2244,6 +2251,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
                 at: "0x0".into(),
             },
             note: None,
+            was: None,
         },
         Edit::ConstantBind {
             library: lib.clone(),
@@ -2273,6 +2281,7 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
             name: "SCE_CLOCK_ATLAS".into(),
             source: read.clone(),
             note: None,
+            was: None,
         },
         Edit::ConstantRemoveValue {
             library: lib.clone(),
@@ -2706,4 +2715,47 @@ pub fn both(scratch: &Path) -> Result<Recording, String> {
     };
     q.platforms = vec![("ps5".to_string(), sub)];
     replay::ask(&q, &mut open)
+}
+
+/// tiny's family clockid as the family panel edits it in place (owner, 2026-10-15).
+fn in_place_set(a: &dyn Atlas) -> Option<atlas_api::ConstantSet> {
+    a.constant_set(a.revision(), tiny::TINY, typed::in_place::SET)
+        .ok()
+}
+
+/// Its value of one's own as the panel asks it, as filled and as typed: renamed, and given a name
+/// FreeBSD's family has (refused at the row).
+fn in_place_questions(a: &dyn Atlas, q: &mut Questions) {
+    let Some(s) = in_place_set(a) else {
+        return;
+    };
+    let current = s
+        .values
+        .iter()
+        .find(|v| v.value == typed::in_place::VALUE)
+        .map(|v| v.name.clone())
+        .unwrap_or_default();
+    for name in [
+        current.as_str(),
+        typed::in_place::NAME,
+        typed::in_place::TAKEN,
+    ] {
+        if let Some(ask) = typed::in_place::ask(&s, name) {
+            once(&mut q.value_rows, ask);
+        }
+    }
+}
+
+/// Its value renamed in place, one edit; the family renamed, and renamed as a standard type
+/// (refused at `to`).
+fn in_place_commands(a: &dyn Atlas, add: &mut dyn FnMut(Edit)) {
+    let Some(s) = in_place_set(a) else {
+        return;
+    };
+    if let Some(e) = typed::in_place::edit(&s, typed::in_place::NAME) {
+        add(e);
+    }
+    for to in [typed::in_place::RENAMED, typed::in_place::TAKEN_TYPE] {
+        add(typed::in_place::rename(tiny::TINY, to));
+    }
 }

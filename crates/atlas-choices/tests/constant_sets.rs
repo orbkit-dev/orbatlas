@@ -438,3 +438,59 @@ fn a_return_spelling_the_set_s_type_reads_its_names() {
         .iter()
         .any(|f| f.ends_with("binding-to-nothing")));
 }
+
+/// decision-24: a set renamed is renamed wherever names/ spells it, its entry, its bindings and a
+/// binding to its type, and every place typed as it; the sources stay. The controls: a word that
+/// only contains the name is not it, and a set the file lacks renames nothing.
+#[test]
+fn a_set_renamed_is_renamed_wherever_it_is_spelled() {
+    let mut doc = spelled(Some(status(Some("int32_t"))), "const SceCommonDialogStatus");
+    doc["functions"][0]["params"][1]["type"] = json!("SceCommonDialogStatus *");
+    doc.insert(
+        "bindings".into(),
+        json!([{"set": "SceCommonDialogStatus", "type": "SceCommonDialogStatus",
+                "sources": [source("binding")]}]),
+    );
+    assert_eq!(
+        constant_sets::spelled(&doc, "SceCommonDialogStatus"),
+        vec![
+            constant_sets::Spelled::Returns {
+                function: "sceTinyClockGet".into()
+            },
+            constant_sets::Spelled::Param {
+                function: "sceTinyClockGet".into(),
+                param: 0
+            },
+        ],
+        "a pointer to it is no place its names apply"
+    );
+    let sources = doc["functions"][0]["sources"].clone();
+    assert!(constant_sets::rename(
+        &mut doc,
+        "SceCommonDialogStatus",
+        "SceImeStatus"
+    ));
+    let f = &doc["functions"][0];
+    assert_eq!(f["returns"], json!("const SceImeStatus"));
+    assert_eq!(f["params"][0]["type"], json!("const SceImeStatus"));
+    assert_eq!(f["params"][1]["type"], json!("SceImeStatus *"));
+    assert_eq!(f["sources"], sources, "the sources stay");
+    assert_eq!(doc["constants"][0]["set"], json!("SceImeStatus"));
+    assert_eq!(doc["bindings"][0]["set"], json!("SceImeStatus"));
+    assert_eq!(doc["bindings"][0]["type"], json!("SceImeStatus"));
+    assert!(constant_sets::spelled(&doc, "SceCommonDialogStatus").is_empty());
+    assert_eq!(constant_sets::spelled(&doc, "SceImeStatus").len(), 2);
+    assert!(
+        all_faults(&doc, &measured()).is_empty(),
+        "{:#?}",
+        all_faults(&doc, &measured())
+    );
+    // Controls.
+    assert_eq!(
+        constant_sets::respell("SceImeStatusEx", "SceImeStatus", "X"),
+        "SceImeStatusEx"
+    );
+    let before = doc.clone();
+    assert!(!constant_sets::rename(&mut doc, "SceNoSuchSet", "X"));
+    assert_eq!(before, doc);
+}

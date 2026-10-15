@@ -332,6 +332,8 @@ fn a_row_is_refused_at_its_field_and_nothing_is_written() {
                     library: tiny::TINY.into(),
                     base: base.into(),
                     rows: rows.clone(),
+                    set: None,
+                    was: None,
                 },
             )
             .unwrap_or_else(|r| panic!("{r}"));
@@ -355,6 +357,8 @@ fn a_row_is_refused_at_its_field_and_nothing_is_written() {
                 library: tiny::TINY.into(),
                 base: "int32_t".into(),
                 rows: rows.clone(),
+                set: None,
+                was: None,
             },
         )
         .unwrap_or_else(|r| panic!("{r}"));
@@ -499,6 +503,8 @@ fn the_return_type_step_proposes_the_values_its_result_takes() {
                 library: tiny::TINY.into(),
                 base: "int32_t".into(),
                 rows: rows.clone(),
+                set: None,
+                was: None,
             },
         )
         .unwrap_or_else(|r| panic!("{r}"));
@@ -545,5 +551,286 @@ fn the_return_type_step_proposes_the_values_its_result_takes() {
             .is_none_or(|a| a.values.is_empty() && a.unsettled.is_empty()),
         "{arg:?}"
     );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The set made of two values from the return type step, saved: the file holds it.
+fn made_and_saved(app: &mut App) {
+    let rows = vec![
+        row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None),
+        row(
+            "1",
+            "SCE_TINY_STATUS_DONE",
+            Some(reading("0x4")),
+            Some(DONE_NOTE),
+        ),
+    ];
+    apply(app, own("int32_t", rows, Some(reading("0x8")))).unwrap_or_else(|r| panic!("{r}"));
+    apply(app, Edit::Save { confirmed: vec![] }).unwrap_or_else(|r| panic!("{r}"));
+    assert!(app.unsaved(app.revision()).expect("unsaved").is_empty());
+}
+
+/// A refusal at a field.
+fn refused_at(r: Result<(), Refusal>) -> (String, String) {
+    match r {
+        Err(Refusal::Refused {
+            field: Some(f),
+            why,
+        }) => (f, why),
+        other => panic!("not refused at a field: {other:?}"),
+    }
+}
+
+/// What the return type step's type is now.
+fn returns_now(app: &App) -> Vec<String> {
+    app.fill_in(
+        app.revision(),
+        &StepAt {
+            function: function(),
+            step: step_of(app, "returns"),
+        },
+    )
+    .expect("its form")
+    .fields[0]
+        .value
+        .clone()
+}
+
+fn value_edit(was: i64, value: i64, name: &str, source: Source) -> Edit {
+    Edit::ConstantValue {
+        library: tiny::TINY.into(),
+        set: SET.into(),
+        value,
+        name: name.into(),
+        source,
+        note: Some("changed in place".into()),
+        was: Some(was),
+    }
+}
+
+/// Owner, 2026-10-15 ("names cannot be edited"): a value of one's own is changed in place, in one
+/// edit, its name, its note, its value; the set's view gives back the source it records, which the
+/// edit takes as it is. Undo takes a change of value back whole. The controls: a name or a value
+/// another value has, and a value a FreeBSD header defines, are refused at their field, the rows
+/// asked as typed say the same, and the file is as it was.
+#[test]
+fn a_value_of_one_s_own_is_changed_in_place_in_one_edit() {
+    let _one = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = build("value-edit");
+    let mut app = opened(&dir);
+    made_and_saved(&mut app);
+    let set = |app: &App| {
+        app.constant_set(app.revision(), tiny::TINY, SET)
+            .expect("the set")
+    };
+    let recorded = set(&app).values[0].sources.clone();
+    assert_eq!(recorded, vec![reading("0x0")], "the source it records");
+    let named = |app: &App| -> Vec<(i64, String)> {
+        set(app)
+            .values
+            .iter()
+            .map(|v| (v.value, v.name.clone()))
+            .collect()
+    };
+    // Refused, nothing written: a name another value has, a value another has.
+    for (edit, field, why) in [
+        (
+            value_edit(0, 0, "SCE_TINY_STATUS_DONE", reading("0x0")),
+            "name",
+            "names 1 in the set already",
+        ),
+        (
+            value_edit(0, 1, "SCE_TINY_STATUS_NONE", reading("0x0")),
+            "value",
+            "named SCE_TINY_STATUS_DONE in the set already",
+        ),
+        (
+            value_edit(0, 0, "not a name", reading("0x0")),
+            "name",
+            "no C identifier",
+        ),
+    ] {
+        let before = app.revision();
+        let Edit::ConstantValue {
+            value, name, was, ..
+        } = &edit
+        else {
+            unreachable!()
+        };
+        // The row asked as it is typed says the same, at the same field.
+        let checked = app
+            .value_rows(
+                before,
+                &RowsAsk {
+                    library: tiny::TINY.into(),
+                    base: "int32_t".into(),
+                    rows: vec![row(&value.to_string(), name, Some(reading("0x0")), None)],
+                    set: Some(SET.into()),
+                    was: *was,
+                },
+            )
+            .expect("the rows checked");
+        assert!(
+            checked
+                .refusals
+                .iter()
+                .any(|r| r.field == field && r.why.contains(why)),
+            "{checked:?}"
+        );
+        let (f, w) = refused_at(apply(&mut app, edit.clone()));
+        assert_eq!((f.as_str(), w.contains(why)), (field, true), "{w}");
+        assert_eq!(app.revision(), before, "nothing changes");
+        assert!(app.unsaved(app.revision()).expect("unsaved").is_empty());
+    }
+    // Control: its own value and name are its own to keep.
+    let checked = app
+        .value_rows(
+            app.revision(),
+            &RowsAsk {
+                library: tiny::TINY.into(),
+                base: "int32_t".into(),
+                rows: vec![row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None)],
+                set: Some(SET.into()),
+                was: Some(0),
+            },
+        )
+        .expect("the rows checked");
+    assert!(checked.refusals.is_empty(), "{checked:?}");
+    // Renamed in place: one edit, the note with it.
+    let before = app.revision();
+    apply(
+        &mut app,
+        value_edit(0, 0, "SCE_TINY_STATUS_IDLE", recorded[0].clone()),
+    )
+    .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(app.revision().0, before.0 + 1, "one edit");
+    assert_eq!(
+        named(&app),
+        vec![
+            (0, "SCE_TINY_STATUS_IDLE".to_string()),
+            (1, "SCE_TINY_STATUS_DONE".to_string())
+        ]
+    );
+    assert_eq!(
+        set(&app).values[0].note.as_deref(),
+        Some("changed in place")
+    );
+    assert_eq!(set(&app).values[0].sources, recorded, "the source kept");
+    // Its value changed: the value it was named no more, in the same edit; Undo takes it back.
+    let before = app.revision();
+    apply(
+        &mut app,
+        value_edit(0, 2, "SCE_TINY_STATUS_IDLE", recorded[0].clone()),
+    )
+    .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(app.revision().0, before.0 + 1, "one edit");
+    assert_eq!(
+        named(&app),
+        vec![
+            (1, "SCE_TINY_STATUS_DONE".to_string()),
+            (2, "SCE_TINY_STATUS_IDLE".to_string())
+        ]
+    );
+    apply(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        named(&app),
+        vec![
+            (0, "SCE_TINY_STATUS_IDLE".to_string()),
+            (1, "SCE_TINY_STATUS_DONE".to_string())
+        ],
+        "one Undo takes the change back whole"
+    );
+    // Control: a value FreeBSD's header defines is that header's (clockid's CLOCK_REALTIME).
+    let before = app.revision();
+    let (f, w) = refused_at(apply(
+        &mut app,
+        Edit::ConstantValue {
+            library: tiny::TINY.into(),
+            set: tiny::CONSTANTS.into(),
+            value: 0,
+            name: "SCE_CLOCK_REAL".into(),
+            source: reading("0x0"),
+            note: None,
+            was: Some(0),
+        },
+    ));
+    assert_eq!(f, "value");
+    assert!(w.contains("FreeBSD header"), "{w}");
+    assert_eq!(app.revision(), before);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// decision-24 (a set is a type): the set is listed where its names apply wherever it is typed,
+/// here what the function returns, with no binding; renamed, the return follows, and the header's
+/// typedef and prototype with it, in one edit, one Undo. The controls: a name check refuses for a
+/// set (a standard type, another set's) is refused at `to` and the file is as it was; before the
+/// set exists, nothing is typed as it.
+#[test]
+fn a_set_renamed_follows_wherever_it_is_typed() {
+    let _one = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = build("rename");
+    let mut app = opened(&dir);
+    made_and_saved(&mut app);
+    let typed = |app: &App, set: &str| -> Vec<String> {
+        app.constant_set(app.revision(), tiny::TINY, set)
+            .expect("the set")
+            .used_by
+            .iter()
+            .filter(|u| u.via == "typed")
+            .map(|u| u.label.clone())
+            .collect()
+    };
+    let returns = format!("what {} returns", tiny::TINY_FUNCTION);
+    assert_eq!(typed(&app, SET), vec![returns.clone()]);
+    assert!(
+        typed(&app, tiny::CONSTANTS).is_empty(),
+        "control: nothing is typed as clockid"
+    );
+    let rename = |to: &str| Edit::ConstantRename {
+        library: tiny::TINY.into(),
+        set: SET.into(),
+        to: to.into(),
+    };
+    for (to, why) in [
+        ("int32_t", "set-name-taken"),
+        (tiny::CONSTANTS, "set-twice"),
+        ("not a name", "bad-set"),
+    ] {
+        let before = app.revision();
+        let (f, w) = refused_at(apply(&mut app, rename(to)));
+        assert_eq!(f, "to");
+        assert!(w.contains(why), "{w}");
+        assert_eq!(app.revision(), before, "nothing changes");
+        assert!(
+            app.unsaved(app.revision()).expect("unsaved").is_empty(),
+            "the file as it was"
+        );
+        assert_eq!(returns_now(&app), vec![SET.to_string()]);
+    }
+    let before = app.revision();
+    apply(&mut app, rename("SceTinyState")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(app.revision().0, before.0 + 1, "one edit");
+    assert!(app.constant_set(app.revision(), tiny::TINY, SET).is_err());
+    assert_eq!(typed(&app, "SceTinyState"), vec![returns.clone()]);
+    assert_eq!(returns_now(&app), vec!["SceTinyState".to_string()]);
+    assert_eq!(state_of(&app, "returns"), StepState::Done);
+    apply(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(returns_now(&app), vec![SET.to_string()], "one Undo");
+    assert!(app.constant_set(app.revision(), tiny::TINY, SET).is_ok());
+    apply(&mut app, Edit::Redo).unwrap_or_else(|r| panic!("{r}"));
+    apply(&mut app, Edit::Save { confirmed: vec![] }).unwrap_or_else(|r| panic!("{r}"));
+    let header = app.header(app.revision(), tiny::TINY).expect("the header");
+    assert_eq!(header.refused, None);
+    let text = &header.files[0].text;
+    assert!(text.contains("typedef int32_t SceTinyState;\n"), "{text}");
+    assert!(
+        text.contains(&format!("SceTinyState {}(", tiny::TINY_FUNCTION)),
+        "{text}"
+    );
+    assert!(!text.contains(SET), "{text}");
     std::fs::remove_dir_all(&dir).ok();
 }

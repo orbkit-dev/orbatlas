@@ -25,7 +25,7 @@ use crate::blocks::step_card::Tone;
 use crate::blocks::{
     Columns, EvidenceColumn, EvidenceItem, FieldRow, FieldTable, FloatingPanel, Queue, QueueAction,
     QueueGroup, QueueRow, QueueScope, ResultPanel, RowMark, RowState, RowTone, Status,
-    StepCardAction, StepList as StepListBlock, StepRow,
+    StepCardAction, StepList as StepListBlock, StepRow, TableAction,
 };
 use crate::theme::{SourceKind, Tokens};
 use crate::{LineAt, Selection};
@@ -904,6 +904,7 @@ impl ConstantsView {
                     name,
                     source,
                     note: None,
+                    was: None,
                 }]))
             }
             Kind::Ready => None,
@@ -1163,12 +1164,27 @@ impl ConstantsView {
                 return;
             }
         };
+        let mut clicked = None;
+        let editing = self.panel.as_ref().and_then(|p| match p.editing {
+            Some(family_panel::Editing::Value(v)) => Some(v),
+            _ => None,
+        });
         column(ui, cols.material, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("constants-family")
                 .auto_shrink([false, false])
-                .show(ui, |ui| family_material(ui, &s));
+                .show(ui, |ui| clicked = family_material(ui, &s, editing));
         });
+        // A value of one's own clicked: the family panel, its row filled, changes it in place.
+        // A value a FreeBSD header defines opens nothing (the table says so).
+        if let Some(p) = clicked
+            .and_then(|i| s.values.get(i))
+            .and_then(|v| FamilyPanel::edit_value(&s, v))
+        {
+            self.base_panel = None;
+            self.panel = Some(p);
+        }
+        let mut rename = false;
         let mut kind = None;
         let mut add = false;
         let mut remove = false;
@@ -1212,23 +1228,38 @@ impl ConstantsView {
                                         .font(tk.bold_in(ui.ctx(), tk.text.body))
                                         .color(tk.colour.bright),
                                 );
-                                if s.bindings.is_empty() {
+                                // decision-24: a family is a type, so its names apply wherever
+                                // a return, an argument or a field is typed as it, then where
+                                // a binding applies them.
+                                let typed: Vec<&atlas_api::UsedBy> =
+                                    s.used_by.iter().filter(|u| u.via == "typed").collect();
+                                if s.bindings.is_empty() && typed.is_empty() {
                                     ui.label(
-                                        RichText::new(
-                                            "nothing yet: an argument's names step applies it",
-                                        )
-                                        .font(tk.font(tk.text.small))
-                                        .color(tk.colour.muted),
+                                        RichText::new(NOWHERE_YET)
+                                            .font(tk.font(tk.text.small))
+                                            .color(tk.colour.muted),
                                     );
+                                }
+                                for u in typed {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(
+                                            RichText::new(typed_said(u))
+                                                .font(tk.font(tk.text.body))
+                                                .color(tk.colour.fg),
+                                        );
+                                        ui.label(
+                                            RichText::new(TYPED_AS_IT)
+                                                .font(tk.font(tk.text.small))
+                                                .color(tk.colour.muted),
+                                        );
+                                    });
                                 }
                                 for b in &s.bindings {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.label(
-                                            RichText::new(crate::words::target_said(
-                                                &b.target, &b.label,
-                                            ))
-                                            .font(tk.font(tk.text.body))
-                                            .color(tk.colour.fg),
+                                            RichText::new(binding_said(b))
+                                                .font(tk.font(tk.text.body))
+                                                .color(tk.colour.fg),
                                         );
                                         if ui
                                             .add(
@@ -1289,8 +1320,26 @@ impl ConstantsView {
                                             change_base = true;
                                         }
                                     });
+                                } else {
+                                    ui.label(
+                                        RichText::new(FREEBSD_NAME)
+                                            .font(tk.font(tk.text.small))
+                                            .color(tk.colour.muted),
+                                    );
                                 }
                                 ui.horizontal_wrapped(|ui| {
+                                    // A family of one's own is renamed in its panel, every
+                                    // place typed or bound as it following (decision-24).
+                                    if !s.freebsd_type
+                                        && ui
+                                            .add(crate::atoms::Button::new(
+                                                family_panel::RENAME_IT,
+                                                crate::atoms::ButtonKind::Secondary,
+                                            ))
+                                            .clicked()
+                                    {
+                                        rename = true;
+                                    }
                                     if ui
                                         .add(crate::atoms::Button::new(
                                             "Add a value of my own…",
@@ -1395,6 +1444,10 @@ impl ConstantsView {
             let mut p = FamilyPanel::new_in(library);
             p.bind_to(&s);
             self.panel = Some(p);
+        }
+        if rename {
+            self.base_panel = None;
+            self.panel = FamilyPanel::rename(&s);
         }
         if change_base {
             self.panel = None;
@@ -1891,9 +1944,58 @@ fn evidence(d: &ArgumentDetails, s: &Step, family: Option<&FamilyProposal>) -> V
     }
 }
 
+/// What the family's table says under it: a value of one's own is changed by clicking its row; a
+/// value a FreeBSD header defines is that header's.
+pub const EDIT_A_VALUE: &str =
+    "Click a value of your own (or Enter on it) to change its value, its name, your note or its \
+     source.";
+pub const FREEBSD_VALUES: &str =
+    "The values from FreeBSD's header are that header's, and are not changed here.";
+
+/// Where a family's names apply, where nothing applies them yet; what a place typed as it says.
+pub const NOWHERE_YET: &str = "nothing yet: a return or an argument typed as it (a function's \
+                               step), or an argument's names step, applies it";
+pub const TYPED_AS_IT: &str = "typed as it";
+/// A family whose name a pinned FreeBSD header declares: its name is that header's.
+pub const FREEBSD_NAME: &str = "its name is the type a FreeBSD header declares: not renamed here";
+
+/// What a place typed as a family is said as: `what sceX returns`, `sceX, argument 1`.
+fn typed_said(u: &atlas_api::UsedBy) -> String {
+    match (&u.argument, u.label.rsplit_once(" · arg ")) {
+        (Some((_, k)), Some((f, _))) => format!("{f}, {}", crate::words::argument(*k)),
+        _ => crate::words::plain(&u.label),
+    }
+}
+
+/// Every place a family's names apply to, in words (decision-24: a family is a type): each place
+/// typed as it (what a function returns, an argument's or a field's type), then each binding.
+pub fn applies_to(s: &ConstantSet) -> Vec<String> {
+    s.used_by
+        .iter()
+        .filter(|u| u.via == "typed")
+        .map(typed_said)
+        .chain(s.bindings.iter().map(binding_said))
+        .collect()
+}
+
+/// What a binding of a family is said as: an argument's with its function (its label is `sceX arg 0`),
+/// the argument counted from 1.
+fn binding_said(b: &atlas_api::Binding) -> String {
+    match &b.target {
+        BindTarget::Param { param, .. } => {
+            b.label.strip_suffix(&format!(" arg {param}")).map_or_else(
+                || crate::words::target_said(&b.target, &b.label),
+                |f| format!("{f}, {}", crate::words::argument(*param)),
+            )
+        }
+        _ => crate::words::target_said(&b.target, &b.label),
+    }
+}
+
 /// A family's values (open one to see or add values): each with its name and where it comes
-/// from, each value no name covers.
-fn family_material(ui: &mut Ui, s: &ConstantSet) {
+/// from, each value no name covers; the value whose row was clicked (or its menu asked), by its
+/// index among the values.
+fn family_material(ui: &mut Ui, s: &ConstantSet, editing: Option<i64>) -> Option<usize> {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
     ui.spacing_mut().item_spacing.y = tk.space.card_gap;
@@ -1934,7 +2036,12 @@ fn family_material(ui: &mut Ui, s: &ConstantSet) {
             decl: v.name.clone(),
             dim: false,
             note: crate::words::plain(&v.from),
-            mark: RowMark::Plain,
+            // The value the panel changes, outlined.
+            mark: if Some(v.value) == editing {
+                RowMark::Now
+            } else {
+                RowMark::Plain
+            },
         })
         .collect();
     rows.extend(s.gaps.iter().map(|g| FieldRow {
@@ -1945,9 +2052,30 @@ fn family_material(ui: &mut Ui, s: &ConstantSet) {
         note: "stays a number in the C until you name it".into(),
         mark: RowMark::Plain,
     }));
-    FieldTable::new(&rows)
+    let clicked = match FieldTable::new(&rows)
         .heads(["value", "call sites", "name", "where the name comes from"])
-        .show(ui);
+        .show(ui)
+    {
+        Some(TableAction::Clicked(i)) | Some(TableAction::Menu(i, _)) => {
+            (i < s.values.len()).then_some(i)
+        }
+        None => None,
+    };
+    let yours = s.values.iter().any(|v| v.origin == "yours");
+    let freebsd = s.values.iter().any(|v| v.origin == "freebsd");
+    for (shown, words) in [(yours, EDIT_A_VALUE), (freebsd, FREEBSD_VALUES)] {
+        if shown {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(words)
+                        .font(tk.font(tk.text.small))
+                        .color(c.muted),
+                )
+                .wrap(),
+            );
+        }
+    }
+    clicked
 }
 
 /// The first item shown: the first argument still the person's move, else the first.

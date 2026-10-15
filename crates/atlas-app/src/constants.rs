@@ -659,6 +659,9 @@ pub struct ValueRow {
     pub passed_to: Vec<String>,
     /// The person's note on it (ATL-85), where the entry records one.
     pub note: Option<String>,
+    /// The sources a value of the person's records, as names/ holds them; none for FreeBSD's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<Value>,
 }
 
 /// A value callers pass that the set does not name.
@@ -753,7 +756,10 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
             label: format!("{function} · arg {position}"),
             nid: Some(nid.clone()),
             position: Some(position),
-            via: if matches!(b.target, Target::Type(_)) {
+            // A parameter spelling the set's own name, no binding names/ holds (decision-24).
+            via: if b.target == Target::Type(name.to_string()) && b.sources.is_null() {
+                "typed".into()
+            } else if matches!(b.target, Target::Type(_)) {
                 "type".into()
             } else {
                 "own".into()
@@ -815,6 +821,36 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
             });
         }
     }
+    // decision-24: a set is a type, so its names apply wherever names/ spells its name, with no
+    // binding names/ holds: what a function returns, a parameter's type, a field's.
+    for place in sets::spelled(session.names(), name) {
+        let (label, nid, position) = match place {
+            sets::Spelled::Returns { function } => (
+                format!("what {function} returns"),
+                Some(atlas_shared::nid(&function)),
+                None,
+            ),
+            sets::Spelled::Param { function, param } => (
+                format!("{function} · arg {param}"),
+                Some(atlas_shared::nid(&function)),
+                Some(param),
+            ),
+            sets::Spelled::Field { structure, field } => {
+                (format!("{structure} · field {field}"), None, None)
+            }
+        };
+        let listed = used_by.iter().any(|u| {
+            u.label == label || (position.is_some() && u.nid == nid && u.position == position)
+        });
+        if !listed {
+            used_by.push(Use {
+                label,
+                nid,
+                position,
+                via: "typed".into(),
+            });
+        }
+    }
     preview.sort();
     preview.dedup();
     let values = set
@@ -826,6 +862,13 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 sets::Origin::Person { .. } => ("yours", m.origin.words()),
             };
             let (sites, to) = passed.get(&m.value).cloned().unwrap_or_default();
+            let recorded = entry["values"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|v| v["value"].as_i64() == Some(m.value))
+                .filter(|_| origin == "yours")
+                .unwrap_or(&Value::Null);
             ValueRow {
                 value: m.value,
                 words: sets::value_words(m.value),
@@ -834,14 +877,8 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 from,
                 sites,
                 passed_to: to.into_iter().collect(),
-                note: note_of(
-                    entry["values"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|v| v["value"].as_i64() == Some(m.value))
-                        .unwrap_or(&Value::Null),
-                ),
+                note: note_of(recorded),
+                sources: recorded["sources"].as_array().cloned().unwrap_or_default(),
             }
         })
         .collect();
@@ -1212,7 +1249,16 @@ pub enum Edit {
     Remove {
         name: String,
     },
+    /// The set renamed `to`, wherever names/ spells it ([`sets::rename`], decision-24).
+    Rename {
+        name: String,
+        to: String,
+    },
 }
+
+/// The keys of names/ a set's edit may change: its entries and bindings, and, a set renamed, the
+/// places typed as it.
+const EDITED: [&str; 4] = ["constants", "bindings", "functions", "structures"];
 
 fn target_value(t: &Target) -> Map<String, Value> {
     let mut m = Map::new();
@@ -1241,6 +1287,12 @@ fn target_value(t: &Target) -> Map<String, Value> {
 }
 
 fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
+    if let Edit::Rename { name, to } = edit {
+        if !sets::rename(doc, name, to.trim()) {
+            return refuse(format!("no set is named {name:?}"));
+        }
+        return Ok(());
+    }
     let list = |doc: &mut Map<String, Value>, key: &str| -> Vec<Value> {
         doc.get(key)
             .and_then(Value::as_array)
@@ -1307,12 +1359,24 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
                 .ok_or(Refusal("a set".into()))?;
             let values = o.entry("values").or_insert_with(|| json!([]));
             if let Some(v) = values.as_array_mut() {
-                v.retain(|x| x["value"] != json!(value));
                 let mut entry = json!({"value": value, "name": value_name, "sources": [source]});
                 if let Some(n) = note.as_ref().filter(|n| !n.trim().is_empty()) {
                     entry["note"] = json!(n.trim());
                 }
-                v.push(entry);
+                // A value named again keeps its place in the file; a new one comes last.
+                match v.iter().position(|x| x["value"] == json!(value)) {
+                    Some(k) => {
+                        v[k] = entry;
+                        let mut seen = false;
+                        v.retain(|x| {
+                            let it = x["value"] == json!(value);
+                            let keep = !(it && seen);
+                            seen |= it;
+                            keep
+                        });
+                    }
+                    None => v.push(entry),
+                }
             }
         }
         Edit::Note { name, note } => {
@@ -1369,6 +1433,8 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
             constants.retain(|e| e["set"] != name.as_str());
             bindings.retain(|b| b["set"] != name.as_str());
         }
+        // Made above, wherever names/ spells it.
+        Edit::Rename { .. } => {}
     }
     for (key, v) in [("constants", constants), ("bindings", bindings)] {
         if v.is_empty() {
@@ -1410,6 +1476,7 @@ pub fn said(edit: &Edit) -> String {
         Edit::Bind { name, target, .. } => format!("{name} bound to {}", target.words()),
         Edit::Unbind { name, target } => format!("{name} unbound from {}", target.words()),
         Edit::Remove { name } => format!("{name} removed, with its bindings"),
+        Edit::Rename { name, to } => format!("{name} renamed {to}, wherever it is spelled"),
     }
 }
 
@@ -1437,7 +1504,10 @@ impl Session {
         if let Some((at, code, why)) = after.iter().find(|f| !before.contains(*f) && !empty(f)) {
             return refuse(format!("{at}: {code}: {why}"));
         }
-        for key in ["constants", "bindings"] {
+        for key in EDITED {
+            if doc.get(key) == self.names().get(key) {
+                continue;
+            }
             match doc.get(key).cloned() {
                 Some(v) => {
                     *self.list_mut(key)? = v.as_array().cloned().unwrap_or_default();
@@ -1480,6 +1550,45 @@ impl Session {
         let headers = self.tools().headers();
         let freebsd_define = |n: &str| headers.freebsd_define(n);
         atlas_choices::family_rows::row_refusals(rows, base.trim(), &freebsd_define)
+    }
+
+    /// The refusals of `rows`, values of the set `set`, against its other values (its FreeBSD
+    /// family's included), `was` the value a row edits in place
+    /// ([`atlas_choices::family_rows::set_refusals`]), after the rows' own
+    /// ([`Session::row_refusals`], held to the set's base): in row and field order, one per
+    /// field.
+    pub fn set_row_refusals(
+        &self,
+        set: &str,
+        was: Option<i64>,
+        rows: &[atlas_choices::family_rows::Row],
+    ) -> Vec<atlas_choices::family_rows::RowRefusal> {
+        let base = sets::bases(self.names()).remove(set).unwrap_or_default();
+        let members: Vec<(i64, String)> = sets::sets(self.names(), &self.tools().families())
+            .into_iter()
+            .find(|(s, _)| s.name == set)
+            .map(|(s, _)| s.members.into_iter().map(|m| (m.value, m.name)).collect())
+            .unwrap_or_default();
+        let mut out = self.row_refusals(&base, rows);
+        out.extend(atlas_choices::family_rows::set_refusals(
+            rows, &members, was,
+        ));
+        out.sort_by_key(|r| (r.row, r.field));
+        out.dedup_by_key(|r| (r.row, r.field));
+        out
+    }
+
+    /// Whether the set `set` records `value` as a value of the person's (its `values`), not one
+    /// its FreeBSD family defines.
+    pub fn person_value(&self, set: &str, value: i64) -> bool {
+        self.names()
+            .get("constants")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|e| e["set"] == set)
+            .flat_map(|e| e["values"].as_array().into_iter().flatten())
+            .any(|v| v["value"].as_i64() == Some(value))
     }
 
     fn constant_faults(&self, doc: &Map<String, Value>) -> Vec<sets::Found> {

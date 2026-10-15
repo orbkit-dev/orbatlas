@@ -10,8 +10,9 @@
 //! [`parse_value`] is the one rule a value's text is read by: decimal, hex after `0x`, either
 //! negative after `-`.
 //!
-//! ⚠ The rows alone: a value or a name the set has already from its FreeBSD family, or from
-//! values recorded before, is the set's check's to refuse.
+//! ⚠ [`row_refusals`] holds the rows alone: a value or a name the set has already from its
+//! FreeBSD family, or from values recorded before, is the set's check's to refuse, or, said at the
+//! row as it is typed, [`set_refusals`]'s (a value of a set edited in place).
 
 /// One row as typed: the value's text, the name's text, and whether a source is given for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,4 +182,32 @@ pub fn row_refusals(
         }
     }
     refusals
+}
+
+/// The refusals of `rows`, values of a set that exists, against the set's other values (each its
+/// value and its name, FreeBSD's family's included): a value or a name the set has already, at the
+/// row's field. `was` is the value a row edits in place, which is not another: its own name and
+/// value are free to keep. A row that does not read ([`parse_value`]) is [`row_refusals`]'s.
+pub fn set_refusals(rows: &[Row], members: &[(i64, String)], was: Option<i64>) -> Vec<RowRefusal> {
+    let others: Vec<&(i64, String)> = members.iter().filter(|(v, _)| Some(*v) != was).collect();
+    let mut out = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let n = row.name.trim();
+        let x = parse_value(&row.value);
+        if let Some((_, name)) = others.iter().find(|(v, _)| Some(*v) == x) {
+            out.push(RowRefusal {
+                row: i,
+                field: Field::Value,
+                why: format!("{} is named {name} in the set already", row.value.trim()),
+            });
+        }
+        if let Some((v, _)) = others.iter().find(|(_, m)| !n.is_empty() && m == n) {
+            out.push(RowRefusal {
+                row: i,
+                field: Field::Name,
+                why: format!("{n} names {v} in the set already"),
+            });
+        }
+    }
+    out
 }

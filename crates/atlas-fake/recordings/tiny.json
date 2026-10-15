@@ -88534,6 +88534,51 @@
           }
         }
       }
+    ],
+    [
+      {
+        "edit": "constant_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 16,
+        "name": "SCE_CLOCK_SAMPLE",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        },
+        "was": 16
+      },
+      {
+        "Ok": "clockid: SCE_CLOCK_SAMPLE = 16"
+      }
+    ],
+    [
+      {
+        "edit": "constant_rename",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "to": "SceTinyClock"
+      },
+      {
+        "Ok": "clockid renamed SceTinyClock, wherever it is spelled"
+      }
+    ],
+    [
+      {
+        "edit": "constant_rename",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "to": "int32_t"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "to",
+            "why": "constants[0].set: set-name-taken: int32_t is a standard type already: a set is a type of its name (decision-24), and the header cannot declare one name twice"
+          }
+        }
+      }
     ]
   ],
   "unsaved": [
@@ -95414,6 +95459,52 @@
               "constants",
               "functions MJ0kZzetO8g returns",
               "functions MJ0kZzetO8g sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 16,
+        "name": "SCE_CLOCK_SAMPLE",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        },
+        "was": 16
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_rename",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "to": "SceTinyClock"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "bindings",
+              "constants"
             ]
           }
         ]
@@ -289815,7 +289906,14 @@
           "origin": "yours",
           "from": "a person's: value: reading libSceTiny.sprx 0x0",
           "sites": 0,
-          "passed_to": []
+          "passed_to": [],
+          "sources": [
+            {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          ]
         }
       ],
       "gaps": [
@@ -455544,6 +455642,93 @@
           "refusals": [],
           "values": [
             -22
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "base": "int32_t",
+        "rows": [
+          {
+            "value": "16",
+            "name": "SCE_CLOCK_EXAMPLE",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ],
+        "set": "clockid",
+        "was": 16
+      },
+      {
+        "Ok": {
+          "refusals": [],
+          "values": [
+            16
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "base": "int32_t",
+        "rows": [
+          {
+            "value": "16",
+            "name": "SCE_CLOCK_SAMPLE",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ],
+        "set": "clockid",
+        "was": 16
+      },
+      {
+        "Ok": {
+          "refusals": [],
+          "values": [
+            16
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "base": "int32_t",
+        "rows": [
+          {
+            "value": "16",
+            "name": "CLOCK_REALTIME",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ],
+        "set": "clockid",
+        "was": 16
+      },
+      {
+        "Ok": {
+          "refusals": [
+            {
+              "row": 0,
+              "field": "name",
+              "why": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h #defines CLOCK_REALTIME: a name of your own is not one of FreeBSD's"
+            }
+          ],
+          "values": [
+            16
           ]
         }
       }

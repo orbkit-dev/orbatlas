@@ -88,10 +88,42 @@ source, **Apply**, held to where its names apply, a refusal said under the field
 ## A family
 
 Select a family in the queue to see its values, each with its source (your notes on the family
-and on the value shown on hover over it, as yours and never as a source), where its names apply
-(**No longer** takes one away), how they mix, **Add a value of my own…** and **Remove the
+and on the value shown on hover over it, as yours and never as a source), where its names apply,
+how they mix, its type, **Rename the family…**, **Add a value of my own…** and **Remove the
 family…**, which asks once, small, before it removes the family and every place its names apply
 to.
+
+### A value of your own, changed
+
+![clockid's value 16 clicked: the family panel, its row filled](img/constants-edit-value.png)
+
+Click the row of a value of your own (or press Enter on it): the family panel opens in the
+floating window with that row filled, its value, its name, your note and its source. **Apply**
+changes it in one edit, and Undo takes it back; a value changed is the value it was named no
+more and the new one named, still one edit. The row is held to the rules of a new family's rows,
+checked as you type and said at the field: a C identifier, not a name a FreeBSD header defines,
+no value and no name another value of the family has. **Apply** waits while a refusal stands. A
+value from FreeBSD's header is that header's: its row opens nothing, and the table says so.
+
+### Where its names apply
+
+![SceTinyStatus, made from sceTinyTakesPath's return type step: what it returns, typed as it](img/constants-typed.png)
+
+A family is a type, so its names apply wherever a return, an argument or a field is typed as it,
+with no binding: each such place is listed first, **typed as it** (a [type of its
+own](steps.md#a-type-of-its-own) lists what its function returns). Then each binding, which
+**No longer** takes away. A family typed and bound nowhere says so.
+
+### Its name
+
+![clockid renamed in its panel: what follows it, the header's typedef before and after](img/constants-rename.png)
+
+**Rename the family…** opens the panel with its name. Every place typed or bound as it follows,
+in one edit and one Undo: what a function returns and every argument or field spelled with its
+name, its bindings, the header's typedef. A name `atlas-cli check` refuses for a family is refused
+under the field and nothing changes: a standard type or a structure of the file
+(`set-name-taken`), another family's (`set-twice`), no C identifier. A family whose name a FreeBSD
+header declares (`clockid_t`) is that header's type, and is not renamed.
 
 ## From the code
 

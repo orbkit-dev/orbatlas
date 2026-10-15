@@ -298,6 +298,7 @@ pub fn set(
                 sites: x.sites as u32,
                 passed_to: x.passed_to.clone(),
                 note: x.note.clone(),
+                sources: x.sources.iter().filter_map(|s| source(s).ok()).collect(),
             })
             .collect(),
         gaps: v

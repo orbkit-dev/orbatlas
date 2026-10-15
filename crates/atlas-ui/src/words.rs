@@ -623,6 +623,7 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             format!("{set}'s names no longer apply to {}", target(t))
         }
         Edit::ConstantRemove { set, .. } => format!("The family {set} removed"),
+        Edit::ConstantRename { set, to, .. } => format!("The family {set} renamed {to}"),
         Edit::SeeAlso { page, listed, .. } => {
             if *listed {
                 format!("{page} added under SEE ALSO")

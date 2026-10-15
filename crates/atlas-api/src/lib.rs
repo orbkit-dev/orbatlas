@@ -920,6 +920,13 @@ pub enum Edit {
         /// The person's note on it (ATL-85): no source; `None` keeps none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+        /// A value of the person's edited in place (the family panel): the value it was, its row
+        /// held to the rules a set's rows are ([`RowsAsk`]) and the set's other names, refused at
+        /// `value`, `name` or `source`. A value changed is the value it was named no more and
+        /// this one named, in one edit, one Undo. Only a value of the person's is edited: one a
+        /// FreeBSD header defines is refused.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<i64>,
     },
     /// A new set, with no values yet (ATL-2.6), and its base (decision-24): a set of one's own is
     /// refused without one, at `base`; a name a pinned FreeBSD header declares takes none.
@@ -971,6 +978,17 @@ pub enum Edit {
     },
     /// The set removed, with its bindings.
     ConstantRemove { library: String, set: String },
+    /// The set of the person's renamed `to` (decision-24: a set is a type): its entry, every
+    /// binding of it, a binding to its type, and every place names/ spells its name (what a
+    /// function returns, a parameter's type, a field's) follow in one edit, one Undo, their
+    /// sources kept. Refused as check refuses a set's name (`set-twice`, `set-name-taken`,
+    /// `bad-set`), at `to`; a set whose name a pinned FreeBSD header declares is that header's,
+    /// and refused.
+    ConstantRename {
+        library: String,
+        set: String,
+        to: String,
+    },
     /// A set made whole in one edit (ATL-15): its kind, its family, the person's values, and the
     /// binding, each value and the binding resting on `source`.
     ConstantMake {
@@ -1088,7 +1106,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 56] = [
+    pub const FAMILIES: [&'static str; 57] = [
         "function_name",
         "param",
         "returns",
@@ -1124,6 +1142,7 @@ impl Edit {
         "constant_bind",
         "constant_unbind",
         "constant_remove",
+        "constant_rename",
         "constant_make",
         "constant_own",
         "see_also",
@@ -1185,6 +1204,7 @@ impl Edit {
             Edit::ConstantBind { .. } => "constant_bind",
             Edit::ConstantUnbind { .. } => "constant_unbind",
             Edit::ConstantRemove { .. } => "constant_remove",
+            Edit::ConstantRename { .. } => "constant_rename",
             Edit::ConstantMake { .. } => "constant_make",
             Edit::ConstantOwn { .. } => "constant_own",
             Edit::SeeAlso { .. } => "see_also",

@@ -418,3 +418,153 @@ fn the_type_panel_asks_the_source_of_the_type() {
         "control: the binding's wording is not the type's"
     );
 }
+
+/// The family's view of `set` as the fake holds it now.
+fn family_now(h: &Harness<'_, AtlasUi>, set: &str) -> Option<atlas_api::ConstantSet> {
+    let a = &h.state().atlas;
+    a.constant_set(a.revision(), "libSceTiny", set).ok()
+}
+
+/// The value 16 of clockid's, named as it is now.
+fn sixteen(h: &Harness<'_, AtlasUi>) -> Option<String> {
+    family_now(h, typed::SET)?
+        .values
+        .iter()
+        .find(|v| v.value == typed::VALUE)
+        .map(|v| v.name.clone())
+}
+
+use atlas_fake::typed::in_place as typed;
+
+/// Owner, 2026-10-15 ("names cannot be edited"): a value of one's own is changed in place. Its
+/// row clicked opens the family panel in the floating window, its row filled (value, name, its
+/// source), and Apply changes it in one edit, which Undo takes back. The controls: a name the
+/// family has already is refused at the row as it is typed and Apply waits; a value FreeBSD's
+/// header defines opens nothing, and the table says why.
+#[test]
+fn a_value_of_one_s_own_is_changed_in_place() {
+    use atlas_ui::views::constants::{EDIT_A_VALUE, FREEBSD_VALUES};
+    use atlas_ui::views::family_panel::{EDIT_VALUE, FIX_ROWS};
+    let mut h = open(tiny());
+    at(&mut h, typed::SET);
+    assert!(has(&h, EDIT_A_VALUE) && has(&h, FREEBSD_VALUES));
+    // Control: FreeBSD's CLOCK_REALTIME is that header's.
+    pick(&mut h, "field 0");
+    assert!(support::floating(&h).is_none(), "control: no panel");
+    pick(&mut h, &format!("field {}", typed::VALUE));
+    assert!(
+        support::in_panel(&h, EDIT_VALUE),
+        "not in the floating window"
+    );
+    assert_eq!(
+        support::value_of(&h, "name 1").as_deref(),
+        Some("SCE_CLOCK_EXAMPLE")
+    );
+    assert_eq!(support::value_of(&h, "value 1").as_deref(), Some("16"));
+    assert!(contains(&h, "libSceTiny.sprx, 0x0"), "its source filled");
+    let before = revision(&h);
+    type_into(&mut h, "name 1", typed::TAKEN);
+    h.run_steps(4);
+    assert!(contains(&h, "a name of your own is not one of FreeBSD's"));
+    assert!(has(&h, FIX_ROWS), "Apply waits");
+    button(&mut h, "Apply");
+    assert_eq!(before, revision(&h), "control: nothing changes");
+    type_into(&mut h, "name 1", typed::NAME);
+    h.run_steps(4);
+    button(&mut h, "Apply");
+    assert_eq!(before + 1, revision(&h), "one edit");
+    assert!(support::floating(&h).is_none(), "closed once changed");
+    assert_eq!(sixteen(&h).as_deref(), Some(typed::NAME));
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command {
+            against,
+            edit: Edit::Undo,
+        })
+        .expect("undone");
+    h.run_steps(4);
+    assert_eq!(sixteen(&h).as_deref(), Some("SCE_CLOCK_EXAMPLE"), "Undo");
+}
+
+/// A row of the family's table is reached from the keyboard: focused, Enter opens the panel.
+/// The control: Enter on FreeBSD's row opens nothing.
+#[test]
+fn a_value_s_row_is_opened_from_the_keyboard() {
+    use atlas_ui::views::family_panel::EDIT_VALUE;
+    let mut h = open(tiny());
+    at(&mut h, typed::SET);
+    h.get_by_label("field 0").focus();
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert!(support::floating(&h).is_none(), "control");
+    h.get_by_label(&format!("field {}", typed::VALUE)).focus();
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert!(support::in_panel(&h, EDIT_VALUE));
+}
+
+/// decision-24: a family of one's own is renamed in its panel, every place bound or typed as it
+/// said to follow; one edit, the family shown under its new name. The control: a name check
+/// refuses (a standard type) is refused under the field and nothing changes.
+#[test]
+fn a_family_is_renamed_in_its_panel() {
+    use atlas_ui::views::family_panel::{NEW_NAME, RENAME, RENAME_IT};
+    let mut h = open(tiny());
+    at(&mut h, typed::SET);
+    button(&mut h, RENAME_IT);
+    assert!(support::in_panel(&h, RENAME));
+    assert_eq!(support::value_of(&h, NEW_NAME).as_deref(), Some(typed::SET));
+    assert!(contains(&h, "Follows: sceTinyTakesMode"), "what follows it");
+    let before = revision(&h);
+    type_into(&mut h, NEW_NAME, typed::TAKEN_TYPE);
+    button(&mut h, "Rename it");
+    assert_eq!(before, revision(&h), "control: refused");
+    assert!(contains(&h, "is a standard type already"));
+    type_into(&mut h, NEW_NAME, typed::RENAMED);
+    button(&mut h, "Rename it");
+    assert_eq!(before + 1, revision(&h));
+    assert!(family_now(&h, typed::RENAMED).is_some());
+    assert!(family_now(&h, typed::SET).is_none());
+    assert!(has(&h, typed::RENAMED), "shown under its new name");
+}
+
+/// decision-24: a family is a type, so where its names apply lists what a function returns typed
+/// as it, with no binding: a type of its own made from sceTinyTakesPath's return type step. The
+/// control: clockid, bound to an argument and typed nowhere, lists no place typed as it.
+#[test]
+fn where_a_family_applies_lists_what_is_typed_as_it() {
+    use atlas_ui::views::constants::TYPED_AS_IT;
+    let mut h = open(tiny());
+    at(&mut h, typed::SET);
+    assert!(!has(&h, TYPED_AS_IT), "control");
+    let own = tiny()
+        .commands
+        .into_iter()
+        .find_map(|(e, r)| match (&e, r) {
+            (
+                Edit::ConstantOwn {
+                    set, of: Some(_), ..
+                },
+                Ok(_),
+            ) if set == atlas_fake::typed::own::SET => Some(e),
+            _ => None,
+        })
+        .expect("the type of its own recorded");
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command { against, edit: own })
+        .expect("made");
+    h.state_mut()
+        .constants
+        .open_family(atlas_fake::typed::own::SET);
+    h.run_steps(4);
+    assert!(has(&h, TYPED_AS_IT));
+    assert!(contains(
+        &h,
+        &format!("what {} returns", atlas_fake::typed::own::FUNCTION)
+    ));
+}

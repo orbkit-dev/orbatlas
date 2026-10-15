@@ -98,6 +98,7 @@ impl Fake {
                         sites: 0,
                         passed_to: vec![],
                         note: None,
+                        sources: vec![],
                     });
                 }
             }
@@ -116,6 +117,7 @@ impl Fake {
                 sites: 0,
                 passed_to: vec![],
                 note: None,
+                sources: source.iter().cloned().collect(),
             });
         }
         members.sort_by_key(|v| v.value);
@@ -186,10 +188,14 @@ impl Fake {
             kind,
             from: from.clone(),
             unread: None,
+            // As atlas-choices' words say it: its family, else the values a person named.
             source: from
                 .as_ref()
                 .map(|f| format!("FreeBSD {} {} {}*", f.tree, f.header, f.prefix))
-                .unwrap_or_default(),
+                .unwrap_or_else(|| match values.len() {
+                    0 => String::new(),
+                    n => format!("{n} value(s) a person named"),
+                }),
             bindings,
             header: header_lines(set, base.as_deref(), include.as_deref(), &members),
             values: members,
@@ -228,10 +234,13 @@ impl Fake {
                 name,
                 source,
                 note,
+                was,
             } => {
                 if let Some(s) = self.set_mut(library, set) {
                     s.gaps.retain(|g| g.value != *value);
-                    s.values.retain(|v| v.value != *value);
+                    // A value of the person's edited in place: the value it was named no more.
+                    s.values
+                        .retain(|v| v.value != *value && Some(v.value) != *was);
                     s.values.push(ConstantValue {
                         value: *value,
                         words: value.to_string(),
@@ -241,6 +250,7 @@ impl Fake {
                         sites: 0,
                         passed_to: vec![],
                         note: note.clone(),
+                        sources: vec![source.clone()],
                     });
                     s.values.sort_by_key(|v| v.value);
                     s.header =
@@ -375,9 +385,9 @@ impl Fake {
                 base,
                 note,
                 rows,
+                of,
                 bind,
                 source,
-                ..
             } => {
                 let typed: Vec<(NamedValue, &atlas_api::ValueRow)> = rows
                     .iter()
@@ -398,8 +408,30 @@ impl Fake {
                     bind,
                     source,
                 );
+                // decision-24: the step's type is the set, a place typed as it.
+                let typed_at = of.as_ref().map(|of| {
+                    let function = self
+                        .recording
+                        .functions
+                        .iter()
+                        .find(|(f, _)| f == of.function())
+                        .map_or_else(|| of.function().function.clone(), |(_, n)| n.clone());
+                    match of {
+                        atlas_api::OwnFor::Returns { .. } => atlas_api::UsedBy {
+                            label: format!("what {function} returns"),
+                            via: "typed".into(),
+                            argument: None,
+                        },
+                        atlas_api::OwnFor::Param { function: f, index } => atlas_api::UsedBy {
+                            label: format!("{function} · arg {index}"),
+                            via: "typed".into(),
+                            argument: Some((f.clone(), *index)),
+                        },
+                    }
+                });
                 if let Some(s) = self.set_mut(library, set) {
                     s.note.clone_from(note);
+                    s.used_by.extend(typed_at);
                     for v in &mut s.values {
                         if let Some((_, r)) = typed.iter().find(|(n, _)| n.value == v.value) {
                             v.from = format!(
@@ -407,7 +439,43 @@ impl Fake {
                                 r.source.as_ref().map(Source::words).unwrap_or_default()
                             );
                             v.note.clone_from(&r.note);
+                            v.sources = r.source.iter().cloned().collect();
                         }
+                    }
+                }
+            }
+            // A set renamed: wherever the recording names it, its typedef with it.
+            Edit::ConstantRename { library, set, to } => {
+                let r = &mut self.recording;
+                for s in r
+                    .constant_sets
+                    .iter_mut()
+                    .filter(|s| s.library == *library && s.name == *set)
+                {
+                    s.name.clone_from(to);
+                    s.steps.name.clone_from(to);
+                    for b in &mut s.bindings {
+                        if b.target == (BindTarget::Type { ty: set.clone() }) {
+                            b.target = BindTarget::Type { ty: to.clone() };
+                        }
+                    }
+                    s.header = header_lines(to, s.base.as_deref(), s.include.as_deref(), &s.values);
+                }
+                for list in r.constants.iter_mut().filter(|l| l.library == *library) {
+                    for g in &mut list.groups {
+                        for row in g.rows.iter_mut().filter(|row| row.name == *set) {
+                            row.name.clone_from(to);
+                        }
+                    }
+                    for row in &mut list.arguments {
+                        if row.set.as_ref() == Some(set) {
+                            row.set = Some(to.clone());
+                        }
+                    }
+                }
+                for d in &mut r.constant_arguments {
+                    if d.row.set.as_ref() == Some(set) {
+                        d.row.set = Some(to.clone());
                     }
                 }
             }

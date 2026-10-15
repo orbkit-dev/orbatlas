@@ -381,6 +381,164 @@ pub fn with_own_types(names: &Map<String, Value>) -> Vec<Binding> {
     out
 }
 
+/// A place names/ spells a set's name as its type at (decision-24: a set is a type), so its
+/// names apply there with no binding names/ holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spelled {
+    /// What `function` returns.
+    Returns { function: String },
+    /// Parameter `param` (from 0) of `function`.
+    Param { function: String, param: usize },
+    /// The field `field` of the structure `structure`.
+    Field { structure: String, field: String },
+}
+
+/// Every place of `names` whose type is the set `set` itself ([`bare_type`]: `const` allowed, no
+/// pointer, no array): what a function returns, a parameter's type, a field's; in the file's
+/// order, a function's return before its parameters.
+pub fn spelled(names: &Map<String, Value>, set: &str) -> Vec<Spelled> {
+    let spells = |ty: &Value| ty.as_str().and_then(bare_type).as_deref() == Some(set);
+    let mut out = Vec::new();
+    for f in items(names, "functions") {
+        let Some(function) = f["function"].as_str() else {
+            continue;
+        };
+        if spells(&f["returns"]) {
+            out.push(Spelled::Returns {
+                function: function.to_string(),
+            });
+        }
+        for (param, p) in f["params"].as_array().into_iter().flatten().enumerate() {
+            if spells(&p["type"]) {
+                out.push(Spelled::Param {
+                    function: function.to_string(),
+                    param,
+                });
+            }
+        }
+    }
+    for s in items(names, "structures") {
+        let Some(structure) = s["structure"].as_str() else {
+            continue;
+        };
+        for field in s["fields"].as_array().into_iter().flatten() {
+            if spells(&field["type"]) {
+                out.push(Spelled::Field {
+                    structure: structure.to_string(),
+                    field: field["name"].as_str().unwrap_or_default().to_string(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// `ty`, a type as names/ spells one, with every identifier of it that is `from` spelled `to`:
+/// `const A *` as `const B *`; `ty` as it is where it names no `from` (`AB` is not `A`).
+pub fn respell(ty: &str, from: &str, to: &str) -> String {
+    let mut out = String::with_capacity(ty.len());
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        out.push_str(if word == from { to } else { word });
+        word.clear();
+    };
+    for c in ty.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
+/// `names` with the set `from` named `to` (decision-24: a set is a type, and a type renamed is
+/// renamed wherever it is spelled): its entry, every binding of it, a binding to its type, and
+/// every type names/ spells it in (what a function returns, a parameter's, a field's, a pointer
+/// to it included, [`respell`]). The sources stay as they are: what they back (a value, a binding,
+/// that a return is of the set) is the same after. Whether `to` may be a set's name is [`check`]'s
+/// to say. Whether anything was renamed: `false` where `names` has no set `from`.
+pub fn rename(names: &mut Map<String, Value>, from: &str, to: &str) -> bool {
+    let has = items(names, "constants")
+        .iter()
+        .any(|e| e["set"].as_str() == Some(from));
+    if !has {
+        return false;
+    }
+    let list = |names: &mut Map<String, Value>, key: &str| -> Vec<Value> {
+        names
+            .get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut constants = list(names, "constants");
+    for e in &mut constants {
+        if e["set"].as_str() == Some(from) {
+            e["set"] = Value::String(to.to_string());
+        }
+    }
+    names.insert("constants".into(), Value::Array(constants));
+    if names.contains_key("bindings") {
+        let mut bindings = list(names, "bindings");
+        for b in &mut bindings {
+            let Some(o) = b.as_object_mut() else { continue };
+            for key in ["set", "type"] {
+                if o.get(key).and_then(Value::as_str) == Some(from) {
+                    o.insert(key.into(), Value::String(to.to_string()));
+                }
+            }
+        }
+        names.insert("bindings".into(), Value::Array(bindings));
+    }
+    let respelled = |v: &mut Value| {
+        if let Some(t) = v.as_str() {
+            let r = respell(t, from, to);
+            if r != t {
+                *v = Value::String(r);
+            }
+        }
+    };
+    if names.contains_key("functions") {
+        let mut functions = list(names, "functions");
+        for f in &mut functions {
+            if let Some(r) = f.get_mut("returns") {
+                respelled(r);
+            }
+            for p in f
+                .get_mut("params")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(t) = p.get_mut("type") {
+                    respelled(t);
+                }
+            }
+        }
+        names.insert("functions".into(), Value::Array(functions));
+    }
+    if names.contains_key("structures") {
+        let mut structures = list(names, "structures");
+        for s in &mut structures {
+            for field in s
+                .get_mut("fields")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(t) = field.get_mut("type") {
+                    respelled(t);
+                }
+            }
+        }
+        names.insert("structures".into(), Value::Array(structures));
+    }
+    true
+}
+
 // --- the set as a type (decision-24) ------------------------------------------------------------
 
 /// The code check refuses a set by that records no base and whose name no pinned FreeBSD header

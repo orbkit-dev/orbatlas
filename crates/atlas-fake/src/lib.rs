@@ -101,6 +101,66 @@ pub mod typed {
             }
         }
     }
+    /// Owner, 2026-10-15 ("names cannot be edited"): tiny's family clockid changed in place, in
+    /// the family panel. Its value of one's own, 16, renamed `NAME` (the row as the panel fills
+    /// it: its value's words, the name typed, its note, the source it records), and the name
+    /// `TAKEN` (FreeBSD's CLOCK_REALTIME, 0 in the family already), refused at the row as typed.
+    /// The family renamed `RENAMED`, and `TAKEN_TYPE`, a standard type, refused.
+    pub mod in_place {
+        use atlas_api::{ConstantSet, Edit, RowsAsk, ValueRow};
+
+        pub const SET: &str = "clockid";
+        pub const VALUE: i64 = 16;
+        pub const NAME: &str = "SCE_CLOCK_SAMPLE";
+        pub const TAKEN: &str = "CLOCK_REALTIME";
+        pub const RENAMED: &str = "SceTinyClock";
+        pub const TAKEN_TYPE: &str = "int32_t";
+
+        /// The row of the value edited, named `name`, as the panel holds it.
+        pub fn row(set: &ConstantSet, name: &str) -> Option<ValueRow> {
+            let v = set.values.iter().find(|v| v.value == VALUE)?;
+            Some(ValueRow {
+                value: v.words.clone(),
+                name: name.into(),
+                source: v.sources.first().cloned(),
+                note: v.note.clone(),
+            })
+        }
+
+        /// The row as the panel asks it, as it is typed.
+        pub fn ask(set: &ConstantSet, name: &str) -> Option<RowsAsk> {
+            Some(RowsAsk {
+                library: set.library.clone(),
+                base: set.base.clone().unwrap_or_else(|| "int32_t".into()),
+                rows: vec![row(set, name)?],
+                set: Some(set.name.clone()),
+                was: Some(VALUE),
+            })
+        }
+
+        /// The edit Apply makes of the row named `name`.
+        pub fn edit(set: &ConstantSet, name: &str) -> Option<Edit> {
+            let r = row(set, name)?;
+            Some(Edit::ConstantValue {
+                library: set.library.clone(),
+                set: set.name.clone(),
+                value: VALUE,
+                name: name.into(),
+                source: r.source?,
+                note: r.note,
+                was: Some(VALUE),
+            })
+        }
+
+        /// The family renamed `to`.
+        pub fn rename(library: &str, to: &str) -> Edit {
+            Edit::ConstantRename {
+                library: library.into(),
+                set: SET.into(),
+                to: to.into(),
+            }
+        }
+    }
     pub const DOC: &str = "atlas: a doc.";
     /// ATL-55.4: what RETURN VALUES says, typed.
     pub const RETURNS_DOC: &str = "atlas: 0 on success.";

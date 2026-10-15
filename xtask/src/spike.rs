@@ -314,6 +314,7 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         name: "SCE_RANDOM_ATLAS".into(),
         source: read.clone(),
         note: None,
+        was: None,
     }));
     plans.extend(function_view_plans(r));
     plans.extend(see_also_plans(r));
@@ -632,6 +633,12 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
         Edit::ConstantRemove {
             library: LIBRARY.into(),
             set: set.clone(),
+        },
+        // The set renamed wherever it is spelled (decision-24).
+        Edit::ConstantRename {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            to: format!("{set}_renamed"),
         },
     ] {
         plans.push(Plan {

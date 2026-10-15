@@ -951,6 +951,7 @@ fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
             name: "SCE_CLOCK_EXAMPLE".into(),
             source: reading.clone(),
             note: None,
+            was: None,
         },
         Edit::ConstantBind {
             library,

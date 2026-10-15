@@ -7,7 +7,7 @@
 
 use std::cell::RefCell;
 
-use atlas_choices::family_rows::{parse_value, row_refusals, Field, Row, RowRefusal};
+use atlas_choices::family_rows::{parse_value, row_refusals, set_refusals, Field, Row, RowRefusal};
 
 fn row(value: &str, name: &str, sourced: bool) -> Row {
     Row {
@@ -467,5 +467,44 @@ fn every_refusal_is_given_in_row_and_field_order() {
             refused(4, Field::Value, &format!("\"q\" {NO_VALUE}")),
             refused(4, Field::Name, "a name is needed"),
         ]
+    );
+}
+
+/// A value of a set that exists, edited in place, is held to the set's other values: a value or a
+/// name another value has is refused at its field. The controls: the value edited keeps its own
+/// value and name, and a set with no such value refuses nothing.
+#[test]
+fn a_value_edited_in_place_is_held_to_the_set_s_other_values() {
+    let members: Vec<(i64, String)> = [(0, "TINY_NONE"), (1, "TINY_RUNNING"), (2, "TINY_DONE")]
+        .iter()
+        .map(|(v, n)| (*v, n.to_string()))
+        .collect();
+    assert_eq!(
+        set_refusals(&[row("1", "TINY_DONE", true)], &members, Some(0)),
+        vec![
+            refused(
+                0,
+                Field::Value,
+                "1 is named TINY_RUNNING in the set already"
+            ),
+            refused(0, Field::Name, "TINY_DONE names 2 in the set already"),
+        ]
+    );
+    // Controls: its own value and name, a new name, a new value.
+    for r in [
+        row("0", "TINY_NONE", true),
+        row("0", "TINY_STATUS_NONE", true),
+        row("7", "TINY_NONE", true),
+    ] {
+        assert!(set_refusals(&[r], &members, Some(0)).is_empty());
+    }
+    // Control: with no value edited, the set's own value is another's.
+    assert_eq!(
+        set_refusals(&[row("0", "TINY_X", true)], &members, None),
+        vec![refused(
+            0,
+            Field::Value,
+            "0 is named TINY_NONE in the set already"
+        )]
     );
 }

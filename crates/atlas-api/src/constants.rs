@@ -185,6 +185,10 @@ pub struct ConstantValue {
     /// The person's note on it (ATL-85), where there is one: no source, said as theirs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The sources a value of the person's records, as its edit takes them back (the family
+    /// panel fills a value edited in place with them); none for a FreeBSD header's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<Source>,
 }
 
 /// A value callers pass that the set does not name: it stays a number in the C.
@@ -204,11 +208,12 @@ pub struct Binding {
     pub sources: Vec<Source>,
 }
 
-/// Where a set applies: `via` its type or its own binding.
+/// Where a set applies: `via` its type or its own binding, or a place typed as it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsedBy {
     pub label: String,
-    /// `type` or `own`.
+    /// `type` or `own`; `typed` for a place names/ spells the set's name at (decision-24: a set
+    /// is a type): what a function returns, a parameter's type, a field's.
     pub via: String,
     pub argument: Option<(FunctionId, usize)>,
 }
@@ -336,6 +341,12 @@ pub struct RowsAsk {
     pub library: String,
     pub base: String,
     pub rows: Vec<ValueRow>,
+    /// The set the rows are values of, where they are of one that exists: a row is held to its
+    /// other names and values too (a value of it edited in place, `was` the value it was).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<i64>,
 }
 
 /// ATL-85: the step of a function a type of one's own is made from: what it returns, or an
