@@ -1315,12 +1315,19 @@ impl FunctionView {
                 Err(_) => true,
             };
         let what_named = what.clone();
+        // A proposal the entry holds already, with its sources, is not offered again: taken, it
+        // changes nothing, and a step still waiting on a measurement would ask it once more.
+        let held = fill.take.is_none().then(|| held_choice(fill)).flatten();
+        let holds = |k: usize| (held == Some(k)).then(|| crate::words::HOLDS_PICK.to_string());
         card.primary = match (candidate, typing) {
             (Err(why), _) => Some((what, Some(why.clone()))),
             (Ok(Some(_)), true) => Some((what, None)),
             (Ok(Some(_)), false) => match (&card.proposal, s.kind.as_str()) {
                 (_, "ready") => Some(("Mark ready".into(), None)),
-                (CardProposal::Pick(c, k), _) => Some((format!("Accept {}", c[*k].0), None)),
+                (CardProposal::Pick(c, k), _) => Some((format!("Accept {}", c[*k].0), holds(*k))),
+                (CardProposal::One(v), _) if !choices.is_empty() => {
+                    Some((format!("Accept {v}"), holds(0)))
+                }
                 (CardProposal::One(v), _) => Some((format!("Accept {v}"), None)),
                 _ => Some((what, None)),
             },
@@ -2155,6 +2162,31 @@ fn choices_of(fill: &FillIn) -> Vec<(String, SourceKind, String, Edit)> {
         ));
     }
     out
+}
+
+/// Which of [`choices_of`] the argument's entry holds already, sourced: its name, and its type
+/// where the choice gives one. Taken again it changes nothing, and a step still waiting on a
+/// measurement (the size of what the argument points to) is shown again after it was taken.
+fn held_choice(fill: &FillIn) -> Option<usize> {
+    let part = |p: atlas_api::Part| {
+        fill.fields
+            .iter()
+            .find(|x| matches!(x.of, FieldOf::Param { part, .. } if part == p))
+            .filter(|x| x.source.is_some() && !x.unsourced)
+            .and_then(|x| x.value.first())
+            .map(|v| v.trim())
+    };
+    let name = part(atlas_api::Part::Name)?;
+    let ty = part(atlas_api::Part::Type);
+    let flow = fill
+        .flow
+        .as_deref()
+        .filter(|n| !fill.suggestions.iter().any(|x| x.name == *n));
+    fill.suggestions
+        .iter()
+        .map(|x| x.name == name && x.ty.as_deref().is_none_or(|t| Some(t.trim()) == ty))
+        .chain(flow.map(|n| n == name))
+        .position(|held| held)
 }
 
 /// The card drawn from what it is made of; what the person did.

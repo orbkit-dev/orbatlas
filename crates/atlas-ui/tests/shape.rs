@@ -214,3 +214,89 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
         "where the argument goes, written out as its source"
     ));
 }
+
+/// sceTinyTakesPath's arg 0 proposed twice, the two marked a conflict, the entry holding `held`
+/// (its name field), as sceKernelStat's argument 2 is proposed sb by stat(2) and ub by
+/// syscalls.master.
+fn conflicting(held: &str) -> Recording {
+    let mut r = tiny();
+    for (at, fill) in &mut r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        if at.function == takes_path() && !fill.suggestions.is_empty() {
+            let mut other = fill.suggestions[0].clone();
+            other.rank = 2;
+            other.name = "other".into();
+            other.ty = None;
+            fill.suggestions.push(other);
+            for x in &mut fill.suggestions {
+                x.conflict = true;
+            }
+            for x in &mut fill.fields {
+                if matches!(
+                    x.of,
+                    atlas_api::FieldOf::Param {
+                        part: atlas_api::Part::Name,
+                        ..
+                    }
+                ) {
+                    x.value = vec![held.into()];
+                }
+            }
+        }
+    }
+    r
+}
+
+fn enabled(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
+    use egui_kittest::kittest::NodeT;
+    let b = h
+        .query_all_by_role_and_label(Role::Button, label)
+        .next()
+        .unwrap_or_else(|| panic!("no button {label:?}"));
+    !b.accesskit_node().is_disabled()
+}
+
+/// The owner's sceKernelStat (2026-10-15): two sources name an argument, the entry holds the one
+/// not recommended. Accept takes the recommended one in one command, whatever "or type your own"
+/// shows, and the card moves on. Shown again (the step still waits on a measurement), the card
+/// says the entry holds it and does not offer it again; the other is still taken by its pick.
+#[test]
+fn a_recommended_pick_is_taken_and_then_said_held() {
+    // The entry holds the other name: Accept is the recommended pick's, and takes it.
+    let mut h = step_of(conflicting("other"), takes_path(), "argument 1");
+    assert!(has(&h, "Two sources disagree on the name."));
+    assert!(enabled(&h, "Accept const char *path"));
+    assert!(!has(&h, atlas_ui::words::HOLDS_PICK));
+    let before = revision(&h);
+    button(&mut h, "Accept const char *path");
+    assert_eq!(revision(&h), before + 1, "the pick was not taken");
+    assert_eq!(
+        support::confirmed(&h).as_deref(),
+        Some("argument 1 named path, with its origins' sources")
+    );
+    // The entry holds the recommended name, with its source: the pick is said held, and Accept
+    // cannot be pressed for nothing.
+    let mut h = step_of(conflicting("path"), takes_path(), "argument 1");
+    assert!(has(&h, atlas_ui::words::HOLDS_PICK));
+    assert!(!enabled(&h, "Accept const char *path"));
+    let before = revision(&h);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(revision(&h), before, "Enter took what the entry holds");
+    assert!(h
+        .query_all_by_label_contains("was not recorded")
+        .next()
+        .is_none());
+    // Control: the other pick, which the entry does not hold, is offered and taken.
+    click(&mut h, "pick other");
+    assert!(enabled(&h, "Accept other"));
+    assert!(!has(&h, atlas_ui::words::HOLDS_PICK));
+    button(&mut h, "Accept other");
+    // The fake recorded no answer to taking rank 2: its refusal names the command, sent.
+    assert!(
+        h.query_all_by_label_contains("\"rank\":2} was not recorded")
+            .next()
+            .is_some(),
+        "the other pick was not sent"
+    );
+}

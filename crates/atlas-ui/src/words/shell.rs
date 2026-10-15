@@ -667,6 +667,9 @@ pub fn for_reading(other: &str) -> String {
 /// entry holds and the form was not taken up.
 pub const TYPE_IT_FIRST: &str = "type it first";
 pub const HOLDS_IT: &str = "it holds this: change it, or say how you know it, to set it again";
+/// The proposal picked is what the entry holds already, with its sources: taken again it would
+/// change nothing.
+pub const HOLDS_PICK: &str = "it holds this already, with its sources";
 
 /// A step card's kicker: `Next step 3 of 8` where it is the next step, else `Step 2 of 7`, and
 /// `Step 2 of 7 · done` where nothing of it is open (a step jumped to).

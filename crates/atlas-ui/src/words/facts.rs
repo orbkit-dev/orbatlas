@@ -1451,17 +1451,22 @@ pub fn no_proposal(
 }
 
 /// Why the card asks to pick one of several proposals (board `StepVariants`): what they agree
-/// and disagree on, each a name and a type where one is given.
+/// and disagree on, each a name and a type where one is given. A proposal that gives no type (a
+/// syscall's parameter, named by syscalls.master and typed by nothing the chain reads) says
+/// nothing of the type, so it disagrees with no type.
 pub fn disagree(proposals: &[(&str, Option<&str>)]) -> String {
     let names: std::collections::BTreeSet<&str> = proposals.iter().map(|p| p.0).collect();
-    let types: std::collections::BTreeSet<Option<&str>> = proposals.iter().map(|p| p.1).collect();
+    let types: std::collections::BTreeSet<&str> = proposals
+        .iter()
+        .filter_map(|p| p.1.map(str::trim))
+        .collect();
     let n = match proposals.len() {
         2 => "Two sources".to_string(),
         k => format!("{k} sources"),
     };
     match (names.len(), types.len()) {
         (1, t) if t > 1 => format!("{n} agree on the name and disagree on the type."),
-        (_, 1) => format!("{n} disagree on the name."),
+        (_, 0 | 1) => format!("{n} disagree on the name."),
         _ => format!("{n} disagree on the name and the type."),
     }
 }
@@ -1865,6 +1870,17 @@ mod tests {
         assert_eq!(
             disagree(&[("from", Some("char *")), ("path", Some("char *"))]),
             "Two sources disagree on the name."
+        );
+        // sceKernelStat's argument 2: stat(2)'s sb with its type, syscalls.master's ub with
+        // none. A type not given is no disagreement on the type; the control, two types given
+        // that differ, still is.
+        assert_eq!(
+            disagree(&[("sb", Some("struct stat *")), ("ub", None)]),
+            "Two sources disagree on the name."
+        );
+        assert_eq!(
+            disagree(&[("sb", Some("struct stat *")), ("ub", Some("void *"))]),
+            "Two sources disagree on the name and the type."
         );
         let none = [entry(Fact::NoPage)];
         assert_eq!(
