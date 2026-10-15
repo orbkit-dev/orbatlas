@@ -23,6 +23,7 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
+use support::leftover::{self, HANDLE, HANDLE_AT, LEFT};
 use support::{harness_sized, has, right_click, value_of};
 
 const SIZE: (f32, f32) = (1440.0, 1400.0);
@@ -909,4 +910,125 @@ fn memory_a_function_hands_out_moves_to_structures() {
     assert!(contains(&h, "now a structure in the header, TinyScaled"));
     button(&mut h, ms::OPEN_IN_STRUCTURES);
     assert_eq!(Some(layout), h.state().sel.layout);
+}
+
+fn undo(h: &mut Harness<'_, AtlasUi>) {
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command {
+            against,
+            edit: Edit::Undo,
+        })
+        .expect("undone");
+    h.run_steps(4);
+}
+
+fn listed(h: &mut Harness<'_, AtlasUi>, label: &str) -> bool {
+    h.state_mut().queue.turn(true);
+    h.run_steps(4);
+    let found = has(h, label);
+    h.state_mut().queue.turn(false);
+    h.run_steps(4);
+    found
+}
+
+/// A structure no global is an instance of, with no field, is removed after one plain question:
+/// one edit, and one Undo brings it back. The control: Keep it changes nothing, and the question
+/// is not asked before the button is pressed.
+#[test]
+fn a_structure_no_global_is_an_instance_of_is_removed() {
+    let mut h = open(leftover::recording(), Some(Item::Structure(LEFT.into())));
+    let title = format!("Remove {LEFT}?");
+    assert!(!contains(&h, &title), "control: not asked yet");
+    button(&mut h, ms::REMOVE_STRUCTURE);
+    assert!(contains(&h, &title));
+    assert!(contains(&h, "No global is an instance of it"));
+    let before = revision(&h);
+    button(&mut h, ms::KEEP_IT);
+    assert_eq!(before, revision(&h), "control: kept");
+    assert!(!contains(&h, &title));
+    button(&mut h, ms::REMOVE_STRUCTURE);
+    support::shot(&mut h, "module-state-remove-structure");
+    button(&mut h, ms::REMOVE_IT);
+    assert_eq!(before + 1, revision(&h), "one edit");
+    assert!(!listed(&mut h, LEFT), "it is gone from the queue");
+    undo(&mut h);
+    assert!(listed(&mut h, LEFT), "one Undo brings it back");
+}
+
+/// A structure globals are instances of says so in its question, by name and address, and its
+/// button says they go with it. The control: one with no instance says Remove it alone
+/// (`a_structure_no_global_is_an_instance_of_is_removed`), and nothing is sent before the click.
+#[test]
+fn a_structure_s_question_names_the_instances_that_go_with_it() {
+    let mut r = laid();
+    let img = image(&r);
+    r.commands.push((
+        Edit::Restructure {
+            function: img,
+            structure: STATE.into(),
+            change: StructureChange::Delete { instances: true },
+        },
+        Ok("planted by the test".into()),
+    ));
+    let mut h = open(r, Some(Item::Structure(STATE.into())));
+    button(&mut h, ms::REMOVE_STRUCTURE);
+    assert!(contains(&h, "One global is an instance of it"));
+    assert!(contains(&h, &format!("tiny_state at {START:#x}")));
+    let before = revision(&h);
+    button(&mut h, &format!("{} and tiny_state", ms::REMOVE_IT));
+    assert_eq!(
+        before + 1,
+        revision(&h),
+        "removed with its instance, one edit"
+    );
+}
+
+/// A named global is retyped a pointer to a structure in its panel, in one edit, and one Undo
+/// gives its old type back; its name is taken away in one edit, its bytes unnamed again. The
+/// controls: a type with no recorded answer is refused in the panel and nothing changes; the
+/// global is listed until its name is taken away.
+#[test]
+fn a_named_global_is_retyped_a_pointer_and_its_name_taken_away() {
+    let mut h = open(leftover::recording(), Some(Item::Global(HANDLE_AT)));
+    assert!(contains(&h, "8 bytes · one value of this image"));
+    button(&mut h, ms::RENAME_GLOBAL);
+    assert!(support::in_panel(
+        &h,
+        &format!("Rename or retype {HANDLE_AT:#x}")
+    ));
+    let before = revision(&h);
+    type_into(&mut h, "type", "struct TinyUnrecorded *");
+    support::panel_button(&h, "Apply").click();
+    h.run_steps(4);
+    assert_eq!(before, revision(&h), "control: refused, nothing changed");
+    assert!(support::floating(&h).is_some(), "the panel stays");
+    type_into(&mut h, "type", typed::VARIABLE_POINTER);
+    support::shot(&mut h, "module-state-retype-global");
+    support::panel_button(&h, "Apply").click();
+    h.run_steps(4);
+    assert_eq!(before + 1, revision(&h), "one edit");
+    assert!(support::floating(&h).is_none(), "the panel closed");
+    let row = |h: &Harness<'_, AtlasUi>| {
+        h.query_all_by_label(&format!("field {HANDLE_AT:#x}"))
+            .next()
+            .and_then(|n| n.value())
+            .unwrap_or_default()
+    };
+    assert!(
+        row(&h).contains(&format!("{} {HANDLE}", typed::VARIABLE_POINTER)),
+        "{}",
+        row(&h)
+    );
+    undo(&mut h);
+    assert!(
+        row(&h).contains(&format!("TinyModuleContext {HANDLE}")),
+        "one Undo: {}",
+        row(&h)
+    );
+    assert!(listed(&mut h, HANDLE), "control: listed");
+    button(&mut h, ms::UNNAME_GLOBAL);
+    assert_eq!(before + 3, revision(&h), "one edit");
+    assert!(!listed(&mut h, HANDLE), "its name taken away");
 }

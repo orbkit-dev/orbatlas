@@ -395,6 +395,57 @@ impl Workbench {
         ))
     }
 
+    /// A variable of its own at `at` of the image shown's annotations/, `size` bytes (its type's
+    /// where the file can size it), named `name` and typed `ty` (none: no type), both backed by the
+    /// source `pick` gives, in one edit: a new one, the one there renamed or retyped, an instance
+    /// there made one value. An empty name takes away whatever global is named at `at`. Held to
+    /// check's rules as it is made.
+    #[allow(clippy::too_many_arguments)]
+    pub fn name_variable(
+        &mut self,
+        shown: &Shown,
+        at: u64,
+        size: u64,
+        name: &str,
+        ty: Option<&str>,
+        pick: &serde_json::Map<String, Value>,
+    ) -> Result<String, crate::source_form::FieldRefusal> {
+        use crate::source_form::FieldRefusal;
+        if let Shown::Unmeasured(_) = shown {
+            return Err(FieldRefusal::whole(
+                "a library nothing measures is read-only: its annotations/ is not this session's",
+            ));
+        }
+        let name = name.trim();
+        let ty = ty.map(str::trim).filter(|t| !t.is_empty());
+        if name.is_empty() {
+            let was = self
+                .session
+                .shown_file()
+                .and_then(|f| f.global_name(at))
+                .ok_or_else(|| FieldRefusal::whole(format!("no global is named at {at:#x}")))?;
+            self.session
+                .set_global_scalar(at, size, "", None)
+                .map_err(|r| FieldRefusal::whole(r.0))?;
+            return Ok(format!(
+                "{was} at {at:#x} named no more: its bytes are unnamed again"
+            ));
+        }
+        let also: Vec<String> = ty.map(|_| vec!["type".to_string()]).unwrap_or_default();
+        let (source, _) = self.held_source_of("name", &also, pick, &self.quote_address(shown))?;
+        self.session
+            .set_global_scalar(at, size, name, ty)
+            .map_err(|r| FieldRefusal::whole(r.0))?;
+        self.session
+            .shown_annotations()
+            .and_then(|f| f.source_global(at, source))
+            .map_err(|r| FieldRefusal::whole(r.0))?;
+        Ok(match ty {
+            Some(t) => format!("{name} at {at:#x}: one value, {t}, in annotations/"),
+            None => format!("{name} at {at:#x}: one value, in annotations/"),
+        })
+    }
+
     pub(crate) fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {
         let listed = match shown {
             Shown::Unexported { start, .. } => Some(*start),

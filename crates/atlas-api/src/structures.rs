@@ -33,6 +33,21 @@ pub struct ImageStructures {
     /// structure of the image and each one value, by address.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub globals: Vec<NamedGlobal>,
+    /// The image, as a reading of it names it (`libkernel.sprx`): what a global renamed in Module
+    /// state is read at.
+    #[serde(default)]
+    pub image: String,
+}
+
+impl ImageStructures {
+    /// The source a global at `at` is renamed or retyped with: a reading of the image there.
+    pub fn reading(&self, at: u64) -> Source {
+        Source::Reading {
+            corpus: None,
+            image: self.image.clone(),
+            at: format!("{at:#x}"),
+        }
+    }
 }
 
 /// A global of the image's data a person named: its name, where it is, how many bytes it takes,
@@ -198,4 +213,8 @@ pub enum StructureChange {
     Size { size: u64 },
     /// The structure renamed, every instance of it with it.
     Rename { name: String, source: Source },
+    /// The structure removed. Refused while a global is an instance of it, unless `instances`,
+    /// which takes those globals away with it (their bytes unnamed again); refused while a local,
+    /// a field or a variable is typed by it, naming them.
+    Delete { instances: bool },
 }

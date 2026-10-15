@@ -411,6 +411,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         }
         spellings.extend(typed::FIELD_TYPES.iter().map(|t| t.to_string()));
         spellings.push(typed::VARIABLE_NARROW.to_string());
+        spellings.push(typed::VARIABLE_POINTER.to_string());
         // ATL-55.9: and by the function each API structure is the argument of, as a field's panel
         // holds a type typed to the field's bytes.
         let mut asked = vec![first.clone()];
@@ -1388,8 +1389,20 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
             size: first,
             part: Part::Name,
             text: typed::VARIABLE.into(),
-            source,
+            source: source.clone(),
         });
+        // Each 8-byte access's bytes named a variable typed a pointer to a structure, in one
+        // edit, as Module state's Rename or retype sends it.
+        for a in d.accesses.iter().filter(|a| a.width == Some(8)) {
+            add(Edit::GlobalVariable {
+                function: image.clone(),
+                at: start + a.offset,
+                size: 8,
+                name: typed::VARIABLE.into(),
+                ty: Some(typed::VARIABLE_POINTER.into()),
+                source: source.clone(),
+            });
+        }
     }
 }
 
@@ -2021,6 +2034,27 @@ fn annotation_commands(
                 text: typed::VARIABLE.into(),
                 source: source.clone(),
             });
+            // As Name…'s A variable of its own sends it: its name and its type in one edit.
+            add(Edit::GlobalVariable {
+                function: token.function.clone(),
+                at: g.address,
+                size: narrow,
+                name: typed::VARIABLE.into(),
+                ty: Some(typed::VARIABLE_NARROW.into()),
+                source: source.clone(),
+            });
+        }
+        // A variable of its own named with no type, as Name… sends it; and a name taken away
+        // where none is (refused: nothing is named there in tiny).
+        for name in [typed::VARIABLE, ""] {
+            add(Edit::GlobalVariable {
+                function: token.function.clone(),
+                at: g.address,
+                size: g.width.unwrap_or(8),
+                name: name.into(),
+                ty: None,
+                source: source.clone(),
+            });
         }
         // ATL-40: the same datum placed as an instance of a structure tiny's annotations/ has.
         if let Some(structure) = g.structures.first() {
@@ -2194,6 +2228,10 @@ fn structure_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
             name: format!("{}{}", at.name, typed::RENAMED),
             source: t.reading(0, t.size),
         }));
+        // Removed, alone and with its instances.
+        for instances in [false, true] {
+            add(edit(C::Delete { instances }));
+        }
     }
 }
 

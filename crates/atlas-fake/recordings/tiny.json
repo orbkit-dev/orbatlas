@@ -84543,6 +84543,27 @@
     ],
     [
       {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65592,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyPair *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Ok": "atlas_variable at 0x10038: one value, struct TinyPair *, in annotations/"
+      }
+    ],
+    [
+      {
         "edit": "image_structure",
         "function": {
           "library": "libSceTiny",
@@ -84751,6 +84772,27 @@
       },
       {
         "Ok": "the name of the scalar at 0x10050 set · source: reading libSceTiny.sprx 0x10050"
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65640,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyPair *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10050"
+        }
+      },
+      {
+        "Ok": "atlas_variable at 0x10068: one value, struct TinyPair *, in annotations/"
       }
     ],
     [
@@ -87799,6 +87841,77 @@
     ],
     [
       {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 1,
+        "name": "atlas_variable",
+        "ty": "uint8_t",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "access-across-the-range: the 4-byte read at 0x10030 (instruction 0x8fa) runs across an edge of [0x10030, 0x10031): the scalar atlas_variable is 1 byte, and a value holds each access to it whole"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 4,
+        "name": "atlas_variable",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Ok": "atlas_variable at 0x10030: one value, in annotations/"
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 4,
+        "name": "",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no global is named at 0x10030"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "global_instance",
         "function": {
           "library": "libSceTiny",
@@ -88356,6 +88469,50 @@
       },
       {
         "Ok": "TinyPair named TinyPair_atlas"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "delete",
+          "instances": false
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "TinyPair is the type of the local pair: retype it first"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "delete",
+          "instances": true
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "TinyPair is the type of the local pair: retype it first"
+          }
+        }
       }
     ],
     [
@@ -91439,6 +91596,39 @@
     ],
     [
       {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65592,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyPair *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10038 at",
+              "annotations.globals 0x10038 name",
+              "annotations.globals 0x10038 size",
+              "annotations.globals 0x10038 sources",
+              "annotations.globals 0x10038 type"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
         "edit": "image_structure",
         "function": {
           "library": "libSceTiny",
@@ -91690,6 +91880,39 @@
               "annotations.globals 0x10050 name",
               "annotations.globals 0x10050 size",
               "annotations.globals 0x10050 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65640,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyPair *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10050"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10068 at",
+              "annotations.globals 0x10068 name",
+              "annotations.globals 0x10068 size",
+              "annotations.globals 0x10068 sources",
+              "annotations.globals 0x10068 type"
             ]
           }
         ]
@@ -95049,6 +95272,37 @@
         "size": 4,
         "part": "name",
         "text": "atlas_variable",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10030 at",
+              "annotations.globals 0x10030 name",
+              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 4,
+        "name": "atlas_variable",
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
@@ -407901,7 +408155,8 @@
                 "fields": 2,
                 "instances": 0
               }
-            ]
+            ],
+            "image": "libSceTiny.sprx"
           }
         }
       ]
@@ -408054,6 +408309,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "fRXxGGDh09A"
           },
           "spelling": "TinyPair"
@@ -408144,6 +408411,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fRXxGGDh09A"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -408246,6 +408525,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "MJ0kZzetO8g"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "pl1SObUN+Jg"
           },
           "spelling": "TinyPair"
@@ -408336,6 +408627,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "pl1SObUN+Jg"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -408438,6 +408741,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "6RLHf-iTGKM"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "6omtaPcmRII"
           },
           "spelling": "TinyPair"
@@ -408528,6 +408843,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "6omtaPcmRII"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -408630,6 +408957,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "A8cHHZjjV1k"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "QL1emo7cbhc"
           },
           "spelling": "TinyPair"
@@ -408720,6 +409059,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "QL1emo7cbhc"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -408822,6 +409173,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "Rq1xxsMuDjE"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "TfhEONtxobc"
           },
           "spelling": "TinyPair"
@@ -408912,6 +409275,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "TfhEONtxobc"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -409014,6 +409389,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "WB66evu8bsU"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "Z4QosVuAsA0"
           },
           "spelling": "TinyPair"
@@ -409104,6 +409491,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Z4QosVuAsA0"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -409206,6 +409605,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "eLdDw6l0-bU"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "lLMT9vJAck0"
           },
           "spelling": "TinyPair"
@@ -409296,6 +409707,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -409398,6 +409821,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "1VW3SlNoMFo"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "E3Rp6g2v5Mw"
           },
           "spelling": "TinyPair"
@@ -409488,6 +409923,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "E3Rp6g2v5Mw"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ],
       [
@@ -409590,6 +410037,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "N9l1zhDrtjs"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "NQu40oVObbY"
           },
           "spelling": "TinyPair"
@@ -409686,6 +410145,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "NQu40oVObbY"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "VGUlPSE6xJA"
           },
           "spelling": "TinyPair"
@@ -409782,6 +410253,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "VGUlPSE6xJA"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "gQkZ4joSvXk"
           },
           "spelling": "TinyPair"
@@ -409878,6 +410361,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "gQkZ4joSvXk"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "lk0q4r+hjVM"
           },
           "spelling": "TinyPair"
@@ -409974,6 +410469,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "lk0q4r+hjVM"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
           "spelling": "TinyPair"
@@ -410070,6 +410577,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "wuCroIGjt2g"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "y8KQ-PJxzxI"
           },
           "spelling": "TinyPair"
@@ -410160,6 +410679,18 @@
         },
         {
           "Ok": 1
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "y8KQ-PJxzxI"
+          },
+          "spelling": "struct TinyPair *"
+        },
+        {
+          "Ok": 8
         }
       ]
     ]

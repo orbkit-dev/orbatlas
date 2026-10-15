@@ -1029,6 +1029,41 @@ fn s_module_state_header() -> H {
     h
 }
 
+/// Owner, 2026-10-15: a structure laid over a pointer and left with no instance and no field
+/// (planted, support::leftover), its removal asked in the result.
+fn s_module_state_remove() -> H {
+    let mut h = window(
+        Fake::new(support::leftover::recording()),
+        Some(named("sceTinyTakesPath")),
+    );
+    h.state_mut()
+        .module_state
+        .open(atlas_ui::views::module_state::Item::Structure(
+            support::leftover::LEFT.into(),
+        ));
+    show(&mut h, Tab::ModuleState);
+    button(&mut h, atlas_ui::views::module_state::REMOVE_STRUCTURE);
+    h
+}
+
+/// Owner, 2026-10-15: the variable at the pointer's bytes (planted, support::leftover) retyped a
+/// pointer to a structure in its panel.
+fn s_module_state_global() -> H {
+    let mut h = window(
+        Fake::new(support::leftover::recording()),
+        Some(named("sceTinyTakesPath")),
+    );
+    h.state_mut()
+        .module_state
+        .open(atlas_ui::views::module_state::Item::Global(
+            support::leftover::HANDLE_AT,
+        ));
+    show(&mut h, Tab::ModuleState);
+    button(&mut h, atlas_ui::views::module_state::RENAME_GLOBAL);
+    type_into(&mut h, "type", atlas_fake::typed::VARIABLE_POINTER);
+    h
+}
+
 /// ATL-55.9, board `Constants`: clock_gettime's first argument, the first of the queue, at its
 /// names step.
 fn s_constants() -> H {
@@ -1374,6 +1409,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("module-state", s_module_state),
     ("module-state-range", s_module_state_range),
     ("module-state-header", s_module_state_header),
+    ("module-state-remove", s_module_state_remove),
+    ("module-state-global", s_module_state_global),
     ("constants", s_constants),
     ("constants-family", s_constants_family),
     ("constants-value", s_constants_own),

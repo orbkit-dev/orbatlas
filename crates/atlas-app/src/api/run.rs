@@ -157,6 +157,21 @@ impl App {
                 wb.place_instance(shown, *at, structure, name, *count, pick)
                     .map_err(field_refused)
             }),
+            Req::Variable {
+                lib,
+                nid,
+                at,
+                size,
+                name,
+                ty,
+                source,
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let SourceWith::Pick(pick) = with else {
+                    return Err(refused("a variable is named with its source"));
+                };
+                wb.name_variable(shown, *at, *size, name, ty.as_deref(), pick)
+                    .map_err(field_refused)
+            }),
             Req::Restructure {
                 lib,
                 nid,

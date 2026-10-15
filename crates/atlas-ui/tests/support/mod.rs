@@ -6,6 +6,7 @@
 pub mod clash;
 pub mod firmware;
 pub mod images;
+pub mod leftover;
 pub mod plain;
 pub mod probe;
 

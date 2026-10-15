@@ -551,6 +551,14 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         text: "atlas_scalar".into(),
         source: read.clone(),
     }));
+    plans.push(plan(Edit::GlobalVariable {
+        function: function.clone(),
+        at: global,
+        size: 8,
+        name: "atlas_scalar".into(),
+        ty: Some(typed::VARIABLE_POINTER.into()),
+        source: read.clone(),
+    }));
     plans.push(plan(Edit::GlobalField {
         function: function.clone(),
         at: global,

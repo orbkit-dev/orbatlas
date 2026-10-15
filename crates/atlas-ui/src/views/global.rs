@@ -69,6 +69,9 @@ pub const NAME_TITLE: &str = "Name…";
 /// The words of the dialog's button that opens the Structures view at the structure laid there.
 pub const EDIT_THE_STRUCTURE: &str = "Edit the structure";
 
+/// The panel's link that takes away the name a person gave the global, its bytes unnamed again.
+pub const TAKE_THE_NAME_AWAY: &str = "Take the name away";
+
 fn run(atlas: &mut dyn Atlas, against: Revision, edit: Edit) -> Result<String, Refusal> {
     atlas.command(Command { against, edit }).map(|a| a.message)
 }
@@ -116,7 +119,14 @@ impl GlobalDialog {
             (Some(o), _) if o.person => (o.name.clone(), o.ty.clone().unwrap_or_default()),
             (Some(_), _) => (String::new(), String::new()),
             (None, Some(v)) => (v.name.clone(), v.ty.clone().unwrap_or_default()),
-            (None, None) => (String::new(), String::new()),
+            // An instance laid here keeps its name where it is made one value.
+            (None, None) => (
+                p.instance
+                    .as_ref()
+                    .map(|i| i.name.clone())
+                    .unwrap_or_default(),
+                String::new(),
+            ),
         };
         GlobalDialog {
             source,
@@ -457,6 +467,13 @@ impl GlobalDialog {
                 ));
             }
         }
+        // A name a person gave here taken away, the bytes unnamed again: one edit, one Undo.
+        if p.object.is_none() && (p.variable.is_some() || p.instance.is_some()) {
+            parts.push(PanelPart::Link {
+                key: "unname",
+                text: TAKE_THE_NAME_AWAY,
+            });
+        }
         // ATL-42: a structure laid here is edited whole in Structures.
         if p.structure.is_some() {
             parts.push(PanelPart::Link {
@@ -583,6 +600,7 @@ impl GlobalDialog {
                 self.range_open = true;
                 Outcome::Open
             }
+            Some(PanelAction::Link(k)) if k == "unname" => self.unname(atlas),
             Some(PanelAction::Link(k)) if k == "edit" => {
                 self.edit_structure = p.structure.clone();
                 Outcome::Close
@@ -610,6 +628,38 @@ impl GlobalDialog {
             Some(PanelAction::Apply) if why_not.is_none() => self.apply(atlas),
             Some(PanelAction::Cancel) => Outcome::Close,
             _ => Outcome::Open,
+        }
+    }
+
+    /// The name a person gave here taken away (an instance's at its first byte), its bytes
+    /// unnamed again: one edit.
+    fn unname(&mut self, atlas: &mut dyn Atlas) -> Outcome {
+        let p = &self.proposal;
+        let at = p.instance.as_ref().map_or(p.address, |i| i.at);
+        let source = match self.source.source() {
+            Ok((s, _)) => s,
+            Err(r) => {
+                self.refusal = Some(r);
+                return Outcome::Open;
+            }
+        };
+        let edit = Edit::GlobalVariable {
+            function: self.function.clone(),
+            at,
+            size: self.width(),
+            name: String::new(),
+            ty: None,
+            source,
+        };
+        match run(atlas, self.against, edit) {
+            Ok(m) => Outcome::Applied(m),
+            Err(r) => {
+                if let Refusal::Stale { now } = r {
+                    self.against = now;
+                }
+                self.refusal = Some(r);
+                Outcome::Open
+            }
         }
     }
 
@@ -700,31 +750,21 @@ impl GlobalDialog {
                     source,
                 },
             )),
+            // Its name and its type in one edit, one Undo; an instance laid here made one value.
             (Kind::Variable, None) => {
                 let now = p.variable.as_ref();
-                if now.map(|v| v.name.as_str()) != Some(name) {
+                let typed = now.and_then(|v| v.ty.as_deref()).unwrap_or("");
+                let same = now.is_some_and(|v| v.name == name) && ty == typed;
+                let named = now.is_some() || p.instance.is_some();
+                if !(same || (name.is_empty() && !named)) {
                     out.push((
                         "name",
-                        Edit::GlobalScalar {
-                            function: function.clone(),
-                            at: p.address,
-                            size,
-                            part: Part::Name,
-                            text: name.into(),
-                            source: source.clone(),
-                        },
-                    ));
-                }
-                let typed = now.and_then(|v| v.ty.as_deref()).unwrap_or("");
-                if !name.is_empty() && ty != typed {
-                    out.push((
-                        "type",
-                        Edit::GlobalScalar {
+                        Edit::GlobalVariable {
                             function,
                             at: p.address,
                             size,
-                            part: Part::Type,
-                            text: ty.into(),
+                            name: name.into(),
+                            ty: Some(ty.to_string()).filter(|t| !t.is_empty()),
                             source,
                         },
                     ));

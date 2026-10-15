@@ -1028,6 +1028,7 @@ impl Atlas for App {
                 .map(|l| structures::list(f, l))
                 .map_err(refused)?;
             list.globals = wb.image_globals().map_err(refused)?;
+            list.image = wb.image_read_as().map_err(refused)?;
             Ok(list)
         })
     }

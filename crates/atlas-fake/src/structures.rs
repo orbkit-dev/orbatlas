@@ -88,8 +88,83 @@ impl StructureViews {
         }
     }
 
+    /// A variable of its own at `at` of `library`'s image named and typed, as atlas-app lays it:
+    /// the global there, an instance or one value, made one value; an empty name takes it away.
+    /// The structure an instance was of stays, one instance fewer.
+    fn name_variable(&mut self, library: &str, at: u64, size: u64, name: &str, ty: Option<&str>) {
+        for (k, l) in &mut self.lists {
+            let Ok(l) = l else { continue };
+            if k.library != library {
+                continue;
+            }
+            let was = l.globals.iter().position(|g| g.at == at);
+            let of = was.and_then(|i| l.globals[i].structure.clone());
+            if let Some(s) = of {
+                for row in l.structures.iter_mut().filter(|r| r.name == s) {
+                    row.instances = row.instances.saturating_sub(1);
+                }
+            }
+            if name.trim().is_empty() {
+                if let Some(i) = was {
+                    l.globals.remove(i);
+                }
+                continue;
+            }
+            let g = atlas_api::NamedGlobal {
+                name: name.trim().to_string(),
+                at,
+                size,
+                structure: None,
+                ty: ty.map(str::to_string).filter(|t| !t.trim().is_empty()),
+                count: 1,
+            };
+            match was {
+                Some(i) => l.globals[i] = g,
+                None => {
+                    l.globals.push(g);
+                    l.globals.sort_by_key(|g| g.at);
+                }
+            }
+        }
+        for (k, t) in &mut self.tables {
+            let Ok(t) = t else { continue };
+            if k.function.library == library {
+                t.instances.retain(|i| i.at != at);
+            }
+        }
+    }
+
+    /// The structure `name` of `library`'s image removed, as atlas-app removes it; with
+    /// `instances`, the globals that are instances of it with it.
+    fn delete(&mut self, library: &str, name: &str, instances: bool) {
+        self.tables
+            .retain(|(k, _)| k.function.library != library || k.name != name);
+        for (k, l) in &mut self.lists {
+            let Ok(l) = l else { continue };
+            if k.library != library {
+                continue;
+            }
+            l.structures.retain(|r| r.name != name);
+            if instances {
+                l.globals.retain(|g| g.structure.as_deref() != Some(name));
+            }
+        }
+    }
+
     /// `edit` applied, where it is a change of a structure recorded.
     pub fn apply(&mut self, edit: &Edit) {
+        if let Edit::GlobalVariable {
+            function,
+            at,
+            size,
+            name,
+            ty,
+            ..
+        } = edit
+        {
+            self.name_variable(&function.library, *at, *size, name, ty.as_deref());
+            return;
+        }
         let Edit::Restructure {
             function,
             structure,
@@ -98,6 +173,10 @@ impl StructureViews {
         else {
             return;
         };
+        if let StructureChange::Delete { instances } = change {
+            self.delete(&function.library, structure, *instances);
+            return;
+        }
         for (k, t) in &mut self.tables {
             let Ok(t) = t else { continue };
             if k.function.library != function.library || k.name != *structure {
@@ -219,7 +298,7 @@ fn apply(t: &mut ImageStructure, change: &StructureChange) {
             }
         }
         StructureChange::Size { size } => t.size = *size,
-        StructureChange::Rename { .. } => {}
+        StructureChange::Rename { .. } | StructureChange::Delete { .. } => {}
     }
     fields.sort_by_key(|f| f.offset);
     let mut rows = Vec::new();

@@ -105,6 +105,9 @@ pub enum Change {
         name: String,
         pick: serde_json::Map<String, serde_json::Value>,
     },
+    Delete {
+        instances: bool,
+    },
 }
 
 /// The image's structures: the file's path, and each structure's name, size, fields and instances.
@@ -186,6 +189,12 @@ impl Workbench {
             .collect();
         out.sort_by_key(|g| g.at);
         Ok(out)
+    }
+
+    /// The image shown, as a reading of it names it (`libkernel.sprx`).
+    pub fn image_read_as(&self) -> Result<String, String> {
+        let measured = self.session.shown_measured()?;
+        Ok(measured["image"]["name"].as_str().unwrap_or("").to_string())
     }
 
     /// The bytes a field of `spelling` holds in a structure of the image shown (ATL-44): the size
@@ -481,6 +490,7 @@ impl Workbench {
                 name,
                 source: Some(source("structure", &[], &pick)?),
             },
+            Change::Delete { instances } => Reshape::Delete { instances },
         };
         drop(quote);
         let file = self

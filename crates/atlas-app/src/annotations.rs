@@ -151,6 +151,10 @@ pub enum Reshape {
     Size { size: u64 },
     /// The structure renamed, every instance and local of it with it.
     Rename { name: String, source: Option<Value> },
+    /// The structure removed; with `instances`, the globals that are instances of it with it.
+    /// Refused while an instance stands without `instances`, or while a local, a field or a
+    /// variable is typed by it.
+    Delete { instances: bool },
 }
 
 /// One image's annotations file, as read and as edited.
@@ -599,6 +603,40 @@ impl File {
             .into_iter()
             .find(|g| g.at == at)?;
         Some((g.structure, g.size))
+    }
+
+    /// The name of the global a person laid at `at`, an instance or a scalar.
+    pub fn global_name(&self, at: u64) -> Option<String> {
+        let g = &self.list("globals")[self.global_index(at)?];
+        g["name"].as_str().map(str::to_string)
+    }
+
+    /// What is typed by the structure `name` besides its instances: each local, field of a
+    /// structure and variable whose type names it, in words.
+    fn typed_by(&self, name: &str) -> Vec<String> {
+        let names = |t: &str| rename_type(t, name, "\u{0}") != t;
+        let a = Annotations::of(&self.doc);
+        let mut out: Vec<String> = a
+            .locals
+            .iter()
+            .filter(|l| l.ty.as_deref().is_some_and(names))
+            .map(|l| format!("the local {}", l.name))
+            .collect();
+        for s in a.structures.iter().filter(|s| s.name != name) {
+            for f in s
+                .fields
+                .iter()
+                .filter(|f| f.ty.as_deref().is_some_and(names))
+            {
+                out.push(format!("{}.{}", s.name, f.name));
+            }
+        }
+        for g in a.globals.iter().filter(|g| g.scalar) {
+            if g.ty.as_deref().is_some_and(names) {
+                out.push(format!("the variable {}", g.name));
+            }
+        }
+        out
     }
 
     /// The instance at `at` (ATL-40): its own name, its structure's and its count.
@@ -1311,6 +1349,55 @@ impl File {
                 })
                 .map_err(|(at, r)| (at.or(Some("name".into())), r))?;
                 Ok(format!("{structure} named {name}"))
+            }
+            Reshape::Delete { instances } => {
+                let typed = self.typed_by(&structure);
+                if !typed.is_empty() {
+                    return Err((
+                        None,
+                        Refusal(format!(
+                            "{structure} is the type of {}: retype {} first",
+                            typed.join(", "),
+                            if typed.len() == 1 { "it" } else { "them" }
+                        )),
+                    ));
+                }
+                let of: Vec<(u64, String)> = Annotations::of(&self.doc)
+                    .globals
+                    .into_iter()
+                    .filter(|g| !g.scalar && g.structure == structure)
+                    .map(|g| (g.at, g.name))
+                    .collect();
+                if !of.is_empty() && !instances {
+                    let names: Vec<&str> = of.iter().map(|(_, n)| n.as_str()).collect();
+                    return Err((
+                        None,
+                        Refusal(format!(
+                            "{} {} an instance of {structure}: remove {} with it, or retype {} \
+                             first",
+                            names.join(", "),
+                            if of.len() == 1 { "is" } else { "are" },
+                            if of.len() == 1 { "it" } else { "them" },
+                            if of.len() == 1 { "it" } else { "them" },
+                        )),
+                    ));
+                }
+                self.checked_at(|f| {
+                    for (at, _) in &of {
+                        if let Some(i) = f.global_index(*at) {
+                            f.list_mut("globals")?.remove(i);
+                        }
+                    }
+                    if let Some(j) = f.structure_index(&structure) {
+                        f.list_mut("structures")?.remove(j);
+                    }
+                    Ok(())
+                })?;
+                Ok(match of.len() {
+                    0 => format!("{structure} removed"),
+                    1 => format!("{structure} removed, and {} with it", of[0].1),
+                    n => format!("{structure} removed, and its {n} instances with it"),
+                })
             }
         }
     }

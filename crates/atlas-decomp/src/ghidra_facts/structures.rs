@@ -376,4 +376,27 @@ mod tests {
         let unknown = global_commands(&once(16, "sem_t"), &facts).expect_err("not told");
         assert!(unknown.contains("only a header can give"), "{unknown}");
     }
+
+    /// A global the code loads and dereferences, typed a pointer to a structure (owner,
+    /// 2026-10-15): decomp is told a pointer to it where the structure is sent, and `void *` where
+    /// it is not defined yet, so the C reads through it either way. The control: the structure's
+    /// name with no `*` is no pointer, and decomp is told nothing of it.
+    #[test]
+    fn a_scalar_typed_a_pointer_to_a_structure_is_told_a_pointer() {
+        let pointer = |ty: &str| {
+            atlas_choices::annotations::Global::scalar("g_handle", 0x10068, 8, Some(ty.into()))
+        };
+        let mut facts = Facts::default();
+        assert_eq!(
+            Ok(vec!["map addr r0x10068 void *g_handle".to_string()]),
+            global_commands(&pointer("struct Impl *"), &facts)
+        );
+        facts.sized.insert("Impl".into(), (8, 0xe0));
+        assert_eq!(
+            Ok(vec!["map addr r0x10068 Impl *g_handle".to_string()]),
+            global_commands(&pointer("struct Impl *"), &facts)
+        );
+        let control = global_commands(&pointer("ImplState"), &facts).expect_err("no pointer");
+        assert!(control.contains("only a header can give"), "{control}");
+    }
 }

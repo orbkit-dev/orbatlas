@@ -413,3 +413,45 @@ fn the_measured_line_is_of_the_bytes_named() {
     );
     assert_eq!(None, measured_here(&[]));
 }
+
+/// A name a person gave the datum is taken away from Name… in one edit, its bytes unnamed again
+/// (owner, 2026-10-15): the link drawn where a variable is named there (planted by the test, with
+/// atlas-app's answer to it). The controls: no link where nothing is named, and as recorded,
+/// where nothing is named the edit is refused and nothing changes.
+#[test]
+fn a_name_given_to_a_datum_is_taken_away_in_one_edit() {
+    use atlas_ui::views::global::TAKE_THE_NAME_AWAY;
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    assert!(!has(&h, TAKE_THE_NAME_AWAY), "control: nothing is named");
+    let mut r = Fake::tiny().recording().clone();
+    for (t, p) in r.code_views.globals.iter_mut() {
+        if t.function != state_set() {
+            continue;
+        }
+        if let Ok(p) = p {
+            p.variable = Some(atlas_api::Variable {
+                name: typed::VARIABLE.into(),
+                ty: None,
+            });
+        }
+    }
+    let taken = |e: &atlas_api::Edit| matches!(e, atlas_api::Edit::GlobalVariable { name, at: 0x10030, .. } if name.is_empty());
+    assert!(
+        r.commands.iter().any(|(e, a)| taken(e) && a.is_err()),
+        "control: as recorded, nothing is named there"
+    );
+    for (e, a) in r.commands.iter_mut() {
+        if taken(e) {
+            *a = Ok("atlas_variable at 0x10030 named no more (planted by the test)".into());
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.sel.function = Some(state_set());
+    let mut h = harness_of(app);
+    name_it(&mut h, STATE);
+    let before = h.state().atlas.revision();
+    button(&mut h, TAKE_THE_NAME_AWAY);
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
+    assert!(!open(&h), "the panel closed");
+}

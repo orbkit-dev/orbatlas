@@ -46,8 +46,14 @@ and its size, and the C shows `pthread_once(&dmem_init_once,dmem_init)`.
 
 The panel first asks what the datum is:
 
-- **A variable of its own**: a name and a type, at its own size;
-- **A field of a structure**: a structure laid over the range around it. The range is inferred
+- **A variable of its own**: a name and a type, at its own size, written in one edit. A global
+  the code loads and then reads or writes through (`mov rdi, [0x10068]`, then `[rdi+0x8]`) is a
+  pointer: type it `struct TinyPair *`, a pointer to a structure of this image or to one not
+  defined yet, and the C reads through it (`*(int8 *)((int8)tiny_handle + 8)`, or
+  `tiny_handle->second` once the structure is laid out). A structure laid where a variable was
+  stays in [Module state](structures.md#module-state) with one instance fewer;
+- **A field of a structure**: a structure laid over the range around it, for bytes that are the
+  structure itself, not a pointer to one. The range is inferred
   from the accesses around it, proposed on green; **change where the structure starts or ends**
   shows where it **starts** and its **bytes**. Name the **structure**, the **variable** (left
   empty, it is named as the structure), and **this field**, whose offset and size the panel says;
@@ -68,6 +74,9 @@ refused ([annotations/](../annotations-schema.md)).
 
 A structure laid at the address has **Edit the structure**, which opens
 [Module state](structures.md#module-state) at it: its bytes, its fields, and its instances.
+
+A global you named has **Take the name away**: its name and its type go in one edit, and its
+bytes are unnamed again (an instance's structure stays). Undo brings it back.
 
 Where the name goes depends on what the global is:
 

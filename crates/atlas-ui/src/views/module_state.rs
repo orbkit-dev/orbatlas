@@ -70,6 +70,16 @@ pub const RENAME: &str = "Rename or retype…";
 pub const SPLIT: &str = "Split it at…";
 pub const JOIN: &str = "Join with the field after it";
 pub const TAKE_AWAY: &str = "Take the name away";
+/// A named global's buttons: its name and type changed in place, or its name taken away, its
+/// bytes unnamed again (the code's Name… panel says the same, `global::TAKE_THE_NAME_AWAY`).
+pub const RENAME_GLOBAL: &str = "Rename or retype the global…";
+pub const UNNAME_GLOBAL: &str = "Take the global's name away";
+/// A structure's buttons: renamed, or removed after a question.
+pub const RENAME_STRUCTURE: &str = "Rename the structure…";
+pub const REMOVE_STRUCTURE: &str = "Remove the structure…";
+/// The question's buttons.
+pub const REMOVE_IT: &str = "Remove it";
+pub const KEEP_IT: &str = "Keep it";
 
 /// What Module state works on: a structure of the image, a named global, or a range.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,9 +141,52 @@ struct FieldPanel {
     refusal: Option<Refusal>,
 }
 
+/// A named global being renamed or retyped, in the floating panel: where it is, its bytes, the
+/// structure it is an instance of (`count` of them), and what is typed.
+struct GlobalPanel {
+    at: u64,
+    size: u64,
+    structure: Option<String>,
+    count: u64,
+    name: String,
+    ty: String,
+    refusal: Option<Refusal>,
+}
+
+/// A structure of the image being renamed, in the floating panel.
+struct RenamePanel {
+    structure: String,
+    name: String,
+    refusal: Option<Refusal>,
+}
+
+/// What a named global's buttons asked.
+enum GlobalAct {
+    Rename,
+    Unname,
+}
+
+/// What a structure's buttons asked.
+enum StructureAct {
+    Rename,
+    Remove,
+}
+
 #[derive(Default)]
 pub struct ModuleStateView {
     item: Option<Item>,
+    /// A named global renamed or retyped in the floating panel.
+    global_panel: Option<GlobalPanel>,
+    /// A structure renamed in the floating panel.
+    rename: Option<RenamePanel>,
+    /// Remove the structure… asked: the question in the result, and why the last answer was
+    /// refused.
+    removing: Option<String>,
+    remove_refused: Option<String>,
+    /// The global shown, where a structure is shown as one of its instances.
+    shown_global: Option<atlas_api::NamedGlobal>,
+    /// What the global's buttons asked this frame.
+    asked: Option<GlobalAct>,
     /// The proposal jumped to from the list, by its key.
     jumped: Option<String>,
     answer: Answer,
@@ -272,6 +325,8 @@ impl ModuleStateView {
     /// Whether a panel that edits is open in the floating panel.
     pub fn editing(&self) -> bool {
         self.panel.is_some()
+            || self.global_panel.is_some()
+            || self.rename.is_some()
             || self
                 .answer
                 .source
@@ -285,6 +340,10 @@ impl ModuleStateView {
         self.jumped = None;
         self.answer = Answer::default();
         self.panel = None;
+        self.global_panel = None;
+        self.rename = None;
+        self.removing = None;
+        self.remove_refused = None;
         self.menu = None;
         self.moving = false;
         self.move_refused = None;
@@ -357,6 +416,8 @@ impl ModuleStateView {
             });
         }
         let mut panel_at = None;
+        let list = structures.as_ref().and_then(|s| s.as_ref().ok());
+        self.shown_global = None;
         match self.item.clone() {
             Some(Item::Structure(name)) => {
                 if let Some(f) = &image {
@@ -365,18 +426,21 @@ impl ModuleStateView {
                 }
             }
             Some(Item::Global(at)) => {
-                let g = structures
-                    .as_ref()
-                    .and_then(|s| s.as_ref().ok())
-                    .and_then(|s| s.globals.iter().find(|g| g.at == at).cloned());
+                let g = list.and_then(|s| s.globals.iter().find(|g| g.at == at).cloned());
                 match (g, &image) {
-                    (Some(g), Some(f)) => match &g.structure {
-                        Some(st) => {
-                            panel_at =
-                                self.structure(ui, t, atlas, sel, own, cols, strip, f, st, &ranges)
+                    (Some(g), Some(f)) => {
+                        self.shown_global = Some(g.clone());
+                        match &g.structure {
+                            Some(st) => {
+                                panel_at = self
+                                    .structure(ui, t, atlas, sel, own, cols, strip, f, st, &ranges)
+                            }
+                            None => self.scalar(ui, t, cols, &g),
                         }
-                        None => self.scalar(ui, t, cols, &g),
-                    },
+                        if let (Some(a), Some(l)) = (self.asked.take(), list) {
+                            self.global_act(atlas, l, &g, a);
+                        }
+                    }
                     _ => {
                         column(ui, cols.material, |ui| {
                             crate::views::quiet(ui, "no such global");
@@ -399,10 +463,288 @@ impl ModuleStateView {
                 });
             }
         }
+        // A named global renamed or retyped, floating over the columns.
+        if self.global_panel.is_some() {
+            if let Some(l) = list {
+                let out =
+                    FloatingPanel::new(crate::words::FLOATING_EDIT, cols.panel).show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("module-state-global-panel")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.global_panel(ui, atlas, l));
+                    });
+                panel_at = Some(out.rect);
+                if out.closed {
+                    self.global_panel = None;
+                }
+            }
+        }
         if let Some(k) = pick.and_then(|k| Item::of(&k)) {
             self.open(k);
         }
         panel_at
+    }
+
+    /// What a named global's buttons asked: its panel opened, or its name taken away in one edit,
+    /// its bytes unnamed again (then the first item is shown).
+    fn global_act(
+        &mut self,
+        atlas: &mut dyn Atlas,
+        list: &ImageStructures,
+        g: &atlas_api::NamedGlobal,
+        act: GlobalAct,
+    ) {
+        match act {
+            GlobalAct::Rename => {
+                self.panel = None;
+                self.rename = None;
+                self.global_panel = Some(GlobalPanel {
+                    at: g.at,
+                    size: g.size,
+                    structure: g.structure.clone(),
+                    count: g.count,
+                    name: g.name.clone(),
+                    ty: g
+                        .ty
+                        .clone()
+                        .or_else(|| g.structure.clone())
+                        .unwrap_or_default(),
+                    refusal: None,
+                });
+            }
+            GlobalAct::Unname => {
+                let edit = Edit::GlobalVariable {
+                    function: list.function.clone(),
+                    at: g.at,
+                    size: g.size,
+                    name: String::new(),
+                    ty: None,
+                    source: list.reading(g.at),
+                };
+                match send(atlas, edit) {
+                    Ok(()) => {
+                        self.open(Item::Global(g.at));
+                        self.item = None;
+                    }
+                    Err(r) => self.refused = Some(crate::words::refusal(&r)),
+                }
+            }
+        }
+    }
+
+    /// The edit a global's panel makes: an instance renamed, or placed of another structure of
+    /// the image where the type names one (no pointer); else a variable of its own, named and
+    /// typed in one edit, its bytes its type's where the image can size it.
+    fn global_edit(p: &GlobalPanel, list: &ImageStructures, sized: Option<u64>) -> Edit {
+        let ty = p.ty.trim();
+        let bare = ty.strip_prefix("struct ").unwrap_or(ty).trim();
+        let source = list.reading(p.at);
+        let name = p.name.trim().to_string();
+        if !bare.contains('*') && list.structures.iter().any(|s| s.name == bare) {
+            return Edit::GlobalInstance {
+                function: list.function.clone(),
+                at: p.at,
+                structure: bare.to_string(),
+                name,
+                count: if p.structure.as_deref() == Some(bare) {
+                    p.count
+                } else {
+                    1
+                },
+                source,
+            };
+        }
+        Edit::GlobalVariable {
+            function: list.function.clone(),
+            at: p.at,
+            size: sized.unwrap_or(p.size),
+            name,
+            ty: Some(ty.to_string()).filter(|t| !t.is_empty()),
+            source,
+        }
+    }
+
+    /// Rename or retype a named global, in the floating panel: its name and its type (a structure
+    /// of the image, or any type, `struct T *` a pointer to a structure named or not defined yet),
+    /// its bytes from the type where the image can say, the source the reading of the image at it.
+    fn global_panel(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, list: &ImageStructures) {
+        let Some(p) = &mut self.global_panel else {
+            return;
+        };
+        let rev = atlas.revision();
+        let typed = p.ty.trim().to_string();
+        let sized = (!typed.is_empty())
+            .then(|| {
+                atlas.field_type_size(
+                    rev,
+                    &TypeSizeAt {
+                        function: list.function.clone(),
+                        spelling: typed.clone(),
+                    },
+                )
+            })
+            .and_then(|r| r.ok())
+            .flatten();
+        let refused_at = |field: &str| match &p.refusal {
+            Some(Refusal::Refused {
+                field: Some(f),
+                why,
+            }) if f == field => Some(crate::words::plain(why)),
+            _ => None,
+        };
+        let general = match &p.refusal {
+            Some(Refusal::Refused { field: Some(f), .. }) if f == "name" || f == "type" => None,
+            Some(r) => Some(crate::words::refusal(r)),
+            None => None,
+        };
+        let name_refusal = refused_at("name");
+        let type_refusal = refused_at("type");
+        let bytes = match (sized, &p.structure) {
+            (Some(n), _) => format!("{n} bytes, from its type."),
+            (None, _) => format!("{} bytes.", p.size),
+        };
+        let mut parts = vec![
+            PanelPart::Field(
+                PanelField::new("name", "name", &p.name)
+                    .current(true)
+                    .refusal(
+                        name_refusal
+                            .as_deref()
+                            .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
+                    ),
+            ),
+            PanelPart::Field(
+                PanelField::new("type", "type", &p.ty).refusal(
+                    type_refusal
+                        .as_deref()
+                        .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
+                ),
+            ),
+            PanelPart::Text(&bytes),
+            PanelPart::Text(
+                "A structure of this image as the type makes it an instance of it; any other \
+                 type, a pointer among them (struct T *), makes it a variable of its own.",
+            ),
+        ];
+        if let Some(g) = &general {
+            parts.push(PanelPart::Refused(g));
+        }
+        let source = list.reading(p.at);
+        let source_text = format!("code you read, {}", crate::words::source_said(&source));
+        let title = format!("Rename or retype {:#x}", p.at);
+        let about = match &p.structure {
+            Some(s) => format!("{}, an instance of {s}.", p.name),
+            None => format!("{}, one value of this image.", p.name),
+        };
+        let why_not = p.name.trim().is_empty().then_some("needs a name");
+        let action = EditPanel::new(
+            Id::new(("module-state-global", p.at)),
+            &title,
+            Destination::Reading,
+        )
+        .about(Some(&about))
+        .parts(parts)
+        .source(Some(SourceRow {
+            kind: Some(SourceKind::You),
+            text: &source_text,
+            required: false,
+            open: false,
+        }))
+        .apply("Apply", why_not)
+        .show(ui);
+        match action {
+            Some(PanelAction::Edited(k, text)) => {
+                match k.as_str() {
+                    "name" => p.name = text,
+                    _ => p.ty = text,
+                }
+                p.refusal = None;
+            }
+            Some(PanelAction::Apply) if why_not.is_none() => {
+                let edit = Self::global_edit(p, list, sized);
+                match send(atlas, edit) {
+                    Ok(()) => self.global_panel = None,
+                    Err(r) => p.refusal = Some(r),
+                }
+            }
+            Some(PanelAction::Cancel) => self.global_panel = None,
+            _ => {}
+        }
+    }
+
+    /// Rename the structure, in the floating panel: its new name, every instance with it; the
+    /// source the reading of the image at its first instance.
+    fn rename_panel(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, s: &ImageStructure) {
+        let Some(p) = &mut self.rename else { return };
+        if p.structure != s.at.name {
+            self.rename = None;
+            return;
+        }
+        let refusal = p.refusal.as_ref().map(|r| match r {
+            Refusal::Refused { why, .. } => crate::words::plain(why),
+            other => crate::words::refusal(other),
+        });
+        let parts = vec![PanelPart::Field(
+            PanelField::new("name", "name", &p.name)
+                .current(true)
+                .refusal(
+                    refusal
+                        .as_deref()
+                        .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
+                ),
+        )];
+        let source = s.reading(0, s.size);
+        let source_text = format!("code you read, {}", crate::words::source_said(&source));
+        let title = format!("Rename {}", s.at.name);
+        let about = format!(
+            "A structure of this image, {} bytes. {}",
+            s.size,
+            capitalised(&instances_said(s))
+        );
+        let why_not = p.name.trim().is_empty().then_some("needs a name");
+        let action = EditPanel::new(
+            Id::new(("module-state-rename", &s.at.name)),
+            &title,
+            Destination::Reading,
+        )
+        .about(Some(&about))
+        .parts(parts)
+        .source(Some(SourceRow {
+            kind: Some(SourceKind::You),
+            text: &source_text,
+            required: false,
+            open: false,
+        }))
+        .apply("Apply", why_not)
+        .show(ui);
+        match action {
+            Some(PanelAction::Edited(_, text)) => {
+                p.name = text;
+                p.refusal = None;
+            }
+            Some(PanelAction::Apply) if why_not.is_none() => {
+                let name = p.name.trim().to_string();
+                let edit = Edit::Restructure {
+                    function: s.at.function.clone(),
+                    structure: s.at.name.clone(),
+                    change: StructureChange::Rename {
+                        name: name.clone(),
+                        source,
+                    },
+                };
+                match send(atlas, edit) {
+                    Ok(()) => {
+                        self.rename = None;
+                        if matches!(self.item, Some(Item::Structure(_))) {
+                            self.item = Some(Item::Structure(name));
+                        }
+                    }
+                    Err(r) => p.refusal = Some(r),
+                }
+            }
+            Some(PanelAction::Cancel) => self.rename = None,
+            _ => {}
+        }
     }
 
     /// A structure of the image (board `ModuleState`): its bytes and fields, its instances, the
@@ -476,6 +818,9 @@ impl ModuleStateView {
         let mut menu_at = None;
         let mut clicked_row = None;
         let mut move_asked = false;
+        let mut structure_asked = None;
+        let mut global_asked = None;
+        let global = self.shown_global.clone();
         column(ui, cols.material, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("module-state-material")
@@ -483,6 +828,14 @@ impl ModuleStateView {
                 .show(ui, |ui| {
                     let tk = Tokens::of(ui.ctx());
                     ui.spacing_mut().item_spacing.y = tk.space.card_gap;
+                    // Shown as one of its instances: the global first, with its own buttons.
+                    if let Some(g) = &global {
+                        let what = format!(
+                            "{} bytes at {:#x} · an instance of {}",
+                            g.size, g.at, s.at.name
+                        );
+                        global_asked = global_line(ui, &g.name, &what);
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = tk.space.gap;
                         ui.label(
@@ -499,15 +852,28 @@ impl ModuleStateView {
                             .color(tk.colour.muted),
                         );
                     });
-                    if ui
-                        .add(
-                            crate::atoms::Button::new(MOVE, crate::atoms::ButtonKind::Secondary)
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = tk.space.gap;
+                        let button = |ui: &mut Ui, label: &str| {
+                            ui.add(
+                                crate::atoms::Button::new(
+                                    label,
+                                    crate::atoms::ButtonKind::Secondary,
+                                )
                                 .small(),
-                        )
-                        .clicked()
-                    {
-                        move_asked = true;
-                    }
+                            )
+                            .clicked()
+                        };
+                        if button(ui, MOVE) {
+                            move_asked = true;
+                        }
+                        if button(ui, RENAME_STRUCTURE) {
+                            structure_asked = Some(StructureAct::Rename);
+                        }
+                        if button(ui, REMOVE_STRUCTURE) {
+                            structure_asked = Some(StructureAct::Remove);
+                        }
+                    });
                     let hint = match (span.is_some(), !changed.is_empty()) {
                         (true, true) => Some(
                             "Outlined: the bytes the open proposal is about. Green: changed by \
@@ -581,12 +947,35 @@ impl ModuleStateView {
         if move_asked {
             self.moving = true;
         }
+        if global_asked.is_some() {
+            self.asked = global_asked;
+        }
+        match structure_asked {
+            Some(StructureAct::Rename) => {
+                self.panel = None;
+                self.global_panel = None;
+                self.rename = Some(RenamePanel {
+                    structure: s.at.name.clone(),
+                    name: s.at.name.clone(),
+                    refusal: None,
+                });
+            }
+            Some(StructureAct::Remove) => {
+                self.removing = Some(s.at.name.clone());
+                self.remove_refused = None;
+            }
+            None => {}
+        }
         if let Some(i) = clicked_row.and_then(|i| s.rows.get(i)) {
+            self.rename = None;
+            self.global_panel = None;
             self.panel = Some(field_panel(&s, i));
         }
-        // The result: the C, the strip, the proposal and every proposal.
+        // The result: the C, the strip, the question of its removal, the proposal and every
+        // proposal.
         let mut act = None;
         let mut list_pick = None;
+        let mut remove = None;
         if let Some(r) = cols.result {
             column(ui, r, |ui| {
                 egui::ScrollArea::vertical()
@@ -613,6 +1002,9 @@ impl ModuleStateView {
                             &note,
                         );
                         strip(ui);
+                        if self.removing.as_deref() == Some(s.at.name.as_str()) {
+                            remove = remove_card(ui, &s, self.remove_refused.as_deref());
+                        }
                         if self.moving && move_card(ui, &s.at.name, None, None, None).is_some() {
                             self.moving = false;
                         }
@@ -623,6 +1015,31 @@ impl ModuleStateView {
         }
         if let Some(k) = list_pick {
             self.jumped = Some(k);
+        }
+        match remove {
+            Some(true) => {
+                let edit = Edit::Restructure {
+                    function: s.at.function.clone(),
+                    structure: s.at.name.clone(),
+                    change: StructureChange::Delete {
+                        instances: !s.instances.is_empty(),
+                    },
+                };
+                match send(atlas, edit) {
+                    Ok(()) => {
+                        // Gone: the first item of the queue is shown.
+                        self.open(Item::Structure(s.at.name.clone()));
+                        self.item = None;
+                        return None;
+                    }
+                    Err(r) => self.remove_refused = Some(crate::words::refusal(&r)),
+                }
+            }
+            Some(false) => {
+                self.removing = None;
+                self.remove_refused = None;
+            }
+            None => {}
         }
         if let (Some(a), Some(p)) = (act, shown) {
             let key = dismissed_key(&s.image, &s.at.name, p);
@@ -654,6 +1071,18 @@ impl ModuleStateView {
             panel_at = Some(out.rect);
             if out.closed {
                 self.panel = None;
+            }
+        }
+        if self.rename.is_some() {
+            let out = FloatingPanel::new(crate::words::FLOATING_EDIT, cols.panel).show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("module-state-rename")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.rename_panel(ui, atlas, &s));
+            });
+            panel_at = Some(out.rect);
+            if out.closed {
+                self.rename = None;
             }
         }
         if let Some(e) = cols.evidence {
@@ -981,21 +1410,21 @@ impl ModuleStateView {
 
     /// A global of one value: what it is (its own name, type and bytes).
     fn scalar(&mut self, ui: &mut Ui, t: &Tokens, cols: &Columns, g: &atlas_api::NamedGlobal) {
+        let mut asked = None;
+        let refused = self.refused.clone();
         column(ui, cols.material, |ui| {
             let tk = Tokens::of(ui.ctx());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = tk.space.gap;
-                ui.label(
-                    RichText::new(&g.name)
-                        .font(tk.bold_in(ui.ctx(), tk.text.body))
-                        .color(tk.colour.bright),
-                );
-                ui.label(
-                    RichText::new(format!("{} bytes · one value of this image", g.size))
-                        .font(tk.font(tk.text.body))
-                        .color(tk.colour.muted),
-                );
-            });
+            ui.spacing_mut().item_spacing.y = tk.space.card_gap;
+            asked = global_line(
+                ui,
+                &g.name,
+                &format!("{} bytes · one value of this image", g.size),
+            );
+            if let Some(r) = &refused {
+                crate::blocks::Refused::new(r)
+                    .note(crate::words::NOTHING_CHANGED)
+                    .show(ui);
+            }
             let rows = vec![crate::blocks::FieldRow {
                 offset: format!("{:#x}", g.at),
                 bytes: g.size.to_string(),
@@ -1007,6 +1436,9 @@ impl ModuleStateView {
             FieldTable::new(&rows).show(ui);
             let _ = t;
         });
+        if asked.is_some() {
+            self.asked = asked;
+        }
     }
 
     /// A range of the image's data (board `Ranges`): its bytes and accesses, the C of a function
@@ -1980,6 +2412,106 @@ fn capitalised(s: &str) -> String {
     match c.next() {
         Some(f) => f.to_uppercase().chain(c).collect(),
         None => String::new(),
+    }
+}
+
+/// A named global's line: its name, what it is, and its two buttons (rename or retype it, take its
+/// name away); what was pressed.
+fn global_line(ui: &mut Ui, name: &str, what: &str) -> Option<GlobalAct> {
+    let tk = Tokens::of(ui.ctx());
+    let mut asked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = tk.space.gap;
+        ui.label(
+            RichText::new(name)
+                .font(tk.bold_in(ui.ctx(), tk.text.body))
+                .color(tk.colour.bright),
+        );
+        ui.label(
+            RichText::new(what)
+                .font(tk.font(tk.text.body))
+                .color(tk.colour.muted),
+        );
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = tk.space.gap;
+        for (label, act) in [
+            (RENAME_GLOBAL, GlobalAct::Rename),
+            (UNNAME_GLOBAL, GlobalAct::Unname),
+        ] {
+            if ui
+                .add(crate::atoms::Button::new(label, crate::atoms::ButtonKind::Secondary).small())
+                .clicked()
+            {
+                asked = Some(act);
+            }
+        }
+    });
+    asked
+}
+
+/// The question Remove the structure… asks, in the result: what goes with it, said plainly (its
+/// instances, by name and address, their bytes unnamed again), that Undo brings it back, and the
+/// refusal of the last answer. `Some(true)` to remove it, `Some(false)` to keep it.
+fn remove_card(ui: &mut Ui, s: &ImageStructure, refused: Option<&str>) -> Option<bool> {
+    use crate::blocks::{AskButton, AskCard, AskLook};
+    let n = s.instances.len();
+    let title = format!("Remove {}?", s.at.name);
+    let body = match n {
+        0 => "No global is an instance of it. Its fields go with it.".to_string(),
+        1 => "One global is an instance of it. Its name goes with the structure, and its \
+              bytes are unnamed again:"
+            .to_string(),
+        n => format!(
+            "{n} globals are instances of it. Their names go with the structure, and their bytes \
+             are unnamed again:"
+        ),
+    };
+    let lines: Vec<String> = s
+        .instances
+        .iter()
+        .map(|i| format!("{} at {:#x}", i.name, i.at))
+        .collect();
+    let lines: Vec<crate::blocks::AskLine<'_>> = lines
+        .iter()
+        .map(|l| crate::blocks::AskLine {
+            words: l,
+            ink: crate::theme::Ink::Soft,
+            mark: None,
+        })
+        .collect();
+    let remove = match n {
+        0 => REMOVE_IT.to_string(),
+        1 => format!("{REMOVE_IT} and {}", s.instances[0].name),
+        n => format!("{REMOVE_IT} and its {n} instances"),
+    };
+    let rows = [vec![
+        AskButton {
+            label: &remove,
+            kind: crate::atoms::ButtonKind::Caution,
+            hint: None,
+        },
+        AskButton {
+            label: KEEP_IT,
+            kind: crate::atoms::ButtonKind::Secondary,
+            hint: None,
+        },
+    ]];
+    let out = AskCard::new(AskLook::Plain, &title)
+        .body(Some(&body))
+        .lines(&lines)
+        .after(Some("Undo brings it back until you save."))
+        .rows(&rows)
+        .show(ui);
+    if let Some(r) = refused {
+        crate::blocks::Refused::new(r)
+            .note(crate::words::NOTHING_CHANGED)
+            .show(ui);
+    }
+    match out.button {
+        Some((0, 0)) => Some(true),
+        Some((0, 1)) => Some(false),
+        _ => None,
     }
 }
 

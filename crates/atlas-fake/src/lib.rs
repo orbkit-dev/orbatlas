@@ -181,6 +181,9 @@ pub mod typed {
     /// A type narrower than the access its variable is offered over: the variable covers its
     /// type's one byte, not the panel's range.
     pub const VARIABLE_NARROW: &str = "uint8_t";
+    /// A variable typed a pointer to a structure (one of the image's, or one not defined yet): what
+    /// a global the code loads and dereferences is.
+    pub const VARIABLE_POINTER: &str = "struct TinyPair *";
     pub const OBJECT: &str = "atlas_object";
     /// ATL-40: a global placed as an instance of a structure the project's annotations/ has.
     pub const INSTANCE: &str = "atlas_instance";

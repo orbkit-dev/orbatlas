@@ -94,6 +94,27 @@ proposal of padding is listed by its bytes: `4 untouched bytes at +0x34`.
 **Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
 Name… ([Globals](globals.md)), opens Module state at the structure.
 
+**Rename the structure…** renames it in its panel, every instance with it. **Remove the
+structure…** asks first, in the result: a structure no global is an instance of goes alone (**Remove
+it**); one globals are instances of lists them by name and address, and its button says they go
+with it (**Remove it and tiny_state**), their bytes unnamed again. A structure a local, a field or a
+variable is typed by is refused, naming them: retype them first. **Keep it** changes nothing, and
+Undo brings a removed structure back with its instances, in one step.
+
+![TinyLeft, 25 bytes with no field and no instance, asked to be removed](img/module-state-remove.png)
+
+### A named global
+
+A global you named is its name, its bytes and what it is: one value of its type, or an instance of
+a structure (shown with the structure's table). **Rename or retype the global…** opens its panel:
+its **name** and its **type**, written in one edit. A structure of this image as the type makes it
+an instance of that structure; any other type makes it a variable of its own, a pointer to a
+structure among them (`struct TinyPair *`, the structure laid out or not yet), its bytes from
+the type. **Take the global's name away** removes its name and type in one edit, its bytes an unnamed
+range again; the structure an instance was of stays, to be removed on its own.
+
+![tiny_handle retyped a pointer to TinyPair in its panel](img/module-state-global.png)
+
 ### A range with no name
 
 ![0x10030 to 0x10040: one question with three answers](img/module-state-range.png)

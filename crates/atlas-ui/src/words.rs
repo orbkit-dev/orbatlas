@@ -552,6 +552,11 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         Edit::GlobalScalar {
             at, part: p, text, ..
         } => format!("{at:#x} is {} {text}", part(*p)),
+        Edit::GlobalVariable { at, name, ty, .. } => match (name.trim(), ty) {
+            ("", _) => format!("{at:#x}'s name taken away"),
+            (n, Some(t)) if !t.trim().is_empty() => format!("{at:#x} is {n}, {t}"),
+            (n, _) => format!("{at:#x} is {n}"),
+        },
         Edit::Object { nid, name, .. } => {
             if name.is_empty() {
                 format!("{nid}'s name taken away")
@@ -591,6 +596,10 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             }
             StructureChange::Size { size } => format!("{structure} is {size} bytes"),
             StructureChange::Rename { name, .. } => format!("{structure} is named {name}"),
+            StructureChange::Delete { instances: false } => format!("{structure} removed"),
+            StructureChange::Delete { instances: true } => {
+                format!("{structure} removed, with its instances")
+            }
         },
         Edit::ConstantValue {
             set, value, name, ..

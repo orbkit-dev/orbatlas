@@ -870,6 +870,20 @@ pub enum Edit {
         text: String,
         source: Source,
     },
+    /// A variable of its own at `at` of the image's data, `size` bytes, its name and its type
+    /// (`None`: no type; a pointer, `struct T *`, to a structure named or not yet defined) in one
+    /// edit, both backed by `source`: a new one, the one there renamed or retyped, or an instance
+    /// of a structure there made one value (its structure kept). An empty name takes away whatever
+    /// global is named at `at`, its bytes unnamed again.
+    GlobalVariable {
+        function: FunctionId,
+        at: u64,
+        size: u64,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ty: Option<String>,
+        source: Source,
+    },
     /// A data object the image exports (`library` `None`) or imports from `library`, by its NID:
     /// its name and its type (none: no type), in names/ (ATL-16), both backed by `source`. An
     /// empty name removes it.
@@ -1136,6 +1150,7 @@ impl Edit {
         "label",
         "global",
         "global_scalar",
+        "global_variable",
         "global_instance",
         "global_field",
         "restructure",
@@ -1199,6 +1214,7 @@ impl Edit {
             Edit::Label { .. } => "label",
             Edit::Global { .. } => "global",
             Edit::GlobalScalar { .. } => "global_scalar",
+            Edit::GlobalVariable { .. } => "global_variable",
             Edit::GlobalInstance { .. } => "global_instance",
             Edit::GlobalField { .. } => "global_field",
             Edit::Restructure { .. } => "restructure",

@@ -29,6 +29,7 @@ pub fn list(
             })
             .collect(),
         globals: Vec::new(),
+        image: String::new(),
     }
 }
 
@@ -157,5 +158,6 @@ pub fn change(c: &StructureChange) -> Change {
             name,
             pick: pick(&source),
         },
+        StructureChange::Delete { instances } => Change::Delete { instances },
     }
 }

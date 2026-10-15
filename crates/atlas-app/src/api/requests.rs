@@ -196,6 +196,17 @@ pub(crate) enum Req {
         count: u64,
         source: Source,
     },
+    /// A variable of its own at `at`, its name and its type in one edit; an empty name takes the
+    /// global there away.
+    Variable {
+        lib: String,
+        nid: String,
+        at: u64,
+        size: u64,
+        name: String,
+        ty: Option<String>,
+        source: Source,
+    },
     /// A structure of the image's annotations/ changed (ATL-42).
     Restructure {
         lib: String,
@@ -300,6 +311,7 @@ impl Req {
             | Req::TakeFreebsd { lib, .. }
             | Req::Object { lib, .. }
             | Req::Instance { lib, .. }
+            | Req::Variable { lib, .. }
             | Req::Restructure { lib, .. }
             | Req::MergeRanges { lib, .. } => lib,
         }
@@ -361,6 +373,7 @@ impl App {
             | Edit::Label { .. }
             | Edit::Global { .. }
             | Edit::GlobalScalar { .. }
+            | Edit::GlobalVariable { .. }
             | Edit::GlobalInstance { .. }
             | Edit::GlobalField { .. }
             | Edit::Restructure { .. }
@@ -1041,6 +1054,22 @@ impl App {
                 structure: structure.clone(),
                 name: name.clone(),
                 count: *count,
+                source: source.clone(),
+            }],
+            Edit::GlobalVariable {
+                function,
+                at,
+                size,
+                name,
+                ty,
+                source,
+            } => vec![Req::Variable {
+                lib: function.library.clone(),
+                nid: function.function.clone(),
+                at: *at,
+                size: *size,
+                name: name.clone(),
+                ty: ty.clone(),
                 source: source.clone(),
             }],
             Edit::Restructure {
