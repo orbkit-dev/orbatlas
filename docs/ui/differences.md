@@ -453,7 +453,13 @@ folds for it, and the evidence stays under it. FreeBSD's page stays in the evide
 ustawiam sobie return type, chce wpisać dowody z biblioteki - jak włączę widok callsites to znika mi
 prawa kolumna i nie mogę wpisać. I tak jest z każdym z tych formularzy które się wyświetlają w
 prawej kolumnie. Trzeba zmienić ten design żeby one wyskakiwały w pływającym okienku które jest
-zawsze na wierzchu". Tests: tests/floating.rs, tests/columns.rs.
+zawsze na wierzchu". The window is wide by default (a form's width, 520 px, or the evidence column's
+where that is wider; never wider than the screen) and resizable by its right and bottom edges and
+its corner (to 320 px at least), its size kept for the session; what it holds is laid out at its
+width and wraps there, nothing cut at its right edge. Owner, 2026-10-16: "ucina formularz …
+bardzo się uparłeś żeby te okienko było wąskie, a to bez sensu". Tests: tests/floating.rs (every
+panel it hosts checked inside it at its first and its least width, support::fits),
+tests/columns.rs.
 
 ---
 

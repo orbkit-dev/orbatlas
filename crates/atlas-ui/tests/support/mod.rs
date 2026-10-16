@@ -365,3 +365,91 @@ pub fn source_panel_round_trip(h: &mut Harness<'_, AtlasUi>, changes: &[&str], s
     h.run_steps(3);
     assert!(!drawn(h), "Cancel leaves the source panel open");
 }
+
+/// What the floating window `w` draws that does not lie inside its `body` across (owner,
+/// 2026-10-16: "ucina formularz"): every node of the window but its head and its resize grips,
+/// by its label, with its rect. The text a box holds scrolls inside the box, which is what is
+/// checked; a node with no place of its own (a run of a label's text) is its parent's.
+pub fn outside_of(w: egui_kittest::Node<'_>, body: egui::Rect) -> Vec<(String, egui::Rect)> {
+    use atlas_ui::blocks::floating::RESIZE;
+    w.query_all(egui_kittest::kittest::by().predicate(|_| true))
+        .filter_map(|n| {
+            n.accesskit_node().bounding_box()?;
+            let in_box = n
+                .accesskit_node()
+                .parent()
+                .is_some_and(|p| p.role() == egui::accesskit::Role::TextInput);
+            if in_box {
+                return None;
+            }
+            let r = n.rect();
+            let label = n.accesskit_node().label().unwrap_or_default();
+            let head = r.bottom() <= body.top() + 0.5 || label.starts_with(RESIZE);
+            let out = r.left() < body.left() - 0.5 || r.right() > body.right() + 0.5;
+            (r.area() > 0.0 && !head && out).then_some((label, r))
+        })
+        .collect()
+}
+
+/// What the open floating window draws outside its body across.
+pub fn outside(h: &Harness<'_, AtlasUi>) -> Vec<(String, egui::Rect)> {
+    outside_of(floating(h).expect("no floating panel"), panel(h))
+}
+
+/// The floating window's resize grip (its corner) dragged by `by`, as a person drags it.
+pub fn resize(h: &mut Harness<'_, AtlasUi>, by: egui::Vec2) {
+    let at = floating(h)
+        .expect("no floating panel")
+        .query_all_by_label(atlas_ui::blocks::floating::RESIZE)
+        .next()
+        .expect("the resize grip")
+        .rect()
+        .center();
+    h.hover_at(at);
+    h.event(Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::default(),
+    });
+    h.run_steps(1);
+    for k in 1..=4 {
+        h.hover_at(at + by * (k as f32 / 4.0));
+        h.run_steps(1);
+    }
+    h.event(Event::PointerButton {
+        pos: at + by,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::default(),
+    });
+    h.run_steps(4);
+}
+
+/// The open floating panel lies inside its window's body across as it is, and resized to the
+/// window's least width; then the window is given its width back. `what` names the panel.
+pub fn fits(h: &mut Harness<'_, AtlasUi>, what: &str) {
+    assert_eq!(
+        outside(h),
+        vec![],
+        "{what}: drawn outside the window's body"
+    );
+    let width = panel(h).width();
+    resize(
+        h,
+        egui::vec2(atlas_ui::blocks::floating::LEAST - width, 0.0),
+    );
+    assert!(
+        (panel(h).width() - atlas_ui::blocks::floating::LEAST).abs() < 0.5,
+        "{what}: not resized to its least width"
+    );
+    assert_eq!(
+        outside(h),
+        vec![],
+        "{what}, narrow: drawn outside the window's body"
+    );
+    resize(
+        h,
+        egui::vec2(width - atlas_ui::blocks::floating::LEAST, 0.0),
+    );
+}

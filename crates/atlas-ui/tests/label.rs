@@ -189,6 +189,7 @@ fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str, name: &str) {
     assert!(h.state().code.menu_open(), "no menu on {token}");
     click(h, "Name…");
     assert!(has(h, "Name this function"), "no dialog");
+    support::fits(h, "Name this function");
     support::input(h, "name").click();
     h.run_steps(1);
     support::input(h, "name").type_text(name);

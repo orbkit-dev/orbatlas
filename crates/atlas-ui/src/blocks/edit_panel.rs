@@ -555,13 +555,15 @@ fn field_ui(
 /// A small chip: a quick pick, chosen in teal; dashed for the last, "more" one.
 fn chip(ui: &mut Ui, t: &Tokens, text: &str, chosen: bool, dashed: bool) -> bool {
     let c = &t.colour;
+    let pad = egui::vec2(t.space.gap, t.space.tight);
+    // Never wider than its row: a long name is cut, its whole words its accessible name.
+    let most = (ui.max_rect().width() - 2.0 * pad.x - 2.0).max(16.0);
     let galley = egui::WidgetText::from(text).into_galley(
         ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
+        Some(egui::TextWrapMode::Truncate),
+        most,
         t.font(t.text.small),
     );
-    let pad = egui::vec2(t.space.gap, t.space.tight);
     let (rect, r) = ui.allocate_exact_size(
         galley.size() + 2.0 * pad + egui::vec2(2.0, 2.0),
         Sense::click(),

@@ -63,10 +63,13 @@ Every working workspace has the same columns, left to right:
 
 A **panel that edits** (Rename or retype, Name it, Split, Name this function, a source panel, a
 family, a type of its own, a field's panel) opens in a window of its own that floats over the
-columns, at first where the evidence is. It is never modal: the code, the assembly, **Both**,
-**Call sites** and the steps stay usable under it, so you can choose another view, follow a call or
-select a line and cite it while the panel is open, and what you typed in it stays. Drag it by its
-head to move it; it opens where you left it until you quit. Its head says what it is (*Edit*,
+columns, at first where the evidence is, wide enough for a form. It is never modal: the code, the
+assembly, **Both**, **Call sites** and the steps stay usable under it, so you can choose another
+view, follow a call or select a line and cite it while the panel is open, and what you typed in it
+stays. Drag it by its
+head to move it, and its right edge, its bottom edge or its corner to resize it: what it holds is
+laid out at its width and wraps there, and a panel longer than the window scrolls in it. It opens
+where you left it, at the size you left it, until you quit. Its head says what it is (*Edit*,
 *Source*, *Family*, *Type*), and **×** closes it as **Cancel** and **Esc** do. One panel is open at
 a time.
 

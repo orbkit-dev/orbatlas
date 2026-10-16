@@ -398,6 +398,7 @@ fn a_name_typed_twice_is_refused_beside_it_and_nothing_changes() {
     click(&mut h, "field +0x08");
     assert!(has(&h, "Rename or retype +0x8"));
     assert!(h.state().panel_rect().is_some());
+    support::fits(&mut h, "Module state's field panel");
     let before = revision(&h);
     type_into(&mut h, "name", "first");
     button(&mut h, "Apply");
@@ -1006,6 +1007,7 @@ fn a_named_global_is_retyped_a_pointer_and_its_name_taken_away() {
         &h,
         &format!("Rename or retype {HANDLE_AT:#x}")
     ));
+    support::fits(&mut h, "Module state's global panel");
     let before = revision(&h);
     type_into(&mut h, "type", "struct TinyUnrecorded *");
     support::panel_button(&h, "Apply").click();
@@ -1121,6 +1123,7 @@ fn a_structure_a_global_points_to_is_listed_and_given_a_field() {
         &h,
         &format!("Add a field to {}", typed::POINTEE)
     ));
+    support::fits(&mut h, "Module state's new field panel");
     type_into(&mut h, "name", typed::GLOBAL_FIELD);
     type_into(&mut h, "size", "8");
     type_into(&mut h, "offset", "lots");

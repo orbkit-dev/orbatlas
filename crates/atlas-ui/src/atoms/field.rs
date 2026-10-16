@@ -8,6 +8,9 @@ use egui::{Id, Response, Ui, WidgetInfo, WidgetType};
 use super::{Button, ButtonKind};
 use crate::theme::Tokens;
 
+/// The widest a field's input grows to fill its row: a long name and then some.
+pub const MOST: f32 = 560.0;
+
 /// Why a value is refused, and what would fix it: the first fix is the one proposed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refusal<'a> {
@@ -162,7 +165,10 @@ impl<'a> Field<'a> {
                     Some(w) => w - 2.0 * t.space.input.x,
                     None => {
                         let note = if self.note.is_some() { 160.0 } else { 0.0 };
-                        (ui.available_width() - note - 2.0 * t.space.input.x - 2.0).max(40.0)
+                        // The row's width, up to a long name's (a window made wide does not
+                        // stretch a name's box across it).
+                        (ui.available_width() - note - 2.0 * t.space.input.x - 2.0)
+                            .clamp(40.0, MOST)
                     }
                 };
                 let out = egui::TextEdit::singleline(&mut typed.text)
@@ -179,11 +185,16 @@ impl<'a> Field<'a> {
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     action = Some(FieldAction::Submitted(typed.text.clone()));
                 }
+                // The note wraps in what the input leaves of the row (owner, 2026-10-16: a note
+                // laid out whole pushed the floating panel's body out of its window).
                 if let Some(note) = self.note {
-                    ui.label(
-                        egui::RichText::new(note)
-                            .font(t.font(t.text.small))
-                            .color(c.soft),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(note)
+                                .font(t.font(t.text.small))
+                                .color(c.soft),
+                        )
+                        .wrap(),
                     );
                 }
                 let label = self.accessible.unwrap_or(self.label).to_string();

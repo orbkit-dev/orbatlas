@@ -4,19 +4,38 @@
 //! assembly, Both and Call sites stay usable under it, so a line is selected and cited while it is
 //! open, and changing what the material shows leaves it where it is. One window at a time, under
 //! one id: dragged by its head, it opens where it was left for the rest of the session; at first
-//! it stands over the evidence column, the size of that column's panel. Its head says what it is
-//! and closes it (×), as the panel's own Cancel and Esc do. Like every block it takes plain data
-//! and returns what the person did; the caller draws the panel into it.
+//! it stands over the evidence column, as tall as that column's panel and wide enough for a form
+//! (owner, 2026-10-16: "bardzo się uparłeś żeby te okienko było wąskie, a to bez sensu"). Its edges
+//! and its corner resize it, and the size it is left at is kept for the session too; never wider or
+//! taller than the screen. What it holds is laid out at its body's width and wraps there. Its head
+//! says what it is and closes it (×), as the panel's own Cancel and Esc do. Like every block it
+//! takes plain data and returns what the person did; the caller draws the panel into it.
 
-use egui::{Id, Rect, RichText, Sense, Ui, UiBuilder};
+use egui::{Id, Rect, RichText, Sense, Ui, UiBuilder, Vec2};
 
 use crate::theme::Tokens;
 
 /// The close button's accessible name.
 pub const CLOSE: &str = "Close the panel";
 
-/// The least width of its body: a long label and its field side by side.
-const ROOM: f32 = 320.0;
+/// The resize grip's accessible name (its corner); its right and bottom edges', which resize it
+/// across and down.
+pub const RESIZE: &str = "Resize the panel";
+pub const RESIZE_ACROSS: &str = "Resize the panel across";
+pub const RESIZE_DOWN: &str = "Resize the panel down";
+
+/// The width of its body at first: a form's labels, fields and notes side by side.
+pub const WIDTH: f32 = 520.0;
+
+/// The least width of its body: a long label and its field side by side, a new structure's box
+/// under a field.
+pub const LEAST: f32 = 320.0;
+
+/// The least height of its body.
+const LOW: f32 = 200.0;
+
+/// Kept between it and the screen's edges.
+const MARGIN: f32 = 8.0;
 
 /// What its accessibility node is known by (its role a window, its name its title): a test finds
 /// what is drawn in the window under it.
@@ -54,30 +73,40 @@ impl<'a> FloatingPanel<'a> {
         let t = Tokens::of(&ctx);
         let c = &t.colour;
         let pad = t.space.section;
-        // The evidence column's room, and enough beside a long label for its field (a family's
-        // type).
-        let width = self.at.width().max(ROOM);
         let gap = t.space.gap;
-        let height = (self.at.height() - 2.0 * gap).max(240.0);
-        let outer = egui::vec2(width, height) + egui::Vec2::splat(2.0 * pad);
+        let screen = ctx.content_rect();
+        // Its size: as it was left this session, else a form's width (the evidence column's
+        // where that is wider) and the evidence column's height; within the screen.
+        let size_key = id().with("size");
+        let most = (screen.size() - Vec2::splat(2.0 * (pad + MARGIN))).max(Vec2::new(LEAST, LOW));
+        let fit = |s: Vec2| s.clamp(Vec2::new(LEAST, LOW), most);
+        let mut size = fit(ctx
+            .data(|d| d.get_temp::<Vec2>(size_key))
+            .unwrap_or(egui::vec2(
+                self.at.width().max(WIDTH),
+                (self.at.height() - 2.0 * gap).max(240.0),
+            )));
+        let outer = |size: Vec2| size + Vec2::splat(2.0 * pad);
         // Where it was left this session, else over the evidence column; inside the window.
         let key = id().with("at");
-        let screen = ctx.content_rect();
         let mut pos = ctx
             .data(|d| d.get_temp::<egui::Pos2>(key))
             .unwrap_or(egui::pos2(
-                self.at.right() + pad - gap - outer.x,
+                self.at.right() + pad - gap - outer(size).x,
                 self.at.top() - pad + gap,
             ));
-        let clamp = |p: egui::Pos2| {
+        let clamp = |p: egui::Pos2, size: Vec2| {
+            let o = outer(size);
             egui::pos2(
-                p.x.min(screen.right() - outer.x).max(screen.left()),
-                p.y.min(screen.bottom() - outer.y).max(screen.top()),
+                p.x.min(screen.right() - o.x).max(screen.left()),
+                p.y.min(screen.bottom() - o.y).max(screen.top()),
             )
         };
-        pos = clamp(pos);
+        pos = clamp(pos, size);
+        let (width, height) = (size.x, size.y);
         let mut closed = false;
         let mut body = Rect::NOTHING;
+        let mut resized = Vec2::ZERO;
         let inner = egui::Area::new(id())
             .order(egui::Order::Middle)
             .current_pos(pos)
@@ -90,13 +119,14 @@ impl<'a> FloatingPanel<'a> {
                     n.set_label(title);
                     n.set_author_id(AUTHOR);
                 });
-                egui::Frame::new()
+                let frame = egui::Frame::new()
                     .fill(c.raised)
                     .stroke(egui::Stroke::new(1.0, c.line_strong))
                     .corner_radius(f32::from(t.radius.card))
                     .inner_margin(egui::Margin::same(pad as i8))
                     .show(ui, |ui| {
                         ui.set_width(width);
+                        ui.set_max_width(width);
                         ui.spacing_mut().item_spacing.y = t.space.gap;
                         // The head: what it is, and × (its drag is the window's).
                         let head = ui
@@ -132,20 +162,31 @@ impl<'a> FloatingPanel<'a> {
                             egui::pos2(head.left(), top),
                             egui::vec2(width, (height - (top - head.top())).max(160.0)),
                         );
+                        // The body's width is the panel's: what it holds wraps there.
                         ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                             ui.set_clip_rect(body.expand(pad / 2.0).intersect(ui.clip_rect()));
                             ui.set_min_size(body.size());
+                            ui.set_max_width(width);
                             add(ui)
                         })
                         .inner
-                    })
-                    .inner
+                    });
+                resized = grips(ui, &t, frame.response.rect);
+                frame.inner
             });
-        // Dragged by its head (or any place no control takes): where it is left is kept.
-        if inner.response.dragged() {
-            pos = clamp(pos + inner.response.drag_delta());
+        // Dragged by its head (or any place no control takes): where it is left is kept. Its
+        // edges or its corner dragged: the size it is left at is kept.
+        if resized != Vec2::ZERO {
+            size = fit(size + resized);
         }
-        ctx.data_mut(|d| d.insert_temp(key, pos));
+        if inner.response.dragged() {
+            pos += inner.response.drag_delta();
+        }
+        pos = clamp(pos, size);
+        ctx.data_mut(|d| {
+            d.insert_temp(key, pos);
+            d.insert_temp(size_key, size);
+        });
         let inner = inner.inner;
         FloatingOutput {
             inner,
@@ -153,4 +194,63 @@ impl<'a> FloatingPanel<'a> {
             closed,
         }
     }
+}
+
+/// The window's right and bottom edges and its corner, each dragged to resize it (the corner
+/// drawn as a grip); how far they were dragged this frame.
+fn grips(ui: &mut Ui, t: &Tokens, frame: Rect) -> Vec2 {
+    let edge = 6.0;
+    let corner = 14.0;
+    let right = Rect::from_min_max(
+        egui::pos2(frame.right() - edge, frame.top() + corner),
+        egui::pos2(frame.right(), frame.bottom() - corner),
+    );
+    let bottom = Rect::from_min_max(
+        egui::pos2(frame.left() + corner, frame.bottom() - edge),
+        egui::pos2(frame.right() - corner, frame.bottom()),
+    );
+    let grip = Rect::from_min_max(
+        frame.right_bottom() - Vec2::splat(corner),
+        frame.right_bottom(),
+    );
+    let mut moved = Vec2::ZERO;
+    let handles = [
+        (
+            right,
+            RESIZE_ACROSS,
+            egui::CursorIcon::ResizeHorizontal,
+            Vec2::X,
+        ),
+        (
+            bottom,
+            RESIZE_DOWN,
+            egui::CursorIcon::ResizeVertical,
+            Vec2::Y,
+        ),
+        (
+            grip,
+            RESIZE,
+            egui::CursorIcon::ResizeNwSe,
+            Vec2::new(1.0, 1.0),
+        ),
+    ];
+    for (rect, name, cursor, axes) in handles {
+        let r = ui
+            .interact(rect, id().with(("resize", name)), Sense::drag())
+            .on_hover_cursor(cursor);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, name));
+        if r.dragged() {
+            ui.ctx().set_cursor_icon(cursor);
+            moved += r.drag_delta() * axes;
+        }
+    }
+    // The grip: three short diagonals in the corner, the line's colour.
+    let stroke = egui::Stroke::new(1.0, t.colour.line_strong);
+    let end = frame.right_bottom() - Vec2::splat(3.0);
+    for k in 1..=3 {
+        let d = 3.0 * k as f32;
+        ui.painter()
+            .line_segment([end - egui::vec2(d, 0.0), end - egui::vec2(0.0, d)], stroke);
+    }
+    moved
 }

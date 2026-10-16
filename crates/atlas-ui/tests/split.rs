@@ -437,6 +437,7 @@ fn the_split_panel_floats_and_moves_by_its_head() {
         "the title is not in the panel's place"
     );
     assert!(support::in_panel(&h, &title), "the panel is not floating");
+    support::fits(&mut h, "Split");
     assert_eq!(
         h.state().shown(Tab::Evidence),
         evidence,

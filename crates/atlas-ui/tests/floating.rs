@@ -17,7 +17,7 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use support::{harness_sized, in_panel, value_of};
+use support::{harness_sized, in_panel, outside, outside_of, resize, value_of};
 
 type H = Harness<'static, AtlasUi>;
 
@@ -131,6 +131,7 @@ fn the_family_panel_stays_open_over_every_view_of_the_code() {
     button(&mut h, OWN_TYPE_BUTTON);
     assert!(in_panel(&h, OWN_TYPE));
     assert_ne!(typed(&h), kept, "control: a new panel holds what was typed");
+    support::fits(&mut h, "the family panel");
     support::shot(&mut h, "floating-family-panel");
 }
 
@@ -279,5 +280,146 @@ fn the_step_s_source_panel_takes_a_cite_from_both_s_assembly() {
         "Call sites put the source panel away"
     );
     assert_eq!(value_of(&h, "address"), Some(format!("{at:#x}")));
+    support::fits(&mut h, "the step's source panel");
     support::shot(&mut h, "floating-over-sites");
+}
+
+/// The global's Name… over tiny's recording planted with a pointer's (support::pointer): the 8
+/// bytes a pointer's, a variable of its own named and typed a pointer to a structure the image
+/// has not, so the new structure's box is open under the type field.
+fn name_with_new_structure() -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::new(support::pointer::recording())));
+    app.sel.function = Some(support::pointer::state_set());
+    let mut h = harness_sized(app, SIZE);
+    h.run_steps(4);
+    support::right_click(&mut h, support::pointer::WIDE);
+    button(&mut h, "Name…");
+    h.query_all_by_label("A variable of its own")
+        .next()
+        .expect("A variable of its own")
+        .click();
+    h.run_steps(3);
+    type_into(&mut h, "name", atlas_fake::typed::VARIABLE);
+    type_into(&mut h, "type", "TinyContextOfALongerNameThanAnyOther *");
+    assert!(
+        in_panel(
+            &h,
+            "TinyContextOfALongerNameThanAnyOther does not exist yet"
+        ),
+        "the new structure's box is not open"
+    );
+    h
+}
+
+/// Owner, 2026-10-16 ("ucina formularz … bardzo się uparłeś żeby te okienko było wąskie"): the
+/// global's Name… with the new structure's box open lies inside the window's body across, at the
+/// window's first width, which is a form's, and resized to its least. The control: content of a
+/// fixed width wider than the body, planted in the same window, is found outside it.
+#[test]
+fn the_global_s_name_panel_lies_inside_its_window_wide_or_narrow() {
+    let mut h = name_with_new_structure();
+    let body = support::panel(&h);
+    assert!(
+        body.width() >= atlas_ui::blocks::floating::WIDTH - 0.5,
+        "the window is narrower than a form at first: {body:?}"
+    );
+    support::shot(&mut h, "floating-width-default");
+    assert_eq!(outside(&h), vec![], "drawn outside the window's body");
+    resize(&mut h, egui::vec2(-400.0, 0.0));
+    let narrow = support::panel(&h);
+    assert!(
+        (narrow.width() - atlas_ui::blocks::floating::LEAST).abs() < 0.5,
+        "not resized to its least width: {narrow:?}"
+    );
+    support::shot(&mut h, "floating-width-narrow");
+    assert_eq!(
+        outside(&h),
+        vec![],
+        "narrow: drawn outside the window's body"
+    );
+}
+
+/// The control of the check above: a row of a fixed width wider than the body, drawn in the
+/// same window, is found outside it; a row that wraps is not.
+#[test]
+fn control_content_wider_than_the_window_is_found_outside_it() {
+    for planted in [true, false] {
+        let mut h = Harness::builder().with_size(SIZE).build_ui_state(
+            move |ui, body: &mut egui::Rect| {
+                let at =
+                    egui::Rect::from_min_size(egui::pos2(800.0, 40.0), egui::vec2(272.0, 600.0));
+                *body = atlas_ui::blocks::FloatingPanel::new("Edit", at)
+                    .show(ui, |ui| {
+                        if planted {
+                            ui.horizontal(|ui| {
+                                ui.label("a planted row");
+                                ui.add_sized([900.0, 20.0], egui::Button::new("planted"));
+                            });
+                        } else {
+                            ui.add(egui::Label::new("a row that wraps ".repeat(40)).wrap());
+                        }
+                    })
+                    .rect;
+            },
+            egui::Rect::NOTHING,
+        );
+        h.run_steps(3);
+        let body = *h.state();
+        let w = h
+            .query_all(
+                egui_kittest::kittest::by()
+                    .predicate(|n| n.author_id() == Some(atlas_ui::blocks::floating::AUTHOR)),
+            )
+            .next()
+            .expect("the window");
+        let found = outside_of(w, body);
+        if planted {
+            assert!(
+                found.iter().any(|(l, _)| l == "planted"),
+                "control: the planted row is not found outside the body: {found:?}"
+            );
+        } else {
+            assert_eq!(found, vec![], "a wrapped row is found outside");
+        }
+    }
+}
+
+/// The window's corner dragged resizes it: its body, and the panel's fields with it, are wider
+/// or narrower, the panel laid out at the new width; closed by × and opened again in the session,
+/// it keeps the size it was left at. The control: before the drag, and in a session where it
+/// was never resized, it is its first width.
+#[test]
+fn the_window_resizes_and_keeps_its_size_for_the_session() {
+    let mut h = name_with_new_structure();
+    let field = |h: &H| support::input(h, "name").rect().width();
+    let (first, first_field) = (support::panel(&h), field(&h));
+    resize(&mut h, egui::vec2(120.0, 60.0));
+    let wide = support::panel(&h);
+    assert!(
+        (wide.width() - first.width() - 120.0).abs() < 1.0,
+        "the drag did not widen the window: {first:?} -> {wide:?}"
+    );
+    assert!(wide.height() > first.height() + 59.0, "nor make it taller");
+    assert!(
+        field(&h) > first_field + 110.0,
+        "the panel is not laid out at the window's width: {first_field} -> {}",
+        field(&h)
+    );
+    support::panel_button(&h, atlas_ui::blocks::floating::CLOSE).click();
+    h.run_steps(4);
+    assert!(h.state().panel_rect().is_none(), "× left the panel open");
+    support::right_click(&mut h, support::pointer::WIDE);
+    button(&mut h, "Name…");
+    let again = support::panel(&h);
+    assert!(
+        (again.size() - wide.size()).length() < 1.0,
+        "opened again, the size it was left at is lost: {wide:?} -> {again:?}"
+    );
+    // The control: a session where it was never resized opens it at its first size.
+    let fresh = name_with_new_structure();
+    assert!(
+        (support::panel(&fresh).size() - first.size()).length() < 1.0,
+        "control: a new session keeps a size"
+    );
+    assert!((again.width() - first.width()).abs() > 100.0);
 }

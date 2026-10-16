@@ -432,6 +432,7 @@ fn change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown(
         support::in_panel(&h, opened),
         "change opens no source panel"
     );
+    support::fits(&mut h, "the code's source panel");
     assert!(
         h.query_all_by_label_contains("reading libSceRandom.sprx")
             .next()

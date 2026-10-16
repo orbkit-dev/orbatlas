@@ -90,6 +90,7 @@ fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str) {
     right_click(h, token);
     button(h, "Name…");
     assert!(open(h), "the panel is open");
+    support::fits(h, "Name…");
 }
 
 /// Whether the panel is open.

@@ -169,6 +169,7 @@ fn a_new_family_is_a_floating_panel() {
         support::in_panel(&h, YOUR_OWN),
         "not in the floating window"
     );
+    support::fits(&mut h, "the family panel");
     // ATL-55.14: the family's source panel, in the same window.
     support::source_panel_round_trip(
         &mut h,
@@ -404,6 +405,7 @@ fn the_type_panel_asks_the_source_of_the_type() {
         .find(|l| h.query_all_by_label(l).next().is_some())
         .expect("the panel's source row offers to change it");
     pick(&mut h, link);
+    support::fits(&mut h, "the type panel's source");
     let panel = support::panel(&h);
     assert!(
         support::has_in(

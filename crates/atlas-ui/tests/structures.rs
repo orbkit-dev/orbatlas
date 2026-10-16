@@ -178,6 +178,7 @@ fn a_field_s_menu_shapes_it_and_names_it_in_a_panel() {
         support::in_panel(&h, "Name bytes +8 to +24"),
         "not in the floating window"
     );
+    support::fits(&mut h, "Structures' field panel");
 }
 
 /// A type typed in the field's panel is held to the field's bytes: one that does not fill them is
