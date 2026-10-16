@@ -12157,24 +12157,20 @@
       "name": "sceTinyStateGet",
       "address": 2288,
       "said": {
-        "kind": "guess",
-        "mark": "○",
-        "words": "Ghidra's guess (names/'s declaration is not sent: `int32_t sceTinyStateGet();` leaves its arguments unspecified, and so says nothing decomp can use)"
+        "kind": "measured",
+        "mark": "◐",
+        "words": "ours, from measured/ (decision-14)"
       },
       "lines": [
         {
           "tokens": [
             {
-              "text": "int4",
+              "text": "int32_t",
               "kind": "type",
-              "said": {
-                "kind": "guess",
-                "mark": "○",
-                "words": "Ghidra's guess (the prototype is Ghidra's guess)"
-              },
+              "said": null,
               "subject": {
                 "type": {
-                  "name": "int4"
+                  "name": "int32_t"
                 }
               }
             },
@@ -12188,9 +12184,9 @@
               "text": "sceTinyStateGet",
               "kind": "function",
               "said": {
-                "kind": "guess",
-                "mark": "○",
-                "words": "Ghidra's guess (names/'s declaration is not sent: `int32_t sceTinyStateGet();` leaves its arguments unspecified, and so says nothing decomp can use)"
+                "kind": "measured",
+                "mark": "◐",
+                "words": "ours, from measured/ (decision-14)"
               },
               "subject": null
             },
@@ -12257,7 +12253,7 @@
               "subject": null
             },
             {
-              "text": "Ghidra's",
+              "text": "ours,",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12269,7 +12265,7 @@
               "subject": null
             },
             {
-              "text": "guess",
+              "text": "from",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12281,7 +12277,7 @@
               "subject": null
             },
             {
-              "text": "(names/'s",
+              "text": "names/",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12293,90 +12289,7 @@
               "subject": null
             },
             {
-              "text": "declaration",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": " ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "is",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": " ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "not",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": " ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "sent:",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": " ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "`int32_t",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            }
-          ],
-          "calls": []
-        },
-        {
-          "tokens": [
-            {
-              "text": "  ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "   ",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "sceTinyStateGet();`",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": " ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "leaves",
+              "text": "for",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12400,19 +12313,7 @@
               "subject": null
             },
             {
-              "text": "arguments",
-              "kind": "comment",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": " ",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "unspecified,",
+              "text": "name",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12436,7 +12337,7 @@
               "subject": null
             },
             {
-              "text": "so",
+              "text": "return,",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12448,7 +12349,7 @@
               "subject": null
             },
             {
-              "text": "says",
+              "text": "measured/",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12460,7 +12361,7 @@
               "subject": null
             },
             {
-              "text": "nothing",
+              "text": "(decision-14)",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12483,7 +12384,7 @@
               "subject": null
             },
             {
-              "text": "decomp",
+              "text": "for",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12495,7 +12396,7 @@
               "subject": null
             },
             {
-              "text": "can",
+              "text": "the",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12507,7 +12408,67 @@
               "subject": null
             },
             {
-              "text": "use)",
+              "text": "parameters:",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "names/",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "leaves",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "the",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "arguments",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "unspecified",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -46430,9 +46391,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "int4",
+          "head": "int32_t",
           "items": [],
-          "title": "int4"
+          "title": "int32_t"
         }
       }
     ],
@@ -46587,9 +46548,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "Ghidra's",
+          "head": "ours,",
           "items": [],
-          "title": "Ghidra's"
+          "title": "ours,"
         }
       }
     ],
@@ -46605,9 +46566,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "guess",
+          "head": "from",
           "items": [],
-          "title": "guess"
+          "title": "from"
         }
       }
     ],
@@ -46623,9 +46584,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "(names/'s",
+          "head": "names/",
           "items": [],
-          "title": "(names/'s"
+          "title": "names/"
         }
       }
     ],
@@ -46641,9 +46602,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "declaration",
+          "head": "for",
           "items": [],
-          "title": "declaration"
+          "title": "for"
         }
       }
     ],
@@ -46659,9 +46620,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "is",
+          "head": "its",
           "items": [],
-          "title": "is"
+          "title": "its"
         }
       }
     ],
@@ -46677,9 +46638,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "not",
+          "head": "name",
           "items": [],
-          "title": "not"
+          "title": "name"
         }
       }
     ],
@@ -46695,9 +46656,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "sent:",
+          "head": "and",
           "items": [],
-          "title": "sent:"
+          "title": "and"
         }
       }
     ],
@@ -46713,9 +46674,45 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "`int32_t",
+          "head": "return,",
           "items": [],
-          "title": "`int32_t"
+          "title": "return,"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "line": 3,
+        "token": 20
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "measured/",
+          "items": [],
+          "title": "measured/"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "line": 3,
+        "token": 22
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "(decision-14)",
+          "items": [],
+          "title": "(decision-14)"
         }
       }
     ],
@@ -46731,9 +46728,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "sceTinyStateGet();`",
+          "head": "for",
           "items": [],
-          "title": "sceTinyStateGet();`"
+          "title": "for"
         }
       }
     ],
@@ -46745,6 +46742,60 @@
         },
         "line": 4,
         "token": 4
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "the",
+          "items": [],
+          "title": "the"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "line": 4,
+        "token": 6
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "parameters:",
+          "items": [],
+          "title": "parameters:"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "line": 4,
+        "token": 8
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "names/",
+          "items": [],
+          "title": "names/"
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "8IQEsfSk1oo"
+        },
+        "line": 4,
+        "token": 10
       },
       {
         "Ok": {
@@ -46762,14 +46813,14 @@
           "function": "8IQEsfSk1oo"
         },
         "line": 4,
-        "token": 6
+        "token": 12
       },
       {
         "Ok": {
           "kind": "none",
-          "head": "its",
+          "head": "the",
           "items": [],
-          "title": "its"
+          "title": "the"
         }
       }
     ],
@@ -46780,7 +46831,7 @@
           "function": "8IQEsfSk1oo"
         },
         "line": 4,
-        "token": 8
+        "token": 14
       },
       {
         "Ok": {
@@ -46798,68 +46849,14 @@
           "function": "8IQEsfSk1oo"
         },
         "line": 4,
-        "token": 10
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "unspecified,",
-          "items": [],
-          "title": "unspecified,"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 4,
-        "token": 12
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "and",
-          "items": [],
-          "title": "and"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 4,
-        "token": 14
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "so",
-          "items": [],
-          "title": "so"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 4,
         "token": 16
       },
       {
         "Ok": {
           "kind": "none",
-          "head": "says",
+          "head": "unspecified",
           "items": [],
-          "title": "says"
+          "title": "unspecified"
         }
       }
     ],
@@ -46870,79 +46867,7 @@
           "function": "8IQEsfSk1oo"
         },
         "line": 4,
-        "token": 18
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "nothing",
-          "items": [],
-          "title": "nothing"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 5,
-        "token": 2
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "decomp",
-          "items": [],
-          "title": "decomp"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 5,
-        "token": 4
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "can",
-          "items": [],
-          "title": "can"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 5,
-        "token": 6
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "use)",
-          "items": [],
-          "title": "use)"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "8IQEsfSk1oo"
-        },
-        "line": 5,
-        "token": 7
+        "token": 17
       },
       {
         "Ok": {
@@ -46959,7 +46884,7 @@
           "library": "libSceTiny",
           "function": "8IQEsfSk1oo"
         },
-        "line": 6,
+        "line": 5,
         "token": 1
       },
       {
@@ -46977,7 +46902,7 @@
           "library": "libSceTiny",
           "function": "8IQEsfSk1oo"
         },
-        "line": 6,
+        "line": 5,
         "token": 3
       },
       {
@@ -47010,7 +46935,7 @@
           "library": "libSceTiny",
           "function": "8IQEsfSk1oo"
         },
-        "line": 6,
+        "line": 5,
         "token": 5
       },
       {
@@ -47028,7 +46953,7 @@
           "library": "libSceTiny",
           "function": "8IQEsfSk1oo"
         },
-        "line": 6,
+        "line": 5,
         "token": 7
       },
       {
@@ -47061,7 +46986,7 @@
           "library": "libSceTiny",
           "function": "8IQEsfSk1oo"
         },
-        "line": 6,
+        "line": 5,
         "token": 8
       },
       {
@@ -47079,7 +47004,7 @@
           "library": "libSceTiny",
           "function": "8IQEsfSk1oo"
         },
-        "line": 7,
+        "line": 6,
         "token": 0
       },
       {
@@ -395534,7 +395459,7 @@
             "library": "libSceTiny",
             "function": "8IQEsfSk1oo"
           },
-          "line": 6,
+          "line": 5,
           "token": 3
         },
         {
@@ -395623,7 +395548,7 @@
             "library": "libSceTiny",
             "function": "8IQEsfSk1oo"
           },
-          "line": 6,
+          "line": 5,
           "token": 7
         },
         {
@@ -399426,6 +399351,34 @@
             "library": "libSceTiny",
             "function": "8IQEsfSk1oo"
           },
+          "name": "int32_t"
+        },
+        {
+          "Ok": {
+            "name": "int32_t",
+            "shape": "typedef",
+            "size": 4,
+            "fields": [],
+            "chain": [
+              {
+                "name": "int32_t",
+                "to": "int4",
+                "from": "C's fixed-width typedef, told decomp under its own name as its core type (ABI-166)"
+              }
+            ],
+            "base": "int4",
+            "values": [],
+            "from": "C's fixed-width typedef, told decomp under its own name as its core type (ABI-166)",
+            "why": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "8IQEsfSk1oo"
+          },
           "name": "int4"
         },
         {
@@ -400866,13 +400819,13 @@
                   {
                     "text": "iRam0000000000010030",
                     "detail": "0x10030, read at 0x8fa",
-                    "line": 6,
+                    "line": 5,
                     "function": null
                   },
                   {
                     "text": "iRam0000000000010034",
                     "detail": "0x10034, read at 0x8f4",
-                    "line": 6,
+                    "line": 5,
                     "function": null
                   }
                 ]

@@ -358,6 +358,10 @@ pub enum From {
     NamesPending,
     /// Decision-14: the measurement alone.
     Measured,
+    /// A `names/` entry that leaves the arguments unspecified: its name, and its return where
+    /// `returns`, from it, the rest from the measurement alone (decision-14), as before it was
+    /// named.
+    NamedMeasured { returns: bool },
     /// A person's prototype of an unexported function, in the image's annotations/ (ATL-39,
     /// decision-38): this image only, and no header's.
     Annotations,
@@ -371,6 +375,14 @@ impl From {
                 "names/, as written (the header declares it () until its arity is exact)"
             }
             From::Measured => "measured/ (decision-14)",
+            From::NamedMeasured { returns: false } => {
+                "names/ for its name, measured/ (decision-14) for the rest: names/ leaves the \
+                 arguments unspecified"
+            }
+            From::NamedMeasured { returns: true } => {
+                "names/ for its name and return, measured/ (decision-14) for the parameters: \
+                 names/ leaves the arguments unspecified"
+            }
             From::Annotations => "annotations/ (decision-38), this image only",
         }
     }

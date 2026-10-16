@@ -478,8 +478,8 @@ pub struct Card {
     pub library: String,
     pub function: String,
     pub name: String,
-    /// `declared`, `pending`, `measured, not named`, `declared by libc`, `a proven thin wrapper`,
-    /// `not measured`, `not exported` or `Ghidra's guess`.
+    /// `declared`, `pending`, `measured, not named`, `named, prototype measured`, `declared by libc`,
+    /// `a proven thin wrapper`, `not measured`, `not exported` or `Ghidra's guess`.
     pub state: String,
     /// What the prototype rests on: its kind, mark and words, as the C marks it.
     pub said: crate::code::Said,

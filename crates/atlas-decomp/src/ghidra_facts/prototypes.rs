@@ -159,3 +159,62 @@ pub(super) fn wrapper(
         types,
     )))
 }
+
+/// `declared` as decomp is told it: a names/ declaration that leaves its arguments unspecified,
+/// `sceFoo()`, says nothing of them, so the measurement's declaration (decision-14) gives them,
+/// found by the one path that found it before the function was named, under names/'s return
+/// where names/ declares one ([`From::NamedMeasured`]). A list names/ specifies is names/'s alone,
+/// and any other `declared` is as it is. Where the measurement declares nothing either, a names/
+/// entry with a return keeps its own declaration, and one with only a name is as unnamed.
+pub(super) fn measured_beneath(
+    declared: Result<(Declared, From), String>,
+    libraries: &[Library],
+    nids: &[String],
+    naming: &Naming,
+    declarations: &dyn Declarations,
+) -> Result<(Declared, From), String> {
+    let returns = match &declared {
+        Ok((named, From::Names | From::NamesPending)) => match &named.signature {
+            Some(s) if s.params.is_none() => s.returns.trim().to_string(),
+            _ => return declared,
+        },
+        _ => return declared,
+    };
+    let none = serde_json::Map::new();
+    let unnamed: Vec<Library> = libraries
+        .iter()
+        .map(|l| Library {
+            measured: l.measured,
+            names: &none,
+        })
+        .collect();
+    match declaration(&unnamed, nids, naming, declarations) {
+        Ok((measured, From::Measured)) => {
+            let Some(mut signature) = measured.signature else {
+                return declared;
+            };
+            let text = if returns.is_empty() {
+                measured.text
+            } else {
+                let rest = measured
+                    .text
+                    .strip_prefix(signature.returns.as_str())
+                    .unwrap_or(&measured.text)
+                    .trim_start();
+                signature.returns = returns.clone();
+                format!("{returns} {rest}")
+            };
+            Ok((
+                Declared {
+                    text,
+                    signature: Some(signature),
+                },
+                From::NamedMeasured {
+                    returns: !returns.is_empty(),
+                },
+            ))
+        }
+        Err(why) if returns.is_empty() => Err(why),
+        _ => declared,
+    }
+}

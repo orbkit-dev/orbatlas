@@ -154,11 +154,15 @@ pub fn facts_annotated(
             continue;
         }
         let nids = nids_of(at);
-        // A names/ declaration first, then FreeBSD's through a proven wrapper, then libc's where
+        // A names/ declaration first (measured/ beneath it where it leaves the arguments
+        // unspecified), then FreeBSD's through a proven wrapper, then libc's where
         // libc-report finds its page agrees (ps4-abi ABI-159), then ps4-abi decision-14's.
         let declared = declaration(libraries, &nids, naming, declarations);
+        let declared = measured_beneath(declared, libraries, &nids, naming, declarations);
         let wrapped = match &declared {
-            Ok((_, From::Names | From::NamesPending)) => None,
+            Ok((_, From::Names | From::NamesPending | From::NamedMeasured { returns: true })) => {
+                None
+            }
             _ => wrapper(libraries, &nids, naming, name, &mut carrier),
         };
         let mut libc_or = |otherwise: String, sent: &mut BTreeSet<String>, out: &mut Facts| {

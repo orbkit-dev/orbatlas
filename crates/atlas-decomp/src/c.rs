@@ -160,7 +160,7 @@ impl Said {
                 ..
             } => Said::Names,
             Prototype::Ours {
-                from: FactFrom::Measured,
+                from: FactFrom::Measured | FactFrom::NamedMeasured { .. },
                 ..
             } => Said::Measured,
             Prototype::Ours {
