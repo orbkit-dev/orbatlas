@@ -389,6 +389,20 @@ The C says what a value means where the data can tell:
 - A constant passed to a parameter a family of names applies to ([Constants](constants.md)) is
   shown by the family's names: `open(path,O_RDWR)`, not `open(path,2)`. Flags are OR'd by their names, and a
   value no name covers stays a number.
+- A value of a set returned, assigned or compared where the variable is of the set's type reads by
+  its name, with no cast to the base: `if (SVar5 != SCE_TINY_STATUS_RUNNING)`, not
+  `if ((int4)uVar5 != 1)`. The decompiler is told each set as an enum of its base's size. A set of
+  flags combines its names where the decompiler shows an OR; a value no name has stays a number.
+- Sony's error codes read by their names wherever the C prints one as a constant, whatever the
+  variable's type: returned, assigned to any local, compared, passed (`uVar2 =
+  SCE_TINY_ERROR_ONE;` where decomp printed the code's number). The names are read from your
+  store, at run time, once per firmware: every enum named `ErrorCode` of the shell's assemblies
+  (`*.dll.sprx` in `system/common/lib` on PS4, `system_ex/common_ex/lib` on PS5), each member an
+  SCE error code (the top bit set, a name of `SCE_`). A value two enums name differently reads by
+  the shell's own table's name (`Sce.Vsh.Common.ErrorCode`), then the system library's
+  (`Orbis.Sys.ErrorCode`), then the first assembly's by its path; the token's menu says the number,
+  where the name was read and its other names. A code no enum names stays a number, and a store
+  with no such assembly changes nothing. Nothing of the table is written anywhere.
 - A global that nothing writes, in the image's initialised data, whose value is relocated to an
   address of the image, is shown with what it points at: `/* → "a string" */`, `/* → a function */`
   or `/* → &` an address `*/`. A pointer that is a field of a structure is shown so after the

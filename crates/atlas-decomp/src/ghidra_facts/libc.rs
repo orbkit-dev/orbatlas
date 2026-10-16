@@ -18,11 +18,9 @@ pub(super) fn libc_line(
         .as_deref()
         .ok_or("the page gives no return type")?;
     let params = carrier.enums.params(name, &d.params);
-    // ps4-abi ABI-165: a set bound to what it returns, where that is a 4-byte int, as decomp's enums are.
+    // ps4-abi ABI-165: a set bound to what it returns, where that is as wide as the enum (ATL-90).
     let returns = match carrier.enums.returns(name, returns) {
-        Some(e) if matches!(returns, "int" | "int32_t" | "unsigned int" | "uint32_t") => {
-            e.to_string()
-        }
+        Some(e) if carrier.enums.fits(e, returns) => e.to_string(),
         _ => returns.to_string(),
     };
     carrier.line(&d.tree, name, &returns, &params, d.variadic, false)

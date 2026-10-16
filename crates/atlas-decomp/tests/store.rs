@@ -302,8 +302,10 @@ impl Declarations for NamesEntries {
 /// decomp over `xml`: `commands` after the load, then each of `functions` decompiled; its output.
 fn decomp(g: &Decomp, dir: &Path, xml: &str, commands: &[String], functions: &[&str]) -> String {
     let path = dir.join("image.xml");
-    std::fs::write(&path, xml).expect("the XML");
-    let mut script = format!("load file {}\noption readonly on\n", path.display());
+    // ATL-90: as the driver loads it, the types the commands give in its saved state.
+    std::fs::write(&path, atlas_decomp::decomp::savefile(xml, commands)).expect("the XML");
+    let mut script = atlas_decomp::decomp::load_commands(&path.display().to_string()).join("\n");
+    script.push_str("\noption readonly on\n");
     for c in commands {
         script.push_str(c);
         script.push('\n');

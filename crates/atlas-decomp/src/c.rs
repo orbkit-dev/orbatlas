@@ -26,6 +26,7 @@ use crate::listing::{self, Line};
 use crate::objects::{NameFrom, Object};
 
 mod arguments;
+mod named;
 use arguments::read_constants;
 pub(crate) use arguments::whole_arguments;
 
@@ -1265,6 +1266,9 @@ pub fn c_of(
     annotate_gates(&mut p, measured);
     annotate_ioctls(&mut p);
     read_constants(&mut p, &facts.readings);
+    // ATL-90: an enum's value no member names as its number, and Sony's error codes by name.
+    named::unflag(&mut p, &facts.unflagged);
+    named::read_error_codes(&mut p, facts.errors.as_deref());
     mark_persons(&mut p, d, &given.labels, &given.globals, &facts.objects);
     inside_structures(&mut p, &given.globals);
     p.annotations = given.notes.clone();

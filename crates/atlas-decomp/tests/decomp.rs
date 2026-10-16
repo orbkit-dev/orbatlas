@@ -262,8 +262,8 @@ fn a_crash_or_a_garbage_image_is_a_result() {
     d.open("garbage", garbage, Vec::new());
     match d.decompile("garbage", at) {
         Err(Failure::Refused { command, output }) => {
-            assert!(command.starts_with("load file "), "{command}");
-            assert!(output.contains("Could not create architecture"), "{output}");
+            assert!(command.starts_with("restore "), "{command}");
+            assert!(output.contains("Decoding ERROR"), "{output}");
         }
         other => panic!("{other:?}"),
     }

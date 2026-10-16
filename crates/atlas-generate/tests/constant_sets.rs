@@ -218,3 +218,79 @@ fn a_constant_set_reaches_its_header_after_the_prototypes() {
     renamed["structures"][0]["fields"][0]["name"] = json!("renamed");
     assert_ne!(plain, header(&renamed));
 }
+
+/// ATL-90, AC2: a set reaches the decompiler as an enum of its base's size and the header as
+/// decision-24 writes it, a typedef of its base and a `#define` per value, unchanged by it: the
+/// header of names with sets of three bases holds each set's typedef and defines and no C enum,
+/// the same each time (the header reads names/ alone, never what the decompiler is told). The
+/// control: [`Told`] over the same names gives each set as an enum of its base's size.
+#[test]
+fn a_sets_enum_for_the_decompiler_leaves_its_header_a_typedef_and_defines() {
+    use atlas_choices::described::{Told, TYPE_COMMAND};
+    let measured = ime::measured();
+    let mut doc = names::read(
+        &std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+            .expect("the test names document"),
+    )
+    .expect("reads");
+    let value = |v: i64, n: &str| json!({"value": v, "name": n, "sources": [source("value")]});
+    doc.insert(
+        "constants".into(),
+        json!([
+            {"set": "SceTinyMode", "kind": "enum", "base": "uint16_t",
+             "values": [value(1, "SCE_TINY_MODE_ONE"), value(2, "SCE_TINY_MODE_TWO")]},
+            {"set": "SceTinyFlags", "kind": "flags", "base": "int64_t",
+             "values": [value(1, "SCE_TINY_FLAG_A"), value(4, "SCE_TINY_FLAG_B")]},
+            {"set": "SceTinyState", "kind": "enum", "base": "int32_t",
+             "values": [value(0, "SCE_TINY_STATE_IDLE")]},
+        ]),
+    );
+    let header = |d: &Map<String, Value>| {
+        atlas_generate::generate::header_text(
+            "libSceIme",
+            &measured,
+            d,
+            "names/libSceIme.yaml",
+            "measured/libSceIme.json",
+            &Default::default(),
+            support::pinned().headers(),
+        )
+        .expect("generates")
+    };
+    let text = header(&doc);
+    for line in [
+        "typedef uint16_t SceTinyMode;\n",
+        "typedef int64_t SceTinyFlags;\n",
+        "typedef int32_t SceTinyState;\n",
+    ] {
+        assert!(text.contains(line), "{line}{text}");
+    }
+    for name in [
+        "SCE_TINY_MODE_ONE",
+        "SCE_TINY_MODE_TWO",
+        "SCE_TINY_FLAG_A",
+        "SCE_TINY_FLAG_B",
+        "SCE_TINY_STATE_IDLE",
+    ] {
+        assert!(text.contains(&format!("#define {name} ")), "{name}: {text}");
+    }
+    // No C enum: the kind of a set is named in a comment alone.
+    assert!(!text.contains("enum ") && !text.contains("enum{"), "{text}");
+    assert_eq!(text, header(&doc), "the same twice");
+
+    let measured_lib = json!({});
+    let told = Told::of(
+        &[atlas_choices::described::Library {
+            measured: &measured_lib,
+            names: &doc,
+        }],
+        &support::pinned().families(),
+    );
+    for (name, size) in [("SceTinyMode", 2), ("SceTinyFlags", 8), ("SceTinyState", 4)] {
+        let command = &told.enums.commands[name].0;
+        assert!(
+            command.starts_with(TYPE_COMMAND) && command.contains(&format!("size=\"{size}\"")),
+            "{command}"
+        );
+    }
+}

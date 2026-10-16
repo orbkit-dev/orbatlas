@@ -20,6 +20,7 @@
 pub use atlas_shared::git;
 // decision-2 amended (ATL-5.10): pins.toml and the cache are atlas-project's, which atlas-app reads
 // at run time; the inputs as a test finds them on this machine are here.
+pub mod cil;
 pub mod pins;
 pub mod reference;
 pub mod rename;

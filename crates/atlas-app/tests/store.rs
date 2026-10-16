@@ -1030,8 +1030,10 @@ fn decomp_run(
 ) -> std::collections::BTreeMap<String, String> {
     use std::io::Write;
     let path = dir.join("image.xml");
-    std::fs::write(&path, xml).expect("the XML");
-    let mut script = format!("load file {}\noption readonly on\n", path.display());
+    // ATL-90: as the driver loads it, the types the commands give in its saved state.
+    std::fs::write(&path, atlas_decomp::decomp::savefile(xml, commands)).expect("the XML");
+    let mut script = atlas_decomp::decomp::load_commands(&path.display().to_string()).join("\n");
+    script.push_str("\noption readonly on\n");
     for c in commands {
         script.push_str(c);
         script.push('\n');
@@ -3843,4 +3845,91 @@ fn one_project_holds_ps4_and_ps5_and_switches_between_them() {
     assert!(!a.functions().is_empty(), "PS4's functions are not back");
     assert_eq!(a.project(a.revision()).expect("project").platform, "ps4");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+// --- ATL-90: constants by their names -----------------------------------------------------------
+
+/// libSceImeDialog's names entries and a set of its status, WRITTEN FOR THE TESTS (invented names,
+/// decision-22): sceImeDialogGetStatus returns the set, sceImeDialogTerm an int32_t.
+fn ime_dialog_names(set: bool) -> (&'static str, String) {
+    let reading = |at: &str| {
+        format!(
+            "[{{\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \"libSceImeDialog.sprx\", \
+             \"at\": \"{at}\"}}]"
+        )
+    };
+    let returns = if set { "TestDialogStatus" } else { "int32_t" };
+    let functions = format!(
+        "- function: \"sceImeDialogGetStatus\"\n  returns: \"{returns}\"\n  params: []\n  sources: \
+         {}\n- function: \"sceImeDialogTerm\"\n  returns: \"int32_t\"\n  params: []\n  sources: {}\n",
+        reading("0x2370"),
+        reading("0x2700")
+    );
+    let rest = if set {
+        "\nconstants:\n- set: \"TestDialogStatus\"\n  kind: \"enum\"\n  base: \"int32_t\"\n  values:\n  \
+         - {\"value\": 0, \"name\": \"TEST_DIALOG_NONE\"}\n  - {\"value\": 1, \"name\": \
+         \"TEST_DIALOG_RUNNING\"}\n  - {\"value\": 2, \"name\": \"TEST_DIALOG_FINISHED\"}\n"
+    } else {
+        ""
+    };
+    (Box::leak(functions.into_boxed_str()), rest.to_string())
+}
+
+/// The C of `function` of libSceImeDialog, as the application reads it over the test's own names,
+/// timed cold (the image opened, decomp started, the store's assemblies read) and warm.
+fn ime_dialog_c(s: &Scratch, set: bool, function: &str) -> (String, Duration, Duration) {
+    let (functions, rest) = ime_dialog_names(set);
+    let names = s.own_names_with("libSceImeDialog", functions, &rest);
+    let inputs = Inputs::new(s.project(), modules(), support::settings());
+    let mut wb = launch::open(
+        &names,
+        &root().join("measured/libSceImeDialog.json"),
+        &inputs,
+    )
+    .expect("opens");
+    let at = wb.shown("libSceImeDialog", &nid(function)).expect("listed");
+    let start = Instant::now();
+    wb.decompile(&at).expect("the C");
+    let cold = start.elapsed();
+    let start = Instant::now();
+    wb.decompile(&at).expect("the C");
+    let warm = start.elapsed();
+    (shown(&wb, &at, 0), cold, warm)
+}
+
+/// ATL-90 on the console's own libSceImeDialog: sceImeDialogTerm's error code reads by the name
+/// the store's shell assemblies give it, whatever that name is (read here from the store, never
+/// written in a test), and a set of the test's own, told decomp as an enum of its base's size,
+/// names what sceImeDialogGetStatus returns with no cast to the base. The controls: the
+/// assemblies' table names the code (so the name is not the test's), and without the set the
+/// numbers stay.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libsceimedialog_reads_its_error_code_and_its_status_by_their_names() {
+    let table = atlas_decomp::error_codes::ErrorCodes::read(&modules().join("ps4/firmware/11.00"));
+    let code = table
+        .get(0x80bc_0107)
+        .expect("the store's assemblies name 0x80bc0107");
+    assert!(
+        code.from.starts_with("Sce.Vsh.Common.ErrorCode in "),
+        "{}",
+        code.from
+    );
+
+    let s = Scratch::new("ime-dialog-named");
+    let (term, cold, warm) = ime_dialog_c(&s, false, "sceImeDialogTerm");
+    eprintln!("sceImeDialogTerm: the C cold in {cold:?}, warm in {warm:?}");
+    assert!(term.contains(&format!("= {};", code.name)), "{term}");
+    assert!(!term.contains("0x80bc0107"), "{term}");
+
+    let (status, ..) = ime_dialog_c(&s, true, "sceImeDialogGetStatus");
+    assert!(
+        status.contains("TestDialogStatus sceImeDialogGetStatus"),
+        "{status}"
+    );
+    assert!(status.contains("= TEST_DIALOG_FINISHED;"), "{status}");
+    assert!(status.contains("return TVar"), "{status}");
+    assert!(!status.contains("TEST_DIALOG_FINISHED|"), "{status}");
+    let (plain, ..) = ime_dialog_c(&s, false, "sceImeDialogGetStatus");
+    assert!(!plain.contains("TEST_DIALOG"), "{plain}");
 }

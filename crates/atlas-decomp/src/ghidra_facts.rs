@@ -427,6 +427,14 @@ pub struct Facts {
     /// Each constant set bound in names/, as the enum decomp is given (ps4-abi decision-41): its name in
     /// decomp, and what it rests on in words.
     pub enums: BTreeMap<String, String>,
+    /// Each member of an enum of a set that is not of flags, by its name: its enum and value
+    /// (ATL-90). decomp spells a value no member names as an OR of members where their bits make
+    /// it; the C shows such a value as its number.
+    pub unflagged: BTreeMap<String, (String, i64)>,
+    /// Sony's error codes of the person's store, by value (ATL-90, [`crate::error_codes`]): a
+    /// constant of the C that is one is shown by its name. Display only, nothing of it told to
+    /// decomp; `None` where the caller has no store.
+    pub errors: Option<std::sync::Arc<crate::error_codes::ErrorCodes>>,
     /// The data objects the image exports and imports, each as the C prints it (ATL-16): the
     /// caller's, from [`crate::objects`]; their commands are in `commands`.
     pub objects: Vec<crate::objects::Object>,

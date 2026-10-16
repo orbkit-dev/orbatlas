@@ -16,7 +16,8 @@
 //! Two debug aids, off unless set (ps4-abi ABI-155): `ATLAS_DECOMP_TRACE=<file>` appends every command
 //! sent and decomp's answer to it (answers prefixed `#> `), and `ATLAS_DECOMP_KEEP_XML=<file>`
 //! copies the image's XML there when a process starts, so that a session can be replayed by hand:
-//! `load file <xml>`, then the traced commands, into `decomp` with `SLEIGHHOME` set.
+//! [`load_commands`] of it (`restore <xml>`, `read symbols`), then the traced commands, into
+//! `decomp` with `SLEIGHHOME` set.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
@@ -63,6 +64,35 @@ impl Decomp {
 
 /// How long one step (starting and loading the image, or one function) may take by default.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// ATL-90: what decomp loads an image from, one path for every caller: the image's XML wrapped as
+/// a saved state (`xml_savefile`), whose `typegrp` holds each type a command of `commands` gives
+/// as [`atlas_choices::described::TYPE_COMMAND`], what decomp's own C parser cannot say: an enum
+/// of a size of its own (`parse line enum` makes every enum the size of a pointer on this target,
+/// 8 bytes). Such a command is a comment to decomp, so sent it changes nothing.
+pub fn savefile(xml: &str, commands: &[String]) -> String {
+    let mut out = String::with_capacity(xml.len() + 256);
+    out.push_str("<xml_savefile name=\"image\" target=\"default\" adjustvma=\"0\">\n");
+    out.push_str(xml);
+    if !xml.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("<save_state><typegrp>\n");
+    for c in commands {
+        if let Some(t) = c.strip_prefix(atlas_choices::described::TYPE_COMMAND) {
+            out.push_str(t);
+            out.push('\n');
+        }
+    }
+    out.push_str("</typegrp></save_state>\n</xml_savefile>\n");
+    out
+}
+
+/// The commands that load the [`savefile`] at `path`: `restore` it, then read its symbols, which
+/// `load file` reads by itself.
+pub fn load_commands(path: &str) -> [String; 2] {
+    [format!("restore {path}"), "read symbols".to_string()]
+}
 
 /// Why a function has no C: each is shown to a person as it is.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -71,12 +71,7 @@ impl<'a> Carrier<'a> {
     ) -> Carrier<'a> {
         Carrier {
             types,
-            enums: Enums {
-                bindings: Vec::new(),
-                names: Vec::new(),
-                commands: BTreeMap::new(),
-                values: BTreeMap::new(),
-            },
+            enums: Enums::default(),
             structs,
             aligns,
             sizes,

@@ -179,8 +179,12 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
   or spelling the set's name, reads the set's names in the C and in decomp's enum, as a parameter
   of that type does. `returns: true` bindings still read. A set's own name is bound to it with no
   binding names/ holds. A binding to a type is to something where a return alone spells it.
-- decomp's enum is 4 bytes: a set of another base is told decomp as a typedef of its base under
-  its name, and reads as a number.
+- decomp is told each set as an enum of its base's size and sign (ATL-90), a set of no base as
+  an `int`'s (4 bytes, signed), in the saved state the image is loaded from (decomp's own
+  `parse line enum` makes every enum 8 bytes). A value returned, assigned or compared as the set's
+  type reads by its name with no cast to the base; a set of `flags` combines its names where
+  decomp shows an OR, and a value no name has stays a number, also where decomp spells it as an
+  OR of an `enum`'s members. The header is unchanged: a typedef of the base and `#define`s.
 
 | code | when |
 |---|---|

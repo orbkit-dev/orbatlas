@@ -1165,32 +1165,6 @@
               "subject": null
             },
             {
-              "text": "(",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "int4",
-              "kind": "type",
-              "said": {
-                "kind": "guess",
-                "mark": "○",
-                "words": "Ghidra's guess (a local's or a cast's type: decomp's reading)"
-              },
-              "subject": {
-                "type": {
-                  "name": "int4"
-                }
-              }
-            },
-            {
-              "text": ")",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
               "text": "mode",
               "kind": "parameter",
               "said": null,
@@ -4450,7 +4424,7 @@
               "subject": null
             },
             {
-              "text": "uint4",
+              "text": "clockid",
               "kind": "type",
               "said": {
                 "kind": "guess",
@@ -4459,7 +4433,7 @@
               },
               "subject": {
                 "type": {
-                  "name": "uint4"
+                  "name": "clockid"
                 }
               }
             },
@@ -4470,7 +4444,7 @@
               "subject": null
             },
             {
-              "text": "uVar1",
+              "text": "mode",
               "kind": "variable",
               "said": null,
               "subject": "temporary"
@@ -4513,7 +4487,7 @@
               "subject": null
             },
             {
-              "text": "iVar2",
+              "text": "iVar1",
               "kind": "variable",
               "said": null,
               "subject": {
@@ -4565,7 +4539,7 @@
               "subject": null
             },
             {
-              "text": "iVar3",
+              "text": "iVar2",
               "kind": "variable",
               "said": null,
               "subject": {
@@ -4786,7 +4760,7 @@
               "subject": null
             },
             {
-              "text": "uVar1",
+              "text": "mode",
               "kind": "variable",
               "said": null,
               "subject": "temporary"
@@ -4822,7 +4796,7 @@
               "subject": null
             },
             {
-              "text": "uint4",
+              "text": "clockid",
               "kind": "type",
               "said": {
                 "kind": "guess",
@@ -4831,7 +4805,7 @@
               },
               "subject": {
                 "type": {
-                  "name": "uint4"
+                  "name": "clockid"
                 }
               }
             },
@@ -4948,7 +4922,7 @@
               "subject": null
             },
             {
-              "text": "uVar1",
+              "text": "mode",
               "kind": "variable",
               "said": null,
               "subject": "temporary"
@@ -4990,7 +4964,7 @@
               "subject": null
             },
             {
-              "text": "iVar2",
+              "text": "iVar1",
               "kind": "variable",
               "said": null,
               "subject": {
@@ -5043,33 +5017,7 @@
               "subject": null
             },
             {
-              "text": "(",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "uint8",
-              "kind": "type",
-              "said": {
-                "kind": "guess",
-                "mark": "○",
-                "words": "Ghidra's guess (a local's or a cast's type: decomp's reading)"
-              },
-              "subject": {
-                "type": {
-                  "name": "uint8"
-                }
-              }
-            },
-            {
-              "text": ")",
-              "kind": "syntax",
-              "said": null,
-              "subject": null
-            },
-            {
-              "text": "uVar1",
+              "text": "mode",
               "kind": "variable",
               "said": null,
               "subject": "temporary"
@@ -5102,7 +5050,6 @@
             }
           ],
           "addresses": [
-            1631,
             1634
           ]
         },
@@ -5115,7 +5062,7 @@
               "subject": null
             },
             {
-              "text": "iVar3",
+              "text": "iVar2",
               "kind": "variable",
               "said": null,
               "subject": {
@@ -5442,7 +5389,7 @@
               "subject": null
             },
             {
-              "text": "iVar3",
+              "text": "iVar2",
               "kind": "variable",
               "said": null,
               "subject": {
@@ -5475,7 +5422,7 @@
               "subject": null
             },
             {
-              "text": "iVar2",
+              "text": "iVar1",
               "kind": "variable",
               "said": null,
               "subject": {
@@ -8367,60 +8314,6 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "(",
-          "items": [],
-          "title": "("
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "Zvyo9tPRsR8"
-        },
-        "line": 8,
-        "token": 4
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "int4",
-          "items": [],
-          "title": "int4"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "Zvyo9tPRsR8"
-        },
-        "line": 8,
-        "token": 5
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": ")",
-          "items": [],
-          "title": ")"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "Zvyo9tPRsR8"
-        },
-        "line": 8,
-        "token": 6
-      },
-      {
-        "Ok": {
-          "kind": "none",
           "head": "mode",
           "items": [],
           "title": "mode"
@@ -8434,7 +8327,7 @@
           "function": "Zvyo9tPRsR8"
         },
         "line": 8,
-        "token": 8
+        "token": 5
       },
       {
         "Ok": {
@@ -8452,7 +8345,7 @@
           "function": "Zvyo9tPRsR8"
         },
         "line": 8,
-        "token": 10
+        "token": 7
       },
       {
         "Ok": {
@@ -8477,7 +8370,7 @@
           "function": "Zvyo9tPRsR8"
         },
         "line": 8,
-        "token": 12
+        "token": 9
       },
       {
         "Ok": {
@@ -8495,7 +8388,7 @@
           "function": "Zvyo9tPRsR8"
         },
         "line": 8,
-        "token": 14
+        "token": 11
       },
       {
         "Ok": {
@@ -8520,7 +8413,7 @@
           "function": "Zvyo9tPRsR8"
         },
         "line": 8,
-        "token": 15
+        "token": 12
       },
       {
         "Ok": {
@@ -13605,9 +13498,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "uint4",
+          "head": "clockid",
           "items": [],
-          "title": "uint4"
+          "title": "clockid"
         }
       }
     ],
@@ -13623,7 +13516,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "uVar1 · a local decomp keeps in a temporary",
+          "head": "mode · a local decomp keeps in a temporary",
           "items": [
             {
               "action": "customize",
@@ -13635,11 +13528,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "uVar1",
+              "detail": "mode",
               "group": "copy"
             }
           ],
-          "title": "uVar1",
+          "title": "mode",
           "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
@@ -13692,7 +13585,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "iVar2 · a local, RAX from 0x662",
+          "head": "iVar1 · a local, RAX from 0x662",
           "items": [
             {
               "action": "customize",
@@ -13722,11 +13615,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "iVar2",
+              "detail": "iVar1",
               "group": "copy"
             }
           ],
-          "title": "iVar2",
+          "title": "iVar1",
           "destination": "reading",
           "about": "A local variable in a register."
         }
@@ -13780,7 +13673,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "iVar3 · a local, RAX from 0x66e",
+          "head": "iVar2 · a local, RAX from 0x66e",
           "items": [
             {
               "action": "customize",
@@ -13810,11 +13703,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "iVar3",
+              "detail": "iVar2",
               "group": "copy"
             }
           ],
-          "title": "iVar3",
+          "title": "iVar2",
           "destination": "reading",
           "about": "A local variable in a register."
         }
@@ -14102,7 +13995,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "uVar1 · a local decomp keeps in a temporary",
+          "head": "mode · a local decomp keeps in a temporary",
           "items": [
             {
               "action": "customize",
@@ -14114,11 +14007,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "uVar1",
+              "detail": "mode",
               "group": "copy"
             }
           ],
-          "title": "uVar1",
+          "title": "mode",
           "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
@@ -14189,9 +14082,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "uint4",
+          "head": "clockid",
           "items": [],
-          "title": "uint4"
+          "title": "clockid"
         }
       }
     ],
@@ -14457,7 +14350,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "uVar1 · a local decomp keeps in a temporary",
+          "head": "mode · a local decomp keeps in a temporary",
           "items": [
             {
               "action": "customize",
@@ -14469,11 +14362,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "uVar1",
+              "detail": "mode",
               "group": "copy"
             }
           ],
-          "title": "uVar1",
+          "title": "mode",
           "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
@@ -14526,7 +14419,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "iVar2 · a local, RAX from 0x662",
+          "head": "iVar1 · a local, RAX from 0x662",
           "items": [
             {
               "action": "customize",
@@ -14556,11 +14449,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "iVar2",
+              "detail": "iVar1",
               "group": "copy"
             }
           ],
-          "title": "iVar2",
+          "title": "iVar1",
           "destination": "reading",
           "about": "A local variable in a register."
         }
@@ -14650,10 +14543,25 @@
       },
       {
         "Ok": {
-          "kind": "none",
-          "head": "(",
-          "items": [],
-          "title": "("
+          "kind": "local",
+          "head": "mode · a local decomp keeps in a temporary",
+          "items": [
+            {
+              "action": "customize",
+              "label": "Customize variable…",
+              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
+              "group": "name",
+              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
+            },
+            {
+              "action": "copy",
+              "label": "Copy",
+              "detail": "mode",
+              "group": "copy"
+            }
+          ],
+          "title": "mode",
+          "about": "A local variable decomp keeps in a temporary of its own."
         }
       }
     ],
@@ -14669,9 +14577,9 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "uint8",
+          "head": ")",
           "items": [],
-          "title": "uint8"
+          "title": ")"
         }
       }
     ],
@@ -14683,75 +14591,6 @@
         },
         "line": 11,
         "token": 9
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": ")",
-          "items": [],
-          "title": ")"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "pl1SObUN+Jg"
-        },
-        "line": 11,
-        "token": 10
-      },
-      {
-        "Ok": {
-          "kind": "local",
-          "head": "uVar1 · a local decomp keeps in a temporary",
-          "items": [
-            {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "decomp keeps it in a temporary, with no register or stack slot to key a name by",
-              "group": "name",
-              "disabled": "decomp keeps it in a temporary, with no register or stack slot to key a name by"
-            },
-            {
-              "action": "copy",
-              "label": "Copy",
-              "detail": "uVar1",
-              "group": "copy"
-            }
-          ],
-          "title": "uVar1",
-          "about": "A local variable decomp keeps in a temporary of its own."
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "pl1SObUN+Jg"
-        },
-        "line": 11,
-        "token": 11
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": ")",
-          "items": [],
-          "title": ")"
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "pl1SObUN+Jg"
-        },
-        "line": 11,
-        "token": 12
       },
       {
         "Ok": {
@@ -14774,7 +14613,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "iVar3 · a local, RAX from 0x66e",
+          "head": "iVar2 · a local, RAX from 0x66e",
           "items": [
             {
               "action": "customize",
@@ -14804,11 +14643,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "iVar3",
+              "detail": "iVar2",
               "group": "copy"
             }
           ],
-          "title": "iVar3",
+          "title": "iVar2",
           "destination": "reading",
           "about": "A local variable in a register."
         }
@@ -15406,7 +15245,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "iVar3 · a local, RAX from 0x66e",
+          "head": "iVar2 · a local, RAX from 0x66e",
           "items": [
             {
               "action": "customize",
@@ -15436,11 +15275,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "iVar3",
+              "detail": "iVar2",
               "group": "copy"
             }
           ],
-          "title": "iVar3",
+          "title": "iVar2",
           "destination": "reading",
           "about": "A local variable in a register."
         }
@@ -15476,7 +15315,7 @@
       {
         "Ok": {
           "kind": "local",
-          "head": "iVar2 · a local, RAX from 0x662",
+          "head": "iVar1 · a local, RAX from 0x662",
           "items": [
             {
               "action": "customize",
@@ -15506,11 +15345,11 @@
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "iVar2",
+              "detail": "iVar1",
               "group": "copy"
             }
           ],
-          "title": "iVar2",
+          "title": "iVar1",
           "destination": "reading",
           "about": "A local variable in a register."
         }
@@ -18302,7 +18141,7 @@
           }
         }
       },
-      "name": "iVar2",
+      "name": "iVar1",
       "ty": "int32_t",
       "array": null,
       "types": [
@@ -18350,7 +18189,7 @@
           }
         }
       },
-      "name": "iVar3",
+      "name": "iVar2",
       "ty": "int32_t",
       "array": null,
       "types": [
@@ -118650,7 +118489,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uint4",
+                  "text": "clockid",
                   "kind": "type",
                   "said": {
                     "kind": "guess",
@@ -118659,7 +118498,7 @@
                   },
                   "subject": {
                     "type": {
-                      "name": "uint4"
+                      "name": "clockid"
                     }
                   }
                 },
@@ -118670,7 +118509,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -118761,7 +118600,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iVar2",
+                  "text": "iVar1",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -118982,7 +118821,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -119018,7 +118857,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uint4",
+                  "text": "clockid",
                   "kind": "type",
                   "said": {
                     "kind": "guess",
@@ -119027,7 +118866,7 @@
                   },
                   "subject": {
                     "type": {
-                      "name": "uint4"
+                      "name": "clockid"
                     }
                   }
                 },
@@ -119144,7 +118983,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -119239,33 +119078,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(",
-                  "kind": "syntax",
-                  "said": null,
-                  "subject": null
-                },
-                {
-                  "text": "uint8",
-                  "kind": "type",
-                  "said": {
-                    "kind": "guess",
-                    "mark": "○",
-                    "words": "Ghidra's guess (a local's or a cast's type: decomp's reading)"
-                  },
-                  "subject": {
-                    "type": {
-                      "name": "uint8"
-                    }
-                  }
-                },
-                {
-                  "text": ")",
-                  "kind": "syntax",
-                  "said": null,
-                  "subject": null
-                },
-                {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -119298,7 +119111,6 @@
                 }
               ],
               "addresses": [
-                1631,
                 1634
               ]
             },
@@ -119311,7 +119123,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iVar2",
+                  "text": "iVar1",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -119638,7 +119450,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iVar2",
+                  "text": "iVar1",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -119828,7 +119640,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uint4",
+                  "text": "clockid",
                   "kind": "type",
                   "said": {
                     "kind": "guess",
@@ -119837,7 +119649,7 @@
                   },
                   "subject": {
                     "type": {
-                      "name": "uint4"
+                      "name": "clockid"
                     }
                   }
                 },
@@ -119848,7 +119660,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -119891,7 +119703,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iVar2",
+                  "text": "iVar1",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -120160,7 +119972,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -120196,7 +120008,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uint4",
+                  "text": "clockid",
                   "kind": "type",
                   "said": {
                     "kind": "guess",
@@ -120205,7 +120017,7 @@
                   },
                   "subject": {
                     "type": {
-                      "name": "uint4"
+                      "name": "clockid"
                     }
                   }
                 },
@@ -120322,7 +120134,7 @@
                   "subject": null
                 },
                 {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -120364,7 +120176,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iVar2",
+                  "text": "iVar1",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -120417,33 +120229,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(",
-                  "kind": "syntax",
-                  "said": null,
-                  "subject": null
-                },
-                {
-                  "text": "uint8",
-                  "kind": "type",
-                  "said": {
-                    "kind": "guess",
-                    "mark": "○",
-                    "words": "Ghidra's guess (a local's or a cast's type: decomp's reading)"
-                  },
-                  "subject": {
-                    "type": {
-                      "name": "uint8"
-                    }
-                  }
-                },
-                {
-                  "text": ")",
-                  "kind": "syntax",
-                  "said": null,
-                  "subject": null
-                },
-                {
-                  "text": "uVar1",
+                  "text": "mode",
                   "kind": "variable",
                   "said": null,
                   "subject": "temporary"
@@ -120476,7 +120262,6 @@
                 }
               ],
               "addresses": [
-                1631,
                 1634
               ]
             },
@@ -120849,7 +120634,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iVar2",
+                  "text": "iVar1",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -122206,18 +121991,79 @@
             "library": "libSceTiny",
             "function": "pl1SObUN+Jg"
           },
-          "name": "uint4"
+          "name": "clockid"
         },
         {
           "Ok": {
-            "name": "uint4",
-            "shape": "base",
+            "name": "clockid",
+            "shape": "enum",
             "size": 4,
             "fields": [],
             "chain": [],
             "base": null,
-            "values": [],
-            "from": "decomp's own type: nothing we told it, and nothing more is known",
+            "values": [
+              {
+                "name": "CLOCK_REALTIME",
+                "value": 0
+              },
+              {
+                "name": "CLOCK_VIRTUAL",
+                "value": 1
+              },
+              {
+                "name": "CLOCK_PROF",
+                "value": 2
+              },
+              {
+                "name": "CLOCK_MONOTONIC",
+                "value": 4
+              },
+              {
+                "name": "CLOCK_UPTIME",
+                "value": 5
+              },
+              {
+                "name": "CLOCK_UPTIME_PRECISE",
+                "value": 7
+              },
+              {
+                "name": "CLOCK_UPTIME_FAST",
+                "value": 8
+              },
+              {
+                "name": "CLOCK_REALTIME_PRECISE",
+                "value": 9
+              },
+              {
+                "name": "CLOCK_REALTIME_FAST",
+                "value": 10
+              },
+              {
+                "name": "CLOCK_MONOTONIC_PRECISE",
+                "value": 11
+              },
+              {
+                "name": "CLOCK_MONOTONIC_FAST",
+                "value": 12
+              },
+              {
+                "name": "CLOCK_SECOND",
+                "value": 13
+              },
+              {
+                "name": "CLOCK_THREAD_CPUTIME_ID",
+                "value": 14
+              },
+              {
+                "name": "CLOCK_PROCESS_CPUTIME_ID",
+                "value": 15
+              },
+              {
+                "name": "SCE_CLOCK_EXAMPLE",
+                "value": 16
+              }
+            ],
+            "from": "the set clockid (enum, CLOCK_* from FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named), bound to sceTinyTakesMode argument 0 (decision-41)",
             "why": null
           }
         }
@@ -122246,28 +122092,6 @@
             "base": "int4",
             "values": [],
             "from": "C's fixed-width typedef, told decomp under its own name as its core type (ABI-166)",
-            "why": null
-          }
-        }
-      ],
-      [
-        {
-          "function": {
-            "library": "libSceTiny",
-            "function": "pl1SObUN+Jg"
-          },
-          "name": "uint8"
-        },
-        {
-          "Ok": {
-            "name": "uint8",
-            "shape": "base",
-            "size": 8,
-            "fields": [],
-            "chain": [],
-            "base": null,
-            "values": [],
-            "from": "decomp's own type: nothing we told it, and nothing more is known",
             "why": null
           }
         }
@@ -123327,7 +123151,7 @@
                 }
               }
             },
-            "variable": "iVar2",
+            "variable": "iVar1",
             "definitions": [
               {
                 "at": 1634,
@@ -123426,7 +123250,7 @@
                 }
               }
             },
-            "variable": "iVar3",
+            "variable": "iVar2",
             "definitions": [
               {
                 "at": 1646,
@@ -131588,8 +131412,8 @@
               "differs": false
             },
             {
-              "here": "  return (int4)mode * 3 + 1;",
-              "there": "  return (int4)mode * 3 + 1;",
+              "here": "  return mode * 3 + 1;",
+              "there": "  return mode * 3 + 1;",
               "differs": false
             },
             {

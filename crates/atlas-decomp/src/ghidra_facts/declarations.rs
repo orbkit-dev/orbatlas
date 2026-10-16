@@ -24,12 +24,7 @@ pub fn names_prototype(
     structs: &BTreeSet<String>,
     keep: bool,
 ) -> Result<(String, Vec<String>), String> {
-    let enums = Enums {
-        bindings: Vec::new(),
-        names: Vec::new(),
-        commands: BTreeMap::new(),
-        values: BTreeMap::new(),
-    };
+    let enums = Enums::default();
     prototype_line_as(d, name, structs, &enums, keep)
 }
 
@@ -61,12 +56,10 @@ pub(super) fn prototype_line_as(
         substituted.extend(m.substituted);
         Ok(m.text)
     };
-    // ps4-abi ABI-165: a set bound to the return, where it is 4 bytes, as decomp's enums are.
+    // ps4-abi ABI-165: a set bound to the return, where it is as wide as the enum (ATL-90).
     let returns = map(&p.returns)?;
     let returns = match enums.returns(name, &p.returns) {
-        Some(e) if matches!(returns.as_str(), "int4" | "uint4" | "int32_t" | "uint32_t") => {
-            e.to_string()
-        }
+        Some(e) if enums.fits(e, &p.returns) => e.to_string(),
         _ => returns,
     };
     let mut list = Vec::new();

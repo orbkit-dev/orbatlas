@@ -14,6 +14,8 @@
 //! - [`objects`]: the data objects an image exports or imports, named for decomp (ATL-16).
 //! - [`compiler`]: the code the compiler inserted, by its exact pattern, folded in the C (ATL-24).
 //! - [`cells`]: what a global nothing writes points at, shown beside it in the C (ATL-28).
+//! - [`cil`], [`error_codes`]: Sony's error codes by their names, read from the person's store's
+//!   CIL assemblies at run time and shown in the C (ATL-90).
 //! - [`split`]: a local's definitions and uses, a stack slot's ranges, and the C a person's split
 //!   shows (ATL-45).
 //!
@@ -26,10 +28,12 @@
 pub mod addresses;
 pub mod c;
 pub mod cells;
+pub mod cil;
 pub mod compare;
 pub mod compiler;
 pub mod decomp;
 pub mod effects;
+pub mod error_codes;
 pub mod ghidra_facts;
 pub mod listing;
 pub mod objects;

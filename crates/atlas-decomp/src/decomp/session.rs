@@ -55,7 +55,9 @@ impl Session {
         commands: Vec<String>,
         recover: BTreeSet<String>,
     ) -> Session {
-        let (eager, comments) = comments(&commands);
+        let (mut eager, comments) = comments(&commands);
+        // ATL-90: a type is in the saved state the image is loaded from ([`savefile`]).
+        eager.retain(|c| !c.starts_with(atlas_choices::described::TYPE_COMMAND));
         Session {
             symbols: symbols(&image.xml),
             xml: image.xml,
@@ -144,7 +146,7 @@ impl Session {
                         .map_err(|e| Failure::Start(format!("{}: {e}", dir.display())))?;
                     let n = SCRATCH.fetch_add(1, Ordering::Relaxed);
                     let file = dir.join(format!("image-{n}.xml"));
-                    std::fs::write(&file, &self.xml)
+                    std::fs::write(&file, savefile(&self.xml, &self.commands))
                         .map_err(|e| Failure::Start(format!("{}: {e}", file.display())))?;
                     self.file = Some(file.clone());
                     file
@@ -160,7 +162,7 @@ impl Session {
             if let Some(keep) = &decomp.keep_xml {
                 let _ = std::fs::copy(&file, keep);
             }
-            let load = format!("load file {path}");
+            let [load, symbols] = load_commands(&path);
             let out = check(&load, p.run(&load, deadline)?)?;
             if !out.contains("successfully loaded") {
                 return Err(Failure::Unexpected {
@@ -168,6 +170,7 @@ impl Session {
                     output: out,
                 });
             }
+            check(&symbols, p.run(&symbols, deadline)?)?;
             let prelude = self.prelude();
             let (own, callers) = prelude.split_at(prelude.len() - self.eager.len());
             for c in own {

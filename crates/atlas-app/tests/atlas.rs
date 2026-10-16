@@ -405,7 +405,7 @@ fn the_queue_says_what_is_left_of_each_function_by_its_steps() {
     );
 }
 
-/// A local decomp keeps in its temporary space (sceTinyPassesField's `uVar1`, `print
+/// A local decomp keeps in its temporary space (sceTinyPassesField's `mode`, `print
 /// map`'s `u`) is said to be one, and its menu lists Customize with why it cannot be chosen, and
 /// Copy. The control: the register locals of the same function keep their full menu.
 #[test]
@@ -442,12 +442,12 @@ fn a_local_decomp_keeps_in_a_temporary_is_said_to_be_one_and_is_not_named() {
         )
         .expect("a menu")
     };
-    let temporary = tokens("uVar1");
+    let temporary = tokens("mode");
     assert!(temporary.len() > 1, "{temporary:?}");
     for (line, token, subject) in &temporary {
         assert_eq!(Some(Subject::Temporary), *subject);
         let m = menu((*line, *token));
-        assert_eq!("uVar1 · a local decomp keeps in a temporary", m.head);
+        assert_eq!("mode · a local decomp keeps in a temporary", m.head);
         let actions: Vec<Action> = m.items.iter().map(|i| i.action).collect();
         assert_eq!(vec![Action::Customize, Action::Copy], actions);
         assert_eq!(
@@ -457,7 +457,7 @@ fn a_local_decomp_keeps_in_a_temporary_is_said_to_be_one_and_is_not_named() {
         assert_eq!(None, m.items[1].disabled);
     }
     // The control: a register local beside it is a local, its Customize offered.
-    let register = tokens("iVar2");
+    let register = tokens("iVar1");
     assert!(!register.is_empty());
     for (line, token, subject) in register {
         assert!(
@@ -465,7 +465,7 @@ fn a_local_decomp_keeps_in_a_temporary_is_said_to_be_one_and_is_not_named() {
             "{subject:?}"
         );
         let m = menu((line, token));
-        assert!(m.head.starts_with("iVar2 · a local, "), "{}", m.head);
+        assert!(m.head.starts_with("iVar1 · a local, "), "{}", m.head);
         let customize = m
             .items
             .iter()

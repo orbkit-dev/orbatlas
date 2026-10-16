@@ -518,7 +518,7 @@ fn a_temporarys_menu_says_why_it_is_not_named() {
         h.key_press(Key::Enter);
         h.run_steps(5);
     };
-    menu(&mut h, "uVar1");
+    menu(&mut h, "mode");
     assert!(
         h.query_all_by_label_contains("a local decomp keeps in a temporary")
             .next()

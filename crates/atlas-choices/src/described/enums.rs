@@ -5,11 +5,18 @@
 
 use super::*;
 
+/// ATL-90: what begins a command that gives decomp a type its C parser cannot: the rest is the
+/// type's `<type>` element, which atlas-decomp puts in the saved state the image is loaded from. To
+/// decomp itself the command is a comment.
+pub const TYPE_COMMAND: &str = "# type ";
+
 /// The constant sets names/ binds, as decomp's enums (ps4-abi ABI-161): each bound set once per name it is
 /// given, a type's binding under the type's own name (`clockid_t`) unless that is a spelling decomp
-/// knows already (`int32_t`), a parameter's or a field's under the set's. A value decomp's 4-byte
-/// enum cannot hold is left out, and stays a number, as any value the set does not name does.
-#[derive(Debug, Clone)]
+/// knows already (`int32_t`), a parameter's or a field's under the set's. ATL-90: each enum is of
+/// its set's base's size and sign (decision-24), a set of no base an `int`'s, 4 bytes and
+/// signed; a value its size cannot hold is left out, and stays a number, as any value the set
+/// does not name does.
+#[derive(Debug, Clone, Default)]
 pub struct Enums {
     pub bindings: Vec<constant_sets::Binding>,
     /// Binding index → the enum's name.
@@ -18,69 +25,112 @@ pub struct Enums {
     pub commands: BTreeMap<String, (String, String)>,
     /// Enum name → its values as decomp is told them (ATL-23).
     pub values: BTreeMap<String, Vec<(String, i64)>>,
+    /// Enum name → its size in bytes (ATL-90).
+    pub sizes: BTreeMap<String, u64>,
+    /// The enums of a set of flags, whose values decomp may print as an OR of names; any other
+    /// enum's value reads by one name or as its number (ATL-90).
+    pub flags: BTreeSet<String>,
+}
+
+/// The size in bytes and the sign of the enum of a set of `base` (decision-24): the base's, else
+/// an `int`'s.
+pub fn enum_width(base: Option<&str>) -> (u64, bool) {
+    match base.and_then(|b| constant_sets::base_bits(b).map(|bits| (b, bits))) {
+        Some((b, bits)) => (bits / 8, !b.starts_with('u')),
+        None => (4, true),
+    }
+}
+
+/// `value` as an enum of `size` bytes and `signed` holds it, or `None` where it cannot.
+fn held(value: i64, size: u64, signed: bool) -> Option<i64> {
+    let bits = (size * 8) as u32;
+    if bits >= 64 {
+        return Some(value);
+    }
+    let (min, max) = if signed {
+        (-(1i64 << (bits - 1)), (1i64 << (bits - 1)) - 1)
+    } else {
+        (0, (1i64 << bits) - 1)
+    };
+    // A value written as the bit pattern of a signed one (`0xffffffff` of an `int32_t`) is held
+    // as that one, and the other way round.
+    let pattern = (1i64 << bits) - 1;
+    if (min..=max).contains(&value) {
+        Some(value)
+    } else if signed && (0..=pattern).contains(&value) {
+        Some(value - (1i64 << bits))
+    } else if !signed && (-(1i64 << (bits - 1))..0).contains(&value) {
+        Some(value + (1i64 << bits))
+    } else {
+        None
+    }
+}
+
+/// The `<type>` element of the enum `name`, of `size` bytes and `signed`, with `members`; its id
+/// a hash of its name, as decomp's own `parse line enum` gives one.
+fn type_element(name: &str, size: u64, signed: bool, members: &[(String, i64)]) -> String {
+    let mut id: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in name.bytes() {
+        id = (id ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    // decomp's ids of named types keep the top bit clear.
+    id &= 0x7fff_ffff_ffff_ffff;
+    let meta = if signed { "enum_int" } else { "enum_uint" };
+    let mut out =
+        format!("<type name=\"{name}\" size=\"{size}\" metatype=\"{meta}\" id=\"{id:#x}\">");
+    for (m, v) in members {
+        out.push_str(&format!("<val name=\"{m}\" value=\"{v}\"/>"));
+    }
+    out.push_str("</type>");
+    out
 }
 
 impl Enums {
     pub fn of(libraries: &[Library], families: &dyn atlas_external::constants::Families) -> Enums {
-        let mut out = Enums {
-            bindings: Vec::new(),
-            names: Vec::new(),
-            commands: BTreeMap::new(),
-            values: BTreeMap::new(),
-        };
+        let mut out = Enums::default();
         for lib in libraries {
             let sets = constant_sets::sets(lib.names, families);
-            // decision-24: a set is a type, its own name bound to it; decomp's enum is 4 bytes,
-            // so a set of another base is told under its own name as a typedef of its base
-            // instead ([`Told::of`]).
+            // decision-24: a set is a type, its own name bound to it, of its base's size.
             let bases = constant_sets::bases(lib.names);
             for b in constant_sets::with_own_types(lib.names) {
                 let Some((set, _)) = sets.iter().find(|(s, _)| s.name == b.set) else {
                     continue;
                 };
-                let bits = bases
-                    .get(&set.name)
-                    .and_then(|b| constant_sets::base_bits(b));
-                let own = b.target == constant_sets::Target::Type(set.name.clone());
-                if own && bits.is_some_and(|b| b != 32) {
-                    continue;
-                }
+                let (size, signed) = enum_width(bases.get(&set.name).map(String::as_str));
                 let name = match &b.target {
                     constant_sets::Target::Type(t) if usable_name(t, &BTreeSet::new()) => t.clone(),
                     _ => set.name.clone(),
                 };
-                // decomp refuses an enum two of whose names share a value (FreeBSD's O_FSYNC and
-                // O_SYNC), and with it every command after: a value is told by its first name.
+                // A value is told once, by its first name: decomp's enum names each value once.
                 let mut seen = BTreeSet::new();
-                let told: Vec<&constant_sets::Member> = set
+                let told: Vec<(String, i64)> = set
                     .members
                     .iter()
-                    .filter(|m| {
-                        let v = u32::try_from(m.value)
-                            .ok()
-                            .or_else(|| i32::try_from(m.value).ok().map(|v| v as u32));
-                        v.is_some_and(|v| seen.insert(v))
-                    })
-                    .collect();
-                let members: Vec<String> = told
-                    .iter()
                     .filter_map(|m| {
-                        let v = u32::try_from(m.value)
-                            .ok()
-                            .or_else(|| i32::try_from(m.value).ok().map(|v| v as u32))?;
-                        Some(format!("{} = {v}", m.name))
+                        let v = held(m.value, size, signed)?;
+                        seen.insert(v).then(|| (m.name.clone(), v))
                     })
+                    .filter(|(n, _)| crate::names::is_c_identifier(n))
                     .collect();
-                if members.is_empty() || !usable_name(&name, &BTreeSet::new()) {
+                if told.is_empty() || !usable_name(&name, &BTreeSet::new()) {
                     continue;
                 }
                 if !out.commands.contains_key(&name) {
-                    let told = told.iter().map(|m| (m.name.clone(), m.value)).collect();
-                    out.values.insert(name.clone(), told);
+                    let values = set
+                        .members
+                        .iter()
+                        .filter(|m| told.iter().any(|(n, _)| *n == m.name))
+                        .map(|m| (m.name.clone(), m.value))
+                        .collect();
+                    out.values.insert(name.clone(), values);
+                    out.sizes.insert(name.clone(), size);
+                    if set.kind == "flags" {
+                        out.flags.insert(name.clone());
+                    }
                 }
                 out.commands.entry(name.clone()).or_insert_with(|| {
                     (
-                        format!("parse line enum {name} {{ {} }};", members.join(", ")),
+                        format!("{TYPE_COMMAND}{}", type_element(&name, size, signed, &told)),
                         format!(
                             "the set {} ({}, {}), bound to {} (decision-41)",
                             set.name,
@@ -95,6 +145,13 @@ impl Enums {
             }
         }
         out
+    }
+
+    /// Whether the enum `name` is as wide as `spelling`, a C type (ATL-90): what a return of
+    /// that type may be given it as.
+    pub fn fits(&self, name: &str, spelling: &str) -> bool {
+        let bytes = atlas_shared::types::type_size(spelling, &BTreeMap::new());
+        bytes.is_some() && self.sizes.get(name).copied() == bytes
     }
 
     /// The enum argument `position` of `function`, spelled `ty`, is given: its own binding's, else
@@ -203,9 +260,15 @@ mod tests {
             }],
             &NoFamily,
         );
-        assert_eq!(
-            "parse line enum oflags { O_RDONLY = 0, O_FSYNC = 128, O_CREAT = 512 };",
-            e.commands["oflags"].0
+        let command = &e.commands["oflags"].0;
+        assert!(
+            command.starts_with(
+                "# type <type name=\"oflags\" size=\"4\" metatype=\"enum_int\" id=\"0x"
+            ) && command.ends_with(
+                "<val name=\"O_RDONLY\" value=\"0\"/><val name=\"O_FSYNC\" value=\"128\"/>\
+                     <val name=\"O_CREAT\" value=\"512\"/></type>"
+            ),
+            "{command}"
         );
         assert_eq!(
             vec![
@@ -215,5 +278,52 @@ mod tests {
             ],
             e.values["oflags"]
         );
+    }
+
+    /// ATL-90: a set is told as an enum of its base's size and sign (decision-24): a `uint16_t`
+    /// set an unsigned enum of 2 bytes, a value of it 2 bytes cannot hold left out, a flags set
+    /// kept apart from an enum. The control: a set of no base is an `int`'s, 4 bytes and signed.
+    #[test]
+    fn a_set_is_an_enum_of_its_bases_size() {
+        let doc = serde_json::json!({
+            "constants": [
+                {"set": "SceTinyMode", "kind": "enum", "base": "uint16_t", "values": [
+                    {"value": 1, "name": "SCE_TINY_MODE_ONE"},
+                    {"value": 0x10000, "name": "SCE_TINY_MODE_TOO_WIDE"},
+                ]},
+                {"set": "SceTinyFlags", "kind": "flags", "base": "int64_t", "values": [
+                    {"value": 1, "name": "SCE_TINY_FLAG_A"},
+                ]},
+                {"set": "tiny_any", "kind": "enum", "values": [
+                    {"value": -1, "name": "TINY_ANY_NONE"},
+                ]},
+            ],
+        });
+        let names = doc.as_object().expect("an object");
+        let measured = serde_json::json!({});
+        let e = Enums::of(
+            &[Library {
+                measured: &measured,
+                names,
+            }],
+            &NoFamily,
+        );
+        let mode = &e.commands["SceTinyMode"].0;
+        assert!(mode.contains("size=\"2\" metatype=\"enum_uint\""), "{mode}");
+        assert!(
+            mode.contains("SCE_TINY_MODE_ONE") && !mode.contains("TOO_WIDE"),
+            "{mode}"
+        );
+        assert_eq!(Some(&2), e.sizes.get("SceTinyMode"));
+        let flags = &e.commands["SceTinyFlags"].0;
+        assert!(
+            flags.contains("size=\"8\" metatype=\"enum_int\""),
+            "{flags}"
+        );
+        assert!(e.flags.contains("SceTinyFlags") && !e.flags.contains("SceTinyMode"));
+        let any = &e.commands["tiny_any"].0;
+        assert!(any.contains("size=\"4\" metatype=\"enum_int\""), "{any}");
+        assert!(any.contains("value=\"-1\""), "{any}");
+        assert!(e.fits("SceTinyMode", "uint16_t") && !e.fits("SceTinyMode", "int32_t"));
     }
 }

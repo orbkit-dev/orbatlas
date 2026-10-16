@@ -1274,6 +1274,37 @@ pub fn build_readings(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What named.c publishes (ATL-90).
+pub const NAMED_EXPORTS: &[&str] = &[
+    "sceNamedGetStatus",
+    "sceNamedWait",
+    "sceNamedFlags",
+    "sceNamedFail",
+];
+
+/// What named.c imports from libkernel by NID (ATL-90): a function nothing declares.
+pub const NAMED_IMPORTS: &[&str] = &["sceNamedReport"];
+
+/// named.c built into `<out>/named.oelf`: module libSceNamed, whose constants a set or an error
+/// code names (ATL-90).
+pub fn build_named(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "named.c",
+            stem: "named",
+            module: "libSceNamed",
+            exports: NAMED_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// What cells.c publishes (ATL-28).
 pub const CELLS_EXPORTS: &[&str] = &[
     "sceCellsTwice",

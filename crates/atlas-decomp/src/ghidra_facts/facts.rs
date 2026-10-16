@@ -79,6 +79,13 @@ pub fn facts_annotated(
         .iter()
         .map(|(name, (_, words))| (name.clone(), words.clone()))
         .collect();
+    for (name, values) in &told.enums.values {
+        if !told.enums.flags.contains(name) {
+            for (member, value) in values {
+                out.unflagged.insert(member.clone(), (name.clone(), *value));
+            }
+        }
+    }
     out.structures = told.structures.clone();
     out.sized = told.sized.clone();
     let structs = told.structs.clone();

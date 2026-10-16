@@ -241,8 +241,10 @@ fn names_for_tiny(o_type: &str, more: Vec<Value>) -> Map<String, Value> {
 /// decomp over `xml`: `commands` after the load, then each of `functions` decompiled; its output.
 fn decomp(g: &Decomp, dir: &Path, xml: &str, commands: &[String], functions: &[&str]) -> String {
     let path = dir.join("image.xml");
-    std::fs::write(&path, xml).expect("the XML");
-    let mut script = format!("load file {}\noption readonly on\n", path.display());
+    // ATL-90: as the driver loads it, the types the commands give in its saved state.
+    std::fs::write(&path, atlas_decomp::decomp::savefile(xml, commands)).expect("the XML");
+    let mut script = atlas_decomp::decomp::load_commands(&path.display().to_string()).join("\n");
+    script.push_str("\noption readonly on\n");
     for c in commands {
         script.push_str(c);
         script.push('\n');
@@ -1126,10 +1128,10 @@ fn a_bound_set_names_the_constant_a_caller_passes_and_without_it_the_number_stay
     let enum_line = f
         .commands
         .iter()
-        .find(|c| c.starts_with("parse line enum clockid_t {"))
+        .find(|c| c.starts_with("# type <type name=\"clockid_t\""))
         .unwrap_or_else(|| panic!("{:#?}", f.commands));
     assert!(
-        enum_line.contains("CLOCK_PROCESS_CPUTIME_ID = 15"),
+        enum_line.contains("<val name=\"CLOCK_PROCESS_CPUTIME_ID\" value=\"15\"/>"),
         "{enum_line}"
     );
     let caller = &c["sceTinyProcessTime"];
@@ -1145,7 +1147,10 @@ fn a_bound_set_names_the_constant_a_caller_passes_and_without_it_the_number_stay
 
     // The control: no binding, no enum, the number.
     let (f, c) = c_of(&clock_names(false));
-    assert!(!f.commands.iter().any(|c| c.starts_with("parse line enum")));
+    assert!(!f
+        .commands
+        .iter()
+        .any(|c| c.starts_with(atlas_choices::described::TYPE_COMMAND)));
     let caller = &c["sceTinyProcessTime"];
     assert!(!caller.contains("CLOCK_"), "{caller}");
     assert!(caller.contains("0xf"), "{caller}");
