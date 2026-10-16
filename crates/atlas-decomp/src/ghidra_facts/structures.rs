@@ -12,7 +12,18 @@ pub fn global_commands(
     global: &atlas_choices::annotations::Global,
     facts: &Facts,
 ) -> Result<Vec<String>, String> {
-    let (structs, aligns, _) = sized(facts);
+    global_commands_among(global, facts, &BTreeSet::new())
+}
+
+/// [`global_commands`], `sent` naming the image's own structures decomp is told before it (as
+/// [`told_names`] names them): a pointer to one is told a pointer to it (owner, 2026-10-16).
+pub fn global_commands_among(
+    global: &atlas_choices::annotations::Global,
+    facts: &Facts,
+    sent: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let (mut structs, aligns, _) = sized(facts);
+    structs.extend(sent.iter().cloned());
     if !usable_name(&global.name, &structs) {
         return Err(format!(
             "{} is no name decomp can give a symbol",
@@ -73,6 +84,35 @@ pub fn global_commands(
         )),
         None => Err(refused),
     }
+}
+
+/// A person's scalar global as decomp is told it ([`global_commands`]), and what is said of it: a
+/// type decomp is not told (a structure not defined, a name no header gives, a size that is not the
+/// variable's) leaves it named all the same (owner, 2026-10-16), told a word of its size, the note
+/// saying which type is not applied and why. Refused only where no word of its size names it.
+pub fn told_scalar(
+    global: &atlas_choices::annotations::Global,
+    facts: &Facts,
+    sent: &BTreeSet<String>,
+) -> Result<(Vec<String>, Option<String>), String> {
+    let why = match global_commands_among(global, facts, sent) {
+        Ok(commands) => return Ok((commands, None)),
+        Err(why) => why,
+    };
+    let Some(ty) = global.ty.as_deref().filter(|_| global.scalar) else {
+        return Err(why);
+    };
+    let word =
+        atlas_choices::annotations::Global::scalar(&global.name, global.at, global.size, None);
+    let commands = global_commands(&word, facts).map_err(|_| why.clone())?;
+    Ok((
+        commands,
+        Some(format!(
+            "not applied: the type of {}: {ty}: {why}; decomp is told {} as xunknown{}, a word of \
+             its {} bytes, so the C names it",
+            global.name, global.name, global.size, global.size
+        )),
+    ))
 }
 
 /// The name decomp is told each image structure of annotations/ by (ATL-40): its own, or
@@ -165,6 +205,17 @@ pub fn instance_command(
     ))
 }
 
+/// The size an image structure is told decomp at: its own; for one with no size yet (a structure a
+/// global points to, owner 2026-10-16), as far as its fields reach rounded up to 8 bytes, which no
+/// alignment of its fields rounds further (none with no field: nothing is told of it).
+pub fn told_size(s: &atlas_choices::annotations::ImageStructure) -> Option<u64> {
+    match (s.sized, s.size) {
+        (true, n) => Some(n),
+        (false, 0) => None,
+        (false, n) => Some(n.div_ceil(8) * 8),
+    }
+}
+
 /// The command that gives decomp an image structure of annotations/ (ps4-abi ABI-166, ATL-40): a type
 /// of the image, laid out as a names/ structure is ([`layout_line`]), at no address, under the
 /// name `told` gives it ([`told_names`]). Or why it is not sent.
@@ -180,7 +231,7 @@ pub fn image_structure_command(
     }
     let fields = told_fields(s, told);
     let refs: Vec<&Value> = fields.iter().collect();
-    layout_line(name, &refs, Some(s.size), &structs, &aligns, &sizes).map(|(line, _, _)| line)
+    layout_line(name, &refs, told_size(s), &structs, &aligns, &sizes).map(|(line, _, _)| line)
 }
 
 /// An image structure of annotations/ as decomp is told it ([`image_structure_command`]), what it
@@ -200,7 +251,7 @@ pub fn image_structure_described(
     let fields = told_fields(s, told);
     let refs: Vec<&Value> = fields.iter().collect();
     let (_, _, size, members) =
-        layout_of(name, &refs, Some(s.size), &structs, &aligns, &sizes).ok()?;
+        layout_of(name, &refs, told_size(s), &structs, &aligns, &sizes).ok()?;
     Some(Described {
         name: name.clone(),
         shape: Shape::Structure { size, members },
@@ -293,6 +344,7 @@ mod tests {
             structures: vec![ImageStructure {
                 name: "MibCache".into(),
                 size: 0x38,
+                sized: true,
                 fields: Vec::new(),
             }],
             globals: vec![
@@ -398,5 +450,100 @@ mod tests {
         );
         let control = global_commands(&pointer("ImplState"), &facts).expect_err("no pointer");
         assert!(control.contains("only a header can give"), "{control}");
+    }
+
+    /// A global named by a person reaches decomp with its name whatever its type (owner,
+    /// 2026-10-16): a type decomp is not told (a structure removed, a name no header gives) leaves
+    /// it told a word of its size, said in a note that names the type and why. The controls: a
+    /// type decomp knows is told as that type with no note, a pointer to a structure not defined
+    /// yet still as `void *`, and a size no word has is still refused.
+    #[test]
+    fn a_scalar_of_a_type_decomp_is_not_told_keeps_its_name() {
+        let typed = |size, ty: &str| {
+            atlas_choices::annotations::Global::scalar("g_context", 0xc070, size, Some(ty.into()))
+        };
+        let facts = Facts::default();
+        let (commands, note) = told_scalar(&typed(8, "SceTinyContext"), &facts, &BTreeSet::new())
+            .expect("named all the same");
+        assert_eq!(
+            vec!["map addr r0xc070 xunknown8 g_context".to_string()],
+            commands
+        );
+        let note = note.expect("said");
+        assert!(
+            note.starts_with("not applied: the type of g_context: SceTinyContext: ")
+                && note.contains("only a header can give")
+                && note.contains("xunknown8, a word of its 8 bytes"),
+            "{note}"
+        );
+        // Controls.
+        assert_eq!(
+            Ok((
+                vec!["map addr r0xc070 uint32_t g_context".to_string()],
+                None
+            )),
+            told_scalar(&typed(4, "uint32_t"), &facts, &BTreeSet::new())
+        );
+        assert_eq!(
+            Ok((vec!["map addr r0xc070 void *g_context".to_string()], None)),
+            told_scalar(
+                &typed(8, "struct SceTinyContext *"),
+                &facts,
+                &BTreeSet::new()
+            )
+        );
+        let refused = told_scalar(&typed(12, "SceTinyContext"), &facts, &BTreeSet::new())
+            .expect_err("no word");
+        assert!(refused.contains("only a header can give"), "{refused}");
+    }
+
+    /// A structure a global points to, with no size yet (owner, 2026-10-16), is told decomp as far
+    /// as its fields reach rounded up to 8 bytes, and a pointer to it as a pointer to it. The
+    /// controls: with no field nothing is told of it (and the pointer stays `void *`), and a
+    /// structure with its size is told at that size.
+    #[test]
+    fn a_structure_with_no_size_is_told_as_far_as_its_fields_reach() {
+        let s = |sized: bool, size: u64, fields: Vec<GlobalField>| ImageStructure {
+            name: "SceTinyContext".into(),
+            size,
+            sized,
+            fields,
+        };
+        let field = GlobalField {
+            offset: 0xd8,
+            size: 1,
+            name: "text_mode".into(),
+            ty: None,
+        };
+        assert_eq!(Some(0xe0), told_size(&s(false, 0xd9, vec![field.clone()])));
+        assert_eq!(
+            None,
+            told_size(&s(false, 0, Vec::new())),
+            "control: nothing"
+        );
+        assert_eq!(
+            Some(0xd9),
+            told_size(&s(true, 0xd9, vec![field])),
+            "control: its own"
+        );
+        let pointer = atlas_choices::annotations::Global::scalar(
+            "g_context",
+            0xc070,
+            8,
+            Some("struct SceTinyContext *".into()),
+        );
+        let sent: BTreeSet<String> = ["SceTinyContext".to_string()].into();
+        assert_eq!(
+            Ok((
+                vec!["map addr r0xc070 SceTinyContext *g_context".to_string()],
+                None
+            )),
+            told_scalar(&pointer, &Facts::default(), &sent)
+        );
+        assert_eq!(
+            Ok((vec!["map addr r0xc070 void *g_context".to_string()], None)),
+            told_scalar(&pointer, &Facts::default(), &BTreeSet::new()),
+            "control: not sent"
+        );
     }
 }

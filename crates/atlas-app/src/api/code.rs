@@ -352,6 +352,7 @@ fn action(a: &str) -> Result<Action, String> {
         "take" => Action::Take,
         "split" => Action::Split,
         "split_here" => Action::SplitHere,
+        "field_of" => Action::FieldOf,
         other => {
             return Err(format!(
                 "an action the menu has and atlas-api lacks: {other}"
@@ -406,6 +407,22 @@ pub fn menu(
                         .next()
                         .map(|(address, n)| label_take(function, *address, n))
                         .ok_or("a Take with no name proposed")?,
+                }),
+                // Owner, 2026-10-16: the field the code reads through a pointer, to be named.
+                Action::FieldOf => m.field_of.as_ref().map(|f| atlas_api::Edit::Restructure {
+                    function: function.clone(),
+                    structure: f.structure.clone(),
+                    change: atlas_api::StructureChange::Field {
+                        offset: f.offset,
+                        size: f.width,
+                        name: String::new(),
+                        ty: None,
+                        source: Source::Reading {
+                            corpus: None,
+                            image: f.image.clone(),
+                            at: format!("{:#x}", f.at),
+                        },
+                    },
                 }),
                 _ => None,
             };

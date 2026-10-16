@@ -84564,6 +84564,30 @@
     ],
     [
       {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65592,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyHandleState *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        },
+        "structure": {
+          "name": "TinyHandleState"
+        }
+      },
+      {
+        "Ok": "atlas_variable at 0x10038: one value, struct TinyHandleState *, in annotations/; TinyHandleState made, a structure of this image it points to, no field yet, its size not known until its fields say"
+      }
+    ],
+    [
+      {
         "edit": "image_structure",
         "function": {
           "library": "libSceTiny",
@@ -84793,6 +84817,30 @@
       },
       {
         "Ok": "atlas_variable at 0x10068: one value, struct TinyPair *, in annotations/"
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65640,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyHandleState *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10050"
+        },
+        "structure": {
+          "name": "TinyHandleState"
+        }
+      },
+      {
+        "Ok": "atlas_variable at 0x10068: one value, struct TinyHandleState *, in annotations/; TinyHandleState made, a structure of this image it points to, no field yet, its size not known until its fields say"
       }
     ],
     [
@@ -87863,6 +87911,27 @@
             "why": "access-across-the-range: the 4-byte read at 0x10030 (instruction 0x8fa) runs across an edge of [0x10030, 0x10031): the scalar atlas_variable is 1 byte, and a value holds each access to it whole"
           }
         }
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 4,
+        "name": "atlas_variable",
+        "ty": "TinyHandle",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Ok": "atlas_variable at 0x10030: one value, TinyHandle, in annotations/; the decompiler is told no type TinyHandle (no structure of this image, no header, no set lays it out), so the C reads atlas_variable as a word of its 4 bytes: a pointer to a structure not defined yet is `struct TinyHandle *`, or define TinyHandle as a structure"
       }
     ],
     [
@@ -91629,6 +91698,44 @@
     ],
     [
       {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65592,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyHandleState *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        },
+        "structure": {
+          "name": "TinyHandleState"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10038 at",
+              "annotations.globals 0x10038 name",
+              "annotations.globals 0x10038 size",
+              "annotations.globals 0x10038 sources",
+              "annotations.globals 0x10038 type",
+              "annotations.structures TinyHandleState name",
+              "annotations.structures TinyHandleState sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
         "edit": "image_structure",
         "function": {
           "library": "libSceTiny",
@@ -91913,6 +92020,44 @@
               "annotations.globals 0x10068 size",
               "annotations.globals 0x10068 sources",
               "annotations.globals 0x10068 type"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng"
+        },
+        "at": 65640,
+        "size": 8,
+        "name": "atlas_variable",
+        "ty": "struct TinyHandleState *",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10050"
+        },
+        "structure": {
+          "name": "TinyHandleState"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10068 at",
+              "annotations.globals 0x10068 name",
+              "annotations.globals 0x10068 size",
+              "annotations.globals 0x10068 sources",
+              "annotations.globals 0x10068 type",
+              "annotations.structures TinyHandleState name",
+              "annotations.structures TinyHandleState sources"
             ]
           }
         ]
@@ -95288,6 +95433,39 @@
               "annotations.globals 0x10030 name",
               "annotations.globals 0x10030 size",
               "annotations.globals 0x10030 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_variable",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 4,
+        "name": "atlas_variable",
+        "ty": "TinyHandle",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10030 at",
+              "annotations.globals 0x10030 name",
+              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 sources",
+              "annotations.globals 0x10030 type"
             ]
           }
         ]
@@ -400387,6 +400565,56 @@
             "why": null
           }
         }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "daSK3+x2RDQ"
+          },
+          "name": "TinyHandle"
+        },
+        {
+          "Ok": {
+            "name": "TinyHandle",
+            "shape": "unknown",
+            "size": null,
+            "fields": [],
+            "chain": [],
+            "base": null,
+            "values": [],
+            "from": "nothing the decompiler was told describes `TinyHandle`: it is its own reading, and no layout or size is known",
+            "why": null
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "daSK3+x2RDQ"
+          },
+          "name": "uint8_t"
+        },
+        {
+          "Ok": {
+            "name": "uint8_t",
+            "shape": "typedef",
+            "size": 1,
+            "fields": [],
+            "chain": [
+              {
+                "name": "uint8_t",
+                "to": "uint1",
+                "from": "C's fixed-width typedef, told decomp under its own name as its core type (ABI-166)"
+              }
+            ],
+            "base": "uint1",
+            "values": [],
+            "from": "C's fixed-width typedef, told decomp under its own name as its core type (ABI-166)",
+            "why": null
+          }
+        }
       ]
     ],
     "summaries": [
@@ -408321,6 +408549,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "fRXxGGDh09A"
           },
           "spelling": "TinyPair"
@@ -408423,6 +408663,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fRXxGGDh09A"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -408537,6 +408789,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "MJ0kZzetO8g"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "pl1SObUN+Jg"
           },
           "spelling": "TinyPair"
@@ -408639,6 +408903,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "pl1SObUN+Jg"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -408753,6 +409029,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "6RLHf-iTGKM"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "6omtaPcmRII"
           },
           "spelling": "TinyPair"
@@ -408855,6 +409143,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "6omtaPcmRII"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -408969,6 +409269,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "A8cHHZjjV1k"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "QL1emo7cbhc"
           },
           "spelling": "TinyPair"
@@ -409071,6 +409383,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "QL1emo7cbhc"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -409185,6 +409509,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "Rq1xxsMuDjE"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "TfhEONtxobc"
           },
           "spelling": "TinyPair"
@@ -409287,6 +409623,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "TfhEONtxobc"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -409401,6 +409749,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "WB66evu8bsU"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "Z4QosVuAsA0"
           },
           "spelling": "TinyPair"
@@ -409503,6 +409863,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Z4QosVuAsA0"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -409617,6 +409989,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "eLdDw6l0-bU"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "lLMT9vJAck0"
           },
           "spelling": "TinyPair"
@@ -409719,6 +410103,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ],
       [
@@ -409833,6 +410229,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "1VW3SlNoMFo"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "E3Rp6g2v5Mw"
           },
           "spelling": "TinyPair"
@@ -409941,6 +410349,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "E3Rp6g2v5Mw"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "N9l1zhDrtjs"
           },
           "spelling": "TinyPair"
@@ -410049,6 +410469,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "N9l1zhDrtjs"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "NQu40oVObbY"
           },
           "spelling": "TinyPair"
@@ -410157,6 +410589,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "NQu40oVObbY"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "VGUlPSE6xJA"
           },
           "spelling": "TinyPair"
@@ -410265,6 +410709,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "VGUlPSE6xJA"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "gQkZ4joSvXk"
           },
           "spelling": "TinyPair"
@@ -410373,6 +410829,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "gQkZ4joSvXk"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "lk0q4r+hjVM"
           },
           "spelling": "TinyPair"
@@ -410481,6 +410949,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "lk0q4r+hjVM"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
           "spelling": "TinyPair"
@@ -410589,6 +411069,18 @@
         {
           "function": {
             "library": "libSceTiny",
+            "function": "wuCroIGjt2g"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
             "function": "y8KQ-PJxzxI"
           },
           "spelling": "TinyPair"
@@ -410691,6 +411183,18 @@
         },
         {
           "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "y8KQ-PJxzxI"
+          },
+          "spelling": "TinyHandle"
+        },
+        {
+          "Ok": null
         }
       ]
     ]

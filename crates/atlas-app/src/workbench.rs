@@ -540,6 +540,23 @@ pub struct TokenMenu {
     /// What it is, in a sentence (ATL-55.7).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub about: String,
+    /// For a pointer a line reads or writes through at an offset (owner, 2026-10-16): the field
+    /// of the structure it points to its `field_of` item names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_of: Option<FieldThrough>,
+}
+
+/// A field of the structure a global points to, as a line of the C reads or writes it through
+/// the global: the structure, the offset and width the code gives, the instruction and the image
+/// it is read in; and why it cannot be named here, where a field of the structure has those bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FieldThrough {
+    pub structure: String,
+    pub offset: u64,
+    pub width: u64,
+    pub at: u64,
+    pub image: String,
+    pub taken: Option<String>,
 }
 
 /// One thing a token offers: what the page does for it (`customize`, `value`, `uses`, `copy`,

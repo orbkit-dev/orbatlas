@@ -560,15 +560,23 @@ pub fn given(
     }
     for g in &a.globals {
         let commands = if g.scalar {
-            ghidra_facts::global_commands(g, facts)
+            // Its type as decomp is told the image's structures (`struct X *` a pointer to X).
+            let mut told_g = g.clone();
+            told_g.ty =
+                g.ty.as_deref()
+                    .map(|t| ghidra_facts::told_spelling(t, &told));
+            ghidra_facts::told_scalar(&told_g, facts, &structs)
         } else {
-            ghidra_facts::instance_command(g, &told, &structs).map(|c| vec![c])
+            ghidra_facts::instance_command(g, &told, &structs).map(|c| (vec![c], None))
         };
         match commands {
-            Ok(commands) => laid.push(Laid {
-                structure: g.name.clone(),
-                commands,
-            }),
+            Ok((commands, note)) => {
+                notes.extend(note);
+                laid.push(Laid {
+                    structure: g.name.clone(),
+                    commands,
+                });
+            }
             Err(why) => notes.push(format!("not applied: {}: {why}", g.name)),
         }
     }

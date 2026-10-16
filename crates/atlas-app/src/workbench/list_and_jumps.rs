@@ -558,6 +558,21 @@ impl Workbench {
             count: None,
         };
         let copy = |text: &str| item("copy", "Copy", text.to_string(), "c");
+        // Owner, 2026-10-16: a field of what a pointer points to, named where the code reads it.
+        let field_item = |f: &crate::workbench::FieldThrough| MenuItem {
+            disabled: f.taken.clone(),
+            ..item(
+                "field_of",
+                &format!("Name this field of {}…", f.structure),
+                format!(
+                    "+{:#x}, {} byte{}, as the code reads it",
+                    f.offset,
+                    f.width,
+                    if f.width == 1 { "" } else { "s" }
+                ),
+                "",
+            )
+        };
         // ATL-39: Name it, and a Take for each name proposed, of the unexported function at
         // `address`; the names taken, in their order.
         let name_items =
@@ -629,6 +644,7 @@ impl Workbench {
                 named: Vec::new(),
                 destination: None,
                 about: String::new(),
+                field_of: None,
             };
         let call_menu =
             |(head, items, named): (String, Vec<MenuItem>, Vec<(u64, InternalName)>)| {
@@ -741,8 +757,16 @@ impl Workbench {
                             "u",
                         )
                     });
-                    items.push(copy(&t.text));
                     let ty = declared_type(&c, &t.text);
+                    // Owner, 2026-10-16: a local decomp declares a pointer to a structure of the
+                    // image names a field of it where the line reads through it, as the global.
+                    let field_of = ty
+                        .as_deref()
+                        .and_then(|d| self.field_through_local(shown, l, token, d));
+                    if let Some(f) = &field_of {
+                        items.push(field_item(f));
+                    }
+                    items.push(copy(&t.text));
                     let target = Target::LocalSource {
                         function: c.address,
                         storage,
@@ -780,6 +804,7 @@ impl Workbench {
                         about.push_str(&format!(" It holds {values} different values in turn."));
                     }
                     let mut m = menu("local", head, items, Some(local));
+                    m.field_of = field_of;
                     m.destination = Some("reading");
                     m.about = about;
                     return Ok(m);
@@ -837,10 +862,19 @@ impl Workbench {
                             .iter()
                             .map(|n| item("take", &n.label(), n.fact.clone(), "")),
                     );
+                    // Owner, 2026-10-16: a field of the structure it points to, where the line
+                    // reads or writes through it at an offset.
+                    let field_of = t
+                        .global
+                        .and_then(|a| self.field_through(shown, l, token, a));
+                    if let Some(f) = &field_of {
+                        items.push(field_item(f));
+                    }
                     items.push(copy(&t.text));
                     let object = matches!(&t.said, Some(atlas_decomp::c::Said::Object { .. }));
                     let mut m = menu("global", head, items, None);
                     m.takes = takes;
+                    m.field_of = field_of;
                     // ATL-55.7: a global by its address; an object exported or imported goes to the
                     // header by its NID, any other datum is read only.
                     if let Some(address) = t.global {

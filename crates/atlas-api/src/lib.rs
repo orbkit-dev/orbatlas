@@ -294,6 +294,10 @@ pub enum Action {
     Split,
     /// ATL-45: the value the token prints made a variable of its own from there on, or why not.
     SplitHere,
+    /// A field of the structure a global points to named where the code reads or writes through
+    /// the global at an offset (owner, 2026-10-16): the item's edit is the field, its offset and
+    /// width read from the code, its source the instruction; the name and type are the person's.
+    FieldOf,
 }
 
 /// The fixed group of a token menu an item is drawn in (docs/ui/redesign.md, board `Menus`,
@@ -326,7 +330,8 @@ impl MenuGroup {
             | Action::Global
             | Action::Take
             | Action::Split
-            | Action::SplitHere => MenuGroup::Name,
+            | Action::SplitHere
+            | Action::FieldOf => MenuGroup::Name,
             Action::Uses | Action::Card | Action::Follow => MenuGroup::Go,
             Action::Copy => MenuGroup::Copy,
         }
@@ -874,7 +879,9 @@ pub enum Edit {
     /// (`None`: no type; a pointer, `struct T *`, to a structure named or not yet defined) in one
     /// edit, both backed by `source`: a new one, the one there renamed or retyped, or an instance
     /// of a structure there made one value (its structure kept). An empty name takes away whatever
-    /// global is named at `at`, its bytes unnamed again.
+    /// global is named at `at`, its bytes unnamed again. With `structure` (owner, 2026-10-16), the
+    /// structure it points to is made in the same edit, a structure of the image with no instance
+    /// and no field, and the variable typed a pointer to it (`struct <name> *`).
     GlobalVariable {
         function: FunctionId,
         at: u64,
@@ -883,6 +890,8 @@ pub enum Edit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ty: Option<String>,
         source: Source,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        structure: Option<NewStructure>,
     },
     /// A data object the image exports (`library` `None`) or imports from `library`, by its NID:
     /// its name and its type (none: no type), in names/ (ATL-16), both backed by `source`. An

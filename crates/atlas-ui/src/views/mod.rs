@@ -7,6 +7,7 @@ pub mod constants;
 pub mod customize;
 pub mod evidence;
 pub mod family_panel;
+pub mod field_of;
 pub mod firmware;
 pub mod function;
 pub mod functions;

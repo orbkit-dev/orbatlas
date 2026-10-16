@@ -14,6 +14,7 @@ use atlas_api::{
 };
 
 use super::customize::Outcome;
+use crate::components::pointer_type::Asked;
 use crate::components::SourceChoice;
 use crate::LineAt;
 
@@ -55,6 +56,10 @@ pub struct GlobalDialog {
     pub range_open: bool,
     /// Every measured access shown.
     pub accesses_open: bool,
+    /// The type a pointer to a structure of the image, picked or made (owner, 2026-10-16).
+    pub pointer: crate::components::pointer_type::PointerType,
+    /// The structure Apply makes with the variable, while it is applied.
+    making: Option<atlas_api::NewStructure>,
 }
 
 /// The keys of the Take links, one per name proposed.
@@ -156,6 +161,8 @@ impl GlobalDialog {
             edit_structure: None,
             range_open: false,
             accesses_open: false,
+            pointer: Default::default(),
+            making: None,
         }
     }
 
@@ -291,6 +298,27 @@ impl GlobalDialog {
         fn fr(r: &Option<String>) -> Option<FieldRefusal<'_>> {
             r.as_deref().map(|text| FieldRefusal { text, fixes: &[] })
         }
+        // Owner, 2026-10-16: a variable's type the decompiler is told nothing of is kept, as
+        // annotations/ keeps any type, and said before Apply, with what it can be instead.
+        let untold = (self.kind == Kind::Variable && p.object.is_none())
+            .then(|| atlas_api::held_type(&self.ty))
+            .flatten()
+            .filter(|held| {
+                atlas
+                    .type_card(
+                        self.against,
+                        &atlas_api::TypeAt {
+                            function: self.function.clone(),
+                            name: held.clone(),
+                        },
+                    )
+                    .is_ok_and(|c| c.untold())
+            })
+            .map(|held| crate::words::untold_type(&held, &self.name, width));
+        let pointer_words = {
+            let names: Vec<String> = p.structures.iter().map(|s| s.name.clone()).collect();
+            self.pointer.words(&self.ty, &names)
+        };
         let any = !p.structures.is_empty() && p.instance.is_none();
         let kinds = [Kind::Variable, Kind::Field, Kind::Instance];
         let field_why = (!self.may_be_field()).then_some("an import lies in another library");
@@ -394,8 +422,23 @@ impl GlobalDialog {
                         .refusal(fr(&r_name)),
                 ));
                 parts.push(PanelPart::Field(
-                    PanelField::new("type", "type", &self.ty).refusal(fr(&r_type)),
+                    PanelField::new("type", "type", &self.ty)
+                        .refusal(fr(&r_type))
+                        .warning(untold.as_ref().map(|(t, w, _)| (t.as_str(), w.as_str()))),
                 ));
+                if let Some((_, _, Some(link))) = &untold {
+                    parts.push(PanelPart::Link {
+                        key: "untold-pointer",
+                        text: link,
+                    });
+                }
+                // A pointer's 8 bytes: a structure it points to, picked or made.
+                if p.object.is_none() && width == 8 {
+                    parts.extend(self.pointer.parts(&pointer_words));
+                    if let Some(r) = &self.pointer.refused {
+                        parts.push(PanelPart::Refused(r));
+                    }
+                }
             }
             Kind::Field => {
                 if let Some(c) = &candidate {
@@ -566,6 +609,30 @@ impl GlobalDialog {
             .apply("Apply", why_not)
             .changed(changes)
             .show(ui);
+        // The pointer's structure, picked or made with the variable.
+        if let Some(a) = &action {
+            let names: Vec<String> = p.structures.iter().map(|s| s.name.clone()).collect();
+            match self.pointer.act(a, &mut self.ty, &names) {
+                Asked::Not => {}
+                Asked::Handled => {
+                    self.refusal = None;
+                    return Outcome::Open;
+                }
+                Asked::Make(_) if self.name.trim().is_empty() => {
+                    self.pointer.refused = Some("name the variable first".into());
+                    return Outcome::Open;
+                }
+                Asked::Make(s) => {
+                    self.making = Some(s);
+                    let out = self.apply(atlas);
+                    self.making = None;
+                    if !matches!(out, Outcome::Open) {
+                        self.pointer.made();
+                    }
+                    return out;
+                }
+            }
+        }
         match action {
             Some(PanelAction::Edited(k, text)) => {
                 match k.as_str() {
@@ -598,6 +665,13 @@ impl GlobalDialog {
             }
             Some(PanelAction::Link(k)) if k == "range" => {
                 self.range_open = true;
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) if k == "untold-pointer" => {
+                if let Some(held) = atlas_api::held_type(&self.ty) {
+                    self.ty = format!("struct {held} *");
+                    self.refusal = None;
+                }
                 Outcome::Open
             }
             Some(PanelAction::Link(k)) if k == "unname" => self.unname(atlas),
@@ -650,6 +724,7 @@ impl GlobalDialog {
             name: String::new(),
             ty: None,
             source,
+            structure: None,
         };
         match run(atlas, self.against, edit) {
             Ok(m) => Outcome::Applied(m),
@@ -756,7 +831,7 @@ impl GlobalDialog {
                 let typed = now.and_then(|v| v.ty.as_deref()).unwrap_or("");
                 let same = now.is_some_and(|v| v.name == name) && ty == typed;
                 let named = now.is_some() || p.instance.is_some();
-                if !(same || (name.is_empty() && !named)) {
+                if self.making.is_some() || !(same || (name.is_empty() && !named)) {
                     out.push((
                         "name",
                         Edit::GlobalVariable {
@@ -766,6 +841,7 @@ impl GlobalDialog {
                             name: name.into(),
                             ty: Some(ty.to_string()).filter(|t| !t.is_empty()),
                             source,
+                            structure: self.making.clone(),
                         },
                     ));
                 }

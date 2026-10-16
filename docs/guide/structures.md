@@ -113,6 +113,15 @@ structure among them (`struct TinyPair *`, the structure laid out or not yet), i
 the type. **Take the global's name away** removes its name and type in one edit, its bytes an unnamed
 range again; the structure an instance was of stays, to be removed on its own.
 
+A structure made with the global that points to it has no instance: the queue says *0 instances,
+pointed to by g_ime_dialog_context*, and the structure *size not known yet* until a size is given
+or its fields say how far it reaches. **Add a field…** names one at an **offset** you type, its
+**name**, **type** and **size**, in one edit, its source the code read at the pointer. Its fields
+are named most easily from the C ([A field read through a pointer](globals.md#a-field-read-through-a-pointer)).
+An instance of a structure with no size is refused: give it one first.
+
+![TinyHandleState, pointed to by atlas_variable, given a field at +0x8](img/module-state-pointed.png)
+
 ![tiny_handle retyped a pointer to TinyPair in its panel](img/module-state-global.png)
 
 ### A range with no name

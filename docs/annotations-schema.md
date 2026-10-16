@@ -67,7 +67,7 @@ Besides ps4-abi's codes, as they apply to the new form:
 |---|---|
 | `unknown-structure` | an instance's `type` names no structure of the file |
 | `bad-entry` | a global with `fields` of its own; a scalar with a `count`; an inline entry that could not be read |
-| `bad-size` | a scalar's `size`, or an instance's `count`, not above 0 |
+| `bad-size` | a scalar's `size`, or an instance's `count`, not above 0; a structure's `size` given and not above 0; an instance of a structure with no `size` |
 | `overlap` | two globals' ranges overlap (an instance's range is its structure's size times its count) |
 | `field-not-at-an-access-start` | a structure's field where no measured access to any instance of it began (decision-21); said at `structures[i].fields[j]`. Filler, a field typed `uint8_t [N]`, may begin anywhere, as in names/ (ATL-59.21) |
 | `access-across-fields` | a measured access to an instance crosses a boundary of its structure's field |
@@ -75,6 +75,11 @@ Besides ps4-abi's codes, as they apply to the new form:
 | `no-access-in-range` | no measured access touches an instance's range |
 
 A structure no global is an instance of (a local's type) is held to no access.
+
+A structure a global points to may have no `size` yet (owner, 2026-10-16): its fields say how far it
+reaches, and decomp is told it that far, rounded up to 8 bytes (with no field, nothing is told of
+it). A scalar typed one pointer to it, `struct X *` or `X *`, is what reaches it: decomp is told the
+scalar as a pointer to it once it is told, `void *` before.
 
 ### A field's type fills it (ATL-42)
 
@@ -86,7 +91,9 @@ pointer 8, a structure of the file its size. Otherwise `check` refuses it as `ba
 
 A scalar's `type` may be a type a header tells decomp (`pthread_once_t`, which a prototype's
 parameter names), at that type's size: decomp is told the type before the scalar. A scalar of
-another size is not told to decomp, and the C says why.
+another size, or of a type decomp is told nothing of, is told as a word of its own size
+(`xunknown8`), so the C names it all the same, and the C's notes say which type was not applied
+and why.
 
 ## A local split (ATL-45)
 

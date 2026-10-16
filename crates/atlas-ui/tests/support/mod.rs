@@ -8,6 +8,7 @@ pub mod firmware;
 pub mod images;
 pub mod leftover;
 pub mod plain;
+pub mod pointer;
 pub mod probe;
 
 use atlas_fake::Fake;

@@ -325,7 +325,11 @@ impl Global {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageStructure {
     pub name: String,
+    /// Its size in bytes: the one given, else as far as its fields reach (0 with none).
     pub size: u64,
+    /// Whether its size is given; a structure a global points to may have none yet (owner,
+    /// 2026-10-16), its fields saying how far it reaches.
+    pub sized: bool,
     pub fields: Vec<GlobalField>,
 }
 
@@ -457,10 +461,17 @@ impl Annotations {
             .iter()
             .filter_map(|e| {
                 let o = e.as_object()?;
+                let fields = fields_of(o);
+                let given = match o.get("size") {
+                    Some(s) => Some(s.as_u64().filter(|s| *s > 0)?),
+                    None => None,
+                };
+                let reach = fields.iter().map(|f| f.offset + f.size).max().unwrap_or(0);
                 Some(ImageStructure {
                     name: o.get("name")?.as_str()?.to_string(),
-                    size: o.get("size")?.as_u64().filter(|s| *s > 0)?,
-                    fields: fields_of(o),
+                    size: given.unwrap_or(reach),
+                    sized: given.is_some(),
+                    fields,
                 })
             })
             .collect();
@@ -483,10 +494,30 @@ impl Annotations {
         self.structures.iter().find(|s| s.name == name)
     }
 
+    /// The variables typed a pointer to the image structure `name` (`struct X *`, `X *`), in the
+    /// file's order: what a structure with no instance is reached through (owner, 2026-10-16).
+    pub fn pointing_to(&self, name: &str) -> Vec<&Global> {
+        self.globals
+            .iter()
+            .filter(|g| g.scalar && g.ty.as_deref().and_then(pointed) == Some(name))
+            .collect()
+    }
+
     /// The locals of the function at `function`.
     pub fn locals_of(&self, function: u64) -> impl Iterator<Item = &Local> {
         self.locals.iter().filter(move |l| l.function == function)
     }
+}
+
+/// The structure a type is one pointer to, by its name: `X` of `struct X *` and of `X *`; `None`
+/// for any other type (no pointer, a pointer to a pointer, an array).
+pub fn pointed(ty: &str) -> Option<&str> {
+    let t = ty.trim().strip_suffix('*')?.trim();
+    let t = t.strip_prefix("struct ").map_or(t, str::trim);
+    let named = !t.is_empty()
+        && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !t.starts_with(|c: char| c.is_ascii_digit());
+    named.then_some(t)
 }
 
 /// The well-formed fields of a structure entry, a global's or an image structure's.
@@ -1334,11 +1365,12 @@ fn check_range(
 }
 
 /// The named types a field of an image's structure may be, with their sizes (ATL-42): the file's
-/// own structures, by their name and as `struct <name>`.
+/// own structures, by their name and as `struct <name>`; one with no size given has none here.
 pub fn structure_sizes(doc: &Map<String, Value>) -> BTreeMap<String, u64> {
     Annotations::of(doc)
         .structures
         .into_iter()
+        .filter(|s| s.sized)
         .flat_map(|s| [(format!("struct {}", s.name), s.size), (s.name, s.size)])
         .collect()
 }
@@ -1373,12 +1405,15 @@ fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
                 f.add(&at, "duplicate", format!("{n} names two structures"));
             }
         }
+        // Owner, 2026-10-16: a structure a global points to may have no size yet; its fields say
+        // how far it reaches until one is given.
         let size = entry.get("size").and_then(Value::as_u64).filter(|s| *s > 0);
-        if size.is_none() {
+        if size.is_none() && entry.contains_key("size") {
             f.add(
                 format!("{at}.size"),
                 "bad-size",
-                "a structure's size is a count of bytes, above 0",
+                "a structure's size is a count of bytes, above 0, or not given while its fields \
+                 say how far it reaches",
             );
         }
         check_fields(f, &at, entry, size, &sizes);
@@ -1452,6 +1487,18 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
                             "no structure of this file is named {:?}: an instance's type is a \
                              structure under `structures`",
                             type_name(ty)
+                        ),
+                    );
+                    None
+                }
+                Some(s) if !s.sized => {
+                    f.add(
+                        format!("{at}.type"),
+                        "bad-size",
+                        format!(
+                            "{} has no size yet: an instance of a structure covers its size, so \
+                             give it one first",
+                            s.name
                         ),
                     );
                     None

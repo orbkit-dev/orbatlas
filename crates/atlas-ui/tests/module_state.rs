@@ -203,6 +203,8 @@ fn laid() -> Recording {
         }],
         faults: vec![],
         users: vec![f(set), f(get)],
+        size_unknown: false,
+        pointed_by: Vec::new(),
     };
     for (_, l) in &mut r.structures.lists {
         let Ok(l) = l else { continue };
@@ -211,6 +213,8 @@ fn laid() -> Recording {
             size: 16,
             fields: 1,
             instances: 1,
+            size_unknown: false,
+            pointed_by: Vec::new(),
         });
         l.globals.push(NamedGlobal {
             name: "tiny_state".into(),
@@ -766,6 +770,8 @@ fn padded() -> Recording {
         }],
         faults: vec![],
         users: vec![f(init)],
+        size_unknown: false,
+        pointed_by: Vec::new(),
     };
     for (_, l) in &mut r.structures.lists {
         let Ok(l) = l else { continue };
@@ -774,6 +780,8 @@ fn padded() -> Recording {
             size: 32,
             fields: 4,
             instances: 1,
+            size_unknown: false,
+            pointed_by: Vec::new(),
         });
     }
     r.structures.tables.push((table.at.clone(), Ok(table)));
@@ -1031,4 +1039,99 @@ fn a_named_global_is_retyped_a_pointer_and_its_name_taken_away() {
     button(&mut h, ms::UNNAME_GLOBAL);
     assert_eq!(before + 3, revision(&h), "one edit");
     assert!(!listed(&mut h, HANDLE), "its name taken away");
+}
+
+/// A structure made with the global that points to it (owner, 2026-10-16) is listed with no
+/// instance, pointed to by the global, its size not known yet; Add a field… gives it a field at an
+/// offset typed, in one edit, its source the code read at the pointer. The controls: before the
+/// edit that makes it nothing is listed, and a field with no offset is not sent.
+#[test]
+fn a_structure_a_global_points_to_is_listed_and_given_a_field() {
+    let mut r = tiny();
+    let img = image(&r);
+    let image_name = r
+        .structures
+        .lists
+        .first()
+        .and_then(|(_, l)| l.as_ref().ok())
+        .map(|l| l.image.clone())
+        .expect("the image's name");
+    let make = r
+        .commands
+        .iter()
+        .find_map(|(e, a)| {
+            matches!(
+                e,
+                Edit::GlobalVariable {
+                    structure: Some(_),
+                    at: 0x10038,
+                    ..
+                }
+            )
+            .then(|| (e.clone(), a.is_ok()))
+        })
+        .expect("the make edit is recorded");
+    assert!(make.1, "atlas-app makes it");
+    let field = Edit::Restructure {
+        function: img,
+        structure: typed::POINTEE.into(),
+        change: StructureChange::Field {
+            offset: 8,
+            size: 8,
+            name: typed::GLOBAL_FIELD.into(),
+            ty: None,
+            source: Source::Reading {
+                corpus: None,
+                image: image_name,
+                at: "0x10038".into(),
+            },
+        },
+    };
+    r.commands.push((field, Ok("planted by the test".into())));
+    let mut h = open(r, None);
+    assert!(!listed(&mut h, typed::POINTEE), "control: not made yet");
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command {
+            against,
+            edit: make.0,
+        })
+        .expect("made");
+    h.run_steps(4);
+    assert!(listed(&mut h, typed::POINTEE));
+    h.state_mut().queue.turn(true);
+    h.run_steps(4);
+    assert!(contains(&h, "0 instances, pointed to by atlas_variable"));
+    h.state_mut().queue.turn(false);
+    h.state_mut()
+        .module_state
+        .open(Item::Structure(typed::POINTEE.into()));
+    h.run_steps(4);
+    assert!(contains(
+        &h,
+        "size not known yet · a structure for reading only · reached through atlas_variable"
+    ));
+    assert!(contains(
+        &h,
+        "none: reached through the pointer atlas_variable at 0x10038"
+    ));
+    button(&mut h, ms::ADD_FIELD);
+    assert!(support::in_panel(
+        &h,
+        &format!("Add a field to {}", typed::POINTEE)
+    ));
+    type_into(&mut h, "name", typed::GLOBAL_FIELD);
+    type_into(&mut h, "size", "8");
+    type_into(&mut h, "offset", "lots");
+    let before = revision(&h);
+    support::panel_button(&h, "Apply").click();
+    h.run_steps(4);
+    assert_eq!(before, revision(&h), "control: no offset, nothing sent");
+    type_into(&mut h, "offset", "0x8");
+    support::shot(&mut h, "module-state-pointed-structure");
+    support::panel_button(&h, "Apply").click();
+    h.run_steps(4);
+    assert_eq!(before + 1, revision(&h), "one edit");
+    assert!(support::floating(&h).is_none(), "the panel closed");
 }

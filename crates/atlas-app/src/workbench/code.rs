@@ -408,6 +408,7 @@ impl Workbench {
         size: u64,
         name: &str,
         ty: Option<&str>,
+        structure: Option<&atlas_api::NewStructure>,
         pick: &serde_json::Map<String, Value>,
     ) -> Result<String, crate::source_form::FieldRefusal> {
         use crate::source_form::FieldRefusal;
@@ -431,8 +432,34 @@ impl Workbench {
                 "{was} at {at:#x} named no more: its bytes are unnamed again"
             ));
         }
+        // Owner, 2026-10-16: the structure it points to made with it, no instance and no field,
+        // the variable typed a pointer to it.
+        let pointer = structure.map(|s| format!("struct {} *", s.name.trim()));
+        let ty = pointer.as_deref().or(ty);
         let also: Vec<String> = ty.map(|_| vec!["type".to_string()]).unwrap_or_default();
         let (source, _) = self.held_source_of("name", &also, pick, &self.quote_address(shown))?;
+        if let Some(s) = structure {
+            let made = s.name.trim();
+            let file = self
+                .session
+                .shown_annotations()
+                .map_err(|r| FieldRefusal::whole(r.0))?;
+            if file
+                .annotations()
+                .is_ok_and(|a| a.structures.iter().any(|x| x.name == made))
+            {
+                return Err(FieldRefusal::on(
+                    "type",
+                    format!("{made} is a structure of this image already: type it struct {made} *"),
+                ));
+            }
+            file.set_structure(made, s.size)
+                .map_err(|r| FieldRefusal::on("type", r.0))?;
+            let mut for_structure = source.clone();
+            for_structure["for"] = serde_json::json!(["structure"]);
+            file.source_structure(made, for_structure)
+                .map_err(|r| FieldRefusal::on("type", r.0))?;
+        }
         self.session
             .set_global_scalar(at, size, name, ty)
             .map_err(|r| FieldRefusal::whole(r.0))?;
@@ -440,10 +467,34 @@ impl Workbench {
             .shown_annotations()
             .and_then(|f| f.source_global(at, source))
             .map_err(|r| FieldRefusal::whole(r.0))?;
-        Ok(match ty {
+        let mut said = match ty {
             Some(t) => format!("{name} at {at:#x}: one value, {t}, in annotations/"),
             None => format!("{name} at {at:#x}: one value, in annotations/"),
-        })
+        };
+        if let Some(s) = structure {
+            said.push_str(&format!(
+                "; {} made, a structure of this image it points to, no field yet, {}",
+                s.name.trim(),
+                match s.size {
+                    Some(n) => format!("{n} bytes"),
+                    None => "its size not known until its fields say".into(),
+                }
+            ));
+        }
+        // Owner, 2026-10-16: a type the decompiler is told nothing of is kept, as annotations/
+        // keeps any type, and said: the C names the variable as a word of its size.
+        if let Some(held) = ty.and_then(atlas_api::held_type) {
+            let card = crate::api::code::type_card(&held, |n| self.type_described(shown, n));
+            if card.is_ok_and(|c| c.untold()) {
+                said.push_str(&format!(
+                    "; the decompiler is told no type {held} (no structure of this image, no \
+                     header, no set lays it out), so the C reads {name} as a word of its {size} \
+                     bytes: a pointer to a structure not defined yet is `struct {held} *`, or \
+                     define {held} as a structure"
+                ));
+            }
+        }
+        Ok(said)
     }
 
     pub(crate) fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {

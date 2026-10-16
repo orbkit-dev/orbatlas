@@ -414,6 +414,38 @@ pub fn type_link(ty: &str) -> Option<String> {
     (!base.is_empty() && base != "void").then_some(base)
 }
 
+/// The type a variable typed `ty` holds by value, by its name ([`type_link`]): `None` for a
+/// pointer and an array, which are as big as they are whatever they name (a pointer to a
+/// structure not defined yet is told the decompiler as one), and for nothing. What a variable's
+/// type must be a card of for the decompiler to be told it (owner, 2026-10-16).
+pub fn held_type(ty: &str) -> Option<String> {
+    let ty = ty.trim();
+    if ty.contains('*') || ty.contains('[') {
+        return None;
+    }
+    type_link(ty)
+}
+
+/// The structure `ty` is one pointer to, by its name: `X` of `struct X *` and of `X *`; `None`
+/// for any other type (owner, 2026-10-16). The rule annotations/ reads a variable's type by
+/// (`atlas_choices::annotations::pointed`), which atlas-app's tests hold this one equal to.
+pub fn pointed_structure(ty: &str) -> Option<&str> {
+    let t = ty.trim().strip_suffix('*')?.trim();
+    let t = t.strip_prefix("struct ").map_or(t, str::trim);
+    let named = !t.is_empty()
+        && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !t.starts_with(|c: char| c.is_ascii_digit());
+    named.then_some(t)
+}
+
+impl TypeCard {
+    /// The decompiler is told nothing that lays it out or sizes it (an unknown type, or one known
+    /// only through a pointer): a variable of it is told the decompiler as a word of its size.
+    pub fn untold(&self) -> bool {
+        matches!(self.shape, TypeShape::Unknown | TypeShape::Opaque)
+    }
+}
+
 impl TypeCard {
     /// The types the card links to: its fields' types and a typedef's base, once each.
     pub fn links(&self) -> Vec<String> {

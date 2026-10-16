@@ -185,6 +185,8 @@ pub fn action_command(action: Action) -> &'static str {
         Action::Take => "token.take",
         Action::Split => "token.split",
         Action::SplitHere => "token.split-here",
+        // Owner, 2026-10-16: a field of what a pointer points to; no command of its own.
+        Action::FieldOf => "token.field-of",
     }
 }
 

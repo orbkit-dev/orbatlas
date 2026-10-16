@@ -75,6 +75,10 @@ pub struct StructureView {
     pub faults: Vec<(Option<String>, String, String)>,
     /// The functions that touch it, by their identity, in the order of their first access.
     pub users: Vec<String>,
+    /// Whether its size is given (owner, 2026-10-16).
+    pub sized: bool,
+    /// The variables typed a pointer to it: name, address, bytes, type.
+    pub pointed_by: Vec<(String, u64, u64, Option<String>)>,
 }
 
 /// A change as the workbench takes it: [`Reshape`] with its sources as picks of the source form.
@@ -110,8 +114,19 @@ pub enum Change {
     },
 }
 
-/// The image's structures: the file's path, and each structure's name, size, fields and instances.
-pub type Listed = (String, Vec<(String, u64, usize, usize)>);
+/// The image's structures: the file's path, and each structure as listed.
+pub type Listed = (String, Vec<ListedStructure>);
+
+/// A structure of the list: its name, its size, how many fields it names, how many globals are
+/// instances of it; whether its size is given, and the variables typed a pointer to it.
+pub struct ListedStructure {
+    pub name: String,
+    pub size: u64,
+    pub fields: usize,
+    pub instances: usize,
+    pub sized: bool,
+    pub pointed_by: Vec<String>,
+}
 
 /// Each address of a structure taken and passed to a call, by `(address, the access's
 /// instruction)`: the callee's name, the call, the parameter's type and name.
@@ -160,7 +175,18 @@ impl Workbench {
                         .iter()
                         .filter(|g| !g.scalar && g.structure == s.name)
                         .count();
-                    (s.name.clone(), s.size, s.fields.len(), n)
+                    ListedStructure {
+                        name: s.name.clone(),
+                        size: s.size,
+                        fields: s.fields.len(),
+                        instances: n,
+                        sized: s.sized,
+                        pointed_by: a
+                            .pointing_to(&s.name)
+                            .into_iter()
+                            .map(|g| g.name.clone())
+                            .collect(),
+                    }
                 })
                 .collect(),
         ))
@@ -189,6 +215,86 @@ impl Workbench {
             .collect();
         out.sort_by_key(|g| g.at);
         Ok(out)
+    }
+
+    /// The field a line of the C reads or writes through the global at `address`, the token
+    /// `token` of `line` (owner, 2026-10-16): where the global is a variable typed a pointer to a
+    /// structure of the image and the line dereferences it at a constant offset
+    /// ([`through_pointer`]); `None` otherwise. A field of the structure that has those bytes
+    /// already says why it is not named here.
+    pub fn field_through(
+        &self,
+        shown: &Shown,
+        line: &atlas_decomp::c::CLine,
+        token: usize,
+        address: u64,
+    ) -> Option<crate::workbench::FieldThrough> {
+        if let Shown::Unmeasured(_) = shown {
+            return None;
+        }
+        let a = self.session.shown_file()?.annotations().ok()?;
+        let g = a.globals.iter().find(|g| g.scalar && g.at == address)?;
+        let structure = atlas_choices::annotations::pointed(g.ty.as_deref()?)?.to_string();
+        self.field_in(&a, &structure, line, token)
+    }
+
+    /// [`Self::field_through`] of a local decomp declares a pointer to a structure of the image
+    /// (`SceImeDialogContext *pSVar1`, a copy of the global): `declared` its type as declared.
+    pub fn field_through_local(
+        &self,
+        shown: &Shown,
+        line: &atlas_decomp::c::CLine,
+        token: usize,
+        declared: &str,
+    ) -> Option<crate::workbench::FieldThrough> {
+        if let Shown::Unmeasured(_) = shown {
+            return None;
+        }
+        let a = self.session.shown_file()?.annotations().ok()?;
+        let told = atlas_choices::annotations::pointed(declared)?;
+        let structure = atlas_decomp::ghidra_facts::told_names(&a)
+            .into_iter()
+            .find(|(_, t)| t == told)
+            .map(|(n, _)| n)?;
+        self.field_in(&a, &structure, line, token)
+    }
+
+    /// The field of the image structure `structure` that `line` reads or writes through the
+    /// pointer at `token`.
+    fn field_in(
+        &self,
+        a: &atlas_choices::annotations::Annotations,
+        structure: &str,
+        line: &atlas_decomp::c::CLine,
+        token: usize,
+    ) -> Option<crate::workbench::FieldThrough> {
+        let s = a.structure(structure)?;
+        let texts: Vec<&str> = line.tokens.iter().map(|t| t.text.as_str()).collect();
+        let (offset, width) = through_pointer(&texts, token)?;
+        let at = line
+            .tokens
+            .get(token)
+            .and_then(|t| t.address)
+            .or_else(|| line.addresses.first().copied())?;
+        let taken = s
+            .fields
+            .iter()
+            .find(|f| f.offset < offset + width && offset < f.offset + f.size)
+            .map(|f| {
+                if f.offset == offset && f.size == width {
+                    format!("{}.{} is that field already", s.name, f.name)
+                } else {
+                    format!("those bytes overlap {}.{}", s.name, f.name)
+                }
+            });
+        Some(crate::workbench::FieldThrough {
+            structure: s.name.clone(),
+            offset,
+            width,
+            at,
+            image: self.image_read_as().ok()?,
+            taken,
+        })
     }
 
     /// The image shown, as a reading of it names it (`libkernel.sprx`).
@@ -310,8 +416,23 @@ impl Workbench {
                 users.push(id);
             }
         }
+        let pointed_by: Vec<(String, u64, u64, Option<String>)> = a
+            .pointing_to(&s.name)
+            .into_iter()
+            .map(|g| (g.name.clone(), g.at, g.size, g.ty.clone()))
+            .collect();
+        // A structure no instance lays is read where the code reads its pointer.
+        if users.is_empty() {
+            if let Some((_, at, _, _)) = pointed_by.first() {
+                if let Ok(t) = self.session.touches(self.session.library(), *at) {
+                    users.extend(t.functions.into_iter().map(|f| f.function.function));
+                }
+            }
+        }
         Ok(StructureView {
             users,
+            sized: s.sized,
+            pointed_by,
             name: s.name.clone(),
             size: s.size,
             path,
@@ -704,9 +825,143 @@ fn padding(
     })
 }
 
+/// What a line of the C reads or writes through the pointer the token at `token` is (owner,
+/// 2026-10-16): the offset into what it points to and the width, read from the code as decomp
+/// prints it. `*(T *)((int8)g + 0xd8)` is 0xd8 and `T`'s size, `*(T *)g` 0 and `T`'s, through a
+/// structure told decomp `*(T *)(g->field_0x0 + 0xc0)` 0xc0 and `g->field_0x0[0xd0]` 0xd0 and
+/// one byte; `None` where the token is not dereferenced at a constant offset, or a field it has
+/// already is read (`g->name`).
+pub fn through_pointer(texts: &[&str], token: usize) -> Option<(u64, u64)> {
+    let start: usize = texts.get(..token)?.iter().map(|t| t.len()).sum();
+    let text = texts.concat();
+    let me = texts.get(token)?;
+    let (before, after) = (&text[..start], &text[start + me.len()..]);
+    // After it: a filler of a structure decomp is told, then an index or an offset added.
+    let mut rest = after.trim_start();
+    let mut base = 0;
+    let mut filler = false;
+    if let Some(r) = rest.strip_prefix("->") {
+        let end = r
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(r.len());
+        base = atlas_choices::described::filler_offset(&r[..end])?;
+        filler = true;
+        rest = r[end..].trim_start();
+    }
+    let number = |s: &str| -> Option<(u64, usize)> {
+        let lead = s.len();
+        let s = s.trim_start();
+        let end = s
+            .find(|c: char| !(c.is_ascii_alphanumeric()))
+            .unwrap_or(s.len());
+        let n = &s[..end];
+        let v = match n.strip_prefix("0x") {
+            Some(h) => u64::from_str_radix(h, 16).ok()?,
+            None => n.parse().ok()?,
+        };
+        Some((v, lead - s.len() + end))
+    };
+    if filler {
+        if let Some(r) = rest.strip_prefix('[') {
+            let (i, used) = number(r)?;
+            r[used..].trim_start().strip_prefix(']')?;
+            return Some((base + i, 1));
+        }
+    }
+    // Inside parentheses (`*(T *)(g + 8)`, `*(T *)(g)`), or the pointer itself dereferenced
+    // (`*(T *)g`).
+    let (offset, inside) = match rest.strip_prefix('+') {
+        Some(r) => {
+            let (n, used) = number(r)?;
+            r[used..].trim_start().strip_prefix(')')?;
+            (base + n, true)
+        }
+        None => (base, rest.starts_with(')')),
+    };
+    // Before it: `*(T *)(`, a cast of the pointer (`(int8)`) and the parentheses between.
+    let mut b = before.trim_end();
+    if b.ends_with(')') {
+        let open = b.rfind('(')?;
+        let cast = &b[open + 1..b.len() - 1];
+        if cast
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ')
+        {
+            b = b[..open].trim_end();
+        }
+    }
+    let b = if inside {
+        b.strip_suffix('(')?
+            .trim_end()
+            .trim_end_matches('(')
+            .trim_end()
+    } else {
+        b
+    };
+    let b = b
+        .strip_suffix(')')?
+        .trim_end()
+        .strip_suffix('*')?
+        .trim_end();
+    let at = b.rfind("*(")?;
+    let width = decomp_width(b[at + 2..].trim())?;
+    Some((offset, width))
+}
+
+/// The bytes a type decomp prints in a cast holds: its own words (`int8`, `uint4`, `xunknown2`,
+/// `undefined1`), a pointer's 8, C's spellings by atlas-shared.
+fn decomp_width(ty: &str) -> Option<u64> {
+    if ty.ends_with('*') {
+        return Some(8);
+    }
+    for word in ["uint", "int", "xunknown", "undefined", "float"] {
+        if let Some(n) = ty.strip_prefix(word).and_then(|n| n.parse::<u64>().ok()) {
+            return Some(n);
+        }
+    }
+    match ty {
+        "char" | "byte" | "bool" => Some(1),
+        "short" | "ushort" => Some(2),
+        "long" | "ulong" | "double" => Some(8),
+        _ => atlas_shared::types::type_size(ty, &BTreeMap::new()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is read or written through a pointer, from the C as decomp prints it (owner,
+    /// 2026-10-16). The controls: the pointer itself, a field already named, and an offset that
+    /// is no constant give nothing.
+    #[test]
+    fn what_is_read_through_a_pointer_is_its_offset_and_width() {
+        let g = "g_ctx";
+        let read = |parts: &[&str]| {
+            let k = parts.iter().position(|p| *p == g).expect("the pointer");
+            through_pointer(parts, k)
+        };
+        assert_eq!(
+            Some((0xd8, 8)),
+            read(&["if (7 < *(uint8 *)((int8)", g, " + 0xd8)) {"])
+        );
+        assert_eq!(
+            Some((0xc0, 2)),
+            read(&["*(xunknown2 *)((int8)", g, " + 0xc0) = 0;"])
+        );
+        assert_eq!(Some((0, 4)), read(&["x = *(uint4 *)", g, ";"]));
+        assert_eq!(Some((0, 4)), read(&["x = *(uint4 *)(", g, ");"]));
+        assert_eq!(
+            Some((0xc0, 8)),
+            read(&["iVar4 = *(int8 *)(", g, "->field_0x0 + 0xc0);"])
+        );
+        assert_eq!(Some((0xd3, 1)), read(&["", g, "->field_0x0[0xd3] = 0;"]));
+        // The controls.
+        assert_eq!(None, read(&["fn_5860((int8)", g, ");"]));
+        assert_eq!(None, read(&["if (", g, " != NULL) {"]));
+        assert_eq!(None, read(&["x = ", g, "->text_capacity;"]));
+        assert_eq!(None, read(&["*(int8 *)((int8)", g, " + i) = 0;"]));
+    }
 
     /// A pointer parameter proposes what it points at, named without C's trailing `p`. The
     /// controls: `void *` and a non-pointer propose no type, and a name that is only `p` keeps it.

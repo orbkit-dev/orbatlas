@@ -151,6 +151,73 @@ impl StructureViews {
         }
     }
 
+    /// The structure a variable is made pointing to, as atlas-app makes it (owner, 2026-10-16): a
+    /// structure of the image with no instance and no field, its size given or not yet known,
+    /// listed and with its (empty) field table.
+    fn make_pointed(
+        &mut self,
+        function: &FunctionId,
+        s: &atlas_api::NewStructure,
+        by: &str,
+        at: u64,
+        size: u64,
+    ) {
+        let name = s.name.trim().to_string();
+        let pointer = atlas_api::NamedGlobal {
+            name: by.to_string(),
+            at,
+            size,
+            structure: None,
+            ty: Some(format!("struct {name} *")),
+            count: 1,
+        };
+        let mut made = Vec::new();
+        for (k, l) in &mut self.lists {
+            let Ok(l) = l else { continue };
+            if k.library != function.library || l.structures.iter().any(|r| r.name == name) {
+                continue;
+            }
+            l.structures.push(atlas_api::ImageStructureRow {
+                name: name.clone(),
+                size: s.size.unwrap_or(0),
+                fields: 0,
+                instances: 0,
+                size_unknown: s.size.is_none(),
+                pointed_by: vec![by.to_string()],
+            });
+            made.push((k.clone(), l.path.clone(), l.image.clone()));
+        }
+        for (k, path, image) in made {
+            let at = StructureAt {
+                function: k,
+                name: name.clone(),
+            };
+            if self.tables.iter().any(|(t, _)| *t == at) {
+                continue;
+            }
+            let bytes = s.size.unwrap_or(0);
+            self.tables.push((
+                at.clone(),
+                Ok(ImageStructure {
+                    at,
+                    size: bytes,
+                    path,
+                    image,
+                    rows: if bytes > 0 {
+                        vec![gap(0, bytes)]
+                    } else {
+                        Vec::new()
+                    },
+                    instances: Vec::new(),
+                    faults: Vec::new(),
+                    users: Vec::new(),
+                    size_unknown: s.size.is_none(),
+                    pointed_by: vec![pointer.clone()],
+                }),
+            ));
+        }
+    }
+
     /// `edit` applied, where it is a change of a structure recorded.
     pub fn apply(&mut self, edit: &Edit) {
         if let Edit::GlobalVariable {
@@ -159,10 +226,18 @@ impl StructureViews {
             size,
             name,
             ty,
+            structure,
             ..
         } = edit
         {
-            self.name_variable(&function.library, *at, *size, name, ty.as_deref());
+            if let Some(s) = structure.as_ref().filter(|_| !name.trim().is_empty()) {
+                self.make_pointed(function, s, name.trim(), *at, *size);
+            }
+            let pointer = structure
+                .as_ref()
+                .map(|s| format!("struct {} *", s.name.trim()));
+            let ty = pointer.as_deref().or(ty.as_deref());
+            self.name_variable(&function.library, *at, *size, name, ty);
             return;
         }
         let Edit::Restructure {
@@ -309,6 +384,10 @@ fn apply(t: &mut ImageStructure, change: &StructureChange) {
         }
         cursor = cursor.max(f.offset + f.size);
         rows.push(f);
+    }
+    // A structure with no size yet reaches as far as its fields (owner, 2026-10-16).
+    if t.size_unknown {
+        t.size = cursor;
     }
     if t.size > cursor {
         rows.push(gap(cursor, t.size - cursor));

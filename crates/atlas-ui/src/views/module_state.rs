@@ -29,6 +29,7 @@ use crate::blocks::{
     RowState, RowTone, SourceRow, Status, StepCardAction, StepList as StepListBlock, StepRow,
     TableAction, TokenMenu as MenuBlock,
 };
+use crate::components::pointer_type::Asked;
 use crate::theme::{Destination, SourceKind, Tokens};
 use crate::Selection;
 
@@ -76,6 +77,8 @@ pub const RENAME_GLOBAL: &str = "Rename or retype the global…";
 pub const UNNAME_GLOBAL: &str = "Take the global's name away";
 /// A structure's buttons: renamed, or removed after a question.
 pub const RENAME_STRUCTURE: &str = "Rename the structure…";
+/// A structure's button that adds a field at an offset typed (owner, 2026-10-16).
+pub const ADD_FIELD: &str = "Add a field…";
 pub const REMOVE_STRUCTURE: &str = "Remove the structure…";
 /// The question's buttons.
 pub const REMOVE_IT: &str = "Remove it";
@@ -135,6 +138,8 @@ struct Answer {
 struct FieldPanel {
     structure: String,
     offset: u64,
+    /// A field added (Add a field…): its offset as typed, else the row's.
+    adding: Option<String>,
     size: String,
     name: String,
     ty: String,
@@ -151,6 +156,8 @@ struct GlobalPanel {
     name: String,
     ty: String,
     refusal: Option<Refusal>,
+    /// The type a pointer to a structure of the image, picked or made (owner, 2026-10-16).
+    pointer: crate::components::pointer_type::PointerType,
 }
 
 /// A structure of the image being renamed, in the floating panel.
@@ -170,6 +177,7 @@ enum GlobalAct {
 enum StructureAct {
     Rename,
     Remove,
+    Add,
 }
 
 #[derive(Default)]
@@ -257,6 +265,15 @@ pub fn proposal_value(p: &FieldProposal) -> String {
     match p.padding {
         Some(_) => format!("padding, {declared}"),
         None => declared,
+    }
+}
+
+/// A structure's size in words: `16 bytes`, or that none is given yet (owner, 2026-10-16).
+pub fn size_words(size: u64, unknown: bool) -> String {
+    match (unknown, size) {
+        (true, 0) => "size not known yet".into(),
+        (true, n) => format!("size not known yet, its fields reach {n} bytes"),
+        (false, n) => format!("{n} bytes"),
     }
 }
 
@@ -510,6 +527,7 @@ impl ModuleStateView {
                         .or_else(|| g.structure.clone())
                         .unwrap_or_default(),
                     refusal: None,
+                    pointer: Default::default(),
                 });
             }
             GlobalAct::Unname => {
@@ -520,6 +538,7 @@ impl ModuleStateView {
                     name: String::new(),
                     ty: None,
                     source: list.reading(g.at),
+                    structure: None,
                 };
                 match send(atlas, edit) {
                     Ok(()) => {
@@ -535,12 +554,17 @@ impl ModuleStateView {
     /// The edit a global's panel makes: an instance renamed, or placed of another structure of
     /// the image where the type names one (no pointer); else a variable of its own, named and
     /// typed in one edit, its bytes its type's where the image can size it.
-    fn global_edit(p: &GlobalPanel, list: &ImageStructures, sized: Option<u64>) -> Edit {
+    fn global_edit(
+        p: &GlobalPanel,
+        list: &ImageStructures,
+        sized: Option<u64>,
+        made: Option<atlas_api::NewStructure>,
+    ) -> Edit {
         let ty = p.ty.trim();
         let bare = ty.strip_prefix("struct ").unwrap_or(ty).trim();
         let source = list.reading(p.at);
         let name = p.name.trim().to_string();
-        if !bare.contains('*') && list.structures.iter().any(|s| s.name == bare) {
+        if made.is_none() && !bare.contains('*') && list.structures.iter().any(|s| s.name == bare) {
             return Edit::GlobalInstance {
                 function: list.function.clone(),
                 at: p.at,
@@ -561,6 +585,7 @@ impl ModuleStateView {
             name,
             ty: Some(ty.to_string()).filter(|t| !t.is_empty()),
             source,
+            structure: made,
         }
     }
 
@@ -626,6 +651,15 @@ impl ModuleStateView {
                  type, a pointer among them (struct T *), makes it a variable of its own.",
             ),
         ];
+        let names: Vec<String> = list.structures.iter().map(|s| s.name.clone()).collect();
+        let pointer_words = p.pointer.words(&p.ty, &names);
+        // A pointer's 8 bytes: a structure it points to, picked or made.
+        if p.size == 8 {
+            parts.extend(p.pointer.parts(&pointer_words));
+        }
+        if let Some(r) = &p.pointer.refused {
+            parts.push(PanelPart::Refused(r));
+        }
         if let Some(g) = &general {
             parts.push(PanelPart::Refused(g));
         }
@@ -652,6 +686,26 @@ impl ModuleStateView {
         }))
         .apply("Apply", why_not)
         .show(ui);
+        // The pointer's structure, picked or made with the variable, in one edit.
+        let action = match action.as_ref().map(|a| p.pointer.act(a, &mut p.ty, &names)) {
+            Some(Asked::Handled) => {
+                p.refusal = None;
+                return;
+            }
+            Some(Asked::Make(_)) if why_not.is_some() => {
+                p.pointer.refused = Some("name the global first".into());
+                return;
+            }
+            Some(Asked::Make(s)) => {
+                let edit = Self::global_edit(p, list, Some(8), Some(s));
+                match send(atlas, edit) {
+                    Ok(()) => self.global_panel = None,
+                    Err(r) => p.refusal = Some(r),
+                }
+                return;
+            }
+            _ => action,
+        };
         match action {
             Some(PanelAction::Edited(k, text)) => {
                 match k.as_str() {
@@ -661,7 +715,7 @@ impl ModuleStateView {
                 p.refusal = None;
             }
             Some(PanelAction::Apply) if why_not.is_none() => {
-                let edit = Self::global_edit(p, list, sized);
+                let edit = Self::global_edit(p, list, sized, None);
                 match send(atlas, edit) {
                     Ok(()) => self.global_panel = None,
                     Err(r) => p.refusal = Some(r),
@@ -845,8 +899,12 @@ impl ModuleStateView {
                         );
                         ui.label(
                             RichText::new(format!(
-                                "{} bytes · a structure for reading only",
-                                s.size
+                                "{} · a structure for reading only{}",
+                                size_words(s.size, s.size_unknown),
+                                match s.pointed_by.first() {
+                                    Some(g) => format!(" · reached through {}", g.name),
+                                    None => String::new(),
+                                }
                             ))
                             .font(tk.font(tk.text.body))
                             .color(tk.colour.muted),
@@ -872,6 +930,9 @@ impl ModuleStateView {
                         }
                         if button(ui, REMOVE_STRUCTURE) {
                             structure_asked = Some(StructureAct::Remove);
+                        }
+                        if button(ui, ADD_FIELD) {
+                            structure_asked = Some(StructureAct::Add);
                         }
                     });
                     let hint = match (span.is_some(), !changed.is_empty()) {
@@ -963,6 +1024,20 @@ impl ModuleStateView {
             Some(StructureAct::Remove) => {
                 self.removing = Some(s.at.name.clone());
                 self.remove_refused = None;
+            }
+            Some(StructureAct::Add) => {
+                self.rename = None;
+                self.global_panel = None;
+                let offset = s.rows.iter().map(|r| r.offset + r.size).max().unwrap_or(0);
+                self.panel = Some(FieldPanel {
+                    structure: s.at.name.clone(),
+                    offset,
+                    adding: Some(format!("{offset:#x}")),
+                    size: String::new(),
+                    name: String::new(),
+                    ty: String::new(),
+                    refusal: None,
+                });
             }
             None => {}
         }
@@ -1272,6 +1347,17 @@ impl ModuleStateView {
             self.panel = None;
             return;
         }
+        // A field added: where, as typed (hex as the table shows it, or decimal).
+        let typed_offset = p.adding.as_deref().map(|o| {
+            let o = o.trim();
+            match o.strip_prefix("+").unwrap_or(o).strip_prefix("0x") {
+                Some(h) => u64::from_str_radix(h, 16).ok(),
+                None => o.strip_prefix("+").unwrap_or(o).parse().ok(),
+            }
+        });
+        if let Some(Some(o)) = typed_offset {
+            p.offset = o;
+        }
         let rev = atlas.revision();
         let typed = p.ty.trim().to_string();
         let sized = (!typed.is_empty())
@@ -1314,7 +1400,15 @@ impl ModuleStateView {
         } else {
             "bytes"
         };
-        let mut parts = vec![
+        let mut parts = Vec::new();
+        if let Some(o) = &p.adding {
+            parts.push(PanelPart::Field(
+                PanelField::new("offset", "offset", o)
+                    .width(96.0)
+                    .note("into the structure, as the code reads it"),
+            ));
+        }
+        parts.extend([
             PanelPart::Field(
                 PanelField::new("name", "name", &p.name)
                     .current(true)
@@ -1341,16 +1435,21 @@ impl ModuleStateView {
                             .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
                     ),
             ),
-        ];
+        ]);
         if let Some(g) = &general {
             parts.push(PanelPart::Refused(g));
         }
         let size: Option<u64> = p.size.trim().parse().ok();
         let source = s.reading(p.offset, size.unwrap_or(1));
         let source_text = format!("code you read, {}", crate::words::source_said(&source));
-        let title = format!("Rename or retype +{:#x}", p.offset);
+        let title = match p.adding {
+            Some(_) => format!("Add a field to {}", s.at.name),
+            None => format!("Rename or retype +{:#x}", p.offset),
+        };
         let about = format!("A field of {}, at +{:#x}.", s.at.name, p.offset);
-        let why_not = if p.name.trim().is_empty() {
+        let why_not = if typed_offset == Some(None) {
+            Some("needs its offset: 0x and hex digits")
+        } else if p.name.trim().is_empty() {
             Some("needs a name")
         } else if size.is_none() {
             Some("needs its size in bytes")
@@ -1358,7 +1457,15 @@ impl ModuleStateView {
             None
         };
         let action = EditPanel::new(
-            Id::new(("image-field", &s.at.name, p.offset)),
+            Id::new((
+                "image-field",
+                &s.at.name,
+                if p.adding.is_some() {
+                    u64::MAX
+                } else {
+                    p.offset
+                },
+            )),
             &title,
             Destination::Reading,
         )
@@ -1378,6 +1485,7 @@ impl ModuleStateView {
                 match k.as_str() {
                     "name" => p.name = text,
                     "type" => p.ty = text,
+                    "offset" => p.adding = Some(text),
                     _ => p.size = text,
                 }
                 p.refusal = None;
@@ -2533,8 +2641,16 @@ fn instances(ui: &mut Ui, s: &ImageStructure) {
         );
     });
     if s.instances.is_empty() {
+        let none = match s.pointed_by.first() {
+            Some(g) => format!(
+                "none: reached through the pointer {} at {:#x}; name its fields where the code \
+                 reads them through it",
+                g.name, g.at
+            ),
+            None => "none: a local's type, held to no access".to_string(),
+        };
         ui.label(
-            RichText::new("none: a local's type, held to no access")
+            RichText::new(none)
                 .font(tk.font(tk.text.small))
                 .color(c.muted),
         );
@@ -2768,6 +2884,7 @@ fn field_panel(s: &ImageStructure, r: &FieldRow) -> FieldPanel {
     FieldPanel {
         structure: s.at.name.clone(),
         offset: r.offset,
+        adding: None,
         size: r.size.to_string(),
         name: r.name.clone().unwrap_or_default(),
         ty: r.ty.clone().unwrap_or_default(),
@@ -2981,10 +3098,13 @@ pub fn groups(
                     title: s.name.clone(),
                     side: None,
                     note: format!(
-                        "{} bytes · {} instance{} · {} field{}",
-                        s.size,
-                        s.instances,
-                        if s.instances == 1 { "" } else { "s" },
+                        "{} · {} · {} field{}",
+                        size_words(s.size, s.size_unknown),
+                        match (s.instances, s.pointed_by.as_slice()) {
+                            (0, [_, ..]) =>
+                                format!("0 instances, pointed to by {}", s.pointed_by.join(", ")),
+                            (n, _) => format!("{n} instance{}", if n == 1 { "" } else { "s" }),
+                        },
                         s.fields,
                         if s.fields == 1 { "" } else { "s" }
                     ),
@@ -3156,6 +3276,8 @@ mod tests {
                 .collect(),
             faults: vec![],
             users: vec![],
+            size_unknown: false,
+            pointed_by: Vec::new(),
         };
         assert_eq!(
             "No code touches them through any of its 2 instances. They only round +0x34 up to \

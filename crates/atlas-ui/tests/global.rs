@@ -455,3 +455,89 @@ fn a_name_given_to_a_datum_is_taken_away_in_one_edit() {
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
     assert!(!open(&h), "the panel closed");
 }
+
+/// A variable's type the decompiler is told nothing of is said under the type field before Apply
+/// (owner, 2026-10-16), with what it can be instead; typing a pointer to a structure the image has
+/// not offers to make it, and Make sends the variable and the structure in one edit (planted with
+/// atlas-app's answer, support::pointer). The controls: a type the decompiler knows is said
+/// nothing of, and Apply alone keeps a pointer to a structure not defined yet (an edit with no
+/// structure, not recorded here: refused, nothing changed).
+#[test]
+fn an_unknown_type_is_said_and_a_pointer_s_structure_made_with_the_variable() {
+    let mut app = AtlasUi::new(Box::new(Fake::new(support::pointer::recording())));
+    app.sel.function = Some(state_set());
+    let mut h = harness_of(app);
+    name_it(&mut h, STATE);
+    click(&mut h, "A variable of its own");
+    type_into(&mut h, "name", typed::VARIABLE);
+    type_into(&mut h, "type", typed::VARIABLE_UNTOLD);
+    let warned = format!("The decompiler knows no type {}", typed::VARIABLE_UNTOLD);
+    assert!(label_containing(&h, &warned), "said before Apply");
+    assert!(
+        label_containing(&h, "struct TinyHandle *"),
+        "what it can be"
+    );
+    type_into(&mut h, "type", typed::VARIABLE_NARROW);
+    assert!(
+        !label_containing(&h, "The decompiler knows no type"),
+        "control: known"
+    );
+    assert!(
+        !label_containing(&h, atlas_ui::components::pointer_type::NEW),
+        "control: 4 bytes are no pointer"
+    );
+    // The 8 bytes after it, a pointer's: a structure the image has not, the box with its name.
+    button(&mut h, "Cancel");
+    name_it(&mut h, support::pointer::WIDE);
+    click(&mut h, "A variable of its own");
+    type_into(&mut h, "name", typed::VARIABLE);
+    assert!(
+        label_containing(&h, "TinyPair *"),
+        "the image's structures, as pointers"
+    );
+    type_into(&mut h, "type", &format!("{} *", typed::POINTEE));
+    assert!(label_containing(
+        &h,
+        &format!("{} does not exist yet", typed::POINTEE)
+    ));
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert_eq!(
+        before,
+        h.state().atlas.revision(),
+        "control: Apply alone makes nothing"
+    );
+    assert!(open(&h));
+    button(&mut h, atlas_ui::components::pointer_type::MAKE_IT);
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
+    assert!(!open(&h), "the panel closed");
+}
+
+/// Name this field of X… (owner, 2026-10-16): the menu of a pointer read through at an offset
+/// names a field of the structure it points to, its offset, width and source the code's, the name
+/// the person's, in one edit (the item planted with atlas-app's answer to its edit,
+/// support::pointer). The control: with no name nothing is sent.
+#[test]
+fn a_field_read_through_a_pointer_is_named_from_the_menu() {
+    let mut app = AtlasUi::new(Box::new(Fake::new(support::pointer::recording())));
+    app.sel.function = Some(state_set());
+    let mut h = harness_of(app);
+    right_click(&mut h, STATE);
+    button(&mut h, &support::pointer::field_label());
+    assert!(open(&h), "the panel is open");
+    assert!(label_containing(
+        &h,
+        "+0x8, 8 bytes, as the code reads it through the pointer"
+    ));
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert_eq!(
+        before,
+        h.state().atlas.revision(),
+        "control: no name, nothing sent"
+    );
+    type_into(&mut h, "name", typed::GLOBAL_FIELD);
+    button(&mut h, "Apply");
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
+    assert!(!open(&h), "the panel closed");
+}

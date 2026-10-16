@@ -21,11 +21,13 @@ pub fn list(
         path,
         structures: rows
             .into_iter()
-            .map(|(name, size, fields, instances)| ImageStructureRow {
-                name,
-                size,
-                fields,
-                instances,
+            .map(|s| ImageStructureRow {
+                name: s.name,
+                size: s.size,
+                fields: s.fields,
+                instances: s.instances,
+                size_unknown: !s.sized,
+                pointed_by: s.pointed_by,
             })
             .collect(),
         globals: Vec::new(),
@@ -109,6 +111,19 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
             })
             .collect(),
         size: v.size,
+        size_unknown: !v.sized,
+        pointed_by: v
+            .pointed_by
+            .into_iter()
+            .map(|(name, at, size, ty)| atlas_api::NamedGlobal {
+                name,
+                at,
+                size,
+                structure: None,
+                ty,
+                count: 1,
+            })
+            .collect(),
         path: v.path,
         image: v.image,
         users: v

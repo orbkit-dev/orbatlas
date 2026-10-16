@@ -50,8 +50,14 @@ The panel first asks what the datum is:
   the code loads and then reads or writes through (`mov rdi, [0x10068]`, then `[rdi+0x8]`) is a
   pointer: type it `struct TinyPair *`, a pointer to a structure of this image or to one not
   defined yet, and the C reads through it (`*(int8 *)((int8)tiny_handle + 8)`, or
-  `tiny_handle->second` once the structure is laid out). A structure laid where a variable was
-  stays in [Module state](structures.md#module-state) with one instance fewer;
+  `tiny_handle->second` once the structure is laid out). Under the type, the image's structures
+  are offered as pointers (`TinyPair *`), and **a new structure…** names one in place; typing
+  `TinyHandleState *` for a structure the image has not opens the same box, *TinyHandleState does
+  not exist yet*. **Make it and use it** names the variable, types it `struct TinyHandleState *`
+  and makes the structure in one edit: a structure of this image with no instance and no field,
+  its **size** given or left empty, not known until its fields say. **Apply** alone keeps the type
+  a pointer to a structure not defined yet. A structure laid where a variable was stays in
+  [Module state](structures.md#module-state) with one instance fewer;
 - **A field of a structure**: a structure laid over the range around it, for bytes that are the
   structure itself, not a pointer to one. The range is inferred
   from the accesses around it, proposed on green; **change where the structure starts or ends**
@@ -78,6 +84,8 @@ A structure laid at the address has **Edit the structure**, which opens
 A global you named has **Take the name away**: its name and its type go in one edit, and its
 bytes are unnamed again (an instance's structure stays). Undo brings it back.
 
+![A pointer to TinyHandleState, which the image has not: the box that makes it](img/global-pointer.png)
+
 Where the name goes depends on what the global is:
 
 - an object the image **exports** (or imports from another library) is named for the header (in
@@ -88,3 +96,30 @@ Where the name goes depends on what the global is:
 **Source** is what the name rests on (by default, *you: code you read* at the address), and
 **change** picks another source. **Apply** (Enter) is one edit. A name the measurement refuses is refused under the
 field it is about, saying nothing changed, and the panel stays open.
+
+## A type the decompiler is not told
+
+A variable keeps the type you give it, and its name always reaches the C. A type the decompiler is
+told nothing of (no structure of this image, no header, no set lays it out: a structure removed, a
+name typed with no definition) is said under the type before Apply, in amber: *The decompiler knows
+no type TinyHandle*, with what it can be instead: a pointer to a structure not defined yet (`struct
+TinyHandle *`, one click away where the variable is a pointer's 8 bytes), or the structure defined
+in Module state. Applied anyway, decomp is told the variable as a word of its size (`xunknown8`),
+so the C reads `g_ime_dialog_context`, never `iRam000000000000c070`; Name… opened on it says the
+same again under its type.
+
+![TinyHandle, a type nothing lays out, said under the type field](img/global-unknown-type.png)
+
+## A field read through a pointer
+
+A variable typed a pointer to a structure of this image (made with it, or one laid out) names that
+structure's fields where the code reads or writes through it. On a line such as `if (7 <
+*(uint8 *)((int8)g_ime_dialog_context + 0xd8))`, the variable's menu offers **Name this field of
+SceImeDialogContext…**, *+0xd8, 8 bytes, as the code reads it*: the offset and the width are the
+code's, its source the instruction; give the field its **name** and, if you know it, its
+**type**. **Apply** is one edit. decomp is then told the structure with its fields and the
+variable as a pointer to it, and the C reads `g_ime_dialog_context->text_capacity`. A local decomp
+declares a pointer to it (a copy of the variable) offers the same. A field already named there is
+listed with why it is not offered.
+
+![Name this field of TinyHandleState, at +0x8, 8 bytes](img/global-field-of.png)

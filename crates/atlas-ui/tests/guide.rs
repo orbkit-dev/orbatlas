@@ -1064,6 +1064,100 @@ fn s_module_state_global() -> H {
     h
 }
 
+/// Typed into the box `field` of the floating panel, as a person types it.
+fn type_in_panel(h: &mut H, field: &str, text: &str) {
+    h.run_steps(2);
+    support::input(h, field).click();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    support::input(h, field).type_text(text);
+    h.run_steps(3);
+}
+
+/// Owner, 2026-10-16: Name… on sceTinyStateSet's datum, A variable of its own, named and typed
+/// (support::pointer's recording, the make edit planted).
+fn name_variable(at: &str, ty: &str) -> H {
+    use support::pointer::state_set;
+    let mut h = window(Fake::new(support::pointer::recording()), Some(state_set()));
+    menu_of(
+        &mut h,
+        token(&state_set(), at, |s| matches!(s, Subject::Global { .. })),
+    );
+    button(&mut h, "Name…");
+    click(&mut h, "A variable of its own");
+    type_in_panel(&mut h, "name", atlas_fake::typed::VARIABLE);
+    type_in_panel(&mut h, "type", ty);
+    h
+}
+
+/// A type the decompiler is told nothing of, said under the type field.
+fn s_global_unknown_type() -> H {
+    name_variable(support::pointer::STATE, atlas_fake::typed::VARIABLE_UNTOLD)
+}
+
+/// A pointer to a structure the image has not: the box that makes it.
+fn s_global_pointer() -> H {
+    name_variable(
+        support::pointer::WIDE,
+        &format!("{} *", atlas_fake::typed::POINTEE),
+    )
+}
+
+/// Name this field of TinyHandleState… from the datum's menu (planted, support::pointer), named.
+fn s_global_field_of() -> H {
+    use support::pointer::{state_set, STATE};
+    let mut h = window(Fake::new(support::pointer::recording()), Some(state_set()));
+    menu_of(
+        &mut h,
+        token(&state_set(), STATE, |s| matches!(s, Subject::Global { .. })),
+    );
+    button(&mut h, &support::pointer::field_label());
+    type_in_panel(&mut h, "name", atlas_fake::typed::GLOBAL_FIELD);
+    h
+}
+
+/// The structure made with the global that points to it (tiny's recorded make edit at 0x10038),
+/// in Module state, a field added at +0x8.
+fn s_module_state_pointed() -> H {
+    let r = tiny().recording().clone();
+    let make = r
+        .commands
+        .iter()
+        .find_map(|(e, _)| {
+            matches!(
+                e,
+                atlas_api::Edit::GlobalVariable {
+                    structure: Some(_),
+                    at: 0x10038,
+                    ..
+                }
+            )
+            .then(|| e.clone())
+        })
+        .expect("the make edit is recorded");
+    let mut h = window(Fake::new(r), Some(named("sceTinyTakesPath")));
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command {
+            against,
+            edit: make,
+        })
+        .expect("made");
+    h.state_mut()
+        .module_state
+        .open(atlas_ui::views::module_state::Item::Structure(
+            atlas_fake::typed::POINTEE.into(),
+        ));
+    show(&mut h, Tab::ModuleState);
+    button(&mut h, atlas_ui::views::module_state::ADD_FIELD);
+    type_in_panel(&mut h, "offset", "0x8");
+    type_in_panel(&mut h, "name", atlas_fake::typed::GLOBAL_FIELD);
+    type_in_panel(&mut h, "size", "8");
+    h
+}
+
 /// ATL-55.9, board `Constants`: clock_gettime's first argument, the first of the queue, at its
 /// names step.
 fn s_constants() -> H {
@@ -1411,6 +1505,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("module-state-header", s_module_state_header),
     ("module-state-remove", s_module_state_remove),
     ("module-state-global", s_module_state_global),
+    ("module-state-pointed", s_module_state_pointed),
     ("constants", s_constants),
     ("constants-family", s_constants_family),
     ("constants-value", s_constants_own),
@@ -1418,6 +1513,9 @@ const SHOTS: &[(&str, Make)] = &[
     ("constants-rename", s_constants_rename),
     ("constants-typed", s_constants_typed),
     ("name-it", s_name_it),
+    ("global-unknown-type", s_global_unknown_type),
+    ("global-pointer", s_global_pointer),
+    ("global-field-of", s_global_field_of),
     ("review", s_review),
     ("review-change", s_review_change),
     ("review-mine", s_review_mine),

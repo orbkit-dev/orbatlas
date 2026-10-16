@@ -254,6 +254,8 @@ pub enum CodeAction {
     Act(Action, TokenAt),
     /// A proposal taken from a menu: its one edit.
     Take(Box<atlas_api::Edit>, TokenAt),
+    /// Name this field of X…: the field as the code reads it, to be named (owner, 2026-10-16).
+    FieldOf(Box<atlas_api::Edit>, TokenAt),
     /// A call followed.
     Follow(CallAt),
     /// Back to the place before the last call followed.
@@ -451,6 +453,8 @@ pub struct CodeView {
     /// ATL-45: a local's split panel, opened by the token menu's Split… (ATL-49).
     pub split: Option<SplitView>,
     global: Option<GlobalDialog>,
+    /// Name this field of X… (owner, 2026-10-16).
+    field_of: Option<super::field_of::FieldOfDialog>,
     label: Option<LabelDialog>,
     /// Find's text, while Find is open, and the match it is on.
     pub find: Option<String>,
@@ -543,6 +547,7 @@ impl Default for CodeView {
             value: None,
             split: None,
             global: None,
+            field_of: None,
             label: None,
             find: None,
             find_at: None,
@@ -751,6 +756,7 @@ impl CodeView {
             || self.value.is_some()
             || self.split.is_some()
             || self.global.is_some()
+            || self.field_of.is_some()
             || self.label.is_some()
             || self.touching.is_some()
     }
@@ -761,6 +767,7 @@ impl CodeView {
         self.value = None;
         self.split = None;
         self.global = None;
+        self.field_of = None;
         self.label = None;
         self.touching = None;
     }
@@ -2873,6 +2880,12 @@ impl CodeView {
             }
             CodeAction::ToggleFold(at) => self.toggle_fold(at),
             CodeAction::Act(action, token) => self.act(action, token, rev, atlas, sel, ctx, status),
+            CodeAction::FieldOf(edit, _) => {
+                if let Some(d) = super::field_of::FieldOfDialog::new(*edit, rev) {
+                    self.close_panels();
+                    self.field_of = Some(d);
+                }
+            }
             CodeAction::Take(edit, token) => {
                 // Applied, the confirmation strip says what it did; refused, it is said here.
                 if let Err(r) = atlas.command(Command {
@@ -3331,6 +3344,7 @@ impl CodeView {
                 {
                     Some(Action::Take) => 0,
                     Some(Action::Customize | Action::Global) => 1,
+                    Some(Action::FieldOf) => 2,
                     Some(Action::Name) => 2,
                     Some(Action::Value) => 3,
                     Some(Action::Split | Action::SplitHere) => 4,
@@ -3460,6 +3474,9 @@ impl CodeView {
                     (Action::Take, Some(edit)) => self
                         .actions
                         .push(CodeAction::Take(Box::new(edit.clone()), token)),
+                    (Action::FieldOf, Some(edit)) => self
+                        .actions
+                        .push(CodeAction::FieldOf(Box::new(edit.clone()), token)),
                     (action, _) => self.actions.push(CodeAction::Act(action, token)),
                 }
             }
@@ -3845,6 +3862,12 @@ impl CodeView {
                     self.global = None;
                 }
                 Outcome::Applied(_) => self.global = None,
+            }
+        }
+        if let Some(d) = &mut self.field_of {
+            match d.ui(ui, atlas) {
+                Outcome::Open | Outcome::SplitAll => {}
+                Outcome::Close | Outcome::Applied(_) => self.field_of = None,
             }
         }
         // ATL-42: the panel's Edit the structure: the Structures view at it.
@@ -4423,6 +4446,12 @@ fn menu_words(
             (what.into(), None)
         }
         Action::SplitHere => ("Split here".into(), None),
+        Action::FieldOf => match &item.edit {
+            Some(atlas_api::Edit::Restructure { structure, .. }) => {
+                (format!("Name this field of {structure}…"), None)
+            }
+            _ => (item.label.clone(), None),
+        },
     }
 }
 

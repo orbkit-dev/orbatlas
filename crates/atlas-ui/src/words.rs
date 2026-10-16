@@ -552,6 +552,16 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         Edit::GlobalScalar {
             at, part: p, text, ..
         } => format!("{at:#x} is {} {text}", part(*p)),
+        Edit::GlobalVariable {
+            at,
+            name,
+            structure: Some(s),
+            ..
+        } if !name.trim().is_empty() => format!(
+            "{at:#x} is {}, a pointer to {}, made with it",
+            name.trim(),
+            s.name.trim()
+        ),
         Edit::GlobalVariable { at, name, ty, .. } => match (name.trim(), ty) {
             ("", _) => format!("{at:#x}'s name taken away"),
             (n, Some(t)) if !t.trim().is_empty() => format!("{at:#x} is {n}, {t}"),
@@ -1333,6 +1343,26 @@ pub fn set_type_way(t: &atlas_api::SetType) -> (String, String, String) {
         format!("It returns {}", t.name),
         text,
         format!("Type {}", t.name),
+    )
+}
+
+/// A variable's type the decompiler is told nothing of (owner, 2026-10-16), said under its type
+/// before Apply: its title, why and what the C does instead, and the link that types it a pointer
+/// to a structure of that name not defined yet (`None` where the variable is no pointer's size).
+pub fn untold_type(ty: &str, name: &str, width: u64) -> (String, String, Option<String>) {
+    let name = if name.trim().is_empty() {
+        "it"
+    } else {
+        name.trim()
+    };
+    (
+        format!("The decompiler knows no type {ty}"),
+        format!(
+            "No structure of this image, header or set lays {ty} out, so the C reads {name} as \
+             {width} bytes of no known type. If it points to a structure not defined yet, type \
+             it struct {ty} *; or define {ty} in Module state."
+        ),
+        (width == 8).then(|| format!("Type it struct {ty} *")),
     )
 }
 

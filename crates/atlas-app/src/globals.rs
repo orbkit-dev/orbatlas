@@ -778,7 +778,7 @@ impl Session {
 
     /// A structure of the image shown, `size` bytes, a type a local may take (ps4-abi ABI-166).
     pub fn set_image_structure(&mut self, name: &str, size: u64) -> Result<(), Refusal> {
-        self.shown_annotations()?.set_structure(name, size)
+        self.shown_annotations()?.set_structure(name, Some(size))
     }
 
     /// A source a person typed for the image structure `name`.

@@ -165,12 +165,21 @@ impl App {
                 name,
                 ty,
                 source,
+                structure,
             } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("a variable is named with its source"));
                 };
-                wb.name_variable(shown, *at, *size, name, ty.as_deref(), pick)
-                    .map_err(field_refused)
+                wb.name_variable(
+                    shown,
+                    *at,
+                    *size,
+                    name,
+                    ty.as_deref(),
+                    structure.as_ref(),
+                    pick,
+                )
+                .map_err(field_refused)
             }),
             Req::Restructure {
                 lib,

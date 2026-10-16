@@ -950,7 +950,9 @@ impl File {
 
     /// The image structure named `name` (ps4-abi ABI-166), `size` bytes: a new one, or its size set; an
     /// empty name is no structure. Held to check's rules. It holds no field until one is named.
-    pub fn set_structure(&mut self, name: &str, size: u64) -> Result<(), Refusal> {
+    /// With no size (owner, 2026-10-16), a new one has none yet, its fields saying how far it
+    /// reaches, and one there keeps its own.
+    pub fn set_structure(&mut self, name: &str, size: Option<u64>) -> Result<(), Refusal> {
         let name = name.trim().trim_start_matches("struct ").trim();
         if name.is_empty() {
             return Err(Refusal("a structure is named".into()));
@@ -963,9 +965,14 @@ impl File {
                 .and_then(Value::as_object_mut)
             {
                 Some(s) => {
-                    s.insert("size".into(), json!(size));
+                    if let Some(size) = size {
+                        s.insert("size".into(), json!(size));
+                    }
                 }
-                None => list.push(json!({"name": name, "size": size})),
+                None => list.push(match size {
+                    Some(size) => json!({"name": name, "size": size}),
+                    None => json!({"name": name}),
+                }),
             }
             Ok(())
         })

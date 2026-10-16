@@ -73,6 +73,22 @@ pub struct ImageStructureRow {
     pub size: u64,
     pub fields: usize,
     pub instances: usize,
+    /// No size is given yet (owner, 2026-10-16): `size` is as far as its fields reach.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub size_unknown: bool,
+    /// The globals typed a pointer to it, by name: what a structure with no instance is reached
+    /// through.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointed_by: Vec<String>,
+}
+
+/// A structure made with the global that points to it, in one edit (owner, 2026-10-16): a
+/// structure of the image with no instance and no field, its size given or not yet known.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct NewStructure {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
 }
 
 /// One structure of an image as the field table shows it: its rows in the order of their offsets,
@@ -94,12 +110,18 @@ pub struct ImageStructure {
     /// (ATL-55.9: the C Module state shows as its result is the first one's).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub users: Vec<FunctionId>,
+    /// No size is given yet: `size` is as far as its fields reach (owner, 2026-10-16).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub size_unknown: bool,
+    /// The globals typed a pointer to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointed_by: Vec<NamedGlobal>,
 }
 
 impl ImageStructure {
     /// The source a field typed at `[offset, offset + size)` is written with where nothing better
     /// is offered: a reading of the image at the first measured access there, else at its first
-    /// instance's address there, else at the offset.
+    /// instance's address there, else at the global that points to it, else at the offset.
     pub fn reading(&self, offset: u64, size: u64) -> Source {
         let first = self
             .rows
@@ -108,7 +130,12 @@ impl ImageStructure {
             .filter(|a| a.offset >= offset && a.offset < offset + size.max(1))
             .map(|a| a.at)
             .min();
-        let at = first.unwrap_or_else(|| self.instances.first().map_or(0, |i| i.at) + offset);
+        // A structure with no instance, reached through a pointer: the pointer's address.
+        let at = first.unwrap_or_else(|| match (self.instances.first(), self.pointed_by.first()) {
+            (Some(i), _) => i.at + offset,
+            (None, Some(g)) => g.at,
+            (None, None) => offset,
+        });
         Source::Reading {
             corpus: None,
             image: self.image.clone(),

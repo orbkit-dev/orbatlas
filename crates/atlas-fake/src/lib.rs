@@ -184,6 +184,11 @@ pub mod typed {
     /// A variable typed a pointer to a structure (one of the image's, or one not defined yet): what
     /// a global the code loads and dereferences is.
     pub const VARIABLE_POINTER: &str = "struct TinyPair *";
+    /// A variable typed by a name the decompiler is told nothing of (no structure of tiny's, no
+    /// header, no set): Name… warns before Apply (owner, 2026-10-16).
+    pub const VARIABLE_UNTOLD: &str = "TinyHandle";
+    /// The structure a variable is made pointing to, in the same edit (owner, 2026-10-16).
+    pub const POINTEE: &str = "TinyHandleState";
     pub const OBJECT: &str = "atlas_object";
     /// ATL-40: a global placed as an instance of a structure the project's annotations/ has.
     pub const INSTANCE: &str = "atlas_instance";

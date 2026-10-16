@@ -36,6 +36,8 @@ pub fn recording() -> Recording {
             size: 25,
             fields: 0,
             instances: 0,
+            size_unknown: false,
+            pointed_by: Vec::new(),
         });
         l.globals.push(NamedGlobal {
             name: HANDLE.into(),
@@ -67,6 +69,8 @@ pub fn recording() -> Recording {
         instances: vec![],
         faults: vec![],
         users: vec![],
+        size_unknown: false,
+        pointed_by: Vec::new(),
     };
     r.structures.tables.push((table.at.clone(), Ok(table)));
     let source = reading.expect("the image's structures are recorded");
@@ -88,6 +92,7 @@ pub fn recording() -> Recording {
                 name: name.into(),
                 ty,
                 source: source.clone(),
+                structure: None,
             },
             Ok("planted by the test".into()),
         ));

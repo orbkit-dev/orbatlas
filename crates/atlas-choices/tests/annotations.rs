@@ -433,6 +433,28 @@ fn a_global_structure_is_checked_for_its_shape() {
     );
 }
 
+/// A structure a global points to may have no size yet (owner, 2026-10-16): its fields say how
+/// far it reaches, and a variable typed a pointer to it reads it so. The controls: a size given
+/// as 0 is still refused (`a_global_structure_is_checked_for_its_shape`), and an instance of a
+/// structure with no size is refused, which covers its size.
+#[test]
+fn a_structure_a_global_points_to_needs_no_size() {
+    let mut d = tiny_doc();
+    d["structures"].as_array_mut().expect("structures").push(
+        json!({"name": "TinyHandleState", "sources": [tiny_source(&["structure"])],
+                     "fields": [{"offset": 8, "size": 8, "name": "count",
+                                 "sources": [tiny_source(&["name"])]}]}),
+    );
+    assert_eq!(Vec::<(String, &str)>::new(), tiny_codes(&d, Some(tiny())));
+    let a = annotations::Annotations::of(&d);
+    let s = a.structure("TinyHandleState").expect("read");
+    assert_eq!((16, false), (s.size, s.sized));
+    assert!(a.pointing_to("TinyHandleState").is_empty());
+    // The control: an instance of it covers a size it does not have.
+    d["globals"][0]["type"] = json!("TinyHandleState");
+    refused_global(&d, "bad-size", "globals[0].type");
+}
+
 /// ps4-abi ABI-153, ATL-40: an instance is held to the measured accesses of its range (ps4-abi
 /// ABI-152) by the rules a layout of names/ is held to (ps4-abi decision-21), its structure's
 /// fields to the accesses of every instance of it. tiny_state as tiny.c declares it is accepted;

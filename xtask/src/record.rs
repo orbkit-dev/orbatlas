@@ -412,6 +412,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         spellings.extend(typed::FIELD_TYPES.iter().map(|t| t.to_string()));
         spellings.push(typed::VARIABLE_NARROW.to_string());
         spellings.push(typed::VARIABLE_POINTER.to_string());
+        spellings.push(typed::VARIABLE_UNTOLD.to_string());
         // ATL-55.9: and by the function each API structure is the argument of, as a field's panel
         // holds a type typed to the field's bytes.
         let mut asked = vec![first.clone()];
@@ -433,6 +434,20 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 }
             }
         }
+    }
+    // Owner, 2026-10-16: the cards Name…'s type warns by, of the global reader: a type the
+    // decompiler is told nothing of, and one it knows.
+    for name in [typed::VARIABLE_UNTOLD, typed::VARIABLE_NARROW] {
+        once(
+            &mut q.types,
+            atlas_api::TypeAt {
+                function: FunctionId {
+                    library: tiny::TINY.into(),
+                    function: GLOBAL_READER.into(),
+                },
+                name: name.into(),
+            },
+        );
     }
     // ATL-66.5: each function recorded whole, on the other platform; and the project with its
     // session on PS5, where tiny measures nothing: ATL-77, its set's list there, every member not
@@ -1401,6 +1416,21 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                 name: typed::VARIABLE.into(),
                 ty: Some(typed::VARIABLE_POINTER.into()),
                 source: source.clone(),
+                structure: None,
+            });
+            // And the structure it points to made with it, its size not known yet, as the
+            // pointer's box sends it (owner, 2026-10-16).
+            add(Edit::GlobalVariable {
+                function: image.clone(),
+                at: start + a.offset,
+                size: 8,
+                name: typed::VARIABLE.into(),
+                ty: Some(format!("struct {} *", typed::POINTEE)),
+                source: source.clone(),
+                structure: Some(atlas_api::NewStructure {
+                    name: typed::POINTEE.into(),
+                    size: None,
+                }),
             });
         }
     }
@@ -2042,8 +2072,20 @@ fn annotation_commands(
                 name: typed::VARIABLE.into(),
                 ty: Some(typed::VARIABLE_NARROW.into()),
                 source: source.clone(),
+                structure: None,
             });
         }
+        // A variable of its own typed by a name the decompiler is told nothing of: kept, and said
+        // (owner, 2026-10-16).
+        add(Edit::GlobalVariable {
+            function: token.function.clone(),
+            at: g.address,
+            size: g.width.unwrap_or(8),
+            name: typed::VARIABLE.into(),
+            ty: Some(typed::VARIABLE_UNTOLD.into()),
+            source: source.clone(),
+            structure: None,
+        });
         // A variable of its own named with no type, as Name… sends it; and a name taken away
         // where none is (refused: nothing is named there in tiny).
         for name in [typed::VARIABLE, ""] {
@@ -2054,6 +2096,7 @@ fn annotation_commands(
                 name: name.into(),
                 ty: None,
                 source: source.clone(),
+                structure: None,
             });
         }
         // ATL-40: the same datum placed as an instance of a structure tiny's annotations/ has.

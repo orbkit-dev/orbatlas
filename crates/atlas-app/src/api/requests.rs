@@ -206,6 +206,7 @@ pub(crate) enum Req {
         name: String,
         ty: Option<String>,
         source: Source,
+        structure: Option<atlas_api::NewStructure>,
     },
     /// A structure of the image's annotations/ changed (ATL-42).
     Restructure {
@@ -1063,6 +1064,7 @@ impl App {
                 name,
                 ty,
                 source,
+                structure,
             } => vec![Req::Variable {
                 lib: function.library.clone(),
                 nid: function.function.clone(),
@@ -1071,6 +1073,7 @@ impl App {
                 name: name.clone(),
                 ty: ty.clone(),
                 source: source.clone(),
+                structure: structure.clone(),
             }],
             Edit::Restructure {
                 function,
