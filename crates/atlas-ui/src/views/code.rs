@@ -13,9 +13,9 @@
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, CodeLine, Command, CorpusImage, Destination, FindAsk, Fold,
-    Followed, FunctionC, FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal,
-    Revision, StepState, Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
+    Action, Atlas, CallAt, CallCard, CodeLine, Command, Destination, FindAsk, Fold, Followed,
+    FunctionC, FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal, Revision,
+    StepState, Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
@@ -3143,22 +3143,23 @@ impl CodeView {
                     false,
                     None,
                 );
-                if !read_only || CorpusImage::of(&token.function.library).is_some() {
-                    if let Some(l) = self.line_of(&token.function, token.line) {
-                        let why = l
-                            .address
-                            .is_none()
-                            .then(|| "this line prints no instruction".to_string());
-                        push(
-                            Group::Use,
-                            Pick::Do(Box::new(CodeAction::Cite(l))),
-                            CITE_CALL.into(),
-                            "recorded as a call site you read".into(),
-                            None,
-                            false,
-                            why,
-                        );
-                    }
+                // Read only or not: a reading names the image the line is read in (a library
+                // nothing measures, another library followed into, a caller corpus's,
+                // `LineAt::image`), as the assembly's menu does; only naming is off there.
+                if let Some(l) = self.line_of(&token.function, token.line) {
+                    let why = l
+                        .address
+                        .is_none()
+                        .then(|| "this line prints no instruction".to_string());
+                    push(
+                        Group::Use,
+                        Pick::Do(Box::new(CodeAction::Cite(l))),
+                        CITE_CALL.into(),
+                        "recorded as a call site you read".into(),
+                        None,
+                        false,
+                        why,
+                    );
                 }
             }
             if tok.kind == TokenKind::Constant {
@@ -3482,7 +3483,6 @@ impl CodeView {
         };
         let line = vm.line;
         let pos = vm.pos;
-        let read_only = self.read_only();
         let at = line.and_then(|l| self.line_of(function, l));
         let mut picks: Vec<Vec<CodeAction>> = vec![Vec::new(); 4];
         let mut labels: Vec<Vec<LineWords>> = vec![Vec::new(); 4];
@@ -3492,9 +3492,10 @@ impl CodeView {
             None => "recorded as code you read".to_string(),
         };
         if let Some(l) = &at {
-            // ATL-84: a corpus caller's line is cited in its corpus, so it is citable though read only.
-            if (!read_only || CorpusImage::of(&function.library).is_some()) && self.view == View::C
-            {
+            // Read only or not, as the assembly's menu: the line is cited in the image it is read
+            // in (`LineAt::image`), a library nothing measures, another library followed into,
+            // or a caller corpus's (ATL-84).
+            if self.view == View::C {
                 let why = l
                     .address
                     .is_none()

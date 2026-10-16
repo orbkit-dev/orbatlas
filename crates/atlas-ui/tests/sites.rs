@@ -655,3 +655,87 @@ fn a_line_of_a_titles_caller_is_cited_from_its_menu() {
         "the line's address is not taken"
     );
 }
+
+/// ATL-84: in a title's caller opened from Call sites, read only, the call's menu offers Cite this
+/// call for the current step, as the line's menu does: the step's source panel chooses the title's
+/// image and takes the call's address. The control: the corpus kept, never the library's image
+/// (the reading's pick names the corpus).
+#[test]
+fn a_call_of_a_titles_caller_is_cited_from_its_menu() {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    app.show_tab(Tab::Steps);
+    app.show_tab(Tab::Sites);
+    app.sel.function = Some(takes_path());
+    let mut h = harness_sized(app, (1600.0, 1600.0));
+    h.run_steps(6);
+    let sites = {
+        let a = h.state().atlas.as_ref();
+        a.call_sites(a.revision(), &takes_path()).expect("recorded")
+    };
+    let site = sites
+        .groups
+        .iter()
+        .filter(|g| matches!(g.source, SiteSource::Corpus { .. }))
+        .flat_map(|g| &g.sites)
+        .find(|s| {
+            let a = h.state().atlas.as_ref();
+            s.opens
+                .as_ref()
+                .is_some_and(|o| a.function_c(a.revision(), o).is_ok())
+        })
+        .expect("a title's site recorded with its caller's C")
+        .clone();
+    let caller = site.opens.clone().expect("in a function");
+    h.state_mut().sites.search = "CUSA99999".into();
+    h.run_steps(4);
+    button(&mut h, &words::site_caller(&site));
+    h.run_steps(6);
+    h.state_mut().code.both = false;
+    h.run_steps(4);
+    let c = {
+        let a = h.state().atlas.as_ref();
+        a.function_c(a.revision(), &caller).expect("its C")
+    };
+    let (line, call) = c
+        .lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.addresses.contains(&site.at))
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .find(|t| matches!(t.subject, Some(atlas_api::Subject::Call { .. })))
+                .map(|t| (i, t.text.trim().to_string()))
+        })
+        .expect("the call's token on its line");
+    let first = c.lines[line].addresses[0];
+    support::right_click(&mut h, &call);
+    button(&mut h, atlas_ui::views::code::CITE_CALL);
+    h.run_steps(6);
+    let image = CorpusImage::of(&caller.library).expect("a title's image");
+    assert!(
+        has(&h, &words::corpus_row(&image)),
+        "the title's image is not chosen"
+    );
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::TextInput, "address")
+            .next()
+            .and_then(|n| n.value()),
+        Some(format!("{first:#x}")),
+        "the call's address is not taken"
+    );
+    let pick = h
+        .state()
+        .function
+        .editing
+        .as_ref()
+        .and_then(|e| e.form.as_ref())
+        .and_then(|f| f.panel_pick())
+        .expect("a pick");
+    assert_eq!(
+        pick.get("corpus"),
+        Some(&image.corpus),
+        "the corpus is lost"
+    );
+    assert_eq!(pick.get("image"), Some(&image.image));
+}

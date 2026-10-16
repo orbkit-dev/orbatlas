@@ -116,8 +116,9 @@ prints no instruction (a declaration, a brace) cannot be cited and says so.
 
 An item the token cannot offer there is listed with why (Follow it on a call nothing leads to). In
 a library nothing measures the menu says *Naming is off in a read-only library* and offers reading
-only. The palette (⌘K) finds the same commands by their titles, for the selected token. Esc, or a
-click anywhere outside, closes the menu.
+only: Cite this call and Cite this line stay, as code you read is cited wherever it is read. The
+palette (⌘K) finds the same commands by their titles, for the selected token. Esc, or a click
+anywhere outside, closes the menu.
 
 An edit of a token that is refused (a name accepted, **F2** on an exported function, which is named
 in its steps) is said in a red box under the token, in plain words, with *nothing changed, nothing
@@ -170,8 +171,10 @@ instead**, which makes it the function you name. The head of the code shows **�
 where you came from**, ⌘[ or Alt+←) and the way you followed. A call that lands in a library nothing measures shows a
 neutral dashed banner, *Read only*, and why: reading there is a normal thing to do. An
 instruction of code followed into another library, read only or measured, cited for your step
-(**Cite it for the current step** in the assembly's menu, or the line selected while the source
-panel's *Code you read* is chosen) is read in that library's image: the source names its image,
+(**Cite it for the current step** in the assembly's menu, **Cite this line** or **Cite this
+call** in the C's menus, or the line selected while the source panel's *Code you read* is chosen; a
+line of the C cites its first instruction's address, and one that prints none says so) is read in
+that library's image: the source names its image,
 `{"kind": "reading", "image": "libSceTinyUnmeasured.sprx", "at": "0x540"}`, and the panel says so
 (*libSceTinyUnmeasured.sprx, where the line is read*), never the image of the function you name.
 

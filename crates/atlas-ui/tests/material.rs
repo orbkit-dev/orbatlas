@@ -365,3 +365,183 @@ fn an_instruction_of_a_library_nothing_measures_is_cited_in_its_image() {
     );
     assert!(!has(&h, &row));
 }
+
+/// The view's menu of the C line drawn with `token`, opened by a right click right of it.
+fn c_line_menu(h: &mut H, token: &str) {
+    let at = h
+        .query_all_by_label(token)
+        .next()
+        .unwrap_or_else(|| panic!("no {token:?} drawn"))
+        .rect();
+    let pos = egui::pos2(at.right() + 120.0, at.center().y);
+    h.hover_at(pos);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+    }
+    h.run_steps(5);
+    assert!(h.state().code.view_menu_open(), "no menu of the line");
+}
+
+/// The C of `f` as the fake records it.
+fn c_of(h: &H, f: &FunctionId) -> atlas_api::FunctionC {
+    let a = h.state().atlas.as_ref();
+    a.function_c(a.revision(), f).expect("its C")
+}
+
+/// A token of line `line` of `c` drawn once in all of `c`, longer than three characters, not the
+/// function's name (drawn in the view's title too).
+fn token_once(c: &atlas_api::FunctionC, line: usize) -> String {
+    let once = |text: &str| {
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .filter(|t| t.text.trim() == text)
+            .count()
+            == 1
+    };
+    c.lines[line]
+        .tokens
+        .iter()
+        .map(|t| t.text.trim())
+        .find(|t| t.len() > 3 && *t != c.name && once(t))
+        .map(str::to_string)
+        .unwrap_or_else(|| panic!("a token of line {line} drawn once"))
+}
+
+/// The step `argument 1` of sceTinyErrnoWrapper, its C shown, and the function of a library
+/// nothing measures followed into (read only).
+fn unmeasured_followed() -> (H, FunctionId) {
+    let fake = Fake::tiny();
+    let unmeasured = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.banner.is_some() && atlas_api::CorpusImage::of(&c.function.library).is_none())
+        .map(|c| c.function.clone())
+        .expect("a library nothing measures recorded");
+    let mut h = window("sceTinyErrnoWrapper");
+    step(&mut h, "argument 1");
+    button(&mut h, atlas_ui::MATERIAL_C);
+    h.state_mut().code.followed = Some(unmeasured.clone());
+    h.run_steps(6);
+    assert!(has(&h, "Read only · libSceTinyUnmeasured"));
+    (h, unmeasured)
+}
+
+/// In the C of a library nothing measures (read only), the line's menu offers Cite this line,
+/// as the assembly's menu does: the step's source panel reads the line's first address in that
+/// library's image. The controls: a line printing no instruction (its declaration) offers Cite
+/// disabled and says why; a line of the step's own function, measured, is cited in its own image,
+/// its menu unchanged.
+#[test]
+fn a_c_line_of_a_library_nothing_measures_is_cited_from_its_menu() {
+    use atlas_ui::views::code::CITE_LINE;
+    let (mut h, unmeasured) = unmeasured_followed();
+    let c = c_of(&h, &unmeasured);
+    let (line, first) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| l.addresses.first().map(|a| (i, *a)))
+        .expect("a line printing an instruction");
+    c_line_menu(&mut h, &token_once(&c, line));
+    let cite = h.get_by_role_and_label(Role::Button, CITE_LINE);
+    assert!(!cite.accesskit_node().is_disabled(), "Cite is not offered");
+    button(&mut h, CITE_LINE);
+    h.run_steps(6);
+    let pick = cited_pick(&h);
+    assert_eq!(pick.get("kind").map(String::as_str), Some("reading"));
+    assert_eq!(
+        pick.get("image").map(String::as_str),
+        Some("libSceTinyUnmeasured.sprx"),
+        "the image the line is read in"
+    );
+    assert_eq!(pick.get("at"), Some(&format!("{first:#x}")));
+    assert_eq!(None, pick.get("corpus"));
+    let row = atlas_ui::words::cited_row(None, "libSceTinyUnmeasured.sprx");
+    assert!(has(&h, &row), "the panel says where the line is read");
+    support::shot(&mut h, "source-cite-unmeasured-c");
+    // The control: the declaration prints no instruction; Cite says so.
+    let (mut h, unmeasured) = unmeasured_followed();
+    let c = c_of(&h, &unmeasured);
+    let decl = c
+        .lines
+        .iter()
+        .position(|l| l.addresses.is_empty() && l.tokens.iter().any(|t| t.text.trim() == c.name))
+        .expect("the declaration's line");
+    c_line_menu(&mut h, &token_once(&c, decl));
+    let cite = h.get_by_role_and_label(Role::Button, CITE_LINE);
+    assert!(
+        cite.accesskit_node().is_disabled(),
+        "a declaration is cited"
+    );
+    assert_eq!(
+        cite.value().as_deref(),
+        Some("this line prints no instruction")
+    );
+    // The control: the step's own function, measured, its line cited in its own image.
+    let mut h = window("sceTinyErrnoWrapper");
+    step(&mut h, "argument 1");
+    button(&mut h, atlas_ui::MATERIAL_C);
+    let own = named("sceTinyErrnoWrapper");
+    let c = c_of(&h, &own);
+    let line = c
+        .lines
+        .iter()
+        .position(|l| !l.addresses.is_empty())
+        .expect("a line printing an instruction");
+    c_line_menu(&mut h, &token_once(&c, line));
+    button(&mut h, CITE_LINE);
+    h.run_steps(6);
+    let pick = cited_pick(&h);
+    assert_eq!(
+        pick.get("image").map(String::as_str),
+        Some("libSceTiny.sprx")
+    );
+    assert!(!has(&h, &row));
+}
+
+/// In the C of a library nothing measures (read only), a call's menu offers Cite this call: the
+/// step's source panel reads the call's line in that library's image. The control: the call's
+/// menu still offers nothing that names there (Naming is off, as the read-only banner says).
+#[test]
+fn a_call_of_a_library_nothing_measures_is_cited_from_its_menu() {
+    use atlas_ui::views::code::CITE_CALL;
+    let (mut h, unmeasured) = unmeasured_followed();
+    let c = c_of(&h, &unmeasured);
+    let (line, call) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .find(|t| matches!(t.subject, Some(atlas_api::Subject::Call { .. })))
+                .map(|t| (i, t.text.trim().to_string()))
+        })
+        .expect("a call in the C");
+    let first = c.lines[line].addresses[0];
+    support::right_click(&mut h, &call);
+    let cite = h.get_by_role_and_label(Role::Button, CITE_CALL);
+    assert!(!cite.accesskit_node().is_disabled(), "Cite is not offered");
+    button(&mut h, CITE_CALL);
+    h.run_steps(6);
+    let pick = cited_pick(&h);
+    assert_eq!(
+        pick.get("image").map(String::as_str),
+        Some("libSceTinyUnmeasured.sprx")
+    );
+    assert_eq!(pick.get("at"), Some(&format!("{first:#x}")));
+    // The control: naming stays off in the read-only code.
+    let (mut h, _) = unmeasured_followed();
+    support::right_click(&mut h, &call);
+    assert!(
+        has(&h, atlas_ui::views::code::NAMING_OFF),
+        "the call's menu names in read-only code"
+    );
+}
