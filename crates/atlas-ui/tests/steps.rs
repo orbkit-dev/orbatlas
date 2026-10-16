@@ -632,6 +632,41 @@ fn the_return_type_step_offers_the_library_s_families_as_types() {
     assert!(!has(&h, "It returns clockid"));
 }
 
+/// decision-25: the errors step offers Sony's name of the code sceTinyTakesBuffer's errors list,
+/// from the store's (synthetic) shell, and its button takes it: one edit, which the confirmation says. The controls: the code no function returns or
+/// lists is offered nowhere, and the name step offers no such way.
+#[test]
+fn the_errors_step_offers_sonys_name_of_a_listed_code_and_takes_it() {
+    // atlas_app::tiny's TINY_ERROR_ONE and TINY_ERRORS, invented.
+    let one = "SCE_TINY_ERROR_ONE";
+    let title = format!("0x80FF0001 is {one}");
+    let mut h = harness("sceTinyTakesBuffer");
+    h.get_by_role_and_label(Role::Button, "step errors").click();
+    h.run_steps(4);
+    assert!(has(&h, &title), "the name is not offered");
+    assert!(!has(&h, "SCE_TINY_ERROR_UNUSED"));
+    let before = h.state().atlas.revision().0;
+    h.get_by_role_and_label(Role::Button, &format!("Accept {one}"))
+        .click();
+    h.run_steps(6);
+    assert_eq!(h.state().atlas.revision().0, before + 1, "nothing was sent");
+    assert!(
+        has(
+            &h,
+            &format!("Error 0x80FF0001 named {one}, as Sony's image names it")
+        ),
+        "the confirmation does not say it"
+    );
+    // The return type step offers it too; the name step does not.
+    h.get_by_role_and_label(Role::Button, "step returns")
+        .click();
+    h.run_steps(4);
+    assert!(has(&h, &title));
+    h.get_by_role_and_label(Role::Button, "step name").click();
+    h.run_steps(4);
+    assert!(!has(&h, &title));
+}
+
 /// A site of sceTinyTakesPath in the synthetic title, as the recording's Call sites lists it: its
 /// caller (a function of `corpus:cusa-99999/eboot.bin`) and the call's address.
 fn titles_caller() -> (FunctionId, u64) {

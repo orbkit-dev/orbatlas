@@ -93,6 +93,11 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         let (held, unverified) = corpus_faults(&inputs.names, store_of(c), &platform);
         unverified_said(&inputs.names_path, &unverified, io);
         faults.extend(held);
+        // decision-25: an error code's name in Sony's image held to the store's table.
+        let tables = crate::error_names::Tables::of(store_of(c));
+        let (held, unverified) = crate::error_names::faults(&inputs.names, &tables, &platform);
+        unverified_said(&inputs.names_path, &unverified, io);
+        faults.extend(held);
         Ok((inputs, report, faults))
     });
     match checked {

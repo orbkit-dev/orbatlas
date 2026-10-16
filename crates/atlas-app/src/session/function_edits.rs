@@ -300,7 +300,8 @@ impl Session {
                 (None, true) => {
                     return refuse(format!("no error {code} to remove; type its text too"))
                 }
-                (Some(i), false) => list[i] = json!({"code": code, "text": text}),
+                // decision-25: its name in Sony's image and its own sources stay with it.
+                (Some(i), false) => list[i]["text"] = json!(text),
                 (None, false) => list.push(json!({"code": code, "text": text})),
             }
             // A change asks the source again; a removal keeps it for the errors left (ps4-abi ABI-136.19).
@@ -315,6 +316,71 @@ impl Session {
             let has = entry.contains_key("errors");
             s.lib.touch();
             Ok(has)
+        })
+    }
+
+    /// decision-25: the error code `value` the function at `nid` returns named `name` by Sony's
+    /// image, `source` (a `sony-name` source) backing it, in place of a name it held. A code its
+    /// errors list does not hold is added with `returned`, the source that ties it to the
+    /// function; without one it is refused, as a code neither the measurement nor the person
+    /// gives. Held to check's rules as every edit is.
+    pub fn set_error_name(
+        &mut self,
+        nid: &str,
+        value: u32,
+        name: &str,
+        source: Value,
+        returned: Option<Value>,
+    ) -> Result<(), Refusal> {
+        let code = names::error_code(value);
+        self.checked(|s| {
+            let entry = s.function_mut(nid)?;
+            let mut list: Vec<Value> = entry
+                .get("errors")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let at = list
+                .iter()
+                .position(|e| e["code"].as_str().and_then(names::error_value) == Some(value));
+            let i = match (at, returned) {
+                (Some(i), _) => i,
+                (None, Some(returned)) => {
+                    list.push(json!({"code": code, "sources": [returned]}));
+                    list.len() - 1
+                }
+                (None, None) => {
+                    return refuse(format!(
+                        "{code} is not among its errors, and no way out of it is measured \
+                         returning it: list it first (decision-25)"
+                    ))
+                }
+            };
+            let Some(e) = list[i].as_object_mut() else {
+                return refuse(format!("its error {code} is not an object"));
+            };
+            let mut sources: Vec<Value> = e
+                .get("sources")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let backs_name = |s: &Value| {
+                s["for"]
+                    .as_array()
+                    .is_some_and(|p| p.iter().any(|p| p == "name"))
+            };
+            if e.get("name").and_then(Value::as_str) == Some(name)
+                && sources.iter().any(|s| backs_name(s) && *s == source)
+            {
+                return refuse(format!("{code} is named {name} already, by this source"));
+            }
+            sources.retain(|s| !backs_name(s));
+            sources.push(source);
+            e.insert("name".into(), json!(name));
+            e.insert("sources".into(), Value::Array(sources));
+            entry.insert("errors".into(), Value::Array(list));
+            s.lib.touch();
+            Ok(())
         })
     }
 

@@ -16,7 +16,18 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ("call-site", &["image", "at"]),
     ("argument-flow", &["chain"]),
     ("reading", &["image", "at"]),
+    // decision-25: a name in Sony's image, an error code's, read from an enum named ErrorCode of
+    // the shell's assemblies in the person's store (atlas_choices::error_codes): the assembly as the
+    // store files it below the firmware's directory, its platform and firmware, the value and the
+    // enum.
+    (
+        SONY_NAME,
+        &["image", "platform", "firmware", "value", "enum"],
+    ),
 ];
+/// decision-25: the kind of source that names an error code by Sony's image. It backs an error's
+/// `name` alone, and an error's name is backed by it alone.
+pub const SONY_NAME: &str = "sony-name";
 /// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
 pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-string"];
@@ -25,7 +36,8 @@ pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-stri
 /// match of a FreeBSD page, `freebsd_page` (ps4-abi decision-40).
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
-    "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain", "note",
+    "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain",
+    "note", "platform", "firmware", "value", "enum",
 ];
 /// ATL-84: the kinds of source that may name a caller corpus, `corpus`, beside their image: a line
 /// read, or a call site, in a title's or Sony's application. Its id is the store's
@@ -200,7 +212,9 @@ pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'s
             ),
             ("doc", has("doc")),
             ("returns_doc", has("returns_doc")),
-            ("errors", has("errors")),
+            // decision-25: an error whose own sources back its code is tied to the function by them;
+            // the list needs the entry's source only for an error that has none of its own.
+            ("errors", has("errors") && !errors_backed_each(entry)),
             ("freebsd_page", has("freebsd_page")),
         ]
         .into_iter()
@@ -208,6 +222,11 @@ pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'s
         .collect(),
         "structure" => vec!["structure"],
         "arity" => vec!["arity"],
+        // decision-25: an error's name, by Sony's image.
+        "error" => [("name", has("name"))]
+            .into_iter()
+            .filter_map(|(p, needed)| needed.then_some(p))
+            .collect(),
         "param" => [
             ("name", has("name")),
             ("type", has("type")),
@@ -369,7 +388,57 @@ pub(super) fn check_entry_sources(
                 "only a source that backs a `binding` names a `key`",
             );
         }
+        // decision-25: a name in Sony's image says its platform and its value as a number.
+        if kind == SONY_NAME {
+            let platform = source.get("platform").and_then(Value::as_str);
+            if platform.is_some_and(|p| !atlas_shared::platforms::PLATFORMS.contains(&p)) {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!(
+                        "a sony-name source's platform is one of {}",
+                        atlas_shared::platforms::PLATFORMS.join(", ")
+                    ),
+                );
+            }
+            if source
+                .get("value")
+                .and_then(Value::as_str)
+                .is_some_and(|v| error_value(v).is_none())
+            {
+                f.add(
+                    &here,
+                    "bad-source",
+                    "a sony-name source's value is the code, 0x followed by 8 hex digits at most",
+                );
+            }
+        }
         for part in parts {
+            // decision-25: an error code's name is Sony's, backed by its image alone, and such a
+            // source backs nothing else; an error's own source of its code is a reading, a run, a
+            // FreeBSD line or a Sony string, as the list's is.
+            let why = match (what, part) {
+                _ if kind == SONY_NAME && (what, part) != ("error", "name") => Some(
+                    "a sony-name source backs an error code's name alone (decision-25)".to_string(),
+                ),
+                ("error", "name") if kind != SONY_NAME => Some(format!(
+                    "a {kind} source backs no error code's name: it is backed by a name in Sony's \
+                     image, {SONY_NAME} (decision-25)"
+                )),
+                ("error", "code") if !DOC_KINDS.contains(&kind) => Some(format!(
+                    "a {kind} source backs no error's code: it cites one of {} (decision-25)",
+                    DOC_KINDS.join(", ")
+                )),
+                ("error", "name" | "code") => None,
+                ("error", _) => Some(format!(
+                    "an error's own source backs its name or its code, not {part}"
+                )),
+                _ => None,
+            };
+            if let Some(why) = why {
+                f.add(&here, "bad-source", why);
+                continue;
+            }
             // ps4-abi decision-24: a doc says what a function does, which no measurement shows; it cites a
             // run, a reading, a FreeBSD page or a Sony string.
             // ps4-abi decision-33: so does what a manual page says of the return value and the errors.
@@ -536,9 +605,14 @@ pub(super) fn check_manual(f: &mut Faults, at: &str, entry: &Map<String, Value>)
                     "an error's code is an identifier (EINVAL) or a hex value (0x80020016)",
                 ),
             }
-            if let Some(why) = prose_fault(e.get("text").unwrap_or(&Value::Null)) {
-                f.add(&here, "bad-doc", format!("an error's text is {why}"));
+            // decision-25: a code named by Sony's image may stand without a text of its own.
+            let named = e.contains_key("name");
+            if !named || e.contains_key("text") {
+                if let Some(why) = prose_fault(e.get("text").unwrap_or(&Value::Null)) {
+                    f.add(&here, "bad-doc", format!("an error's text is {why}"));
+                }
             }
+            check_error_name(f, &here, e);
         }
     }
     if let Some(see) = entry.get("see_also") {

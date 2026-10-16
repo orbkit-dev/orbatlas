@@ -493,6 +493,9 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             }
         }
         Edit::Error { code, .. } => format!("Error {code} written"),
+        Edit::ErrorName { code, name, .. } => {
+            format!("Error {code} named {name}, as Sony's image names it")
+        }
         Edit::FreebsdPage { page, .. } => {
             format!("Matched to FreeBSD's {}({})", page.name, page.section)
         }
@@ -747,6 +750,16 @@ pub fn source_said(s: &atlas_api::Source) -> String {
         Source::ConsoleRun { run } => format!("console run {run}"),
         Source::SonyString { image, text, .. } => format!("a string in {image}: {text}"),
         Source::ArgumentFlow { chain } => plain(chain),
+        Source::SonyName {
+            image,
+            platform,
+            firmware,
+            of,
+            ..
+        } => format!(
+            "Sony's image, {of} in {image} ({} {firmware})",
+            platform_words(platform)
+        ),
     }
 }
 
@@ -1315,6 +1328,50 @@ pub fn own_type_way(returns: bool) -> (String, String, String) {
         OWN_TYPE_BUTTON.to_string(),
     )
 }
+
+/// decision-25: the errors step's and the return type step's way to Sony's name of an error code
+/// the function returns or lists: its title, what it says, its button and whether it can be
+/// pressed (not where the entry holds this name already).
+pub fn error_name_way(p: &atlas_api::ErrorNameProposal) -> (String, String, String, bool) {
+    let seen = match p.returned.as_slice() {
+        [] => "Its errors list it.".to_string(),
+        at => format!(
+            "The code returns it at {}.",
+            at.iter().map(place).collect::<Vec<_>>().join(", ")
+        ),
+    };
+    // Where the name is read: the enum, and the assembly by its file's name.
+    let from = match &p.edit {
+        Edit::ErrorName {
+            source: atlas_api::Source::SonyName { image, of, .. },
+            ..
+        } => format!(
+            "a member of {of} in {}",
+            image.rsplit('/').next().unwrap_or(image)
+        ),
+        _ => "an enum of the shell's assembly".to_string(),
+    };
+    let mut text = format!(
+        "{seen} Sony's image names it {}, {from}. Taken, the header defines it and the manual \
+         page lists it by its name and value.",
+        p.name
+    );
+    for (platform, firmware, name) in &p.elsewhere {
+        text.push_str(&format!(
+            " {}'s image names it {name}: its own header names it so.",
+            held_platform(platform, Some(firmware))
+        ));
+    }
+    let (button, enabled) = match &p.held {
+        Some(h) if *h == p.name => (ERROR_NAMED.to_string(), false),
+        Some(h) => (format!("Accept {} in place of {h}", p.name), true),
+        None => (format!("Accept {}", p.name), true),
+    };
+    (format!("{} is {}", p.code, p.name), text, button, enabled)
+}
+
+/// decision-25: the button of a code named as proposed already.
+pub const ERROR_NAMED: &str = "Named so";
 
 /// ATL-85: the way's title and button.
 pub const OWN_TYPE: &str = "A type of its own…";

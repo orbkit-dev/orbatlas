@@ -52,9 +52,6 @@ pub struct Code {
     facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
     /// ATL-84: the callers' C kept across runs, of the images of caller corpora alone.
     kept: RefCell<crate::commands::kept_c::Kept>,
-    /// ATL-90: Sony's error codes per platform and firmware, read from the store's assemblies
-    /// once ([`atlas_decomp::error_codes::ErrorCodes::read`]); empty where the store has none.
-    errors: RefCell<BTreeMap<(String, String), Arc<atlas_decomp::error_codes::ErrorCodes>>>,
 }
 
 /// An image read for its code, and the data objects it exports (ATL-16), which the image's own
@@ -143,18 +140,18 @@ impl Code {
             unmeasured: RefCell::new(BTreeMap::new()),
             facts: RefCell::new(BTreeMap::new()),
             kept: RefCell::new(crate::commands::kept_c::Kept::none()),
-            errors: RefCell::new(BTreeMap::new()),
         }
     }
 
     /// ATL-90: the error codes of the firmware the image `measured` names was measured at, on its
-    /// platform (an image of no firmware, a corpus's: the session's), read from the store once per
-    /// firmware.
+    /// platform (an image of no firmware, a corpus's: the session's), from the session's tables of
+    /// the store ([`crate::error_names::Tables`], read once per firmware); empty where it reads no
+    /// store.
     fn error_codes(
         &self,
         session: &Session,
         measured: &serde_json::Value,
-    ) -> Arc<atlas_decomp::error_codes::ErrorCodes> {
+    ) -> Arc<atlas_choices::error_codes::ErrorCodes> {
         let image = &measured["image"];
         let at = session.selection();
         let platform = image["platform"]
@@ -164,15 +161,10 @@ impl Code {
             .as_str()
             .filter(|f| !f.is_empty())
             .map_or_else(|| at.firmware.clone(), str::to_string);
-        self.errors
-            .borrow_mut()
-            .entry((platform.clone(), firmware.clone()))
-            .or_insert_with(|| {
-                let dir =
-                    atlas_measure::module_cache::firmware_dir(&self.cache, &platform, &firmware);
-                Arc::new(atlas_decomp::error_codes::ErrorCodes::read(&dir))
-            })
-            .clone()
+        session
+            .error_tables()
+            .get(&platform, &firmware)
+            .unwrap_or_default()
     }
 
     /// Which image of `library`, which nothing measures, the store holds for the session's platform

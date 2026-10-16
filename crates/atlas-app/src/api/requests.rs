@@ -104,6 +104,16 @@ pub(crate) enum Req {
         lib: String,
         nid: String,
     },
+    /// decision-25: an error code's name in Sony's image, with its source, and the source of a
+    /// code returned that the list does not hold yet.
+    ErrorName {
+        lib: String,
+        nid: String,
+        value: u32,
+        name: String,
+        source: Value,
+        returned: Option<Value>,
+    },
     /// The person's note on the function, or none.
     Note {
         lib: String,
@@ -296,6 +306,7 @@ impl Req {
             | Req::Carry { lib, .. }
             | Req::Paragraph { lib, .. }
             | Req::Ready { lib, .. }
+            | Req::ErrorName { lib, .. }
             | Req::Note { lib, .. }
             | Req::NoArguments { lib, .. }
             | Req::Take { lib, .. }
@@ -349,6 +360,7 @@ impl App {
             Edit::Doc { .. }
             | Edit::ReturnsDoc { .. }
             | Edit::Error { .. }
+            | Edit::ErrorName { .. }
             | Edit::FreebsdPage { .. }
             | Edit::Carry { .. }
             | Edit::Paragraph { .. }
@@ -584,6 +596,40 @@ impl App {
                     source: source.clone(),
                     also: also.clone(),
                     field: "text",
+                }]
+            }
+            // decision-25: Sony's name of a code it returns, as its proposal made it.
+            Edit::ErrorName {
+                function,
+                code,
+                name,
+                source,
+                returned,
+            } => {
+                let (lib, nid) = f_of(function);
+                let Some(value) = atlas_choices::names::error_value(code) else {
+                    return Err(refused(format!(
+                        "{code} is no error code: 0x followed by 8 hex digits at most"
+                    )));
+                };
+                if !matches!(source, Source::SonyName { .. }) {
+                    return Err(refused(
+                        "an error code's name is backed by a name in Sony's image (decision-25)"
+                            .to_string(),
+                    ));
+                }
+                let backing = |s: &Source, part: &str| {
+                    let mut m = pick_map(s);
+                    m.insert("for".into(), serde_json::json!([part]));
+                    Value::Object(m)
+                };
+                vec![Req::ErrorName {
+                    lib,
+                    nid,
+                    value,
+                    name: name.clone(),
+                    source: backing(source, "name"),
+                    returned: returned.as_ref().map(|r| backing(r, "code")),
                 }]
             }
             Edit::FreebsdPage {

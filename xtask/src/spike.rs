@@ -962,6 +962,14 @@ fn see_also_plans(r: &Recording) -> Vec<Plan> {
     for (at, fill) in &r.function_views.fill_ins {
         let Ok(fill) = fill else { continue };
         let f = &at.function;
+        // decision-25: the first name Sony's image gives an error code the function returns or
+        // lists, taken as its step proposes it.
+        if let Some(p) = fill.error_names.first() {
+            if !seen.contains(&(f.clone(), "error_name")) {
+                seen.push((f.clone(), "error_name"));
+                plans.push(plan(p.edit.clone()));
+            }
+        }
         if let Some(s) = &fill.see_also {
             if seen.contains(&(f.clone(), "see_also")) {
                 continue;

@@ -71,3 +71,18 @@ pub fn freebsd_man() -> &'static std::path::Path {
         out
     })
 }
+
+/// decision-25: tiny's shell assemblies ([`atlas_app::tiny::SHELLS`]), atlas-testkit's synthetic
+/// CIL, built into `out`, as `cargo xtask record` builds them: what tiny's store holds where a
+/// test is held to a recording of it.
+pub fn shells(out: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
+    atlas_app::tiny::SHELLS
+        .iter()
+        .map(|(p, ns, n, members)| {
+            let types = [(*ns, *n, *members)];
+            let file = atlas_testkit::cil::assembly_file(&out.join("shell"), p, &types)
+                .unwrap_or_else(|e| panic!("{e}"));
+            (p.to_string(), file)
+        })
+        .collect()
+}

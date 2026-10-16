@@ -98,6 +98,20 @@ names/ records for it:
 
 A name of your own that a pinned FreeBSD header already defines is refused (`freebsd-name`).
 
+### Error codes
+
+Each error code a function's entry holds with Sony's name for it ([the steps](steps.md#sonys-names-of-the-error-codes-it-returns))
+is defined once in its library's header, after the constants, outside `extern "C"`, in a section
+of its own (`/* --- error codes */`): `#define SCE_TINY_ERROR_ONE` and its value, with the
+functions that return it and the name's source (the assembly, the platform and firmware, the value
+and the enum) on its line. Only the codes the entries hold: never Sony's table. Each platform's
+header names a code by its own platform's image. The function's manual page lists the code under
+ERRORS by its name and value, and the site shows that page.
+
+A name that would be defined twice (a name of two values, a value of two names, a name the header
+has already) is refused (`error-name-conflict`), and so is one a pinned FreeBSD header defines
+(`freebsd-name`).
+
 ## The site
 
 `atlas-cli site` writes a static site:

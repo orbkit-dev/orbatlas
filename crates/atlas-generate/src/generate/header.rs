@@ -235,6 +235,8 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         names_path,
         &names::FamiliesOf(headers),
     ));
+    // decision-25: Sony's error codes its functions return, each by its name in Sony's image.
+    out.extend(error_codes_section(&sony, names_path));
     out.push(format!("#endif /* {guard} */"));
     Ok((
         with_char16(&crate::ascii::plain(&(out.join("\n") + "\n"))),

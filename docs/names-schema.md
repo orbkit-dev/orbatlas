@@ -306,3 +306,68 @@ held alike.
 
 The app holds a pick to the same store before anything is written: the source form refuses it on
 its field (`corpus`, `image`, `at`), as `check` would.
+
+## An error code's name in Sony's image (decision-25)
+
+A function's `errors` (ps4-abi decision-33: `{"code", "text"}` each, the person's list) may name a
+code by Sony's own name for it, read from the enum `ErrorCode` of the shell's assembly in the
+person's store (PS4 `system/common/lib/Sce.Vsh.dll.sprx`, PS5 `system_ex/common_ex/lib`; the
+table and its precedence are `atlas_choices::error_codes`, ATL-90). The list stays the person's:
+the errors step and the return type step propose the name of each code the measurement shows the
+function returning (ATL-86's `returned_values`) or the list holds, and the person takes each one;
+nothing is written for them.
+
+```yaml
+  errors:
+  - {"code": "0x80B80002", "name": "SCE_COMMON_DIALOG_ERROR_ALREADY_SYSTEM_INITIALIZED", "text": "The common dialog is initialised already.", "sources": [{"for": ["name"], "kind": "sony-name", "image": "system/common/lib/Sce.Vsh.dll.sprx", "platform": "ps4", "firmware": "11.00", "value": "0x80B80002", "enum": "Sce.Vsh.Common.ErrorCode"}]}
+```
+
+| key of an error | | |
+|---|---|---|
+| `code` | required | as before; a named error's is its value, `0x` and at most 8 hex digits |
+| `text` | required, optional where `name` is given | the person's line of what it means |
+| `name` | optional | a C identifier: the code's name in Sony's image |
+| `sources` | required with `name` | the error's own sources: `for: ["name"]` a `sony-name` source, and `for: ["code"]` one that ties the code to the function where the list's own source does not (a code taken from the measurement: a `reading` of the instruction that sets it) |
+
+A new source kind, `sony-name`: a name in Sony's image. Anyone with their own dump reads the same.
+
+| key | | |
+|---|---|---|
+| `image` | required | the assembly, by its path below the firmware's directory of the store |
+| `platform` | required | `ps4` or `ps5`, the file's own |
+| `firmware` | required | the firmware the assembly is of |
+| `value` | required | the code, `0x80B80002`: the error's own |
+| `enum` | required | the enum the name is a member of, `Sce.Vsh.Common.ErrorCode` |
+
+It backs an error's `name` alone, and an error's name is backed by it alone. An error's `code` is
+backed by a source of the kinds a list's is (a reading, a console run, a FreeBSD line, a Sony
+string); the list needs the entry's own `errors` source only where an error has no such source of
+its own. Typed, it is `sony-name <image> <platform> <firmware> <value> <enum>`; the source form
+does not offer it: the errors step's proposal writes it.
+
+The library's header then defines each name once, `#define NAME 0x80b80002`, after the prototypes
+and outside `extern "C"`, its functions and its source on its line; the manual page's ERRORS lists
+the code by name and value, `SCE_..._INITIALIZED (0x80b80002)`, and the site shows that page.
+Only the codes an entry holds with a name: never Sony's table. Each platform's file names a code by
+its own platform's image; where the other platform's image names the value otherwise, the step's
+proposal says so, and each header writes its own. No display code (CE-…) is written.
+
+What `check` refuses, the file alone:
+
+| code | when |
+|---|---|
+| `bad-doc` | a `name` that is no C identifier, a named error whose code is no value, an error with neither `name` nor `text` |
+| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by another kind, its `value` not the error's code, its `platform` none of ps4, ps5 |
+| `missing-source` | a name with no `sony-name` source, a list no source backs and an error with no tie of its own |
+| `error-name-conflict` | a name another function of the library gives another value, a value it names otherwise, or a name the header writes already (a set, a set's value, a function, a structure) |
+| `freebsd-name` | a name a pinned FreeBSD header `#define`s |
+
+And held to the store (`--store <dir>`, else `$ORBATLAS_STORE` or the configuration's; `--no-store`
+leaves it out), as a source read in a caller corpus is:
+
+| code | when |
+|---|---|
+| `error-name-not-sonys` | the store's table at the source's platform and firmware names the value otherwise, or from another enum or assembly |
+| `error-code-not-in-image` | the table names the value nowhere |
+| `error-name-other-platform` | the source's platform is not the file's |
+| `error-name-not-verified` | pending, not a contradiction: no store is read, or it holds no assembly of that firmware, and the name is neither passed nor refused |

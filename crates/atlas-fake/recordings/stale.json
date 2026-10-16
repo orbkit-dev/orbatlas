@@ -520,13 +520,13 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 4,
-          "bytes": 354592
+          "files": 5,
+          "bytes": 355008
         },
         {
           "group": "ps5/firmware/7.00",
-          "files": 1,
-          "bytes": 102512
+          "files": 2,
+          "bytes": 102892
         }
       ]
     },
@@ -663,13 +663,13 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 4,
-          "bytes": 354592
+          "files": 5,
+          "bytes": 355008
         },
         {
           "group": "ps5/firmware/7.00",
-          "files": 1,
-          "bytes": 102512
+          "files": 2,
+          "bytes": 102892
         }
       ]
     }
@@ -678,9 +678,10 @@
     {
       "dump": "../dump",
       "platform": "ps4",
-      "files": 4,
-      "bytes": 354592,
+      "files": 5,
+      "bytes": 355008,
       "notes": [
+        "1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
         "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
       ]
     }
@@ -785,18 +786,19 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 354592 bytes copied and recorded in MANIFEST.tsv",
+              "<store>/ps4/firmware/9.00: 5 file(s), 355008 bytes copied and recorded in MANIFEST.tsv",
+              "1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
-            "done": 4,
-            "total": 4,
+            "done": 5,
+            "total": 5,
             "state": {
               "state": "succeeded",
-              "message": "ps4/firmware/9.00: 4 file(s) added to the store"
+              "message": "ps4/firmware/9.00: 5 file(s) added to the store"
             }
           },
           "finished": {
-            "Ok": "ps4/firmware/9.00: 4 file(s) added to the store"
+            "Ok": "ps4/firmware/9.00: 5 file(s) added to the store"
           },
           "project": {
             "root": "tiny-stale",
@@ -810,18 +812,18 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps5/firmware/7.00",
-                  "files": 1,
-                  "bytes": 102512
+                  "files": 2,
+                  "bytes": 102892
                 }
               ]
             },
@@ -1043,18 +1045,18 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps5/firmware/7.00",
-                  "files": 1,
-                  "bytes": 102512
+                  "files": 2,
+                  "bytes": 102892
                 }
               ]
             },
@@ -1262,18 +1264,18 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps5/firmware/7.00",
-                  "files": 1,
-                  "bytes": 102512
+                  "files": 2,
+                  "bytes": 102892
                 }
               ]
             },
@@ -1489,18 +1491,18 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 4,
-                  "bytes": 354592
+                  "files": 5,
+                  "bytes": 355008
                 },
                 {
                   "group": "ps5/firmware/7.00",
-                  "files": 1,
-                  "bytes": 102512
+                  "files": 2,
+                  "bytes": 102892
                 }
               ]
             },

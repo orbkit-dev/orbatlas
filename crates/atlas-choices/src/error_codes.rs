@@ -7,11 +7,13 @@
 //! error code ([`is_code`]). One name per value, by a fixed precedence ([`FIRST`], then the
 //! assemblies in their paths' order and each one's members in its own); a value other enums name
 //! otherwise keeps those names as `also`. The C shows a constant that is one by its name
-//! ([`crate::c`]), display only.
+//! (atlas-decomp's `c`), display only; the errors and return type steps propose the name of each
+//! code a function returns, and `check` holds a name names/ records to it (decision-25).
 //!
 //! ⚠ The table lives only in the person's store and in memory: nothing of it is written to a
-//! repository, a recording or an output. A store with no assembly gives an empty table, and the C
-//! is as it was.
+//! repository, a recording or an output, but the one name a person takes for a code a function
+//! returns, with its source (decision-25). A store with no assembly gives an empty table, and the
+//! C is as it was. [`ErrorCodes::read`] reads only below the firmware directory it is given.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -44,6 +46,10 @@ pub struct Named {
     pub name: String,
     /// The enum and the assembly, `Sce.Vsh.Common.ErrorCode in system/common/lib/Sce.Vsh.dll.sprx`.
     pub from: String,
+    /// The enum alone, `Sce.Vsh.Common.ErrorCode`, and the assembly alone, by its path under the
+    /// firmware's directory: what a name's source in names/ records (decision-25).
+    pub of: String,
+    pub image: String,
     /// Every other name of the value, each with where it was read first, in precedence order.
     pub also: Vec<(String, String)>,
 }
@@ -71,7 +77,9 @@ impl ErrorCodes {
     pub fn of(assemblies: &[(String, Vec<Constant>)]) -> ErrorCodes {
         // (rank, assembly, member) orders every name of a value.
         type Order = (usize, usize, usize);
-        let mut all: BTreeMap<u32, Vec<(Order, String, String)>> = BTreeMap::new();
+        // A name, and where it was read: the enum and the assembly.
+        type Read = (Order, String, (String, String));
+        let mut all: BTreeMap<u32, Vec<Read>> = BTreeMap::new();
         let mut read = Vec::new();
         for (a, (path, constants)) in assemblies.iter().enumerate() {
             let mut n = 0;
@@ -84,7 +92,7 @@ impl ErrorCodes {
                 all.entry(c.value).or_default().push((
                     (rank, a, m),
                     c.name.clone(),
-                    format!("{ty} in {path}"),
+                    (ty, path.clone()),
                 ));
                 n += 1;
             }
@@ -95,14 +103,24 @@ impl ErrorCodes {
             .map(|(value, mut names)| {
                 names.sort();
                 let mut names = names.into_iter().map(|(_, n, f)| (n, f));
-                let (name, from) = names.next().expect("a value has a name");
+                let (name, (of, image)) = names.next().expect("a value has a name");
                 let mut also: Vec<(String, String)> = Vec::new();
-                for (n, f) in names {
+                for (n, (ty, path)) in names {
                     if n != name && !also.iter().any(|(a, _)| *a == n) {
-                        also.push((n, f));
+                        also.push((n, format!("{ty} in {path}")));
                     }
                 }
-                (value, Named { name, from, also })
+                let from = format!("{of} in {image}");
+                (
+                    value,
+                    Named {
+                        name,
+                        from,
+                        of,
+                        image,
+                        also,
+                    },
+                )
             })
             .collect();
         ErrorCodes { codes, read }

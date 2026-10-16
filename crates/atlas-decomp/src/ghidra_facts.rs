@@ -443,10 +443,10 @@ pub struct Facts {
     /// (ATL-90). decomp spells a value no member names as an OR of members where their bits make
     /// it; the C shows such a value as its number.
     pub unflagged: BTreeMap<String, (String, i64)>,
-    /// Sony's error codes of the person's store, by value (ATL-90, [`crate::error_codes`]): a
+    /// Sony's error codes of the person's store, by value (ATL-90, [`atlas_choices::error_codes`]): a
     /// constant of the C that is one is shown by its name. Display only, nothing of it told to
     /// decomp; `None` where the caller has no store.
-    pub errors: Option<std::sync::Arc<crate::error_codes::ErrorCodes>>,
+    pub errors: Option<std::sync::Arc<atlas_choices::error_codes::ErrorCodes>>,
     /// The data objects the image exports and imports, each as the C prints it (ATL-16): the
     /// caller's, from [`crate::objects`]; their commands are in `commands`.
     pub objects: Vec<crate::objects::Object>,

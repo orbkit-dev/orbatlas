@@ -10,7 +10,7 @@
 //!   (returned, assigned to any local, compared, passed), by its name in the person's store.
 
 use super::*;
-use crate::error_codes::ErrorCodes;
+use atlas_choices::error_codes::ErrorCodes;
 
 /// The 32-bit pattern of a constant decomp printed, as a 4-byte value or a 4-byte value sign- or
 /// zero-extended to 8 (`0x80bc0107`, `-0x7f43fef9`, `0xffffffff80bc0107`); `None` for any other.
@@ -233,7 +233,7 @@ mod tests {
     fn an_error_code_reads_by_its_name() {
         let codes = ErrorCodes::of(&[(
             "lib/Sce.Tiny.dll.sprx".into(),
-            vec![crate::cil::Constant {
+            vec![atlas_choices::cil::Constant {
                 namespace: "Sce.Vsh.Common".into(),
                 type_name: "ErrorCode".into(),
                 name: "SCE_TINY_ERROR_ONE".into(),

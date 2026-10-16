@@ -247,6 +247,24 @@ them whose they are, from which page, and that which of them the console returns
 FreeBSD's. Another function matched to a FreeBSD page is proposed that page's ERRORS as FreeBSD
 writes it, paragraph by paragraph; what Sony's own functions return is yours to name.
 
+### Sony's names of the error codes it returns
+
+Sony's own error codes have names in Sony's image: the shell's assembly in your store
+(`Sce.Vsh.dll`, read as the code view reads it, [The code](code.md)). For each code the function
+is measured to return (a way out of its code leaving the constant, [The evidence](evidence.md))
+and each code its errors list holds with no name, the errors step and the return type step offer
+the name under the card: **0x80FF0001 is SCE_TINY_ERROR_ONE**, where the code returns it or that
+its errors list it, the enum and the assembly the name is read from, and **Accept
+SCE_TINY_ERROR_ONE**. One click is one edit, which **Undo** takes back: the name is written on the
+code's entry of the errors with its source, a name in Sony's image (the assembly, the platform and
+firmware, the value and the enum); a code the list did not hold is added to it, with a reading of
+the instruction that returns it. The header then defines the name as its value, once, and the
+manual page lists the code by its name and value. Nothing is written until you take it, and only
+the codes a function returns are ever offered: never Sony's whole table. A code named so already
+says **Named so**. Where the other platform's image names the same value otherwise, the card says
+so: each platform's header names it by its own image. `atlas-cli check` holds the name to your
+store, and says it pending where it reads none.
+
 ## Every step
 
 Under the card is **All steps**: the name, the return type, the argument count, each argument

@@ -20,6 +20,7 @@ fn modules(out: &Path, flags: &[String], also: &[&str]) -> tiny::Modules {
     let apart = out.join("unmeasured");
     let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
     tiny::Modules {
+        shells: Vec::new(),
         ps5: None,
         tiny: sce(support::sce_module::build_exporting(out, &flags, also)),
         caller: sce(support::sce_module::build_caller(out)),

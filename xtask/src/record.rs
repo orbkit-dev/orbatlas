@@ -98,6 +98,17 @@ pub fn modules(out: &Path) -> Result<tiny::Modules, String> {
         tiny: sce::build_exporting(out, &flags, &also)?,
         caller: sce::build_caller(out)?,
         unmeasured: sce::build_exporting_as(&apart, &[], &[], tiny::TINY_UNMEASURED)?,
+        shells: tiny::SHELLS
+            .iter()
+            .map(|(p, ns, name, members)| {
+                let file = atlas_testkit::cil::assembly_file(
+                    &out.join("shell"),
+                    p,
+                    &[(ns, name, members)],
+                )?;
+                Ok((p.to_string(), file))
+            })
+            .collect::<Result<_, String>>()?,
         ps5: Some(sce::build_ps5(&out.join("ps5"), &flags)?),
         outer: sce::build_caller_as(&apart, tiny::TINY_OUTER, tiny::TINY_UNMEASURED)?,
     })
@@ -223,7 +234,8 @@ fn f(name: &str) -> FunctionId {
 /// (ATL-57), and the one only sce_symbols names (ATL-65, decision-20); the one measured with no
 /// argument and named with no list (ATL-76); the one only a string of its image names (ATL-59.5);
 /// the set tiny's member in libSceTinyCaller (ATL-74); and the one whose result takes values its
-/// code returns and a caller compares it with (ATL-86).
+/// code returns and a caller compares it with (ATL-86); the one whose errors list a code Sony's
+/// image (tiny's synthetic shell) names, which its errors step proposes (decision-25).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -244,6 +256,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_NO_ARGUMENTS,
         tiny::TINY_STRING_NAMED,
         tiny::TINY_RESULT_VALUES,
+        tiny::TINY_ERRORS,
     ]
     .iter()
     .map(|n| f(n))
@@ -1695,6 +1708,10 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
     for (step, fill) in &r.function_views.fill_ins {
         let Ok(fill) = fill else { continue };
         let g = &step.function;
+        // decision-25: each name of an error code a step proposes, taken as it proposes it.
+        for p in &fill.error_names {
+            add(p.edit.clone());
+        }
         if let Some(s) = &fill.see_also {
             if let Some(page) = s.proposed.first() {
                 add(Edit::SeeAlso {

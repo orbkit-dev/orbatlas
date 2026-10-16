@@ -505,8 +505,16 @@ impl Session {
     /// The store the images are read from, and the home directory, so the name step proposes what
     /// an image's strings name (ATL-59.5).
     pub fn with_images(mut self, store: PathBuf, home: Option<PathBuf>) -> Session {
+        // ATL-90, decision-25: the store's error codes, from its shell assemblies.
+        self.error_tables = crate::error_names::Tables::of(Some(&store));
         self.images = Some((store, home));
         self
+    }
+
+    /// Sony's error codes of the store the images are read from, per platform and firmware
+    /// (ATL-90, decision-25); none where the session reads no image.
+    pub fn error_tables(&self) -> &crate::error_names::Tables {
+        &self.error_tables
     }
 
     /// The names the current library's image holds among its strings for its exports no list

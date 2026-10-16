@@ -431,6 +431,17 @@ pub enum Source {
     ArgumentFlow { chain: String },
     /// A measurement's fact (types only).
     Measurement { fact: String },
+    /// decision-25: an error code's name in Sony's image: the assembly of the store it is read
+    /// from (its path below the firmware's directory), the platform and firmware, the value
+    /// (`0x80B80002`) and the enum (`Sce.Vsh.Common.ErrorCode`).
+    SonyName {
+        image: String,
+        platform: String,
+        firmware: String,
+        value: String,
+        #[serde(rename = "enum")]
+        of: String,
+    },
 }
 
 /// An image as a source's words name it: `eboot.bin`, or `corpus:cusa-05952/eboot.bin` in a
@@ -461,6 +472,13 @@ impl Source {
             }
             Source::ArgumentFlow { chain } => format!("argument-flow {chain}"),
             Source::Measurement { fact } => format!("measured: {fact}"),
+            Source::SonyName {
+                image,
+                platform,
+                firmware,
+                value,
+                of,
+            } => format!("sony-name {image} {platform} {firmware} {value} {of}"),
         }
     }
 }
@@ -760,6 +778,19 @@ pub enum Edit {
         /// The other parts the same source backs too (the form's "it also backs").
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         also: Vec<String>,
+    },
+    /// decision-25: an error code the function returns named by Sony's image: `name` written on
+    /// its entry of `errors` (`code` its value, `0x80B80002`) with `source`, a
+    /// [`Source::SonyName`]; a code the list does not hold yet is added to it, with `returned`,
+    /// the source that ties it to the function (a reading of where it is returned). The step's
+    /// proposal, taken as it is (`ErrorNameProposal::edit`).
+    ErrorName {
+        function: FunctionId,
+        code: String,
+        name: String,
+        source: Source,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        returned: Option<Source>,
     },
     /// A person's match of the function to a FreeBSD page.
     FreebsdPage {
@@ -1136,13 +1167,14 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 59] = [
+    pub const FAMILIES: [&'static str; 60] = [
         "function_name",
         "param",
         "returns",
         "doc",
         "returns_doc",
         "error",
+        "error_name",
         "freebsd_page",
         "arity",
         "no_arguments",
@@ -1207,6 +1239,7 @@ impl Edit {
             Edit::Doc { .. } => "doc",
             Edit::ReturnsDoc { .. } => "returns_doc",
             Edit::Error { .. } => "error",
+            Edit::ErrorName { .. } => "error_name",
             Edit::FreebsdPage { .. } => "freebsd_page",
             Edit::Arity { .. } => "arity",
             Edit::NoArguments { .. } => "no_arguments",

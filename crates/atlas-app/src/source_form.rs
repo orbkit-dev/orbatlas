@@ -55,6 +55,11 @@ pub fn accepts(part: &str, kind: &str) -> bool {
     if PROSE_PARTS.contains(&part) {
         return DOC_KINDS.contains(&kind);
     }
+    // decision-25: a name in Sony's image backs an error code's name alone, which is written by the
+    // errors step's proposal, never through this form.
+    if kind == names::SONY_NAME {
+        return false;
+    }
     match part {
         "arity" => ARITY_KINDS.contains(&kind),
         "type" | "returns" => true,

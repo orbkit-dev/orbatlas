@@ -257,6 +257,20 @@ impl App {
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }
+            Req::ErrorName {
+                lib,
+                nid,
+                value,
+                name,
+                source,
+                returned,
+            } => self.on_session(lib, nid, |s| {
+                s.set_error_name(nid, *value, name, source.clone(), returned.clone())?;
+                Ok(format!(
+                    "{} named {name}, as Sony's image names it",
+                    atlas_choices::names::error_code(*value)
+                ))
+            }),
             Req::Note { lib, nid, text } => self.on_session(lib, nid, |s| {
                 Ok(if s.set_note(nid, text)? {
                     "the note written: yours alone, carried by no header, page or site".into()

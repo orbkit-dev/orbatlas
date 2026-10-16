@@ -446,6 +446,39 @@ pub struct FillIn {
     /// with. The return type step's and an argument's, on a step the tool can go on with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<crate::OwnType>,
+    /// decision-25: the errors step's and the return type step's names of the error codes the
+    /// function returns, each from Sony's image in the person's store, to take one by one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub error_names: Vec<ErrorNameProposal>,
+}
+
+/// decision-25: a name Sony's image gives an error code the function returns (the measurement
+/// shows a way out leaving it) or its errors list holds, as the store's table reads it. Taken by
+/// its `edit`, one edit; nothing is written until then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErrorNameProposal {
+    /// The code, `0x80B80002`.
+    pub code: String,
+    pub name: String,
+    /// The enum and the assembly it is read from: `Sce.Vsh.Common.ErrorCode in
+    /// system/common/lib/Sce.Vsh.dll.sprx`.
+    pub from: String,
+    /// Where the measurement shows the function returning it: the instructions that set it, in
+    /// its image; empty where only the errors list holds it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returned: Vec<crate::facts::Where>,
+    /// Whether the errors list holds the code already.
+    pub listed: bool,
+    /// The name the entry holds now, where it holds one: the proposal is taken already where it
+    /// is this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
+    /// decision-25 #6: each other platform of the project whose image names the value otherwise:
+    /// the platform, its firmware and the name. Evidence only: each header writes its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elsewhere: Vec<(String, String, String)>,
+    /// The edit taking it.
+    pub edit: crate::Edit,
 }
 
 /// A name suggested for a parameter, with every origin that proposes it, as its sources' chips.
@@ -815,6 +848,19 @@ impl Source {
             }
             Source::ArgumentFlow { chain } => set("chain", chain),
             Source::Measurement { fact } => set("fact", fact),
+            Source::SonyName {
+                image,
+                platform,
+                firmware,
+                value,
+                of,
+            } => {
+                set("image", image);
+                set("platform", platform);
+                set("firmware", firmware);
+                set("value", value);
+                set("enum", of);
+            }
         }
         let kind = match self {
             Source::Reading { .. } => "reading",
@@ -824,6 +870,7 @@ impl Source {
             Source::SonyString { .. } => "sony-string",
             Source::ArgumentFlow { .. } => "argument-flow",
             Source::Measurement { .. } => "measurement",
+            Source::SonyName { .. } => "sony-name",
         };
         p.insert("kind".into(), kind.into());
         p
@@ -869,6 +916,13 @@ impl Source {
                 chain: get("chain")?,
             },
             "measurement" => Source::Measurement { fact: get("fact")? },
+            "sony-name" => Source::SonyName {
+                image: get("image")?,
+                platform: get("platform")?,
+                firmware: get("firmware")?,
+                value: get("value")?,
+                of: get("enum")?,
+            },
             other => {
                 return Err(PickRefused {
                     field: "kind".into(),
@@ -934,6 +988,13 @@ mod tests {
                 text: "t".into(),
             },
             Source::Measurement { fact: "f".into() },
+            Source::SonyName {
+                image: "system/common/lib/Sce.Tiny.dll.sprx".into(),
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+                value: "0x80FF0001".into(),
+                of: "Sce.Tiny.Common.ErrorCode".into(),
+            },
             Source::Reading {
                 corpus: Some("cusa-99999".into()),
                 image: "eboot.bin".into(),

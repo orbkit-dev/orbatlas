@@ -11,9 +11,9 @@
 
 use std::sync::{Arc, OnceLock};
 
+use atlas_choices::error_codes::ErrorCodes;
 use atlas_decomp::c::{c_of, Given, Pseudo};
 use atlas_decomp::decomp::{Decomp, Decompiler};
-use atlas_decomp::error_codes::ErrorCodes;
 use atlas_decomp::ghidra_facts::{facts, Declarations, Declared, Library, Signature};
 use atlas_decomp::listing::Naming;
 use atlas_external::constants::{Families, Family};

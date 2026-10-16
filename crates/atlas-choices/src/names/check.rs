@@ -280,6 +280,7 @@ pub fn report_over(
         f.add(at, code, why);
     }
     check_kernel_errors(&mut f, names, measured, headers);
+    check_error_names(&mut f, names, headers);
     check_labels(&mut f, names);
     check_objects(&mut f, names);
     check_wide_chars(&mut f, names);

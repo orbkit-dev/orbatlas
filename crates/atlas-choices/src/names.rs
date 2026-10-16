@@ -52,8 +52,9 @@ const FUNCTION_KEYS: &[&str] = &[
     "freebsd_page",
     "carry",
 ];
-/// An error a function returns, as a person lists it for its manual page (ps4-abi decision-33).
-const ERROR_KEYS: &[&str] = &["code", "text"];
+/// An error a function returns, as a person lists it for its manual page (ps4-abi decision-33), with
+/// its name in Sony's image and the sources of its own (decision-25).
+const ERROR_KEYS: &[&str] = &["code", "text", "name", "sources"];
 /// One section carried from FreeBSD's page, and the paragraphs of it chosen (ps4-abi decision-40),
 /// or an errno-wrapper's ERRORS entries chosen (orbatlas decision-17).
 const CARRY_KEYS: &[&str] = &["section", "paragraphs", "errors"];
@@ -95,6 +96,7 @@ use atlas_shared::nid;
 // --- the parts, a module each --------------------------------------------------------------------
 
 mod check;
+mod error_names;
 mod format;
 mod functions;
 mod kernel_errors;
@@ -107,6 +109,7 @@ mod types;
 mod wide;
 mod write;
 pub use check::*;
+pub use error_names::*;
 pub use format::*;
 pub use functions::*;
 use kernel_errors::*;

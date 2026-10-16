@@ -221,6 +221,20 @@ fn pick_map(source: &Source) -> Map<String, Value> {
             put("kind", "measurement".into());
             put("fact", fact.clone().into());
         }
+        Source::SonyName {
+            image,
+            platform,
+            firmware,
+            value,
+            of,
+        } => {
+            put("kind", atlas_choices::names::SONY_NAME.into());
+            put("image", image.clone().into());
+            put("platform", platform.clone().into());
+            put("firmware", firmware.clone().into());
+            put("value", value.clone().into());
+            put("enum", of.clone().into());
+        }
     }
     m
 }
@@ -1056,6 +1070,18 @@ impl App {
                         .collect())
                 })
                 .unwrap_or_default(),
+            error_names: {
+                // decision-25 #6: every other platform the project holds, at its firmware.
+                let others: Vec<(String, String)> =
+                    crate::commands::project::held_platforms(&self.root_path())
+                        .into_iter()
+                        .filter_map(|(p, fw)| Some((p, fw?)))
+                        .collect();
+                self.on_function(lib, nid, |wb| {
+                    Ok(crate::error_names::proposals(&wb.session, f, &others))
+                })
+                .unwrap_or_default()
+            },
         }
     }
 

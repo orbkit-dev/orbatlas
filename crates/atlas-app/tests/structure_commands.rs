@@ -26,6 +26,7 @@ fn scratch() -> &'static Path {
         let apart = out.join("unmeasured");
         let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
         let modules = tiny::Modules {
+            shells: Vec::new(),
             ps5: None,
             tiny: sce(support::sce_module::build_exporting(&out, &flags, &also)),
             caller: sce(support::sce_module::build_caller(&out)),

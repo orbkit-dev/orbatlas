@@ -1439,6 +1439,12 @@ impl FunctionView {
             card.ways
                 .push((title, Some(SourceKind::You), text, button, true));
         }
+        // decision-25: Sony's name of each error code it returns or lists, taken one by one.
+        for p in error_ways(s, fill) {
+            let (title, text, button, enabled) = crate::words::error_name_way(p);
+            card.ways
+                .push((title, Some(SourceKind::Measured), text, button, enabled));
+        }
         // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
         if s.state == StepState::Waiting {
             card.tone = Tone::Blocked;
@@ -1657,6 +1663,14 @@ impl FunctionView {
                         super::family_panel::FamilyPanel::for_step(own, &steps.name),
                     ));
                 }
+            }
+            // decision-25: a code's name in Sony's image, taken as proposed: one edit.
+            StepCardAction::Way(k)
+                if k >= error_ways_at(s, fill)
+                    && k - error_ways_at(s, fill) < error_ways(s, fill).len() =>
+            {
+                let edit = error_ways(s, fill)[k - error_ways_at(s, fill)].edit.clone();
+                self.send(vec![edit], &key, result, atlas);
             }
             StepCardAction::Way(_) => skip(self, sel),
             StepCardAction::ChangeSource => {
@@ -2146,6 +2160,21 @@ fn own_way<'f>(s: &Step, fill: &'f FillIn) -> Option<&'f atlas_api::OwnType> {
     (matches!(s.kind.as_str(), "returns" | "param") && s.state != StepState::Waiting && fill.form)
         .then_some(fill.own.as_ref())
         .flatten()
+}
+
+/// decision-25: the names Sony's image gives the error codes the function returns or lists, on
+/// the errors step and the return type step; none on any other.
+fn error_ways<'f>(s: &Step, fill: &'f FillIn) -> &'f [atlas_api::ErrorNameProposal] {
+    if matches!(s.kind.as_str(), "returns" | "errors") {
+        &fill.error_names
+    } else {
+        &[]
+    }
+}
+
+/// Where [`error_ways`] begin among the card's ways: after the families and a type of its own.
+fn error_ways_at(s: &Step, fill: &FillIn) -> usize {
+    set_ways(s, fill).len() + usize::from(own_way(s, fill).is_some())
 }
 
 fn no_measurement(s: &Step, fill: &FillIn) -> bool {

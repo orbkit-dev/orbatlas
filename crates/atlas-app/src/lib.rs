@@ -25,6 +25,7 @@ pub mod commands;
 pub mod compare;
 pub mod constants;
 pub mod corpus_source;
+pub mod error_names;
 pub mod findings;
 pub mod generator;
 pub mod globals;
@@ -1016,6 +1017,9 @@ pub struct Session {
     /// The names each image's strings give its exports, by the image ([`code::image_key`]), read
     /// once: an image is megabytes, and its names change only with it.
     strings: std::cell::RefCell<std::collections::BTreeMap<String, std::sync::Arc<StringNames>>>,
+    /// ATL-90, decision-25: Sony's error codes of the store the images are read from, per
+    /// platform and firmware, each read once: the C's names, and the errors step's proposals.
+    error_tables: error_names::Tables,
 }
 
 /// The names an image's strings give its exports, by NID, or why the image could not be read.
@@ -1185,6 +1189,7 @@ impl Session {
             across: Default::default(),
             images: None,
             strings: Default::default(),
+            error_tables: Default::default(),
             catalog: Some(Catalog {
                 base,
                 names_dir,
@@ -1221,6 +1226,7 @@ impl Session {
             across: Default::default(),
             images: None,
             strings: Default::default(),
+            error_tables: Default::default(),
             catalog: None,
             freebsd: Vec::new(),
             freebsd_roots: Vec::new(),

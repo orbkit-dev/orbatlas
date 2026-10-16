@@ -43,8 +43,9 @@ const USAGE: &str = "usage:
                 [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
                 [--older <measured/firmware/fw/lib.json>]... [--store <dir> | --no-store]
   atlas-cli check <annotations/platform/fw/lib.yaml> [<measured.json>] [--store <dir> | --no-store]
-                 a source read in a caller corpus is held to the store (named, else
-                 $ORBATLAS_STORE or the configuration's); without one it is said not verified
+                 a source read in a caller corpus, and an error code's name in Sony's image, is held
+                 to the store (named, else $ORBATLAS_STORE or the configuration's); without one
+                 it is said not verified
                  reads external/ps4libdoc and external/freebsd-man in the working directory
   atlas-cli generate [--library <name>]... [--out <dir>] [--measured <dir>] [--names <dir>]
                    [--external <dir>] [--freebsd-man <dir>] [--check]

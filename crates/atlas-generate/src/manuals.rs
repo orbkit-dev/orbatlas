@@ -681,11 +681,15 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     library_section(&mut out, lib, nid, system, &module);
 
     // decision-17: an errno-wrapper's errors, listed or carried, are the values it returns.
-    let errors: Vec<(&str, &str)> = entry
+    // decision-25: an error named by Sony's image may stand without a text of its own.
+    let errors: Vec<(&str, Option<&str>, Option<&str>)> = entry
         .and_then(|e| e["errors"].as_array())
         .into_iter()
         .flatten()
-        .filter_map(|e| Some((e["code"].as_str()?, e["text"].as_str()?)))
+        .filter_map(|e| {
+            let (name, text) = (e["name"].as_str(), e["text"].as_str());
+            Some((e["code"].as_str()?, name, text)).filter(|_| name.is_some() || text.is_some())
+        })
         .collect();
     // decision-20: a platform with no kernel error map says so where PS4's page names the values.
     let wrapper_errors = record.is_some_and(atlas_external::errno::is_wrapper)
@@ -772,14 +776,21 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         }
     } else {
         out.push(".Bl -tag -width Er".into());
-        for (code, text) in errors {
-            match kernel.as_ref().and_then(|e| kernel_error(e, code)) {
-                Some((name, value)) => {
+        for (code, named, text) in errors {
+            match (
+                named.zip(names::error_value(code)),
+                kernel.as_ref().and_then(|e| kernel_error(e, code)),
+            ) {
+                // decision-25: Sony's name of the code and its value, as the header defines it.
+                (Some((name, value)), _) => out.push(format!(".It Er {name} Pq 0x{value:08x}")),
+                (None, Some((name, value))) => {
                     out.push(atlas_external::freebsd_carry::kernel_item(&name, value))
                 }
-                None => out.push(format!(".It Bq Er {}", arg(code))),
+                (None, None) => out.push(format!(".It Bq Er {}", arg(code))),
             }
-            out.extend(text_lines(text));
+            if let Some(text) = text {
+                out.extend(text_lines(text));
+            }
         }
         out.push(".El".into());
     }

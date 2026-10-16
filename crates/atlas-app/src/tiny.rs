@@ -157,7 +157,44 @@ pub struct Modules {
     /// tiny.c built as a PS5 module (ATL-66.5): where given, the store holds it as PS5 7.00 and
     /// the project holds PS5 beside PS4, nothing of it measured.
     pub ps5: Option<PathBuf>,
+    /// ATL-90, decision-25: a shell assembly (atlas-testkit's synthetic CIL) per platform, laid in
+    /// [`SHELL_DIR`] of its firmware: its enum names tiny's error codes, [`TINY_SHELL`] and
+    /// [`TINY_SHELL_PS5`].
+    pub shells: Vec<(String, PathBuf)>,
 }
+
+/// The shell assembly's file and its enum of error codes, as the store's are (ATL-90).
+pub const TINY_SHELL_FILE: &str = "Sce.Vsh.dll.sprx";
+pub const TINY_SHELL_ENUM: (&str, &str) = ("Sce.Vsh.Common", "ErrorCode");
+/// decision-25: the code sceTinyTakesBuffer's errors list holds without a name, which the errors
+/// step proposes the name of.
+pub const TINY_ERROR_ONE: (&str, u32) = ("SCE_TINY_ERROR_ONE", 0x80ff_0001);
+/// The control: a code no function returns or lists, never proposed.
+pub const TINY_ERROR_UNUSED: (&str, u32) = ("SCE_TINY_ERROR_UNUSED", 0x80ff_0009);
+/// PS4's shell's codes.
+pub const TINY_SHELL: &[(&str, u32)] = &[TINY_ERROR_ONE, TINY_ERROR_UNUSED];
+/// PS5's: [`TINY_ERROR_ONE`]'s value by another name, which PS4's proposal says (decision-25 #6).
+pub const TINY_SHELL_PS5: &[(&str, u32)] = &[("SCE_TINY_PS5_ERROR_ONE", 0x80ff_0001)];
+/// Each platform's shell, as the caller builds [`Modules::shells`]: the platform, the enum's
+/// namespace and name, and its members.
+pub type Shell = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, u32)],
+);
+pub const SHELLS: [Shell; 2] = [
+    ("ps4", TINY_SHELL_ENUM.0, TINY_SHELL_ENUM.1, TINY_SHELL),
+    ("ps5", TINY_SHELL_ENUM.0, TINY_SHELL_ENUM.1, TINY_SHELL_PS5),
+];
+/// The function whose errors list [`TINY_ERROR_ONE`].
+pub const TINY_ERRORS: &str = "sceTinyTakesBuffer";
+
+/// Where tiny's store keeps a shell assembly, on either platform: one of the directories the
+/// error codes are read from (`atlas_choices::error_codes::LIBRARY_DIRS`, PS5's on a console),
+/// and one no measurement scans: the synthetic assembly is no Sony image a sweep reads, and the
+/// store's system modules (`system/common/lib`) hold nothing that is not one.
+pub const SHELL_DIR: &str = "system_ex/common_ex/lib";
 
 /// The flags tiny.c is built with, and the exports it adds ([`Modules::tiny`]).
 pub fn flags() -> (Vec<String>, Vec<&'static str>) {
@@ -317,12 +354,21 @@ fn tiny_functions() -> String {
          [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the synthetic module's own \
          source\"}}\n"
     );
+    // decision-25: an error code listed with a text of the person's and no name yet, which Sony's
+    // image (the store's synthetic shell) names.
+    let errors = format!(
+        "{}  - {{\"for\": [\"errors\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \
+         \"at\": \"0x0\"}}\n  errors:\n  - {{\"code\": \"{}\", \"text\": \"The buffer is \
+         busy.\"}}\n",
+        entry(TINY_ERRORS, "buffer", "const char *"),
+        atlas_choices::names::error_code(TINY_ERROR_ONE.1),
+    );
     format!(
         "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}{}{}{}",
         atlas_choices::names::SCHEMA,
         entry(TINY_PAGE, "path", "const char *"),
         entry("sceTinyTakesMode", "mode", "int32_t"),
-        entry("sceTinyTakesBuffer", "buffer", "const char *"),
+        errors,
         wrapper,
         none,
         device,
@@ -533,6 +579,13 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     .map_err(io("the dump"))?;
     std::fs::copy(&modules.outer, private.join(format!("{TINY_OUTER}.sprx")))
         .map_err(io("the dump"))?;
+    // ATL-90, decision-25: each platform's shell assembly, where its dump keeps it.
+    for (platform, shell) in &modules.shells {
+        let root = if platform == "ps5" { "dump5" } else { "dump" };
+        let dir = Path::new(root).join(SHELL_DIR);
+        std::fs::create_dir_all(&dir).map_err(io(dir.display()))?;
+        std::fs::copy(shell, dir.join(TINY_SHELL_FILE)).map_err(io("a shell assembly"))?;
+    }
     let store = atlas_project::Store::init(Path::new("store")).map_err(|e| e.to_string())?;
     store
         .add_firmware(

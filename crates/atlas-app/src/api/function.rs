@@ -570,6 +570,8 @@ pub struct Reads {
     /// The width the return is established at (decision-24: what a set of one's own made from the
     /// return type step is a typedef of), where the measurement establishes one (ATL-85).
     pub return_bits: Option<(u64, String)>,
+    /// decision-25: the names Sony's image gives the error codes the function returns or lists.
+    pub error_names: Vec<atlas_api::ErrorNameProposal>,
 }
 
 fn mark(mark: &str, word: &str) -> Option<Mark> {
@@ -1449,8 +1451,14 @@ pub fn fill_in(
         untakeable: None,
         types: vec![],
         own: None,
+        error_names: vec![],
     };
     fill.take = take_of(&at.function, step, all, r);
+    // decision-25: the errors step and the return type step propose Sony's name of each error
+    // code the function returns or lists, each taken on its own.
+    if matches!(step.kind, Kind::Errors | Kind::Returns) {
+        fill.error_names.clone_from(&r.error_names);
+    }
     if !fill.form {
         return Ok(fill);
     }

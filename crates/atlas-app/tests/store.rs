@@ -3906,7 +3906,7 @@ fn ime_dialog_c(s: &Scratch, set: bool, function: &str) -> (String, Duration, Du
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libsceimedialog_reads_its_error_code_and_its_status_by_their_names() {
-    let table = atlas_decomp::error_codes::ErrorCodes::read(&modules().join("ps4/firmware/11.00"));
+    let table = atlas_choices::error_codes::ErrorCodes::read(&modules().join("ps4/firmware/11.00"));
     let code = table
         .get(0x80bc_0107)
         .expect("the store's assemblies name 0x80bc0107");

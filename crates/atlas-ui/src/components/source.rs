@@ -1161,6 +1161,7 @@ pub fn source_kind(s: &Source) -> &'static str {
         Source::CallSite { .. } => "call-site",
         Source::ArgumentFlow { .. } => "argument-flow",
         Source::Measurement { .. } => "measurement",
+        Source::SonyName { .. } => "sony-name",
     }
 }
 

@@ -31,6 +31,20 @@ pub fn assembly(types: &[Type]) -> Vec<u8> {
     metadata(&prefix(), types)
 }
 
+/// [`assembly`] of `types` written to `dir/<platform>/assembly.dll.sprx`, for a store a test
+/// builds (decision-25: tiny's shell); the path written.
+pub fn assembly_file(
+    dir: &std::path::Path,
+    platform: &str,
+    types: &[Type],
+) -> Result<std::path::PathBuf, String> {
+    let dir = dir.join(platform);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join("assembly.dll.sprx");
+    std::fs::write(&path, assembly(types)).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path)
+}
+
 /// The metadata of `types` behind `prefix`.
 fn metadata(prefix: &[u8], types: &[Type]) -> Vec<u8> {
     // #Strings: the empty string, then every name.

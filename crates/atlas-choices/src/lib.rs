@@ -15,6 +15,9 @@
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
 //!   (decision-8; the comparison is atlas_format::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
+//! - [`cil`], [`error_codes`]: Sony's error codes by their names, read from the CIL assemblies of
+//!   a firmware's directory of the person's store at run time (ATL-90): the C shows them, names/
+//!   sources a code's name by them and check holds that name to them (decision-25).
 //! - [`name_strings`]: a name for an unnamed export found among its image's strings, by its NID
 //!   (ATL-59.5).
 //!
@@ -25,9 +28,11 @@
 
 pub mod annotations;
 pub mod carry;
+pub mod cil;
 pub mod constant_sets;
 pub mod described;
 pub mod entries;
+pub mod error_codes;
 pub mod family_rows;
 pub mod headers;
 pub mod layout;
