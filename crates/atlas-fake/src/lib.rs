@@ -762,9 +762,32 @@ impl Fake {
                         n.clone_from(name);
                     }
                 }
+                // The C prints the function by its name, its declaration's and every call's, as
+                // atlas-app's decompiled again does.
+                let was = self
+                    .recording
+                    .c
+                    .iter()
+                    .find(|c| c.function == *function)
+                    .map(|c| c.name.clone());
                 for c in &mut self.recording.c {
                     if c.function == *function {
                         c.name.clone_from(name);
+                    }
+                    let Some(was) = was.as_deref().filter(|w| *w != name) else {
+                        continue;
+                    };
+                    for l in &mut c.lines {
+                        for t in &mut l.tokens {
+                            if t.kind == atlas_api::TokenKind::Function && t.text == was {
+                                t.text.clone_from(name);
+                            }
+                        }
+                        for call in &mut l.calls {
+                            if call.name == was {
+                                call.name.clone_from(name);
+                            }
+                        }
                     }
                 }
             }

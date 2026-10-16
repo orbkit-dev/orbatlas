@@ -218,7 +218,7 @@ const CXX: &str = "#ifdef __cplusplus";
 
 /// Which of `before` and of `now` are in the longest common subsequence of the two: the pairs
 /// kept, by their places, in order.
-fn common<T: PartialEq>(before: &[T], now: &[T]) -> Vec<(usize, usize)> {
+pub(crate) fn common<T: PartialEq>(before: &[T], now: &[T]) -> Vec<(usize, usize)> {
     let (n, m) = (before.len(), now.len());
     let w = m + 1;
     let mut lcs = vec![0u32; (n + 1) * w];

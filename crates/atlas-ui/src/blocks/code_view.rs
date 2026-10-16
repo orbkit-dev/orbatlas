@@ -52,6 +52,9 @@ pub enum Look {
     Range,
     /// A brace of the selected line, or its match.
     Brace,
+    /// Changed by the last edit, or will change if the pending one is applied, on a line that
+    /// keeps its shape: the token alone is marked.
+    Changed,
 }
 
 /// What a line is marked as (the boards' line colours).
@@ -65,6 +68,9 @@ pub enum Mark {
     Changed,
     /// Will change if the pending edit is applied (the code is its preview, board `Local`).
     WillChange,
+    /// orbatlas's own comment, whose words the edit changed: marked at the line's edge, apart
+    /// from the code.
+    Said,
     /// In the text selected.
     Selected,
     /// A line Show every use marked.
@@ -539,6 +545,7 @@ impl<'a> CodeView<'a> {
             Mark::None => None,
             Mark::Step => Some(c.mark_will_change),
             Mark::Changed | Mark::WillChange => Some(c.mark_changed),
+            Mark::Said => None,
             Mark::Selected => Some(c.teal_fill),
             Mark::Uses => Some(c.mark_selected),
             Mark::Current => Some(c.line_current),
@@ -547,6 +554,10 @@ impl<'a> CodeView<'a> {
         let p = ui.painter().clone();
         if let Some(f) = fill {
             p.rect_filled(rect, 0.0, f);
+        }
+        if mark == Mark::Said {
+            let edge = Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height()));
+            p.rect_filled(edge, 0.0, c.green);
         }
         if mark == Mark::Linked {
             p.rect_stroke(
@@ -598,6 +609,7 @@ impl<'a> CodeView<'a> {
                         Look::Menu | Look::Range => (colour, c.teal_fill),
                         Look::Found | Look::Brace => (c.bright, c.found),
                         Look::FoundCurrent => (c.sunken, c.amber),
+                        Look::Changed => (colour, c.mark_changed),
                     };
                     job.append(
                         tok.text,

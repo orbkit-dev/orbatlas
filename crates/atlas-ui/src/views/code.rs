@@ -19,6 +19,7 @@ use atlas_api::{
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
+use super::code_diff::{changes, CodeChange};
 use super::customize::{Customize, Outcome};
 use super::global::GlobalDialog;
 use super::split::{Done, SplitView};
@@ -105,7 +106,12 @@ pub const HINT: &str =
     "Right click a name in the code to rename it for reading only. That never reaches the header.";
 /// What the code says while a pending edit is its preview (board `Local`).
 pub const PREVIEW_HINT: &str =
-    "The code itself is the preview: green lines show what Apply would change. Nothing is saved before Apply.";
+    "The code itself is the preview: green marks what Apply would change. Nothing is saved before Apply.";
+
+/// What the hint over the code says of the last edit: `said` is [`CodeChange::words`].
+pub fn changed_words(said: &str) -> String {
+    format!("Changed by your last edit: {said}.")
+}
 
 /// What a rest of the pointer opens a card of: a call, or a type the C names (ATL-23), a field's
 /// being its structure's with the field (its name and offset) marked.
@@ -425,12 +431,13 @@ enum RowAt {
     Line(usize, Option<usize>),
 }
 
-/// The lines changed by the last edit of a function: the C it had before, at its revision.
+/// What the last edit of a function changed in its C, against the C it had before
+/// ([`super::code_diff`]), at its revision.
 #[derive(Clone, Debug, Default)]
 struct Changed {
     function: Option<FunctionId>,
     at: Option<Revision>,
-    lines: Vec<usize>,
+    change: CodeChange,
 }
 
 pub struct CodeView {
@@ -505,8 +512,10 @@ pub struct CodeView {
     /// The function being named (the selection's), whose arguments are named in their steps alone
     /// (ATL-55.4, docs/ui/redesign.md 6).
     named: Option<FunctionId>,
-    /// The lines the last edit changed.
+    /// What the last edit changed.
     changed: Changed,
+    /// What a trial changes of the C shown, by the two's digest: found once, not every frame.
+    tried_change: std::cell::RefCell<Option<(u64, CodeChange)>>,
     /// A line of the assembly to show, by its address, once the assembly has answered.
     in_assembly: Option<u64>,
     /// An argument asked to be opened in Constants: the app opens it (ATL-55.7).
@@ -576,6 +585,7 @@ impl Default for CodeView {
             refusal: None,
             refused_at: None,
             changed: Changed::default(),
+            tried_change: Default::default(),
             in_assembly: None,
             open_constant: None,
             name_value: None,
@@ -1410,21 +1420,14 @@ impl CodeView {
             && matches!(&self.c, Some((r, f, a)) if *r == at && f == function && !crate::cache::loading(a));
         if let Some(answer) = answer.filter(|_| !kept) {
             let answer = answer.map(plain_comments);
-            // ATL-55.7: the lines the edit changed, against the C of the same function before.
+            // ATL-55.7: what the edit changed, against the C of the same function before, read
+            // as code (the decompiler's own names renumbered are no change).
             match (&self.c, &answer) {
                 (Some((r, f, Ok(old))), Ok(new)) if f == function && *r != at => {
-                    let before: Vec<String> = old.lines.iter().map(line_text).collect();
-                    let lines: Vec<usize> = new
-                        .lines
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, l)| !before.contains(&line_text(l)))
-                        .map(|(i, _)| i)
-                        .collect();
                     self.changed = Changed {
                         function: Some(function.clone()),
                         at: Some(at),
-                        lines,
+                        change: changes(&old.lines, &new.lines),
                     };
                 }
                 _ if moved => self.changed = Changed::default(),
@@ -1685,7 +1688,7 @@ impl CodeView {
         // the step's places.
         let preview = self.preview(atlas);
         let (places, place_hint) = self.step_places(atlas, sel);
-        let changed = self.changed_lines(&function);
+        let changed = self.changed_by_edit(&function);
         // One kind of mark at a time, as the hint says one thing (board `Main`): the pending
         // edit's, else the last edit's, else the step's places.
         let places = if preview.is_some() || !changed.is_empty() {
@@ -1695,14 +1698,8 @@ impl CodeView {
         };
         let (hint, tone) = if preview.is_some() {
             (Some(PREVIEW_HINT.to_string()), tk.colour.green)
-        } else if !changed.is_empty() {
-            let n = changed.len();
-            let words = if n == 1 {
-                "Changed by your last edit: 1 line.".to_string()
-            } else {
-                format!("Changed by your last edit: {n} lines.")
-            };
-            (Some(words), tk.colour.green)
+        } else if let Some(said) = self.shown().and_then(|c| changed.words(&c.lines)) {
+            (Some(changed_words(&said)), tk.colour.green)
         } else {
             (place_hint, tk.colour.amber)
         };
@@ -2226,16 +2223,16 @@ impl CodeView {
     }
 
     /// The lines the last edit changed, while the C shown is the one that edit made.
-    fn changed_lines(&self, function: &FunctionId) -> Vec<usize> {
+    fn changed_by_edit(&self, function: &FunctionId) -> CodeChange {
         let current = self.c.as_ref().map(|(r, _, _)| *r);
         if self.changed.function.as_ref() == Some(function)
             && self.changed.at == current
             && self.view == View::C
             && self.customize.is_none()
         {
-            self.changed.lines.clone()
+            self.changed.change.clone()
         } else {
-            Vec::new()
+            CodeChange::default()
         }
     }
 
@@ -2257,69 +2254,78 @@ impl CodeView {
                         l
                     })
                     .collect();
-                let now: Vec<String> = c
-                    .lines
-                    .iter()
-                    .map(|l| {
-                        let mut l = l.clone();
-                        plain_line(&mut l);
-                        line_text(&l)
-                    })
-                    .collect();
-                // Line by line where the trial keeps the lines; else each line the C does not
-                // already print.
-                let same = tried.len() == now.len();
-                let will: Vec<usize> = tried
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, l)| {
-                        let text = line_text(l);
-                        if same {
-                            now[*i] != text
-                        } else {
-                            !now.contains(&text)
+                // What the trial changes of the C shown, as the last edit's marks are found
+                // (one comparison, super::code_diff), once for the two.
+                let digest = {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    for (k, lines) in [&c.lines, &tried].into_iter().enumerate() {
+                        k.hash(&mut h);
+                        for t in lines.iter().flat_map(|l| &l.tokens) {
+                            (&t.text, t.kind as u8, t.said.as_ref().map(|s| &s.words)).hash(&mut h);
                         }
-                    })
-                    .map(|(i, _)| i)
-                    .collect();
+                        lines.len().hash(&mut h);
+                    }
+                    h.finish()
+                };
+                let mut cell = self.tried_change.borrow_mut();
+                let change = match cell.as_ref() {
+                    Some((d, change)) if *d == digest => change.clone(),
+                    _ => {
+                        let change = changes(&c.lines, &tried);
+                        *cell = Some((digest, change.clone()));
+                        change
+                    }
+                };
                 return Some(Preview {
-                    lines: will,
+                    change,
                     tried: Some(tried),
                 });
             }
             let uses = cz.form.uses.clone();
             return cz.pending().then_some(Preview {
-                lines: uses,
+                change: CodeChange::of_lines(uses),
                 tried: None,
             });
         }
-        let uses_of = |pred: &dyn Fn(&atlas_api::Token) -> bool| -> Vec<usize> {
-            c.lines
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.tokens.iter().any(pred))
-                .map(|(i, _)| i)
-                .collect()
+        let uses_of = |pred: &dyn Fn(&atlas_api::Token) -> bool| -> CodeChange {
+            CodeChange::of_lines(
+                c.lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, l)| l.tokens.iter().any(pred))
+                    .map(|(i, _)| i)
+                    .collect(),
+            )
         };
         if let Some(g) = &self.global {
             let address = g.proposal.address;
-            let lines = uses_of(&|t| t.subject == Some(Subject::Global { address }));
-            return Some(Preview { lines, tried: None });
+            let change = uses_of(&|t| t.subject == Some(Subject::Global { address }));
+            return Some(Preview {
+                change,
+                tried: None,
+            });
         }
         if let Some(s) = &self.split {
             let storage = s.local.storage.clone();
-            let lines = uses_of(&|t| {
+            let change = uses_of(&|t| {
                 t.subject
                     == Some(Subject::Local {
                         storage: storage.clone(),
                     })
             });
-            return Some(Preview { lines, tried: None });
+            return Some(Preview {
+                change,
+                tried: None,
+            });
         }
         if let Some(v) = &self.value {
             let index = v.index;
-            let lines = uses_of(&|t| t.value == Some(index));
-            return Some(Preview { lines, tried: None });
+            let change = uses_of(&|t| t.value == Some(index));
+            return Some(Preview {
+                change,
+                tried: None,
+            });
         }
         let _ = atlas;
         None
@@ -2329,22 +2335,24 @@ impl CodeView {
     /// the lines the last edit changed, the lines the pending edit will change.
     pub fn marks(&self, atlas: &dyn Atlas, sel: &Selection) -> Marks {
         let (places, hint) = self.step_places(atlas, sel);
-        let changed = self
+        let change = self
             .displayed(sel)
-            .map(|f| self.changed_lines(&f))
+            .map(|f| self.changed_by_edit(&f))
             .unwrap_or_default();
-        let will = self.preview(atlas).map(|p| p.lines).unwrap_or_default();
+        let will_change = self.preview(atlas).map(|p| p.change).unwrap_or_default();
         Marks {
             places,
-            changed,
-            will,
+            changed: change.code_lines(),
+            will: will_change.code_lines(),
+            change,
+            will_change,
             hint,
         }
     }
 
     /// How many lines of the code the pending edit changes, in words (board `Local`).
     pub fn changes(&self, atlas: &dyn Atlas) -> Option<String> {
-        let n = self.preview(atlas)?.lines.len();
+        let n = self.preview(atlas)?.change.code_lines().len();
         Some(if n == 1 {
             "1 line changes".to_string()
         } else {
@@ -2360,7 +2368,7 @@ impl CodeView {
         sel: &Selection,
         function: &FunctionId,
         places: &[usize],
-        changed: &[usize],
+        changed: &CodeChange,
         preview: Option<&Preview>,
         room: f32,
         linked: &[usize],
@@ -2431,7 +2439,13 @@ impl CodeView {
             })
             .max()
             .unwrap_or(0);
-        let will: &[usize] = preview.map_or(&[], |p| &p.lines);
+        // One kind of change marked at a time, as the hint says one: the pending edit's, else the
+        // last edit's; a line whose shape changed whole, a token on its own, orbatlas's own
+        // comment apart.
+        let (marked, whole) = match preview {
+            Some(p) => (&p.change, Mark::WillChange),
+            None => (changed, Mark::Changed),
+        };
         let selected_lines = range.map(|r| r.lines()).unwrap_or(0);
         let id = Id::new(("code", function, self.view == View::C));
         let mut dedented: Vec<(usize, CodeLine)> = Vec::new();
@@ -2503,6 +2517,8 @@ impl CodeView {
                                 Look::FoundCurrent
                             } else if query.as_deref().is_some_and(|q| finds(q, &tok.text)) {
                                 Look::Found
+                            } else if marked.token(i, j) {
+                                Look::Changed
                             } else {
                                 Look::Plain
                             };
@@ -2528,10 +2544,10 @@ impl CodeView {
                         Mark::Selected
                     } else if linked.contains(&i) {
                         Mark::Linked
-                    } else if will.contains(&i) {
-                        Mark::WillChange
-                    } else if changed.contains(&i) {
-                        Mark::Changed
+                    } else if marked.lines.contains(&i) {
+                        whole
+                    } else if marked.comments.contains(&i) {
+                        Mark::Said
                     } else if current.is_some_and(|c| c.0 == i) {
                         // The line Find is on (board `CodePanel`).
                         Mark::Current
@@ -4339,17 +4355,21 @@ pub struct Marks {
     /// The current step's places, and what the hint over the code says of them.
     pub places: Vec<usize>,
     pub hint: Option<String>,
-    /// Changed by the last edit.
+    /// The lines of code changed by the last edit, whole or at a token.
     pub changed: Vec<usize>,
-    /// Will change if the pending edit is applied.
+    /// The lines of code that will change if the pending edit is applied.
     pub will: Vec<usize>,
+    /// What the last edit changed: whole lines, tokens, orbatlas's own comments.
+    pub change: CodeChange,
+    /// What the pending edit will change.
+    pub will_change: CodeChange,
 }
 
 /// A pending edit as the code's preview: the lines it changes, and the C it would read where the
 /// decompiler tried it.
 #[derive(Clone, Debug)]
 struct Preview {
-    lines: Vec<usize>,
+    change: CodeChange,
     tried: Option<Vec<CodeLine>>,
 }
 

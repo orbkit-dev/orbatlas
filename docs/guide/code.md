@@ -15,8 +15,12 @@ families of names. When you name something, the C changes with it.
 The code shows what the step you are on bears on. On an argument's step every line using that
 argument is marked amber, and the line over the code says so: *Highlighted: every place argument 2
 is used.* On the name's step the declaration is marked, on the return type's every `return`. After
-an edit the lines it changed are marked green instead (*Changed by your last edit: 2 lines.*), and
-while a panel's edit is pending the code is its preview (see [Rename or retype](#rename-or-retype)).
+an edit what it changed is marked green instead: a name, a type or a constant on its own where the
+line keeps its shape (*Changed by your last edit: sceTinyLogs at 1 place.*), a line whole where its
+shape changed (*… 2 lines.*), and a comment orbatlas writes into the C at its edge, where what it
+says changed. The names the decompiler numbers itself (`iVar1`, `uVar3`) renumbered when the C is
+decompiled again are no change. While a panel's edit is pending the code is its preview the same
+way (see [Rename or retype](#rename-or-retype)).
 Under the code a hint says what a right click does there.
 
 ![fn_ba0's C, the facts of its code on one line over it](img/code-summary.png)

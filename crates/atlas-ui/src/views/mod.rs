@@ -3,6 +3,7 @@
 pub mod annotate;
 pub mod base_panel;
 pub mod code;
+pub mod code_diff;
 pub mod constants;
 pub mod customize;
 pub mod evidence;

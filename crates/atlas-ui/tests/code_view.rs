@@ -11,6 +11,7 @@ mod support;
 use atlas_api::{FunctionId, Storage, Subject, TokenAt};
 use atlas_fake::{typed, Fake};
 use atlas_ui::views::code::{self, BACK_TO_STEP, CITE_LINE, GO_TO_STEP, PREVIEW_HINT, WORK_HERE};
+use atlas_ui::views::code_diff;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton};
@@ -181,14 +182,90 @@ fn a_pending_name_is_previewed_in_the_code_and_its_lines_marked() {
     let m = marks(&h);
     assert_eq!(m.changed, lines_with(&h, &f, &typed::local(0)));
     assert!(!m.changed.is_empty());
-    let n = m.changed.len();
-    let said = if n == 1 {
-        "Changed by your last edit: 1 line.".to_string()
-    } else {
-        format!("Changed by your last edit: {n} lines.")
-    };
-    assert!(has(&h, &said));
+    // Tokens, not lines: the name at each of its places, and the declaration's type, which is the
+    // person's now where it was decomp's reading.
+    assert!(m.change.lines.is_empty(), "{m:?}");
+    let marked = marked_tokens(&h, &f, &m.change);
+    let named = marked.iter().filter(|t| **t == typed::local(0)).count();
+    assert_eq!(named, local_places(&h, &f, &typed::local(0)), "{marked:?}");
+    assert_eq!(marked.len(), named + 1, "{marked:?}");
+    let said = code::changed_words(&format!("{} lines", m.changed.len()));
+    assert!(has(&h, &said), "the hint does not say {said:?}");
     assert!(!tried.is_empty());
+}
+
+/// How many tokens of the C shown print `text`.
+fn local_places(h: &H, f: &FunctionId, text: &str) -> usize {
+    let app = h.state();
+    let c = app
+        .atlas
+        .function_c(app.atlas.revision(), f)
+        .expect("its C");
+    c.lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter(|t| t.text.trim() == text)
+        .count()
+}
+
+/// The texts of the tokens `change` marks on their own, in the C shown now.
+fn marked_tokens(h: &H, f: &FunctionId, change: &code_diff::CodeChange) -> Vec<String> {
+    let app = h.state();
+    let c = app
+        .atlas
+        .function_c(app.atlas.revision(), f)
+        .expect("its C");
+    change
+        .tokens
+        .iter()
+        .map(|(i, j)| c.lines[*i].tokens[*j].text.trim().to_string())
+        .collect()
+}
+
+fn places(n: usize) -> String {
+    if n == 1 {
+        "1 place".to_string()
+    } else {
+        format!("{n} places")
+    }
+}
+
+/// The owner, 2026-10-16: a function named marks its name where the C prints it and nothing else
+/// of its C, and the hint says so. The control: before the edit nothing is marked.
+#[test]
+fn a_function_named_marks_its_name_alone() {
+    let f = tiny_fn("QHb0dComj3M");
+    let mut h = open(&f);
+    let name = "sceTinyLogs";
+    // The control: nothing changed yet.
+    let m = marks(&h);
+    assert!(m.change.is_empty() && m.changed.is_empty(), "{m:?}");
+    assert!(!has(&h, "Changed by your last edit"));
+    let against = h.state().atlas.revision();
+    h.state_mut()
+        .atlas
+        .command(atlas_api::Command {
+            against,
+            edit: atlas_api::Edit::FunctionName {
+                function: f.clone(),
+                name: name.into(),
+            },
+        })
+        .expect("named");
+    h.run_steps(4);
+    let m = marks(&h);
+    let lines = lines_with(&h, &f, name);
+    assert!(!lines.is_empty(), "the C does not print the name");
+    assert_eq!(m.changed, lines);
+    assert!(
+        m.change.lines.is_empty() && m.change.comments.is_empty(),
+        "{m:?}"
+    );
+    let marked = marked_tokens(&h, &f, &m.change);
+    assert!(marked.iter().all(|t| t == name), "{marked:?}");
+    let said = code::changed_words(&format!("{name} at {}", places(marked.len())));
+    assert!(has(&h, &said), "the hint does not say {said:?}");
+    shot(&mut h, "function-named");
 }
 
 /// Board `CodePanel`: Find counts the matches and is on the first, Enter and the arrows move
