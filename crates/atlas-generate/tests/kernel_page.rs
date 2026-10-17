@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use atlas_generate::kernel_summary::{summary, Summary};
 use atlas_generate::platform::{ORBIS, PROSPERO};
 use atlas_generate::site::kernel_page::{page, Platform};
-use serde_json::json;
+use serde_json::{json, Value};
 
 const A: &str = "AAAAAAAAAAA";
 const B: &str = "BBBBBBBBBBB";
@@ -169,4 +169,46 @@ fn a_list_of_small_numbers_is_no_leak() {
     let spaced: Vec<String> = nrs.iter().map(u64::to_string).collect();
     let files = BTreeMap::from([("x.html".to_string(), spaced.join(" ").into_bytes())]);
     assert!(!atlas_generate::site::leaks(&files, &Default::default()).is_empty());
+}
+
+/// ATL-88 stage 2: where the summary read images' kernel records, each number's row names the
+/// images that reach it, how, through which NID and of which image. The control: a summary with no
+/// kernel record has no such column.
+#[test]
+fn a_number_lists_the_images_that_reach_it() {
+    let kernel = |stubs: Value, imports: Value| {
+        json!({"stubs": {"found": stubs}, "stub_calls": {"functions": [], "not_read": []},
+               "imports": {"found": imports}})
+    };
+    let files = [
+        (
+            "libkernel".to_string(),
+            json!({"image": {"name": "libkernel.sprx"}, "functions": {},
+                   "kernel": kernel(json!([{"address": "0x10", "nids": [B], "nr": 54}]), json!([]))}),
+        ),
+        (
+            "libSceTiny".to_string(),
+            json!({"image": {"name": "libSceTiny.sprx"}, "functions": {},
+                   "kernel": kernel(json!([]), json!([{"nid": B, "call": 1, "tail": 0, "indirect": 0, "ref": 0}]))}),
+        ),
+    ];
+    let s = summary("ps5", "7.00", &files, &BTreeMap::new());
+    let page = render(&[&s], &BTreeMap::new());
+    assert!(page.contains("<th>in images</th>"), "{page}");
+    assert!(page.contains("2 images' kernel records"), "{page}");
+    let row = &page[page.find("id=\"ps5-nr-54\"").expect("the row")..];
+    let row = &row[..row.find("</tr>").expect("its end")];
+    assert!(
+        row.contains(&format!(
+            "libSceTiny.sprx <span class=\"faint\">import_stub</span> <code>{B}</code> <span class=\"faint\">of libkernel.sprx</span>"
+        )),
+        "{row}"
+    );
+    assert!(
+        row.contains("libkernel.sprx <span class=\"faint\">stub</span>"),
+        "{row}"
+    );
+    // The control.
+    let page = render(&[&of("ps5", &[54], &[], None)], &BTreeMap::new());
+    assert!(!page.contains("in images"), "{page}");
 }

@@ -60,6 +60,7 @@ inputs twice gives the same bytes.
 | `platform` | string | `ps4` or `ps5` |
 | `firmware` | string | the firmware of the root that was read (`11.00`, `7.00`) |
 | `libraries` | array of strings | every library file read, sorted. This list is complete even where a library reaches nothing. |
+| `images_scanned` | integer, optional | how many distinct images' kernel records were read (ATL-88 stage 2, [below](#images)); left out where no library file holds one |
 | `syscalls` | array | one row per syscall number, sorted by `nr` |
 | `ioctls` | array | one row per ioctl command, sorted by the command's value |
 
@@ -70,7 +71,8 @@ If a root holds no library file, the document still exists and all three arrays 
 | key | | |
 |---|---|---|
 | `nr` | integer | the number found in rax |
-| `reached_by` | array | every function that reaches the number, once each, sorted by (`library`, `nid`) |
+| `reached_by` | array | every function that reaches the number, once each, sorted by (`library`, `nid`); empty for a number only an image reaches |
+| `images` | array, optional | every image whose kernel record reaches the number, once each, sorted ([below](#images)); left out where none does |
 
 Each entry of `reached_by`:
 
@@ -87,6 +89,32 @@ Each entry of `reached_by`:
 | `stub_call` | `functions.<nid>.stub_calls.calls[].nr` | the function calls a syscall stub directly; this is read from its code without running it |
 | `stub` | `functions.<nid>.syscall_stub.nr` | the export is itself a syscall stub (PS5, ATL-68) |
 | `gate_arm` | `functions.<nid>.sdk_gates.arms[].syscalls[]` and `.stub_calls[]` | a run of one arm of the function's SDK gate reached the number |
+
+### Images
+
+ATL-88 stage 2. Each library's measurement holds its image's kernel record (`kernel.json`,
+docs/measure.md): the stubs at its function starts, the direct calls of them, and its imports with
+their call sites. The summary joins the records of every library file read, each image once (by
+its file name), and lists under each number every image that reaches it:
+
+```json
+{"nr": 54, "reached_by": [],
+ "images": [
+   {"image": "libSceTiny.sprx", "how": "import_stub", "via": "BBBBBBBBBBB", "from": "libkernel.sprx"},
+   {"image": "libkernel.sprx", "how": "stub", "via": "BBBBBBBBBBB"}
+ ]}
+```
+
+| `how` | read from | what it means |
+|---|---|---|
+| `stub` | `kernel.stubs.found[].nr` | a function of the image is a stub; `via` is its export's NID, absent for a stub no export names |
+| `stub_call` | `kernel.stub_calls.functions[].calls[].nr` | a function of the image calls a stub of its own image directly |
+| `import_stub` | `kernel.imports.found[]` | the image calls, jumps to or calls through the slot of an import (`via`) that another image read (`from`) exports as a stub: the number that stub puts in rax. An import named only by a reference reaches nothing |
+
+Each entry has `image` and `how`, and `via` and `from` where they apply. `conflict: true` marks a
+NID that is exported as a stub with more than one number (by two images, or twice by one): it is
+listed with each number, never resolved. Only the images of the libraries measured are read; a
+number an unmeasured image reaches is not listed.
 
 ### An ioctl row
 
@@ -140,7 +168,8 @@ ps5,7.00,0xc0084401,in_out,8,0x44,D,1,libSceTiny,AAAAAAAAAAA,sceTinyIoctl,1,0,32
 
 The site's `kernel-interfaces.html` is read from the `kernel-interfaces.json` of each tree of
 `include/`. It has a section for each platform, with that platform's numbers, commands and the
-three files to download. When the site covers both platforms, the page also lists the numbers
+three files to download, and, where the summary read images' kernel records, the images that
+reach each number. When the site covers both platforms, the page also lists the numbers
 and the commands found on both, only on PS4, and only on PS5. A function listed on that page
 links to its own function page wherever the site has one. Each function page that the summary
 lists has a "Kernel interfaces" card that links back to its rows on the page. If a tree of

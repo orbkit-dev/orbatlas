@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{esc, fill, link};
-use crate::kernel_summary::{FunctionRef, Summary};
+use crate::kernel_summary::{FunctionRef, ImageHow, ImageReach, Summary};
 use crate::reader;
 
 const KERNEL: &str = include_str!("kernel.html");
@@ -53,6 +53,29 @@ fn function(root: &str, p: &Platform, f: &FunctionRef) -> String {
     }
 }
 
+/// An image's cell (ATL-88 stage 2): the image and how it reaches the number, the NID it reaches it
+/// through and the image exporting that stub, and a conflict said.
+fn image(r: &ImageReach) -> String {
+    let mut out = format!(
+        "{} <span class=\"faint\">{}</span>",
+        esc(&r.image),
+        esc(r.how.word())
+    );
+    match (&r.via, &r.from, r.how) {
+        (Some(via), Some(from), ImageHow::ImportStub) => out.push_str(&format!(
+            " <code>{}</code> <span class=\"faint\">of {}</span>",
+            esc(via),
+            esc(from)
+        )),
+        (Some(via), _, _) => out.push_str(&format!(" <code>{}</code>", esc(via))),
+        _ => {}
+    }
+    if r.conflict {
+        out.push_str(" <span class=\"faint\">· stubbed with another number too</span>");
+    }
+    out
+}
+
 /// One platform's section: its counts, its downloads, its numbers' table and its commands'.
 fn section(root: &str, p: &Platform) -> String {
     let s = p.summary;
@@ -63,8 +86,11 @@ fn section(root: &str, p: &Platform) -> String {
         esc(p.target.os),
         esc(&s.firmware)
     );
+    let scanned = s
+        .images_scanned
+        .map_or_else(String::new, |n| format!(", {n} images' kernel records"));
     out.push_str(&format!(
-        "<p class=\"lede\">{} library files read: {} syscall numbers, {} ioctl commands.</p>\n<ul class=\"plain\">\n",
+        "<p class=\"lede\">{} library files read{scanned}: {} syscall numbers, {} ioctl commands.</p>\n<ul class=\"plain\">\n",
         s.libraries.len(),
         s.syscalls.len(),
         s.ioctls.len()
@@ -82,7 +108,12 @@ fn section(root: &str, p: &Platform) -> String {
     if s.syscalls.is_empty() {
         out.push_str("<p class=\"faint\">none</p>\n");
     } else {
-        out.push_str("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>nr</th><th>reached by</th><th>how</th></tr></thead>\n<tbody>\n");
+        let with_images = s.images_scanned.is_some();
+        out.push_str(if with_images {
+            "<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>nr</th><th>reached by</th><th>how</th><th>in images</th></tr></thead>\n<tbody>\n"
+        } else {
+            "<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>nr</th><th>reached by</th><th>how</th></tr></thead>\n<tbody>\n"
+        });
         for r in &s.syscalls {
             let (by, how): (Vec<String>, Vec<String>) = r
                 .reached_by
@@ -92,8 +123,14 @@ fn section(root: &str, p: &Platform) -> String {
                     (function(root, p, &x.function), esc(&how.join(", ")))
                 })
                 .unzip();
+            let images = if with_images {
+                let cells: Vec<String> = r.images.iter().map(image).collect();
+                format!("<td class=\"name\">{}</td>", cells.join("<br>"))
+            } else {
+                String::new()
+            };
             out.push_str(&format!(
-                "<tr id=\"{}\"><td class=\"num\">{}</td><td class=\"name\">{}</td><td>{}</td></tr>\n",
+                "<tr id=\"{}\"><td class=\"num\">{}</td><td class=\"name\">{}</td><td>{}</td>{images}</tr>\n",
                 esc(&nr_anchor(platform, r.nr)),
                 r.nr,
                 by.join("<br>"),

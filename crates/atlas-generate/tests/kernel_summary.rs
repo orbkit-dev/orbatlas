@@ -523,3 +523,306 @@ fn heads_summary_lists_every_number_and_command_its_files_name() {
         );
     }
 }
+
+// --- K2e: the images' kernel records joined (ATL-88 stage 2) -----------------------------------
+
+use kernel_summary::{ImageHow, ImageReach};
+
+const C: &str = "CCCCCCCCCCC";
+
+/// A library's document of `image` with no function and the kernel record of `stubs` (address,
+/// NIDs, number), `calls` (stub-call numbers) and `imports` (NID, calls, refs).
+fn with_kernel(
+    library: &str,
+    image: &str,
+    stubs: &[(&str, &[&str], u64)],
+    calls: &[u64],
+    imports: &[(&str, u64, u64)],
+) -> (String, Value) {
+    let found: Vec<Value> = stubs
+        .iter()
+        .map(|(a, nids, nr)| {
+            let mut e = json!({"address": a, "nr": nr});
+            if !nids.is_empty() {
+                e["nids"] = json!(nids);
+            }
+            e
+        })
+        .collect();
+    let functions: Vec<Value> = calls
+        .iter()
+        .map(|nr| json!({"function": "0x2000", "calls": [{"at": "0x2010", "stub": "0x1230", "nr": nr, "unchanged": []}]}))
+        .collect();
+    let uses: Vec<Value> = imports
+        .iter()
+        .map(|(nid, call, refs)| {
+            json!({"nid": nid, "library": "libkernel", "call": call, "tail": 0, "indirect": 0, "ref": refs})
+        })
+        .collect();
+    (
+        library.to_string(),
+        json!({
+            "image": {"name": image},
+            "functions": {},
+            "kernel": {
+                "stubs": {"found": found},
+                "stub_calls": {"functions": functions, "not_read": []},
+                "imports": {"found": uses},
+            },
+        }),
+    )
+}
+
+fn images_of(s: &Summary, nr: u64) -> Vec<ImageReach> {
+    s.syscalls
+        .iter()
+        .find(|r| r.nr == nr)
+        .map(|r| r.images.clone())
+        .unwrap_or_default()
+}
+
+fn reach(image: &str, how: ImageHow, via: Option<&str>, from: Option<&str>) -> ImageReach {
+    ImageReach {
+        image: image.into(),
+        how,
+        via: via.map(str::to_string),
+        from: from.map(str::to_string),
+        conflict: false,
+    }
+}
+
+#[test]
+fn an_exported_stub_gives_its_image() {
+    let s = of(&[with_kernel(
+        "libkernel",
+        "libkernel.sprx",
+        &[("0x1230", &[B], 54), ("0x1250", &[], 4)],
+        &[],
+        &[],
+    )]);
+    assert_eq!(s.images_scanned, Some(1));
+    assert_eq!(
+        images_of(&s, 54),
+        vec![reach("libkernel.sprx", ImageHow::Stub, Some(B), None)]
+    );
+    // An unexported stub is the image's, through no NID; no function of a library reaches it.
+    assert_eq!(
+        images_of(&s, 4),
+        vec![reach("libkernel.sprx", ImageHow::Stub, None, None)]
+    );
+    assert!(s.syscalls.iter().all(|r| r.reached_by.is_empty()));
+    // Control: a record with no stub gives no row.
+    let s = of(&[with_kernel("libkernel", "libkernel.sprx", &[], &[], &[])]);
+    assert!(s.syscalls.is_empty());
+    assert_eq!(s.images_scanned, Some(1));
+}
+
+#[test]
+fn a_stub_call_gives_its_image() {
+    let s = of(&[with_kernel(
+        "libSceTiny",
+        "libSceTiny.sprx",
+        &[],
+        &[20],
+        &[],
+    )]);
+    assert_eq!(
+        images_of(&s, 20),
+        vec![reach("libSceTiny.sprx", ImageHow::StubCall, None, None)]
+    );
+}
+
+#[test]
+fn an_import_of_a_stub_nid_reaches_its_number_through_the_exporting_image() {
+    let kernel = with_kernel(
+        "libkernel",
+        "libkernel.sprx",
+        &[("0x1230", &[B], 54)],
+        &[],
+        &[],
+    );
+    let s = of(&[
+        kernel.clone(),
+        with_kernel("libSceTiny", "libSceTiny.sprx", &[], &[], &[(B, 2, 0)]),
+    ]);
+    assert_eq!(s.images_scanned, Some(2));
+    assert_eq!(
+        images_of(&s, 54),
+        vec![
+            reach(
+                "libSceTiny.sprx",
+                ImageHow::ImportStub,
+                Some(B),
+                Some("libkernel.sprx")
+            ),
+            reach("libkernel.sprx", ImageHow::Stub, Some(B), None),
+        ]
+    );
+    // Control: an import named only by a reference, and an import of a NID no image stubs, reach
+    // nothing.
+    let s = of(&[
+        kernel,
+        with_kernel(
+            "libSceTiny",
+            "libSceTiny.sprx",
+            &[],
+            &[],
+            &[(B, 0, 3), (C, 5, 0)],
+        ),
+    ]);
+    assert_eq!(
+        images_of(&s, 54),
+        vec![reach("libkernel.sprx", ImageHow::Stub, Some(B), None)]
+    );
+    assert_eq!(s.syscalls.len(), 1);
+}
+
+#[test]
+fn a_nid_stubbed_with_two_numbers_is_a_conflict() {
+    let s = of(&[
+        with_kernel(
+            "libkernel",
+            "libkernel.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+        with_kernel(
+            "libkernel_sys",
+            "libkernel_sys.sprx",
+            &[("0x1230", &[B], 55)],
+            &[],
+            &[],
+        ),
+        with_kernel("libSceTiny", "libSceTiny.sprx", &[], &[], &[(B, 1, 0)]),
+    ]);
+    for (nr, from) in [(54, "libkernel.sprx"), (55, "libkernel_sys.sprx")] {
+        let got = images_of(&s, nr);
+        assert!(got.iter().all(|r| r.conflict), "{nr}: {got:?}");
+        assert!(
+            got.contains(&ImageReach {
+                conflict: true,
+                ..reach("libSceTiny.sprx", ImageHow::ImportStub, Some(B), Some(from))
+            }),
+            "{nr}: {got:?}"
+        );
+    }
+    // Control: one number, by two images, is no conflict.
+    let s = of(&[
+        with_kernel(
+            "libkernel",
+            "libkernel.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+        with_kernel(
+            "libkernel_sys",
+            "libkernel_sys.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+    ]);
+    assert!(images_of(&s, 54).iter().all(|r| !r.conflict));
+    assert_eq!(images_of(&s, 54).len(), 2);
+}
+
+#[test]
+fn two_libraries_of_one_image_are_one_image() {
+    let s = of(&[
+        with_kernel(
+            "libkernel",
+            "libkernel.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+        with_kernel(
+            "libkernel_sys",
+            "libkernel.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+    ]);
+    assert_eq!(s.images_scanned, Some(1));
+    assert_eq!(images_of(&s, 54).len(), 1);
+}
+
+#[test]
+fn no_kernel_file_keeps_stage_ones_json_byte_for_byte() {
+    let files = [lib("libSceTiny", json!({A: {"syscalls": [{"nr": 54}]}}))];
+    let text = kernel_summary::render_json(&of(&files));
+    assert!(!text.contains("images"), "{text}");
+    assert_eq!(
+        text,
+        "{\n  \"schema\": \"orbatlas-kernel-summary/1\",\n  \"platform\": \"ps5\",\n  \"firmware\": \"7.00\",\n  \"libraries\": [\n    \"libSceTiny\"\n  ],\n  \"syscalls\": [\n    {\n      \"nr\": 54,\n      \"reached_by\": [\n        {\n          \"library\": \"libSceTiny\",\n          \"nid\": \"AAAAAAAAAAA\",\n          \"how\": [\n            \"run\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"ioctls\": []\n}\n"
+    );
+    // Control: with a kernel record the document says how many images it read, and reads back.
+    let s = of(&[
+        files[0].clone(),
+        with_kernel(
+            "libkernel",
+            "libkernel.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+    ]);
+    let text = kernel_summary::render_json(&s);
+    assert!(text.contains("\"images_scanned\": 1"), "{text}");
+    let back: Summary = serde_json::from_str(&text).expect("a summary");
+    assert_eq!(back, s);
+}
+
+/// decision-22: over each platform's root of orbdata's HEAD, every stub of every library's kernel
+/// record is listed under its number with its image. The control: a planted stub is found missing
+/// from the summary made before it.
+#[test]
+fn heads_summary_lists_every_stub_of_every_image() {
+    let root = support::root();
+    for dir in ["measured/ps4", "measured/ps5"] {
+        let roots = atlas_generate::roots::of_root(&root.join(dir)).expect("roots");
+        let newest = roots.last().expect("a root");
+        let files: Vec<(String, Value)> = atlas_generate::generate::measured_libraries(&newest.dir)
+            .into_iter()
+            .map(|l| {
+                let doc = atlas_generate::generate::image_for(&newest.dir, &l).expect("read");
+                (l, doc)
+            })
+            .collect();
+        let s = kernel_summary::of_roots(&roots).expect("the summary");
+        let missing = |files: &[(String, Value)]| -> Vec<String> {
+            let mut out = Vec::new();
+            for (_, doc) in files {
+                let image = doc["image"]["name"].as_str().unwrap_or_default();
+                for st in doc["kernel"]["stubs"]["found"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                {
+                    let nr = st["nr"].as_u64().unwrap_or(u64::MAX);
+                    if !images_of(&s, nr)
+                        .iter()
+                        .any(|r| r.image == image && r.how == ImageHow::Stub)
+                    {
+                        out.push(format!("{image}: stub {nr}"));
+                    }
+                }
+            }
+            out
+        };
+        assert!(
+            s.images_scanned.is_some_and(|n| n > 0),
+            "{dir}: no kernel record"
+        );
+        assert_eq!(missing(&files), Vec::<String>::new(), "{dir}");
+        let mut planted = files.clone();
+        planted[0].1["kernel"]["stubs"]["found"]
+            .as_array_mut()
+            .expect("found")
+            .push(json!({"address": "0x1", "nr": 999_999}));
+        assert_eq!(missing(&planted).len(), 1, "{dir}");
+    }
+}

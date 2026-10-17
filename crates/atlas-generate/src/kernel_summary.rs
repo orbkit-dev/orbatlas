@@ -68,12 +68,66 @@ pub struct Reach {
     pub how: Vec<How>,
 }
 
+/// How an image reaches a syscall number, as its kernel record says (ATL-88 stage 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageHow {
+    /// `kernel.stubs.found[].nr`: a function of the image is a stub.
+    Stub,
+    /// `kernel.stub_calls.functions[].calls[].nr`: a function calls a stub of its own image.
+    StubCall,
+    /// `kernel.imports.found[]` called, jumped to or called through its slot, whose NID another
+    /// image exports as a stub: the number that image's stub puts in rax.
+    ImportStub,
+    /// An inline `syscall` (stage 3, K3h): not written yet.
+    Inline,
+}
+
+impl ImageHow {
+    /// The word the files write it as: `stub`, `stub_call`, `import_stub`, `inline`.
+    pub fn word(self) -> &'static str {
+        match self {
+            ImageHow::Stub => "stub",
+            ImageHow::StubCall => "stub_call",
+            ImageHow::ImportStub => "import_stub",
+            ImageHow::Inline => "inline",
+        }
+    }
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// An image reaching a number (ATL-88 stage 2): the image, how, and through which NID and which
+/// exporting image where the number is another image's stub's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ImageReach {
+    /// The image's file name, as its library files name it.
+    pub image: String,
+    pub how: ImageHow,
+    /// The NID: the stub's export (`stub`), or the import (`import_stub`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    /// The image exporting the stub an import reaches (`import_stub`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The NID is exported as a stub with more than one number, by one image or by two: a fact of
+    /// the data, never resolved here.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub conflict: bool,
+}
+
 /// One syscall number and every function that reaches it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyscallRow {
     pub nr: u64,
     /// Sorted by (library, nid).
     pub reached_by: Vec<Reach>,
+    /// Every image whose kernel record reaches the number, sorted, each once (ATL-88 stage 2);
+    /// absent where no library file holds a kernel record.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ImageReach>,
 }
 
 /// One field a function stored into an ioctl's argument.
@@ -115,6 +169,10 @@ pub struct Summary {
     pub firmware: String,
     /// Every library file read, sorted.
     pub libraries: Vec<String>,
+    /// How many distinct images' kernel records were read (ATL-88 stage 2); absent where no
+    /// library file holds one, so stage 1's document keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images_scanned: Option<u64>,
     /// Sorted by nr.
     pub syscalls: Vec<SyscallRow>,
     /// Sorted by the command's value.
@@ -264,15 +322,25 @@ pub fn summary(
             }
         }
     }
+    let (images_scanned, mut by_image) = images(files);
+    for nr in by_image.keys() {
+        syscalls.entry(*nr).or_default();
+    }
     let s = Summary {
         schema: SCHEMA.to_string(),
         platform: platform.to_string(),
         firmware: firmware.to_string(),
         libraries: libraries.into_iter().collect(),
+        images_scanned,
         syscalls: syscalls
             .into_iter()
             .map(|(nr, by)| SyscallRow {
                 nr,
+                images: by_image
+                    .remove(&nr)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
                 reached_by: by
                     .into_iter()
                     .map(|((library, nid), how)| Reach {
@@ -307,6 +375,93 @@ pub fn summary(
             .collect(),
     };
     named(s, names)
+}
+
+/// The kernel records of `files` (each library's document), each image once by its file name: how
+/// many there are (`None` where no file holds one), and every number each reaches, by number
+/// (section 3.3 of the plan, steps 1-4): a stub of the image, a stub call in it, and an import
+/// called, jumped to or called through its slot whose NID another image exports as a stub, the
+/// stub's number through that image. A NID exported as a stub with two numbers is listed with both,
+/// each a conflict.
+fn images(files: &[(String, Value)]) -> (Option<u64>, BTreeMap<u64, BTreeSet<ImageReach>>) {
+    let mut records: BTreeMap<String, &Value> = BTreeMap::new();
+    for (_, doc) in files {
+        let (Some(name), Some(kernel)) = (doc["image"]["name"].as_str(), doc.get("kernel")) else {
+            continue;
+        };
+        records.entry(name.to_string()).or_insert(kernel);
+    }
+    if records.is_empty() {
+        return (None, BTreeMap::new());
+    }
+    // Step 1: each NID a stub of which image, with which number.
+    let mut stubbed: BTreeMap<&str, BTreeSet<(u64, &str)>> = BTreeMap::new();
+    for (image, k) in &records {
+        for s in each(&k["stubs"]["found"]) {
+            let Some(nr) = number(&s["nr"]) else { continue };
+            for n in each(&s["nids"]).filter_map(Value::as_str) {
+                stubbed.entry(n).or_default().insert((nr, image.as_str()));
+            }
+        }
+    }
+    let conflict = |nid: &str| {
+        stubbed
+            .get(nid)
+            .is_some_and(|s| s.iter().map(|(nr, _)| nr).collect::<BTreeSet<_>>().len() > 1)
+    };
+    let mut out: BTreeMap<u64, BTreeSet<ImageReach>> = BTreeMap::new();
+    let mut add = |nr: u64, r: ImageReach| {
+        out.entry(nr).or_default().insert(r);
+    };
+    for (image, k) in &records {
+        let reach = |how, via: Option<&str>, from: Option<&str>| ImageReach {
+            image: image.clone(),
+            how,
+            via: via.map(str::to_string),
+            from: from.map(str::to_string),
+            conflict: via.is_some_and(conflict),
+        };
+        for s in each(&k["stubs"]["found"]) {
+            let Some(nr) = number(&s["nr"]) else { continue };
+            let nids: Vec<&str> = each(&s["nids"]).filter_map(Value::as_str).collect();
+            if nids.is_empty() {
+                add(nr, reach(ImageHow::Stub, None, None));
+            }
+            for n in nids {
+                add(nr, reach(ImageHow::Stub, Some(n), None));
+            }
+        }
+        for f in each(&k["stub_calls"]["functions"]) {
+            for c in each(&f["calls"]) {
+                if let Some(nr) = number(&c["nr"]) {
+                    add(nr, reach(ImageHow::StubCall, None, None));
+                }
+            }
+        }
+        for u in each(&k["imports"]["found"]) {
+            let Some(nid) = u["nid"].as_str() else {
+                continue;
+            };
+            let used: u64 = ["call", "tail", "indirect"]
+                .iter()
+                .filter_map(|c| number(&u[*c]))
+                .sum();
+            if used == 0 {
+                continue;
+            }
+            for (nr, from) in stubbed.get(nid).into_iter().flatten() {
+                add(*nr, reach(ImageHow::ImportStub, Some(nid), Some(from)));
+            }
+        }
+        for s in each(&k["syscalls"]["found"]) {
+            for v in each(&s["values"]) {
+                if let Some(nr) = number(&v["nr"]) {
+                    add(nr, reach(ImageHow::Inline, None, None));
+                }
+            }
+        }
+    }
+    (Some(records.len() as u64), out)
 }
 
 /// `s` with every function named as `names` (NID → name) names it, and no other name: the names
