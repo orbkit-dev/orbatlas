@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! iced-x86's decoded instruction in the form [`super::returned`] and [`super::compared`] read
-//! ([`Step`]), one instruction at a time, as [`super`] says: the operations the form follows, and
-//! every other instruction as [`Op::Other`] with the general registers it writes and whether it
-//! reads or writes the flags. Nothing is followed here: an instruction is converted as it is.
+//! ([`Step`]), one instruction at a time, as [`super`] says: the operations the form follows, a
+//! memory write as [`Op::Write`], and every other instruction as [`Op::Other`] with the general
+//! registers it writes and whether it reads or writes the flags; and how control leaves it
+//! ([`flow`], ATL-88.7). Nothing is followed here: an instruction is converted as it is. The one
+//! conversion: every reader of the form (ATL-86's walk, ATL-88's kernel scan) converts with it.
 
 use iced_x86::{
     ConditionCode, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind,
@@ -221,6 +223,13 @@ fn followed(insn: &Instruction) -> Option<Op> {
             Some(Op::Test { a, b })
         }
         Mnemonic::Ret => Some(Op::Ret),
+        Mnemonic::Push => Some(Op::Push {
+            src: operand(insn, 0)?,
+        }),
+        Mnemonic::Pop => Some(Op::Pop {
+            dst: operand(insn, 0)?,
+        }),
+        Mnemonic::Leave => Some(Op::Leave),
         _ => match insn.flow_control() {
             FlowControl::ConditionalBranch => Some(Op::Jcc {
                 cond: cond(insn.condition_code())?,
@@ -239,42 +248,132 @@ fn followed(insn: &Instruction) -> Option<Op> {
     }
 }
 
-/// The instruction in the form: [`followed`]'s operation, else [`Op::Other`] with every general
-/// register it writes (iced's own reading of its operands, the implicit ones included) and its
-/// flags. A `syscall` also writes `rax` and `rdx`, which the kernel returns in, and the flags.
+/// Whether an operand of the instruction names `ah`, `bh`, `ch` or `dh`, which [`Reg`] has no
+/// width for.
+fn names_high_byte(insn: &Instruction) -> bool {
+    (0..insn.op_count()).any(|n| {
+        insn.op_kind(n) == OpKind::Register
+            && matches!(
+                insn.op_register(n),
+                Register::AH | Register::BH | Register::CH | Register::DH
+            )
+    })
+}
+
+/// Where an instruction the form does not follow writes memory, as [`Op::Write`] says it: its
+/// memory operand's address and size, `[rdi]` and no fixed count for a string instruction (`stos`,
+/// `movs`, with or without `rep`), nothing for an address the form has no form for (a TLS operand
+/// through `fs` or `gs`) or an implicit one.
+fn written_memory(insn: &Instruction) -> (Option<Addr>, u16) {
+    let kinds: Vec<OpKind> = (0..insn.op_count()).map(|n| insn.op_kind(n)).collect();
+    if kinds.contains(&OpKind::Memory) {
+        let tls = matches!(insn.memory_segment(), Register::FS | Register::GS);
+        let bytes = u16::try_from(insn.memory_size().size()).unwrap_or(u16::MAX);
+        return (if tls { None } else { addr(insn) }, bytes);
+    }
+    if kinds.iter().any(|k| {
+        matches!(
+            k,
+            OpKind::MemoryESRDI | OpKind::MemoryESEDI | OpKind::MemoryESDI
+        )
+    }) {
+        let at = Addr {
+            base: Some(Base::Gpr(Gpr::Rdi)),
+            index: None,
+            disp: 0,
+        };
+        return (Some(at), 0);
+    }
+    (None, 0)
+}
+
+/// The instruction in the form: [`followed`]'s operation; else, where it writes memory,
+/// [`Op::Write`]; else [`Op::Other`]: each with every general register it writes (iced's own
+/// reading of its operands, the implicit ones included) and its flags. An instruction naming `ah`,
+/// `bh`, `ch` or `dh` is `Other` whatever it does. A `syscall` also writes `rax` and `rdx`, which
+/// the kernel returns in, and the flags.
 pub fn step(insn: &Instruction, info: &mut InstructionInfoFactory) -> Step {
     let at = insn.ip();
     let syscall = insn.mnemonic() == Mnemonic::Syscall;
-    if let Some(op) = followed(insn).filter(|_| !syscall) {
+    let high = names_high_byte(insn);
+    if let Some(op) = followed(insn).filter(|_| !syscall && !high) {
         return Step { at, op };
     }
-    let mut writes: Vec<Gpr> = info
-        .info(insn)
+    let written = |a: OpAccess| {
+        matches!(
+            a,
+            OpAccess::Write | OpAccess::CondWrite | OpAccess::ReadWrite | OpAccess::ReadCondWrite
+        )
+    };
+    let used = info.info(insn);
+    let mut writes: Vec<Gpr> = used
         .used_registers()
         .iter()
-        .filter(|u| {
-            matches!(
-                u.access(),
-                OpAccess::Write
-                    | OpAccess::CondWrite
-                    | OpAccess::ReadWrite
-                    | OpAccess::ReadCondWrite
-            )
-        })
+        .filter(|u| written(u.access()))
         .filter_map(|u| gpr(u.register()))
         .collect();
+    let writes_memory = used.used_memory().iter().any(|m| written(m.access()));
     if syscall {
         writes.extend([Gpr::Rax, Gpr::Rdx, Gpr::Rcx, Gpr::R11]);
     }
     writes.sort();
     writes.dedup();
-    Step {
-        at,
-        op: Op::Other {
+    let reads_flags = insn.rflags_read() != 0;
+    let writes_flags = syscall || insn.rflags_modified() != 0;
+    let op = if writes_memory && !high {
+        let (addr, bytes) = written_memory(insn);
+        Op::Write {
+            addr,
+            bytes,
             writes,
-            reads_flags: insn.rflags_read() != 0,
-            writes_flags: syscall || insn.rflags_modified() != 0,
-        },
+            reads_flags,
+            writes_flags,
+        }
+    } else {
+        Op::Other {
+            writes,
+            reads_flags,
+            writes_flags,
+        }
+    };
+    Step { at, op }
+}
+
+/// How control leaves an instruction (ATL-88.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    /// To the next instruction: any instruction that does not branch, `syscall` included.
+    Next,
+    /// A direct `jmp` to the address.
+    Jump(u64),
+    /// A conditional jump: to the next instruction, or to the address.
+    Branch(u64),
+    /// A `jmp` through a register or memory.
+    IndirectJump,
+    /// A `call`, direct or indirect: to the next instruction once it returns.
+    Call,
+    /// A `ret`.
+    Return,
+    /// No next instruction: `ud2`, `int3`, `int n`, `hlt`.
+    Stop,
+}
+
+/// How control leaves `insn`, by iced's flow control; `syscall` goes on to the next instruction and
+/// `hlt` stops.
+pub fn flow(insn: &Instruction) -> Flow {
+    match insn.mnemonic() {
+        Mnemonic::Syscall => return Flow::Next,
+        Mnemonic::Hlt => return Flow::Stop,
+        _ => {}
+    }
+    match insn.flow_control() {
+        FlowControl::UnconditionalBranch => Flow::Jump(insn.near_branch_target()),
+        FlowControl::IndirectBranch => Flow::IndirectJump,
+        FlowControl::ConditionalBranch => Flow::Branch(insn.near_branch_target()),
+        FlowControl::Call | FlowControl::IndirectCall => Flow::Call,
+        FlowControl::Return => Flow::Return,
+        FlowControl::Interrupt | FlowControl::Exception => Flow::Stop,
+        FlowControl::Next | FlowControl::XbeginXabortXend => Flow::Next,
     }
 }
 
