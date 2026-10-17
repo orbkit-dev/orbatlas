@@ -1404,6 +1404,83 @@ pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, Strin
     )
 }
 
+/// The module and library kernel_calls.c is built as (ATL-88.8).
+pub const KERNEL_CALLS_MODULE: &str = "libSceKernelCalls";
+
+/// What kernel_calls.c exports (ATL-88.8), in its file's order: the stubs and stub calls, then the
+/// calls of the functions stage 3 watches. `kernel_calls_stub_4` is a stub it does not export.
+pub const KERNEL_CALLS_EXPORTS: &[&str] = &[
+    "sceKernelCallsStub54",
+    "sceKernelCallsNotAStub",
+    "sceKernelCallsCallStub",
+    "sceKernelCallsCallStub54",
+    "sceKernelCallsCallNotAStub",
+    "sceKernelCallsStubLoop",
+    "sceKernelCallsInline20",
+    "sceKernelCallsInlineLoad",
+    "sceKernelCallsOpenCopy",
+    "sceKernelCallsIoctlEither",
+    "sceKernelCallsIndirect",
+    "sceKernelCallsSysctlStack",
+    "sceKernelCallsSevenBranches",
+    "sceKernelCallsSixBranches",
+    "sceKernelCallsOpenLiteral",
+    "sceKernelCallsOpenPassed",
+    "sceKernelCallsOpenWritable",
+    "sceKernelCallsOpenStack",
+    "sceKernelCallsOpenLoaded",
+    "sceKernelCallsOpenIoctl",
+    "sceKernelCallsIoctlPassed",
+    "sceKernelCallsIoctlGlobal",
+    "sceKernelCallsIoctlLoop",
+    "sceKernelCallsSwitch",
+    "sceKernelCallsSysctlMerged",
+    "sceKernelCallsSysctlCount",
+    "sceKernelCallsSysctlWritable",
+    "sceKernelCallsByName",
+    "sceKernelCallsByNameTail",
+    "sceKernelCallsMmap",
+    "sceKernelCallsSemOpen",
+    "sceKernelCallsCreateSema",
+    "sceKernelCallsAddress",
+];
+
+/// The functions kernel_calls.c imports from libkernel by NID of their plain names (ATL-88.8),
+/// sorted. It also imports the variable `gKernelCallsExternal`, read through the GOT.
+pub const KERNEL_CALLS_IMPORTS: &[&str] = &[
+    "ioctl",
+    "mmap",
+    "open",
+    "sceKernelCreateSema",
+    "sem_open",
+    "shm_unlink",
+    "snprintf",
+    "sysctl",
+    "sysctlbyname",
+];
+
+/// kernel_calls.c built into `<out>/kernel_calls.oelf` (PS4 layout) or, with `ps5`,
+/// `<out>/kernel_calls.ps5.prx`: module libSceKernelCalls, importing [`KERNEL_CALLS_IMPORTS`] by
+/// NID from libkernel (ATL-88.8, the synthetic module of the kernel interface scan's tests).
+pub fn build_kernel_calls(out: &Path, ps5: bool) -> Result<PathBuf, String> {
+    build_laid_out(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "kernel_calls.c",
+            stem: "kernel_calls",
+            module: KERNEL_CALLS_MODULE,
+            exports: KERNEL_CALLS_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+        ps5,
+    )
+}
+
 fn build_spec(out: &Path, extra: &[&str], spec: &Spec) -> Result<PathBuf, String> {
     build_laid_out(out, extra, spec, false)
 }
