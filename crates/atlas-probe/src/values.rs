@@ -16,9 +16,15 @@
 //!   `not` → [`Op::Unary`]; `cmp` → [`Op::Cmp`]; `test` → [`Op::Test`];
 //! - a conditional jump → [`Op::Jcc`]; `jmp` → [`Op::Jmp`]; `call` → [`Op::Call`]; `ret` →
 //!   [`Op::Ret`];
+//! - `push` → [`Op::Push`]; `pop` → [`Op::Pop`]; `leave` → [`Op::Leave`] (ATL-88.6);
+//! - any other instruction that writes memory → [`Op::Write`], with the address and the bytes
+//!   it writes where the form has them, and what [`Op::Other`] would say of it;
 //! - anything else, and any of the above naming `ah`, `bh`, `ch` or `dh` (which [`Reg`] has no
 //!   form for), → [`Op::Other`] with every general register it writes (`setz al` writes `rax`
-//!   and reads the flags, `pop rbx` writes `rbx` and `rsp`, `cdq` writes `rdx`).
+//!   and reads the flags, `cdq` writes `rdx`).
+//!
+//! [`returned`] and [`compared`] follow none of push, pop, leave or a memory write: they read each
+//! as the [`Op::Other`] it was before the form had it ([`Op::unfollowed`]).
 //!
 //! An immediate is kept as the instruction applies it, sign-extended to 64 bits as iced gives it;
 //! only its low bits at the operation's width count ([`low`]), so `or eax, -1` and
@@ -202,6 +208,24 @@ pub enum Op {
     Call { target: Option<u64> },
     /// `ret`.
     Ret,
+    /// `push src`: rsp -= 8, then the 64 bits of `src` stored at `[rsp]`. The flags are left.
+    Push { src: Operand },
+    /// `pop dst`: the 64 bits at `[rsp]` into `dst`, then rsp += 8. The flags are left.
+    Pop { dst: Operand },
+    /// `leave`: rsp = rbp, then `pop rbp`. The flags are left.
+    Leave,
+    /// Any other instruction that writes memory (`movaps [rsp+0x10], xmm0`, `rep stosq`, `xchg
+    /// [rdi], eax`, `cmpxchg`, `setcc [mem]`): the address written where it has one memory operand
+    /// the form has an address for (`None` otherwise), how many bytes from it (0 where the count is
+    /// not fixed: a string instruction writes from `rdi` on), every general register it writes, and
+    /// whether it reads or writes the flags, as [`Op::Other`] says them.
+    Write {
+        addr: Option<Addr>,
+        bytes: u16,
+        writes: Vec<Gpr>,
+        reads_flags: bool,
+        writes_flags: bool,
+    },
     /// Any other instruction: every general register it writes, and whether it reads or writes the
     /// flags.
     Other {
@@ -209,6 +233,59 @@ pub enum Op {
         reads_flags: bool,
         writes_flags: bool,
     },
+}
+
+/// What an instruction [`returned`] and [`compared`] do not follow does to the registers and the
+/// flags: the general registers it writes, and whether it reads or writes the flags.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfollowed {
+    pub writes: Vec<Gpr>,
+    pub reads_flags: bool,
+    pub writes_flags: bool,
+}
+
+impl Op {
+    /// The operation as an instruction [`returned`] and [`compared`] do not follow: [`Op::Other`],
+    /// and [`Op::Push`], [`Op::Pop`], [`Op::Leave`] and [`Op::Write`], which they read as the
+    /// `Other` each was before the form had it (`push` writes `rsp`, `pop rbx` writes `rbx` and
+    /// `rsp`, `leave` writes `rsp` and `rbp`, none of them the flags). `None` for an operation
+    /// they follow.
+    pub fn unfollowed(&self) -> Option<Unfollowed> {
+        let quiet = |writes: Vec<Gpr>| Unfollowed {
+            writes,
+            reads_flags: false,
+            writes_flags: false,
+        };
+        match self {
+            Op::Push { .. } => Some(quiet(vec![Gpr::Rsp])),
+            Op::Pop { dst } => {
+                let mut writes = vec![Gpr::Rsp];
+                if let Operand::Reg(r) = dst {
+                    writes.push(r.gpr);
+                }
+                writes.sort();
+                writes.dedup();
+                Some(quiet(writes))
+            }
+            Op::Leave => Some(quiet(vec![Gpr::Rsp, Gpr::Rbp])),
+            Op::Write {
+                writes,
+                reads_flags,
+                writes_flags,
+                ..
+            }
+            | Op::Other {
+                writes,
+                reads_flags,
+                writes_flags,
+            } => Some(Unfollowed {
+                writes: writes.clone(),
+                reads_flags: *reads_flags,
+                writes_flags: *writes_flags,
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// One instruction of a path: its module address and its operation.

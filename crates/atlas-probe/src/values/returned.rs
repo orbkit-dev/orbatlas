@@ -314,13 +314,13 @@ pub fn returned_constant(path: &[Step]) -> Result<Returned, NoConstant> {
                     );
                 }
             }
-            Op::Other { writes, .. } => {
-                for g in writes {
+            Op::Push { .. } | Op::Pop { .. } | Op::Leave | Op::Write { .. } | Op::Other { .. } => {
+                for g in step.op.unfollowed().map(|u| u.writes).unwrap_or_default() {
                     apply(
                         &mut regs,
                         &mut rax_last,
                         at,
-                        *g,
+                        g,
                         64,
                         Err(NoConstant::Other { at }),
                     );

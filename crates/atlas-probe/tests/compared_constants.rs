@@ -571,3 +571,48 @@ fn nothing_after_the_call_is_no_compare() {
         }
     );
 }
+
+/// ATL-88.6: `pop rax` overwrites the result, as the `Other` it was, and a memory write that
+/// writes the flags (`cmpxchg`) stands between a compare and its jump. The control: `push rax`
+/// keeps the result, and a flag-quiet memory write (`movaps`) is looked past.
+#[test]
+fn pop_rax_makes_rax_not_the_result() {
+    assert_eq!(
+        compares(vec![
+            Op::Pop { dst: reg(RAX) },
+            cmp(EAX, 1),
+            jcc(Cond::E, 0x10)
+        ]),
+        Compares {
+            compared: vec![],
+            end: End::Overwritten { at: at(0) },
+        }
+    );
+    let write = |writes_flags| Op::Write {
+        addr: Some(Addr {
+            base: Some(Base::Gpr(Rsp)),
+            index: None,
+            disp: 0x10,
+        }),
+        bytes: 16,
+        writes: vec![],
+        reads_flags: false,
+        writes_flags,
+    };
+    assert_eq!(
+        compares(vec![cmp(EAX, 1), write(true), jcc(Cond::E, 0x10)]).compared,
+        vec![compared(0, EAX, 1, 1, 0, None)]
+    );
+    // The control.
+    assert_eq!(
+        compares(vec![
+            Op::Push { src: reg(RAX) },
+            Op::Leave,
+            cmp(EAX, 1),
+            write(false),
+            jcc(Cond::E, 0x10)
+        ])
+        .compared,
+        vec![compared(2, EAX, 1, 1, 0, Some((4, Cond::E, 0x10)))]
+    );
+}

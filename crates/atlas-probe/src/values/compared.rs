@@ -224,11 +224,12 @@ fn next_jcc(rest: &[Step]) -> Option<Branch> {
             Op::Call { .. } | Op::Ret | Op::Jmp { target: None } => return None,
             Op::Alu { .. } | Op::Cmp { .. } | Op::Test { .. } => return None,
             Op::Unary { op, .. } if *op != Unary::Not => return None,
-            Op::Other {
-                reads_flags,
-                writes_flags,
-                ..
-            } if *reads_flags || *writes_flags => return None,
+            op if op
+                .unfollowed()
+                .is_some_and(|u| u.reads_flags || u.writes_flags) =>
+            {
+                return None
+            }
             _ => {}
         }
     }
@@ -292,12 +293,11 @@ fn forget_writes(op: &Op, holders: &mut HashMap<Gpr, u64>) {
         | Op::Lea { dst, .. } => {
             holders.remove(&dst.gpr);
         }
-        Op::Other { writes, .. } => {
-            for &gpr in writes {
+        op => {
+            for gpr in op.unfollowed().map(|u| u.writes).unwrap_or_default() {
                 holders.remove(&gpr);
             }
         }
-        _ => {}
     }
 }
 

@@ -722,3 +722,69 @@ fn the_path_ends_at_its_first_ret() {
         NoConstant::NoRet
     );
 }
+
+/// ATL-88.6: `pop rax` writes rax, so it leaves no constant, as the `Other` it was; `leave` and a
+/// memory write that writes rax (`xchg [rdi], eax`) too. The control: `push rax`, `leave` and a
+/// memory write that writes no general register leave the constant set before them.
+#[test]
+fn pop_rax_makes_rax_not_a_constant() {
+    assert_eq!(
+        none(vec![mov(EAX, imm(5)), Op::Pop { dst: reg(RAX) }, Op::Ret]),
+        NoConstant::Other { at: at(1) }
+    );
+    assert_eq!(
+        none(vec![
+            mov(EAX, imm(5)),
+            Op::Write {
+                addr: None,
+                bytes: 4,
+                writes: vec![Rax],
+                reads_flags: false,
+                writes_flags: false,
+            },
+            Op::Ret
+        ]),
+        NoConstant::Other { at: at(1) }
+    );
+    // The control: none of these writes rax.
+    assert_eq!(
+        constant(vec![
+            mov(EAX, imm(5)),
+            Op::Push { src: reg(RAX) },
+            Op::Pop { dst: reg(RDX) },
+            Op::Leave,
+            Op::Write {
+                addr: Some(Addr {
+                    base: Some(Base::Gpr(Rsp)),
+                    index: None,
+                    disp: 0x10,
+                }),
+                bytes: 16,
+                writes: vec![],
+                reads_flags: false,
+                writes_flags: false,
+            },
+            Op::Ret
+        ]),
+        returned(at(0), 32, 5, 5, Some(5))
+    );
+    // `pop rdx` took rdx, and `leave` rbp: what they held is gone.
+    assert_eq!(
+        none(vec![
+            mov(EDX, imm(5)),
+            Op::Pop { dst: reg(RDX) },
+            mov(EAX, reg(EDX)),
+            Op::Ret
+        ]),
+        NoConstant::Other { at: at(1) }
+    );
+    assert_eq!(
+        none(vec![
+            mov(Reg::r64(Gpr::Rbp), imm(5)),
+            Op::Leave,
+            mov(RAX, reg(Reg::r64(Gpr::Rbp))),
+            Op::Ret
+        ]),
+        NoConstant::Other { at: at(1) }
+    );
+}
