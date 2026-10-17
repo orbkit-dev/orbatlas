@@ -120,6 +120,15 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     // The image's global state (ps4-abi ABI-152).
     ("globals", &["atlas-measure/globals", "atlas-probe/globals"]),
+    // The kernel interfaces the image uses (ATL-88 stage 2): its stubs, stub calls and import sites.
+    (
+        "kernel",
+        &[
+            "atlas-measure/kernel",
+            "atlas-measure/kernel/imports",
+            "atlas-measure/kernel/stubs",
+        ],
+    ),
     // The layouts reached through an argument or handed out by a return (decision-18).
     (
         "structures",
@@ -143,6 +152,8 @@ pub const KINDS: &[(&str, &[&str], &[&str])] = &[
     ("core", &["base", "sweep", "callers", "gates", "core"], &[]),
     ("gates", &["base", "core", "gates"], &[]),
     ("globals", &["base", "globals"], &[]),
+    // Its stubs and stub calls are read as the library files read an export's (core's wrappers).
+    ("kernel", &["base", "core", "kernel"], &[]),
     (
         "structures",
         &[

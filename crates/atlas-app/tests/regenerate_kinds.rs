@@ -276,3 +276,39 @@ fn measure_all_check_catches_a_stale_file() {
     );
     assert_eq!(w.files(), before, "--check wrote");
 }
+
+/// ATL-88 stage 2: a change of the kernel kind's code (its files at another digest) makes
+/// `measure --all` write the library's kernel.json alone and keep every other file byte for byte;
+/// a corpus has no kernel file. The control: a change of the code core is made from (core's files
+/// at another digest) writes core.json and leaves kernel.json, which is not made from core's file.
+#[test]
+fn a_change_of_the_kernel_kinds_code_writes_kernel_json_alone() {
+    let w = World::new("kernel");
+    let before = w.files();
+    assert!(
+        before.contains_key("ps4/libSceTiny/kernel.json"),
+        "{:?}",
+        before.keys()
+    );
+    assert!(!before
+        .keys()
+        .any(|k| k.starts_with("ps4/callers/") && k.ends_with("kernel.json")));
+    let planted = w.stale(&["kernel"]);
+    assert_eq!(planted, vec!["ps4/libSceTiny/kernel.json".to_string()]);
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), planted, "{err}");
+    assert_eq!(w.files(), before);
+
+    // The control.
+    let planted = w.stale(&["core"]);
+    assert!(
+        planted.contains(&"ps4/libSceTiny/core.json".to_string()),
+        "{planted:?}"
+    );
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), planted, "{err}");
+    assert!(!written(&err).iter().any(|f| f.ends_with("kernel.json")));
+    assert_eq!(w.files(), before);
+}

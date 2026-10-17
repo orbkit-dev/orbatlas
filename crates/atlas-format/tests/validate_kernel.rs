@@ -31,6 +31,7 @@ fn valid() -> Value {
         "imports": {
             "method": "m", "assumes": "a", "task": "ATL-88.11",
             "found": [
+                {"nid": "EEEEEEEEEEE", "call": 0, "tail": 0, "indirect": 0, "ref": 1},
                 {"nid": "CCCCCCCCCCC", "library": "libkernel", "module": "libkernel",
                  "call": 12, "tail": 0, "indirect": 1, "ref": 0},
                 {"nid": "DDDDDDDDDDD", "library": "libkernel", "module": "libkernel",
@@ -212,14 +213,14 @@ fn an_import_count_below_zero_is_refused() {
 #[test]
 fn imports_out_of_order_are_refused() {
     refused(
-        &broken(|d| d["imports"]["found"][1]["nid"] = json!("CCCCCCCCCCC")),
+        &broken(|d| d["imports"]["found"][2]["nid"] = json!("CCCCCCCCCCC")),
         "bad-order",
-        "imports.found[1]",
+        "imports.found[2]",
     );
     refused(
-        &broken(|d| d["imports"]["found"][0]["library"] = json!("libzzz")),
+        &broken(|d| d["imports"]["found"][1]["library"] = json!("libzzz")),
         "bad-order",
-        "imports.found[1]",
+        "imports.found[2]",
     );
 }
 

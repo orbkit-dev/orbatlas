@@ -235,8 +235,14 @@ impl Checker {
                 self.integer(&join(&here, key), e.get(key), 0);
             }
             let key = (
-                e["library"].as_str().unwrap_or_default().to_string(),
-                e["nid"].as_str().unwrap_or_default().to_string(),
+                e.get("library")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                e.get("nid")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
             );
             if previous.as_ref().is_some_and(|p| *p >= key) {
                 self.fault(

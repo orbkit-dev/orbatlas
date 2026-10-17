@@ -763,6 +763,9 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     if let Some(record) = objects::objects_record(&image, &options.library) {
         doc["objects"] = record;
     }
+    // ATL-88 stage 2: the kernel interfaces the image uses, its stubs, stub calls and import sites.
+    doc["kernel"] = crate::kernel::record(&elf, &module, &image)
+        .or_else(|e| fail(format!("{}: {e}", path.display())))?;
     // decision-18: what an export hands out, laid out from the globals scan.
     returned::return_layouts(&mut doc);
     compare_others(&mut doc, path, options, image.platform)?;

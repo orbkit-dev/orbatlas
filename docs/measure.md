@@ -91,11 +91,12 @@ A library's kinds (atlas-format's `layout::LIBRARY_KINDS`), each file named afte
 | `values` | the values a result takes (ATL-86): each function's `returned_values` (and `not_established.returned_values`), `result_compares`, and each caller's `result_compared`, by the caller's id in the order `core` lists them |
 | `gates` | each function's `sdk_gates` |
 | `globals` | the image's `globals` |
+| `kernel` | the image's kernel interfaces, `kernel` (ATL-88 stage 2, [below](#the-kernel-interfaces-an-image-uses)) |
 | `structures` | the layouts, `structures` |
 
 A corpus's kinds (`layout::CORPUS_KINDS`) are `core`, `values` and `structures`, cut the same way.
-ATL-88's stage 2 adds a `kernel` kind; a new kind is a name in the list and its parts in
-`layout::split`. Every kind's file is written, an empty one too, so each carries the digest it was
+A new kind is a name in the list and its parts in `layout::split`, as `kernel` was added (ATL-88
+stage 2). Every kind's file is written, an empty one too, so each carries the digest it was
 made at.
 
 Each file is an envelope (`schema` `orbatlas/2`, or `orbatlas-callers/2` for a corpus; `kind`;
@@ -115,7 +116,7 @@ validator, the checker, the generator, the site, the app, the CLI and the tests 
 every fact is made by (atlas-probe and atlas-image, the ingest that loops over the exports, the
 format the files are written in), and a group per part only some kinds come from: `sweep` (the
 caller sweep), `walk` (atlas-probe's reading of the values a result takes), `callers`, `gates`,
-`core`, `globals`, `structures`, `values` and `corpus`. Each kind (`KINDS`) is made from the groups it
+`core`, `globals`, `kernel`, `structures`, `values` and `corpus`. Each kind (`KINDS`) is made from the groups it
 lists, and a corpus's kinds also read the callee's `core` and `gates` files:
 
 | kind | made from | reads |
@@ -123,6 +124,7 @@ lists, and a corpus's kinds also read the callee's `core` and `gates` files:
 | `core` | base, sweep, callers, gates, core | |
 | `gates` | base, core, gates | |
 | `globals` | base, globals | |
+| `kernel` | base, core, kernel | |
 | `structures` | base, sweep, callers, gates, core, globals, structures | |
 | `values` | base, sweep, walk, callers, gates, values | |
 | `callers/core` | base, sweep, callers, gates, core, corpus | core, gates |
@@ -138,6 +140,51 @@ tests/measuring_sources.rs derives the reached modules from the code and holds t
 each module in one group; another test holds that an edit of one group's code moves only the
 digests of the kinds made from it. pins.toml's `[measuring]` pins each kind's digest; a project's
 `orbatlas.measuring_digest` is all of them together.
+
+## The kernel interfaces an image uses
+
+ATL-88 stage 2. A library's `kernel.json` holds its image's `kernel` record, read from the image
+alone, nothing run (`crates/atlas-measure/src/kernel.rs`): what an open kernel must give the
+system libraries, as numbers, addresses and NIDs. Unlike a function's record it covers every
+function of the image, exported or not. Its function starts are every `.eh_frame` start, with its
+extent, and every function export's address that `.eh_frame` does not list, with its `st_size`. A
+library of the same image as another has the same record.
+
+```json
+"kernel": {
+  "stubs": {"method": "…", "assumes": "…", "task": "ATL-88.10",
+    "found": [{"address": "0x1230", "nids": ["BBBBBBBBBBB"], "nr": 54},
+              {"address": "0x1250", "nr": 4}]},
+  "stub_calls": {"method": "…", "assumes": "…", "task": "ATL-88.10",
+    "functions": [{"function": "0x2000", "nids": ["AAAAAAAAAAA"],
+      "calls": [{"at": "0x2014", "stub": "0x1230", "nr": 54, "unchanged": ["rdi", "rsi"]}]}],
+    "not_read": [{"function": "0x3000", "reason": "backward-branch"}]},
+  "imports": {"method": "…", "assumes": "…", "task": "ATL-88.11",
+    "found": [{"nid": "CCCCCCCCCCC", "library": "libkernel", "module": "libkernel",
+               "call": 12, "tail": 0, "indirect": 1, "ref": 0}]}
+}
+```
+
+(Every value invented.)
+
+- **`stubs.found`**: each function start whose first twelve bytes are a syscall stub, as an
+  export's `syscall_stub` is read (`mov rax, imm32; mov r10, rcx; syscall`, the number below
+  `0x80000000`), sorted by address; `nids` are the function exports at that address, of every
+  library of the image, and absent for a stub no export names. PS4 and PS5 alike.
+- **`stub_calls`**: each function, over its extent, read as an export's `stub_calls` are: every
+  direct call of a stub in the same image, with the argument registers that reach it unchanged
+  (`rdi rsi rdx rcx r8 r9`, in that order). `functions` lists those with at least one such call;
+  `not_read` lists those the reading refuses, with the first of its rules each fails: `no-size`,
+  `undecodable`, `backward-branch` (a loop), `indirect-jump` (a jump table). A function in
+  neither list was read and calls no stub of its own image.
+- **`imports.found`**: every import of the image with its call sites counted by class, as
+  atlas-image's call sites find them in a linear decode: `call` (a call of its PLT entry), `tail`
+  (a jump to it), `indirect` (through its GOT slot or a data word), `ref` (any other reference),
+  sorted by (`library`, `nid`); an import no site names is listed with zeros. A call of another
+  image's stub is a site here; which number it reaches is a fact of the exporting image's own
+  `stubs`, joined at generation (the kernel summary, `docs/kernel-summary-schema.md`).
+
+The validator (atlas-format's `validate::check_kernel`) holds the record to these rules.
 
 ## SDK gates
 

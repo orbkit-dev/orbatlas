@@ -31,8 +31,8 @@ use crate::schema::{CALLERS, CALLERS_FILES, MEASURED, MEASURED_FILES};
 /// A library's kinds of fact, each a file of its library's directory. `core` holds what no other
 /// kind holds: the image, the tools and pins, every function's arity, parameters, widths, returns,
 /// variadic verdict, uses, assumptions and callers, the objects, the other images, the caller
-/// corpus's relocations. ATL-88's stage 2 adds `kernel`.
-pub const LIBRARY_KINDS: &[&str] = &["core", "gates", "globals", "structures", "values"];
+/// corpus's relocations. `kernel` holds the image's kernel interfaces (ATL-88 stage 2).
+pub const LIBRARY_KINDS: &[&str] = &["core", "gates", "globals", "kernel", "structures", "values"];
 
 /// A caller corpus's kinds of fact, each a file of `callers/<corpus>/<library>/`.
 pub const CORPUS_KINDS: &[&str] = &["core", "structures", "values"];
@@ -116,13 +116,14 @@ fn parts(family: Family) -> &'static [(&'static str, Part)] {
         ),
         ("values", Part::CallerField("result_compared")),
     ];
-    const LIBRARY: [(&str, Part); 7] = [
+    const LIBRARY: [(&str, Part); 8] = [
         VALUES[0],
         VALUES[1],
         VALUES[2],
         VALUES[3],
         ("gates", Part::Field(&["sdk_gates"])),
         ("globals", Part::Top("globals")),
+        ("kernel", Part::Top("kernel")),
         ("structures", Part::Top("structures")),
     ];
     const CORPUS: [(&str, Part); 5] = [

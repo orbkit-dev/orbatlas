@@ -702,20 +702,29 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
             false
         )
     );
+    // ATL-88 stage 2: the kernel kind's own code moves its digest alone.
+    for rel in [
+        "crates/atlas-measure/src/kernel.rs",
+        "crates/atlas-measure/src/kernel/stubs.rs",
+        "crates/atlas-measure/src/kernel/imports.rs",
+    ] {
+        assert_eq!(moved(rel), (set(&["kernel"]), false), "{rel}");
+    }
+    // core's code moves the kernel kind too: its stubs and stub calls are core's wrappers' readings.
+    let core = set(&[
+        "core",
+        "gates",
+        "kernel",
+        "structures",
+        "callers/core",
+        "callers/structures",
+        "callers/values",
+    ]);
     assert_eq!(
         moved("crates/atlas-measure/src/variadic.rs"),
-        (
-            set(&[
-                "core",
-                "gates",
-                "structures",
-                "callers/core",
-                "callers/structures",
-                "callers/values"
-            ]),
-            false
-        )
+        (core.clone(), false)
     );
+    assert_eq!(moved("crates/atlas-measure/src/wrappers.rs"), (core, false));
     // The ingest is base's: every kind moves, and the sweep, which does not reach it, keeps its key.
     assert_eq!(
         moved("crates/atlas-measure/src/ingest.rs"),
