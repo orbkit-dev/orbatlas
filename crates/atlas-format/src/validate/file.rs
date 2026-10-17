@@ -28,6 +28,7 @@ impl Checker {
                 "other_images",
                 "globals",
                 "objects",
+                "kernel",
             ],
         );
         let swept = doc["pins"]
@@ -125,6 +126,10 @@ impl Checker {
         }
         if let Some(o) = doc.get("objects") {
             self.objects("objects", o);
+        }
+        // ATL-88 stage 2: the image's kernel interfaces.
+        if let Some(k) = doc.get("kernel") {
+            self.kernel("kernel", k);
         }
     }
 
