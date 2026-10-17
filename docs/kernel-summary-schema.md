@@ -1,0 +1,148 @@
+# kernel-interfaces.json — the kernel summary (`orbatlas-kernel-summary/1`)
+
+`include/<tree>/kernel-interfaces.json` (`include/orbis/` for PS4, `include/prospero/` for PS5)
+lists the kernel interfaces that one platform's measured system libraries use. `atlas-cli generate`
+writes it beside the headers, together with two flat tables that hold the same rows:
+`kernel-syscalls.csv` and `kernel-ioctls.csv` (ATL-88 stage 1). `crates/atlas-generate/src/kernel_summary.rs`
+writes all three, and this page is their specification.
+
+The summary is built from fields that measured/ already records. Nothing is measured to make it.
+It reads every library file directly in the newest root of the platform (`measured/` for PS4,
+`measured/ps5/` for PS5). Each file is read as the image measured it, before any caller corpus or
+console measurement is laid over it. No root of another platform and no other firmware is read
+(decision-20).
+
+## What the summary says, and what it does not
+
+- **Numbers only.** The summary never says what a syscall number or an ioctl command does. A PS4
+  number is not known to be FreeBSD's syscall of that number, because Sony reused some numbers.
+  PS5 has no syscall table at all.
+- **Only what a measurement found.** A run follows one path through a function. A number on a
+  path that no run took is missing. A command that is computed, read from memory or passed on
+  is not decoded, so it is not listed.
+- **Names come from names/ only.** A function is named where its NID is the NID of a `function`
+  in the platform's names/ (measurement vs choice). Names from ps4libdoc are never used here.
+- **No instruction bytes, no code.** The summary holds only numbers, NIDs, library names and
+  the names that names/ gives.
+
+## The document
+
+```json
+{
+  "schema": "orbatlas-kernel-summary/1",
+  "platform": "ps5",
+  "firmware": "7.00",
+  "libraries": ["libSceTiny", "libkernel"],
+  "syscalls": [
+    {"nr": 54, "reached_by": [
+      {"library": "libSceTiny", "nid": "AAAAAAAAAAA", "name": "sceTinyIoctl", "how": ["run", "stub_call"]},
+      {"library": "libkernel", "nid": "BBBBBBBBBBB", "how": ["stub"]}
+    ]}
+  ],
+  "ioctls": [
+    {"command": "0xc0084401", "direction": "in_out", "size": 8, "group": "0x44",
+     "group_char": "D", "number": 1,
+     "uses": [{"library": "libSceTiny", "nid": "AAAAAAAAAAA", "name": "sceTinyIoctl",
+               "position": 1, "offset": 0, "bits": 32}]}
+  ]
+}
+```
+
+(Every NID, name and number in this example is made up.) The file is written as pretty JSON with a
+two-space indent and ends with a newline. Keys appear in the order shown. Generating from the same
+inputs twice gives the same bytes.
+
+### Top level
+
+| key | | |
+|---|---|---|
+| `schema` | string | `orbatlas-kernel-summary/1`. A change that is not additive gets a new number. |
+| `platform` | string | `ps4` or `ps5` |
+| `firmware` | string | the firmware of the root that was read (`11.00`, `7.00`) |
+| `libraries` | array of strings | every library file read, sorted. This list is complete even where a library reaches nothing. |
+| `syscalls` | array | one row per syscall number, sorted by `nr` |
+| `ioctls` | array | one row per ioctl command, sorted by the command's value |
+
+If a root holds no library file, the document still exists and all three arrays are empty.
+
+### A syscall row
+
+| key | | |
+|---|---|---|
+| `nr` | integer | the number found in rax |
+| `reached_by` | array | every function that reaches the number, once each, sorted by (`library`, `nid`) |
+
+Each entry of `reached_by`:
+
+| key | | |
+|---|---|---|
+| `library` | string | the library file it is measured in |
+| `nid` | string | the export's NID |
+| `name` | string, optional | the name names/ declares for this NID. The key is left out where names/ has none. |
+| `how` | array of strings | every way the function reaches the number, each once, in this order: |
+
+| `how` | read from | what it means |
+|---|---|---|
+| `run` | `functions.<nid>.syscalls[].nr` | a run of the function reached the syscall instruction |
+| `stub_call` | `functions.<nid>.stub_calls.calls[].nr` | the function calls a syscall stub directly; this is read from its code without running it |
+| `stub` | `functions.<nid>.syscall_stub.nr` | the export is itself a syscall stub (PS5, ATL-68) |
+| `gate_arm` | `functions.<nid>.sdk_gates.arms[].syscalls[]` and `.stub_calls[]` | a run of one arm of the function's SDK gate reached the number |
+
+### An ioctl row
+
+Each command comes from `functions.<nid>.ioctl_fields.fields[]` where `command` reads as `0x<hex>`
+and decodes by FreeBSD's `sys/sys/ioccom.h`. A field whose `command`, `position` or `offset` is
+missing or does not read is left out.
+
+| key | | |
+|---|---|---|
+| `command` | string | `0x` followed by eight lowercase hex digits |
+| `direction` | string | `void`, `out`, `in` or `in_out` (`IOC_VOID`, `IOC_OUT`, `IOC_IN`, both) |
+| `size` | integer | the parameter length in bytes (`IOCPARM_LEN`) |
+| `group` | string | the group byte: `0x` and two hex digits |
+| `group_char` | string or null | the group as one character where it is printable ASCII (`0x21`–`0x7e`); otherwise null |
+| `number` | integer | the low byte of the command |
+| `uses` | array | every field a function stored into the command's argument, sorted by (`library`, `nid`, `position`, `offset`); a repeated field appears once |
+
+Each entry of `uses` has `library`, `nid` and an optional `name`, as a syscall row's entries do,
+plus three more keys:
+
+| key | | |
+|---|---|---|
+| `position` | integer | the argument whose stored value was seen |
+| `offset` | integer | where the value was stored in the structure, in bytes |
+| `bits` | integer or null | how wide the store was, or null where it is not known |
+
+## The CSVs
+
+The CSVs hold the same rows in the same order as the JSON, flattened. Each file starts with a
+header line. Fields are separated by commas, and every line, the last included, ends with `\n`.
+A field is quoted only where it holds a comma, a quote or a line end, and a quote inside a quoted
+field is doubled (RFC 4180). An optional field that is absent is empty.
+
+`kernel-syscalls.csv` has one row for each (number, function) pair. Its `how` field joins the
+`how` values with `;`:
+
+```
+platform,firmware,nr,library,nid,name,how
+ps5,7.00,54,libSceTiny,AAAAAAAAAAA,sceTinyIoctl,run;stub_call
+ps5,7.00,54,libkernel,BBBBBBBBBBB,,stub
+```
+
+`kernel-ioctls.csv` has one row for each (command, use) pair. A command with no use gives no row:
+
+```
+platform,firmware,command,direction,size,group,group_char,number,library,nid,name,position,offset,bits
+ps5,7.00,0xc0084401,in_out,8,0x44,D,1,libSceTiny,AAAAAAAAAAA,sceTinyIoctl,1,0,32
+```
+
+## On the site
+
+The site's `kernel-interfaces.html` is read from the `kernel-interfaces.json` of each tree of
+`include/`. It has a section for each platform, with that platform's numbers, commands and the
+three files to download. When the site covers both platforms, the page also lists the numbers
+and the commands found on both, only on PS4, and only on PS5. A function listed on that page
+links to its own function page wherever the site has one. Each function page that the summary
+lists has a "Kernel interfaces" card that links back to its rows on the page. If a tree of
+`include/` has no `kernel-interfaces.json`, the site has no kernel page and no function page
+has the card.

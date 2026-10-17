@@ -218,6 +218,9 @@ fn generate_writes_a_tree_per_platform_and_nothing_of_ps5_s_names_orbis() {
         "types.h",
         "kernel_error.h",
         "availability.json",
+        atlas_generate::kernel_summary::JSON_FILE,
+        atlas_generate::kernel_summary::SYSCALLS_CSV,
+        atlas_generate::kernel_summary::IOCTLS_CSV,
     ] {
         assert!(orbis.contains_key(file), "orbis/{file}: {:?}", orbis.keys());
         assert!(
@@ -247,6 +250,22 @@ fn generate_writes_a_tree_per_platform_and_nothing_of_ps5_s_names_orbis() {
         .filter_map(|e| e["exists_since"]["firmware"].as_str())
         .collect();
     assert!(!fw.is_empty() && fw.iter().all(|f| *f == "7.00"), "{fw:?}");
+    // ATL-88: each tree's kernel summary is its own platform's, at its own firmware.
+    for (tree, platform, firmware) in [(&orbis, "ps4", "11.00"), (&prospero, "ps5", "7.00")] {
+        let k: serde_json::Value =
+            serde_json::from_str(&tree[atlas_generate::kernel_summary::JSON_FILE]).expect("JSON");
+        assert_eq!(k["schema"], atlas_generate::kernel_summary::SCHEMA);
+        assert_eq!(
+            (k["platform"].as_str(), k["firmware"].as_str()),
+            (Some(platform), Some(firmware))
+        );
+        assert!(
+            k["libraries"]
+                .as_array()
+                .is_some_and(|l| l.iter().any(|x| x == tiny::TINY)),
+            "{k}"
+        );
+    }
 
     // Control: the scan finds PS4's tree in PS4's header.
     assert!(names_orbis(&orbis[&own]));

@@ -34,6 +34,9 @@ pub const SEARCH: &str = "search.json";
 /// The libc report as a page: every export without the sce prefix held to FreeBSD's pages
 /// ([`crate::libc_report`]), each at its [`crate::libc_report::anchor`].
 pub const LIBC_REPORT: &str = "libc-report.html";
+/// The kernel interfaces each platform's measured libraries use (ATL-88), a section per platform
+/// and, where there are two, what is on both and on one only ([`crate::kernel_summary`]).
+pub const KERNEL_INTERFACES: &str = "kernel-interfaces.html";
 /// Every file of `include/` as one `.tar.gz` ([`crate::archive`], ATL-18): what the site offers to
 /// download whole.
 pub const ARCHIVE: &str = "orbis-headers.tar.gz";
@@ -358,6 +361,9 @@ pub struct Site {
     pub types: Vec<crate::type_pages::TypePage>,
     /// The libc report ([`LIBC_REPORT`]), as `include/libc-report.md` holds it.
     pub libc: crate::libc_report::Report,
+    /// The platform's kernel interfaces ([`KERNEL_INTERFACES`]), as its tree's
+    /// kernel-interfaces.json holds it; `None` where `include/` holds none.
+    pub kernel: Option<crate::kernel_summary::Summary>,
     /// Every file offered to download, by its address: the headers and availability.json as
     /// `include/` holds them, each manual page's source, and [`ARCHIVE`].
     #[serde(skip)]
@@ -1026,6 +1032,11 @@ pub fn assemble(
         }
         None => Value::Null,
     };
+    let kernel_url = header_url(&target.header(crate::kernel_summary::JSON_FILE));
+    let kernel = include
+        .get(&kernel_url)
+        .map(|bytes| serde_json::from_slice(bytes).map_err(|e| format!("{kernel_url}: {e}")))
+        .transpose()?;
 
     let mut downloads = include.clone();
     let archive_shown = Archive {
@@ -1138,6 +1149,7 @@ pub fn assemble(
         search,
         types,
         libc: fixed.libc.clone(),
+        kernel,
         downloads,
         freebsd_pages: freebsd_pages.into_iter().collect(),
         carried,

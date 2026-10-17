@@ -1,0 +1,241 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The page [`reader::KERNEL_INTERFACES`] (ATL-88 stage 1): each platform's kernel summary, its
+//! syscall numbers and its ioctl commands with the functions that reach them, its three files to
+//! download, and, where there are two platforms, the numbers and the commands on both and on one
+//! only. Every text through [`esc`].
+//!
+//! ⚠ A list of numbers is joined by ` · `, never by spaces alone: eight two-digit numbers in a row
+//! read as instruction bytes to the leak filter ([`super::leaks`]).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{esc, fill, link};
+use crate::kernel_summary::{FunctionRef, Summary};
+use crate::reader;
+
+const KERNEL: &str = include_str!("kernel.html");
+
+/// One platform as the page shows it: its target, its summary, and the page of each function the
+/// site has one for and the name it is declared under there, by (library, NID).
+pub struct Platform<'a> {
+    pub target: crate::platform::Target,
+    pub summary: &'a Summary,
+    pub pages: &'a BTreeMap<(String, String), (String, String)>,
+}
+
+/// The anchor of number `nr` in `platform`'s section: `ps5-nr-54`.
+pub fn nr_anchor(platform: &str, nr: u64) -> String {
+    format!("{platform}-nr-{nr}")
+}
+
+/// The anchor of `command` in `platform`'s section: `ps5-ioctl-0xc0084401`.
+pub fn ioctl_anchor(platform: &str, command: &str) -> String {
+    format!("{platform}-ioctl-{command}")
+}
+
+/// A function's cell: linked to its page where the site has one, under the name it is declared by
+/// there (names/' or, declared from its measurement alone, ps4libdoc's); else its name alone where
+/// names/ names it; else its NID in `<code>`.
+fn function(root: &str, p: &Platform, f: &FunctionRef) -> String {
+    let lib = esc(&f.library);
+    match (&f.name, p.pages.get(&(f.library.clone(), f.nid.clone()))) {
+        (_, Some((url, declared))) => format!(
+            "{} <span class=\"faint\">{lib}</span>",
+            link(root, url, declared)
+        ),
+        (Some(name), None) => format!("{} <span class=\"faint\">{lib}</span>", esc(name)),
+        (None, _) => format!(
+            "<code>{}</code> <span class=\"faint\">{lib}</span>",
+            esc(&f.nid)
+        ),
+    }
+}
+
+/// One platform's section: its counts, its downloads, its numbers' table and its commands'.
+fn section(root: &str, p: &Platform) -> String {
+    let s = p.summary;
+    let platform = s.platform.as_str();
+    let mut out = format!(
+        "<section class=\"platform\" id=\"{}\">\n<h2 class=\"platform\">{} · firmware {}</h2>\n",
+        esc(platform),
+        esc(p.target.os),
+        esc(&s.firmware)
+    );
+    out.push_str(&format!(
+        "<p class=\"lede\">{} library files read: {} syscall numbers, {} ioctl commands.</p>\n<ul class=\"plain\">\n",
+        s.libraries.len(),
+        s.syscalls.len(),
+        s.ioctls.len()
+    ));
+    for file in [
+        crate::kernel_summary::JSON_FILE,
+        crate::kernel_summary::SYSCALLS_CSV,
+        crate::kernel_summary::IOCTLS_CSV,
+    ] {
+        let url = reader::header_url(&p.target.header(file));
+        out.push_str(&format!("<li>{}</li>\n", link(root, &url, &url)));
+    }
+    out.push_str("</ul>\n");
+    out.push_str(&format!("<h3>{} · numbers</h3>\n", esc(p.target.os)));
+    if s.syscalls.is_empty() {
+        out.push_str("<p class=\"faint\">none</p>\n");
+    } else {
+        out.push_str("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>nr</th><th>reached by</th><th>how</th></tr></thead>\n<tbody>\n");
+        for r in &s.syscalls {
+            let (by, how): (Vec<String>, Vec<String>) = r
+                .reached_by
+                .iter()
+                .map(|x| {
+                    let how: Vec<&str> = x.how.iter().map(|h| h.word()).collect();
+                    (function(root, p, &x.function), esc(&how.join(", ")))
+                })
+                .unzip();
+            out.push_str(&format!(
+                "<tr id=\"{}\"><td class=\"num\">{}</td><td class=\"name\">{}</td><td>{}</td></tr>\n",
+                esc(&nr_anchor(platform, r.nr)),
+                r.nr,
+                by.join("<br>"),
+                how.join("<br>")
+            ));
+        }
+        out.push_str("</tbody>\n</table></div>\n");
+    }
+    out.push_str(&format!("<h3>{} · ioctl commands</h3>\n", esc(p.target.os)));
+    if s.ioctls.is_empty() {
+        out.push_str("<p class=\"faint\">none</p>\n");
+    } else {
+        out.push_str("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>command</th><th>direction</th><th>size</th><th>group</th><th>number</th><th>used by</th><th>argument, offset, bits</th></tr></thead>\n<tbody>\n");
+        for r in &s.ioctls {
+            let group = match r.group_char {
+                Some(c) => format!("{} '{}'", r.group, c),
+                None => r.group.clone(),
+            };
+            let (by, at): (Vec<String>, Vec<String>) = r
+                .uses
+                .iter()
+                .map(|u| {
+                    let bits = u
+                        .bits
+                        .map_or_else(|| "bits not known".into(), |b| format!("{b} bits"));
+                    (
+                        function(root, p, &u.function),
+                        esc(&format!(
+                            "argument {}, offset {}, {bits}",
+                            u.position, u.offset
+                        )),
+                    )
+                })
+                .unzip();
+            out.push_str(&format!(
+                "<tr id=\"{}\"><td class=\"name\"><code>{}</code></td><td>{}</td><td class=\"num\">{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"name\">{}</td><td>{}</td></tr>\n",
+                esc(&ioctl_anchor(platform, &r.command)),
+                esc(&r.command),
+                esc(&r.direction),
+                r.size,
+                esc(&group),
+                r.number,
+                by.join("<br>"),
+                at.join("<br>")
+            ));
+        }
+        out.push_str("</tbody>\n</table></div>\n");
+    }
+    out.push_str("</section>\n");
+    out
+}
+
+/// `items`, each linked to its row in the section of `platform`, joined by ` · `; `none` where
+/// there is none.
+fn listed(root: &str, items: &[(String, String)]) -> String {
+    if items.is_empty() {
+        return "<p class=\"faint\">none</p>\n".into();
+    }
+    let links: Vec<String> = items
+        .iter()
+        .map(|(text, anchor)| {
+            format!(
+                "<a href=\"{}{}#{}\">{}</a>",
+                esc(root),
+                esc(reader::KERNEL_INTERFACES),
+                esc(anchor),
+                esc(text)
+            )
+        })
+        .collect();
+    format!("<p class=\"kernel-list\">{}</p>\n", links.join(" · "))
+}
+
+/// The comparison of two platforms: the numbers and the commands on both, and on each alone.
+fn comparison(root: &str, a: &Platform, b: &Platform) -> String {
+    let (sa, sb) = (a.summary, b.summary);
+    let (na, nb) = (sa.numbers(), sb.numbers());
+    let (ca, cb) = (sa.commands(), sb.commands());
+    let numbers = |set: BTreeSet<u64>, platform: &str| -> Vec<(String, String)> {
+        set.into_iter()
+            .map(|n| (n.to_string(), nr_anchor(platform, n)))
+            .collect()
+    };
+    let commands = |set: BTreeSet<String>, platform: &str| -> Vec<(String, String)> {
+        set.into_iter()
+            .map(|c| (c.clone(), ioctl_anchor(platform, &c)))
+            .collect()
+    };
+    let (pa, pb) = (sa.platform.as_str(), sb.platform.as_str());
+    let (oa, ob) = (esc(a.target.os), esc(b.target.os));
+    let both_n: BTreeSet<u64> = na.intersection(&nb).copied().collect();
+    let both_c: BTreeSet<String> = ca.intersection(&cb).cloned().collect();
+    let mut out = String::from(
+        "<section class=\"platform\" id=\"compared\">\n<h2 class=\"platform\">Compared</h2>\n",
+    );
+    out.push_str(&format!(
+        "<h3 id=\"numbers-on-both\">Numbers on both ({})</h3>\n{}",
+        both_n.len(),
+        listed(root, &numbers(both_n.clone(), pa))
+    ));
+    let only_a: BTreeSet<u64> = na.difference(&nb).copied().collect();
+    out.push_str(&format!(
+        "<h3 id=\"numbers-only-{pa}\">Numbers only on {oa} ({})</h3>\n{}",
+        only_a.len(),
+        listed(root, &numbers(only_a, pa))
+    ));
+    let only_b: BTreeSet<u64> = nb.difference(&na).copied().collect();
+    out.push_str(&format!(
+        "<h3 id=\"numbers-only-{pb}\">Numbers only on {ob} ({})</h3>\n{}",
+        only_b.len(),
+        listed(root, &numbers(only_b, pb))
+    ));
+    out.push_str(&format!(
+        "<h3 id=\"commands-on-both\">Commands on both ({})</h3>\n{}",
+        both_c.len(),
+        listed(root, &commands(both_c.clone(), pa))
+    ));
+    let only_a: BTreeSet<String> = ca.difference(&cb).cloned().collect();
+    out.push_str(&format!(
+        "<h3 id=\"commands-only-{pa}\">Commands only on {oa} ({})</h3>\n{}",
+        only_a.len(),
+        listed(root, &commands(only_a, pa))
+    ));
+    let only_b: BTreeSet<String> = cb.difference(&ca).cloned().collect();
+    out.push_str(&format!(
+        "<h3 id=\"commands-only-{pb}\">Commands only on {ob} ({})</h3>\n{}",
+        only_b.len(),
+        listed(root, &commands(only_b, pb))
+    ));
+    out.push_str("</section>\n");
+    out
+}
+
+/// The page's main part over `platforms`, PS4's first: a section per platform, then, where there
+/// are two, the comparison. `root` is the way back to the site's root.
+pub fn page(platforms: &[Platform], root: &str) -> Result<String, String> {
+    if platforms.is_empty() {
+        return Err("no platform's kernel summary".into());
+    }
+    let mut sections: String = platforms.iter().map(|p| section(root, p)).collect();
+    if let [a, b] = platforms {
+        sections.push_str(&comparison(root, a, b));
+    }
+    fill(KERNEL, &[("root", root), ("sections", &sections)])
+}

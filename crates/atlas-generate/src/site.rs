@@ -16,6 +16,8 @@ use std::path::Path;
 use crate::reader::{self, FunctionPage, LibraryPage, Site};
 use crate::type_pages::{self, TypePage};
 
+pub mod kernel_page;
+
 const FRAME: &str = include_str!("site/frame.html");
 const INDEX_HEAD: &str = include_str!("site/index_head.html");
 const INDEX_LIBRARIES: &str = include_str!("site/index_libraries.html");
@@ -435,9 +437,24 @@ fn index_libraries(site: &Site, root: &str) -> Result<String, String> {
             ("platform", &esc(&i.platform)),
             ("declared", &esc(&i.declared)),
             ("firmwares", &esc(&i.firmwares.join(", "))),
+            ("kernel", &kernel_chip(site, root)),
             ("rows", &rows),
         ],
     )
+}
+
+/// The chip linking `site`'s platform's section of [`reader::KERNEL_INTERFACES`], none where the
+/// site has no kernel summary.
+fn kernel_chip(site: &Site, root: &str) -> String {
+    match &site.kernel {
+        Some(k) => format!(
+            "<a class=\"chip\" href=\"{}{}#{}\">kernel interfaces</a>",
+            esc(root),
+            esc(reader::KERNEL_INTERFACES),
+            esc(&k.platform)
+        ),
+        None => String::new(),
+    }
 }
 
 /// `body` as `site`'s platform's section of a page of both (decision-20): under its name and the
@@ -924,6 +941,7 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<Page, String
             )
         ));
     }
+    aside.push_str(&kernel_card(site, f, &root));
     if !f.types.is_empty() {
         aside.push_str("<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\">");
         for ty in &f.types {
@@ -953,6 +971,86 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<Page, String
         main,
         aside,
         downloads,
+    })
+}
+
+/// What the kernel summary lists of `f`'s function on `site`'s platform, as a card of links to its
+/// rows on [`reader::KERNEL_INTERFACES`]: each number it reaches, how, and each command it uses.
+/// None where it lists nothing of it.
+fn kernel_card(site: &Site, f: &FunctionPage, root: &str) -> String {
+    let Some(k) = &site.kernel else {
+        return String::new();
+    };
+    let (numbers, commands) = k.of_function(&f.library, &f.nid);
+    if numbers.is_empty() && commands.is_empty() {
+        return String::new();
+    }
+    let at = |anchor: String, text: String| {
+        format!(
+            "<li><a href=\"{}{}#{}\">{}</a></li>",
+            esc(root),
+            esc(reader::KERNEL_INTERFACES),
+            esc(&anchor),
+            esc(&text)
+        )
+    };
+    let mut out = String::from(
+        "<div class=\"card\"><div class=\"head\">Kernel interfaces</div><ul class=\"plain\">",
+    );
+    for (nr, how) in numbers {
+        let how: Vec<&str> = how.iter().map(|h| h.word()).collect();
+        out.push_str(&at(
+            kernel_page::nr_anchor(&k.platform, nr),
+            format!("nr {nr} · {}", how.join(", ")),
+        ));
+    }
+    for c in commands {
+        out.push_str(&at(
+            kernel_page::ioctl_anchor(&k.platform, &c),
+            format!("ioctl {c}"),
+        ));
+    }
+    out.push_str("</ul></div>\n");
+    out
+}
+
+/// The page [`reader::KERNEL_INTERFACES`] of `sites`, each platform's whose site has a kernel
+/// summary, PS4's first.
+fn kernel(sites: &[Site]) -> Result<Page, String> {
+    let root = root_of(reader::KERNEL_INTERFACES);
+    let pages: Vec<BTreeMap<(String, String), (String, String)>> = sites
+        .iter()
+        .map(|s| {
+            s.functions
+                .iter()
+                .map(|f| {
+                    (
+                        (f.library.clone(), f.nid.clone()),
+                        (f.url.clone(), f.name.clone()),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let platforms: Vec<kernel_page::Platform> = sites
+        .iter()
+        .zip(&pages)
+        .filter_map(|(s, pages)| {
+            s.kernel.as_ref().map(|summary| kernel_page::Platform {
+                target: s.target(),
+                summary,
+                pages,
+            })
+        })
+        .collect();
+    Ok(Page {
+        path: reader::KERNEL_INTERFACES.to_string(),
+        title: "kernel interfaces".to_string(),
+        library: None,
+        current: None,
+        main: kernel_page::page(&platforms, &root)?,
+        aside: String::new(),
+        downloads: String::new(),
     })
 }
 
@@ -1159,6 +1257,9 @@ fn rendered_paths(sites: &[Site]) -> Vec<String> {
     for site in sites {
         out.extend(site.types.iter().map(|t| t.url.clone()));
     }
+    if sites.iter().any(|s| s.kernel.is_some()) {
+        out.push(reader::KERNEL_INTERFACES.to_string());
+    }
     out.extend(
         [
             reader::CHANGELOG,
@@ -1272,6 +1373,9 @@ pub fn page_of(sites: &[Site], mandoc: &Path, path: &str) -> Option<Result<Vec<u
         }
         reader::LIBC_REPORT => {
             return text(libc_report(first).and_then(|p| joined(sites, vec![(first, p)], false)))
+        }
+        reader::KERNEL_INTERFACES if sites.iter().any(|s| s.kernel.is_some()) => {
+            return text(kernel(sites))
         }
         reader::SEARCH => {
             let mut search: Vec<&reader::SearchEntry> =

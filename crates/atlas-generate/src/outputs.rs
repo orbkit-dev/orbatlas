@@ -110,7 +110,16 @@ pub fn headers(
     )
     .map_err(|e| e.0)?;
     written.extend(tree_files(&roots, &paths.external, pinned, rows)?);
+    written.extend(kernel_files(&roots, NamesDir::from(&paths.names))?);
     Ok(written)
+}
+
+/// What every tree holds of the kernel interfaces its measured libraries use (ATL-88):
+/// `kernel-interfaces.json`, `kernel-syscalls.csv` and `kernel-ioctls.csv` of the newest of
+/// `roots`, each function named as `names` (the platform's names/) names it, by file name. A root
+/// with no library file writes them with empty lists.
+pub fn kernel_files(roots: &[Root], names: NamesDir) -> Result<BTreeMap<String, String>, String> {
+    crate::kernel_summary::named_files(crate::kernel_summary::of_roots(roots)?, names)
 }
 
 /// `man/`: each platform's tree that `paths` holds anything of ([`Paths::targets`]), as

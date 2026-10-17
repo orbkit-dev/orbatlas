@@ -1507,3 +1507,49 @@ fn a_type_nothing_describes_gets_no_layout() {
     assert!(timeval.described && !timeval.fields.is_empty() && timeval.size.is_some());
     assert!(render(&timeval.url).contains("id=\"fields\""));
 }
+
+/// ATL-88: where a tree of include/ holds its kernel summary, the site has the page of kernel
+/// interfaces, the index links it, and a function the summary lists links its rows there, each
+/// row on the page linking the function back. The controls: a function the summary lists nothing
+/// of has no such card; a site whose include/ holds no summary has no page and no card.
+#[test]
+fn a_function_that_reaches_a_number_links_its_row_on_the_kernel_page() {
+    let (site, files) = synthetic();
+    let kernel = site.kernel.as_ref().expect("the tree's kernel summary");
+    assert_eq!(kernel.platform, "ps4");
+    let page = text(files, reader::KERNEL_INTERFACES);
+    let function = |name: &str| {
+        site.functions
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    let unlink = function("sceKernelUnlink");
+    assert!(page.contains("id=\"ps4-nr-10\""), "{page}");
+    assert!(page.contains(&format!("href=\"{}\"", unlink.url)), "{page}");
+    assert!(text(files, reader::INDEX).contains("href=\"kernel-interfaces.html#ps4\""));
+    let own = text(files, &unlink.url);
+    assert!(
+        own.contains("kernel-interfaces.html#ps4-nr-10\">nr 10 · run</a>"),
+        "{own}"
+    );
+    // Every link resolves, and every anchor on the page a link names is there.
+    assert_eq!(Vec::<String>::new(), link_faults(files));
+    for (_, html) in html(files) {
+        for href in attrs(&html, "href") {
+            if let Some((_, anchor)) = href.split_once("kernel-interfaces.html#") {
+                assert!(page.contains(&format!("id=\"{anchor}\"")), "no #{anchor}");
+            }
+        }
+    }
+    // Control: usleep reaches no number: no card.
+    let usleep = function("sceKernelUsleep");
+    assert!(!text(files, &usleep.url).contains("kernel-interfaces.html"));
+    // Control: no summary in include/, no page and no card.
+    let mut without = site.clone();
+    without.kernel = None;
+    let files = site::render(&without, &mandoc()).expect("rendered");
+    assert!(!files.contains_key(reader::KERNEL_INTERFACES));
+    assert!(!text(&files, &unlink.url).contains("kernel-interfaces.html"));
+    assert!(!text(&files, reader::INDEX).contains("kernel-interfaces.html"));
+}

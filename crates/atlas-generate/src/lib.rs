@@ -11,6 +11,8 @@
 //! - [`kernel_error`]: include/<tree>/kernel_error.h, Sony's kernel errors as FreeBSD's error numbers
 //!   (decision-17).
 //! - [`availability`]: include/<tree>/availability.json, every export by firmware (ps4-abi decision-29).
+//! - [`kernel_summary`]: include/<tree>/kernel-interfaces.json and its CSVs, the syscall numbers and
+//!   ioctl commands the measured libraries reach (ATL-88).
 //! - [`manuals`]: man/<tree>/man3, a page for every declared function, linted by mandoc (ps4-abi decision-33).
 //! - [`libc_report`], [`libc_versions`]: include/libc-report.md, the unprefixed exports against
 //!   FreeBSD's pages (ps4-abi decision-17).
@@ -35,6 +37,7 @@ pub mod flows;
 pub mod generate;
 pub mod inputs;
 pub mod kernel_error;
+pub mod kernel_summary;
 pub mod libc_report;
 pub mod libc_versions;
 pub mod manuals;

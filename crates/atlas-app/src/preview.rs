@@ -131,6 +131,9 @@ pub struct Preview {
     fixed: Option<Result<Fixed, String>>,
     /// The tree's availability.json and kernel_error.h, which no names file changes.
     availability: Option<Result<BTreeMap<String, String>, String>>,
+    /// The tree's kernel summary (ATL-88), its functions not named: read once, named as the
+    /// session's names are now at each query.
+    kernel: Option<Result<atlas_generate::kernel_summary::Summary, String>>,
     /// The headers' archive, by a hash of what it holds: made again only when a header changes.
     archive: Option<(u64, Result<Vec<u8>, String>)>,
     libs: BTreeMap<String, Lib>,
@@ -707,7 +710,8 @@ impl Preview {
     }
 
     /// The headers as `atlas-cli generate` writes them: every library's headers, the availability
-    /// of every measured export and the kernel errors, which no names file changes.
+    /// of every measured export and the kernel errors, which no names file changes, and the kernel
+    /// summary, whose names it does.
     fn include(&mut self, g: &Given) -> Result<BTreeMap<String, String>, String> {
         let mut out = BTreeMap::new();
         for library in self.libraries(g)? {
@@ -732,6 +736,14 @@ impl Preview {
             )
         })?;
         out.extend(files);
+        // The kernel summary, named as the session's names are now (ATL-88).
+        let kernel = kept(&mut self.kernel, || {
+            atlas_generate::kernel_summary::of_roots(&roots)
+        })?;
+        out.extend(atlas_generate::kernel_summary::named_files(
+            kernel,
+            g.names(),
+        )?);
         Ok(out)
     }
 

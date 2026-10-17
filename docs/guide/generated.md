@@ -34,6 +34,27 @@ manual page dates nothing by them either: only an entry taken from PS4 (`from: "
 its HISTORY, that it is PS4's and what PS4's dumps list, and its EVIDENCE says where it was
 taken from. On the site, a PS5 function's availability calls the row "ps4libdoc's PS4 dumps".
 
+## The kernel summary
+
+`generate` also writes three files into each tree, beside `availability.json`. They say which
+kernel interfaces the platform's measured libraries use. The summary records numbers only. It
+never says what a number or a command does.
+[kernel-summary-schema.md](../kernel-summary-schema.md) specifies the files
+(`orbatlas-kernel-summary/1`).
+
+- `kernel-interfaces.json` lists each syscall number with every measured function that reaches
+  it, and how the library file says it does (`run`, `stub_call`, `stub`, `gate_arm`). It also
+  lists each ioctl command, decoded by FreeBSD's `sys/sys/ioccom.h` (direction, size, group,
+  number), with every function whose run stored into the command's argument. A function's name
+  comes from names/ only; a function names/ does not name is listed by its NID.
+- `kernel-syscalls.csv` holds the same syscall rows, flattened: one row for each number and
+  function.
+- `kernel-ioctls.csv` holds the same ioctl rows, flattened: one row for each command and use.
+
+Each tree's summary is read from its own platform's newest root only. The files are always
+written, and where a root has no library file their lists are empty. `--check` holds them the
+same way it holds the headers.
+
 ## The headers
 
 Each generated header opens with one provenance block. The block says:
@@ -130,8 +151,14 @@ has already) is refused (`error-name-conflict`), and so is one a pinned FreeBSD 
   comes from FreeBSD 11 (the file and the line), is laid out by the pinned clang, and is not
   measured on the console. A type that nothing describes says so, and has no layout. Types in
   prototypes, fields and manual pages link to their pages;
+- a **page of kernel interfaces** (`kernel-interfaces.html`), read from each tree's
+  `kernel-interfaces.json`. It has a section for each platform, with that platform's syscall
+  numbers, ioctl commands and its three files to download. Where the site covers both
+  platforms, the page also lists the numbers and commands on both, only on PS4 and only on PS5.
+  The index links to the page. Each function page that the summary lists has a **Kernel
+  interfaces** card that links to the function's rows on the page;
 - **orbis-headers.tar.gz**: the whole `include/` (`--include`'s `orbis/` and `prospero/`, the
-  headers and availability.json of each) and the libc report. The same files give the same bytes on every host: paths
+  headers, availability.json and the kernel summary of each) and the libc report. The same files give the same bytes on every host: paths
   in order, mtime 0, uid and gid 0, no user names, and gzip with no timestamp.
 
 **Preview in browser**, in Project or the palette, serves the same site from the session, unsaved edits included
