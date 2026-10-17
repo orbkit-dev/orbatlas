@@ -122,9 +122,17 @@ repository = "orbdata"
 source = "https://github.com/orbkit-dev/orbdata"
 path = "src/orbkit-dev/orbdata"
 
-# The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
-# store is held to (atlas-cli's store test of `measure --all --check`, ATL-11), and the reference's
-# measured/ names. A change to that code changes it:
-# regenerate measured/, and pin the new one here.
-[orbatlas]
-measuring_digest = "3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5"
+# The digest each kind of fact's files are made at (decision-26, crates/atlas-measure/build.rs's
+# KINDS), which measured/ regenerated from the store is held to (atlas-cli's store tests of
+# `measure --all --check` and of HEAD's files' digests), and which each file of the reference's
+# measured/ records. A change to the code a kind is made from changes its digest: regenerate
+# measured/ (`measure --all` makes again only the stale kinds' files), and pin the new ones here.
+[measuring]
+"callers/core" = "ec83494e50e503b82a67ba60d8502a0c6be8165baacbfb1df5a187068ef70609"
+"callers/structures" = "6dca6aa6bdcc3e330347b6dae74b69a01c57fecd8e4b4a6c3d64fe1bd0371b17"
+"callers/values" = "fb469a758b0db12d872917f9ef66188cce16b4e70ab83145dc8d3b5bf3408775"
+core = "3b8ca1214c17d953e3d760fbbda64b6979335fb44fa66ccfa144910fbbfffecd"
+gates = "c6bdf517fbe08b9a5cdd69603783cfa4fc99aecb99ebaca99bb29d91d2f43335"
+globals = "ad6a9b773945bf0a405763f217dec3af2893982442d6d976dcbfb7a57b5496d2"
+structures = "3af1189e2cce86f48515373396d7daf6adcd4de80dc11994bce3695d1c85f61e"
+values = "915955b0783101c7d7de7e807a03e464e492a8ee5a57eccf2fcb41757c4254ea"

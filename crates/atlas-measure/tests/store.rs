@@ -172,18 +172,13 @@ fn external() -> PathBuf {
     atlas_testkit::reference::root().join("external/ps4libdoc")
 }
 
-/// Every `measured/<lib>.json` ps4-abi committed at b2e04c4, parsed.
+/// Every PS4 library the reference measures, its files assembled (decision-26).
 fn measured() -> Vec<(String, Value)> {
+    let root = atlas_testkit::reference::root().join("measured/ps4");
     let mut out = Vec::new();
-    for entry in
-        std::fs::read_dir(atlas_testkit::reference::root().join("measured")).expect("measured/")
-    {
-        let path = entry.expect("an entry").path();
-        if path.extension().is_some_and(|e| e == "json") {
-            let doc: Value =
-                serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
-            out.push((path.display().to_string(), doc));
-        }
+    for library in atlas_format::layout::libraries(&root) {
+        let doc = atlas_format::layout::read(&root, &library).expect("reads");
+        out.push((root.join(&library).display().to_string(), doc));
     }
     assert!(out.len() >= 9, "{} measured libraries", out.len());
     out.sort_by(|a, b| a.0.cmp(&b.0));

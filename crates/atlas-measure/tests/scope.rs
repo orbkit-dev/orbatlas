@@ -115,7 +115,7 @@ fn a_corpus_file_is_made_for_a_callee_of_its_own_platform() {
         )
     };
     let five = made(&callee(&ps5), &corpus(&caller5, Platform::Ps5)).expect("PS5's");
-    assert_eq!(five["callee"]["measured"], "measured/ps5/libSceTiny.json");
+    assert_eq!(five["callee"]["measured"], "measured/ps5/libSceTiny/");
     let sdks: Vec<&serde_json::Value> = five["functions"]
         .as_object()
         .expect("functions")
@@ -128,7 +128,7 @@ fn a_corpus_file_is_made_for_a_callee_of_its_own_platform() {
         "{sdks:?}"
     );
     let four = made(&callee(&ps4), &corpus(&caller4, Platform::Ps4)).expect("PS4's");
-    assert_eq!(four["callee"]["measured"], "measured/libSceTiny.json");
+    assert_eq!(four["callee"]["measured"], "measured/ps4/libSceTiny/");
     let why = made(&callee(&ps5), &corpus(&caller4, Platform::Ps4)).expect_err("refused");
     assert!(
         why.contains("a corpus is a caller of its own platform's modules only"),

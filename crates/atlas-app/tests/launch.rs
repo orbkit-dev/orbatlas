@@ -46,8 +46,14 @@ fn every_measured_library_and_every_set_is_there_to_open() {
     for dir in ["measured", "names", "sets"] {
         std::fs::create_dir_all(scratch.0.join(dir)).expect("mkdir");
     }
-    std::fs::write(scratch.0.join("measured/libA.json"), "{}").expect("write");
-    std::fs::write(scratch.0.join("measured/libB.json"), "{}").expect("write");
+    for lib in ["libA", "libB"] {
+        std::fs::create_dir_all(scratch.0.join(format!("measured/ps4/{lib}"))).expect("mkdir");
+        std::fs::write(
+            scratch.0.join(format!("measured/ps4/{lib}/core.json")),
+            "{}",
+        )
+        .expect("write");
+    }
     std::fs::write(scratch.0.join("names/libA.yaml"), "").expect("write");
     std::fs::write(scratch.0.join("sets/first.list"), "").expect("write");
     let listed = launch::choices(&scratch.0, &scratch.0.join("sets"));

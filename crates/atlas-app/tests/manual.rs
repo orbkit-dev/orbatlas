@@ -78,7 +78,7 @@ impl Scratch {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
         std::fs::write(dir.join("names/libkernel.yaml"), KERNEL).expect("write");
-        std::fs::write(dir.join("measured/libkernel.json"), measured().to_string()).expect("write");
+        support::ime::write_doc(&dir.join("measured/ps4/libkernel"), &measured());
         support::ime::ps4libdoc(&dir, &["sceKernelUnlink", "sceKernelUsleep"]);
         std::fs::write(
             dir.join(format!("hardware/{RUN}.json")),
@@ -114,7 +114,7 @@ fn docs() -> atlas_external::freebsd_doc::Docs {
 fn wb(s: &Scratch) -> Workbench {
     let session = Session::open(
         NamesPath::new(s.names()).expect("a names path"),
-        &s.0.join("measured/libkernel.json"),
+        &s.0.join("measured/ps4/libkernel"),
     )
     .expect("opens")
     .with_tools(support::tools().clone())
@@ -328,7 +328,7 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     let mut wb = wb(&s);
     let committed = wb.session.manual_page(&unlink()).expect("a page");
     let paths = atlas_generate::reader::Paths {
-        measured: s.0.join("measured"),
+        measured: s.0.join("measured/ps4"),
         names: s.0.join("names"),
         external: s.0.join("external/ps4libdoc"),
         freebsd_man: support::freebsd_man().to_path_buf(),
@@ -438,7 +438,7 @@ fn a_name_start_is_held_to_the_prefix_of_the_library_alone() {
         })
         .collect::<serde_json::Map<_, _>>()
         .into();
-    std::fs::write(s.0.join("measured/libSceOther.json"), m.to_string()).expect("write");
+    crate::support::ime::write_doc(&s.0.join("measured/ps4/libSceOther"), &m);
     let mut wb = wb(&s);
     let proposed = wb.session.see_also_proposals(&unlink());
     assert!(

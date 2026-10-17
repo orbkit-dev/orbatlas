@@ -7,8 +7,8 @@ writes it beside the headers, together with two flat tables that hold the same r
 writes all three, and this page is their specification.
 
 The summary is built from fields that measured/ already records. Nothing is measured to make it.
-It reads every library file directly in the newest root of the platform (`measured/` for PS4,
-`measured/ps5/` for PS5). Each file is read as the image measured it, before any caller corpus or
+It reads every library directly in the newest root of the platform (`measured/ps4/` for PS4,
+`measured/ps5/` for PS5), its files assembled (decision-26). Each is read as the image measured it, before any caller corpus or
 console measurement is laid over it. No root of another platform and no other firmware is read
 (decision-20).
 

@@ -137,13 +137,12 @@ fn the_steps_are_the_progress_elements_in_order() {
 /// The rename-like record of `tree` as `change` leaves it, the integer arity made exact first
 /// (floor 2 = ceiling 2).
 fn measured_as(tree: &Tree, change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
-    let path = tree.0.join("measured/libSceIme.json");
-    let mut measured: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
+    let path = tree.0.join("measured/ps4/libSceIme");
+    let mut measured: serde_json::Value = crate::support::ime::read_doc(&path);
     let record = &mut measured["functions"][nid(RENAME)];
     record["arity"]["ceiling"]["value"] = serde_json::json!(2);
     change(record.as_object_mut().expect("record"));
-    std::fs::write(&path, measured.to_string()).expect("write");
+    crate::support::ime::write_doc(&path, &measured);
 }
 
 /// AC3, ATL-54 AC5: a step waits only on what a measurement can still give. The return width,
@@ -240,15 +239,14 @@ fn a_carried_section_settles_the_doc_or_the_errors_step() {
 fn no_argument_step_is_offered_at_or_above_the_ceiling() {
     let with_layout = |name: &str, arg: u64| -> (Steps, Vec<String>) {
         let tree = Tree::new(name);
-        let file = tree.0.join("measured/libSceIme.json");
-        let mut measured: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("JSON");
+        let file = tree.0.join("measured/ps4/libSceIme");
+        let mut measured: serde_json::Value = crate::support::ime::read_doc(&file);
         let key = format!("libSceIme:{}:arg{arg}", nid(RENAME));
         measured["structures"][&key] = serde_json::json!({
             "from": {"function_nid": nid(RENAME), "arg": arg},
             "accesses": [],
         });
-        std::fs::write(&file, measured.to_string()).expect("write");
+        crate::support::ime::write_doc(&file, &measured);
         let wb = tree.wb();
         let (s, _) = steps_of(&wb);
         let notes = wb
@@ -305,15 +303,14 @@ fn an_argument_is_done_while_the_structure_it_points_to_waits_on_its_size() {
     );
     assert_ne!(text, typed);
     std::fs::write(&names, typed).expect("write");
-    let file = tree.0.join("measured/libSceIme.json");
-    let mut measured: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("JSON");
+    let file = tree.0.join("measured/ps4/libSceIme");
+    let mut measured: serde_json::Value = crate::support::ime::read_doc(&file);
     let key = format!("libSceIme:{}:arg1", nid(RENAME));
     measured["structures"][&key] = serde_json::json!({
         "from": {"function_nid": nid(RENAME), "arg": 1},
         "accesses": [],
     });
-    std::fs::write(&file, measured.to_string()).expect("write");
+    crate::support::ime::write_doc(&file, &measured);
     let wb = tree.wb();
     let (s, _) = steps_of(&wb);
     let param = |p: usize| {

@@ -10,8 +10,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atlas_format::layout::Family;
 use atlas_measure::ceilings::Corpus;
-use atlas_measure::ingest::{ingest, render};
+use atlas_measure::ingest::{files, ingest};
 use atlas_project::pins::{Cache, Tree};
 use atlas_project::{Locator, Project, Store};
 use serde_json::Value;
@@ -57,14 +58,10 @@ fn words_of(group: &str) -> String {
     }
 }
 
-/// Where a platform's measurements lie below measured/ (ps4-abi decision-29 §1): PS4's in measured/
-/// itself, another platform's in `measured/<platform>/`, `""` or `"<platform>/"`.
+/// Where a platform's measurements lie below measured/: `"<platform>/"`, PS4's like any other's
+/// (decision-26).
 pub fn platform_dir(platform: &str) -> String {
-    if platform == PS4 {
-        String::new()
-    } else {
-        format!("{platform}/")
-    }
+    format!("{platform}/")
 }
 
 /// What `measure --library` or `measure --all` was asked.
@@ -199,9 +196,9 @@ impl Context {
     }
 
     /// `platform`'s reference firmware: PS4's is the reference (ps4-abi decision-23,
-    /// `measured/<lib>.json`); another platform's is the first firmware of it `store.needs` names,
+    /// `measured/ps4/<lib>/`); another platform's is the first firmware of it `store.needs` names,
     /// the one the project's names are for (docs/ui/redesign.md 11.7), measured into
-    /// `measured/<platform>/<lib>.json` (ps4-abi decision-29 §1).
+    /// `measured/<platform>/<lib>/` (ps4-abi decision-29 §1, decision-26).
     pub fn reference(&self, platform: &str) -> Result<String, String> {
         if platform == PS4 {
             return Ok(atlas_format::conventions::REFERENCE.to_string());
@@ -561,15 +558,14 @@ pub fn in_project(m: &InProject, locator: &Locator, cache: Cache, io: &mut Io<'_
 }
 
 /// Where a library of `platform`'s `firmware` lies below measured/, `reference` the platform's
-/// reference firmware ([`Context::reference`]): `<lib>.json` or `firmware/<fw>/<lib>.json` in the
-/// platform's root, measured/ for PS4 and `measured/<platform>/` for another (ps4-abi decision-29
-/// §1).
+/// reference firmware ([`Context::reference`]): its directory `<platform>/<lib>`, or
+/// `<platform>/firmware/<fw>/<lib>` for another firmware (decision-26).
 pub fn rel_of(platform: &str, library: &str, firmware: &str, reference: &str) -> String {
     let root = platform_dir(platform);
     if firmware == reference {
-        format!("{root}{library}.json")
+        format!("{root}{library}")
     } else {
-        format!("{root}firmware/{firmware}/{library}.json")
+        format!("{root}firmware/{firmware}/{library}")
     }
 }
 
@@ -604,25 +600,40 @@ fn one(ctx: &mut Context, library: &str, m: &InProject, io: &mut Io<'_>) -> i32 
         io.err(&format!("note: {note}"));
     }
     io.err(&format!("inputs: {}", found.command_line()));
-    let text = match measured_text(&found.measure) {
-        Ok((text, _)) => text,
+    let files = match measured_files(&found.measure) {
+        Ok((files, _)) => files,
         Err(e) => {
             io.err(&format!("Error: {e}"));
             return 1;
         }
     };
-    if std::fs::read_to_string(&out).ok().as_deref() == Some(text.as_str()) {
+    let differ: Vec<String> = files
+        .iter()
+        .filter(|(kind, text)| {
+            std::fs::read_to_string(atlas_format::layout::file(&out, kind))
+                .ok()
+                .as_deref()
+                != Some(text.as_str())
+        })
+        .map(|(kind, _)| format!("{kind}.json"))
+        .collect();
+    if differ.is_empty() {
         io.out(&format!("{}: current", out.display()));
         0
     } else {
-        io.err(&format!("{}: not what its inputs give now", out.display()));
+        io.err(&format!(
+            "{}: not what its inputs give now: {}",
+            out.display(),
+            differ.join(", ")
+        ));
         1
     }
 }
 
-/// `found` measured into `out` (or to `io`'s out with `stdout`) by the per-image form's path, its
-/// notes and its per-image command line printed first: `measure --library`, and the desktop's
-/// Measure this library (ATL-12), which gives a file beside measured/ that it moves into place.
+/// `found` measured into its directory `out` (or to `io`'s out with `stdout`) by the per-image
+/// form's path, its notes and its per-image command line printed first: `measure --library`, and
+/// the desktop's Measure this library (ATL-12), which gives a directory beside measured/ that it
+/// moves into place.
 pub fn measure_found(found: Found, out: &Path, stdout: bool, io: &mut Io<'_>) -> i32 {
     for note in &found.notes {
         io.err(&format!("note: {note}"));
@@ -633,53 +644,34 @@ pub fn measure_found(found: Found, out: &Path, stdout: bool, io: &mut Io<'_>) ->
         stdout,
         ..found.measure
     };
-    // A platform's root (measured/ps5/) or a firmware's may not be there yet.
-    if let Some(dir) = out.parent().filter(|_| !stdout) {
-        if let Err(e) = std::fs::create_dir_all(dir) {
-            io.err(&format!("Error: {}: {e}", dir.display()));
-            return 1;
-        }
-    }
     super::measure::measure(&per_image, io)
 }
 
-/// The measured file `m` gives, rendered, and its document: the per-image form's path.
-fn measured_text(m: &Measure) -> Result<(String, Value), String> {
+/// The files `m` gives, each kind's rendered, and its document: the per-image form's path.
+fn measured_files(m: &Measure) -> Result<(BTreeMap<String, String>, Value), String> {
     let options = options(m)?;
     let doc = ingest(&m.image, &options).map_err(|e| e.to_string())?;
-    Ok((render(&doc), doc))
-}
-
-/// The `.json` files directly in `dir`, by name without the extension, sorted.
-fn json_stems(dir: &Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().is_file())
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".json").map(str::to_string)
-        })
-        .collect();
-    out.sort();
-    out
+    Ok((
+        files(&doc, Family::Library).map_err(|e| e.to_string())?,
+        doc,
+    ))
 }
 
 /// Every file below `dir`, relative to it with `/`.
-fn files(dir: &Path, root: &Path, out: &mut BTreeSet<String>) {
+fn listed(dir: &Path, root: &Path, out: &mut BTreeSet<String>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() {
-            files(&path, root, out);
+            listed(&path, root, out);
         } else if let Ok(rel) = path.strip_prefix(root) {
             out.insert(rel.to_string_lossy().replace('\\', "/"));
         }
     }
 }
 
-/// What a caller corpus's file was made from, read back from it (ps4-abi's `ingest-callers
-/// --regenerate`): its corpus id and name and its budget.
+/// What a caller corpus's files were made from, read back from its `core.json` (ps4-abi's
+/// `ingest-callers --regenerate`): its corpus id and name and its budget. `rel` is its directory
+/// below measured/.
 struct CorpusSpec {
     rel: String,
     id: String,
@@ -688,7 +680,7 @@ struct CorpusSpec {
 }
 
 fn corpus_spec(measured: &Path, rel: &str) -> Result<(String, CorpusSpec), String> {
-    let path = measured.join(rel);
+    let path = atlas_format::layout::file(&measured.join(rel), "core");
     let doc: Value = std::fs::read_to_string(&path)
         .map_err(|e| e.to_string())
         .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
@@ -709,26 +701,73 @@ fn corpus_spec(measured: &Path, rel: &str) -> Result<(String, CorpusSpec), Strin
     ))
 }
 
-/// What `--all` writes or compares, file by file.
+/// The kinds of `family` whose file in `dir` is missing or records a digest other than the one
+/// this orbatlas makes it at (decision-26): what `measure --all` makes again.
+pub fn stale_kinds(dir: &Path, family: Family) -> BTreeSet<String> {
+    let recorded = atlas_format::layout::recorded_digests(dir, family);
+    family
+        .kinds()
+        .iter()
+        .filter(|k| {
+            recorded.get(**k).map(String::as_str)
+                != Some(atlas_measure::ingest::kind_digest(family, k).as_str())
+        })
+        .map(|k| k.to_string())
+        .collect()
+}
+
+/// Every file of a library's or a corpus's directory under `measured` (the top of measured/),
+/// by its path there, whose digest is not this orbatlas's of its kind, or that is missing
+/// (decision-26): what `measure --all` makes again. A console's files carry no digest.
+pub fn stale_files(measured: &Path) -> Vec<String> {
+    use atlas_format::layout::Entry;
+    let mut out = Vec::new();
+    for (rel, entry) in atlas_format::layout::every(measured) {
+        let family = match entry {
+            Entry::Library => Family::Library,
+            Entry::Corpus => Family::Corpus,
+            Entry::Hardware => continue,
+        };
+        for kind in stale_kinds(&measured.join(&rel), family) {
+            out.push(format!("{rel}/{kind}.json"));
+        }
+    }
+    out
+}
+
+/// The measurement in `dir`, a library's or a corpus's directory, its files assembled.
+pub fn read_measured(dir: &Path) -> Result<Value, String> {
+    atlas_format::layout::read_any(dir)
+}
+
+/// What `--all` writes, keeps or compares, file by file.
 struct Sink<'s, 'i> {
     to: PathBuf,
+    there: PathBuf,
     check: bool,
     given: BTreeSet<String>,
     bad: usize,
     written: usize,
+    kept: usize,
     io: &'s mut Io<'i>,
 }
 
 impl Sink<'_, '_> {
+    /// `text` as the file `rel`: compared with it (`check`), or written where it differs.
     fn emit(&mut self, rel: &str, text: &str) {
         self.given.insert(rel.to_string());
         let path = self.to.join(rel);
+        let there = std::fs::read_to_string(&path).ok();
         if self.check {
-            match std::fs::read_to_string(&path) {
-                Ok(there) if there == text => {}
-                Ok(_) => self.fail(&format!("{}: not what its inputs give now", path.display())),
-                Err(_) => self.fail(&format!("{}: missing", path.display())),
+            match there {
+                Some(there) if there == text => {}
+                Some(_) => self.fail(&format!("{}: not what its inputs give now", path.display())),
+                None => self.fail(&format!("{}: missing", path.display())),
             }
+            return;
+        }
+        if there.as_deref() == Some(text) {
+            self.kept += 1;
             return;
         }
         let written = path
@@ -744,6 +783,61 @@ impl Sink<'_, '_> {
         }
     }
 
+    /// The file `rel` of the project's measured/ kept as it is, byte for byte: copied where the run
+    /// writes elsewhere.
+    fn keep(&mut self, rel: &str) {
+        self.given.insert(rel.to_string());
+        self.kept += 1;
+        if self.to == self.there {
+            return;
+        }
+        let (from, to) = (self.there.join(rel), self.to.join(rel));
+        let copied = to
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::copy(&from, &to).map(|_| ()));
+        if let Err(e) = copied {
+            self.fail(&format!("{}: {e}", from.display()));
+        }
+    }
+
+    /// Every kind of `family` in the directory `rel` kept.
+    fn keep_dir(&mut self, rel: &str, family: Family) {
+        for kind in family.kinds() {
+            self.keep(&format!("{rel}/{kind}.json"));
+        }
+    }
+
+    /// `files`, the kinds of a directory `rel` made again: with `check` each compared, a stale one
+    /// said so; else the `stale` ones written and the others kept as they are.
+    fn emit_kinds(
+        &mut self,
+        rel: &str,
+        files: &BTreeMap<String, String>,
+        stale: &BTreeSet<String>,
+        family: Family,
+    ) {
+        for (kind, text) in files {
+            let file = format!("{rel}/{kind}.json");
+            if self.check && stale.contains(kind) {
+                self.given.insert(file.clone());
+                let path = self.to.join(&file);
+                let recorded = atlas_format::layout::recorded_digest(&path);
+                self.fail(&format!(
+                    "{}: stale: made at digest {}, and this orbatlas makes it at {} \
+                     (decision-26)",
+                    path.display(),
+                    recorded.as_deref().unwrap_or("none"),
+                    atlas_measure::ingest::kind_digest(family, kind)
+                ));
+            } else if self.check || stale.contains(kind) {
+                self.emit(&file, text);
+            } else {
+                self.keep(&file);
+            }
+        }
+    }
+
     fn fail(&mut self, line: &str) {
         self.io.err(line);
         self.bad += 1;
@@ -751,12 +845,15 @@ impl Sink<'_, '_> {
 }
 
 /// `measure --all`: every file of measured/ regenerated (ps4-abi's ingest, regen script and
-/// check.sh): each `<lib>.json` from the store at the reference firmware and each
-/// `firmware/<fw>/<lib>.json` at its own, both as `--library` finds their inputs; each
-/// `callers/<id>/<lib>.json` from the corpus `<id>` with what its file records of the corpus; and
-/// `hardware/` (and each `firmware/<fw>/hardware/`) from the project's hardware/ as `ingest-klog`
-/// gives it. Written into `out` (by default the project's measured/), or with `check` compared
-/// with it, writing nothing. A file there that nothing gives is reported, never removed.
+/// check.sh), each platform's under `measured/<platform>/` (decision-26): each library's directory
+/// from the store at the reference firmware and each `firmware/<fw>/<lib>/` at its own, both as
+/// `--library` finds their inputs; each `callers/<id>/<lib>/` from the corpus `<id>` with what its
+/// `core.json` records of the corpus; and PS4's `hardware/` (and each `firmware/<fw>/hardware/`)
+/// from the project's hardware/ as `ingest-klog` gives it. Only a file whose recorded digest is not
+/// this orbatlas's is made again; every other is kept byte for byte, and a library none of whose
+/// files (nor its corpora's) is stale is not measured. Written into `out` (by default the
+/// project's measured/), or with `check` every file measured and compared with it, writing
+/// nothing, a stale one said so. A file there that nothing gives is reported, never removed.
 ///
 /// Into the project's own measured/, it is the desktop's Regenerate ([`super::jobs::regenerate`]):
 /// measured/ is swapped only once every file was made, and the measuring digest is recorded.
@@ -781,19 +878,20 @@ pub enum Ran {
 }
 
 /// The files measured/ holds that `measure --all` regenerates, README.md aside: how many it
-/// writes when it succeeds.
+/// writes or keeps when it succeeds.
 pub fn regenerated(ctx: &Context) -> usize {
     let measured = ctx.measured();
     let mut there = BTreeSet::new();
-    files(&measured, &measured, &mut there);
+    listed(&measured, &measured, &mut there);
     there.remove("README.md");
     there.len()
 }
 
 /// `measure --all` written into (or, with `check`, compared with) `to`, every file of the
-/// project's measured/ regenerated; a file of `there` that nothing gives is a failure (`there` is
-/// `to` for atlas-cli, the project's measured/ for the desktop's Regenerate, which writes into a
-/// directory beside it, ATL-12). `cancelled` is asked before each file.
+/// project's measured/ regenerated or kept; a file of `there` that nothing gives is a failure
+/// (`there` is `to` for atlas-cli, the project's measured/ for the desktop's Regenerate, which
+/// writes into a directory beside it and copies there what it keeps, ATL-12). `cancelled` is asked
+/// before each library and corpus.
 pub fn all_into(
     ctx: &mut Context,
     to: &Path,
@@ -805,18 +903,21 @@ pub fn all_into(
     let measured = ctx.measured();
     let mut sink = Sink {
         to: to.to_path_buf(),
+        // A kept file is the project's own, wherever the run writes.
+        there: measured.clone(),
         check,
         given: BTreeSet::new(),
         bad: 0,
         written: 0,
+        kept: 0,
         io,
     };
     // PS4 always, as before; every other platform store.needs names a firmware of (ATL-66.3), each
-    // from its own root, measured/<platform>/ (ps4-abi decision-29 §1).
+    // from its own root, measured/<platform>/ (decision-26).
     let mut platforms = vec![PS4.to_string()];
     platforms.extend(ctx.platforms().into_iter().filter(|p| p != PS4));
     for platform in &platforms {
-        let base = measured.join(platform_dir(platform));
+        let base = atlas_format::layout::root(&measured, platform);
         let reference = match ctx.reference(platform) {
             Ok(r) => r,
             Err(e) => {
@@ -824,15 +925,14 @@ pub fn all_into(
                 continue;
             }
         };
-        // The caller corpora's files, by the library each is of.
+        // The caller corpora's directories, by the library each is of.
         let mut by_library: BTreeMap<String, Vec<CorpusSpec>> = BTreeMap::new();
-        let mut committed = BTreeSet::new();
-        files(&base.join("callers"), &measured, &mut committed);
-        for rel in &committed {
-            match corpus_spec(&measured, rel) {
-                Ok((library, spec)) => by_library.entry(library).or_default().push(spec),
+        for (id, library) in atlas_format::layout::corpora(&base) {
+            let rel = format!("{}callers/{id}/{library}", platform_dir(platform));
+            match corpus_spec(&measured, &rel) {
+                Ok((_, spec)) => by_library.entry(library).or_default().push(spec),
                 Err(e) => {
-                    sink.given.insert(rel.clone());
+                    sink.given.insert(format!("{rel}/core.json"));
                     sink.fail(&e);
                 }
             }
@@ -843,54 +943,74 @@ pub fn all_into(
             roots.push((fw, dir));
         }
         for (firmware, dir) in &roots {
-            for library in json_stems(dir) {
+            for library in atlas_format::layout::libraries(dir) {
                 if cancelled() {
                     return Ran::Cancelled;
                 }
                 let rel = rel_of(platform, &library, firmware, &reference);
-                let made = ctx
-                    .find(platform, &library, firmware)
-                    .and_then(|found| {
-                        for note in &found.notes {
-                            sink.io.err(&format!("note: {library}: {note}"));
-                        }
-                        measured_text(&found.measure)
+                let stale = stale_kinds(&measured.join(&rel), Family::Library);
+                let specs = if *firmware == reference {
+                    by_library.remove(&library).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let corpora: Vec<(CorpusSpec, BTreeSet<String>)> = specs
+                    .into_iter()
+                    .map(|s| {
+                        let stale = stale_kinds(&measured.join(&s.rel), Family::Corpus);
+                        (s, stale)
                     })
-                    .and_then(|(text, doc)| {
-                        let faults = atlas_format::validate::check_value(&doc, true);
-                        match faults.first() {
-                            None => Ok((text, doc)),
-                            Some(f) => Err(format!(
-                                "{} fault(s), the first {}: {}: {}",
-                                faults.len(),
-                                f.at,
-                                f.code,
-                                f.message
-                            )),
-                        }
-                    });
+                    .collect();
+                if !check && stale.is_empty() && corpora.iter().all(|(_, k)| k.is_empty()) {
+                    sink.keep_dir(&rel, Family::Library);
+                    for (spec, _) in &corpora {
+                        sink.keep_dir(&spec.rel, Family::Corpus);
+                    }
+                    continue;
+                }
+                let made = if check || !stale.is_empty() {
+                    ctx.find(platform, &library, firmware)
+                        .and_then(|found| {
+                            for note in &found.notes {
+                                sink.io.err(&format!("note: {library}: {note}"));
+                            }
+                            measured_files(&found.measure)
+                        })
+                        .and_then(|(files, doc)| valid(doc).map(|doc| (Some(files), doc)))
+                } else {
+                    // Only a corpus is stale: the callee's files are this orbatlas's, read back.
+                    atlas_format::layout::read_library(&measured.join(&rel)).map(|doc| (None, doc))
+                };
                 let doc = match made {
-                    Ok((text, doc)) => {
-                        sink.emit(&rel, &text);
+                    Ok((files, doc)) => {
+                        match files {
+                            Some(files) => sink.emit_kinds(&rel, &files, &stale, Family::Library),
+                            None => sink.keep_dir(&rel, Family::Library),
+                        }
                         doc
                     }
                     Err(e) => {
-                        sink.given.insert(rel.clone());
+                        for kind in Family::Library.kinds() {
+                            sink.given.insert(format!("{rel}/{kind}.json"));
+                        }
                         sink.fail(&format!("{}: {e}", measured.join(&rel).display()));
                         continue;
                     }
                 };
-                if *firmware != reference {
-                    continue;
-                }
-                for spec in by_library.remove(&library).unwrap_or_default() {
+                for (spec, stale) in corpora {
                     if cancelled() {
                         return Ran::Cancelled;
                     }
+                    if !check && stale.is_empty() {
+                        sink.keep_dir(&spec.rel, Family::Corpus);
+                        continue;
+                    }
                     match corpus(ctx, platform, &doc, &spec) {
-                        Ok(text) => sink.emit(&spec.rel, &text),
+                        Ok(files) => sink.emit_kinds(&spec.rel, &files, &stale, Family::Corpus),
                         Err(e) => {
-                            sink.given.insert(spec.rel.clone());
+                            for kind in Family::Corpus.kinds() {
+                                sink.given.insert(format!("{}/{kind}.json", spec.rel));
+                            }
                             sink.fail(&format!("{}: {e}", measured.join(&spec.rel).display()));
                         }
                     }
@@ -899,9 +1019,11 @@ pub fn all_into(
         }
         for (library, specs) in by_library {
             for spec in specs {
-                sink.given.insert(spec.rel.clone());
+                for kind in Family::Corpus.kinds() {
+                    sink.given.insert(format!("{}/{kind}.json", spec.rel));
+                }
                 sink.fail(&format!(
-                    "{}: its callee, measured/{}{library}.json, is not measured",
+                    "{}: its callee, measured/{}{library}/, is not measured",
                     measured.join(&spec.rel).display(),
                     platform_dir(platform)
                 ));
@@ -920,20 +1042,22 @@ pub fn all_into(
     if cancelled() {
         return Ran::Cancelled;
     }
+    // A console's runs are PS4's: measured/ps4/hardware/ (decision-26).
     match super::klog::given(&hardware, &external) {
         Ok(given) => {
             for g in given {
+                let rel = format!("{}{}", platform_dir(PS4), g.rel);
                 for f in &g.faults {
-                    sink.fail(&format!("{}:{f}", measured.join(&g.rel).display()));
+                    sink.fail(&format!("{}:{f}", measured.join(&rel).display()));
                 }
-                sink.emit(&g.rel, &g.text);
+                sink.emit(&rel, &g.text);
             }
         }
         Err(e) => sink.fail(&format!("FAILED  {e}")),
     }
     // measured/README.md is a person's, not an output.
     let mut held = BTreeSet::new();
-    files(there, there, &mut held);
+    listed(there, there, &mut held);
     held.remove("README.md");
     let stale: Vec<String> = held.difference(&sink.given).cloned().collect();
     for rel in stale {
@@ -952,17 +1076,38 @@ pub fn all_into(
         ));
     } else {
         sink.io.out(&format!(
-            "{}: {} file(s) written",
+            "{}: {} file(s) written, {} kept as they were",
             sink.to.display(),
-            sink.written
+            sink.written,
+            sink.kept
         ));
     }
     Ran::Done(i32::from(bad > 0))
 }
 
-/// `callers/<id>/<lib>.json` for the callee `doc`, from the store's corpus `<platform>/callers/<id>`:
-/// a PS5 module's callers are PS5 images only (ps4-abi decision-31).
-fn corpus(ctx: &Context, platform: &str, doc: &Value, spec: &CorpusSpec) -> Result<String, String> {
+/// `doc` where the validator finds no fault in it, else the first fault.
+fn valid(doc: Value) -> Result<Value, String> {
+    let faults = atlas_format::validate::check_value(&doc, true);
+    match faults.first() {
+        None => Ok(doc),
+        Some(f) => Err(format!(
+            "{} fault(s), the first {}: {}: {}",
+            faults.len(),
+            f.at,
+            f.code,
+            f.message
+        )),
+    }
+}
+
+/// `callers/<id>/<lib>/`'s files for the callee `doc`, from the store's corpus
+/// `<platform>/callers/<id>`: a PS5 module's callers are PS5 images only (ps4-abi decision-31).
+fn corpus(
+    ctx: &Context,
+    platform: &str,
+    doc: &Value,
+    spec: &CorpusSpec,
+) -> Result<BTreeMap<String, String>, String> {
     let dir = ctx.store.callers(platform, &spec.id);
     if !dir.is_dir() {
         return Err(format!(
@@ -994,5 +1139,5 @@ fn corpus(ctx: &Context, platform: &str, doc: &Value, spec: &CorpusSpec) -> Resu
             f.message
         ));
     }
-    Ok(render(&made))
+    files(&made, Family::Corpus).map_err(|e| e.to_string())
 }

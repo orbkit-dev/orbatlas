@@ -47,7 +47,7 @@ impl Tree {
 
     fn wb(&self) -> Workbench {
         let path = NamesPath::new(self.names("libSceIme")).expect("a names path");
-        let session = Session::open(path, &self.dir.join("measured/libSceIme.json"))
+        let session = Session::open(path, &self.dir.join("measured/ps4/libSceIme"))
             .expect("opens")
             .with_tools(support::tools().clone())
             .with_external(&self.dir.join("external/ps4libdoc"))
@@ -94,15 +94,13 @@ fn name_sourced(session: &mut Session, nid: &str, name: &str) {
 fn a_library_opened_on_demand_is_held_to_its_measurement_as_the_generator_reads_it() {
     let lib = "libSceKeyboard";
     let raw = |tree: &Tree| -> Value {
-        let text =
-            std::fs::read_to_string(tree.dir.join(format!("measured/{lib}.json"))).expect("read");
-        serde_json::from_str(&text).expect("json")
+        crate::support::ime::read_doc(&tree.dir.join(format!("measured/ps4/{lib}")))
     };
     let tree = Tree::new("overlay", true, true);
     let mut wb = tree.wb();
     wb.open_library(lib).expect("opens");
     assert_eq!(lib, wb.session.library());
-    let overlaid = atlas_generate::generate::measured_for(&tree.dir.join("measured"), lib)
+    let overlaid = atlas_generate::generate::measured_for(&tree.dir.join("measured/ps4"), lib)
         .expect("the generator reads it");
     assert_eq!(&overlaid, wb.session.measured());
     assert_ne!(

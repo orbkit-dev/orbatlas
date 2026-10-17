@@ -671,7 +671,10 @@ fn started(
                     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                 }
                 match in_project::measure_found(found, &from, false, io) {
-                    0 => Ok((Staged::File { from, to }, format!("measured/{rel} written"))),
+                    0 => Ok((
+                        Staged::File { from, to },
+                        format!("measured/{rel}/ written"),
+                    )),
                     _ => Err(format!(
                         "{library} was not measured: measured/ is as it was"
                     )),
@@ -859,11 +862,7 @@ pub fn regenerate(ctx: &mut Context, io: &mut Io<'_>) -> i32 {
 pub(crate) fn apply(staged: &Staged, staging: Option<&Path>) -> Result<(), String> {
     let done = match staged {
         Staged::Store => Ok(()),
-        Staged::File { from, to } => to
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::rename(from, to))
-            .map_err(|e| format!("{} to {}: {e}", from.display(), to.display())),
+        Staged::File { from, to } => moved(from, to),
         Staged::Measured {
             made,
             measured,
@@ -875,6 +874,25 @@ pub(crate) fn apply(staged: &Staged, staging: Option<&Path>) -> Result<(), Strin
         let _ = std::fs::remove_dir_all(dir);
     }
     done
+}
+
+/// `from`, a file or a library's directory of files, moved to `to`: a directory's files each into
+/// `to`, which is made where it is not there, so a file of it the measurement no longer writes is
+/// the one thing left.
+fn moved(from: &Path, to: &Path) -> Result<(), String> {
+    let at = |e: std::io::Error| format!("{} to {}: {e}", from.display(), to.display());
+    if from.is_dir() {
+        std::fs::create_dir_all(to).map_err(at)?;
+        for entry in std::fs::read_dir(from).map_err(at)? {
+            let entry = entry.map_err(at)?;
+            moved(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    to.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::rename(from, to))
+        .map_err(at)
 }
 
 /// measured/ swapped for `made`, and the digest recorded; on any failure both are as they were.

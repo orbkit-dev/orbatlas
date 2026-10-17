@@ -1,35 +1,198 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The digest of everything that decides a number in `measured/`: atlas-probe and atlas-image whole,
-//! the modules of atlas-measure, atlas-format, atlas-shared and atlas-external the ingest and the sweep reach,
-//! Cargo.lock's pins of the crates that decode an image or write the record, and the compiler
-//! (ps4-abi ABI-99, carried from its abi-core/build.rs). It is the ingest's revision, so a file
-//! regenerated at a later commit that changed none of these is byte-identical, and the sweep's cache
-//! is keyed by it. tests/measuring_sources.rs derives the modules from the code and holds
-//! [`MODULES`] to them; pins.toml's `[orbatlas] measuring_digest` pins the result. A listed input
-//! that is missing fails the build: an empty file hashed in its place would let the digest stand for
-//! code that is not there. A source is hashed without its comments and with its whitespace runs
-//! collapsed ([`code`]), and a whole crate's Cargo.toml only by its edition and its dependencies
-//! ([`manifest`]), so neither a comment nor a test's dependency moves the digest (decision-7).
+//! The digests of everything that decides a number in `measured/`, one per kind of fact
+//! (decision-26): atlas-probe and atlas-image whole, the modules of atlas-measure, atlas-format,
+//! atlas-shared and atlas-external the ingest and the sweep reach, Cargo.lock's pins of the crates
+//! that decode an image or write the record, and the compiler (ps4-abi ABI-99, carried from its
+//! abi-core/build.rs).
+//!
+//! The code is cut into [`GROUPS`], each hashed apart: `base`, what every fact is made by (the run,
+//! the image, the ingest that loops over the exports and the format the files are written in), and
+//! a group per part only some kinds of fact come from. A module is a group's only where what it
+//! computes ends up in the facts of the kinds that list that group and in no other's; a module
+//! whose output reaches every kind is `base`'s. Each kind of [`KINDS`] is made from the groups it
+//! lists, and reads the files of the kinds it names (a caller corpus's files read the callee's
+//! `core` and `gates`): its digest is that of its groups and of the kinds it reads, so a file is
+//! never kept when anything it is made from changed, and a change to one kind's own group leaves
+//! every other kind's digest as it was. The sweep's cache is keyed by the digest of what the sweep of a
+//! caller corpus reaches, [`SWEEP`]. Each is the files' revision, so a file regenerated at a later
+//! commit that changed none of its groups is byte-identical. tests/measuring_sources.rs derives
+//! the modules from the code and holds [`GROUPS`] to them; pins.toml's `[measuring]` pins each
+//! kind's digest. A listed input that is missing fails the build: an empty file hashed in its place
+//! would let the digest stand for code that is not there. A source is hashed without its comments
+//! and with its whitespace runs collapsed ([`code`]), and a whole crate's Cargo.toml only by its
+//! edition and its dependencies ([`manifest`]), so neither a comment nor a test's dependency moves
+//! a digest (decision-7).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
 /// The crates hashed whole, every source under `src/` and their Cargo.toml: the measurement by
-/// running (atlas-probe) and the platform's images it runs (atlas-image).
+/// running (atlas-probe) and the platform's images it runs (atlas-image). Their files are `base`'s
+/// but for the modules another group lists.
 pub const CRATES_WHOLE: &[&str] = &["atlas-probe", "atlas-image"];
 
-/// The modules of the other crates the ingest (`ingest`, `corpus`) and the sweep (`ceilings`)
-/// reach, as `<crate>/<module>`, a module's parts in files of their own as `<crate>/<module>/<part>`;
-/// `lib` is the crate's root.
-pub const MODULES: &[&str] = &[
-    "atlas-external/freebsd",
-    "atlas-external/freebsd_man",
+/// The groups of the measuring code, each as the modules it holds, `<crate>/<module>`, a module's
+/// parts in files of their own as `<crate>/<module>/<part>`; `lib` is the crate's root. `base` also
+/// holds [`CRATES_WHOLE`], [`CRATES`]' pins and the compiler.
+pub const GROUPS: &[(&str, &[&str])] = &[
+    (
+        "base",
+        &[
+            "atlas-external/freebsd",
+            "atlas-external/freebsd_man",
+            "atlas-format/conventions",
+            "atlas-format/facts",
+            "atlas-format/handed_out",
+            "atlas-format/images",
+            "atlas-format/layout",
+            "atlas-format/measured",
+            "atlas-format/render",
+            "atlas-format/schema",
+            "atlas-measure/digests",
+            "atlas-measure/images",
+            "atlas-measure/ingest",
+            "atlas-shared/ioccom",
+            "atlas-shared/lib",
+            "atlas-shared/platforms",
+            "atlas-shared/sce",
+        ],
+    ),
+    // The sweep of a caller corpus: every call site run, its readings and their cache.
+    (
+        "sweep",
+        &[
+            "atlas-measure/ceilings",
+            "atlas-measure/ceilings/cache",
+            "atlas-measure/ceilings/image",
+            "atlas-measure/ceilings/progress",
+            "atlas-measure/ceilings/readings",
+        ],
+    ),
+    // The reading of the values a result takes from the code (ATL-86), which the sweep runs at each
+    // call site and the values kind at each export.
+    (
+        "walk",
+        &[
+            "atlas-probe/values",
+            "atlas-probe/values/compared",
+            "atlas-probe/values/form",
+            "atlas-probe/values/returned",
+            "atlas-probe/values/walk",
+        ],
+    ),
+    // What the callers show: the sites recorded, their ceilings, and their split by SDK arm.
+    (
+        "callers",
+        &[
+            "atlas-measure/ingest/caller_sdk",
+            "atlas-measure/ingest/callers",
+        ],
+    ),
+    // The SDK gates (decision-23): read from the code, each arm run.
+    (
+        "gates",
+        &["atlas-measure/gates", "atlas-measure/ingest/gates"],
+    ),
+    // A function's own facts beside its run: its record, floors over paths, flows, syscalls,
+    // wrappers, returns, uses, the constants it passes, the variadic verdict, the objects.
+    (
+        "core",
+        &[
+            "atlas-measure/ingest/constants",
+            "atlas-measure/ingest/derived",
+            "atlas-measure/ingest/flow",
+            "atlas-measure/ingest/ioctl",
+            "atlas-measure/ingest/objects",
+            "atlas-measure/ingest/paths",
+            "atlas-measure/ingest/record",
+            "atlas-measure/ingest/returns",
+            "atlas-measure/ingest/stack",
+            "atlas-measure/ingest/syscalls",
+            "atlas-measure/ingest/uses",
+            "atlas-measure/syscall_stub",
+            "atlas-measure/variadic",
+            "atlas-measure/wrappers",
+        ],
+    ),
+    // The image's global state (ps4-abi ABI-152).
+    ("globals", &["atlas-measure/globals", "atlas-probe/globals"]),
+    // The layouts reached through an argument or handed out by a return (decision-18).
+    (
+        "structures",
+        &[
+            "atlas-measure/hints",
+            "atlas-measure/ingest/field_flow",
+            "atlas-measure/ingest/returned",
+            "atlas-measure/ingest/structures",
+        ],
+    ),
+    // The values a result takes (ATL-86): the exits' constants, the compares counted.
+    ("values", &["atlas-measure/ingest/values"]),
+    // A caller corpus beyond the system modules, its own files (ps4-abi decision-10).
+    ("corpus", &["atlas-measure/corpus"]),
+];
+
+/// Each kind of fact's file, as a digest names it (a corpus's kinds under `callers/`): the groups it
+/// is made from, and the kinds whose files it reads. The kinds of a library and of a corpus are
+/// atlas-format's `layout::LIBRARY_KINDS` and `layout::CORPUS_KINDS`.
+pub const KINDS: &[(&str, &[&str], &[&str])] = &[
+    ("core", &["base", "sweep", "callers", "gates", "core"], &[]),
+    ("gates", &["base", "core", "gates"], &[]),
+    ("globals", &["base", "globals"], &[]),
+    (
+        "structures",
+        &[
+            "base",
+            "sweep",
+            "callers",
+            "gates",
+            "core",
+            "globals",
+            "structures",
+        ],
+        &[],
+    ),
+    (
+        "values",
+        &["base", "sweep", "walk", "callers", "gates", "values"],
+        &[],
+    ),
+    (
+        "callers/core",
+        &["base", "sweep", "callers", "gates", "core", "corpus"],
+        &["core", "gates"],
+    ),
+    (
+        "callers/structures",
+        &[
+            "base",
+            "sweep",
+            "callers",
+            "gates",
+            "core",
+            "structures",
+            "corpus",
+        ],
+        &["core", "gates"],
+    ),
+    (
+        "callers/values",
+        &[
+            "base", "sweep", "walk", "callers", "gates", "values", "corpus",
+        ],
+        &["core", "gates"],
+    ),
+];
+
+/// The modules the sweep of a caller corpus reaches, beside the whole crates (all of whose files it
+/// may run, the walk of the values a result takes among them): its cache is keyed by their digest,
+/// so an entry is read only by the code that wrote it, and an edit of the ingest leaves it warm.
+pub const SWEEP: &[&str] = &[
     "atlas-format/conventions",
-    "atlas-format/facts",
-    "atlas-format/handed_out",
     "atlas-format/images",
     "atlas-format/measured",
     "atlas-format/schema",
@@ -38,38 +201,19 @@ pub const MODULES: &[&str] = &[
     "atlas-measure/ceilings/image",
     "atlas-measure/ceilings/progress",
     "atlas-measure/ceilings/readings",
-    "atlas-measure/corpus",
-    "atlas-measure/gates",
-    "atlas-measure/globals",
-    "atlas-measure/hints",
-    "atlas-measure/images",
-    "atlas-measure/ingest",
-    "atlas-measure/ingest/caller_sdk",
-    "atlas-measure/ingest/callers",
-    "atlas-measure/ingest/constants",
-    "atlas-measure/ingest/derived",
-    "atlas-measure/ingest/field_flow",
-    "atlas-measure/ingest/flow",
-    "atlas-measure/ingest/gates",
-    "atlas-measure/ingest/objects",
-    "atlas-measure/ingest/ioctl",
-    "atlas-measure/ingest/paths",
-    "atlas-measure/ingest/record",
-    "atlas-measure/ingest/render",
-    "atlas-measure/ingest/returned",
-    "atlas-measure/ingest/returns",
-    "atlas-measure/ingest/stack",
-    "atlas-measure/ingest/structures",
-    "atlas-measure/ingest/syscalls",
-    "atlas-measure/ingest/uses",
-    "atlas-measure/ingest/values",
-    "atlas-measure/syscall_stub",
-    "atlas-measure/variadic",
-    "atlas-measure/wrappers",
     "atlas-shared/ioccom",
     "atlas-shared/lib",
     "atlas-shared/sce",
 ];
+
+/// Every module the groups list, of the crates not hashed whole.
+pub fn modules() -> Vec<&'static str> {
+    GROUPS
+        .iter()
+        .flat_map(|(_, m)| m.iter().copied())
+        .filter(|m| !CRATES_WHOLE.iter().any(|c| m.starts_with(&format!("{c}/"))))
+        .collect()
+}
 
 /// The crates whose pinned version in Cargo.lock decides a measurement: they decode the image and
 /// its instructions, run it, or write the NIDs, the sha256s and the record.
@@ -81,16 +225,6 @@ pub const CRATES: &[&str] = &[
     "sha1",
     "sha2",
 ];
-
-/// What the digest was made of.
-pub struct Measuring {
-    pub digest: String,
-    /// Each input's name, in the order hashed: a path relative to the workspace root, a
-    /// `Cargo.lock:<name> <version>` entry, or `rustc`.
-    pub sources: Vec<String>,
-    /// The files and directories whose change must rerun this script.
-    pub watched: Vec<PathBuf>,
-}
 
 fn rust_files(dir: &Path, into: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -326,85 +460,228 @@ pub fn toolchain(verbose_version: &str) -> Result<String, String> {
     Ok(lines.join("\n"))
 }
 
-/// The digest of the workspace at `root`, built with the compiler `toolchain` names.
-pub fn measure(root: &Path, toolchain: &str) -> Result<Measuring, String> {
-    let crates = root.join("crates");
-    let mut files = Vec::new();
-    for name in CRATES_WHOLE {
-        let src = crates.join(name).join("src");
-        let before = files.len();
-        rust_files(&src, &mut files)?;
-        if files.len() == before {
-            return Err(format!("{}: no sources", src.display()));
-        }
-        files.push(crates.join(name).join("Cargo.toml"));
-    }
-    for m in MODULES {
-        let (name, module) = m
-            .split_once('/')
-            .ok_or_else(|| format!("{m}: not <crate>/<module>"))?;
-        files.push(crates.join(name).join("src").join(format!("{module}.rs")));
-    }
-    // Relative names, sorted, so the digest does not depend on where the checkout lives.
-    let mut named = Vec::new();
-    for path in files {
-        let rel = path
-            .strip_prefix(root)
-            .map_err(|_| format!("{}: outside {}", path.display(), root.display()))?
-            .to_string_lossy()
-            .replace('\\', "/");
-        let text =
-            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let hashed = if rel.ends_with(".rs") {
-            code(&text).map_err(|e| format!("{rel}: {e}"))?
-        } else {
-            manifest(root, &text).map_err(|e| format!("{rel}: {e}"))?
-        };
-        named.push((rel, hashed.into_bytes()));
-    }
-    named.sort();
-    let lock_path = root.join("Cargo.lock");
-    let lock =
-        std::fs::read_to_string(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-    for name in CRATES {
-        let blocks = locked(&lock, name);
-        if blocks.is_empty() {
-            return Err(format!("Cargo.lock: no package {name}"));
-        }
-        for (version, block) in blocks {
-            named.push((
-                format!("Cargo.lock:{name} {version}"),
-                block.as_bytes().to_vec(),
-            ));
-        }
-    }
-    named.push(("rustc".to_string(), toolchain.as_bytes().to_vec()));
+/// What the digests were made of.
+pub struct Measuring {
+    /// Every kind's digest together ([`combined`]): what a project records as the digest its
+    /// measured/ is at.
+    pub digest: String,
+    /// Each input's name, in the order hashed: a path relative to the workspace root, a
+    /// `Cargo.lock:<name> <version>` entry, or `rustc`.
+    pub sources: Vec<String>,
+    /// The files and directories whose change must rerun this script.
+    pub watched: Vec<PathBuf>,
+    /// Each group's digest and its inputs' names.
+    pub groups: BTreeMap<String, (String, Vec<String>)>,
+    /// Each kind's digest, by the name [`KINDS`] gives it.
+    pub kinds: BTreeMap<String, String>,
+    /// The digest of what the sweep reaches ([`SWEEP`]).
+    pub sweep: String,
+}
 
+/// The sha256 of `named`, each a name and its bytes, in its order, as hex.
+fn hash(named: &[(String, Vec<u8>)]) -> String {
     let mut hash = Sha256::new();
-    for (rel, bytes) in &named {
+    for (rel, bytes) in named {
         hash.update(rel.as_bytes());
         hash.update([0]);
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(bytes);
     }
-    let digest = hash.finalize().iter().fold(String::new(), |mut s, b| {
+    hex(&hash.finalize())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut s, b| {
         use std::fmt::Write;
         let _ = write!(s, "{b:02x}");
         s
-    });
-    let mut watched: Vec<PathBuf> = named
+    })
+}
+
+/// The sha256 of `text`, as hex.
+fn sha256(text: &str) -> String {
+    hex(&Sha256::digest(text.as_bytes()))
+}
+
+/// The digest of `groups`' digests, named by `what`.
+fn of_groups(
+    what: &str,
+    groups: &[&str],
+    digests: &BTreeMap<String, (String, Vec<String>)>,
+) -> Result<String, String> {
+    let mut text = format!("{what}\n");
+    for g in groups {
+        let (d, _) = digests
+            .get(*g)
+            .ok_or_else(|| format!("{what}: no group {g}"))?;
+        text.push_str(&format!("{g} {d}\n"));
+    }
+    Ok(sha256(&text))
+}
+
+/// Every kind's digest together, as a project records it.
+pub fn combined(kinds: &BTreeMap<String, String>) -> String {
+    let lines: String = kinds.iter().map(|(k, d)| format!("{k} {d}\n")).collect();
+    sha256(&format!("orbatlas measuring\n{lines}"))
+}
+
+/// The source file of `module`, `<crate>/<module>`, under `crates`.
+fn module_file(crates: &Path, module: &str) -> Result<PathBuf, String> {
+    let (name, module) = module
+        .split_once('/')
+        .ok_or_else(|| format!("{module}: not <crate>/<module>"))?;
+    Ok(crates.join(name).join("src").join(format!("{module}.rs")))
+}
+
+/// The digests of the workspace at `root`, built with the compiler `toolchain` names.
+pub fn measure(root: &Path, toolchain: &str) -> Result<Measuring, String> {
+    let crates = root.join("crates");
+    let mut by_group: Vec<(&str, Vec<PathBuf>)> = Vec::new();
+    // A whole crate's module another group lists is that group's.
+    let mut claimed = Vec::new();
+    for (group, modules) in GROUPS.iter().filter(|(g, _)| *g != "base") {
+        let _ = group;
+        for m in modules.iter() {
+            if CRATES_WHOLE.iter().any(|c| m.starts_with(&format!("{c}/"))) {
+                claimed.push(module_file(&crates, m)?);
+            }
+        }
+    }
+    for (group, modules) in GROUPS {
+        let mut files = Vec::new();
+        if *group == "base" {
+            for name in CRATES_WHOLE {
+                let src = crates.join(name).join("src");
+                let mut all = Vec::new();
+                rust_files(&src, &mut all)?;
+                if all.is_empty() {
+                    return Err(format!("{}: no sources", src.display()));
+                }
+                files.extend(all.into_iter().filter(|f| !claimed.contains(f)));
+                files.push(crates.join(name).join("Cargo.toml"));
+            }
+        }
+        for m in modules.iter() {
+            files.push(module_file(&crates, m)?);
+        }
+        by_group.push((group, files));
+    }
+    let lock_path = root.join("Cargo.lock");
+    let lock =
+        std::fs::read_to_string(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    let mut groups = BTreeMap::new();
+    let mut all_named = Vec::new();
+    let mut pinned = Vec::new();
+    let mut every: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut tail: Vec<(String, Vec<u8>)> = Vec::new();
+    for (group, files) in by_group {
+        // Relative names, sorted, so a digest does not depend on where the checkout lives.
+        let mut named = Vec::new();
+        for path in files {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(|_| format!("{}: outside {}", path.display(), root.display()))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let text =
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let hashed = if rel.ends_with(".rs") {
+                code(&text).map_err(|e| format!("{rel}: {e}"))?
+            } else {
+                manifest(root, &text).map_err(|e| format!("{rel}: {e}"))?
+            };
+            named.push((rel, hashed.into_bytes()));
+        }
+        named.sort();
+        all_named.extend(named.iter().map(|(rel, _)| rel.clone()));
+        every.extend(named.iter().cloned());
+        if group == "base" {
+            for name in CRATES {
+                let blocks = locked(&lock, name);
+                if blocks.is_empty() {
+                    return Err(format!("Cargo.lock: no package {name}"));
+                }
+                for (version, block) in blocks {
+                    let entry = (
+                        format!("Cargo.lock:{name} {version}"),
+                        block.as_bytes().to_vec(),
+                    );
+                    pinned.push(entry.0.clone());
+                    tail.push(entry.clone());
+                    named.push(entry);
+                }
+            }
+            named.push(("rustc".to_string(), toolchain.as_bytes().to_vec()));
+            tail.push(("rustc".to_string(), toolchain.as_bytes().to_vec()));
+        }
+        let digest = hash(&named);
+        groups.insert(
+            group.to_string(),
+            (digest, named.into_iter().map(|(rel, _)| rel).collect()),
+        );
+    }
+    let mut kinds: BTreeMap<String, String> = BTreeMap::new();
+    for (kind, of, reads) in KINDS {
+        let mut text = of_groups(&format!("orbatlas kind {kind}"), of, &groups)?;
+        for r in reads.iter() {
+            let d = kinds
+                .get(*r)
+                .ok_or_else(|| format!("{kind} reads {r}, which no kind before it is"))?;
+            text = sha256(&format!("{text}\nreads {r} {d}\n"));
+        }
+        kinds.insert(kind.to_string(), text);
+    }
+    // The sweep's: the whole crates, every file of them, and the modules SWEEP lists.
+    let swept: Vec<String> = SWEEP
         .iter()
-        .filter(|(rel, _)| !rel.starts_with("Cargo.lock:") && rel != "rustc")
-        .map(|(rel, _)| root.join(rel))
+        .map(|m| module_file(&crates, m))
+        .collect::<Result<Vec<_>, String>>()?
+        .iter()
+        .map(|p| {
+            p.strip_prefix(root)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    let mut sweep_named: Vec<(String, Vec<u8>)> = every
+        .iter()
+        .filter(|(rel, _)| {
+            swept.contains(rel)
+                || CRATES_WHOLE
+                    .iter()
+                    .any(|c| rel.starts_with(&format!("crates/{c}/")))
+        })
+        .cloned()
+        .collect();
+    for m in &swept {
+        if !sweep_named.iter().any(|(rel, _)| rel == m) {
+            return Err(format!("SWEEP lists {m}, which no group hashes"));
+        }
+    }
+    sweep_named.sort();
+    sweep_named.extend(tail);
+    let sweep = hash(&sweep_named);
+    all_named.sort();
+    let mut sources = all_named;
+    sources.extend(pinned);
+    sources.push("rustc".to_string());
+    let mut watched: Vec<PathBuf> = sources
+        .iter()
+        .filter(|rel| !rel.starts_with("Cargo.lock:") && *rel != "rustc")
+        .map(|rel| root.join(rel))
         .collect();
     for name in CRATES_WHOLE {
         watched.push(crates.join(name).join("src"));
     }
     watched.push(lock_path);
     Ok(Measuring {
-        digest,
-        sources: named.into_iter().map(|(rel, _)| rel).collect(),
+        digest: combined(&kinds),
+        sources,
         watched,
+        groups,
+        kinds,
+        sweep,
     })
 }
 
@@ -433,5 +710,18 @@ fn main() -> Result<(), String> {
         "cargo:rustc-env=ORBATLAS_MEASURING_SOURCES={}",
         measuring.sources.join(";")
     );
+    let kinds: Vec<String> = measuring
+        .kinds
+        .iter()
+        .map(|(k, d)| format!("{k}={d}"))
+        .collect();
+    println!("cargo:rustc-env=ORBATLAS_KIND_DIGESTS={}", kinds.join(";"));
+    let groups: Vec<String> = measuring
+        .groups
+        .iter()
+        .map(|(g, (d, files))| format!("{g}={d}={}", files.join(",")))
+        .collect();
+    println!("cargo:rustc-env=ORBATLAS_GROUPS={}", groups.join(";"));
+    println!("cargo:rustc-env=ORBATLAS_SWEEP_DIGEST={}", measuring.sweep);
     Ok(())
 }

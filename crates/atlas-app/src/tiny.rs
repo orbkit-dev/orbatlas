@@ -259,6 +259,30 @@ fn write(path: &str, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(io(path.display()))
 }
 
+/// `doc`, of `family`, written as its kinds' files into the directory `dir` (decision-26), each at
+/// this build's digest of its kind, as `measure` writes them.
+pub fn write_measured(
+    dir: &Path,
+    doc: &serde_json::Value,
+    family: atlas_format::layout::Family,
+) -> Result<(), String> {
+    let digest = |k: &str| atlas_measure::ingest::kind_digest(family, k);
+    atlas_format::layout::write(dir, doc, family, &digest, None).map(|_| ())
+}
+
+/// `doc`, of `family`, written as its kinds' files into `dir` at a digest no code makes: what the
+/// test writes, which `measure --all` makes again rather than keeps (decision-26). tiny's
+/// measurements are made by the ingest, but over inputs of the test's own (its corpus named
+/// otherwise, its bounds written by hand), so none is what `measure --all` keeps as its own.
+fn write_by_hand(
+    dir: &Path,
+    doc: &serde_json::Value,
+    family: atlas_format::layout::Family,
+) -> Result<(), String> {
+    atlas_format::layout::write(dir, doc, family, &atlas_format::layout::unmeasured, None)
+        .map(|_| ())
+}
+
 /// The names file: three of its functions named, each parameter from a reading of the image, and
 /// the structure [`tiny_layout`] is, its bytes before and after the field read at +4 left as
 /// filler.
@@ -713,9 +737,11 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         "method": "written by the test", "assumes": "tiny.c's calls, by construction",
         "task": "ATL-15",
     });
-    write(
-        &format!("measured/{TINY}.json"),
-        &atlas_measure::ingest::render(&measured),
+    let library = atlas_format::layout::Family::Library;
+    write_by_hand(
+        Path::new(&format!("measured/ps4/{TINY}")),
+        &measured,
+        library,
     )?;
     // ATL-84: the title's callers of tiny, measured as `measure --all` measures a corpus.
     let title = atlas_measure::ceilings::Corpus::scan(
@@ -730,9 +756,10 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             budget: None,
         },
     )?;
-    write(
-        &format!("measured/callers/{TINY_TITLE}/{TINY}.json"),
-        &atlas_measure::ingest::render(&callers),
+    write_by_hand(
+        Path::new(&format!("measured/ps4/callers/{TINY_TITLE}/{TINY}")),
+        &callers,
+        atlas_format::layout::Family::Corpus,
     )?;
     let options = atlas_measure::ingest::Options {
         library: TINY_CALLER.into(),
@@ -742,9 +769,10 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     let image = format!("{lib}/{TINY_CALLER}.sprx");
     let callers =
         atlas_measure::ingest::ingest(Path::new(&image), &options).map_err(|e| format!("{e:?}"))?;
-    write(
-        &format!("measured/{TINY_CALLER}.json"),
-        &atlas_measure::ingest::render(&callers),
+    write_by_hand(
+        Path::new(&format!("measured/ps4/{TINY_CALLER}")),
+        &callers,
+        library,
     )?;
     let options = atlas_measure::ingest::Options {
         library: TINY_OUTER.into(),
@@ -753,9 +781,10 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     let image = format!("{STORE}/ps4/firmware/11.00/system/priv/lib/{TINY_OUTER}.sprx");
     let outer =
         atlas_measure::ingest::ingest(Path::new(&image), &options).map_err(|e| format!("{e:?}"))?;
-    write(
-        &format!("measured/{TINY_OUTER}.json"),
-        &atlas_measure::ingest::render(&outer),
+    write_by_hand(
+        Path::new(&format!("measured/ps4/{TINY_OUTER}")),
+        &outer,
+        library,
     )?;
     write(&format!("names/{TINY}.yaml"), &tiny_names())?;
     write(
@@ -884,8 +913,8 @@ pub fn stale(scratch: &Path) -> Result<PathBuf, String> {
     .map_err(io("the title"))?;
     let repo = to.join(REPO);
     for lib in [TINY_CALLER, TINY_OUTER] {
-        let path = repo.join(format!("measured/{lib}.json"));
-        std::fs::remove_file(&path).map_err(io(path.display()))?;
+        let path = repo.join(format!("measured/ps4/{lib}"));
+        std::fs::remove_dir_all(&path).map_err(io(path.display()))?;
     }
     // The set names what is measured: libSceTinyCaller's member left out with its measurement.
     let set = repo.join(format!("sets/{SET}.list"));
@@ -1110,17 +1139,18 @@ fn edit_text(repo: &Path, rel: &str, edit: impl Fn(&str) -> String) -> Result<()
     std::fs::write(&path, after).map_err(io(path.display()))
 }
 
-/// A measured file of `repo` as `edit` leaves its JSON, rendered as the measurement renders it.
+/// A measurement of `repo` as `edit` leaves it, its files written as the measurement writes them but
+/// at a digest no code makes (decision-26): an edit by hand is no file `measure --all` keeps, so it
+/// makes it again.
 fn edit_measured(
     repo: &Path,
     library: &str,
     edit: impl Fn(&mut serde_json::Value),
 ) -> Result<(), String> {
-    let path = repo.join(format!("measured/{library}.json"));
-    let text = std::fs::read_to_string(&path).map_err(io(path.display()))?;
-    let mut doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let path = repo.join(format!("measured/ps4/{library}"));
+    let mut doc = atlas_format::layout::read_library(&path)?;
     edit(&mut doc);
-    std::fs::write(&path, atlas_measure::ingest::render(&doc)).map_err(io(path.display()))
+    write_by_hand(&path, &doc, atlas_format::layout::Family::Library)
 }
 
 /// sceTinyTakesPath's arity bounded from above, as tiny.c gives it by construction: what
@@ -1185,7 +1215,7 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
         copy_tree(&scratch.join(dir), &to.join(dir))?;
     }
     let repo = to.join(REPO);
-    std::fs::remove_file(repo.join(format!("measured/{TINY_OUTER}.json")))
+    std::fs::remove_dir_all(repo.join(format!("measured/ps4/{TINY_OUTER}")))
         .map_err(io("libSceTinyOuter's measurement"))?;
     let hardware = repo.join("hardware");
     std::fs::remove_dir_all(&hardware).map_err(io(hardware.display()))?;
@@ -1300,9 +1330,8 @@ fn new_files(repo: &Path) -> Result<(), String> {
             atlas_choices::names::SCHEMA
         ),
     )?;
-    let path = repo.join(format!("measured/{TINY_CALLER}.json"));
-    let text = std::fs::read_to_string(&path).map_err(io(path.display()))?;
-    let measured: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let measured =
+        atlas_format::layout::read_library(&repo.join(format!("measured/ps4/{TINY_CALLER}")))?;
     let mut doc = atlas_choices::annotations::empty(
         TINY_CALLER,
         measured["image"]["source_path"].as_str().unwrap_or(""),
@@ -1525,9 +1554,11 @@ pub fn both(scratch: &Path) -> Result<PathBuf, String> {
     let mut copy = measured["functions"][nid(TAKE_FROM_PS5)].clone();
     copy["nid"] = nid(ONLY_ON_PS5).into();
     measured["functions"][nid(ONLY_ON_PS5)] = copy;
-    let file = repo.join(format!("measured/ps5/{TINY}.json"));
-    std::fs::create_dir_all(repo.join("measured/ps5")).map_err(io("measured/ps5"))?;
-    std::fs::write(&file, atlas_measure::ingest::render(&measured)).map_err(io(file.display()))?;
+    write_by_hand(
+        &repo.join(format!("measured/ps5/{TINY}")),
+        &measured,
+        atlas_format::layout::Family::Library,
+    )?;
     let file = repo.join(format!("names/ps5/{TINY}.yaml"));
     std::fs::create_dir_all(repo.join("names/ps5")).map_err(io("names/ps5"))?;
     std::fs::write(&file, tiny_ps5_names()).map_err(io(file.display()))?;

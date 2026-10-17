@@ -113,7 +113,7 @@ impl World {
 
     fn report(&self) -> Report {
         let s = Scratch::new("world");
-        let measured = s.0.join("measured");
+        let measured = s.0.join("measured/ps4");
         let names = s.0.join("names");
         let external = s.0.join("external");
         for dir in [&measured, &names, &external] {
@@ -123,15 +123,9 @@ impl World {
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
             std::fs::write(path, serde_json::to_string_pretty(v).expect("json")).expect("write");
         };
-        write(measured.join(format!("{LIB}.json")), &self.measured);
+        support::write_library(&measured, &self.measured);
         for (id, doc) in &self.corpora {
-            write(
-                measured
-                    .join("callers")
-                    .join(id)
-                    .join(format!("{LIB}.json")),
-                doc,
-            );
+            support::write_corpus(&measured, id, doc);
         }
         if let Some(hw) = &self.hardware {
             write(measured.join("hardware").join(format!("{LIB}.json")), hw);

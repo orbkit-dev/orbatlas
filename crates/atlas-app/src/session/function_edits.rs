@@ -438,7 +438,7 @@ impl Session {
             let (names_dir, measured_dir) = if lib.platform == self.selection.platform {
                 (catalog.names_dir.clone(), catalog.measured_dir.clone())
             } else if lib.platform == atlas_format::conventions::DEFAULT_PLATFORM {
-                (catalog.base.1.clone(), catalog.base.0.clone())
+                (catalog.base.1.clone(), catalog.base.0.join(&lib.platform))
             } else {
                 (
                     catalog.base.1.join(&lib.platform),

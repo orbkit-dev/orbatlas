@@ -84,23 +84,12 @@ fn header(names: &str, with_older: bool) -> Result<String, String> {
     let s = Scratch::new("generate");
     std::fs::create_dir_all(s.join("names")).expect("mkdir");
     std::fs::write(s.join(&format!("names/{LIBRARY}.yaml")), names).expect("write");
-    std::fs::create_dir_all(s.join("measured/firmware/9.00")).expect("mkdir");
-    std::fs::write(
-        s.join(&format!("measured/{LIBRARY}.json")),
-        newer.to_string(),
-    )
-    .expect("write");
+    support::write_library(&s.join("measured/ps4"), newer);
     if with_older {
-        std::fs::write(
-            s.join(&format!("measured/firmware/9.00/{LIBRARY}.json")),
-            older.to_string(),
-        )
-        .expect("write");
-    } else {
-        std::fs::remove_dir_all(s.join("measured/firmware")).expect("rm");
+        support::write_library(&s.join("measured/ps4/firmware/9.00"), older);
     }
     let roots = atlas_generate::roots::of_platform(
-        &s.join("measured"),
+        &s.join("measured/ps4"),
         atlas_format::conventions::REFERENCE,
     )
     .expect("roots");
@@ -221,28 +210,18 @@ fn as_older(doc: &Value) -> Value {
 /// sceImeOpen (the evidence's, ATL-34).
 fn ime_generated(older: Option<&Value>) -> (String, Vec<String>) {
     let s = Scratch::new("ime");
-    std::fs::create_dir_all(s.join("measured")).expect("mkdir");
     std::fs::create_dir_all(s.join("names")).expect("mkdir");
     std::fs::copy(
         atlas_testkit::synthetic("libSceIme.names.yaml"),
         s.join("names/libSceIme.yaml"),
     )
     .expect("copy");
-    std::fs::write(
-        s.join("measured/libSceIme.json"),
-        ime::measured().to_string(),
-    )
-    .expect("write");
+    support::write_library(&s.join("measured/ps4"), &ime::measured());
     if let Some(older) = older {
-        std::fs::create_dir_all(s.join("measured/firmware/9.00")).expect("mkdir");
-        std::fs::write(
-            s.join("measured/firmware/9.00/libSceIme.json"),
-            older.to_string(),
-        )
-        .expect("write");
+        support::write_library(&s.join("measured/ps4/firmware/9.00"), older);
     }
     let roots = atlas_generate::roots::of_platform(
-        &s.join("measured"),
+        &s.join("measured/ps4"),
         atlas_format::conventions::REFERENCE,
     )
     .expect("roots");

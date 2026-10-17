@@ -53,8 +53,10 @@ top of [Project](project.md) says so, and offers **Regenerate measurements**:
 
 ![The measurements' card and its Regenerate measurements](img/digest-note.png)
 
-Regenerate (`atlas-cli measure --all`) makes every file of measured/ again, from the store, and
-counts the files as it goes, in the card, with Cancel. When every file has been made, measured/ is
+Regenerate (`atlas-cli measure --all`) makes again, from the store, every file of measured/ whose
+kind of fact this orbatlas measures with other code (each file records the digest it was made at;
+the rest are kept byte for byte), and counts the files as it goes, in the card, with Cancel. When
+every file has been made or kept, measured/ is
 swapped for the new one, and this orbatlas's measuring digest is recorded in `orbatlas.toml`; the
 card then says the measurements are current. A run that fails leaves measured/ and `orbatlas.toml`
 as they were: the card says why, and Regenerate stays. Outside Project, what opening noticed is a strip with **Open Project**,

@@ -54,7 +54,7 @@ impl Drop for Scratch {
 fn ime(dir: &Path, external: bool) -> Session {
     support::ime::project(dir);
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &dir.join("measured/libSceIme.json"))
+    let session = Session::open(path, &dir.join("measured/ps4/libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone());
     if external {
@@ -86,7 +86,7 @@ fn header(dir: &Path, library: &str) -> String {
     let ps4libdoc = dir.join("external/ps4libdoc");
     let files = atlas_generate::generate::generate_with(
         &dir.join("names"),
-        &dir.join("measured"),
+        &dir.join("measured/ps4"),
         Some(&ps4libdoc),
         Some(&docs()),
         support::tools().headers(),
@@ -176,7 +176,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let kernel = |with_docs: bool| {
         let session = Session::open(
             NamesPath::new(dir.0.join("names/libkernel.yaml")).expect("a names path"),
-            &dir.0.join("measured/libkernel.json"),
+            &dir.0.join("measured/ps4/libkernel"),
         )
         .expect("opens")
         .with_tools(support::tools().clone())
@@ -216,7 +216,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let other = Workbench::new(
         Session::open(
             NamesPath::new(dir.0.join("names/libSceKeyboard.yaml")).expect("a names path"),
-            &dir.0.join("measured/libSceKeyboard.json"),
+            &dir.0.join("measured/ps4/libSceKeyboard"),
         )
         .expect("opens")
         .with_tools(support::tools().clone())
@@ -444,9 +444,8 @@ fn corpus(dir: &Path, id: &str, uses: &[(&str, serde_json::Value)]) {
                 "task": "ABI-28"},
         }},
     });
-    let out = dir.join(format!("measured/callers/{id}"));
-    std::fs::create_dir_all(&out).expect("mkdir");
-    std::fs::write(out.join("libSceIme.json"), doc.to_string()).expect("written");
+    let out = dir.join(format!("measured/ps4/callers/{id}/libSceIme"));
+    write_corpus(&out, &doc);
 }
 
 /// The owner's 2026-10-13 bug: the returns step's evidence counts the callers' use of the result
@@ -476,7 +475,7 @@ fn the_callers_use_of_the_result_is_counted_in_every_corpus() {
         ],
     );
     let path = NamesPath::new(dir.0.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &dir.0.join("measured/libSceIme.json")).expect("opens");
+    let session = Session::open(path, &dir.0.join("measured/ps4/libSceIme")).expect("opens");
     assert!(
         session.record(PANEL_SIZE)["return_use"].is_object(),
         "the overlay lays the first corpus's summary over the record"
@@ -520,9 +519,8 @@ fn the_values_the_result_takes_are_shown_where_each_is_seen() {
     use atlas_api::{Fact, NoValue, Where};
     let dir = Scratch::new("result-values");
     support::ime::project(&dir.0);
-    let file = dir.0.join("measured/libSceIme.json");
-    let mut doc: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
+    let file = dir.0.join("measured/ps4/libSceIme");
+    let mut doc: serde_json::Value = crate::support::ime::read_doc(&file);
     doc["functions"][PANEL_SIZE]["returned_values"] = json!({
         "exits": [
             {"at": "0x2650", "in": "0x2370", "value": "0x1", "signed": 1, "bits": 32,
@@ -535,7 +533,7 @@ fn the_values_the_result_takes_are_shown_where_each_is_seen() {
         ],
         "method": "written for the tests", "assumes": "written for the tests", "task": "ATL-86",
     });
-    std::fs::write(&file, doc.to_string()).expect("written");
+    crate::support::ime::write_doc(&file, &doc);
     let compares = |value: &str, signed: i64| {
         json!({"compared": [{"at": "0x1029", "register": "rax", "bits": 32, "value": value,
             "signed": signed, "offset": "0x0",
@@ -554,9 +552,8 @@ fn the_values_the_result_takes_are_shown_where_each_is_seen() {
                     "assumes": "written for the tests", "task": "ATL-86"},
             }},
         });
-        let out = dir.0.join(format!("measured/callers/{id}"));
-        std::fs::create_dir_all(&out).expect("mkdir");
-        std::fs::write(out.join("libSceIme.json"), doc.to_string()).expect("written");
+        let out = dir.0.join(format!("measured/ps4/callers/{id}/libSceIme"));
+        write_corpus(&out, &doc);
     };
     corpus_with(
         "cusa-01234",
@@ -635,4 +632,19 @@ fn the_values_the_result_takes_are_shown_where_each_is_seen() {
         Fact::ResultValues { sites: 0, ref returned, ref compared, .. }
             if returned.is_empty() && compared.is_empty()
     ));
+}
+
+/// `doc`, what a corpus shows, written as its files into `dir` (decision-26), at a digest no
+/// code makes.
+fn write_corpus(dir: &Path, doc: &serde_json::Value) {
+    let mut doc = doc.clone();
+    doc["schema"] = atlas_format::schema::CALLERS.into();
+    atlas_format::layout::write(
+        dir,
+        &doc,
+        atlas_format::layout::Family::Corpus,
+        &atlas_format::layout::unmeasured,
+        None,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
 }

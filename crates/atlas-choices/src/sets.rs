@@ -193,7 +193,8 @@ pub struct Exports {
 }
 
 impl Exports {
-    /// The functions of each of `libraries`' `measured_dir/<lib>.json`, and `external`'s tables.
+    /// The functions of each of `libraries`' measurement in `measured_dir` (decision-26), and
+    /// `external`'s tables.
     pub fn load(
         measured_dir: &Path,
         libraries: &[String],
@@ -201,11 +202,7 @@ impl Exports {
     ) -> Result<Exports, String> {
         let mut measured: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for library in libraries {
-            let path = measured_dir.join(format!("{library}.json"));
-            let text =
-                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let doc: serde_json::Value =
-                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            let doc = atlas_format::layout::read(measured_dir, library)?;
             for nid in doc["functions"]
                 .as_object()
                 .into_iter()

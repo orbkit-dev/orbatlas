@@ -30,7 +30,7 @@ impl Tree {
             dir.join("names/libSceIme.yaml"),
         )
         .expect("copy");
-        support::ime::write_measured(&dir.join("measured/libSceIme.json"));
+        support::ime::write_measured(&dir.join("measured/ps4/libSceIme"));
         Tree { dir }
     }
 
@@ -40,7 +40,7 @@ impl Tree {
 
     fn session(&self) -> Result<Session, String> {
         let path = NamesPath::new(self.names())?;
-        Session::open(path, &self.dir.join("measured/libSceIme.json"))
+        Session::open(path, &self.dir.join("measured/ps4/libSceIme"))
     }
 }
 
@@ -246,7 +246,7 @@ fn a_names_file_of_another_library_is_refused_before_any_edit() {
     let wrong = tree.dir.join("names/libScePad.yaml");
     std::fs::copy(tree.names(), &wrong).expect("copy");
     let measured: serde_json::Value =
-        serde_json::from_str(&read(&tree.dir.join("measured/libSceIme.json"))).expect("JSON");
+        crate::support::ime::read_doc(&tree.dir.join("measured/ps4/libSceIme"));
     let path = NamesPath::new(&wrong).expect("a names path");
     let refused = Session::from_parts(path, measured.clone(), Some(&read(&wrong)))
         .err()

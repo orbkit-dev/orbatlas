@@ -12,7 +12,7 @@
 //! - `measured`: a measured/ it changes regenerated from the reviewer's store (`measure --all
 //!   --check` over the head), a firmware the store lacks cannot be verified;
 //! - `hardware`: a console run it adds: its klog and record, each its own mask of the user id
-//!   (decision-14), and measured/hardware what `ingest-klog` gives the runs.
+//!   (decision-14), and measured/ps4/hardware what `ingest-klog` gives the runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -134,18 +134,16 @@ fn faults(
         });
     };
     for lib in libraries {
-        let (file, measured) = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
-            (format!("names/{lib}.yaml"), format!("measured/{lib}.json"))
+        let measured = format!("measured/{platform}/{lib}");
+        let file = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
+            format!("names/{lib}.yaml")
         } else {
-            (
-                format!("names/{platform}/{lib}.yaml"),
-                format!("measured/{platform}/{lib}.json"),
-            )
+            format!("names/{platform}/{lib}.yaml")
         };
         if !root.join(&file).is_file() {
             continue;
         }
-        if !root.join(&measured).is_file() {
+        if !atlas_format::layout::is_measured(&root.join(&measured)) {
             put(
                 &file,
                 "library",
@@ -179,11 +177,8 @@ fn faults(
                     continue;
                 }
             };
-            let measured = crate::commands::check::measured_of_annotations(&path).and_then(|m| {
-                std::fs::read_to_string(&m)
-                    .map_err(|e| e.to_string())
-                    .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
-            });
+            let measured = crate::commands::check::measured_of_annotations(&path)
+                .and_then(|m| atlas_format::layout::read_library(&m));
             match measured {
                 Ok(m) => {
                     for x in atlas_choices::annotations::check(&doc, Some(&m)).faults {
@@ -428,10 +423,15 @@ pub(crate) fn generated(
     found(check("generated", Outcome::Pass, said, lines), facts)
 }
 
-/// Whether `path` is measured/'s console part: `hardware/` and `firmware/<fw>/hardware/`, which
-/// `ingest-klog` gives and the `hardware` check holds.
+/// Whether `path` is measured/'s console part: a platform's `hardware/` and
+/// `firmware/<fw>/hardware/`, which `ingest-klog` gives and the `hardware` check holds.
 fn console_part(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix("measured/") else {
+    let Some(rest) = path
+        .strip_prefix("measured/")
+        .and_then(|r| r.split_once('/'))
+        .filter(|(p, _)| atlas_shared::platforms::is_platform(p))
+        .map(|(_, r)| r)
+    else {
         return false;
     };
     rest.starts_with("hardware/")
@@ -718,24 +718,25 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
                 }
             }
             for g in &given {
-                there.remove(&g.rel);
+                // A console's runs are PS4's: measured/ps4/ (decision-26).
+                let rel = format!("{}/{}", atlas_format::conventions::DEFAULT_PLATFORM, g.rel);
+                there.remove(&rel);
                 for f in &g.faults {
                     bad += 1;
-                    lines.push(format!("measured/{}: {f}", g.rel));
+                    lines.push(format!("measured/{rel}: {f}"));
                 }
-                let now = std::fs::read_to_string(head.join("measured").join(&g.rel)).ok();
+                let now = std::fs::read_to_string(head.join("measured").join(&rel)).ok();
                 match now {
                     Some(t) if t == g.text => {}
                     Some(_) => {
                         bad += 1;
                         lines.push(format!(
-                            "measured/{}: not what ingest-klog gives the runs",
-                            g.rel
+                            "measured/{rel}: not what ingest-klog gives the runs"
                         ));
                     }
                     None => {
                         bad += 1;
-                        lines.push(format!("measured/{}: missing; ingest-klog gives it", g.rel));
+                        lines.push(format!("measured/{rel}: missing; ingest-klog gives it"));
                     }
                 }
             }
@@ -770,15 +771,16 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
     found(c, facts)
 }
 
-/// measured/hardware and each measured/firmware/<fw>/hardware of a side, with its path below
-/// measured/.
+/// measured/ps4/hardware and each measured/ps4/firmware/<fw>/hardware of a side, with its path
+/// below measured/: a console's runs are PS4's (decision-26).
 fn hardware_dirs(side: &Path) -> Vec<(std::path::PathBuf, String)> {
-    let measured = side.join("measured");
-    let mut out = vec![(measured.join("hardware"), "hardware".to_string())];
+    let ps4 = atlas_format::conventions::DEFAULT_PLATFORM;
+    let measured = atlas_format::layout::root(&side.join("measured"), ps4);
+    let mut out = vec![(measured.join("hardware"), format!("{ps4}/hardware"))];
     for fw in atlas_format::roots::firmware_dirs(&measured) {
         out.push((
             measured.join("firmware").join(&fw).join("hardware"),
-            format!("firmware/{fw}/hardware"),
+            format!("{ps4}/firmware/{fw}/hardware"),
         ));
     }
     out
@@ -855,11 +857,14 @@ mod tests {
 
     #[test]
     fn measured_s_console_part_is_told_from_the_rest() {
-        assert!(console_part("measured/hardware/libX.json"));
-        assert!(console_part("measured/firmware/9.00/hardware/libX.json"));
+        assert!(console_part("measured/ps4/hardware/libX.json"));
+        assert!(console_part(
+            "measured/ps4/firmware/9.00/hardware/libX.json"
+        ));
         // Control: a library's own file, and another firmware's, are measured/'s static part.
-        assert!(!console_part("measured/libX.json"));
-        assert!(!console_part("measured/firmware/9.00/libX.json"));
+        assert!(!console_part("measured/ps4/libX/core.json"));
+        assert!(!console_part("measured/ps4/firmware/9.00/libX/core.json"));
+        assert!(!console_part("measured/hardware/libX.json"));
         assert!(!console_part("hardware/run.klog"));
     }
 

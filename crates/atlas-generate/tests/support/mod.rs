@@ -245,3 +245,56 @@ pub fn report(
         },
     )
 }
+
+/// `doc`, a library's measurement, written into the platform's root `root` as its directory of
+/// kinds' files (decision-26), at no measuring digest: what a fixture writes in place of
+/// `measured/<lib>.json`.
+pub fn write_library(root: &Path, doc: &serde_json::Value) {
+    let library = doc["library"].as_str().expect("a library");
+    // ps4-abi's recordings name its schema: the model's, as a reader takes it (decision-11).
+    let mut doc = doc.clone();
+    if doc.get("schema").is_none()
+        || atlas_format::schema::accepts(
+            doc["schema"].as_str().unwrap_or(""),
+            atlas_format::schema::MEASURED,
+        )
+    {
+        doc["schema"] = serde_json::json!(atlas_format::schema::MEASURED);
+    }
+    atlas_format::layout::write(
+        &atlas_format::layout::library_dir(root, library),
+        &doc,
+        atlas_format::layout::Family::Library,
+        &atlas_format::layout::unmeasured,
+        None,
+    )
+    .unwrap_or_else(|e| panic!("{library}: {e}"));
+}
+
+/// `doc`, what a caller corpus shows of a library, written into the platform's root `root` as
+/// `callers/<id>/<lib>/`'s files (decision-26), `id` the corpus.
+pub fn write_corpus(root: &Path, id: &str, doc: &serde_json::Value) {
+    let library = doc["library"].as_str().expect("a library");
+    let mut doc = doc.clone();
+    if doc.get("schema").is_none()
+        || atlas_format::schema::accepts(
+            doc["schema"].as_str().unwrap_or(""),
+            atlas_format::schema::CALLERS,
+        )
+    {
+        doc["schema"] = serde_json::json!(atlas_format::schema::CALLERS);
+    }
+    atlas_format::layout::write(
+        &atlas_format::layout::corpus_dir(root, id, library),
+        &doc,
+        atlas_format::layout::Family::Corpus,
+        &atlas_format::layout::unmeasured,
+        None,
+    )
+    .unwrap_or_else(|e| panic!("{id}/{library}: {e}"));
+}
+
+/// The text of a measurement as a fixture holds it, parsed.
+pub fn parsed(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).expect("a measurement's JSON")
+}

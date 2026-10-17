@@ -26,14 +26,13 @@ fn external() -> PathBuf {
 
 /// A caller corpus of libSceIme written for the test, of `id`, against the image of
 /// libSceIme's measurement (tests/ime), calling nothing measured.
-fn corpus(id: &str) -> String {
+fn corpus(id: &str) -> Value {
     let sha = ime::measured()["image"]["sha256"].clone();
     json!({"library": "libSceIme", "callee": {"firmware": "11.00", "image_sha256": sha,
-                      "measured": "measured/libSceIme.json"},
+                      "measured": "measured/ps4/libSceIme/"},
            "corpus": {"id": id, "images": 1,
                       "name": format!("a corpus written for the tests ({id})")},
            "functions": {}})
-    .to_string()
 }
 
 fn write(to: &Path, text: &str) {
@@ -114,15 +113,12 @@ fn copy(from: &Path, to: &Path) {
     std::fs::copy(from, to).expect("copy");
 }
 
-/// A root of the same inner shape as `measured/`: the library, its corpora and a console file.
-fn plant_root(at: &Path, variant: &str) {
-    std::fs::create_dir_all(at).expect("mkdir");
-    std::fs::write(at.join("libSceIme.json"), variant).expect("write");
+/// A root of the same inner shape as `measured/<platform>/`: the library, its corpora and a
+/// console file.
+fn plant_root(at: &Path, variant: &Value) {
+    support::write_library(at, variant);
     for id in ["npxs", "cusa-00002"] {
-        write(
-            &at.join(format!("callers/{id}/libSceIme.json")),
-            &corpus(id),
-        );
+        support::write_corpus(at, id, &corpus(id));
     }
     write(
         &at.join("hardware/libSceImeDialog.json"),
@@ -136,16 +132,10 @@ fn plant_root(at: &Path, variant: &str) {
 #[test]
 fn a_nested_root_changes_nothing_a_single_root_reader_outputs() {
     let scratch = Scratch::new("nested");
-    let (measured, names) = (scratch.0.join("measured"), scratch.0.join("names"));
-    write(
-        &measured.join("libSceIme.json"),
-        &serde_json::to_string_pretty(&ime::measured()).expect("JSON"),
-    );
+    let (measured, names) = (scratch.0.join("measured/ps4"), scratch.0.join("names"));
+    support::write_library(&measured, &ime::measured());
     for id in ["npxs", "cusa-00001", "cusa-00002"] {
-        write(
-            &measured.join(format!("callers/{id}/libSceIme.json")),
-            &corpus(id),
-        );
+        support::write_corpus(&measured, id, &corpus(id));
     }
     copy(
         &atlas_testkit::synthetic("libSceIme.names.yaml"),
@@ -158,32 +148,33 @@ fn a_nested_root_changes_nothing_a_single_root_reader_outputs() {
     );
 
     // The variant differs from the reference in a fact every reader shows: the image's sha256.
-    let text = std::fs::read_to_string(measured.join("libSceIme.json")).expect("read");
-    let doc: Value = serde_json::from_str(&text).expect("JSON");
-    let sha = doc["image"]["sha256"]
-        .as_str()
-        .expect("a sha256")
-        .to_string();
-    let variant = text.replace(&sha, &"0".repeat(64));
-    assert_ne!(text, variant, "the variant differs");
-    for name in atlas_generate::roots::NESTED {
-        let at = match *name {
+    let mut variant = ime::measured();
+    variant["image"]["sha256"] = json!("0".repeat(64));
+    assert_ne!(ime::measured(), variant, "the variant differs");
+    // Each nested root, and another platform's root beside this one (decision-26).
+    let mut planted: Vec<PathBuf> = atlas_generate::roots::NESTED
+        .iter()
+        .map(|name| match *name {
             "firmware" => measured.join("firmware/9.00"),
             other => measured.join(other),
-        };
-        plant_root(&at, &variant);
+        })
+        .collect();
+    planted.push(scratch.0.join("measured/ps5"));
+    for at in &planted {
+        plant_root(at, &variant);
+        // And a library the reference root does not have.
+        let mut twin = variant.clone();
+        twin["library"] = json!("libSceTwin");
+        support::write_library(at, &twin);
     }
-    // And a library the reference root does not have, in each nested root.
-    std::fs::write(measured.join("firmware/9.00/libSceTwin.json"), &variant).expect("write");
-    std::fs::write(measured.join("ps5/libSceTwin.json"), &variant).expect("write");
     assert_eq!(before, outputs(&measured, &names));
 
     // The control: the same file where a single-root reader reads it changes what it outputs.
-    std::fs::write(measured.join("libSceIme.json"), &variant).expect("write");
+    support::write_library(&measured, &variant);
     let after = outputs(&measured, &names);
     assert_ne!(
         before, after,
-        "the variant at measured/libSceIme.json is read"
+        "the variant at measured/ps4/libSceIme/ is read"
     );
     assert!(after.contains(&"0".repeat(64)));
 }

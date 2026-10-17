@@ -52,7 +52,7 @@ impl Drop for Scratch {
 fn ime(dir: &Path) -> Session {
     support::ime::project(dir);
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    Session::open(path, &dir.join("measured/libSceIme.json"))
+    Session::open(path, &dir.join("measured/ps4/libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone())
 }
@@ -69,7 +69,7 @@ fn ime_filler(dir: &Path) -> Session {
     .expect("write");
     s = Session::open(
         NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path"),
-        &dir.join("measured/libSceIme.json"),
+        &dir.join("measured/ps4/libSceIme"),
     )
     .expect("opens")
     .with_tools(support::tools().clone());
@@ -884,7 +884,7 @@ fn a_consoles_size_and_read_floor_are_given_beside_the_images() {
     for line in [
         "extent   24 B · write extent of the accesses above (ABI-1)",
         "console  72 B exact · console, two fills",
-        "measured/hardware/libkernel.json, console run(s) run-a",
+        "measured/ps4/hardware/libkernel.json, console run(s) run-a",
         "≤ image 24 B, a floor, within the console's 72 B",
         "≥ 48 B read on a console (ABI-9): a floor on reads",
         "≤ reads within the console's exact 72 B",

@@ -413,11 +413,15 @@ fn todays_names_files_pass_unchanged_against_one_root_and_two() {
     let mut seen = 0;
     for (path, text) in atlas_testkit::reference::texts(&paths) {
         let library = path.trim_start_matches("names/").trim_end_matches(".yaml");
-        let Some(measured) = atlas_testkit::reference::file(&format!("measured/{library}.json"))
-        else {
+        // names/<lib>.yaml is PS4's, measured/ps4/<lib>/ its measurement (decision-26).
+        let (platform, lib) = library.split_once('/').unwrap_or(("ps4", library));
+        let root = atlas_testkit::reference::root()
+            .join("measured")
+            .join(platform);
+        if !atlas_format::layout::has_library(&root, lib) {
             continue;
-        };
-        let measured: Value = serde_json::from_slice(&measured).expect("JSON");
+        }
+        let measured: Value = atlas_format::layout::read(&root, lib).expect("assembles");
         seen += 1;
         assert_eq!(
             not_unchanged(&text, &measured),

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Caller corpora beyond the system modules, each in its own file (ps4-abi decision-10, ABI-25):
-//! `measured/callers/<id>/<lib>.json`, schema `ps4-abi-callers/2`.
+//! `measured/<platform>/callers/<id>/<lib>/`, its kinds' files (decision-26).
 //!
-//! The callee is measured once, in `measured/<lib>.json`, with the system modules as its callers.
+//! The callee is measured once, in `measured/<platform>/<lib>/`, with the system modules as its callers.
 //! Another corpus adds only what its own callers show: call sites, ceilings, register writers and
 //! caller writes, computed from it alone. The file is never merged into another; the names checker
 //! and the generator read it beside the others.
@@ -58,7 +58,8 @@ pub struct Request<'a> {
     pub budget: Option<u64>,
 }
 
-/// `measured/callers/<id>/<lib>.json` for the callee measured in `measured`.
+/// What corpus `request.id` shows of the callee measured in `measured`: the document of
+/// `measured/<platform>/callers/<id>/<lib>/`'s files.
 pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
     let id = request.id;
     if !valid_corpus_id(id) {
@@ -81,12 +82,9 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
             request.corpus.platform.name()
         ));
     }
-    // Where the callee's file lies: measured/ for PS4, measured/<platform>/ for another.
-    let callee_file = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
-        format!("measured/{library}.json")
-    } else {
-        format!("measured/{platform}/{library}.json")
-    };
+    // Where the callee's files lie: measured/<platform>/<library>/, PS4's like any other's
+    // (decision-26).
+    let callee_file = format!("measured/{platform}/{library}/");
     let mut functions = Map::new();
     for (nid, record) in measured["functions"].as_object().into_iter().flatten() {
         // Only what the caller facts read of the callee: its floors, for a ceiling below one and
@@ -202,7 +200,12 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
             "image_sha256": measured["image"]["sha256"],
             "firmware": measured["image"]["firmware"],
         },
-        "tools": [{"name": "orbatlas", "revision": format!("sha256:{}", crate::ingest::MEASURING_DIGEST)}],
+        "tools": [{"name": "orbatlas", "revision": format!(
+            "sha256:{}",
+            atlas_format::layout::combined(&crate::ingest::digests(
+                atlas_format::layout::Family::Corpus
+            ))
+        )}],
         "budget": base.budget,
         "functions": kept,
         "structures": structures,

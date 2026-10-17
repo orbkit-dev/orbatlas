@@ -468,9 +468,15 @@ impl Workbench {
         let (from_chip, doc) = match prototype {
             Some(Prototype::Ours { from, .. }) => (
                 match from {
-                    FactFrom::Measured => format!("measured/{library}.json (decision-14)"),
+                    FactFrom::Measured => format!(
+                        "measured/{}/{library}/ (decision-14)",
+                        self.session.selection().platform
+                    ),
                     FactFrom::NamedMeasured { .. } => {
-                        format!("names/{library}.yaml · measured/{library}.json (decision-14)")
+                        format!(
+                            "names/{library}.yaml · measured/{}/{library}/ (decision-14)",
+                            self.session.selection().platform
+                        )
                     }
                     // ATL-39: a person's prototype of an unexported function, this image only.
                     FactFrom::Annotations => self.session.annotations_path(&image).map_or_else(

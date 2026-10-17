@@ -243,8 +243,9 @@ fn a_measured_file_changed_by_hand_does_not_reproduce_and_one_made_again_does() 
         "{}",
         said(&r, "measured")
     );
+    // A file changed by hand is at no digest this orbatlas makes it at (decision-26): stale.
     assert!(
-        said(&r, "measured").contains("measured/libSceTiny.json: not what its inputs give now"),
+        said(&r, "measured").contains("measured/ps4/libSceTiny/core.json: stale: made at digest"),
         "{}",
         said(&r, "measured")
     );

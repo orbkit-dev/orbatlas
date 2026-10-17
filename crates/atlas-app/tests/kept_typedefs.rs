@@ -24,16 +24,13 @@ use serde_json::Value;
 fn no_names_prototype_is_lost_by_keeping_typedef_names() {
     let root = support::root();
     let (mut sent, mut kept) = (0, 0);
-    for library in atlas_generate::generate::measured_libraries(&root.join("measured")) {
+    for library in atlas_generate::generate::measured_libraries(&root.join("measured/ps4")) {
         let Ok(text) = std::fs::read_to_string(root.join(format!("names/{library}.yaml"))) else {
             continue;
         };
         let doc = atlas_choices::names::read(&text).expect("a names file reads");
-        let measured: Value = serde_json::from_str(
-            &std::fs::read_to_string(root.join(format!("measured/{library}.json")))
-                .expect("its measurement"),
-        )
-        .expect("JSON");
+        let measured: Value =
+            crate::support::ime::read_doc(&root.join(format!("measured/ps4/{library}")));
         let structs: BTreeSet<String> = doc
             .get("structures")
             .and_then(Value::as_array)

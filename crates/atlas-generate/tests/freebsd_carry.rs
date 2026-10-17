@@ -149,7 +149,7 @@ struct Inputs {
 
 fn inputs() -> Inputs {
     let roots = atlas_generate::roots::of_platform(
-        &root().join("measured"),
+        &root().join("measured/ps4"),
         atlas_format::conventions::REFERENCE,
     )
     .expect("the roots");

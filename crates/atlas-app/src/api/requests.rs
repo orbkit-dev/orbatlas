@@ -884,7 +884,7 @@ impl App {
             source: Source::Measurement {
                 fact: format!(
                     "the lea at {} last writes rax before its return: it returns {:#x}, where \
-                     {} is laid (measured/{lib}.json structures.{layout}, decision-18)",
+                     {} is laid (measured: {lib}/structures.json structures.{layout}, decision-18)",
                     m.at, m.address, m.name
                 ),
             },

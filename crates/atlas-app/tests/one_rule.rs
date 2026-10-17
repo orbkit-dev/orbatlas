@@ -22,11 +22,8 @@ fn root() -> PathBuf {
 
 /// `library`'s measurement, its corpora and its console run, as the CLI reads them.
 fn inputs(library: &str) -> (Value, Vec<Value>, Option<Value>) {
-    let measured_dir = root().join("measured");
-    let measured: Value = serde_json::from_str(
-        &std::fs::read_to_string(measured_dir.join(format!("{library}.json"))).expect("measured"),
-    )
-    .expect("JSON");
+    let measured_dir = root().join("measured/ps4");
+    let measured: Value = crate::support::ime::read_doc(&measured_dir.join(library));
     let corpora = atlas_generate::inputs::read_corpora(&measured_dir, library).expect("corpora");
     let hardware = progress::hardware(&measured_dir, library).expect("hardware");
     (measured, corpora, hardware)
@@ -76,14 +73,14 @@ fn cli_report(library: &str, names: &serde_json::Map<String, Value>) -> names::R
 fn the_session_groups_and_refuses_as_the_cli_does() {
     let libraries: Vec<String> = atlas_generate::generate::libraries(&root().join("names"))
         .into_iter()
-        .filter(|l| root().join(format!("measured/{l}.json")).is_file())
+        .filter(|l| root().join(format!("measured/ps4/{l}/core.json")).is_file())
         .collect();
     assert!(!libraries.is_empty(), "no names file is measured");
     let mut all = Vec::new();
     for library in &libraries {
         let path =
             NamesPath::new(root().join(format!("names/{library}.yaml"))).expect("a names path");
-        let mut session = Session::open(path, &root().join(format!("measured/{library}.json")))
+        let mut session = Session::open(path, &root().join(format!("measured/ps4/{library}")))
             .expect("opens")
             .with_tools(support::tools().clone());
         let judge = |session: &Session| {

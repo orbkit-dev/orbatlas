@@ -349,9 +349,9 @@ fn a_call_of_an_import_is_followed_into_the_projects_library(app: &App) {
 fn a_site_left_out_is_listed_with_why(dir: &Path) {
     let measured = dir
         .join(tiny::REPO)
-        .join(format!("measured/{}.json", tiny::TINY));
-    let text = std::fs::read_to_string(&measured).expect("tiny's measurement");
-    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        .join(format!("measured/ps4/{}", tiny::TINY));
+    let mut doc: serde_json::Value = crate::support::ime::read_doc(&measured);
+    let original = doc.clone();
     let nid = atlas_shared::nid(tiny::TINY_PAGE);
     let callers = doc["functions"][&nid]["callers"]
         .as_array_mut()
@@ -364,7 +364,7 @@ fn a_site_left_out_is_listed_with_why(dir: &Path) {
         .expect("a sha256")
         .to_string();
     // The control first: the record taken away, nothing planted.
-    std::fs::write(&measured, serde_json::to_string_pretty(&doc).expect("JSON")).expect("written");
+    crate::support::ime::write_doc(&measured, &doc);
     let site_of = |s: &CallSites| {
         of(s, &SiteSource::Libraries)
             .iter()
@@ -395,7 +395,7 @@ fn a_site_left_out_is_listed_with_why(dir: &Path) {
              "excluded_sites": []},
         ],
     });
-    std::fs::write(&measured, serde_json::to_string_pretty(&doc).expect("JSON")).expect("written");
+    crate::support::ime::write_doc(&measured, &doc);
     let app = tiny::open(dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
     let s = sites(&app, tiny::TINY_PAGE);
     assert_eq!(
@@ -410,7 +410,7 @@ fn a_site_left_out_is_listed_with_why(dir: &Path) {
     assert_eq!(1, libraries.not_run.len(), "{:?}", libraries.not_run);
     assert_eq!("libSceTinyOther.sprx", libraries.not_run[0].image);
     assert_eq!(2, libraries.not_run[0].nowhere);
-    std::fs::write(&measured, text).expect("put back");
+    crate::support::ime::write_doc(&measured, &original);
 }
 
 #[test]
@@ -575,7 +575,7 @@ fn check_with(dir: &Path, source: serde_json::Value, store: bool) -> (i32, Strin
     let check = atlas_app::commands::check::Check {
         positional: vec![
             path.display().to_string(),
-            repo.join(format!("measured/{}.json", tiny::TINY))
+            repo.join(format!("measured/ps4/{}", tiny::TINY))
                 .display()
                 .to_string(),
         ],

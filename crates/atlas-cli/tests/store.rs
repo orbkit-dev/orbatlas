@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ATL-5.11 on the owner's store: atlas-cli's `measure` gives the reference's (orbdata's)
-//! measured/libSceRandom.json byte for byte, and `store verify` and `list` read the store as
+//! measured/ps4/libSceRandom/ byte for byte, file by file, and `store verify` and `list` read the store as
 //! ps4-abi's did. The store is read only. ATL-11 (ATL-5.7's parity, which was atlas-measure's
 //! tests/parity.rs): `measure --all --check`, in the project the reference commits, finds every
 //! file of its measured/ what the store gives, but for two planted differences. With a warm sweep
-//! cache (`$ORBATLAS_SWEEP_CACHE`, default `~/.cache/ps4-abi-sweep`, keyed by the measuring digest)
-//! that takes half a minute in release; cold, about 45 minutes. decision-22: the project is orbdata's
-//! HEAD, and HEAD's measured/ is held to this orbatlas's measuring digest here too (no store read),
-//! since both go red after a change of the measuring code until orbdata is regenerated.
+//! cache (`$ORBATLAS_SWEEP_CACHE`, default `~/.cache/ps4-abi-sweep`, keyed by the digest of what the
+//! sweep reaches) that takes under a minute in release; cold, over an hour. decision-22: the project
+//! is orbdata's HEAD, and every file of HEAD's measured/ is held to this orbatlas's digest of its kind
+//! here too (no store read, decision-26), since both go red after a change of the measuring code
+//! until orbdata is regenerated.
 //!
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them with
 //! `$ORBATLAS_STORE` set; without it they fail, never skip.
@@ -42,10 +43,18 @@ fn measure_gives_the_references_measured_file_from_the_store() {
         image,
         "--library",
         "libSceRandom",
-        "--stdout",
+        "--out",
     ];
+    let s = support::Scratch::new("measure-one");
+    let (with, without) = (s.join("with"), s.join("without"));
     let mut args = base.to_vec();
-    args.extend(["--callers", lib, "--callers-name", CALLERS_NAME]);
+    args.extend([
+        with.to_str().unwrap(),
+        "--callers",
+        lib,
+        "--callers-name",
+        CALLERS_NAME,
+    ]);
     let o = cli(&args);
     assert_eq!(
         Some(0),
@@ -53,17 +62,32 @@ fn measure_gives_the_references_measured_file_from_the_store() {
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );
-    let ours = String::from_utf8(o.stdout).expect("UTF-8");
-    let theirs = support::committed("measured/libSceRandom.json");
-    assert!(
-        ours == theirs,
-        "measured/libSceRandom.json is not the reference's"
+    // decision-26: each kind's file, byte for byte the reference's.
+    let kinds = ["core", "gates", "globals", "structures", "values"];
+    let differing = |dir: &Path| -> Vec<&str> {
+        kinds
+            .iter()
+            .copied()
+            .filter(|k| {
+                std::fs::read_to_string(dir.join(format!("{k}.json"))).ok()
+                    != Some(support::committed(&format!(
+                        "measured/ps4/libSceRandom/{k}.json"
+                    )))
+            })
+            .collect()
+    };
+    assert_eq!(
+        differing(&with),
+        Vec::<&str>::new(),
+        "measured/ps4/libSceRandom/ is not the reference's"
     );
-    // The control: without the system modules as callers there are no ceilings, and the file is
+    // The control: without the system modules as callers there are no ceilings, and core.json is
     // not the reference's.
-    let o = cli(&base);
+    let mut args = base.to_vec();
+    args.push(without.to_str().unwrap());
+    let o = cli(&args);
     assert_eq!(Some(0), o.status.code());
-    assert!(String::from_utf8_lossy(&o.stdout) != theirs);
+    assert!(differing(&without).contains(&"core"));
 }
 
 #[test]
@@ -93,55 +117,35 @@ fn store_verify_and_list_read_the_owners_store() {
     assert_eq!(Some(1), o.status.code());
 }
 
-/// What is wrong with the project at `dir` for this orbatlas's measuring digest (`digest`): its
-/// orbatlas.toml naming another, and each file directly under measured/ that does not name
-/// orbatlas's schema and the digest among its tools.
+/// What is wrong with the project at `dir` for this orbatlas's measuring digest (`digest`, every
+/// kind's together): its orbatlas.toml naming another, and each file of a library's or a corpus's
+/// directory under measured/ whose digest is not this orbatlas's of its kind (decision-26).
 fn not_at_the_digest(dir: &Path, digest: &str) -> Vec<String> {
     let mut wrong = Vec::new();
     let file = std::fs::read_to_string(dir.join("orbatlas.toml")).expect("orbatlas.toml");
     if !file.contains(&format!("measuring_digest = \"{digest}\"")) {
         wrong.push("orbatlas.toml: another measuring digest".to_string());
     }
-    let mut seen = 0;
-    let mut files: Vec<_> = std::fs::read_dir(dir.join("measured"))
-        .expect("measured/")
+    let measured = dir.join("measured");
+    wrong.extend(atlas_app::commands::in_project::stale_files(&measured));
+    let libraries = std::fs::read_dir(measured.join("ps4"))
+        .expect("measured/ps4/")
         .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .collect();
-    files.sort();
-    for path in files {
-        seen += 1;
-        let doc: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
-        let revisions: Vec<&str> = doc["tools"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|t| t["revision"].as_str())
-            .collect();
-        if doc["schema"] != "orbatlas/1"
-            || !revisions.contains(&format!("sha256:{digest}").as_str())
-        {
-            wrong.push(format!(
-                "{}: {} {revisions:?}",
-                path.display(),
-                doc["schema"]
-            ));
-        }
-    }
-    if seen < 20 {
-        wrong.push(format!("{seen} measured file(s)"));
+        .filter(|e| e.path().join("core.json").is_file())
+        .count();
+    if libraries < 20 {
+        wrong.push(format!("{libraries} measured librarie(s)"));
     }
     wrong
 }
 
-/// decision-22: on orbdata's HEAD, measured/ is at this orbatlas's measuring digest, and its project
-/// file names it. ⚠ Red on purpose after a change of the measuring code, until orbdata's measured/
-/// is regenerated at the new digest (`atlas-cli measure --all`): so it runs with the store tests,
-/// beside `measure --all --check`, and `cargo xtask test` stays green on main meanwhile. It reads
-/// no store. The control, a planted broken copy of HEAD's project: one measured file at another
-/// digest, and orbatlas.toml naming another, are each refused.
+/// decision-22, decision-26: on orbdata's HEAD, every file of measured/ is at this orbatlas's digest
+/// of its kind, and its project file names them together. ⚠ Red on purpose after a change of the
+/// measuring code, until orbdata's measured/ is regenerated (`atlas-cli measure --all`, which makes
+/// the stale kinds' files again): so it runs with the store tests, beside `measure --all --check`,
+/// and `cargo xtask test` stays green on main meanwhile. It reads no store. The control, a planted
+/// broken copy of HEAD's project: one file at another digest, and orbatlas.toml naming another, are
+/// each refused.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn heads_measured_is_at_this_orbatlass_measuring_digest() {
@@ -151,10 +155,9 @@ fn heads_measured_is_at_this_orbatlass_measuring_digest() {
         Vec::<String>::new()
     );
     let s = support::Scratch::project("digest-control");
-    let file = s.join("measured/libSceRandom.json");
-    let text = std::fs::read_to_string(&file).expect("measured/libSceRandom.json");
-    let zeros = format!("sha256:{}", "0".repeat(64));
-    let planted = text.replace(&format!("sha256:{digest}"), &zeros);
+    let file = s.join("measured/ps4/libSceRandom/values.json");
+    let text = std::fs::read_to_string(&file).expect("measured/ps4/libSceRandom/values.json");
+    let planted = zeroed_digest(&text);
     assert_ne!(planted, text, "the plant took");
     std::fs::write(&file, planted).expect("planted");
     let toml = s.join("orbatlas.toml");
@@ -163,7 +166,13 @@ fn heads_measured_is_at_this_orbatlass_measuring_digest() {
     let wrong = not_at_the_digest(&s.0, &digest);
     assert_eq!(wrong.len(), 2, "{wrong:#?}");
     assert!(wrong[0].starts_with("orbatlas.toml"), "{wrong:#?}");
-    assert!(wrong[1].contains("libSceRandom.json"), "{wrong:#?}");
+    assert_eq!(wrong[1], "ps4/libSceRandom/values.json", "{wrong:#?}");
+}
+
+/// `text`, a kind's file, with the digest it records made zeros.
+fn zeroed_digest(text: &str) -> String {
+    let at = text.find("\n  \"digest\": \"").expect("a digest") + "\n  \"digest\": \"".len();
+    format!("{}{}{}", &text[..at], "0".repeat(64), &text[at + 64..])
 }
 
 /// Every file below `dir` with its bytes, relative.
@@ -193,14 +202,17 @@ fn measure_all_finds_the_references_measured_what_the_store_gives() {
     let measured = s.join("measured");
     let mut committed = Vec::new();
     tree(&measured, &measured, &mut committed);
-    // The controls, planted: a byte of one file changed, and a file nothing
-    // gives. Every other file must be what the store gives.
-    let changed = measured.join("callers/npxs/libSceRandom.json");
+    // The controls, planted: a byte of one file changed, a file nothing gives, and a file whose
+    // digest is not this orbatlas's (decision-26). Every other file must be what the store gives.
+    let changed = measured.join("ps4/callers/npxs/libSceRandom/core.json");
     let text = std::fs::read_to_string(&changed).expect("read");
     let planted = text.replacen("\"functions\"", "\"function\"", 1);
     assert_ne!(planted, text);
     std::fs::write(&changed, planted).expect("planted");
-    std::fs::write(measured.join("hardware/planted.json"), "{}").expect("planted");
+    std::fs::write(measured.join("ps4/hardware/planted.json"), "{}").expect("planted");
+    let stale = measured.join("ps4/libSceRandom/globals.json");
+    let text = std::fs::read_to_string(&stale).expect("read");
+    std::fs::write(&stale, zeroed_digest(&text)).expect("planted");
     let mut before = Vec::new();
     tree(&measured, &measured, &mut before);
 
@@ -216,19 +228,25 @@ fn measure_all_finds_the_references_measured_what_the_store_gives() {
         .filter(|l| l.starts_with('/') || l.starts_with("FAILED") || l.starts_with("Error"))
         .collect();
     assert_eq!(Some(1), o.status.code(), "{said:?}");
-    assert_eq!(2, said.len(), "{said:#?}");
+    assert_eq!(3, said.len(), "{said:#?}");
     assert!(
-        said.iter().any(|l| l
-            .ends_with("measured/callers/npxs/libSceRandom.json: not what its inputs give now")),
+        said.iter().any(|l| l.ends_with(
+            "measured/ps4/callers/npxs/libSceRandom/core.json: not what its inputs give now"
+        )),
         "{said:#?}"
     );
     assert!(
         said.iter().any(|l| l.ends_with(
-            "measured/hardware/planted.json: nothing measure --all regenerates gives this file"
+            "measured/ps4/hardware/planted.json: nothing measure --all regenerates gives this file"
         )),
         "{said:#?}"
     );
-    assert!(err.contains("2 difference(s) or failure(s)"), "{err}");
+    assert!(
+        said.iter().any(|l| l.contains("measured/ps4/libSceRandom/globals.json: stale: made at \
+                                       digest 0000000000000000000000000000000000000000000000000000000000000000")),
+        "{said:#?}"
+    );
+    assert!(err.contains("3 difference(s) or failure(s)"), "{err}");
     // --check wrote nothing.
     let mut after = Vec::new();
     tree(&measured, &measured, &mut after);
@@ -274,7 +292,7 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
 fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
     let s = support::Scratch::project("external");
     for (dir, line) in [
-        ("measured/hardware", &["ingest-klog", "--check"][..]),
+        ("measured/ps4/hardware", &["ingest-klog", "--check"][..]),
         ("external/freebsd-man", &["external-freebsd-man", "--check"]),
     ] {
         let o = cli_in(&s.0, line);
@@ -295,7 +313,7 @@ fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
         std::fs::remove_file(&planted).expect("removed");
     }
     // Written, ingest-klog gives the files back unchanged.
-    let hardware: Vec<PathBuf> = files_in(&s.join("measured/hardware"))
+    let hardware: Vec<PathBuf> = files_in(&s.join("measured/ps4/hardware"))
         .into_iter()
         .filter(|f| f.extension().is_some_and(|e| e == "json"))
         .collect();
@@ -309,7 +327,10 @@ fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
         .iter()
         .map(|f| std::fs::read(f).expect("read"))
         .collect();
-    assert!(before == after, "ingest-klog changed measured/hardware/");
+    assert!(
+        before == after,
+        "ingest-klog changed measured/ps4/hardware/"
+    );
     for f in &hardware {
         let text = std::fs::read_to_string(f).expect("read");
         assert!(
@@ -366,17 +387,21 @@ fn ps5_libraries_measure_from_the_store_into_measured_ps5() {
     let s = support::Scratch::project("measure-ps5");
     let toml = s.join("orbatlas.toml");
     let text = std::fs::read_to_string(&toml).expect("orbatlas.toml");
-    let added = text.replacen(
-        "needs = [\"ps4/firmware/11.00\"",
-        "needs = [\"ps4/firmware/11.00\", \"ps5/firmware/7.00\"",
-        1,
-    );
-    assert_ne!(added, text, "{text}");
-    std::fs::write(&toml, added).expect("written");
+    // The reference may need PS5's dump already; where it does not, it is added.
+    if !text.contains("\"ps5/firmware/7.00\"") {
+        let added = text.replacen(
+            "needs = [\"ps4/firmware/11.00\"",
+            "needs = [\"ps4/firmware/11.00\", \"ps5/firmware/7.00\"",
+            1,
+        );
+        assert_ne!(added, text, "{text}");
+        std::fs::write(&toml, added).expect("written");
+    }
     let mut ps4_before = Vec::new();
     tree(&s.join("measured"), &s.join("measured"), &mut ps4_before);
+    // A library's directory, its files assembled (decision-26).
     let read = |rel: &str| -> serde_json::Value {
-        serde_json::from_str(&std::fs::read_to_string(s.join(rel)).expect("read")).expect("JSON")
+        atlas_app::commands::in_project::read_measured(&s.join(rel)).expect("assembles")
     };
     for library in [
         "libkernel",
@@ -393,10 +418,10 @@ fn ps5_libraries_measure_from_the_store_into_measured_ps5() {
             .output()
             .expect("the binary runs");
         assert_eq!(Some(0), o.status.code(), "{library}: {}", err(&o));
-        let doc = read(&format!("measured/ps5/{library}.json"));
+        let doc = read(&format!("measured/ps5/{library}"));
         assert_eq!(doc["image"]["platform"], "ps5", "{library}");
         assert_eq!(doc["image"]["firmware"], "7.00", "{library}");
-        let file = s.join(format!("measured/ps5/{library}.json"));
+        let file = s.join(format!("measured/ps5/{library}"));
         let v = cli(&["validate", "--measured", file.to_str().expect("UTF-8")]);
         assert_eq!(Some(0), v.status.code(), "{library}: {}", err(&v));
         let functions = doc["functions"].as_object().expect("functions");
@@ -415,13 +440,14 @@ fn ps5_libraries_measure_from_the_store_into_measured_ps5() {
     }
     let mut ps4_after = Vec::new();
     tree(&s.join("measured"), &s.join("measured"), &mut ps4_after);
+    ps4_before.retain(|(rel, _)| !rel.starts_with("ps5/"));
     ps4_after.retain(|(rel, _)| !rel.starts_with("ps5/"));
     assert!(ps4_before == ps4_after, "PS4's measured/ changed");
 
     // PS5's libkernel beside PS4's, on the NIDs both export.
     let (four, five) = (
-        read("measured/libkernel.json"),
-        read("measured/ps5/libkernel.json"),
+        read("measured/ps4/libkernel"),
+        read("measured/ps5/libkernel"),
     );
     let (f4, f5) = (
         four["functions"].as_object().expect("PS4's"),

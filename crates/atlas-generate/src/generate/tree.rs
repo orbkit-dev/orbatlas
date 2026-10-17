@@ -10,21 +10,16 @@ pub fn libraries<'n>(names: impl Into<NamesDir<'n>>) -> Vec<String> {
     names.into().libraries()
 }
 
-/// The libraries measured in `measured_dir`, by their files there, sorted: with a names file or
-/// without, each may have declarations from its measurement alone (ps4-abi decision-14).
+/// The libraries measured in `measured_dir`, a platform's root, by their directories there
+/// (decision-26), sorted: with a names file or without, each may have declarations from its
+/// measurement alone (ps4-abi decision-14).
 pub fn measured_libraries(measured_dir: &std::path::Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(measured_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().is_file())
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".json").map(str::to_string)
-        })
-        .collect();
-    out.sort();
-    out
+    atlas_format::layout::libraries(measured_dir)
+}
+
+/// How a header and a refusal name `library`'s measurement in its root: its directory, `<lib>/`.
+pub fn library_file(library: &str) -> String {
+    format!("{library}/")
 }
 
 /// The last component of `dir`, then `file`: how a header names its inputs, the same on every
@@ -67,18 +62,11 @@ pub fn generate<'n>(
     generate_with(names_dir, measured_dir, None, None, headers, wanted)
 }
 
-/// `library`'s image measurement, `<measured_dir>/<library>.json`, as read: nothing laid over it.
+/// `library`'s image measurement, its files in `<measured_dir>/<library>/` assembled
+/// (decision-26): nothing laid over it.
 pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value, Refused> {
-    let measured_file = format!("{library}.json");
-    let measured_text =
-        std::fs::read_to_string(measured_dir.join(&measured_file)).or_else(|e| {
-            refuse(format!(
-                "{}: {e}",
-                measured_dir.join(&measured_file).display()
-            ))
-        })?;
-    let doc: Value = serde_json::from_str(&measured_text)
-        .or_else(|e| refuse(format!("{}: {e}", shown(measured_dir, &measured_file))))?;
+    let measured_file = library_file(library);
+    let doc = atlas_format::layout::read(measured_dir, library).map_err(Refused)?;
     // A record that does not read as its model generates nothing, rather than reading as an empty
     // record that establishes nothing (ATL-7.5).
     let unreadable = atlas_format::measured::unreadable(&doc);
@@ -100,7 +88,7 @@ pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value,
 /// (ps4-abi decision-10) and a console's measurements (ps4-abi decision-9) laid over it, or refused where they
 /// disagree.
 pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Value, Refused> {
-    let measured_file = format!("{library}.json");
+    let measured_file = library_file(library);
     let measured = image_for(measured_dir, library)?;
     // decision-20: a root holds one platform's measurements; an image of another is in the wrong
     // root, and its header would be written into the other's tree.
@@ -139,7 +127,7 @@ pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Val
     let measured = atlas_choices::measured::corpus_overlay(&measured, &corpora);
     // A console's measurements of this library, beside the image's (ps4-abi decision-9). Where the two
     // disagree nothing is generated; where they agree the console's exact size is used.
-    let hardware_file = format!("hardware/{measured_file}");
+    let hardware_file = format!("hardware/{library}.json");
     match std::fs::read_to_string(measured_dir.join(&hardware_file)) {
         Ok(text) => {
             let hardware: Value = serde_json::from_str(&text)
@@ -194,7 +182,7 @@ pub fn generate_with<'n>(
     };
     for library in wanted {
         let measured = measured_for(measured_dir, library)?;
-        let shown_measured = shown(measured_dir, &format!("{library}.json"));
+        let shown_measured = shown(measured_dir, &library_file(library));
         generate_library(&mut out, &tree, library, &measured, &shown_measured, &[])?;
     }
     Ok(out)
@@ -226,7 +214,7 @@ pub fn measured_roots(
             out.push(Measured {
                 library: library.clone(),
                 measured: measured_for(&newest.dir, library)?,
-                shown: shown(&newest.dir, &format!("{library}.json")),
+                shown: shown(&newest.dir, &library_file(library)),
                 older: Vec::new(),
             });
             continue;

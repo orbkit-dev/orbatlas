@@ -44,10 +44,33 @@ pub struct Fault {
     pub message: String,
 }
 
-/// Every fault in the file at `path`. Empty means valid. `under_measured` defaults to whether the
-/// path lies inside a directory called `measured`.
+/// Every fault in the file at `path`, or in the measurement a library's (or a corpus's) directory
+/// holds (decision-26): its files assembled and held as one document, a kind's file held with the
+/// others of its directory. Empty means valid. `under_measured` defaults to whether the path lies
+/// inside a directory called `measured`.
 pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
     let under_measured = under_measured.unwrap_or_else(|| is_under_measured(path));
+    let kind_file = path.is_file()
+        && std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|d| d["schema"].as_str().map(str::to_string))
+            .is_some_and(|s| crate::layout::Family::of_file_schema(&s).is_some());
+    let dir = if kind_file { path.parent() } else { Some(path) };
+    if let Some(dir) = dir.filter(|d| d.is_dir()) {
+        return match crate::layout::read_any(dir) {
+            Ok(doc)
+                if crate::schema::accepts(
+                    doc["schema"].as_str().unwrap_or(""),
+                    crate::schema::CALLERS,
+                ) =>
+            {
+                check_corpus(&doc)
+            }
+            Ok(doc) => check_value(&doc, under_measured),
+            Err(e) => vec![fault("", "bad-files", e)],
+        };
+    }
     let doc = match std::fs::read_to_string(path)
         .map_err(|e| e.to_string())
         .and_then(|text| serde_json::from_str::<Value>(&text).map_err(|e| e.to_string()))

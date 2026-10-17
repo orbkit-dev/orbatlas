@@ -208,14 +208,14 @@ fn regenerate_swaps_measured_in_only_when_the_run_succeeds_and_records_the_diges
 
     // Control first: a file of measured/ that nothing regenerates fails the run, and measured/
     // and orbatlas.toml are left as they were, the note with them.
-    std::fs::write(w.measured().join("libSceStray.json"), "{}").expect("planted");
+    std::fs::write(w.measured().join("ps4/libSceStray.json"), "{}").expect("planted");
     let (before, file) = (tree(&w.measured()), w.project_file());
     let (id, p) = run(&mut app, Job::Regenerate).expect("started");
     assert!(matches!(p.state, JobState::Failed { .. }), "{p:?}");
     assert!(
         p.lines
             .iter()
-            .any(|l| l.contains("measured/libSceStray.json")),
+            .any(|l| l.contains("measured/ps4/libSceStray.json")),
         "{:?}",
         p.lines
     );
@@ -233,11 +233,12 @@ fn regenerate_swaps_measured_in_only_when_the_run_succeeds_and_records_the_diges
     assert_eq!(p.actions.len(), 1, "the note went with a failed run");
 
     // The run that succeeds: measured/ and orbatlas.toml are the old ones until it is finished.
-    std::fs::remove_file(w.measured().join("libSceStray.json")).expect("removed");
+    std::fs::remove_file(w.measured().join("ps4/libSceStray.json")).expect("removed");
     let (before, file) = (tree(&w.measured()), w.project_file());
     let (id, p) = run(&mut app, Job::Regenerate).expect("started");
     assert!(matches!(p.state, JobState::Succeeded { .. }), "{p:?}");
-    assert_eq!((p.done, p.total), (1, Some(1)));
+    let n = atlas_format::layout::LIBRARY_KINDS.len() as u32;
+    assert_eq!((p.done, p.total), (n, Some(n)));
     assert_eq!(
         tree(&w.measured()),
         before,
@@ -329,20 +330,18 @@ fn measure_writes_what_measure_library_writes_and_each_refusal_names_its_field()
         .lines
         .iter()
         .any(|l| l.starts_with("inputs: measure --image <store>/")));
-    let file = w.measured().join("libSceTinyCaller.json");
+    let file = w.measured().join("ps4/libSceTinyCaller");
     assert!(!file.exists(), "written before the finish");
     app.finish_job(id).unwrap_or_else(|r| panic!("{r}"));
-    let out = w.s.0.join("cli.json");
+    let out = w.s.0.join("cli");
     let (code, _, err) = w.cli(InProject {
         library: Some("libSceTinyCaller".into()),
         out: Some(out.clone()),
         ..InProject::default()
     });
     assert_eq!(code, 0, "{err}");
-    assert_eq!(
-        std::fs::read(&file).expect("written"),
-        std::fs::read(&out).expect("the cli's")
-    );
+    assert_eq!(tree(&file), tree(&out));
+    assert_eq!(tree(&file).len(), atlas_format::layout::LIBRARY_KINDS.len());
     let p = app.project(app.revision()).expect("the project");
     assert!(p.unmeasured.is_empty(), "{:?}", p.unmeasured);
     assert!(p.libraries.iter().any(|l| l.library == "libSceTinyCaller"));
@@ -460,5 +459,5 @@ fn measure_all_asked_to_stop_stops_between_files_and_writes_nothing_more() {
     // Control: not asked to stop, it writes every file.
     let ran = all_into(&mut ctx, &to, &measured, false, &|| false, &mut io);
     assert_eq!(ran, Ran::Done(0));
-    assert_eq!(tree(&to).len(), 1);
+    assert_eq!(tree(&to).len(), atlas_format::layout::LIBRARY_KINDS.len());
 }

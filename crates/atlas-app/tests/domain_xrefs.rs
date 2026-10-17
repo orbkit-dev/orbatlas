@@ -233,7 +233,7 @@ fn what_the_ceiling_run_saw_at_a_call_is_shown_and_no_run_otherwise() {
     let takes = nid("sceTinyTakesPath");
     let files = vec![(
         xrefs::SYSTEM.to_string(),
-        "measured/libSceTiny.json".to_string(),
+        "measured/ps4/libSceTiny".to_string(),
         f.measured.clone(),
     )];
     let sites = index.of(&takes, Some("libSceTiny"));

@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Roots (ps4-abi decision-29 §0, §1): `measured/` is PS4 at the reference firmware, and a directory of the
-//! same inner shape under it is another root — `firmware/<fw>/` for PS4 at another firmware, `ps5/`
-//! for PS5. docs/measured-schema.md, "Roots".
+//! Roots (ps4-abi decision-29 §0, §1, decision-26): `measured/<platform>/` is a platform at its
+//! reference firmware, and a directory of the same inner shape under it is another root —
+//! `firmware/<fw>/` for the platform at another firmware. docs/measure.md, "The layout".
 //!
-//! ⚠ A reader of one root never reads another: it takes the files directly in its root and the
-//! directories `callers/` and `hardware/`, and nothing under [`NESTED`]. The few readers of several
+//! ⚠ A reader of one root never reads another: it takes the libraries' directories directly in its
+//! root and the directories `callers/` and `hardware/`, and nothing under [`NESTED`]. The few readers of several
 //! roots together (`generate`, `check`, `progress`) declare from the newest and record the older
 //! ones' differences (ps4-abi decision-29 §3), with what is below.
 
@@ -24,27 +24,27 @@ use atlas_format::roots::{compare, firmware_dirs};
 use atlas_shared::platforms::is_platform;
 
 /// The subdirectories of a root that hold other roots, which no single-root reader enters.
-pub const NESTED: &[&str] = &["firmware", "ps5"];
+pub const NESTED: &[&str] = &["firmware"];
 
 /// One root of a platform: the firmware it holds, where it lies, and how a header cites it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Root {
     pub firmware: String,
     pub dir: PathBuf,
-    /// The reference root by its last component (`measured`), another by its path from the
-    /// repository root (`measured/firmware/9.00`), as ps4-abi decision-29 §1 cites them.
+    /// The reference root by its path from the repository root (`measured/ps4`), another by its
+    /// path there too (`measured/ps4/firmware/9.00`), as ps4-abi decision-29 §1 cites them.
     pub shown: String,
 }
 
 impl Root {
-    /// How a header or a report names `<library>.json` in this root.
+    /// How a header or a report names `library`'s measurement in this root: its directory.
     pub fn file(&self, library: &str) -> String {
-        format!("{}/{library}.json", self.shown)
+        format!("{}/{library}/", self.shown)
     }
 }
 
 /// The roots of the platform whose reference root is `measured`, at firmware `reference`, oldest
-/// first: `measured` itself and each `measured/firmware/<fw>/`. A directory there that does not name
+/// first: `measured` itself and each `measured/<platform>/firmware/<fw>/`. A directory there that does not name
 /// a firmware, or names the reference's, is refused.
 pub fn of_platform(measured: &Path, reference: &str) -> Result<Vec<Root>, String> {
     let shown = shown_dir(measured).unwrap_or_default();
@@ -56,7 +56,7 @@ pub fn of_platform(measured: &Path, reference: &str) -> Result<Vec<Root>, String
     for fw in firmware_dirs(measured) {
         if !is_firmware(&fw) || fw == reference {
             return Err(format!(
-                "{}: not a root of another firmware: a root is measured/firmware/<fw>/, <fw> a \
+                "{}: not a root of another firmware: a root is measured/<platform>/firmware/<fw>/, <fw> a \
                  firmware other than the reference {reference}, e.g. 9.00 (decision-29 §1)",
                 measured.join("firmware").join(&fw).display()
             ));
@@ -71,11 +71,12 @@ pub fn of_platform(measured: &Path, reference: &str) -> Result<Vec<Root>, String
     Ok(roots)
 }
 
-/// How a header cites `dir`: its last component, with the one it is in where it is another
-/// platform's (`measured/ps5`, `names/ps5`, decision-20). `None` for a path with no last component.
+/// How a header cites `dir`: its last component, with the one it is in where it is a platform's
+/// (`measured/ps4`, `measured/ps5`, `names/ps5`, decision-20, decision-26). `None` for a path with no
+/// last component.
 pub fn shown_dir(dir: &Path) -> Option<String> {
     let last = dir.file_name()?.to_string_lossy().into_owned();
-    let other = crate::platform::Target::of_platform(&last).is_some_and(|t| !t.is_reference());
+    let other = crate::platform::Target::of_platform(&last).is_some();
     match (other, dir.parent().and_then(Path::file_name)) {
         (true, Some(parent)) => Some(format!("{}/{last}", parent.to_string_lossy())),
         _ => Some(last),
@@ -100,9 +101,9 @@ pub fn of_root(measured: &Path) -> Result<Vec<Root>, String> {
     }
 }
 
-/// The roots of the platform whose reference root is `measured` (`measured/`, or `measured/ps5/`),
+/// The roots of the platform whose reference root is `measured` (`measured/ps4/`, `measured/ps5/`),
 /// with that platform: PS4's reference firmware is ps4-abi decision-23's, another platform's the firmware
-/// its own `<library>.json` names, since no row states one yet (ps4-abi decision-29 §6b).
+/// its own measurement of `library` names, since no row states one yet (ps4-abi decision-29 §6b).
 pub fn of_platform_dir(measured: &Path, library: &str) -> Result<(String, Vec<Root>), String> {
     let platform = measured
         .file_name()
@@ -118,7 +119,7 @@ pub fn of_platform_dir(measured: &Path, library: &str) -> Result<(String, Vec<Ro
             .and_then(|i| i.firmware)
             .ok_or_else(|| {
                 format!(
-                    "{}/{library}.json: the image names no firmware",
+                    "{}/{library}/: the image names no firmware",
                     measured.display()
                 )
             })?
@@ -129,7 +130,7 @@ pub fn of_platform_dir(measured: &Path, library: &str) -> Result<(String, Vec<Ro
 /// A library's measurement in `root`, as the generator reads it, held to the root's firmware: a file
 /// whose image says another firmware is in the wrong root. `None` where the root did not measure it.
 pub fn measured_in(root: &Root, library: &str) -> Result<Option<Value>, String> {
-    if !root.dir.join(format!("{library}.json")).is_file() {
+    if !atlas_format::layout::has_library(&root.dir, library) {
         return Ok(None);
     }
     let doc = crate::generate::measured_for(&root.dir, library).map_err(|e| e.0)?;

@@ -4,7 +4,7 @@
 //! Console candidates (ps4-abi ABI-32): every pointer argument an emulated run shows to be an out-buffer
 //! that no console run has sized yet, ranked, each with the reason it is on the list.
 //!
-//! It reads `measured/<lib>.json`, `measured/callers/<id>/<lib>.json`, `measured/hardware/<lib>.json`
+//! It reads a library's measurement, `measured/<platform>/<lib>/`, its corpora's, `callers/<id>/<lib>/`, and `hardware/<lib>.json`
 //! and `names/<lib>.yaml`, and prints; it writes nothing.
 //!
 //! - **On the list**: a layout the callee wrote through (an observed write access), or, with no
@@ -113,7 +113,7 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Corpus ids under `measured/callers/`, `npxs` first, then retail titles by id (ps4-abi decision-10).
+/// Corpus ids under `measured/<platform>/callers/`, `npxs` first, then retail titles by id (ps4-abi decision-10).
 fn corpora(measured: &Path) -> Vec<String> {
     let mut ids: Vec<String> = std::fs::read_dir(measured.join("callers"))
         .into_iter()
@@ -322,7 +322,7 @@ pub fn collect(measured: &Path, names_dir: &Path, external: &Path) -> Result<Rep
     let mut report = Report::default();
     let mut found = Vec::new();
     for library in crate::generate::measured_libraries(measured) {
-        let callee = read_json(&measured.join(format!("{library}.json")))?;
+        let callee = atlas_format::layout::read(measured, &library)?;
         let image = model::read::<Image>(&callee["image"]).unwrap_or_default();
         let own = names_of(
             external,
@@ -334,12 +334,9 @@ pub fn collect(measured: &Path, names_dir: &Path, external: &Path) -> Result<Rep
         }
         let mut files: Vec<(String, Value)> = vec![("system".into(), callee)];
         for id in &corpus_ids {
-            let path = measured
-                .join("callers")
-                .join(id)
-                .join(format!("{library}.json"));
-            if path.is_file() {
-                files.push((id.clone(), read_json(&path)?));
+            let dir = atlas_format::layout::corpus_dir(measured, id, &library);
+            if atlas_format::layout::is_measured(&dir) {
+                files.push((id.clone(), atlas_format::layout::read_corpus(&dir)?));
             }
         }
         let names = names_index(names_dir, &library)?;

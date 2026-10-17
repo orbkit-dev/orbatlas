@@ -283,10 +283,10 @@ view's Call sites), not the library's own image:
 |---|---|---|
 | `corpus` | optional, on `reading` and `call-site` only | the corpus's id as the store files it (`<store>/<platform>/callers/<id>`): `cusa-<title>` for a retail title, `npxs` for Sony's applications |
 | `image` | required | the image's path below the corpus's root, as the measurement names it (`eboot.bin`, `NPXS20001/eboot.bin`, `sce_module/libc.prx`) |
-| `at` | required | the address in that image, load base 0, as the code view and measured/callers/ give it |
+| `at` | required | the address in that image, load base 0, as the code view and measured/<platform>/callers/ give it |
 
 Nothing of the title's code is written: the corpus's id, the image's name and the address are
-what `measured/callers/` already holds. A source without `corpus` is in the library's own image, as
+what `measured/<platform>/callers/` already holds. A source without `corpus` is in the library's own image, as
 before. Typed (the TUI's, or a commit's next line), its image is `corpus:<id>/<image>`, as the
 code view names a corpus image: `reading corpus:cusa-05952/eboot.bin 0xa64c8a`. A header's source
 line says it: `doc: reading eboot.bin 0xa64c8a in corpus cusa-05952`.

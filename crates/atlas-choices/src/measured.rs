@@ -107,9 +107,12 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
     let mut doc = measured.clone();
     let mut ordered: Vec<&Value> = corpora.iter().collect();
     ordered.sort_by_key(|c| rank(c["corpus"]["id"].as_str().unwrap_or("")));
+    let platform = measured["image"]["platform"]
+        .as_str()
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
     for corpus in ordered {
         let file = format!(
-            "measured/callers/{}/{}.json",
+            "measured/{platform}/callers/{}/{}/",
             corpus["corpus"]["id"].as_str().unwrap_or(""),
             corpus["library"].as_str().unwrap_or("")
         );
@@ -318,7 +321,7 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
             .collect();
         let mut size = json!(size);
         size["console"] = json!(format!(
-            "measured/hardware/{}.json, console run(s) {}",
+            "measured/ps4/hardware/{}.json, console run(s) {}",
             hardware["library"].as_str().unwrap_or(""),
             runs.join(", ")
         ));

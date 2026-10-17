@@ -84,6 +84,18 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The libraries' directories in a platform's root `dir` (decision-26): each holding a core.json.
+fn libraries_in(dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("core.json").is_file())
+        .collect();
+    out.sort();
+    out
+}
+
 /// `names` with its first function renamed to a name nothing measures, and that name.
 fn first_function_misnamed(names: &str) -> (String, String) {
     let line = names
@@ -108,13 +120,13 @@ fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
     assert!(!libraries.is_empty(), "no names file at HEAD");
     for lib in &libraries {
         let names = format!("names/{lib}.yaml");
-        let measured = format!("measured/{lib}.json");
+        let measured = format!("measured/ps4/{lib}");
         let o = cli(p, &["check", &names, &measured]);
         assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
         assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
-        if p.join("measured/callers").is_dir() {
+        if p.join("measured/ps4/callers").is_dir() {
             assert!(
-                out(&o).contains("measured/callers/"),
+                out(&o).contains("measured/ps4/callers/"),
                 "{lib}: the corpora are read: {}",
                 out(&o)
             );
@@ -128,7 +140,7 @@ fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
     let (planted, misnamed) = first_function_misnamed(&text);
     let bad = s.join("misnamed.yaml");
     std::fs::write(&bad, planted).expect("write");
-    let m = p.join(format!("measured/{lib}.json"));
+    let m = p.join(format!("measured/ps4/{lib}"));
     let done = cli(p, &["check", bad.to_str().unwrap(), m.to_str().unwrap()]);
     assert_eq!(Some(1), done.status.code(), "{}", out(&done));
     assert!(err(&done).contains("not-measured"), "{}", err(&done));
@@ -203,7 +215,7 @@ fn check_fails_ready_on_an_unspecified_declaration() {
             &[
                 "check",
                 &format!("names/{lib}.yaml"),
-                &format!("measured/{lib}.json"),
+                &format!("measured/ps4/{lib}"),
             ],
         );
         assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
@@ -244,13 +256,12 @@ fn every_committed_annotations_file_is_consistent() {
         assert_eq!(Some(0), o.status.code(), "{rel}: {}{}", out(&o), err(&o));
     }
     let s = support::Scratch::project("annotations");
-    let first = files_in(&s.join("measured"))
+    let first = libraries_in(&s.join("measured/ps4"))
         .into_iter()
-        .find(|f| f.extension().is_some_and(|e| e == "json"))
-        .expect("a measured file");
-    let library = first.file_stem().unwrap().to_string_lossy().into_owned();
-    let m: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&first).expect("measured")).expect("JSON");
+        .next()
+        .expect("a measured library");
+    let library = first.file_name().unwrap().to_string_lossy().into_owned();
+    let m = atlas_app::commands::in_project::read_measured(&first).expect("measured");
     let firmware = m["image"]["firmware"].as_str().expect("a firmware");
     let file = |sha: &str| {
         format!(
@@ -269,8 +280,7 @@ fn every_committed_annotations_file_is_consistent() {
     let o = cli(&s.0, &["check", &rel]);
     assert_eq!(Some(0), o.status.code(), "{}{}", out(&o), err(&o));
     assert!(
-        out(&o).contains("consistent with")
-            && out(&o).contains(&format!("measured/{library}.json")),
+        out(&o).contains("consistent with") && out(&o).contains(&format!("measured/ps4/{library}")),
         "{}",
         out(&o)
     );
@@ -298,9 +308,21 @@ fn small(name: &str) -> (support::Scratch, Vec<String>) {
     let s = support::Scratch::project(name);
     let libraries: Vec<String> = named(&s.0).into_iter().take(2).collect();
     assert!(!libraries.is_empty(), "no names file at HEAD");
+    // A library's measurement is a directory of its kinds' files, a console's runs a file named
+    // after it (decision-26): what is of no kept library goes.
     let kept = |file: &Path| {
         let stem = file.file_stem().and_then(|f| f.to_str()).unwrap_or("");
-        libraries.iter().any(|l| l == stem)
+        let dir = file
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|f| f.to_str())
+            .unwrap_or("");
+        let of_library = if file.extension().is_some_and(|e| e == "yaml") || dir == "hardware" {
+            stem
+        } else {
+            dir
+        };
+        libraries.iter().any(|l| l == of_library)
             || !(file.extension().is_some_and(|e| e == "json" || e == "yaml"))
     };
     let mut pending = vec![s.join("measured"), s.join("names")];
@@ -341,10 +363,7 @@ fn a_small_project_generates_its_libraries_only() {
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
     let wanted: Vec<String> = libraries.iter().map(|l| format!("{l}.h")).collect();
     assert_eq!(library_headers(&into.join("orbis")), wanted);
-    let whole = files_in(&support::project().join("measured"))
-        .iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "json"))
-        .count();
+    let whole = libraries_in(&support::project().join("measured/ps4")).len();
     assert!(whole > libraries.len(), "{whole}");
 }
 
@@ -454,12 +473,13 @@ fn control_a_changed_names_file_or_a_stale_header_is_reported() {
 #[test]
 fn validate_accepts_every_measured_file_and_rejects_a_planted_fault() {
     let p = support::project();
-    let files: Vec<String> = files_in(&p.join("measured"))
+    // Each library's directory, and the first of its kinds' files, which is held with the others.
+    let mut files: Vec<String> = libraries_in(&p.join("measured/ps4"))
         .into_iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "json"))
-        .map(|f| format!("measured/{}", f.file_name().unwrap().to_string_lossy()))
+        .map(|f| format!("measured/ps4/{}", f.file_name().unwrap().to_string_lossy()))
         .collect();
     assert!(!files.is_empty());
+    files.insert(0, format!("{}/core.json", files[0]));
     let mut args = vec!["validate", "--measured"];
     args.extend(files.iter().map(String::as_str));
     let o = cli(p, &args);
@@ -469,7 +489,7 @@ fn validate_accepts_every_measured_file_and_rejects_a_planted_fault() {
     std::fs::create_dir_all(&s.0).expect("mkdir");
     let bad = s.join("planted.json");
     let text = std::fs::read_to_string(p.join(&files[0])).expect("read");
-    let planted = text.replace("\"orbatlas/1\"", "\"orbatlas/0\"");
+    let planted = text.replace("\"orbatlas/2\"", "\"orbatlas/0\"");
     assert_ne!(planted, text, "the plant took");
     std::fs::write(&bad, planted).expect("write");
     let o = cli(p, &["validate", "--measured", bad.to_str().unwrap()]);
@@ -625,7 +645,7 @@ fn resave_renames_the_schemas_and_changes_nothing_else() {
                     &[
                         "check",
                         &format!("names/{lib}.yaml"),
-                        &format!("measured/{lib}.json"),
+                        &format!("measured/ps4/{lib}"),
                     ],
                 );
                 (o.status.code(), out(&o))

@@ -49,8 +49,11 @@ fn roots() -> Vec<atlas_generate::roots::Root> {
 }
 
 fn roots_of(data: &Path) -> Vec<atlas_generate::roots::Root> {
-    atlas_generate::roots::of_platform(&data.join("measured"), atlas_format::conventions::REFERENCE)
-        .expect("the roots")
+    atlas_generate::roots::of_platform(
+        &data.join("measured/ps4"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("the roots")
 }
 
 fn external() -> PathBuf {
@@ -61,7 +64,7 @@ fn external() -> PathBuf {
 fn all() -> Vec<String> {
     let mut all = atlas_generate::generate::libraries(&root().join("names"));
     all.extend(atlas_generate::generate::measured_libraries(
-        &root().join("measured"),
+        &root().join("measured/ps4"),
     ));
     all.sort();
     all.dedup();
@@ -758,7 +761,7 @@ fn every_header_and_page_written_is_ascii() {
     written.insert(
         "libc-report.md".into(),
         atlas_generate::libc_report::current(
-            &root().join("measured"),
+            &root().join("measured/ps4"),
             &root().join("external/ps4libdoc"),
             support::pinned(),
         )

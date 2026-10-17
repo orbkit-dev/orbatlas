@@ -2,31 +2,25 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What the generator reads beside a library's measured file: the caller corpora
-//! (`measured/callers/<id>/<lib>.json`, ps4-abi decision-10) and the console's runs under `hardware/`
+//! (`measured/<platform>/callers/<id>/<lib>/`, ps4-abi decision-10, decision-26) and the console's runs under `hardware/`
 //! (ps4-abi decision-9, -26), read for display. ⚠ Nothing here checks a run the way the klog ingest does;
 //! that is atlas-measure's. The run readers both need are atlas-shared's `runs` (decision-3).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::Value;
 
-/// Every corpus file for `library` under `measured_dir/callers/`, read, in path order.
+/// What every caller corpus under `measured_dir/callers/` shows of `library`, each corpus's files
+/// assembled (decision-26), in the corpora's order.
 pub fn read_corpora(measured_dir: &Path, library: &str) -> Result<Vec<Value>, String> {
-    let dir = measured_dir.join("callers");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    let mut paths: Vec<PathBuf> = entries
-        .flatten()
-        .map(|e| e.path().join(format!("{library}.json")))
-        .filter(|p| p.is_file())
-        .collect();
-    paths.sort();
-    for path in paths {
-        let text =
-            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        out.push(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?);
-    }
-    Ok(out)
+    atlas_format::layout::corpora_of(measured_dir, library)
+        .iter()
+        .map(|id| {
+            atlas_format::layout::read_corpus(&atlas_format::layout::corpus_dir(
+                measured_dir,
+                id,
+                library,
+            ))
+        })
+        .collect()
 }

@@ -4,8 +4,8 @@
 //! ATL-5.6's first criterion, held since decision-22 as rules over orbdata's HEAD, never as a
 //! recording of its verdicts: every names file there is consistent as `check` checks it, and its
 //! writer gives every one back byte for byte. Each library is checked as `atlas-cli check
-//! names/<lib>.yaml measured/<lib>.json` checks it: with the console's run beside it
-//! (measured/hardware/<lib>.json) and every caller corpus (measured/callers/<id>/<lib>.json), over
+//! names/<lib>.yaml measured/ps4/<lib>/` checks it: with the console's run beside it
+//! (measured/ps4/hardware/<lib>.json) and every caller corpus (measured/ps4/callers/<id>/<lib>/), over
 //! the pinned FreeBSD trees, a see_also and a carry held to them where a file has one. Each rule has
 //! a control: a planted broken copy fails it. The verdicts on one file (what it waits for, which
 //! code a planted fault gives) are held over the test names document and the measurement written
@@ -43,17 +43,23 @@ fn at_head(library: &str) -> Inputs {
         atlas_testkit::reference::file(path)
             .map(|b| serde_json::from_slice::<Value>(&b).unwrap_or_else(|e| panic!("{path}: {e}")))
     };
-    let measured = json(&format!("measured/{library}.json"));
-    let hardware = json(&format!("measured/hardware/{library}.json"));
-    // Every measured/callers/<id>/<lib>.json, in path order (ps4-abi's corpora_beside).
-    let mut paths: Vec<String> = atlas_testkit::reference::listed("measured/callers")
-        .into_iter()
-        .filter(|p| p.ends_with(&format!("/{library}.json")))
-        .collect();
-    paths.sort();
-    let corpora = atlas_testkit::reference::texts(&paths)
-        .into_values()
-        .map(|t| serde_json::from_str(&t).expect("a corpus"))
+    // names/<lib>.yaml is PS4's, names/<p>/<lib>.yaml another platform's; measured/ holds every
+    // platform's root, PS4's too (decision-26).
+    let (platform, lib) = library.split_once('/').unwrap_or(("ps4", library));
+    let root = atlas_testkit::reference::root()
+        .join("measured")
+        .join(platform);
+    let measured = atlas_format::layout::has_library(&root, lib).then(|| {
+        atlas_format::layout::read(&root, lib).unwrap_or_else(|e| panic!("{library}: {e}"))
+    });
+    let hardware = json(&format!("measured/{platform}/hardware/{lib}.json"));
+    // Every measured/<p>/callers/<id>/<lib>/, in corpus order (ps4-abi's corpora_beside).
+    let corpora = atlas_format::layout::corpora_of(&root, lib)
+        .iter()
+        .map(|id| {
+            atlas_format::layout::read_corpus(&atlas_format::layout::corpus_dir(&root, id, lib))
+                .expect("a corpus")
+        })
         .collect();
     Inputs {
         library: library.into(),

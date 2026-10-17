@@ -512,7 +512,7 @@ impl Library {
                 let doc = empty_names(&library);
                 let preamble = format!(
                     "# Names and types for {library}. WRITTEN BY A PERSON. ⚠ It holds no \
-                     measurements — those are\n# measured/{library}.json, and `atlas-cli check` \
+                     measurements — those are\n# measured/'s, {library}/ of its platform, and `atlas-cli check` \
                      refuses this file the moment it contradicts one.\n"
                 );
                 ((doc, names::Comments::default()), preamble)
@@ -822,8 +822,8 @@ struct Catalog {
     measured_dir: PathBuf,
     /// `~/.cache/ps4-abi-hints`, when hints are read (ps4-abi ABI-42).
     hints_dir: Option<PathBuf>,
-    /// PS4's reference root and names directory, which another platform's sit under as `ps5/`
-    /// (ps4-abi decision-29 §1, §2b).
+    /// measured/, which every platform's root sits under (decision-26), and PS4's names
+    /// directory, which another platform's sits under as `ps5/` (ps4-abi decision-29 §1, §2b).
     base: (PathBuf, PathBuf),
 }
 
@@ -1155,7 +1155,8 @@ impl atlas_generate::flows::Libraries for Session {
 }
 
 impl Session {
-    /// A session over the measurement at `measured_path` and the names document at `path`, which
+    /// A session over the measurement at `measured_path`, a library's directory in its platform's
+    /// root (`measured/<platform>/<lib>/`, decision-26), and the names document at `path`, which
     /// need not exist yet. The measurement is read as `generate::measured_for` lays it over — with
     /// its caller corpora and a console's measurements — so the file is held to what the generator
     /// holds it to. The other libraries beside `measured_path` open on demand.
@@ -1171,11 +1172,12 @@ impl Session {
             .unwrap_or(Path::new("."))
             .to_path_buf();
         let lib = Library::open(path, measured_dir, library)?;
-        // ps4-abi decision-29 §1, §2b: PS4's root and names directory, which another platform's sit under.
+        // ps4-abi decision-29 §1, §2b: measured/, which every platform's root sits under
+        // (decision-26), and PS4's names directory, which another platform's sits under.
+        let up = |p: &Path| p.parent().unwrap_or(Path::new(".")).to_path_buf();
         let base = if lib.platform == atlas_format::conventions::DEFAULT_PLATFORM {
-            (measured_dir.to_path_buf(), names_dir.clone())
+            (up(measured_dir), names_dir.clone())
         } else {
-            let up = |p: &Path| p.parent().unwrap_or(Path::new(".")).to_path_buf();
             (up(measured_dir), up(&names_dir))
         };
         let selection = atlas_generate::versions::Selection {

@@ -284,7 +284,7 @@ impl Session {
                 if side == "ceiling" {
                     if let Some(corpus) = v["ceiling"]["source"]
                         .as_str()
-                        .and_then(|t| t.split("measured/callers/").nth(1))
+                        .and_then(|t| t.split("/callers/").nth(1))
                         .and_then(|t| t.split('/').next())
                     {
                         s.push_str(&format!(" from {corpus}"));

@@ -22,7 +22,7 @@ fn root() -> PathBuf {
 #[test]
 fn the_committed_report_is_what_the_tool_writes_now() {
     let text = current(
-        &root().join("measured"),
+        &root().join("measured/ps4"),
         &root().join("external/ps4libdoc"),
         support::pinned(),
     )
@@ -53,7 +53,7 @@ fn report_of(tag: &str, functions: Value, structures: Value) -> String {
         "functions": functions,
         "structures": structures,
     });
-    std::fs::write(dir.join("libkernel.json"), doc.to_string()).expect("write");
+    support::write_library(&dir, &doc);
     let external = dir.join("external");
     let table = external.join("system/common/lib/libkernel.sprx.json");
     std::fs::create_dir_all(table.parent().expect("a parent")).expect("mkdir");

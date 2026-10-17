@@ -56,8 +56,11 @@ impl Drop for Scratch {
 
 /// The availability of the data at `root`, as `generate` writes it beside the headers.
 fn of(root: &std::path::Path) -> (Value, Vec<roots::Root>) {
-    let roots = roots::of_platform(&root.join("measured"), atlas_format::conventions::REFERENCE)
-        .expect("roots");
+    let roots = roots::of_platform(
+        &root.join("measured/ps4"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("roots");
     let newest = roots.last().expect("a root").dir.clone();
     let doc = availability(
         &roots,
@@ -177,12 +180,7 @@ fn every_measured_export_is_listed_with_its_measured_facts() {
 fn ps4libdocs_name_and_range_are_apart_from_what_is_measured() {
     let (_, newer) = docs();
     let s = Scratch::new("ps4libdoc");
-    std::fs::create_dir_all(s.join("measured")).expect("mkdir");
-    std::fs::write(
-        s.join(&format!("measured/{LIBRARY}.json")),
-        newer.to_string(),
-    )
-    .expect("write");
+    support::write_library(&s.join("measured/ps4"), newer);
     let source = newer["image"]["source_path"]
         .as_str()
         .expect("a source path");
@@ -229,22 +227,15 @@ fn docs() -> &'static (Value, Value) {
 /// The availability of libSceTiny over `newer` at 11.00 and, if given, `older` at 9.00.
 fn over(newer: &Value, older: Option<&Value>) -> Value {
     let s = Scratch::new("roots");
-    std::fs::create_dir_all(s.join("measured")).expect("mkdir");
-    std::fs::write(
-        s.join(&format!("measured/{LIBRARY}.json")),
-        newer.to_string(),
-    )
-    .expect("write");
+    support::write_library(&s.join("measured/ps4"), newer);
     if let Some(older) = older {
-        std::fs::create_dir_all(s.join("measured/firmware/9.00")).expect("mkdir");
-        std::fs::write(
-            s.join(&format!("measured/firmware/9.00/{LIBRARY}.json")),
-            older.to_string(),
-        )
-        .expect("write");
+        support::write_library(&s.join("measured/ps4/firmware/9.00"), older);
     }
-    let roots = roots::of_platform(&s.join("measured"), atlas_format::conventions::REFERENCE)
-        .expect("roots");
+    let roots = roots::of_platform(
+        &s.join("measured/ps4"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("roots");
     let doc =
         availability(&roots, &[LIBRARY.into()], None, firmware::ROWS, "ps4").expect("availability");
     // The rendering is the document, one export a line.
@@ -276,7 +267,7 @@ fn an_export_the_older_root_lacks_exists_since_the_newer() {
     // The control: an export both roots have exists since the older, cited by its root's path.
     let gate = export(&doc, GATE);
     assert_eq!(
-        serde_json::json!({"firmware": "9.00", "image": "measured/firmware/9.00/libSceTiny.json"}),
+        serde_json::json!({"firmware": "9.00", "image": "measured/ps4/firmware/9.00/libSceTiny/"}),
         gate["exists_since"]
     );
     assert!(gate.get("absent_in").is_none());

@@ -172,7 +172,7 @@ impl Neo {
         }
     }
 
-    /// As `measured/hardware` keeps it in a run's `stamp.neo`.
+    /// As `measured/ps4/hardware` keeps it in a run's `stamp.neo`.
     pub fn shown(self) -> String {
         match self {
             Neo::Answer(v) => format!("0x{v:08x}"),

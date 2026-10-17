@@ -342,7 +342,7 @@ fn every_lib_module_of_the_ps5_dump_reads_as_a_ps5_image() {
         kernel["libkernel.sprx"].module.as_deref(),
         Some("libkernel")
     );
-    let measured = atlas_testkit::reference::json("measured/libkernel.json");
+    let measured = atlas_testkit::reference::json("measured/ps4/libkernel/core.json");
     let ps4: BTreeSet<&str> = measured["functions"]
         .as_object()
         .expect("functions by NID")

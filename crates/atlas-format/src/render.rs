@@ -3,7 +3,7 @@
 
 //! The file as written: keys sorted, short arrays on one line.
 
-use super::*;
+use serde_json::Value;
 
 /// The longest array of scalars, in bytes of its one-line form, that [`render`] writes on one line.
 pub const SHORT_ARRAY: usize = 100;
@@ -21,7 +21,7 @@ pub fn render(doc: &Value) -> String {
     text
 }
 
-pub(super) fn render_into(out: &mut String, value: &Value, depth: usize) {
+fn render_into(out: &mut String, value: &Value, depth: usize) {
     let indent = |out: &mut String, depth: usize| {
         for _ in 0..depth {
             out.push_str("  ");

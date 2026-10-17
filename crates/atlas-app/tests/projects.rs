@@ -294,16 +294,13 @@ fn a_ps5_project_lists_its_store_s_ps5_libraries_as_not_measured_yet_and_measure
     a.finish_job(started.id)
         .unwrap_or_else(|r| panic!("{r}: {lines}"));
     let five = w.s.0.join("five/measured");
-    let doc: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(five.join("ps5/libSceTinyCaller.json")).expect("measured"),
-    )
-    .expect("JSON");
+    let doc = support::ime::read_doc(&five.join("ps5/libSceTinyCaller"));
     assert_eq!(
         (&doc["image"]["platform"], &doc["image"]["firmware"]),
         (&"ps5".into(), &"7.00".into())
     );
     // Control: nothing of PS4's root is written.
-    assert!(!five.join("libSceTinyCaller.json").exists());
+    assert!(!five.join("ps4/libSceTinyCaller").exists());
     // Control: a PS4 project over the same store lists PS4's, libSceTiny among them.
     let b = projects
         .create(&w.new_project("four", "ps4", Some("11.00")))
@@ -324,15 +321,13 @@ fn a_ps5_project_opens_its_measured_ps5_directory_and_not_ps4_s() {
         .create(&w.new_project("five", "ps5", Some("7.00")))
         .unwrap_or_else(|r| panic!("{r}"));
     // PS4's measurement of libSceTiny, laid in as PS5 7.00's: the test's own input.
-    let text =
-        std::fs::read_to_string(w.s.0.join("project/measured/libSceTiny.json")).expect("measured");
-    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let mut doc = support::ime::read_doc(&w.s.0.join("project/measured/ps4/libSceTiny"));
     doc["image"]["firmware"] = "7.00".into();
     doc["image"]["platform"] = "ps5".into();
     let five = w.s.0.join("five");
     // Control first: in PS4's measured/ it is not the PS5 project's; it is refused there, a PS5
     // image in PS4's root (decision-20, ATL-66.6).
-    std::fs::write(five.join("measured/libSceTiny.json"), doc.to_string()).expect("written");
+    crate::support::ime::write_doc(&five.join("measured/ps4/libSceTiny"), &doc);
     let mut locate = AppProjects::new(w.locator(), Ok(support::settings()), &w.s.0);
     match locate.open("five") {
         Ok(a) => panic!("opened on {}", project_of(a.as_ref()).platform),
@@ -342,9 +337,9 @@ fn a_ps5_project_opens_its_measured_ps5_directory_and_not_ps4_s() {
             "{r}"
         ),
     }
-    std::fs::remove_file(five.join("measured/libSceTiny.json")).expect("removed");
+    std::fs::remove_dir_all(five.join("measured/ps4/libSceTiny")).expect("removed");
     std::fs::create_dir_all(five.join("measured/ps5")).expect("mkdir");
-    std::fs::write(five.join("measured/ps5/libSceTiny.json"), doc.to_string()).expect("written");
+    crate::support::ime::write_doc(&five.join("measured/ps5/libSceTiny"), &doc);
     let a = locate.open("five").unwrap_or_else(|r| panic!("{r}"));
     let p = project_of(a.as_ref());
     assert_eq!(

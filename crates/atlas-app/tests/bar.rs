@@ -34,15 +34,15 @@ impl Tree {
             1,
         );
         std::fs::write(dir.join("names/libSceIme.yaml"), unnamed).expect("write");
-        support::ime::write_measured(&dir.join("measured/libSceIme.json"));
+        support::ime::write_measured(&dir.join("measured/ps4/libSceIme"));
         // Bounds a test writes, so sceImeOpen's list is exact: the declaration then shows it (ps4-abi ABI-97).
-        bounds::plant_exact(&dir.join("measured/libSceIme.json"), bounds::IME_FIXED);
+        bounds::plant_exact(&dir.join("measured/ps4/libSceIme"), bounds::IME_FIXED);
         Tree(dir)
     }
 
     fn session(&self) -> Session {
         let path = NamesPath::new(self.0.join("names/libSceIme.yaml")).expect("a names path");
-        Session::open(path, &self.0.join("measured/libSceIme.json"))
+        Session::open(path, &self.0.join("measured/ps4/libSceIme"))
             .expect("opens")
             .with_tools(support::tools().clone())
     }
@@ -50,7 +50,7 @@ impl Tree {
     fn header(&self) -> String {
         let files = atlas_generate::generate::generate(
             &self.0.join("names"),
-            &self.0.join("measured"),
+            &self.0.join("measured/ps4"),
             &["libSceIme".to_string()],
             support::tools().headers(),
         )
@@ -155,7 +155,7 @@ fn the_declaration_follows_the_names_entry() {
 #[test]
 fn a_pending_entry_is_shown_unspecified_and_says_what_it_waits_for() {
     let tree = Tree::new("pending");
-    support::ime::write_measured(&tree.0.join("measured/libSceIme.json"));
+    support::ime::write_measured(&tree.0.join("measured/ps4/libSceIme"));
     let mut session = tree.session();
     let nid = atlas_shared::nid("sceImeOpen");
     let shown = declared(&session, &nid);

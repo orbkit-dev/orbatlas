@@ -57,7 +57,7 @@ fn ime(dir: &Path, external: bool) -> Session {
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
     // Bounds a test plants, so the document's fixed lists are exact (ps4-abi ABI-97).
     let measured = bounds::exact_measured(dir);
-    let session = Session::open(path, &measured.join("libSceIme.json"))
+    let session = Session::open(path, &measured.join("libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone());
     if external {

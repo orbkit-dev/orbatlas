@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use atlas_external::freebsd_layout::Layout;
 use atlas_format::measured::{Structure, StructureRecord};
 
-/// Every way the measured layout `record` (one of `measured/<lib>.json`'s structures) disagrees with
+/// Every way the measured layout `record` (one of a measurement's structures) disagrees with
 /// `layout`; empty when it agrees. It agrees when its extent is within the structure and ends
 /// where a member ends or between members, and every access lies within one member: none runs past
 /// the structure, lands between members, or straddles a member's boundary. A wide clear

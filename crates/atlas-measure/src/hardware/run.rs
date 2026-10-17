@@ -86,7 +86,7 @@ pub(super) fn read_run(
     )
     .map_err(e)?;
     let void = doc.get("void").and_then(Value::as_object);
-    // A directory run that measured nothing (its calls only) is in no measured/hardware file.
+    // A directory run that measured nothing (its calls only) is in no measured/ps4/hardware file.
     if manifest.layout == Layout::Dir && targets.is_empty() {
         return Ok(Run {
             id: id.to_string(),
@@ -493,7 +493,7 @@ fn with_inputs(value: &mut Value, t: &Map<String, Value>, tag: &str) -> Result<(
     Ok(())
 }
 
-/// A run's entry in `measured/hardware/<lib>.json` before its observations: its log and record,
+/// A run's entry in `measured/ps4/hardware/<lib>.json` before its observations: its log and record,
 /// the firmware row it is held to (ps4-abi ABI-90, decision-29 §6), its stamp and its controls' verdicts;
 /// and the root its facts go to.
 fn run_record(

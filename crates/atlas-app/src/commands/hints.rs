@@ -57,14 +57,12 @@ pub fn hints(h: &Hints, home: Option<&Path>, io: &mut Io<'_>) -> i32 {
 
 fn run(h: &Hints, home: Option<&Path>) -> Result<(String, PathBuf), String> {
     let library = &h.library;
-    let measured = h.measured.clone().unwrap_or_else(|| "measured".into());
+    let measured = h.measured.clone().unwrap_or_else(|| "measured/ps4".into());
     let external = h
         .external
         .clone()
         .unwrap_or_else(|| "external/ps4libdoc".into());
-    let path = measured.join(format!("{library}.json"));
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let doc: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let doc: Value = atlas_format::layout::read(&measured, library)?;
     let source = doc["image"]["source_path"].as_str().unwrap_or("");
     let known: BTreeMap<String, String> =
         atlas_external::ps4libdoc::known_names(library, source, &external)?

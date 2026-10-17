@@ -8,7 +8,7 @@
 //! module's parts in files of their own, so a module that starts to
 //! decide a measurement cannot stay out of the digest. atlas-probe and atlas-image are hashed whole.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
@@ -252,7 +252,8 @@ fn the_digest_hashes_every_module_the_ingest_and_the_sweep_reach() {
     let missing = uncovered(&reached, &hashed());
     assert!(missing.is_empty(), "build.rs does not hash {missing:?}");
     // And build.rs hashes nothing it does not need to, so a validator edit does not move the digest.
-    let listed_in_build: BTreeSet<String> = build::MODULES.iter().map(|m| m.to_string()).collect();
+    let listed_in_build: BTreeSet<String> =
+        build::modules().iter().map(|m| m.to_string()).collect();
     assert_eq!(listed_in_build, listed(&reached));
 }
 
@@ -501,25 +502,239 @@ fn a_dev_dependency_keeps_the_digest_and_a_dependency_moves_it() {
     let _ = std::fs::remove_dir_all(&copy);
 }
 
-/// pins.toml pins this build's measuring digest (`[orbatlas] measuring_digest`): a change to the
-/// measuring code means regenerating measured/ and pinning the new digest. The control: ps4-abi's
-/// digest, which the sources differ from, is not this build's.
+/// Each kind's digest this build makes its files at, by build.rs's name of it.
+fn kind_digests() -> BTreeMap<String, String> {
+    atlas_measure::ingest::KIND_DIGESTS
+        .split(';')
+        .filter_map(|e| e.split_once('='))
+        .map(|(k, d)| (k.to_string(), d.to_string()))
+        .collect()
+}
+
+/// decision-26: pins.toml pins each kind's digest (`[measuring]`): a change to the code a kind is
+/// made from means regenerating measured/ and pinning the kind's new digest. The control: a pin of
+/// one kind changed is not this build's.
 #[test]
-fn pins_toml_pins_this_builds_measuring_digest() {
+fn pins_toml_pins_each_kinds_digest() {
     let text = std::fs::read_to_string(root().join("pins.toml")).expect("pins.toml");
     let pins: toml::Table = text.parse().expect("pins.toml is TOML");
-    let pinned = pins
-        .get("orbatlas")
-        .and_then(|t| t.get("measuring_digest"))
-        .and_then(toml::Value::as_str)
-        .expect("pins.toml has [orbatlas] measuring_digest");
+    let pinned: BTreeMap<String, String> = pins
+        .get("measuring")
+        .and_then(toml::Value::as_table)
+        .expect("pins.toml has [measuring]")
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+        .collect();
+    let built = kind_digests();
     assert_eq!(
-        pinned,
-        atlas_measure::ingest::MEASURING_DIGEST,
-        "[orbatlas] measuring_digest is not this build's: regenerate measured/ and pin it"
+        pinned, built,
+        "[measuring] is not this build's digests: regenerate measured/ (measure --all regenerates \
+         the kinds whose digest moved) and pin them"
     );
-    assert_ne!(
-        "559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159",
-        atlas_measure::ingest::MEASURING_DIGEST
+    let mut other = pinned.clone();
+    other.insert("values".into(), "0".repeat(64));
+    assert_ne!(other, built);
+    // Every kind of a library's files and of a corpus's has its digest, and nothing else does.
+    let named: BTreeSet<String> = atlas_format::layout::LIBRARY_KINDS
+        .iter()
+        .map(|k| k.to_string())
+        .chain(
+            atlas_format::layout::CORPUS_KINDS
+                .iter()
+                .map(|k| format!("callers/{k}")),
+        )
+        .collect();
+    assert_eq!(named, built.keys().cloned().collect::<BTreeSet<_>>());
+}
+
+/// What is wrong with `groups` and `kinds` as build.rs cuts the code: a module in two groups or in
+/// none of an existing file, a kind not made from base or from a group there is not, a kind read
+/// before it is made, a group no kind is made from.
+fn cut_faults(groups: &[(&str, &[&str])], kinds: &[(&str, &[&str], &[&str])]) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+    for (g, modules) in groups {
+        for m in modules.iter() {
+            if let Some(other) = seen.insert(m, g) {
+                faults.push(format!("{m} is in {other} and {g}"));
+            }
+            let (k, module) = m.split_once('/').expect("<crate>/<module>");
+            if !root()
+                .join("crates")
+                .join(k)
+                .join("src")
+                .join(format!("{module}.rs"))
+                .is_file()
+            {
+                faults.push(format!("{m}: no such module"));
+            }
+        }
+    }
+    let names: BTreeSet<&str> = groups.iter().map(|(g, _)| *g).collect();
+    let mut made = BTreeSet::new();
+    let mut used = BTreeSet::new();
+    for (kind, of, reads) in kinds {
+        if !of.contains(&"base") {
+            faults.push(format!("{kind} is not made from base"));
+        }
+        for g in of.iter() {
+            used.insert(*g);
+            if !names.contains(g) {
+                faults.push(format!("{kind} is made from {g}, no group"));
+            }
+        }
+        for r in reads.iter() {
+            if !made.contains(r) {
+                faults.push(format!("{kind} reads {r} before it is made"));
+            }
+        }
+        made.insert(*kind);
+    }
+    for g in names.difference(&used) {
+        faults.push(format!("no kind is made from {g}"));
+    }
+    faults
+}
+
+/// decision-26: the groups cut the measuring code apart, a module in one group each, and every
+/// kind is made from base and from groups there are. The control: a module put in a second group,
+/// a kind not made from base, and a kind read before it is made are each caught.
+#[test]
+fn the_groups_cut_the_code_once_and_every_kind_is_made_from_base() {
+    assert_eq!(
+        cut_faults(build::GROUPS, build::KINDS),
+        Vec::<String>::new()
     );
+    let mut twice: Vec<(&str, &[&str])> = build::GROUPS.to_vec();
+    twice.push(("twice", &["atlas-measure/ingest/values"]));
+    let kinds: Vec<(&str, &[&str], &[&str])> = build::KINDS
+        .iter()
+        .copied()
+        .chain([("twice", &["base", "twice"][..], &[][..])])
+        .collect();
+    assert_eq!(
+        cut_faults(&twice, &kinds),
+        vec!["atlas-measure/ingest/values is in values and twice".to_string()]
+    );
+    let no_base = [("core", &["core"][..], &[][..])];
+    let only_core: Vec<(&str, &[&str])> = vec![("core", &["atlas-measure/variadic"][..])];
+    assert_eq!(
+        cut_faults(&only_core, &no_base),
+        vec!["core is not made from base".to_string()]
+    );
+    let early = [
+        ("callers/core", &["base"][..], &["core"][..]),
+        ("core", &["base"][..], &[][..]),
+    ];
+    let base: Vec<(&str, &[&str])> = vec![("base", &["atlas-measure/ingest"][..])];
+    assert_eq!(
+        cut_faults(&base, &early),
+        vec!["callers/core reads core before it is made".to_string()]
+    );
+}
+
+/// The sweep's cache is keyed by what the sweep reaches (build.rs's SWEEP, and the whole crates):
+/// an entry is read only by the code that wrote it. Derived from the code, so a module that
+/// starts to decide a site's readings cannot stay out of the key; and nothing more, so an edit of
+/// the ingest leaves the cache warm. The control: a reached module left out is caught, and so is
+/// one listed that the sweep does not reach.
+#[test]
+fn the_sweeps_cache_key_is_what_the_sweep_reaches() {
+    let reached = reach(
+        &[("atlas-measure".to_string(), "ceilings".to_string())],
+        &module,
+    );
+    let listed_in_build: BTreeSet<String> = build::SWEEP.iter().map(|m| m.to_string()).collect();
+    assert_eq!(listed_in_build, listed(&reached));
+    let mut fewer = listed_in_build.clone();
+    fewer.remove("atlas-measure/ceilings/readings");
+    assert_ne!(fewer, listed(&reached));
+    let mut more = listed_in_build;
+    more.insert("atlas-measure/ingest".to_string());
+    assert_ne!(more, listed(&reached));
+}
+
+/// The digests of `copy` after `text` was appended to its file `rel`.
+fn measured_with(copy: &Path, rel: &str, text: &str) -> build::Measuring {
+    let path = copy.join(rel);
+    let before = std::fs::read_to_string(&path).expect("read");
+    std::fs::write(&path, format!("{before}{text}")).expect("write");
+    let got = build::measure(copy, RUSTC).expect("the copy");
+    std::fs::write(&path, before).expect("restore");
+    got
+}
+
+/// decision-26: a change to the code of one group moves the digest of each kind made from it and
+/// no other's, and the sweep's only where the sweep reaches it. The control: a change to base's
+/// code moves every kind's digest.
+#[test]
+fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
+    let copy = copy_inputs("groups");
+    let base = build::measure(&copy, RUSTC).expect("the copy");
+    let all: BTreeSet<String> = base.kinds.keys().cloned().collect();
+    let moved = |rel: &str| -> (BTreeSet<String>, bool) {
+        let m = measured_with(&copy, rel, "\nconst _X: u8 = 0;\n");
+        let kinds = m
+            .kinds
+            .iter()
+            .filter(|(k, d)| base.kinds.get(*k) != Some(*d))
+            .map(|(k, _)| k.clone())
+            .collect();
+        (kinds, m.sweep != base.sweep)
+    };
+    let set = |ks: &[&str]| ks.iter().map(|k| k.to_string()).collect::<BTreeSet<_>>();
+    assert_eq!(
+        moved("crates/atlas-measure/src/ingest/values.rs"),
+        (set(&["values", "callers/values"]), false)
+    );
+    assert_eq!(
+        moved("crates/atlas-probe/src/values/walk.rs"),
+        (set(&["values", "callers/values"]), true)
+    );
+    assert_eq!(
+        moved("crates/atlas-measure/src/globals.rs"),
+        (set(&["globals", "structures"]), false)
+    );
+    assert_eq!(
+        moved("crates/atlas-measure/src/corpus.rs"),
+        (
+            set(&["callers/core", "callers/structures", "callers/values"]),
+            false
+        )
+    );
+    assert_eq!(
+        moved("crates/atlas-measure/src/variadic.rs"),
+        (
+            set(&[
+                "core",
+                "gates",
+                "structures",
+                "callers/core",
+                "callers/structures",
+                "callers/values"
+            ]),
+            false
+        )
+    );
+    // The ingest is base's: every kind moves, and the sweep, which does not reach it, keeps its key.
+    assert_eq!(
+        moved("crates/atlas-measure/src/ingest.rs"),
+        (all.clone(), false)
+    );
+    assert_eq!(
+        moved("crates/atlas-measure/src/ceilings/image.rs"),
+        (
+            set(&[
+                "core",
+                "structures",
+                "values",
+                "callers/core",
+                "callers/structures",
+                "callers/values"
+            ]),
+            true
+        )
+    );
+    assert_eq!(moved("crates/atlas-probe/src/probe.rs"), (all, true));
+    let _ = std::fs::remove_dir_all(&copy);
 }

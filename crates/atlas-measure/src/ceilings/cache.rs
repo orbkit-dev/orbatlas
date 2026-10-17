@@ -20,7 +20,7 @@ pub(super) fn cache_key(
     // another site.
     let material = format!(
         "ps4-abi sweep 16\n{}\n{}\n{library}\n{}\n{image_sha}\n{image_name}\n{base:?}",
-        crate::ingest::MEASURING_DIGEST,
+        env!("ORBATLAS_SWEEP_DIGEST"),
         atlas_probe::report::X86JIT_REVISION,
         targets.iter().cloned().collect::<Vec<_>>().join(","),
     );

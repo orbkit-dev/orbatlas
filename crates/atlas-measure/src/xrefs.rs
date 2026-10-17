@@ -543,13 +543,16 @@ pub enum Run {
 }
 
 /// What [`run_at`] looks in for a library: its own measurement under [`SYSTEM`], then each of
-/// `corpora` (its `measured/callers/<id>/<lib>.json`, read by the caller), as `(corpus id, file,
-/// document)`.
+/// `corpora` (its `measured/<platform>/callers/<id>/<lib>/`, read by the caller), as `(corpus id,
+/// directory, document)`.
 pub fn run_files(measured: &Value, corpora: Vec<Value>) -> Vec<(String, String, Value)> {
     let library = measured["library"].as_str().unwrap_or("");
+    let platform = measured["image"]["platform"]
+        .as_str()
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
     let mut files = vec![(
         SYSTEM.to_string(),
-        format!("measured/{library}.json"),
+        format!("measured/{platform}/{library}/"),
         measured.clone(),
     )];
     for doc in corpora {
@@ -558,7 +561,7 @@ pub fn run_files(measured: &Value, corpora: Vec<Value>) -> Vec<(String, String, 
             .unwrap_or_default();
         files.push((
             id.clone(),
-            format!("measured/callers/{id}/{library}.json"),
+            format!("measured/{platform}/callers/{id}/{library}/"),
             doc,
         ));
     }

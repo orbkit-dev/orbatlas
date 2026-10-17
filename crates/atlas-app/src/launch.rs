@@ -35,11 +35,16 @@ pub fn choices(root: &Path, sets: &Path) -> Choices {
     choices_on(root, sets, atlas_format::conventions::DEFAULT_PLATFORM)
 }
 
-/// `relative` in the directory of `platform`'s data `dir` (`measured`, `names`): PS4's is the
-/// directory itself, another platform's `<dir>/<platform>/` (decision-20, ps4-abi decision-29 §1).
+/// The data directories every platform has a directory of its own in, PS4's too (decision-26):
+/// measured/. names/ keeps PS4's at its root.
+pub const PER_PLATFORM: &[&str] = &["measured"];
+
+/// `relative` in the directory of `platform`'s data `dir` (`measured`, `names`): measured/'s is
+/// `measured/<platform>/` (decision-26); names/' PS4's is the directory itself, another platform's
+/// `names/<platform>/` (decision-20, ps4-abi decision-29 §1).
 pub fn of_platform(dir: &str, platform: &str, relative: &str) -> PathBuf {
     let mut p = PathBuf::from(dir);
-    if platform != atlas_format::conventions::DEFAULT_PLATFORM {
+    if platform != atlas_format::conventions::DEFAULT_PLATFORM || PER_PLATFORM.contains(&dir) {
         p.push(platform);
     }
     if !relative.is_empty() {
@@ -263,7 +268,7 @@ pub fn under(root: &Path, relative: impl AsRef<Path>) -> PathBuf {
 }
 
 /// [`open`] over `library`'s names file and measurement in `inputs.root`: `names/<library>.yaml`
-/// beside `measured/<library>.json`; on another platform (`inputs.platform`, ATL-66.5) its own
+/// beside `measured/ps4/<library>/`; on another platform (`inputs.platform`, ATL-66.5) its own
 /// directories', `names/ps5/` and `measured/ps5/`, the session opened on that platform. With
 /// `inputs.root` the working directory, every path the workbench shows (the bar, a save, the
 /// header's provenance) is relative to the repository, so no front end is answered where it lies
@@ -274,11 +279,8 @@ pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String>
         &inputs.root,
         of_platform("names", platform, &format!("{library}.yaml")),
     );
-    let measured = under(
-        &inputs.root,
-        of_platform("measured", platform, &format!("{library}.json")),
-    );
-    if !measured.is_file() {
+    let measured = under(&inputs.root, of_platform("measured", platform, library));
+    if !atlas_format::layout::is_measured(&measured) {
         return Err(format!("no library {library} is measured"));
     }
     open(&names, &measured, inputs)

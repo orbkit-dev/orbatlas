@@ -75,7 +75,11 @@ fn a_job_writes_into_its_own_project_whatever_the_working_directory_is_by_then()
     first
         .finish_job(started.id)
         .unwrap_or_else(|r| panic!("{r}"));
-    let written = |root: &str| dir.join(root).join("measured/libSceTiny.json").is_file();
+    let written = |root: &str| {
+        dir.join(root)
+            .join("measured/ps4/libSceTiny/core.json")
+            .is_file()
+    };
     assert!(
         written("first"),
         "the job did not write into its own project"
@@ -85,7 +89,7 @@ fn a_job_writes_into_its_own_project_whatever_the_working_directory_is_by_then()
         !written("second"),
         "the job wrote into the project entered after it"
     );
-    assert!(!std::path::Path::new("measured/libSceTiny.json").is_file());
+    assert!(!std::path::Path::new("measured/ps4/libSceTiny").exists());
     std::env::set_current_dir(&start).expect("back");
     std::fs::remove_dir_all(&dir).ok();
 }

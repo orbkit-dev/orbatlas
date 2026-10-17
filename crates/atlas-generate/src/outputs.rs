@@ -280,7 +280,8 @@ pub fn freebsd_carry_key(names: NamesDir) -> Result<u64, String> {
 
 /// `include/libc-report.md` (ps4-abi decision-17).
 pub fn libc_report(paths: &Paths, pinned: &crate::Pinned) -> Result<String, String> {
-    crate::libc_report::current(&paths.measured, &paths.external, pinned)
+    let ps4 = paths.on(crate::platform::ORBIS);
+    crate::libc_report::current(&ps4.measured, &paths.external, pinned)
 }
 
 /// The public site, by path (ps4-abi decision-34), from `paths` (PS4's trees; `include` holds the

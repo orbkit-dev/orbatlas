@@ -1686,7 +1686,7 @@ pub fn is_scalar(entry: &Map<String, Value>) -> bool {
 }
 
 /// Every measured access that touches `[start, end)` of the image's data, from `globals` (ps4-abi ABI-152's
-/// `globals` of measured/<lib>.json): the address it begins at, and the access as measured.
+/// `globals` of a measurement): the address it begins at, and the access as measured.
 pub fn accesses_touching(globals: &Value, start: u64, end: u64) -> Vec<(u64, &Value)> {
     let mut out = Vec::new();
     for a in globals["addresses"].as_array().into_iter().flatten() {

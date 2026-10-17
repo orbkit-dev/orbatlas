@@ -656,7 +656,10 @@ impl Session {
             nid,
             &known,
             &atlas_generate::generate::names_input(names_dir, library),
-            &atlas_generate::generate::input_path(measured_dir, &format!("{library}.json")),
+            &atlas_generate::generate::input_path(
+                measured_dir,
+                &atlas_generate::generate::library_file(library),
+            ),
             docs,
         )
     }
@@ -699,8 +702,10 @@ impl Session {
             .map(|(n, k)| (n.clone(), k.name.clone()))
             .collect();
         let names_path = atlas_generate::generate::names_input(names_dir, library);
-        let measured_path =
-            atlas_generate::generate::input_path(measured_dir, &format!("{library}.json"));
+        let measured_path = atlas_generate::generate::input_path(
+            measured_dir,
+            &atlas_generate::generate::library_file(library),
+        );
         let lib = atlas_generate::manuals::Library {
             library,
             measured: &self.lib.measured,

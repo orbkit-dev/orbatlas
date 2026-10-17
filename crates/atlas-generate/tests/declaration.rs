@@ -63,12 +63,12 @@ fn statuses(d: &Declaration) -> Vec<(String, Status)> {
 #[test]
 fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
     let mut wanted = libraries(&root().join("names"));
-    wanted.extend(measured_libraries(&root().join("measured")));
+    wanted.extend(measured_libraries(&root().join("measured/ps4")));
     wanted.sort();
     wanted.dedup();
     let files = generate_with(
         &root().join("names"),
-        &root().join("measured"),
+        &root().join("measured/ps4"),
         Some(&external()),
         None,
         support::pinned().headers(),
@@ -79,7 +79,7 @@ fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
     for library in &wanted {
         // A declaration without the sce prefix lives in <lib>.unprefixed.h (ps4-abi ABI-57), so the bar is
         // held to both headers of the library.
-        let measured = measured_for(&root().join("measured"), library).expect("measured");
+        let measured = measured_for(&root().join("measured/ps4"), library).expect("measured");
         // And a function only a system image exports lives in that image's header (ps4-abi ABI-154).
         let mut headers = vec![format!("{library}.h"), format!("{library}.unprefixed.h")];
         for image in atlas_generate::generate::system_images(&measured) {
@@ -288,16 +288,16 @@ fn a_measured_record_that_does_not_read_as_its_model_is_refused() {
     let dir =
         std::env::temp_dir().join(format!("atlas-generate-unreadable-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("mkdir");
-    let good = json!({"library": "libX", "functions": {"AAAA": {"widths": [
+    let good = json!({"schema": atlas_format::schema::MEASURED, "library": "libX", "functions": {"AAAA": {"widths": [
         {"position": 0, "bits": 64, "method": "m"}]}}});
-    std::fs::write(dir.join("libX.json"), good.to_string()).expect("write");
+    support::write_library(&dir, &good);
     assert_eq!(
         image_for(&dir, "libX").expect("a well-typed record reads"),
         good
     );
     let mut bad = good.clone();
     bad["functions"]["AAAA"]["widths"][0]["bits"] = json!("wide");
-    std::fs::write(dir.join("libX.json"), bad.to_string()).expect("write");
+    support::write_library(&dir, &bad);
     let refused = image_for(&dir, "libX").expect_err("an ill-typed record is refused");
     assert!(refused.0.contains("functions.AAAA"), "{}", refused.0);
     std::fs::remove_dir_all(&dir).ok();

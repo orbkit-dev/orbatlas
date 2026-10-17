@@ -118,10 +118,10 @@ fn synthetic(name: &str) -> Value {
 
 /// Every `measured/hardware/*.json` at orbdata's HEAD, by its name, parsed.
 fn head_files() -> BTreeMap<String, Value> {
-    let dir = head().join("measured/hardware");
+    let dir = head().join("measured/ps4/hardware");
     let mut out = BTreeMap::new();
     for entry in std::fs::read_dir(&dir)
-        .expect("measured/hardware")
+        .expect("measured/ps4/hardware")
         .flatten()
     {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -140,7 +140,7 @@ fn head_files() -> BTreeMap<String, Value> {
 fn stale(runs: &Path, committed: &Path) -> Vec<String> {
     let files = ingest(runs, &head().join("external/ps4libdoc")).expect("ingests");
     let on_disk: BTreeMap<String, String> = std::fs::read_dir(committed)
-        .expect("measured/hardware exists")
+        .expect("measured/ps4/hardware exists")
         .flatten()
         .filter(|e| e.path().is_file())
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -169,7 +169,7 @@ fn stale(runs: &Path, committed: &Path) -> Vec<String> {
 /// committed file.
 #[test]
 fn heads_measured_hardware_is_exactly_what_its_klogs_give() {
-    let committed = head().join("measured/hardware");
+    let committed = head().join("measured/ps4/hardware");
     assert_eq!(
         stale(&head().join("hardware"), &committed),
         Vec::<String>::new()
@@ -571,7 +571,7 @@ fn a_run_without_provenance_is_refused() {
 fn a_hardware_file_is_found_by_path() {
     // `validate` dispatches on the schema, so the ordinary validator reads these files too.
     let scratch = Scratch::new("by-path");
-    let path = scratch.0.join("measured/hardware/libScePad.json");
+    let path = scratch.0.join("measured/ps4/hardware/libScePad.json");
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
     std::fs::write(&path, synthetic_text("libScePad.json")).expect("write");
     assert!(atlas_format::validate::check_file(Path::new(&path), None).is_empty());

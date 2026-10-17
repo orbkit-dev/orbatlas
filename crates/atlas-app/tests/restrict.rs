@@ -122,16 +122,15 @@ fn names_back(dir: &Path) {
 fn unclassed(dir: &Path) {
     let file = dir
         .join(tiny::REPO)
-        .join(format!("measured/{}.json", tiny::TINY));
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{e}"));
-    let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        .join(format!("measured/ps4/{}", tiny::TINY));
+    let mut doc: serde_json::Value = crate::support::ime::read_doc(&file);
     let record = doc["functions"][atlas_shared::nid(tiny::TINY_PAGE)]
         .as_object_mut()
         .expect("its record");
     assert!(record.contains_key("classes") || record.contains_key("caller_classes"));
     record.remove("classes");
     record.remove("caller_classes");
-    std::fs::write(&file, atlas_measure::ingest::render(&doc)).unwrap_or_else(|e| panic!("{e}"));
+    crate::support::ime::write_doc(&file, &doc);
 }
 
 /// ⚠ One test: a project open is the working directory (atlas_app::tiny), so the parts run in

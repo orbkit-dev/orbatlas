@@ -77,9 +77,9 @@ fn names_file_of(dir: &Path, functions: &[&str]) {
 /// libSceTiny's header from `doc`, the names file declaring `functions`.
 fn header_of(doc: &Value, functions: &[&str]) -> String {
     let dir = Scratch::new("header");
-    let measured = dir.join("measured");
+    let measured = dir.join("measured/ps4");
     std::fs::create_dir_all(&measured).expect("mkdir");
-    std::fs::write(measured.join(format!("{LIBRARY}.json")), doc.to_string()).expect("write");
+    support::write_library(&measured, doc);
     names_file_of(&dir.join("names"), functions);
     atlas_generate::generate::generate_with(
         &dir.join("names"),
@@ -155,9 +155,9 @@ fn the_header_speaks_for_the_base_image_and_names_the_other() {
 /// Every header generated for `doc` with the names file declaring both functions, and with
 /// `external` naming them from each image's own module table.
 fn headers(dir: &Scratch, doc: &Value) -> BTreeMap<String, String> {
-    let measured = dir.join("measured");
+    let measured = dir.join("measured/ps4");
     std::fs::create_dir_all(&measured).expect("mkdir");
-    std::fs::write(measured.join(format!("{LIBRARY}.json")), doc.to_string()).expect("write");
+    support::write_library(&measured, doc);
     names_file(&dir.join("names"));
     let external = dir.join("external");
     let table = |image: &str, names: &[&str]| {
@@ -268,9 +268,9 @@ fn a_system_only_export_is_out_of_the_queue() {
     use atlas_generate::progress::Group;
     for (doc, name, system) in [(system(), SYS, true), (variant(), NEO, false)] {
         let dir = Scratch::new("progress");
-        let measured = dir.join("measured");
+        let measured = dir.join("measured/ps4");
         std::fs::create_dir_all(&measured).expect("mkdir");
-        std::fs::write(measured.join(format!("{LIBRARY}.json")), doc.to_string()).expect("write");
+        support::write_library(&measured, &doc);
         names_file(&dir.join("names"));
         let lib = atlas_generate::progress::load(
             &measured,
@@ -310,10 +310,10 @@ fn a_library_only_a_system_image_ships_joins_the_system_images_header() {
     assert!(functions.values().all(|r| r["only_in"] == SYS));
     let generated = |libraries: &[&str]| {
         let dir = Scratch::new("elsewhere");
-        let measured = dir.join("measured");
+        let measured = dir.join("measured/ps4");
         std::fs::create_dir_all(&measured).expect("mkdir");
-        std::fs::write(measured.join("libSceTiny.json"), system().to_string()).expect("write");
-        std::fs::write(measured.join("libSceTinySys.json"), doc.to_string()).expect("write");
+        support::write_library(&measured, &system());
+        support::write_library(&measured, &doc);
         names_file(&dir.join("names"));
         let wanted: Vec<String> = libraries.iter().map(|l| l.to_string()).collect();
         atlas_generate::generate::generate_with(

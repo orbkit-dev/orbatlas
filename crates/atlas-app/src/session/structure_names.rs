@@ -49,7 +49,7 @@ impl Session {
                 for (pname, callee, whence, _) in self.edge_param_names(edge) {
                     let hop = format!(
                         "the {} bytes at +{offset} of argument {arg} of {this}, read at {}, reach \
-                         parameter {j} of {callee}, {how}, at {} (measured/{library}.json \
+                         parameter {j} of {callee}, {how}, at {} (measured: {library}/structures.json \
                          structures.{key}.field_flows, ABI-77)",
                         fmt_value(&edge["width"]),
                         fmt_value(&edge["read_at"]),
@@ -79,7 +79,7 @@ impl Session {
                 "at": at, "text": fmt_value(&log["string"]),
                 "note": format!(
                     "the field at +{offset}, read at {}, is printed under {word:?} by the call \
-                     at {at} in {this} (measured/{library}.json structures.{key}.field_logs, \
+                     at {at} in {this} (measured: {library}/structures.json structures.{key}.field_logs, \
                      ABI-77); proposed by the tool, accepted by a person",
                     fmt_value(&log["read_at"])
                 )});
@@ -142,7 +142,7 @@ impl Session {
                 };
                 if let Some((callee, lib)) = callee {
                     return Some(format!(
-                        "passed to {callee} #{}, a pointer by measured/{lib}.json's classes: the 8 \
+                        "passed to {callee} #{}, a pointer by measured {lib}/core.json's classes: the 8 \
                          bytes at +{offset}, read at {}, reach it at {} (ABI-77)",
                         j.unwrap_or(0),
                         fmt_value(&edge["read_at"]),
@@ -231,7 +231,7 @@ impl Session {
                     proposed_structure(&ty).unwrap_or_default(),
                     format!(
                         "the layout is argument {arg} of {this} ({key}), which reaches parameter \
-                         {j} of {callee} whole at {} (measured/{library}.json flows, ABI-53); that \
+                         {j} of {callee} whole at {} (measured: {library}/core.json flows, ABI-53); that \
                          parameter is typed {ty} in {whence}",
                         fmt_value(&edge["at"])
                     ),

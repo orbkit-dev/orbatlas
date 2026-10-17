@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! One module in, `measured/<lib>.json` out, deterministically. ps4-abi ABI-1, ported in ps4-abi ABI-13.
+//! One module in, `measured/<platform>/<lib>/` out (its kinds' files, decision-26), deterministically. ps4-abi ABI-1, ported in ps4-abi ABI-13.
 //!
 //! This loops, aggregates, attributes and writes. What it measures, `atlas-probe` measures: the SCE
 //! knowledge reaches `atlas-probe` as a `LoadSpec` (`sce::load_spec`), never as constants inside it.
@@ -38,7 +38,6 @@ mod ioctl;
 mod objects;
 mod paths;
 mod record;
-mod render;
 mod returned;
 mod returns;
 mod stack;
@@ -46,6 +45,7 @@ mod structures;
 mod syscalls;
 mod uses;
 mod values;
+pub use atlas_format::render::{render, SHORT_ARRAY};
 pub(crate) use caller_sdk::*;
 pub use callers::*;
 pub(crate) use constants::*;
@@ -56,7 +56,6 @@ use gates::*;
 use ioctl::*;
 use paths::*;
 pub use record::*;
-pub use render::*;
 use returns::*;
 use stack::*;
 pub use structures::*;
@@ -64,14 +63,16 @@ use syscalls::*;
 use uses::*;
 use values::*;
 
-/// The sha256 of the sources that produce a number in the output, computed by `build.rs`. A content
-/// digest rather than a git revision, so a file regenerated at a later commit that changed nothing
-/// here is byte-identical.
-pub const MEASURING_DIGEST: &str = env!("ORBATLAS_MEASURING_DIGEST");
+// The digests of the measuring code, each kind's (decision-26).
+pub use crate::digests::*;
 
-/// What `build.rs` hashed into [`MEASURING_DIGEST`], `;`-separated: tests/measuring_sources.rs holds it to
-/// the modules the ingest and the sweep reach.
-pub const MEASURING_SOURCES: &str = env!("ORBATLAS_MEASURING_SOURCES");
+/// `doc`, of `family`, as its kinds' files rendered, each at this build's digest of its kind.
+pub fn files(
+    doc: &Value,
+    family: atlas_format::layout::Family,
+) -> Result<BTreeMap<String, String>, IngestError> {
+    atlas_format::layout::rendered(doc, family, &|k| kind_digest(family, k)).map_err(IngestError)
+}
 
 // ⚠ Which task produced a number is provenance of the same kind as the method, and the generated
 // header names it (ps4-abi ABI-4 AC3).
@@ -724,12 +725,17 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         "tools": [
             {
                 "name": "orbatlas",
-                "revision": format!("sha256:{MEASURING_DIGEST}"),
+                "revision": format!(
+                    "sha256:{}",
+                    atlas_format::layout::combined(&digests(atlas_format::layout::Family::Library))
+                ),
                 "report_schema": atlas_probe::report::SCHEMA,
                 "note": "every number in this file: atlas-probe runs each function, atlas-image \
                          reads the SCE tables for the exports and their addresses, atlas-measure \
-                         loops, aggregates and writes. The revision is the digest of those sources \
-                         (crates/atlas-measure/build.rs), not of a git tree",
+                         loops, aggregates and writes. Each file records the digest of the sources \
+                         that make its kind of fact and of the files it reads \
+                         (crates/atlas-measure/build.rs), not of a git tree; the revision is its \
+                         files' digests together",
             },
             {
                 "name": "x86jit",

@@ -35,7 +35,7 @@ impl Tree {
             &std::fs::read_to_string(atlas_testkit::synthetic("rename-like.json")).expect("read"),
         )
         .expect("JSON");
-        std::fs::write(dir.join("measured/libSceIme.json"), measured.to_string()).expect("write");
+        crate::support::ime::write_doc(&dir.join("measured/ps4/libSceIme"), &measured);
         let source = "{\"for\": [\"name\", \"type\"], \"kind\": \"freebsd\", \"commit\": \
              \"5ed7eb0d97ba4436218e810f61bd059acba984c2\", \"at\": \"sys/kern/syscalls.master:270\"}";
         let names = format!(
@@ -52,7 +52,7 @@ impl Tree {
 
     pub fn wb(&self) -> Workbench {
         let path = NamesPath::new(self.0.join("names/libSceIme.yaml")).expect("a names path");
-        let session = Session::open(path, &self.0.join("measured/libSceIme.json"))
+        let session = Session::open(path, &self.0.join("measured/ps4/libSceIme"))
             .expect("opens")
             .with_tools(super::support::tools().clone());
         let wb = Workbench::new(session);

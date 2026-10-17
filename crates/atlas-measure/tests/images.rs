@@ -254,7 +254,8 @@ fn a_library_only_a_system_image_ships_is_measured_there() {
 // --- atlas-generate's recorded measurements (ATL-5.9) ----------------------------------------------
 
 /// `doc` cut as the recordings were: to the recording's top-level keys, functions and layouts, and
-/// this build's digest written as ps4-abi's, the one field allowed to differ.
+/// its tools written as ps4-abi's, the one field allowed to differ (this build's digest, and since
+/// decision-26 the note that says each file records its own).
 fn cut_like(mut doc: Value, like: &Value) -> Value {
     let top = like.as_object().expect("an object");
     doc.as_object_mut()
@@ -267,11 +268,8 @@ fn cut_like(mut doc: Value, like: &Value) -> Value {
             .expect(key)
             .retain(|k, _| keep.contains_key(k));
     }
-    let text = atlas_measure::ingest::render(&doc).replace(
-        &format!("sha256:{}", atlas_measure::ingest::MEASURING_DIGEST),
-        "sha256:559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159",
-    );
-    serde_json::from_str(&text).expect("JSON")
+    doc["tools"] = like["tools"].clone();
+    doc
 }
 
 /// atlas-generate's tests read three measurements recorded from ps4-abi's ingest (digest 559afa7d)

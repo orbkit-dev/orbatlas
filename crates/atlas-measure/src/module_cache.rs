@@ -37,7 +37,9 @@ impl Wanted {
             atlas_format::measured::read(&measured["image"]).unwrap_or_default();
         let field = |key: &str, value: Option<String>| {
             value.filter(|s| !s.is_empty()).ok_or_else(|| {
-                format!("measured/{library}.json records no image {key}, so no image is looked for")
+                format!(
+                    "the measurement of {library} records no image {key}, so no image is looked for"
+                )
             })
         };
         let (firmware, source_path, sha256) = (
@@ -96,7 +98,7 @@ impl Wanted {
     /// ps4-abi doc-5 §4: no file where the image has to be.
     pub fn missing(&self) -> String {
         format!(
-            "No {} for firmware {} in {}.\nmeasured/{}.json was measured from that image (sha256 \
+            "No {} for firmware {} in {}.\nThe measurement of {} was made from that image (sha256 \
              {}). {}",
             self.file_name(),
             self.firmware,
@@ -110,8 +112,8 @@ impl Wanted {
     /// ps4-abi doc-5 §4: a file with the right name and another sha256.
     pub fn different(&self, found: &str) -> String {
         format!(
-            "The {} for firmware {} in {} has sha256 {found}, not {}.\nmeasured/{}.json was \
-             measured from the image with sha256 {}. {}",
+            "The {} for firmware {} in {} has sha256 {found}, not {}.\nThe measurement of {} was \
+             made from the image with sha256 {}. {}",
             self.file_name(),
             self.firmware,
             self.shown_dir(),

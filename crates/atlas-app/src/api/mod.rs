@@ -375,7 +375,7 @@ impl Held {
         }
         let all = self.store_libraries.clone().unwrap_or_default();
         all.into_iter()
-            .filter(|l| !self.measured_file(l).is_file())
+            .filter(|l| !atlas_format::layout::is_measured(&self.measured_file(l)))
             .collect()
     }
 
@@ -392,8 +392,9 @@ impl Held {
         if self.inputs.platform() != atlas_format::conventions::DEFAULT_PLATFORM {
             return None;
         }
+        // PS4's trees: its root of measured/ (decision-26), the names/ PS4's sit at.
         let paths = atlas_generate::reader::Paths {
-            measured: self.path("measured"),
+            measured: self.path("measured/ps4"),
             names: self.path("names"),
             external: self.path("external/ps4libdoc"),
             freebsd_man: self.path(atlas_external::freebsd_doc::DIR),
@@ -435,10 +436,10 @@ impl Held {
         Ok(read)
     }
 
-    /// `library`'s measured/ file on the platform the workbench opens on.
+    /// `library`'s directory in measured/ on the platform the workbench opens on (decision-26).
     fn measured_file(&self, library: &str) -> PathBuf {
         let platform = self.inputs.platform();
-        let file = crate::launch::of_platform("measured", platform, &format!("{library}.json"));
+        let file = crate::launch::of_platform("measured", platform, library);
         crate::launch::under(&self.inputs.root, file)
     }
 
@@ -463,7 +464,7 @@ impl Held {
         self.others
             .entry((platform.to_string(), library.to_string()))
             .or_insert_with(|| {
-                if !dir.join(format!("{library}.json")).is_file() {
+                if !atlas_format::layout::has_library(&dir, library) {
                     return None;
                 }
                 atlas_generate::generate::measured_for(&dir, library)
@@ -529,7 +530,7 @@ impl Held {
     /// The workbench with `lib` current, opened on the first library asked for.
     fn workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
         if self.workbench.is_none() {
-            if !self.measured_file(lib).is_file() {
+            if !atlas_format::layout::is_measured(&self.measured_file(lib)) {
                 return Err(missing(format!("no library {lib} is measured")));
             }
             let wb = crate::launch::open_library(lib, &self.inputs).map_err(refused)?;
@@ -547,7 +548,7 @@ impl Held {
     /// one open, which shows the code of a library nothing measures read-only at the firmware of
     /// the library a call was followed from (ps4-abi ABI-136.22).
     fn code_workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
-        if self.measured_file(lib).is_file() {
+        if atlas_format::layout::is_measured(&self.measured_file(lib)) {
             return self.workbench(lib);
         }
         self.workbench.as_mut().ok_or_else(|| {

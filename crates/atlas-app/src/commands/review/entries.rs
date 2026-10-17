@@ -65,12 +65,10 @@ fn of(path: &str) -> Option<Of> {
     }
 }
 
-/// The library a measured/ file is of: `measured/<lib>.json` and below (firmware/, callers/,
-/// hardware/).
+/// The library a measured/ file is of: `measured/<platform>/<lib>/<kind>.json` and below
+/// (firmware/, callers/, hardware/), decision-26.
 fn measured_library(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("measured/")?;
-    let file = rest.rsplit('/').next()?;
-    file.strip_suffix(".json").map(str::to_string)
+    atlas_format::layout::library_of(path.strip_prefix("measured/")?).map(|(_, l)| l)
 }
 
 fn read(dir: &Path, rel: &str) -> Option<Result<String, String>> {
@@ -192,10 +190,14 @@ fn address(s: &str) -> Option<u64> {
 
 impl Addresses {
     fn of(side: &Path, library: &str) -> Addresses {
-        let doc: Value = std::fs::read_to_string(side.join(format!("measured/{library}.json")))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let doc: Value = atlas_format::layout::read(
+            &atlas_format::layout::root(
+                &side.join("measured"),
+                atlas_format::conventions::DEFAULT_PLATFORM,
+            ),
+            library,
+        )
+        .unwrap_or_default();
         let nids = doc["functions"]
             .as_object()
             .into_iter()
@@ -670,9 +672,15 @@ mod tests {
             })
         );
         assert_eq!(
-            measured_library("measured/callers/npxs/libX.json").as_deref(),
+            measured_library("measured/ps4/callers/npxs/libX/values.json").as_deref(),
             Some("libX")
         );
+        assert_eq!(
+            measured_library("measured/ps4/hardware/libX.json").as_deref(),
+            Some("libX")
+        );
+        // Control: the old layout's file is no library's directory (decision-26).
+        assert_eq!(measured_library("measured/callers/npxs/libX.json"), None);
         // Control: a file of no such directory is no entry's.
         assert_eq!(of("README.md"), None);
         assert_eq!(of("names/notes.txt"), None);

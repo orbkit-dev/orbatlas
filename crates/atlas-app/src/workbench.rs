@@ -656,7 +656,7 @@ pub fn unmeasured_banner(library: &str) -> String {
             .to_string()
     } else {
         format!(
-            "measured/ holds no {library}.json; orbatlas measures the Sony APIs open source cannot replace \
+            "measured/ holds no {library}/; orbatlas measures the Sony APIs open source cannot replace \
              (ps4-abi decision-37), and this library is not among those measured"
         )
     };

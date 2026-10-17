@@ -13,11 +13,12 @@ atlas-cli measure --all [--out <dir>] [--check]
 ## `--library`: the inputs, found
 
 `measure --library <name>` finds a library's inputs in `orbatlas.toml` and the store. It then
-measures them through the per-image form's own code, so the file it writes is byte for byte the one
-the per-image form writes with those inputs. It prints that per-image command line as `inputs:`
-before it starts. By default it writes `measured/<name>.json`, or `measured/firmware/<fw>/<name>.json`
-for a firmware other than the reference (11.00); on PS5, `measured/ps5/<name>.json` and
-`measured/ps5/firmware/<fw>/<name>.json` (ps4-abi decision-29 §1). The rules:
+measures them through the per-image form's own code, so the files it writes are byte for byte the
+ones the per-image form writes with those inputs. It prints that per-image command line as `inputs:`
+before it starts. By default it writes the library's directory `measured/<platform>/<name>/`, or
+`measured/<platform>/firmware/<fw>/<name>/` for a firmware other than the platform's reference
+(ps4-abi decision-29 §1, decision-26; [the layout](#the-layout)). A file whose bytes are already
+what it gives is left untouched. The rules:
 
 - **The platform** is `--platform`, by default the project's: PS4 where `store.needs` names a PS4
   firmware (or none), else the platform it names a firmware of. Each platform's image is measured
@@ -67,7 +68,76 @@ for a firmware other than the reference (11.00); on PS5, `measured/ps5/<name>.js
   lie (+0x10 and +0x14), and PS5's libkernel does not read it: it asks the kernel, by a sysctl, and
   the kernel is not in the dump, so which word is the SDK is not established (ATL-66.4).
 
-`--check` compares the result with the file instead of writing it.
+`--check` compares the result with the files instead of writing them. `--stdout` writes the one
+document the files assemble into.
+
+## The layout
+
+decision-26. Every platform has a root of its own, PS4's like PS5's, and a library's measurement is
+a directory of files, one per kind of fact:
+
+```text
+measured/<platform>/<library>/<kind>.json                    the platform's reference firmware
+measured/<platform>/firmware/<fw>/<library>/<kind>.json      another firmware
+measured/<platform>/callers/<corpus>/<library>/<kind>.json   a caller corpus beyond the system modules
+measured/<platform>/hardware/<library>.json                  a console's runs (PS4's; unchanged)
+```
+
+A library's kinds (atlas-format's `layout::LIBRARY_KINDS`), each file named after its kind:
+
+| kind | what it holds |
+|---|---|
+| `core` | the image, the tools, pins and reproduce commands, the objects, the other images, the caller corpus's relocations, and every function's record but what the kinds below take: its arity, parameters, widths, returns, variadic verdict, uses, flows, syscalls, wrappers, assumptions and `callers[]` |
+| `values` | the values a result takes (ATL-86): each function's `returned_values` (and `not_established.returned_values`), `result_compares`, and each caller's `result_compared`, by the caller's id in the order `core` lists them |
+| `gates` | each function's `sdk_gates` |
+| `globals` | the image's `globals` |
+| `structures` | the layouts, `structures` |
+
+A corpus's kinds (`layout::CORPUS_KINDS`) are `core`, `values` and `structures`, cut the same way.
+ATL-88's stage 2 adds a `kernel` kind; a new kind is a name in the list and its parts in
+`layout::split`. Every kind's file is written, an empty one too, so each carries the digest it was
+made at.
+
+Each file is an envelope (`schema` `orbatlas/2`, or `orbatlas-callers/2` for a corpus; `kind`;
+`library`; `digest`; `methods`) around its part of the document. **`methods`** writes each `method`,
+`assumes` and `arms_method` text of the file once, by an id (the first 12 hex digits of the text's
+sha256), and every record names the text by that id (decision-26 §4). atlas-format's `layout`
+assembles a directory's files back into the one document every reader reads, the model the ingest
+makes in memory (`orbatlas/1`, `orbatlas-callers/1`), the texts written back in place and the
+orbatlas tool's `revision` the files' digests together; a file that does not belong (another
+library's, another layout's schema, a function or a caller its `core.json` does not hold, an id its
+table lacks, an entry nothing names) is refused, never read hopefully. It is the one loader: the
+validator, the checker, the generator, the site, the app, the CLI and the tests all read through it.
+
+### A digest per kind
+
+`crates/atlas-measure/build.rs` cuts the measuring code into **groups** (`GROUPS`): `base`, what
+every fact is made by (atlas-probe and atlas-image, the ingest that loops over the exports, the
+format the files are written in), and a group per part only some kinds come from: `sweep` (the
+caller sweep), `walk` (atlas-probe's reading of the values a result takes), `callers`, `gates`,
+`core`, `globals`, `structures`, `values` and `corpus`. Each kind (`KINDS`) is made from the groups it
+lists, and a corpus's kinds also read the callee's `core` and `gates` files:
+
+| kind | made from | reads |
+|---|---|---|
+| `core` | base, sweep, callers, gates, core | |
+| `gates` | base, core, gates | |
+| `globals` | base, globals | |
+| `structures` | base, sweep, callers, gates, core, globals, structures | |
+| `values` | base, sweep, walk, callers, gates, values | |
+| `callers/core` | base, sweep, callers, gates, core, corpus | core, gates |
+| `callers/structures` | base, sweep, callers, gates, core, structures, corpus | core, gates |
+| `callers/values` | base, sweep, walk, callers, gates, values, corpus | core, gates |
+
+A kind's digest is that of its groups and of the kinds it reads, so a file is never kept when
+anything it is made from changed, and a change to one group's code moves only the digests of the
+kinds made from it: an edit of `ingest/values.rs` makes `values` and `callers/values` stale and
+nothing else. A module is a group's own only where what it computes ends up in the kinds that list
+the group and in no other's; one whose output reaches every kind is `base`'s.
+tests/measuring_sources.rs derives the reached modules from the code and holds the groups to them,
+each module in one group; another test holds that an edit of one group's code moves only the
+digests of the kinds made from it. pins.toml's `[measuring]` pins each kind's digest; a project's
+`orbatlas.measuring_digest` is all of them together.
 
 ## SDK gates
 
@@ -136,42 +206,58 @@ from a run, and say nothing of what a value means.
   the result with a constant, each value with how many sites, how many end at a switch and how
   many were not read whole, with the method and the assumptions.
 
-Generated the same twice, like every fact here; the measuring digest names the code that reads them.
+Generated the same twice, like every fact here; the digest of the `values` kind names the code that
+reads them.
 
 ## `--all`: measured/ regenerated
 
-`measure --all` regenerates every file of measured/, the way ps4-abi's ingest regenerated its own,
-for PS4 and for every other platform `store.needs` names a firmware of, each from its own root
-(`measured/` and `measured/ps5/`, the same shape below each):
+`measure --all` regenerates measured/, the way ps4-abi's ingest regenerated its own, for PS4 and for
+every other platform `store.needs` names a firmware of, each from its own root (`measured/ps4/`,
+`measured/ps5/`, the same shape below each):
 
-- every `<lib>.json`, at the reference firmware, with its inputs found as `--library` finds them;
-- every `firmware/<fw>/<lib>.json`, at its own firmware;
-- every `callers/<id>/<lib>.json`, from the store's corpus `<platform>/callers/<id>`, using the corpus name
-  and budget the file itself records (ps4-abi's `ingest-callers --regenerate`);
+- every library's directory `<lib>/`, at the reference firmware, with its inputs found as
+  `--library` finds them;
+- every `firmware/<fw>/<lib>/`, at its own firmware;
+- every `callers/<id>/<lib>/`, from the store's corpus `<platform>/callers/<id>`, using the corpus
+  name and budget its `core.json` records (ps4-abi's `ingest-callers --regenerate`);
 - PS4's `hardware/` and each `firmware/<fw>/hardware/`, from the project's hardware/ and
   external/ps4libdoc, exactly as `ingest-klog` writes them. The raw captures are checked by
   `ingest-klog --raw`, not here.
+
+**Only what is stale is made again** (decision-26 §3): a file whose recorded `digest` is not the one
+this orbatlas makes its kind at, or that is missing. A library none of whose files (nor its
+corpora's) is stale is not measured at all; one with a stale file is measured, and only its stale
+files are written: every other file is kept byte for byte, so a change to one kind's code rewrites
+that kind's files and leaves the rest of measured/, and orbdata's history, as it was. A corpus whose
+callee is fresh reads the callee's files back rather than measuring it.
 
 Into the project's own measured/ (no `--out`, no `--check`), it runs as the desktop's Regenerate
 does (below): the files are made beside measured/, which is swapped for them only once every one
 was made, and this orbatlas's measuring digest is then recorded in orbatlas.toml. A failed run
 leaves measured/ and orbatlas.toml as they were.
 
-Which libraries and corpora are regenerated is decided by the files measured/ holds. A file there
-that nothing regenerates is reported and never removed. `README.md` is exempt, because a person
-wrote it. Every file is validated. `--out <dir>` writes into another directory in place of
-measured/. `--check` compares every file with what is there, reports each difference and writes
-nothing. Either way the exit code is 0 only when nothing differs or fails.
+Which libraries and corpora are regenerated is decided by the directories measured/ holds. A file
+there that nothing regenerates is reported and never removed. `README.md` is exempt, because a
+person wrote it. Every document is validated. `--out <dir>` writes into another directory in place
+of measured/. `--check` measures every library and corpus whatever their digests, compares every
+file with what is there, reports each difference, and says a file whose digest is stale as stale
+(`stale: made at digest …, and this orbatlas makes it at …`); it writes nothing. Either way the exit
+code is 0 only when nothing differs or fails.
 
 Every caller sweep resumes from the sweep cache (`$ORBATLAS_SWEEP_CACHE`, else
-`~/.cache/ps4-abi-sweep`), which is keyed by the measuring digest. `--no-cache` turns the cache off.
-The reference's measured/ (22 libraries, 63 corpus files, 6 hardware files) regenerates in about
-half a minute on the owner's machine when the sweep cache is warm. After a change to the measuring
-code the cache is cold, and the run takes about 45 minutes.
+`~/.cache/ps4-abi-sweep`), which is keyed by the digest of what the sweep reaches (build.rs's
+`SWEEP`, derived from the code by tests/measuring_sources.rs): an edit of the ingest, or of any kind's
+own code but the sweep's and the walk's, leaves it warm. `--no-cache` turns the cache off. The
+reference's measured/ (22 libraries on PS4, 22 on PS5, 63 corpus directories, 6 hardware files) is
+made whole from a cold cache in about 71 minutes on the owner's machine (2026-10-17); after an edit of
+one kind's code (`ingest/values.rs`) it is made again in under a minute, the sweep cache warm, every
+library measured and only the 107 `values.json` files rewritten, the other 302 files kept byte for
+byte. An edit of `base`'s code rewrites every file, in about the same minute.
 
 atlas-cli's store test holds `--all --check` to the reference's measured/ at its HEAD (decision-22),
-renamed by decision-11, on the owner's store, and another holds HEAD's measured/ to this orbatlas's
-measuring digest; both are red after a change to the measuring code until orbdata is regenerated. It replaced atlas-measure's tests/parity.rs.
+on the owner's store, and another holds every file of HEAD's measured/ to this orbatlas's digest of
+its kind; both are red after a change to the code a kind is made from until orbdata is regenerated.
+It replaced atlas-measure's tests/parity.rs.
 
 ## From the desktop
 
@@ -189,8 +275,9 @@ command palette. A person picks a job's inputs, never a number.
 - It runs on a thread of its own. Its lines are atlas-cli's, with the host's paths shown as the
   project names them (`measured/…`, `<store>/…`, `~/…`), and Regenerate counts its files.
 - What it makes for measured/ is written into `.orbatlas-job-<pid>-<n>/` beside the data and moved
-  into place only when the job is **finished** after it succeeded: Measure's file is renamed into
-  measured/; Regenerate renames measured/ aside, renames the new one in, records this orbatlas's
+  into place only when the job is **finished** after it succeeded: Measure's files are renamed into
+  the library's directory; Regenerate copies there every file it keeps as it is, renames measured/
+  aside, renames the new one in, records this orbatlas's
   measuring digest in orbatlas.toml (the commit is left as it was) and removes the old one, putting
   both back where either step fails. The digest's note and its card then go. A failed or cancelled run leaves
   measured/ and orbatlas.toml as they were, and its directory is removed.

@@ -15,6 +15,7 @@
 
 pub mod ceilings;
 pub mod corpus;
+pub mod digests;
 pub mod gates;
 pub mod globals;
 pub mod hardware;

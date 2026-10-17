@@ -57,7 +57,8 @@ impl Session {
         self.lib.declared().to_string()
     }
 
-    /// The platforms with a root: PS4, and PS5 where `measured/ps5/` is (ps4-abi decision-29 §1).
+    /// The platforms with a root: PS4, and PS5 where `measured/ps5/` is (ps4-abi decision-29 §1,
+    /// decision-26).
     pub fn platforms(&self) -> Vec<String> {
         let mut out = vec![atlas_format::conventions::DEFAULT_PLATFORM.to_string()];
         if let Some(c) = &self.catalog {
@@ -198,10 +199,11 @@ impl Session {
         let Some(c) = self.catalog.as_ref() else {
             return Err("this session has no directory to open another platform from".into());
         };
-        let (measured, names_dir) = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
-            c.base.clone()
+        let measured = c.base.0.join(platform);
+        let names_dir = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
+            c.base.1.clone()
         } else {
-            (c.base.0.join(platform), c.base.1.join(platform))
+            c.base.1.join(platform)
         };
         let library = self.lib.name().to_string();
         let path = NamesPath::new(names_dir.join(format!("{library}.yaml")))?;

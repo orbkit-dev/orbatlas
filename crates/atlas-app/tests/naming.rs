@@ -49,7 +49,7 @@ impl Tree {
     }
 
     fn measured(&self) -> PathBuf {
-        self.dir.join("measured/libSceIme.json")
+        self.dir.join("measured/ps4/libSceIme")
     }
 
     fn session(&self) -> Session {
@@ -120,7 +120,7 @@ fn field(index: usize, part: Part) -> Target {
 fn generate_header(tree: &Tree) -> String {
     let files = atlas_generate::generate::generate(
         &tree.dir.join("names"),
-        &tree.dir.join("measured"),
+        &tree.dir.join("measured/ps4"),
         &["libSceIme".to_string()],
         support::tools().headers(),
     )
@@ -133,7 +133,7 @@ fn generate_header(tree: &Tree) -> String {
 #[test]
 fn a_function_is_named_and_typed_and_saved_to_names_only() {
     let tree = Tree::new("name");
-    let measured_before = std::fs::read(tree.measured()).expect("read");
+    let measured_before = support::ime::dir_bytes(&tree.measured());
     let mut wb = tree.wb();
     let on = function(&wb, KEYBOARD_OPEN);
     // The name its hash backs needs no source.
@@ -159,8 +159,7 @@ fn a_function_is_named_and_typed_and_saved_to_names_only() {
     // The names file has it, the check agrees, and the header declares it.
     let text = std::fs::read_to_string(tree.names()).expect("saved");
     let doc = names::read(&text).expect("reads");
-    let measured: Value =
-        serde_json::from_slice(&std::fs::read(tree.measured()).expect("read")).expect("JSON");
+    let measured: Value = support::ime::read_doc(&tree.measured());
     assert!(
         names::check_all(&doc, Some(&measured), None, &[], support::tools().headers()).is_empty()
     );
@@ -179,10 +178,7 @@ fn a_function_is_named_and_typed_and_saved_to_names_only() {
         "{manual}"
     );
     // ⚠ And the measurement is exactly what it was.
-    assert_eq!(
-        measured_before,
-        std::fs::read(tree.measured()).expect("read")
-    );
+    assert_eq!(measured_before, support::ime::dir_bytes(&tree.measured()));
 }
 
 #[test]
@@ -282,14 +278,13 @@ fn every_field_carries_the_accesses_under_it_and_the_extent() {
 #[test]
 fn a_ceiling_shows_its_agreeing_callers_and_its_assumption_apart_from_the_floor() {
     let tree = Tree::new("ceiling");
-    let mut measured: Value =
-        serde_json::from_slice(&std::fs::read(tree.measured()).expect("read")).expect("JSON");
+    let mut measured: Value = support::ime::read_doc(&tree.measured());
     let record = &mut measured["functions"][PANEL_SIZE];
     record["arity"]["ceiling"] = json!({
         "value": 3, "callers": ["a.sprx:fn_1:0x10", "b.sprx:fn_2:0x20"],
         "source": "two callers", "method": "calls[]", "task": "ABI-7",
         "assumes": "each caller was type-checked against Sony's prototype"});
-    std::fs::write(tree.measured(), measured.to_string()).expect("write");
+    support::ime::write_doc(&tree.measured(), &measured);
     let wb = tree.wb();
     function(&wb, PANEL_SIZE);
     // In short: both numbers, the callers counted, and the call sites the ceiling rests on.
@@ -383,8 +378,7 @@ fn unsure_and_opaque_set_here_survive_into_the_header() {
         "{manual}"
     );
     let doc = names::read(&std::fs::read_to_string(tree.names()).expect("saved")).expect("reads");
-    let measured: Value =
-        serde_json::from_slice(&std::fs::read(tree.measured()).expect("read")).expect("JSON");
+    let measured: Value = support::ime::read_doc(&tree.measured());
     let entry = doc["structures"]
         .as_array()
         .into_iter()
@@ -445,7 +439,7 @@ fn a_names_path_cannot_be_made_for_anything_but_names_yaml() {
     assert!(NamesPath::new("names/libSceIme.yaml").is_ok());
     assert!(NamesPath::new("/somewhere/orbdata/names/libSceIme.yaml").is_ok());
     for bad in [
-        "measured/libSceIme.json",
+        "measured/ps4/libSceIme",
         "measured/names/libSceIme.yaml",
         "names/libSceIme.json",
         "libSceIme.yaml",

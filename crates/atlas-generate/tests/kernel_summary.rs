@@ -286,6 +286,7 @@ fn the_worked_example_gives_the_documented_document() {
 /// A measured document of one library, of `platform` at `firmware`, with `functions`.
 fn measured(platform: &str, firmware: &str, functions: Value) -> Value {
     json!({
+        "library": "libSceTiny",
         "image": {"name": "libSceTiny.sprx", "platform": platform, "firmware": firmware,
                   "sha256": "0".repeat(64)},
         "functions": functions,
@@ -316,16 +317,16 @@ fn every_tree_has_the_three_files_of_its_own_root() {
         std::fs::create_dir_all(p.parent().expect("a parent")).expect("mkdir");
         std::fs::write(p, text).expect("write");
     };
-    write(
-        "measured/libSceTiny.json",
-        measured("ps4", "11.00", json!({&nid: {"syscalls": [{"nr": 54}]}})).to_string(),
+    support::write_library(
+        &d.join("measured/ps4"),
+        &measured("ps4", "11.00", json!({&nid: {"syscalls": [{"nr": 54}]}})),
     );
-    write(
-        "measured/ps5/libSceTiny.json",
-        measured("ps5", "7.00", json!({&nid: {"syscall_stub": {"nr": 601}}})).to_string(),
+    support::write_library(
+        &d.join("measured/ps5"),
+        &measured("ps5", "7.00", json!({&nid: {"syscall_stub": {"nr": 601}}})),
     );
     write("names/ps5/libSceTiny.yaml", names_file("libSceTiny", name));
-    let ps4 = kernel_files(&d.join("measured"), &d.join("names"));
+    let ps4 = kernel_files(&d.join("measured/ps4"), &d.join("names"));
     let ps5 = kernel_files(&d.join("measured/ps5"), &d.join("names/ps5"));
     for files in [&ps4, &ps5] {
         let keys: Vec<&str> = files.keys().map(String::as_str).collect();
@@ -368,8 +369,8 @@ fn every_tree_has_the_three_files_of_its_own_root() {
 
     // Control: a root with no library file writes the files with empty lists, never no file.
     let empty = support::Scratch::new("kernel-files-empty");
-    std::fs::create_dir_all(empty.join("measured")).expect("mkdir");
-    let files = kernel_files(&empty.join("measured"), &empty.join("names"));
+    std::fs::create_dir_all(empty.join("measured/ps4")).expect("mkdir");
+    let files = kernel_files(&empty.join("measured/ps4"), &empty.join("names"));
     assert_eq!(files.len(), 3);
     let s = read(&files);
     assert!(s.libraries.is_empty() && s.syscalls.is_empty() && s.ioctls.is_empty());
@@ -470,7 +471,7 @@ fn faults(s: &Summary, files: &[(String, Value)]) -> Vec<String> {
 #[test]
 fn heads_summary_lists_every_number_and_command_its_files_name() {
     let root = support::root();
-    for (dir, platform) in [("measured", "ps4"), ("measured/ps5", "ps5")] {
+    for (dir, platform) in [("measured/ps4", "ps4"), ("measured/ps5", "ps5")] {
         let measured = root.join(dir);
         let roots = atlas_generate::roots::of_root(&measured).expect("roots");
         let newest = roots.last().expect("a root");

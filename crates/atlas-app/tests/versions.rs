@@ -102,11 +102,7 @@ fn place(doc: &Value, fw: &str, dir: &Path) {
     doc["image"]["firmware"] = Value::String(fw.into());
     std::fs::create_dir_all(dir).expect("mkdir");
     let library = doc["library"].as_str().expect("a library").to_string();
-    std::fs::write(
-        dir.join(format!("{library}.json")),
-        atlas_measure::ingest::render(&doc),
-    )
-    .expect("write");
+    crate::support::ime::write_doc(&dir.join(&library), &doc);
 }
 
 /// A platform: the newer build at the reference 11.00, `older` at 9.00 where given, tiny_caller
@@ -119,10 +115,10 @@ impl Platform {
     fn new(older: Option<&Value>, ps5: bool) -> Platform {
         let b = built();
         let scratch = Scratch::new("platform");
-        place(&b.newer, "11.00", &scratch.join("measured"));
-        place(&b.caller, "11.00", &scratch.join("measured"));
+        place(&b.newer, "11.00", &scratch.join("measured/ps4"));
+        place(&b.caller, "11.00", &scratch.join("measured/ps4"));
         if let Some(doc) = older {
-            place(doc, "9.00", &scratch.join("measured/firmware/9.00"));
+            place(doc, "9.00", &scratch.join("measured/ps4/firmware/9.00"));
         }
         if ps5 {
             // A PS5 image: its root holds PS5's measurements alone (decision-20).
@@ -138,12 +134,9 @@ impl Platform {
     fn session(&self) -> Session {
         let path =
             NamesPath::new(self.scratch.join(&format!("names/{LIBRARY}.yaml"))).expect("a path");
-        Session::open(
-            path,
-            &self.scratch.join(&format!("measured/{LIBRARY}.json")),
-        )
-        .expect("opens")
-        .with_tools(support::tools().clone())
+        Session::open(path, &self.scratch.join(&format!("measured/ps4/{LIBRARY}")))
+            .expect("opens")
+            .with_tools(support::tools().clone())
     }
 
     fn wb(&self) -> Workbench {
@@ -410,20 +403,8 @@ fn a_gates_arms_are_versions_of_the_range_too() {
 #[test]
 fn every_committed_librarys_groups_are_unchanged_with_one_root() {
     let root = support::root().to_path_buf();
-    let measured = root.join("measured");
-    let mut libraries: Vec<String> = std::fs::read_dir(&measured)
-        .expect("measured/")
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .map(|e| {
-            e.path()
-                .file_stem()
-                .expect("a stem")
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    libraries.sort();
+    let measured = root.join("measured/ps4");
+    let libraries = atlas_format::layout::libraries(&measured);
     assert!(libraries.len() >= 9, "{libraries:?}");
     let mut exhausted = None;
     for library in &libraries {
@@ -582,7 +563,7 @@ fn scoping_to_the_selection_makes_a_variant_check_accepts() {
 
     // check, over both roots, accepts the file, and nothing is pending any more.
     let names = atlas_choices::names::read(&saved).expect("reads");
-    let measured = p.scratch.join("measured");
+    let measured = p.scratch.join("measured/ps4");
     let roots = atlas_generate::roots::of_platform(&measured, "11.00").expect("roots");
     let declared = atlas_generate::roots::measured_in(&roots[1], LIBRARY)
         .expect("reads")

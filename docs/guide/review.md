@@ -56,7 +56,7 @@ The checks, each passing or failing, with what it found in a line:
   measured/ made by other measuring code, cannot be verified here, which fails the verdict.
 - **Console runs**: a console run the pull request adds comes as its cut klog with its record.
   Neither may hold a user id unmasked (the cut writes it as `<user>`, [klog-cut.md](../klog-cut.md)),
-  and measured/hardware must be what `ingest-klog` gives the runs. The raw capture the klog was cut
+  and measured/ps4/hardware must be what `ingest-klog` gives the runs. The raw capture the klog was cut
   from is the owner's, is never published and is not in the pull request, so the klog is held to the
   cut's rule, not to its capture.
 

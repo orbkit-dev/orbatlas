@@ -12,13 +12,11 @@ use serde_json::{json, Value};
 /// libSceIme's functions whose names entries carry a fixed list resting on a floor alone.
 pub const IME_FIXED: &[&str] = &["WmYDzdC4EHI", "RPydv-Jr1bc", "ziPDcIjO0Vk"];
 
-/// The measured file at `path` rewritten with each of `nids`' integer ceiling at its floor, and its
+/// The measurement in the directory `path` rewritten with each of `nids`' integer ceiling at its floor, and its
 /// float and stack ceilings at 0: bounds a test writes so a fixed list is exact rather than pending
 /// (ps4-abi ABI-97, option D). ⚠ A scratch copy only, never under measured/.
 pub fn plant_exact(path: &Path, nids: &[&str]) {
-    let mut doc: Value =
-        serde_json::from_str(&std::fs::read_to_string(path).expect("the measured copy"))
-            .expect("JSON");
+    let mut doc: Value = super::support::ime::read_doc(path);
     for nid in nids {
         let record = &mut doc["functions"][*nid];
         let bound = |value: Value| {
@@ -30,15 +28,15 @@ pub fn plant_exact(path: &Path, nids: &[&str]) {
         record["float_arity"] = json!({"ceiling": bound(json!(0))});
         record["stack_arity"] = json!({"ceiling": bound(json!(0))});
     }
-    std::fs::write(path, doc.to_string()).expect("write");
+    super::support::ime::write_doc(path, &doc);
 }
 
-/// `<dir>/measured`: the libSceIme written for the tests (support::ime) with [`IME_FIXED`]'s bounds
+/// `<dir>/measured/ps4`: the libSceIme written for the tests (support::ime) with [`IME_FIXED`]'s bounds
 /// planted, so the test names document's fixed lists are exact.
 pub fn exact_measured(dir: &Path) -> std::path::PathBuf {
-    let out = dir.join("measured");
+    let out = dir.join("measured/ps4");
     std::fs::create_dir_all(&out).expect("mkdir");
-    let ime = out.join("libSceIme.json");
+    let ime = out.join("libSceIme");
     super::support::ime::write_measured(&ime);
     plant_exact(&ime, IME_FIXED);
     out

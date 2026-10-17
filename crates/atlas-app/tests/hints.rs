@@ -34,11 +34,14 @@ impl Drop for Scratch {
 fn data(dir: &Path) -> Hints {
     let nid = atlas_testkit::nid("sceTinyPassesSecond");
     std::fs::create_dir_all(dir.join("measured")).expect("mkdir");
-    std::fs::write(
-        dir.join("measured/libSceTiny.json"),
-        json!({"image": {"source_path": "/system/common/lib/libSceTiny.sprx"},
-               "functions": {nid.clone(): {}}})
-        .to_string(),
+    atlas_format::layout::write(
+        &dir.join("measured/ps4/libSceTiny"),
+        &json!({"schema": atlas_format::schema::MEASURED, "library": "libSceTiny",
+                "image": {"source_path": "/system/common/lib/libSceTiny.sprx"},
+                "functions": {nid.clone(): {}}}),
+        atlas_format::layout::Family::Library,
+        &atlas_format::layout::unmeasured,
+        None,
     )
     .expect("written");
     std::fs::create_dir_all(dir.join("external")).expect("mkdir");
@@ -55,7 +58,7 @@ fn data(dir: &Path) -> Hints {
     Hints {
         library: "libSceTiny".into(),
         callers: vec![corpus],
-        measured: Some(dir.join("measured")),
+        measured: Some(dir.join("measured/ps4")),
         external: Some(dir.join("external")),
         out: None,
     }
@@ -126,7 +129,7 @@ fn nothing_is_written_without_the_measurement_or_a_place_for_it() {
         Some(&home),
     );
     assert_eq!(1, code);
-    assert!(err.contains("libSceNothing.json"), "{err}");
+    assert!(err.contains("libSceNothing/core.json"), "{err}");
     assert!(!home.join(".cache/ps4-abi-hints").exists());
     let (code, _, err) = run(&h, None);
     assert_eq!(1, code);

@@ -475,11 +475,7 @@ pub fn compute(
     }
     let mut sections = Vec::new();
     for library in libraries {
-        let file = measured_dir.join(format!("{library}.json"));
-        let text =
-            std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let measured: Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        let measured: Value = atlas_format::layout::read(measured_dir, library)?;
         let corpora = crate::inputs::read_corpora(measured_dir, library)?;
         let measured = atlas_choices::measured::corpus_overlay(&measured, &corpora);
         let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
@@ -498,7 +494,7 @@ pub fn compute(
         rows.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
         let image = model::read::<model::Image>(&measured["image"]).unwrap_or_default();
         let lede = format!(
-            "{} exports without the sce prefix, measured in `measured/{library}.json` ({} from {}, \
+            "{} exports without the sce prefix, measured in `{library}/core.json` ({} from {}, \
              firmware {}).",
             rows.len(),
             image.name.as_deref().unwrap_or("?"),

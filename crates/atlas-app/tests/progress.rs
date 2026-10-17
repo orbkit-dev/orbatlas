@@ -46,7 +46,7 @@ impl Drop for Scratch {
 
 fn wb(dir: &Path) -> Workbench {
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &dir.join("measured/libSceIme.json"))
+    let session = Session::open(path, &dir.join("measured/ps4/libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone())
         .with_external(&dir.join("external/ps4libdoc"))
@@ -71,7 +71,7 @@ fn group_of(wb: &Workbench, name: &str) -> Group {
 fn from_disk(names_dir: &Path) -> BTreeMap<String, Group> {
     let dir = names_dir.parent().expect("a project");
     atlas_generate::progress::load(
-        &dir.join("measured"),
+        &dir.join("measured/ps4"),
         names_dir,
         &dir.join("external/ps4libdoc"),
         &[],
@@ -185,7 +185,7 @@ fn the_progress_line_is_ready_exhausted_total_and_the_mean() {
     let dir = Scratch::new("line");
     let wb = wb(&dir.0);
     let lib = atlas_generate::progress::load(
-        &dir.0.join("measured"),
+        &dir.0.join("measured/ps4"),
         &dir.names(),
         &dir.0.join("external/ps4libdoc"),
         &[],

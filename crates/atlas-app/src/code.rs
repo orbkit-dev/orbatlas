@@ -898,7 +898,7 @@ impl Code {
                     (_, None) => (
                         key,
                         Err(format!(
-                            "measured/{}.json records no image sha256: no C is read",
+                            "the measurement of {} records no image sha256: no C is read",
                             measured["library"].as_str().unwrap_or("?")
                         )),
                     ),

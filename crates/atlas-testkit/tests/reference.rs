@@ -4,7 +4,7 @@
 
 use atlas_testkit::reference;
 
-const FILE: &str = "measured/libSceRandom.json";
+const FILE: &str = "measured/ps4/libSceRandom/core.json";
 
 #[test]
 fn the_commit_read_is_the_clones_head_and_every_reader_agrees() {
@@ -24,7 +24,7 @@ fn the_commit_read_is_the_clones_head_and_every_reader_agrees() {
     assert_eq!(extracted, shown);
 
     let under = reference::under("measured");
-    assert_eq!(under["libSceRandom.json"], shown);
+    assert_eq!(under["ps4/libSceRandom/core.json"], shown);
     assert_eq!(under.len(), reference::listed("measured").len());
 }
 
@@ -32,7 +32,10 @@ fn the_commit_read_is_the_clones_head_and_every_reader_agrees() {
 /// extraction holds no repository.
 #[test]
 fn control_what_the_commit_does_not_hold_is_refused() {
-    assert_eq!(reference::file("measured/no-such-library.json"), None);
+    assert_eq!(
+        reference::file("measured/ps4/no-such-library/core.json"),
+        None
+    );
     let commit = reference::commit();
     let other = format!(
         "{}{}",

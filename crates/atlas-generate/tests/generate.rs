@@ -248,18 +248,14 @@ fn generated(
 ) -> (Result<(), Refused>, Scratch) {
     let scratch = Scratch::new("tree");
     let names_dir = scratch.0.join("names");
-    let measured_dir = scratch.0.join("measured");
+    let measured_dir = scratch.0.join("measured/ps4");
     std::fs::create_dir_all(&names_dir).expect("mkdir");
     std::fs::create_dir_all(&measured_dir).expect("mkdir");
     write_names(
         &names_dir.join("libSceIme.yaml"),
         names.unwrap_or(&names_doc()),
     );
-    std::fs::write(
-        measured_dir.join("libSceIme.json"),
-        measured.unwrap_or(&measured_doc()).to_string(),
-    )
-    .expect("write");
+    support::write_library(&measured_dir, measured.unwrap_or(&measured_doc()));
     let result = generate(
         &names_dir,
         &measured_dir,
@@ -410,8 +406,9 @@ fn evidence_in(scratch: &Scratch) -> String {
     let names =
         read(&std::fs::read_to_string(scratch.0.join("names/libSceIme.yaml")).expect("names"))
             .expect("reads");
-    let measured = atlas_generate::generate::measured_for(&scratch.0.join("measured"), "libSceIme")
-        .expect("measured");
+    let measured =
+        atlas_generate::generate::measured_for(&scratch.0.join("measured/ps4"), "libSceIme")
+            .expect("measured");
     evidence(&measured, &names)
 }
 
@@ -435,13 +432,13 @@ fn headers_on_disk() -> Vec<String> {
 fn test_include_is_exactly_what_the_generator_writes_now() {
     let mut wanted = libraries(&root().join("names"));
     wanted.extend(atlas_generate::generate::measured_libraries(
-        &root().join("measured"),
+        &root().join("measured/ps4"),
     ));
     wanted.sort();
     wanted.dedup();
     let files = atlas_generate::generate::generate_with(
         &root().join("names"),
-        &root().join("measured"),
+        &root().join("measured/ps4"),
         Some(&root().join("external/ps4libdoc")),
         Some(&docs()),
         support::pinned().headers(),
@@ -468,13 +465,13 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
     }
     // ps4-abi decision-29 §4: the availability data beside the headers, byte for byte (ps4-abi ABI-118).
     let roots = atlas_generate::roots::of_platform(
-        &root().join("measured"),
+        &root().join("measured/ps4"),
         atlas_format::conventions::REFERENCE,
     )
     .expect("the roots");
     let doc = atlas_generate::availability::availability(
         &roots,
-        &atlas_generate::generate::measured_libraries(&root().join("measured")),
+        &atlas_generate::generate::measured_libraries(&root().join("measured/ps4")),
         Some(&root().join("external/ps4libdoc")),
         atlas_format::firmware::ROWS,
         "ps4",
@@ -660,27 +657,30 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
         }
         let text = std::fs::read_to_string(include().join(&name)).expect("readable");
         // A system image's header (ps4-abi ABI-154) declares functions of the libraries measured beside it.
-        let owners: Vec<String> = if root().join(format!("measured/{library}.json")).is_file() {
-            vec![library.to_string()]
-        } else {
-            atlas_generate::generate::measured_libraries(&root().join("measured"))
-                .into_iter()
-                .filter(|l| {
-                    let m = atlas_generate::generate::image_for(&root().join("measured"), l)
-                        .expect("measured");
-                    atlas_generate::generate::system_images(&m)
-                        .iter()
-                        .any(|i| atlas_generate::roots::stem(i) == library)
-                })
-                .collect()
-        };
+        let owners: Vec<String> =
+            if atlas_format::layout::has_library(&root().join("measured/ps4"), library) {
+                vec![library.to_string()]
+            } else {
+                atlas_generate::generate::measured_libraries(&root().join("measured/ps4"))
+                    .into_iter()
+                    .filter(|l| {
+                        let m =
+                            atlas_generate::generate::image_for(&root().join("measured/ps4"), l)
+                                .expect("measured");
+                        atlas_generate::generate::system_images(&m)
+                            .iter()
+                            .any(|i| atlas_generate::roots::stem(i) == library)
+                    })
+                    .collect()
+            };
         assert!(!owners.is_empty(), "{name}: no measurement declares it");
         checked += 1;
         // Unearned is unearned against every measurement that could declare it.
         let mut wrong: Option<Vec<String>> = None;
         for owner in owners {
-            let measured = atlas_generate::generate::measured_for(&root().join("measured"), &owner)
-                .expect("measured");
+            let measured =
+                atlas_generate::generate::measured_for(&root().join("measured/ps4"), &owner)
+                    .expect("measured");
             let names = std::fs::read_to_string(root().join(format!("names/{owner}.yaml")))
                 .map(|t| read(&t).expect("names reads"))
                 .unwrap_or_default();
@@ -1444,10 +1444,10 @@ fn a_names_header_gives_the_first_dump_and_the_ranges() {
     let s = Scratch::new("names-h");
     let measured = kernel::measured();
     let names_dir = s.0.join("names");
-    let measured_dir = s.0.join("measured");
+    let measured_dir = s.0.join("measured/ps4");
     std::fs::create_dir_all(&names_dir).expect("mkdir");
     std::fs::create_dir_all(&measured_dir).expect("mkdir");
-    std::fs::write(measured_dir.join("libkernel.json"), measured.to_string()).expect("write");
+    support::write_library(&measured_dir, &measured);
     let table = s.0.join("external/system/common/lib/libkernel.sprx.json");
     std::fs::create_dir_all(table.parent().expect("a parent")).expect("mkdir");
     let stat = atlas_shared::nid("sceKernelStat");
@@ -1879,7 +1879,7 @@ fn generated_with_runs(
 ) {
     let scratch = Scratch::new("unprefixed");
     let names_dir = scratch.0.join("names");
-    let measured_dir = scratch.0.join("measured");
+    let measured_dir = scratch.0.join("measured/ps4");
     std::fs::create_dir_all(&names_dir).expect("mkdir");
     std::fs::create_dir_all(&measured_dir).expect("mkdir");
     write_names(&names_dir.join("libSceIme.yaml"), names);
@@ -1891,7 +1891,7 @@ fn generated_with_runs(
         "variadic": {"value": false, "method": "prologue read", "task": "ABI-6"},
         "assumptions": {"ceiling_from_first_call": null, "import_call_returns": "placeholder"},
         "not_established": {"arity": "written for the tests"}});
-    std::fs::write(measured_dir.join("libSceIme.json"), measured.to_string()).expect("write");
+    support::write_library(&measured_dir, &measured);
     for (run, function) in runs {
         let dir = scratch.0.join("hardware").join(run);
         std::fs::create_dir_all(&dir).expect("mkdir");
@@ -2557,7 +2557,7 @@ fn a_set_of_ones_own_is_a_type_the_header_declares() {
     let generate_with = |doc: &Map<String, Value>| {
         let scratch = Scratch::new("set-type");
         let names_dir = scratch.0.join("names");
-        let measured_dir = scratch.0.join("measured");
+        let measured_dir = scratch.0.join("measured/ps4");
         std::fs::create_dir_all(&names_dir).expect("mkdir");
         std::fs::create_dir_all(&measured_dir).expect("mkdir");
         std::fs::write(
@@ -2565,11 +2565,7 @@ fn a_set_of_ones_own_is_a_type_the_header_declares() {
             atlas_choices::names::write(doc, ""),
         )
         .expect("write");
-        std::fs::write(
-            measured_dir.join("libSceIme.json"),
-            measured_doc().to_string(),
-        )
-        .expect("write");
+        support::write_library(&measured_dir, &measured_doc());
         let files = generate(
             &names_dir,
             &measured_dir,

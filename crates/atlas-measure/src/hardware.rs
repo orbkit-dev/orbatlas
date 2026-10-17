@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Console runs, turned into `measured/hardware/<lib>.json` (schema `ps4-abi-hw/1`). ps4-abi ABI-23,
+//! Console runs, turned into `measured/ps4/hardware/<lib>.json` (schema `ps4-abi-hw/1`). ps4-abi ABI-23,
 //! ps4-abi decision-9; the format is `docs/hardware-schema.md`.
 //!
 //! A run is two files under `hardware/`: `<run>.klog`, the `sce.*` lines the harness printed, byte for

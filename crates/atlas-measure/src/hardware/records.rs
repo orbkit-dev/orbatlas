@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Every run, per library: `measured/hardware/<lib>.json` written from the runs.
+//! Every run, per library: `measured/ps4/hardware/<lib>.json` written from the runs.
 
 use super::*;
 
@@ -39,7 +39,7 @@ pub fn ps5_records(dir: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-/// `measured/hardware/<lib>.json` for every library any run under `dir` has a target in, as
+/// `measured/ps4/hardware/<lib>.json` for every library any run under `dir` has a target in, as
 /// file name → text. A run on another row of the firmware table is refused here: its facts belong
 /// to another root, which [`ingest_roots`] writes.
 pub fn ingest(dir: &Path, external: &Path) -> Result<BTreeMap<String, String>, String> {
@@ -47,7 +47,7 @@ pub fn ingest(dir: &Path, external: &Path) -> Result<BTreeMap<String, String>, S
     let reference = roots.remove("").unwrap_or_default();
     match roots.keys().next() {
         Some(other) => Err(format!(
-            "a run on another firmware belongs to measured/{other}/hardware/, which \
+            "a run on another firmware belongs to measured/ps4/{other}/hardware/, which \
              ingest_roots writes"
         )),
         None => Ok(reference),

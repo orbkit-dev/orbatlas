@@ -20,29 +20,31 @@ use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
-  atlas-cli measure --image <elf> --library <name> [--out <file> | --stdout]
+  atlas-cli measure --image <elf> --library <name> [--out <dir> | --stdout]
                 [--module <name>] [--firmware <text>] [--source-path <path>] [--platform <p>]
                 [--import-return placeholder|zero|negative] [--budget INSNS]
                 [--kernel-arity-from <syscalls.master> --kernel-arity-commit <freebsd commit>]
                 [--callers <dir of caller images> --callers-name <how the corpus is named>]
                 [--other-image <elf>]... [--system-image <elf>]... [--no-cache]
-                 one image of a library into measured/<library>.json, as ps4-abi's ingest wrote
-                 it; the caller sweep resumes from $ORBATLAS_SWEEP_CACHE, else
-                 ~/.cache/ps4-abi-sweep, unless --no-cache
-  atlas-cli measure --library <name> [--platform <p>] [--firmware <fw>] [--out <file> | --stdout]
+                 one image of a library into measured/<platform>/<library>/, a file per kind of
+                 fact (docs/measure.md); --stdout writes the document they assemble into; the
+                 caller sweep resumes from $ORBATLAS_SWEEP_CACHE, else ~/.cache/ps4-abi-sweep,
+                 unless --no-cache
+  atlas-cli measure --library <name> [--platform <p>] [--firmware <fw>] [--out <dir> | --stdout]
                 [--check] [--no-cache]
                  in a project: the library's inputs found in orbatlas.toml and the store
                  (docs/measure.md), measured as the form above measures them; the platform
-                 the project's (PS4 unless it needs only another's), a PS5 library into
-                 measured/ps5/
+                 the project's (PS4 unless it needs only another's), into
+                 measured/<platform>/<library>/
   atlas-cli measure --all [--out <dir>] [--check] [--no-cache]
-                 in a project: every file of measured/ regenerated, every platform
-                 store.needs names a firmware of; --check compares and writes nothing
-  atlas-cli validate [--measured] <file>...
-  atlas-cli check <names.yaml> [<measured.json>] [--hardware <measured/hardware/lib.json>]
-                [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
-                [--older <measured/firmware/fw/lib.json>]... [--store <dir> | --no-store]
-  atlas-cli check <annotations/platform/fw/lib.yaml> [<measured.json>] [--store <dir> | --no-store]
+                 in a project: every file of measured/ whose digest is not this orbatlas's made
+                 again, every platform store.needs names a firmware of, the others kept;
+                 --check measures every file, compares and writes nothing
+  atlas-cli validate [--measured] <file or library directory>...
+  atlas-cli check <names.yaml> [<measured/p/lib/>] [--hardware <measured/ps4/hardware/lib.json>]
+                [--corpus <measured/p/callers/id/lib/>]... [--no-corpora] [--no-hardware]
+                [--older <measured/p/firmware/fw/lib/>]... [--store <dir> | --no-store]
+  atlas-cli check <annotations/platform/fw/lib.yaml> [<measured/p/lib/>] [--store <dir> | --no-store]
                  a source read in a caller corpus, and an error code's name in Sony's image, is held
                  to the store (named, else $ORBATLAS_STORE or the configuration's); without one
                  it is said not verified
@@ -58,7 +60,7 @@ const USAGE: &str = "usage:
                  the clone is the pinned one cargo xtask bootstrap fetched, unless named
   atlas-cli external-freebsd-man [--out <dir>] [--names <dir>] [--measured <dir>]
                                [--external <dir>] [--check]
-  atlas-cli ingest-klog [<hardware dir>] [--out <measured/hardware>] [--external <dir>]
+  atlas-cli ingest-klog [<hardware dir>] [--out <measured/ps4/hardware>] [--external <dir>]
                       [--raw <dir of raw captures>] [--cut-from <dir of raw captures>] [--check]
                  --cut-from cuts every klog again from its raw capture, the user ids masked
                  (docs/klog-cut.md), then holds it to it

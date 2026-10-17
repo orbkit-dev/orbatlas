@@ -35,10 +35,10 @@ The rule never reads the id's value, so it masks another console's id as it mask
 - In a dump, `<user>` stands for four bytes the call wrote whose value is not kept. The extents are
   the harness's own lines and do not change; a masked byte is never a hole, and is equal only to a
   masked byte (a corroboration's `<user>` matches the dump's `<user>`). `first_fill_dump` in
-  measured/hardware keeps `<user>` in their place. A stepped dump holds none.
+  measured/ps4/hardware keeps `<user>` in their place. A stepped dump holds none.
 - The ingest refuses a record that holds an id unmasked, a klog that is not its own mask, and a
   `<user>` in the dump of a tag that is not the login list. The validator refuses a
-  measured/hardware file with an id in any string, and a dump with any word that is neither two hex
+  measured/ps4/hardware file with an id in any string, and a dump with any word that is neither two hex
   digits nor `<user>`.
 
 ## Cutting

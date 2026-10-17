@@ -69,21 +69,36 @@ fn committed_json(path: &str) -> Option<Value> {
     committed(path).map(|t| serde_json::from_str(&t).unwrap_or_else(|e| panic!("{path}: {e}")))
 }
 
+/// PS4's root of the reference's measured/ (decision-26).
+fn ps4_root() -> PathBuf {
+    atlas_testkit::reference::root().join("measured/ps4")
+}
+
+/// `library`'s measurement at the reference commit, its files assembled.
+fn committed_measured(library: &str) -> Value {
+    atlas_format::layout::read(&ps4_root(), library).unwrap_or_else(|e| panic!("{library}: {e}"))
+}
+
 /// libkernel's measurement as the generator reads it (atlas-generate's `measured_for`): the image's,
 /// every caller corpus overlaid and the console's run beside it, none contradicting it.
 fn libkernel_measured() -> Value {
-    let image = committed_json("measured/libkernel.json").expect("measured/libkernel.json");
-    let mut corpora = Vec::new();
-    for p in &atlas_testkit::reference::listed("measured/callers") {
-        if p.ends_with("/libkernel.json") {
-            corpora.push(committed_json(p).expect("a corpus"));
-        }
-    }
+    let image = committed_measured("libkernel");
+    let corpora: Vec<Value> = atlas_format::layout::corpora_of(&ps4_root(), "libkernel")
+        .iter()
+        .map(|id| {
+            atlas_format::layout::read_corpus(&atlas_format::layout::corpus_dir(
+                &ps4_root(),
+                id,
+                "libkernel",
+            ))
+            .expect("a corpus")
+        })
+        .collect();
     for c in &corpora {
         assert!(atlas_choices::measured::corpus_contradictions(&image, c).is_empty());
     }
     let measured = atlas_choices::measured::corpus_overlay(&image, &corpora);
-    match committed_json("measured/hardware/libkernel.json") {
+    match committed_json("measured/ps4/hardware/libkernel.json") {
         Some(hw) => {
             assert!(atlas_choices::measured::hardware_contradictions(&measured, &hw).is_empty());
             atlas_choices::measured::hardware_overlay(Some(&measured), Some(&hw))
@@ -472,7 +487,7 @@ fn libsceime_decompiles_in_under_five_seconds_then_from_the_cache() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn initializeimemodule_decompiles_without_the_image_loading_every_function() {
     let raw = module("libSceIme.sprx");
-    let measured = committed_json("measured/libSceIme.json").expect("measured/libSceIme.json");
+    let measured = committed_measured("libSceIme");
     let ime = named("libSceIme", raw, measured, libsceime_names());
     let image = Image::read(ime.raw.clone()).expect("libSceIme");
     let naming = kernel_naming(&ime);

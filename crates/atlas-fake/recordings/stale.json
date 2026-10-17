@@ -548,7 +548,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is f5c25c589a54da52829108d4024aec0da6bcb1b71b8cbd065d6ffe4c3de7d948: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -849,7 +849,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is f5c25c589a54da52829108d4024aec0da6bcb1b71b8cbd065d6ffe4c3de7d948: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1082,7 +1082,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is f5c25c589a54da52829108d4024aec0da6bcb1b71b8cbd065d6ffe4c3de7d948: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1235,17 +1235,17 @@
             },
             "lines": [
               "inputs: measure --image <store>/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx --library libSceTinyCaller --callers <store>/ps4/firmware/11.00/system/common/lib --callers-name 'system modules, /system/common/lib, firmware 11.00'",
-              "measured/libSceTinyCaller.json: 5 function(s), 1 structure(s), orbatlas/1"
+              "measured/ps4/libSceTinyCaller: 5 function(s), 1 structure(s), orbatlas/2"
             ],
             "done": 0,
             "total": null,
             "state": {
               "state": "succeeded",
-              "message": "measured/libSceTinyCaller.json written"
+              "message": "measured/ps4/libSceTinyCaller/ written"
             }
           },
           "finished": {
-            "Ok": "measured/libSceTinyCaller.json written"
+            "Ok": "measured/ps4/libSceTinyCaller/ written"
           },
           "project": {
             "root": "tiny-stale",
@@ -1305,7 +1305,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is f5c25c589a54da52829108d4024aec0da6bcb1b71b8cbd065d6ffe4c3de7d948: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1459,20 +1459,25 @@
               "job": "regenerate"
             },
             "lines": [
-              "measure: measured/libSceTiny.json",
-              "measure: measured/callers/cusa-99999/libSceTiny.json",
-              "measure: measured/libSceTinyCaller.json",
-              "measured: 3 file(s) written"
+              "measure: measured/ps4/libSceTiny/core.json",
+              "measure: measured/ps4/libSceTiny/gates.json",
+              "measure: measured/ps4/libSceTiny/globals.json",
+              "measure: measured/ps4/libSceTiny/structures.json",
+              "measure: measured/ps4/libSceTiny/values.json",
+              "measure: measured/ps4/callers/cusa-99999/libSceTiny/core.json",
+              "measure: measured/ps4/callers/cusa-99999/libSceTiny/structures.json",
+              "measure: measured/ps4/callers/cusa-99999/libSceTiny/values.json",
+              "measured: 8 file(s) written, 5 kept as they were"
             ],
-            "done": 3,
-            "total": 3,
+            "done": 13,
+            "total": 13,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 3 file(s), made with measuring digest 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5"
+              "message": "measured/ regenerated: 13 file(s), made with measuring digest f5c25c589a54da52829108d4024aec0da6bcb1b71b8cbd065d6ffe4c3de7d948"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 3 file(s), made with measuring digest 3c2f373607a693a6d8c4963ce629517965a19a6f1b7b326f72e0f94199a4a7c5"
+            "Ok": "measured/ regenerated: 13 file(s), made with measuring digest f5c25c589a54da52829108d4024aec0da6bcb1b71b8cbd065d6ffe4c3de7d948"
           },
           "project": {
             "root": "tiny-stale",

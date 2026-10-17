@@ -228,16 +228,14 @@ pub fn header(
     .expect("the synthetic libkernel generates")
 }
 
-/// The synthetic libkernel laid out as a data repository under `dir`: measured/libkernel.json,
+/// The synthetic libkernel laid out as a data repository under `dir`: measured/ps4/libkernel/,
 /// names/libkernel.yaml, external/ps4libdoc's module table for its image naming every name of
 /// [`names_known`] (each listed from 1.05 to 9.00, an invented range), and external/freebsd-man as
 /// `atlas-cli external-freebsd-man` transposes it from the pinned trees.
 pub fn write_project(dir: &std::path::Path) {
     let measured = measured();
-    for sub in ["measured", "names"] {
-        std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
-    }
-    std::fs::write(dir.join("measured/libkernel.json"), measured.to_string()).expect("write");
+    std::fs::create_dir_all(dir.join("names")).expect("mkdir");
+    crate::support::write_library(&dir.join("measured/ps4"), &measured);
     std::fs::write(
         dir.join("names/libkernel.yaml"),
         atlas_choices::names::write(&names(), ""),

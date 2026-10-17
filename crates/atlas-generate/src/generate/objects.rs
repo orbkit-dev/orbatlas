@@ -36,7 +36,7 @@ pub fn object_line(
     let library = measured["library"].as_str().unwrap_or("");
     let Some(size) = atlas_format::measured::object_size(measured, nid) else {
         return Err(format!(
-            "{name}'s size is not measured (measured/{library}.json objects.{nid}): nothing holds \
+            "{name}'s size is not measured (measured: {library}/core.json objects.{nid}): nothing holds \
              {ty} to it"
         ));
     };
@@ -60,7 +60,7 @@ pub fn object_line(
         .map(names::describe_source)
         .collect();
     Ok(format!(
-        "extern {}; /* {nid}, {size} bytes (measured/{library}.json objects.{nid}); \
+        "extern {}; /* {nid}, {size} bytes (measured: {library}/core.json objects.{nid}); \
          {names_path} objects[{index}] -- {} */",
         declared(ty, name),
         said.join("; ")

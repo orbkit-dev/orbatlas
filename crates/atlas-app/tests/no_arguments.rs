@@ -51,7 +51,7 @@ impl Tree {
         record["classes"] = json!([]);
         change(&mut record);
         measured["functions"][nid(F)] = record;
-        std::fs::write(dir.join("measured/libSceIme.json"), measured.to_string()).expect("write");
+        crate::support::ime::write_doc(&dir.join("measured/ps4/libSceIme"), &measured);
         let names = format!(
             "schema: \"{}\"\nlibrary: \"libSceIme\"\n\nfunctions:\n- function: \"{F}\"\n  \
              returns: \"int\"\n{}  sources:\n  - {{\"for\": [\"returns\"], \"kind\": \"reading\", \
@@ -65,7 +65,7 @@ impl Tree {
 
     fn wb(&self) -> Workbench {
         let path = NamesPath::new(self.0.join("names/libSceIme.yaml")).expect("a names path");
-        let session = Session::open(path, &self.0.join("measured/libSceIme.json"))
+        let session = Session::open(path, &self.0.join("measured/ps4/libSceIme"))
             .expect("opens")
             .with_tools(support::tools().clone());
         Workbench::new(session)

@@ -281,7 +281,7 @@ pub fn ps4libdoc(dir: &Path, names: &[&str]) -> PathBuf {
 }
 
 /// A project of the test's own at `dir`: names/libSceIme.yaml the synthetic names document,
-/// measured/libSceIme.json [`measured`], and external/ps4libdoc knowing [`known`].
+/// measured/ps4/libSceIme [`measured`], and external/ps4libdoc knowing [`known`].
 pub fn project(dir: &Path) {
     for sub in ["names", "measured"] {
         std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
@@ -291,22 +291,51 @@ pub fn project(dir: &Path) {
         dir.join("names/libSceIme.yaml"),
     )
     .expect("copy");
-    write_measured(&dir.join("measured/libSceIme.json"));
+    write_measured(&dir.join("measured/ps4/libSceIme"));
     ps4libdoc(dir, &known());
 }
 
-/// [`measured`] written at `path`.
-pub fn write_measured(path: &Path) {
-    std::fs::write(
-        path,
-        serde_json::to_string_pretty(&measured()).expect("JSON"),
+/// [`measured`] written as its files into the library's directory `dir` (decision-26).
+pub fn write_measured(dir: &Path) {
+    write_doc(dir, &measured());
+}
+
+/// `doc`, a library's measurement, written as its kinds' files into `dir`, at a digest no code
+/// makes: a measurement written by hand for the tests.
+pub fn write_doc(dir: &Path, doc: &Value) {
+    atlas_format::layout::write(
+        dir,
+        doc,
+        atlas_format::layout::Family::Library,
+        &atlas_format::layout::unmeasured,
+        None,
     )
-    .expect("written");
+    .unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+}
+
+/// Every file of the library's directory `dir`, by name, with its bytes: what a test holds
+/// untouched.
+pub fn dir_bytes(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .flatten()
+        .map(|e| {
+            let bytes = std::fs::read(e.path()).expect("read");
+            (e.file_name().to_string_lossy().into_owned(), bytes)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The measurement in the library's directory `dir`, its files assembled.
+pub fn read_doc(dir: &Path) -> Value {
+    atlas_format::layout::read_library(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
 }
 
 /// A second library WRITTEN FOR THE TESTS, which no names file names: libSceKeyboard's
 /// measurement, three functions ps4libdoc knows by [`KEYBOARD`] (the first one pointer written for
-/// 8 bytes), and where `console`, a console's run of it beside, measured/hardware/libSceKeyboard.json,
+/// 8 bytes), and where `console`, a console's run of it beside, measured/ps4/hardware/libSceKeyboard.json,
 /// which finds that layout 16 bytes exactly. Written under `dir`'s measured/, and its names added
 /// to `dir`'s external/ps4libdoc beside [`known`].
 pub fn keyboard(dir: &Path, console: bool) {
@@ -339,13 +368,9 @@ pub fn keyboard(dir: &Path, console: bool) {
                    "note": "a measurement written by hand for the tests, never under measured/"}],
         "pins": [], "functions": functions, "structures": structures,
     });
-    let measured = dir.join("measured");
+    let measured = dir.join("measured/ps4");
     std::fs::create_dir_all(measured.join("hardware")).expect("mkdir");
-    std::fs::write(
-        measured.join("libSceKeyboard.json"),
-        serde_json::to_string_pretty(&doc).expect("JSON"),
-    )
-    .expect("written");
+    write_doc(&measured.join("libSceKeyboard"), &doc);
     if console {
         let hardware = json!({"library": "libSceKeyboard",
             "runs": {"2026-01-01-test": {"harness": {"commit": "abc"}, "firmware": "11.00"}},
@@ -408,11 +433,7 @@ pub fn kernel_munmap(dir: &Path) {
     for sub in ["names", "measured"] {
         std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
     }
-    std::fs::write(
-        dir.join("measured/libkernel.json"),
-        serde_json::to_string_pretty(&doc).expect("JSON"),
-    )
-    .expect("written");
+    write_doc(&dir.join("measured/ps4/libkernel"), &doc);
     std::fs::write(
         dir.join("names/libkernel.yaml"),
         format!(

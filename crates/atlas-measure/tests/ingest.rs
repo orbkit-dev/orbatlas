@@ -1459,11 +1459,10 @@ fn the_recorded_measurements_are_what_this_ingest_gives() {
                 .expect(key)
                 .retain(|k, _| keep.contains_key(k));
         }
-        let text = render(&doc).replace(
-            &format!("sha256:{}", atlas_measure::ingest::MEASURING_DIGEST),
-            "sha256:559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159",
-        );
-        serde_json::from_str(&text).expect("JSON")
+        // The tools are provenance, the one field allowed to differ: this build's digest, and
+        // since decision-26 the note that says each file records its own.
+        doc["tools"] = like["tools"].clone();
+        doc
     };
     let mut docs = Vec::new();
     for (firmware, flags, also, text) in recorded {

@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 mod support;
 
 const RETAIL: &str = "1 call site(s) in 1 caller image(s) of retail title CUSA00001 \
-    (measured/callers/cusa-00001/libkernel.json)";
+    (measured/ps4/callers/cusa-00001/libkernel)";
 
 /// A libkernel record whose floor of 2 FreeBSD's row for syscall 532 raised from nothing, the
 /// syscall `corroborated_by` the given export, and whose position 1 reaches syscall 7's second
@@ -179,7 +179,7 @@ fn a_flow_proposal_cites_only_an_exact_floor() {
     let c = chain(&capped);
     assert!(!c.contains("measured floor"), "{c}");
     assert!(
-        c.contains("below the callers' ceiling 2 (1 caller(s), from measured/callers/cusa-00001/libkernel.json)"),
+        c.contains("below the callers' ceiling 2 (1 caller(s), from measured/ps4/callers/cusa-00001/libkernel)"),
         "{c}"
     );
     let c = chain(&corroborated);

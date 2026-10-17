@@ -95,8 +95,14 @@ impl Target {
         self.platform == atlas_format::conventions::DEFAULT_PLATFORM
     }
 
-    /// This platform's directory of a data tree whose PS4 directory is `dir`: `dir` itself for PS4,
-    /// `dir/<platform>` for another.
+    /// This platform's root of measured/ `dir`: `dir/<platform>`, PS4's like any other's
+    /// (decision-26).
+    pub fn measured_under(self, dir: &Path) -> PathBuf {
+        dir.join(self.platform)
+    }
+
+    /// This platform's directory of a data tree whose PS4 directory is `dir` (names/, the console's
+    /// runs): `dir` itself for PS4, `dir/<platform>` for another.
     pub fn under(self, dir: &Path) -> PathBuf {
         if self.is_reference() {
             dir.to_path_buf()

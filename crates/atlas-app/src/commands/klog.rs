@@ -73,7 +73,7 @@ pub fn given(hardware: &Path, external: &Path) -> Result<Vec<Given>, String> {
 pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
     let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
     let dir = or(&k.hardware, "hardware");
-    let out = or(&k.out, "measured/hardware");
+    let out = or(&k.out, "measured/ps4/hardware");
     let external = or(&k.external, "external/ps4libdoc");
     if let Some(raw) = &k.cut_from {
         if k.check {

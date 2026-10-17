@@ -117,15 +117,14 @@ impl World {
 
     /// PS4's measurement of libSceTiny laid in as PS5 7.00's, `change` made to it.
     fn measure_ps5(&self, change: impl FnOnce(&mut serde_json::Value)) {
-        let text = std::fs::read_to_string(self.project.join("measured/libSceTiny.json"))
-            .expect("measured");
-        let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let mut doc: serde_json::Value =
+            crate::support::ime::read_doc(&self.project.join("measured/ps4/libSceTiny"));
         doc["image"]["firmware"] = "7.00".into();
         doc["image"]["platform"] = "ps5".into();
         change(&mut doc);
         let dir = self.project.join("measured/ps5");
         std::fs::create_dir_all(&dir).expect("mkdir");
-        std::fs::write(dir.join("libSceTiny.json"), doc.to_string()).expect("written");
+        crate::support::ime::write_doc(&dir.join("libSceTiny"), &doc);
     }
 }
 
@@ -279,9 +278,8 @@ fn a_function_s_side_on_the_other_platform_is_its_measurement_else_the_store_s_e
     let changed = both
         .iter()
         .find(|nid| {
-            let text = std::fs::read_to_string(w.project.join("measured/libSceTiny.json"))
-                .expect("measured");
-            let doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+            let doc: serde_json::Value =
+                crate::support::ime::read_doc(&w.project.join("measured/ps4/libSceTiny"));
             doc["functions"][nid.as_str()]["arity"]["floor"]["value"].is_u64()
         })
         .expect("a function with an arity floor")
@@ -354,7 +352,7 @@ fn a_platform_joins_the_project_at_a_firmware_of_the_store_and_it_is_fixed() {
 }
 
 /// ATL-66.3: once PS5 is measured by `measure --library --platform ps5` (the store's PS5 image,
-/// PS5's loader, measured/ps5/libSceTiny.json), every NID on both platforms answers its side as
+/// PS5's loader, measured/ps5/libSceTiny), every NID on both platforms answers its side as
 /// measured, Same or Differs, never NotMeasured; a PS4-only NID stays Absent. The control is the
 /// same project before the measurement, where the side is NotMeasured.
 #[test]
@@ -399,7 +397,10 @@ fn measured_on_ps5_a_side_is_same_or_differs() {
         },
     );
     assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
-    assert!(w.project.join("measured/ps5/libSceTiny.json").is_file());
+    assert!(w
+        .project
+        .join("measured/ps5/libSceTiny/core.json")
+        .is_file());
     let a = w.open();
     let measured = sides(&a, &both);
     assert!(

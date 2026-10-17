@@ -1588,10 +1588,10 @@ impl Row {
 
 /// What a library's progress is computed from, as read from disk or held by the workbench.
 pub struct Inputs<'a> {
-    /// The image's measurement, `measured/<lib>.json`, as read.
+    /// The image's measurement, `measured/<platform>/<lib>/`, as read.
     pub measured: &'a Value,
     pub corpora: &'a [Value],
-    /// `measured/hardware/<lib>.json`, where a console measured the library.
+    /// `measured/ps4/hardware/<lib>.json`, where a console measured the library.
     pub hardware: Option<&'a Value>,
     pub names: &'a Map<String, Value>,
     pub known: &'a BTreeMap<String, String>,
@@ -1695,12 +1695,8 @@ pub fn load_with<'n>(
     name: &str,
     others: &OnDisk,
 ) -> Result<Library, String> {
-    let read_json = |path: &Path| -> Result<Value, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
-    };
     let names_dir = names_dir.into();
-    let measured = read_json(&measured_dir.join(format!("{name}.json")))?;
+    let measured = atlas_format::layout::read(measured_dir, name)?;
     let corpora = crate::inputs::read_corpora(measured_dir, name)?;
     let hardware = hardware(measured_dir, name)?;
     let names_doc = names_of(names_dir, name)?;
@@ -1752,8 +1748,7 @@ impl<'p> OnDisk<'p> {
     }
 
     fn open(&self, name: &str) -> Option<Read> {
-        let path = self.measured_dir.join(format!("{name}.json"));
-        let image: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        let image: Value = atlas_format::layout::read(self.measured_dir, name).ok()?;
         let corpora = crate::inputs::read_corpora(self.measured_dir, name).ok()?;
         let known = atlas_external::ps4libdoc::known_names_of(name, &image, self.external)
             .ok()?
@@ -1868,7 +1863,7 @@ pub fn load_roots_with<'n>(
     for root in roots.iter().rev() {
         let part = if root == newest {
             "declared"
-        } else if root.dir.join(format!("{name}.json")).is_file() {
+        } else if atlas_format::layout::has_library(&root.dir, name) {
             "older"
         } else {
             "older, not measured"

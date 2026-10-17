@@ -99,7 +99,7 @@ fn check(dir: &Path, names: &Path, store: bool) -> (i32, String) {
         positional: vec![
             names.display().to_string(),
             dir.join(tiny::REPO)
-                .join(format!("measured/{}.json", tiny::TINY))
+                .join(format!("measured/ps4/{}", tiny::TINY))
                 .display()
                 .to_string(),
         ],
@@ -279,9 +279,8 @@ fn a_returned_code_is_proposed_with_where_it_is_returned() {
     let mode = f("sceTinyTakesMode");
     let file = dir
         .join(tiny::REPO)
-        .join(format!("measured/{}.json", tiny::TINY));
-    let mut doc: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
+        .join(format!("measured/ps4/{}", tiny::TINY));
+    let mut doc: serde_json::Value = crate::support::ime::read_doc(&file);
     let unused = tiny::TINY_ERROR_UNUSED.1;
     doc["functions"][&mode.function]["returned_values"] = serde_json::json!({
         "exits": [
@@ -292,7 +291,7 @@ fn a_returned_code_is_proposed_with_where_it_is_returned() {
         ],
         "method": "written for the tests", "assumes": "written for the tests", "task": "ATL-90",
     });
-    std::fs::write(&file, atlas_measure::ingest::render(&doc)).expect("written");
+    crate::support::ime::write_doc(&file, &doc);
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
     let proposals = proposed(&app, &mode, "returns");
     assert_eq!(1, proposals.len(), "0 is no code: {proposals:?}");

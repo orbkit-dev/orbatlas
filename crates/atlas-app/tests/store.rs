@@ -157,10 +157,8 @@ const CLOCKID: &str = "\nconstants:\n- set: \"clockid_t\"\n  kind: \"enum\"\n  f
 /// libkernel's annotations/ of the test's own under `dir`, for the store's image (its sha256 as
 /// measured/ records it): each section of `sections` as given.
 fn own_annotations(dir: &std::path::Path, sections: serde_json::Value) {
-    let measured: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(root().join("measured/libkernel.json")).expect("measured"),
-    )
-    .expect("JSON");
+    let measured: serde_json::Value =
+        support::ime::read_doc(&root().join("measured/ps4/libkernel"));
     let image = &measured["image"];
     let mut doc = atlas_choices::annotations::empty(
         "libkernel",
@@ -223,7 +221,7 @@ fn select(wb: &mut Workbench, nid: &str) -> Shown {
 /// libkernel over a scratch copy of names/libkernel.yaml, the code over the image in the store.
 fn kernel_session(s: &Scratch) -> Session {
     let path = NamesPath::new(s.names("libkernel")).expect("a names path");
-    Session::open(path, &root().join("measured/libkernel.json"))
+    Session::open(path, &root().join("measured/ps4/libkernel"))
         .and_then(|s2| s2.with_annotations(&s.0.join("annotations")))
         .expect("opens")
         .with_tools(support::tools().clone())
@@ -241,7 +239,7 @@ fn the_code_follows_the_current_library() {
     let ime = s.names("libSceIme");
     s.names("libkernel");
     let path = NamesPath::new(ime).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+    let session = Session::open(path, &root().join("measured/ps4/libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone());
     let code = Code::open(&modules(), session.measured());
@@ -367,7 +365,7 @@ fn an_access_leads_to_the_code_at_its_instruction() {
     )
     .expect("copy");
     let path = NamesPath::new(s.0.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+    let session = Session::open(path, &root().join("measured/ps4/libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone());
     let code = Code::open(&modules(), session.measured());
@@ -446,7 +444,7 @@ fn libkernel_with(s: &Scratch, g: Ghidra, headers: bool) -> Workbench {
 /// As [`libkernel_with`], over the scratch copy of names/libkernel.yaml as it is.
 fn libkernel_as_copied(s: &Scratch, g: Ghidra, headers: bool) -> Workbench {
     let path = NamesPath::new(s.0.join("names/libkernel.yaml")).expect("a names path");
-    let mut session = Session::open(path, &root().join("measured/libkernel.json"))
+    let mut session = Session::open(path, &root().join("measured/ps4/libkernel"))
         .expect("opens")
         .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
@@ -584,7 +582,7 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
 fn open(s: &Scratch) -> Workbench {
     let names = s.own_names("libkernel", MUNMAP);
     let inputs = Inputs::new(root(), modules(), support::settings());
-    launch::open(&names, &root().join("measured/libkernel.json"), &inputs)
+    launch::open(&names, &root().join("measured/ps4/libkernel"), &inputs)
         .expect("opens with every input")
 }
 
@@ -936,11 +934,7 @@ fn the_references_progress_is_computed_from_the_session_without_include() {
     assert!(answered < PROGRESS_ASKED, "{answered:?}");
     assert!(asked.computing.len() > 10, "{asked:?}");
     assert!(p.notes.is_empty(), "{:?}", p.notes);
-    let measured: Vec<String> = std::fs::read_dir(root().join("measured"))
-        .expect("measured/")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
-        .collect();
+    let measured = atlas_format::layout::libraries(&root().join("measured/ps4"));
     assert!(measured.len() > 10, "{measured:?}");
     for library in &measured {
         assert!(
@@ -1102,8 +1096,9 @@ fn libkernels_flexible_memory_size_is_declared_from_the_measurement_alone() {
     let raw = std::fs::read(modules().join("ps4/firmware/11.00/system/common/lib/libkernel.sprx"))
         .expect("libkernel of 11.00 in the store");
     // As the generator reads it: the image's measurement with the corpora's ceilings beside it.
-    let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
-        .unwrap_or_else(|e| panic!("{}", e.0));
+    let measured =
+        atlas_generate::generate::measured_for(&root().join("measured/ps4"), "libkernel")
+            .unwrap_or_else(|e| panic!("{}", e.0));
     let names = atlas_choices::names::read(
         &std::fs::read_to_string(root().join("names/libkernel.yaml")).expect("names"),
     )
@@ -1239,7 +1234,7 @@ fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
     let s = Scratch::new("take");
     let path = s.own_names("libkernel", MUNMAP);
     let inputs = Inputs::new(root(), modules(), support::settings());
-    let mut wb = launch::open(&path, &root().join("measured/libkernel.json"), &inputs)
+    let mut wb = launch::open(&path, &root().join("measured/ps4/libkernel"), &inputs)
         .expect("opens with every input");
     let steps_of = |wb: &Workbench, n: &str| {
         let marks = wb.marks();
@@ -1716,7 +1711,7 @@ fn libkernel_reading(s: &Scratch, bound: bool) -> Workbench {
     let tree = &support::settings().trees[0];
     let session = Session::open(
         NamesPath::new(path).expect("a names path"),
-        &root().join("measured/libkernel.json"),
+        &root().join("measured/ps4/libkernel"),
     )
     .expect("opens")
     .with_tools(support::tools().clone())
@@ -3549,8 +3544,8 @@ fn libkernel_s_get_module_info_list_hands_out_a_return_layout() {
     let key = "libkernel:wwyXc68wvnA:ret";
     assert_eq!(doc["structures"][key]["handed_out"]["address"], "0x58208");
     std::fs::create_dir_all(s.0.join("measured")).expect("mkdir");
-    let measured = s.0.join("measured/libkernel.json");
-    std::fs::write(&measured, atlas_measure::ingest::render(&doc)).expect("written");
+    let measured = s.0.join("measured/ps4/libkernel");
+    support::ime::write_doc(&measured, &doc);
 
     let path = NamesPath::new(s.names("libkernel")).expect("a names path");
     let session = Session::open(path, &measured)
@@ -3883,7 +3878,7 @@ fn ime_dialog_c(s: &Scratch, set: bool, function: &str) -> (String, Duration, Du
     let inputs = Inputs::new(s.project(), modules(), support::settings());
     let mut wb = launch::open(
         &names,
-        &root().join("measured/libSceImeDialog.json"),
+        &root().join("measured/ps4/libSceImeDialog"),
         &inputs,
     )
     .expect("opens");

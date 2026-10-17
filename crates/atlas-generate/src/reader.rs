@@ -402,12 +402,12 @@ impl Paths {
         }
     }
 
-    /// `target`'s trees of a repository whose PS4 trees are these: its `measured/<p>/` and
-    /// `names/<p>/` (PS4's are these themselves); the one NID list (external/ps4libdoc), FreeBSD's
-    /// pages and include/ are both platforms' (decision-20).
+    /// `target`'s trees of a repository whose trees are these: its `measured/<p>/` (decision-26)
+    /// and `names/<p>/` (PS4's names/ itself); the one NID list (external/ps4libdoc), FreeBSD's pages
+    /// and include/ are both platforms' (decision-20).
     pub fn on(&self, target: crate::platform::Target) -> Paths {
         Paths {
-            measured: target.under(&self.measured),
+            measured: target.measured_under(&self.measured),
             names: target.under(&self.names),
             ..self.clone()
         }

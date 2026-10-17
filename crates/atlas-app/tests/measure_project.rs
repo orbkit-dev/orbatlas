@@ -175,7 +175,10 @@ fn measure_library_writes_what_the_per_image_form_writes_with_the_inputs_it_foun
     let w = World::new("library");
     let (code, _, err) = w.run(w.library("libSceTiny"));
     assert_eq!(0, code, "{err}");
-    let ours = std::fs::read_to_string(w.measured("libSceTiny.json")).expect("written");
+    // The document its files assemble into is what the per-image form writes to stdout.
+    let ours = atlas_format::render::render(
+        &atlas_format::layout::read_library(&w.measured("ps4/libSceTiny")).expect("written"),
+    );
     // The image named after the library, its _sys image as a system image, its ForNeoMode image as
     // a variant, the system modules as callers; libSceTiny_web.sprx named and not measured.
     assert!(
@@ -218,15 +221,18 @@ fn measure_library_writes_what_the_per_image_form_writes_with_the_inputs_it_foun
     let (code, out, err) = w.run(check.clone());
     assert_eq!(0, code, "{err}");
     assert!(out.contains("current"), "{out}");
-    let planted = ours.replacen("\"functions\"", "\"function\"", 1);
-    std::fs::write(w.measured("libSceTiny.json"), &planted).expect("planted");
+    let core = w.measured("ps4/libSceTiny/core.json");
+    let text = std::fs::read_to_string(&core).expect("read");
+    let planted = text.replacen("\"functions\"", "\"function\"", 1);
+    assert_ne!(planted, text);
+    std::fs::write(&core, &planted).expect("planted");
     let (code, _, err) = w.run(check);
     assert_eq!(1, code);
-    assert!(err.contains("not what its inputs give now"), "{err}");
-    assert_eq!(
-        planted,
-        std::fs::read_to_string(w.measured("libSceTiny.json")).expect("read")
+    assert!(
+        err.contains("not what its inputs give now: core.json"),
+        "{err}"
     );
+    assert_eq!(planted, std::fs::read_to_string(&core).expect("read"));
 }
 
 #[test]
@@ -240,7 +246,7 @@ fn what_the_project_or_the_store_does_not_hold_is_refused_naming_it() {
         ),
         "{err}"
     );
-    assert!(!w.measured("libSceNope.json").exists());
+    assert!(!w.measured("ps4/libSceNope").exists());
 
     let at = |fw: &str| InProject {
         firmware: Some(fw.into()),
@@ -356,10 +362,7 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     let (code, _, err) = w.run(w.library("libSceTiny"));
     assert_eq!(0, code, "{err}");
     // A caller corpus's file, as ps4-abi's ingest-callers wrote one.
-    let callee: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(w.measured("libSceTiny.json")).expect("read"),
-    )
-    .expect("JSON");
+    let callee = atlas_format::layout::read_library(&w.measured("ps4/libSceTiny")).expect("read");
     let corpus = atlas_measure::ceilings::Corpus::scan(
         &w.store.join("ps4/callers/tinyapps"),
         "tiny's applications",
@@ -374,10 +377,14 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
         },
     )
     .expect("ingests");
-    let callers = w.measured("callers/tinyapps/libSceTiny.json");
-    std::fs::create_dir_all(callers.parent().expect("a parent")).expect("mkdir");
-    let corpus_text = atlas_measure::ingest::render(&doc);
-    std::fs::write(&callers, &corpus_text).expect("write");
+    let callers = w.measured("ps4/callers/tinyapps/libSceTiny");
+    atlas_app::tiny::write_measured(&callers, &doc, atlas_format::layout::Family::Corpus)
+        .expect("written");
+    let corpus_files = tree(&callers);
+    let files =
+        atlas_format::layout::LIBRARY_KINDS.len() + atlas_format::layout::CORPUS_KINDS.len();
+    let corpus_core = callers.join("core.json");
+    let corpus_text = std::fs::read_to_string(&corpus_core).expect("read");
     std::fs::write(w.measured("README.md"), "a person's\n").expect("write");
 
     let all = |check: bool, out: Option<PathBuf>| InProject {
@@ -388,20 +395,20 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     let (code, out, err) = w.run(all(true, None));
     assert_eq!(0, code, "{err}");
     assert!(
-        out.contains("2 file(s), each what its inputs give now"),
+        out.contains(&format!("{files} file(s), each what its inputs give now")),
         "{out}"
     );
 
     // The controls: a byte changed and a file nothing gives are reported, and nothing is written.
     let planted = corpus_text.replacen("\"functions\"", "\"function\"", 1);
-    std::fs::write(&callers, &planted).expect("planted");
-    std::fs::create_dir_all(w.measured("hardware")).expect("mkdir");
-    std::fs::write(w.measured("hardware/stale.json"), "{}").expect("planted");
+    std::fs::write(&corpus_core, &planted).expect("planted");
+    std::fs::create_dir_all(w.measured("ps4/hardware")).expect("mkdir");
+    std::fs::write(w.measured("ps4/hardware/stale.json"), "{}").expect("planted");
     let before = tree(&w.project.join("measured"));
     let (code, _, err) = w.run(all(true, None));
     assert_eq!(1, code);
     assert!(
-        err.contains("callers/tinyapps/libSceTiny.json: not what its inputs give now"),
+        err.contains("callers/tinyapps/libSceTiny/core.json: not what its inputs give now"),
         "{err}"
     );
     assert!(
@@ -431,16 +438,42 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
         digest(&w),
         "the control: no digest recorded"
     );
-    assert!(w.measured("hardware/stale.json").is_file());
-    std::fs::remove_file(w.measured("hardware/stale.json")).expect("removed");
-    // Without it, every file is made, measured/ swapped for them, and the digest recorded.
+    assert!(w.measured("ps4/hardware/stale.json").is_file());
+    std::fs::remove_file(w.measured("ps4/hardware/stale.json")).expect("removed");
+    // Without it, measured/ is swapped for what the run made and the digest recorded; a file at
+    // this orbatlas's digest of its kind is kept as it is (decision-26), the planted byte with it.
     let (code, out, err) = w.run(all(false, None));
     assert_eq!(0, code, "{err}");
-    assert!(out.contains("measured/ regenerated: 2 file(s)"), "{out}");
-    assert_eq!(
-        corpus_text,
-        std::fs::read_to_string(&callers).expect("read")
+    assert!(
+        out.contains(&format!("measured/ regenerated: {files} file(s)")),
+        "{out}"
     );
+    assert_eq!(
+        planted,
+        std::fs::read_to_string(&corpus_core).expect("read")
+    );
+    // The control: the file made stale (another digest), it is made again, and only it.
+    let stale = planted.replace(
+        &atlas_measure::ingest::kind_digest(atlas_format::layout::Family::Corpus, "core"),
+        &"f".repeat(64),
+    );
+    assert_ne!(stale, planted);
+    std::fs::write(&corpus_core, &stale).expect("made stale");
+    let before = tree(&w.project.join("measured"));
+    let (code, out, err) = w.run(all(false, None));
+    assert_eq!(0, code, "{err}");
+    assert!(
+        out.contains(&format!("measured/ regenerated: {files} file(s)")),
+        "{out}"
+    );
+    assert_eq!(corpus_files, tree(&callers));
+    let after = tree(&w.project.join("measured"));
+    let changed: Vec<&String> = after
+        .iter()
+        .filter(|(rel, bytes)| before.iter().find(|(r, _)| r == rel).map(|(_, b)| b) != Some(bytes))
+        .map(|(rel, _)| rel)
+        .collect();
+    assert_eq!(changed, vec!["ps4/callers/tinyapps/libSceTiny/core.json"]);
     assert_eq!(
         "a person's\n",
         std::fs::read_to_string(w.measured("README.md")).expect("kept")
@@ -461,7 +494,10 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     let before = tree(&w.project.join("measured"));
     let (code, out, err) = w.run(all(false, Some(elsewhere.clone())));
     assert_eq!(0, code, "{err}");
-    assert!(out.contains("2 file(s) written"), "{out}");
+    assert!(
+        out.contains(&format!("0 file(s) written, {files} kept as they were")),
+        "{out}"
+    );
     let mut want = before.clone();
     want.retain(|(rel, _)| rel != "README.md");
     assert_eq!(want, tree(&elsewhere));
@@ -502,7 +538,7 @@ fn with_ps5(name: &str, needs_ps4: bool) -> World {
 }
 
 /// ATL-66.3: `measure --library --platform ps5` measures the PS5 store's image with PS5's loader
-/// into measured/ps5/<lib>.json, `image.platform` "ps5" at its firmware 7.00, with the PS5 system
+/// into measured/ps5/<lib>/, `image.platform` "ps5" at its firmware 7.00, with the PS5 system
 /// modules as its callers and the PS4 image among them named, not measured; PS4's file is the same
 /// bytes before and after. `measure --all --check` covers both platforms. The controls: PS4's file
 /// names no platform; without ps5/firmware/7.00 in store.needs, `--platform ps5` is refused and
@@ -512,7 +548,7 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
     let w = with_ps5("ps5", true);
     let (code, _, err) = w.run(w.library("libSceTiny"));
     assert_eq!(0, code, "{err}");
-    let ps4 = std::fs::read(w.measured("libSceTiny.json")).expect("PS4's");
+    let ps4 = tree(&w.measured("ps4/libSceTiny"));
     let five = InProject {
         platform: Some("ps5".into()),
         ..w.library("libSceTiny")
@@ -524,10 +560,7 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
         "{err}"
     );
     assert!(err.contains("--platform ps5"), "{err}");
-    let doc: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(w.measured("ps5/libSceTiny.json")).expect("PS5's"),
-    )
-    .expect("JSON");
+    let doc = atlas_format::layout::read_library(&w.measured("ps5/libSceTiny")).expect("PS5's");
     assert_eq!(doc["image"]["platform"], "ps5");
     assert_eq!(doc["image"]["firmware"], "7.00");
     assert_eq!(
@@ -540,11 +573,8 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
         "{pins}"
     );
     assert!(atlas_format::validate::check_value(&doc, true).is_empty());
-    assert_eq!(
-        ps4,
-        std::fs::read(w.measured("libSceTiny.json")).expect("PS4's")
-    );
-    let four: serde_json::Value = serde_json::from_slice(&ps4).expect("JSON");
+    assert_eq!(ps4, tree(&w.measured("ps4/libSceTiny")));
+    let four = atlas_format::layout::read_library(&w.measured("ps4/libSceTiny")).expect("PS4's");
     assert!(four["image"].get("platform").is_none());
 
     let all = InProject {
@@ -554,7 +584,10 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
     let (code, out, err) = w.run(all.clone());
     assert_eq!(0, code, "{err}");
     assert!(
-        out.contains("2 file(s), each what its inputs give now"),
+        out.contains(&format!(
+            "{} file(s), each what its inputs give now",
+            2 * atlas_format::layout::LIBRARY_KINDS.len()
+        )),
         "{out}"
     );
     let (code, _, err) = w.run(InProject {
@@ -576,18 +609,20 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
     let (code, _, err) = w.run(all);
     assert_eq!(1, code);
     assert!(
-        err.contains("ps5/libSceTiny.json: nothing measure --all regenerates gives this file"),
+        err.contains("ps5/libSceTiny/core.json: nothing measure --all regenerates gives this file"),
         "{err}"
     );
 }
 
 /// ATL-66.3: a project that needs only PS5's firmware measures PS5 without `--platform`. The
-/// control is World's PS4 project, which measures into measured/<lib>.json.
+/// control is World's PS4 project, which measures into measured/ps4/<lib>/.
 #[test]
 fn a_project_of_ps5_alone_measures_ps5_unless_told() {
     let w = with_ps5("ps5-alone", false);
     let (code, _, err) = w.run(w.library("libSceTiny"));
     assert_eq!(0, code, "{err}");
-    assert!(w.measured("ps5/libSceTiny.json").is_file());
-    assert!(!w.measured("libSceTiny.json").exists());
+    assert!(atlas_format::layout::is_measured(
+        &w.measured("ps5/libSceTiny")
+    ));
+    assert!(!w.measured("ps4/libSceTiny").exists());
 }

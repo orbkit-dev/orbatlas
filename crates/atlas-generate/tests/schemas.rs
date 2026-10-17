@@ -82,11 +82,14 @@ fn the_reference_names_no_old_schema() {
     let (_, first) = texts
         .iter()
         .find(|(p, _)| {
-            p.starts_with("measured/") && p.ends_with(".json") && p.matches('/').count() == 1
+            p.starts_with("measured/") && !p.contains("/callers/") && p.ends_with("/core.json")
         })
         .expect("a measured file");
     let first = String::from_utf8_lossy(first).into_owned();
-    let planted = first.replace("\"orbatlas/1\"", "\"ps4-abi/4\"");
+    let planted = first.replace(
+        &format!("\"{}\"", atlas_format::schema::MEASURED_FILES),
+        "\"ps4-abi/4\"",
+    );
     assert_ne!(planted, first);
     assert_eq!(old_schemas(&planted), ["ps4-abi/4"]);
 }

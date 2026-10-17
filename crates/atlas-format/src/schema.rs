@@ -7,11 +7,20 @@
 //!
 //! atlas-measure's writer names them from here, so they are in the measuring digest (build.rs).
 
-/// A measurement, `measured/<lib>.json`: ps4-abi/4 renamed (decision-11).
+/// A library's measurement as a reader reads it, its files assembled (decision-26 §5): ps4-abi/4
+/// renamed (decision-11).
 pub const MEASURED: &str = "orbatlas/1";
 
-/// A caller corpus file, `measured/callers/<id>/<lib>.json` (ps4-abi decision-10).
+/// What one caller corpus shows of a library, its files assembled (ps4-abi decision-10, decision-26).
 pub const CALLERS: &str = "orbatlas-callers/1";
+
+/// A library's files, `measured/<platform>/<lib>/<kind>.json` (decision-26): each kind of fact a
+/// file, which [`crate::layout`] assembles into a document of [`MEASURED`].
+pub const MEASURED_FILES: &str = "orbatlas/2";
+
+/// A caller corpus's files, `measured/<platform>/callers/<id>/<lib>/<kind>.json` (decision-26),
+/// assembled into a document of [`CALLERS`].
+pub const CALLERS_FILES: &str = "orbatlas-callers/2";
 
 /// A console's runs, `measured/hardware/<lib>.json` (ps4-abi decision-9).
 pub const HARDWARE: &str = "orbatlas-hw/1";

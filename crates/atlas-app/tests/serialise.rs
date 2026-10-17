@@ -19,7 +19,7 @@ fn every_view_serialises_to_json_with_what_it_holds() {
     std::fs::remove_dir_all(&root).ok();
     support::ime::project(&root);
     let path = NamesPath::new(root.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root.join("measured/libSceIme.json"))
+    let session = Session::open(path, &root.join("measured/ps4/libSceIme"))
         .expect("opens")
         .with_tools(support::tools().clone())
         .with_external(&root.join("external/ps4libdoc"))

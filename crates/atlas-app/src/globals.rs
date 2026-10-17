@@ -419,7 +419,7 @@ impl Session {
         let globals = &measured["globals"];
         if !globals.is_object() {
             return Err(not(format!(
-                "measured/{}.json records no global state: regenerate it (ABI-152)",
+                "{}/globals.json records no global state: regenerate it (ABI-152)",
                 measured["library"].as_str().unwrap_or("?")
             )));
         }
@@ -521,7 +521,7 @@ impl Session {
         let globals = &measured["globals"];
         if !globals.is_object() {
             return refuse(format!(
-                "measured/{}.json records no global state: regenerate it (ABI-152)",
+                "{}/globals.json records no global state: regenerate it (ABI-152)",
                 measured["library"].as_str().unwrap_or("?")
             ));
         }

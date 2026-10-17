@@ -167,7 +167,7 @@ impl Hop {
             format!("its low {} bits", self.bits.unwrap_or(0))
         };
         format!(
-            "argument {} of {} reaches parameter {} of {}, {how}, at {}{} (measured/{}.json flows, \
+            "argument {} of {} reaches parameter {} of {}, {how}, at {}{} (measured: {}/core.json flows, \
              ABI-53)",
             self.position,
             self.shown,
@@ -246,7 +246,10 @@ pub fn argument(arity: Option<&Bounds>, position: usize, moved: bool) -> Option<
         return None;
     }
     let corpus = source
-        .and_then(|s| s.find("measured/callers/").map(|at| &s[at..]))
+        .and_then(|s| {
+            let at = s[..s.find("/callers/")?].rfind("measured/")?;
+            Some(&s[at..])
+        })
         .map_or(String::new(), |f| {
             format!(", from {}", f.trim_end_matches(')'))
         });
@@ -734,7 +737,7 @@ pub fn derived(
                 });
             let line = format!(
                 "reaches {callee} parameter {j}{named} after arithmetic at {}, derived from \
-                 argument(s) {} by {}{} (measured/{library}.json derived_flows, ABI-144; weaker \
+                 argument(s) {} by {}{} (measured: {library}/core.json derived_flows, ABI-144; weaker \
                  than an unmoved flow)",
                 edge.at.as_deref().unwrap_or("?"),
                 args.join(", "),
@@ -785,7 +788,7 @@ pub fn ioctl_fields(
         };
         let line = format!(
             "a field at offset {} ({} bits) of the {}-byte structure ioctl command {} = {} passes at \
-             {}; {} (measured/{library}.json ioctl_fields, ABI-144; a field of that structure, not a \
+             {}; {} (measured: {library}/core.json ioctl_fields, ABI-144; a field of that structure, not a \
              name)",
             number(f.offset),
             number(f.bits),

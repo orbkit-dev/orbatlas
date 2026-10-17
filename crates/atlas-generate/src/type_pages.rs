@@ -113,7 +113,7 @@ pub struct TypePage {
 }
 
 /// What a library's names give the type pages: its names document, and of its measurement its
-/// name and the layouts (`measured/<lib>.json`'s `library` and `structures` alone).
+/// name and the layouts (a measurement's `library` and `structures` alone).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Named {
     pub names: serde_json::Map<String, Value>,
@@ -467,7 +467,7 @@ fn page(
         Source::Names { library } => {
             p.measured = true;
             p.source = format!(
-                "Measured: names/{library}.yaml's structure, laid over the layouts measured/{library}.json \
+                "Measured: names/{library}.yaml's structure, laid over the layouts its measurement {library}/structures.json \
                  records. Every size and offset below is a measurement of the image, asserted by the \
                  header; every name and type is a person's choice, with its evidence."
             );

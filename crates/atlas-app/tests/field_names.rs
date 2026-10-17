@@ -207,7 +207,7 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
     let offered = types(&wb, &passes, 2);
     assert!(
         offered.iter().any(|t| t.starts_with(
-            "3 void *  (passed to sceTinyTakesBuffer #0, a pointer by measured/libSceTiny.json's"
+            "3 void *  (passed to sceTinyTakesBuffer #0, a pointer by measured libSceTiny/core.json's"
         )),
         "{offered:?}"
     );

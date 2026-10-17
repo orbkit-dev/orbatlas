@@ -55,7 +55,7 @@ pub fn freebsd_man(f: &FreebsdMan, settings: &Settings, io: &mut Io<'_>) -> i32 
     let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
     let out = or(&f.out, atlas_external::freebsd_doc::DIR);
     let paths = Paths {
-        measured: or(&f.measured, "measured"),
+        measured: or(&f.measured, "measured/ps4"),
         names: or(&f.names, "names"),
         external: or(&f.external, "external/ps4libdoc"),
         freebsd_man: out.clone(),

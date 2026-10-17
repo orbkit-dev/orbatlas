@@ -36,15 +36,22 @@ pub fn resave(settings: &Settings, io: &mut Io<'_>) -> i32 {
     let mut bad = 0;
     let mut saved = 0;
     let inputs = Inputs::new("", "", settings.clone());
-    // names/<platform…>/<lib>.yaml beside measured/<platform…>/<lib>.json.
+    // names/[<platform>/]<lib>.yaml beside measured/<platform>/<lib>/, PS4's names at names/'s
+    // root (decision-26).
     let mut names = Vec::new();
     yaml_files(Path::new("names"), &mut names);
     for path in names {
         let Ok(rel) = path.strip_prefix("names") else {
             continue;
         };
-        let measured = Path::new("measured").join(rel).with_extension("json");
-        if !measured.is_file() {
+        let rel = rel.with_extension("");
+        let measured = match rel.components().count() {
+            1 => Path::new("measured")
+                .join(atlas_format::conventions::DEFAULT_PLATFORM)
+                .join(&rel),
+            _ => Path::new("measured").join(&rel),
+        };
+        if !atlas_format::layout::is_measured(&measured) {
             io.err(&format!(
                 "{}: no {} to hold it to, not saved",
                 path.display(),

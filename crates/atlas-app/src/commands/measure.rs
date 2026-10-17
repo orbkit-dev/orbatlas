@@ -117,8 +117,10 @@ pub fn options(m: &Measure) -> Result<Options, String> {
     Ok(options)
 }
 
-/// `measure`: the measured file written to `out` (by default `measured/<library>.json`), or to
-/// `io`'s out with `stdout`. 0 measured, 1 refused, 2 usage.
+/// `measure`: the library's directory of files written to `out` (by default
+/// `measured/<platform>/<library>/`, decision-26), each kind's file written where its bytes differ
+/// from the one there; or, with `stdout`, the document they assemble into written to `io`'s out.
+/// 0 measured, 1 refused, 2 usage.
 pub fn measure(m: &Measure, io: &mut Io<'_>) -> i32 {
     let options = match options(m) {
         Ok(o) => o,
@@ -134,16 +136,22 @@ pub fn measure(m: &Measure, io: &mut Io<'_>) -> i32 {
             return 1;
         }
     };
-    let text = render(&doc);
     if m.stdout {
-        io.raw(&text);
+        io.raw(&render(&doc));
         return 0;
     }
-    let out = m
-        .out
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(format!("measured/{}.json", options.library)));
-    if let Err(e) = std::fs::write(&out, &text) {
+    let platform = doc["image"]["platform"]
+        .as_str()
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+    let out = m.out.clone().unwrap_or_else(|| {
+        atlas_format::layout::library_dir(
+            &atlas_format::layout::root(Path::new("measured"), platform),
+            &options.library,
+        )
+    });
+    let family = atlas_format::layout::Family::Library;
+    let digest = |k: &str| atlas_measure::ingest::kind_digest(family, k);
+    if let Err(e) = atlas_format::layout::write(&out, &doc, family, &digest, None) {
         io.err(&format!("Error: writing {}: {e}", out.display()));
         return 1;
     }
@@ -152,7 +160,7 @@ pub fn measure(m: &Measure, io: &mut Io<'_>) -> i32 {
         out.display(),
         doc["functions"].as_object().map_or(0, |m| m.len()),
         doc["structures"].as_object().map_or(0, |m| m.len()),
-        atlas_format::schema::MEASURED
+        atlas_format::schema::MEASURED_FILES
     ));
     0
 }

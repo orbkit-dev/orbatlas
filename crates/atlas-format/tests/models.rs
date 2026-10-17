@@ -17,18 +17,16 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-/// Every measured/ file of the reference data, parsed, by path.
+/// Every measurement of the reference data's measured/, read (a library's or a corpus's files
+/// assembled, decision-26), by its path below measured/.
 fn reference() -> BTreeMap<String, Value> {
-    let paths: Vec<String> = atlas_testkit::reference::listed("measured")
+    let measured = atlas_testkit::reference::root().join("measured");
+    atlas_format::layout::every(&measured)
         .into_iter()
-        .filter(|p| p.ends_with(".json"))
-        .collect();
-    atlas_testkit::reference::files(&paths)
-        .into_iter()
-        .map(|(p, bytes)| {
-            let text = String::from_utf8(bytes).unwrap_or_else(|e| panic!("{p}: {e}"));
-            let v = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{p}: {e}"));
-            (p, v)
+        .map(|(rel, entry)| {
+            let doc = atlas_format::layout::read_entry(&measured, &rel, entry)
+                .unwrap_or_else(|e| panic!("{rel}: {e}"));
+            (format!("measured/{rel}"), doc)
         })
         .collect()
 }
@@ -99,7 +97,9 @@ fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
     let named = schema::current(doc["schema"].as_str().unwrap_or(""));
     if named == schema::HARDWARE {
         let firmware = path
-            .strip_prefix("measured/firmware/")
+            .strip_prefix("measured/")
+            .and_then(|p| p.split_once('/'))
+            .and_then(|(_, p)| p.strip_prefix("firmware/"))
             .and_then(|p| p.split('/').next())
             .unwrap_or(atlas_format::conventions::REFERENCE);
         validate::hardware::validate_at(doc, firmware)

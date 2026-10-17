@@ -43,7 +43,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 5. **atlas-shared holds the logic more than one crate below the API needs** (decision-3): the NID,
    sha256, the sizes of C spellings, an ioctl command, the SCE values of an ELF, the platforms,
    git without GIT_*. It depends on nothing of ours, and atlas-probe never depends on it.
-6. **atlas-format holds measured/'s and hardware's format** (decision-8): the typed read models,
+6. **atlas-format holds measured/'s and hardware's format** (decision-8): measured/'s layout and
+   its one loader (`layout`, decision-26: a library's files, one per kind of fact, assembled into the
+   document every reader reads; docs/measure.md, "The layout"), the typed read models,
    the conventions (firmware table, roots, runs, other images, the comparison of two
    measurements), the schemas the writer writes and the validator. It depends on atlas-shared alone of ours, and atlas-measure,
    atlas-choices, atlas-generate, atlas-decomp and atlas-app may hold it.
@@ -341,7 +343,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 - **A tree per platform** (ATL-66.6, decision-20): atlas-generate's `platform::Target` is a
   platform's tree (`orbis`, `prospero`: its include/ and man/ directory, its macros' prefix, its
   `.Os`, whether it has a kernel error map), read from what a measurement names
-  (`image.platform`) or where a root lies (`measured/ps5/`); a root holding the other platform's
+  (`image.platform`) or where a root lies (`measured/ps4/`, `measured/ps5/`); a root holding the other platform's
   image is refused. `outputs::trees` and `outputs::manual_trees` run the one generator once per
   platform the data holds (`Paths::targets`, `Paths::on`), `reader::sites` reads a site per
   platform and `site::render_all` renders them as one: a page of both (a function's, a library's,
@@ -395,8 +397,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   change that breaks a rule is a bug, in the data or in the code; an older orbatlas commit may
   fail on a newer orbdata.
 - **Store tests** (`cargo xtask store-tests`): every check that HEAD reproduces from its inputs:
-  `measure --all --check` from the owner's store gives HEAD's measured/, HEAD's measured/ is at this
-  orbatlas's measuring digest, and external/ and measured/hardware/ are what the pinned inputs and
+  `measure --all --check` from the owner's store gives HEAD's measured/, every file of HEAD's
+  measured/ is at this orbatlas's digest of its kind (decision-26), and external/ and
+  measured/ps4/hardware/ are what the pinned inputs and
   hardware/ give (atlas-external's and atlas-cli's tests/store.rs). Each goes red after a change of
   the code that writes it until orbdata is regenerated, which is why none is in `cargo xtask test`:
   main stays green meanwhile.

@@ -26,14 +26,7 @@ pub(crate) fn of_file(path: &str) -> Option<(String, String)> {
         ["names", f] => Some((DEFAULT_PLATFORM.to_string(), stem(f, ".yaml")?)),
         ["names", p, f] => Some((p.to_string(), stem(f, ".yaml")?)),
         ["annotations", p, _, f] => Some((p.to_string(), stem(f, ".yaml")?)),
-        ["measured", ..] => {
-            let library = stem(parts.last()?, ".json")?;
-            let platform = match parts.get(1) {
-                Some(p) if *p == "ps5" => "ps5",
-                _ => DEFAULT_PLATFORM,
-            };
-            Some((platform.to_string(), library))
-        }
+        ["measured", ..] => atlas_format::layout::library_of(path.strip_prefix("measured/")?),
         _ => None,
     }
 }
@@ -382,9 +375,16 @@ mod tests {
             of("annotations/ps5/7.00/libX.yaml").as_deref(),
             Some("ps5 libX")
         );
-        assert_eq!(of("measured/ps5/libX.json").as_deref(), Some("ps5 libX"));
         assert_eq!(
-            of("measured/callers/cusa-1/libX.json").as_deref(),
+            of("measured/ps5/libX/core.json").as_deref(),
+            Some("ps5 libX")
+        );
+        assert_eq!(
+            of("measured/ps4/callers/cusa-1/libX/values.json").as_deref(),
+            Some("ps4 libX")
+        );
+        assert_eq!(
+            of("measured/ps4/firmware/9.00/hardware/libX.json").as_deref(),
             Some("ps4 libX")
         );
         // Control: what is of no one library.

@@ -31,7 +31,7 @@ impl Tree {
             dir.join("names/libSceIme.yaml"),
         )
         .expect("copy");
-        support::ime::write_measured(&dir.join("measured/libSceIme.json"));
+        support::ime::write_measured(&dir.join("measured/ps4/libSceIme"));
         Tree { dir }
     }
 
@@ -41,7 +41,7 @@ impl Tree {
 
     fn session(&self) -> Session {
         let path = NamesPath::new(self.names()).expect("a names path");
-        Session::open(path, &self.dir.join("measured/libSceIme.json"))
+        Session::open(path, &self.dir.join("measured/ps4/libSceIme"))
             .expect("opens")
             .with_tools(support::tools().clone())
     }

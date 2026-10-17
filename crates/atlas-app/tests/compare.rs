@@ -96,11 +96,7 @@ fn place(b: &Build, fw: &str, measured: &Path, cache: &Path) {
     let mut doc = b.doc.clone();
     doc["image"]["firmware"] = Value::String(fw.into());
     std::fs::create_dir_all(measured).expect("mkdir");
-    std::fs::write(
-        measured.join(format!("{LIBRARY}.json")),
-        atlas_measure::ingest::render(&doc),
-    )
-    .expect("write");
+    crate::support::ime::write_doc(&measured.join(LIBRARY), &doc);
     let module = cache.join(fw).join(SOURCE);
     std::fs::create_dir_all(module.parent().expect("a parent")).expect("mkdir");
     std::fs::write(module, &b.module).expect("write");
@@ -110,13 +106,18 @@ fn place(b: &Build, fw: &str, measured: &Path, cache: &Path) {
 fn open(scratch: &Scratch, older: Option<&Build>, ghidra: bool) -> Workbench {
     let (_, newer) = builds();
     let cache = scratch.join("ps4/firmware");
-    place(newer, "11.00", &scratch.join("measured"), &cache);
+    place(newer, "11.00", &scratch.join("measured/ps4"), &cache);
     if let Some(o) = older {
-        place(o, "9.00", &scratch.join("measured/firmware/9.00"), &cache);
+        place(
+            o,
+            "9.00",
+            &scratch.join("measured/ps4/firmware/9.00"),
+            &cache,
+        );
     }
     std::fs::create_dir_all(scratch.join("names")).expect("mkdir");
     let path = NamesPath::new(scratch.join(&format!("names/{LIBRARY}.yaml"))).expect("a path");
-    let session = Session::open(path, &scratch.join(&format!("measured/{LIBRARY}.json")))
+    let session = Session::open(path, &scratch.join(&format!("measured/ps4/{LIBRARY}")))
         .expect("opens")
         .with_tools(support::tools().clone());
     let mut code = Code::open(&scratch.0, session.measured());

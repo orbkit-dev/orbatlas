@@ -39,7 +39,7 @@ fn mandoc() -> PathBuf {
 fn repository() -> Paths {
     let r = root();
     Paths {
-        measured: r.join("measured"),
+        measured: r.join("measured/ps4"),
         names: r.join("names"),
         external: r.join("external/ps4libdoc"),
         freebsd_man: r.join(atlas_external::freebsd_doc::DIR),
@@ -282,9 +282,8 @@ fn scratch(
     std::fs::remove_dir_all(&dir).ok();
     kernel::write_project(&dir);
     // getpid, linked by libc: measured beside libkernel's exports, and named by its module table.
-    let kernel_file = dir.join("measured/libkernel.json");
-    let mut kernel: Value =
-        serde_json::from_str(&std::fs::read_to_string(&kernel_file).expect("read")).expect("JSON");
+    let ps4 = dir.join("measured/ps4");
+    let mut kernel: Value = atlas_format::layout::read(&ps4, "libkernel").expect("read");
     let getpid = atlas_shared::nid("getpid");
     kernel["functions"][&getpid] = json!({
         "nid": getpid, "library": "libkernel", "address": "0x1f00",
@@ -293,7 +292,7 @@ fn scratch(
         "variadic": {"value": false, "method": "a test", "task": "ABI-6"},
         "assumptions": {"ceiling_from_first_call": null, "import_call_returns": "placeholder"},
         "not_established": {"arity": "written for the tests"}});
-    std::fs::write(&kernel_file, kernel.to_string()).expect("write");
+    support::write_library(&ps4, &kernel);
     let table = dir.join("external/ps4libdoc/system/common/lib/libkernel.sprx.json");
     let mut doc: Value =
         serde_json::from_str(&std::fs::read_to_string(&table).expect("read")).expect("JSON");
@@ -304,11 +303,7 @@ fn scratch(
     std::fs::write(&table, doc.to_string()).expect("write");
 
     let lib = "libSceIme";
-    std::fs::write(
-        dir.join(format!("measured/{lib}.json")),
-        serde_json::to_string_pretty(&ime::measured()).expect("JSON"),
-    )
-    .expect("write the measurement");
+    support::write_library(&ps4, &ime::measured());
     let names_text = std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
         .expect("the test names document");
     let mut doc = atlas_choices::names::read(&names_text).expect("the names file reads");
@@ -319,7 +314,7 @@ fn scratch(
     )
     .expect("write names");
     let paths = Paths {
-        measured: dir.join("measured"),
+        measured: dir.join("measured/ps4"),
         names: dir.join("names"),
         external: dir.join("external/ps4libdoc"),
         freebsd_man: dir.join(atlas_external::freebsd_doc::DIR),
@@ -856,16 +851,11 @@ fn the_changelog_lists_only_what_both_versions_measured() {
         .expect("a record")
         .remove("variadic");
     older["functions"][&dropped]["arity"]["floor"] = Value::Null;
-    std::fs::create_dir_all(dir.join("measured/firmware/9.00")).expect("mkdir");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-    std::fs::write(dir.join(format!("measured/{lib}.json")), &text).expect("write");
-    std::fs::write(
-        dir.join(format!("measured/firmware/9.00/{lib}.json")),
-        serde_json::to_string_pretty(&older).expect("json"),
-    )
-    .expect("write");
+    support::write_library(&dir.join("measured/ps4"), &support::parsed(&text));
+    support::write_library(&dir.join("measured/ps4/firmware/9.00"), &older);
     let roots = atlas_generate::roots::of_platform(
-        &dir.join("measured"),
+        &dir.join("measured/ps4"),
         atlas_format::conventions::REFERENCE,
     )
     .expect("two roots");
@@ -909,7 +899,11 @@ fn the_site_never_reads_annotations() {
     let published = |edit: &dyn Fn(&mut serde_json::Map<String, Value>)| {
         let (scratch, paths) = scratch("annotations", edit, "");
         let m: Value = serde_json::from_str(
-            &std::fs::read_to_string(scratch.0.join("measured/libSceIme.json")).expect("measured"),
+            &serde_json::to_string(
+                &atlas_format::layout::read(&scratch.0.join("measured/ps4"), "libSceIme")
+                    .expect("measured"),
+            )
+            .expect("JSON"),
         )
         .expect("JSON");
         let mut doc = atlas_choices::annotations::empty(

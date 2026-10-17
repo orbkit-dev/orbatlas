@@ -212,7 +212,7 @@ fn open_side(inputs: &Inputs, dir: &Path, library: &str, shown: &str) -> Result<
 /// The library a side opens at: the first the pull request changes that it measures, else the
 /// first it measures.
 fn first_library(dir: &Path, changed: &std::collections::BTreeSet<String>) -> Option<String> {
-    let measured = atlas_generate::generate::measured_libraries(&dir.join("measured"));
+    let measured = atlas_generate::generate::measured_libraries(&dir.join("measured/ps4"));
     changed
         .iter()
         .find(|l| measured.contains(l))

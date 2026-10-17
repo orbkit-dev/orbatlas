@@ -35,7 +35,11 @@ pub struct Check {
 /// The exit code of a usage error; its text is written to `err`, and the caller adds its usage.
 pub const USAGE: i32 = 2;
 
+/// A measurement's directory assembled (decision-26), or a console's file read.
 fn read_json(path: &str) -> Result<Value, String> {
+    if Path::new(path).is_dir() {
+        return atlas_format::layout::read_any(Path::new(path));
+    }
     std::fs::read_to_string(path)
         .map_err(|e| e.to_string())
         .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
@@ -118,7 +122,7 @@ fn read_inputs(c: &Check) -> Result<Inputs, Stop> {
         [n, m] => (n.clone(), Some(m.clone())),
         _ => {
             return Err((
-                "check needs <measured.json>, --hardware, or both".into(),
+                "check needs <measured/<platform>/<lib>/>, --hardware, or both".into(),
                 USAGE,
             ))
         }
@@ -329,20 +333,15 @@ pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
         Some((root, platform, firmware, library))
     };
     let (root, platform, firmware, library) = parts().ok_or_else(|| {
-        "not annotations/<platform>/<firmware>/<library>.yaml: name its <measured.json>".to_string()
+        "not annotations/<platform>/<firmware>/<library>.yaml: name its measurement's directory"
+            .to_string()
     })?;
-    let base = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
-        root.join("measured")
-    } else {
-        root.join("measured").join(&platform)
-    };
+    let base = atlas_format::layout::root(&root.join("measured"), &platform);
     for candidate in [
-        base.join(format!("{library}.json")),
-        base.join("firmware")
-            .join(&firmware)
-            .join(format!("{library}.json")),
+        base.join(&library),
+        base.join("firmware").join(&firmware).join(&library),
     ] {
-        let fw = std::fs::read_to_string(&candidate)
+        let fw = std::fs::read_to_string(atlas_format::layout::file(&candidate, "core"))
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|m| m["image"]["firmware"].as_str().map(str::to_string));
@@ -413,7 +412,7 @@ fn carry_faults(
     ))
 }
 
-/// The directory a measured file is in and its library, from `<dir>/<lib>.json`.
+/// The root a measurement's directory is in and its library, from `<root>/<lib>/`.
 fn beside(measured: &str) -> (PathBuf, String) {
     let path = Path::new(measured);
     let dir = path
@@ -427,18 +426,16 @@ fn beside(measured: &str) -> (PathBuf, String) {
     (dir, library)
 }
 
-/// Every `<dir>/callers/<id>/<library>.json`, in order.
+/// Every `<dir>/callers/<id>/<library>/`, in order.
 fn corpora_beside(dir: &Path, library: &str) -> Vec<String> {
-    let mut paths: Vec<String> = std::fs::read_dir(dir.join("callers"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path().join(format!("{library}.json")))
-        .filter(|p| p.is_file())
-        .map(|p| p.display().to_string())
-        .collect();
-    paths.sort();
-    paths
+    atlas_format::layout::corpora_of(dir, library)
+        .iter()
+        .map(|id| {
+            atlas_format::layout::corpus_dir(dir, id, library)
+                .display()
+                .to_string()
+        })
+        .collect()
 }
 
 /// The store `c` holds a corpus source to: none where it is left out.
