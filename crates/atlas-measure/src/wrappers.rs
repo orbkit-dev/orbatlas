@@ -431,28 +431,65 @@ fn is_callee_saved(r: Register) -> bool {
 ///
 /// Anything else, a 32-bit move included, is not unchanged.
 pub fn stub_calls(module: &Module, address: u64, size: u64) -> Option<Vec<StubCall>> {
-    if size == 0 {
-        return None;
+    read_stub_calls(module, address, size).ok()
+}
+
+/// Why [`stub_calls`] does not read a function: the first of its rules the function fails, in the
+/// order it checks them (ATL-88.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NotRead {
+    /// No size: 0 bytes.
+    NoSize,
+    /// An instruction of its extent that does not decode, or an extent outside the image.
+    Undecodable,
+    /// A branch back to an address at or before its own, the first such branch or indirect jump in
+    /// address order.
+    BackwardBranch,
+    /// An indirect jump, the first such jump or backward branch in address order.
+    IndirectJump,
+}
+
+impl NotRead {
+    /// The word a file writes it as: `no-size`, `undecodable`, `backward-branch`, `indirect-jump`.
+    pub fn word(self) -> &'static str {
+        match self {
+            NotRead::NoSize => "no-size",
+            NotRead::Undecodable => "undecodable",
+            NotRead::BackwardBranch => "backward-branch",
+            NotRead::IndirectJump => "indirect-jump",
+        }
     }
-    let bytes = module.bytes_from(address).ok()?;
-    let bytes = bytes.get(..usize::try_from(size).ok()?)?;
+}
+
+/// [`stub_calls`], and where it gives `None`, why: the one reading of a function's stub calls.
+pub fn read_stub_calls(module: &Module, address: u64, size: u64) -> Result<Vec<StubCall>, NotRead> {
+    if size == 0 {
+        return Err(NotRead::NoSize);
+    }
+    let bytes = module
+        .bytes_from(address)
+        .map_err(|_| NotRead::Undecodable)?;
+    let bytes = usize::try_from(size)
+        .ok()
+        .and_then(|n| bytes.get(..n))
+        .ok_or(NotRead::Undecodable)?;
     let mut insns = Vec::new();
     let mut decoder = Decoder::with_ip(64, bytes, address, DecoderOptions::NONE);
     while decoder.can_decode() {
         let insn = decoder.decode();
         if insn.is_invalid() {
-            return None;
+            return Err(NotRead::Undecodable);
         }
         insns.push(insn);
     }
     let mut targets = std::collections::BTreeSet::new();
     for insn in &insns {
         match insn.flow_control() {
-            FlowControl::IndirectBranch => return None,
+            FlowControl::IndirectBranch => return Err(NotRead::IndirectJump),
             FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch => {
                 let t = insn.near_branch_target();
                 if t <= insn.ip() {
-                    return None;
+                    return Err(NotRead::BackwardBranch);
                 }
                 targets.insert(t);
             }
@@ -542,7 +579,7 @@ pub fn stub_calls(module: &Module, address: u64, size: u64) -> Option<Vec<StubCa
             unchanged,
         });
     }
-    Some(out)
+    Ok(out)
 }
 
 /// SCE's conversion of errno, found wherever it is (ps4-abi ABI-130): after a call to the errno function,
