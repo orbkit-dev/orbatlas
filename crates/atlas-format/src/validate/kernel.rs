@@ -35,9 +35,16 @@ fn address(v: &Value) -> Option<u64> {
 
 impl Checker {
     pub(super) fn kernel(&mut self, at: &str, value: &Value) {
-        let Some(k) = self.obj(at, value, &["stubs", "stub_calls", "imports"], &[]) else {
+        let Some(k) = self.obj(
+            at,
+            value,
+            &["image", "sha256", "stubs", "stub_calls", "imports"],
+            &[],
+        ) else {
             return;
         };
+        self.string_if(at, k, "image", Shape::Any);
+        self.string_if(at, k, "sha256", Shape::Hex64);
         self.kernel_stubs(&join(at, "stubs"), &k["stubs"]);
         self.kernel_stub_calls(&join(at, "stub_calls"), &k["stub_calls"]);
         self.import_uses(&join(at, "imports"), &k["imports"]);

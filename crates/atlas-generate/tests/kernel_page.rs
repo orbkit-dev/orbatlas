@@ -176,20 +176,20 @@ fn a_list_of_small_numbers_is_no_leak() {
 /// kernel record has no such column.
 #[test]
 fn a_number_lists_the_images_that_reach_it() {
-    let kernel = |stubs: Value, imports: Value| {
-        json!({"stubs": {"found": stubs}, "stub_calls": {"functions": [], "not_read": []},
+    let kernel = |image: &str, stubs: Value, imports: Value| {
+        json!({"image": image, "stubs": {"found": stubs}, "stub_calls": {"functions": [], "not_read": []},
                "imports": {"found": imports}})
     };
     let files = [
         (
             "libkernel".to_string(),
             json!({"image": {"name": "libkernel.sprx"}, "functions": {},
-                   "kernel": kernel(json!([{"address": "0x10", "nids": [B], "nr": 54}]), json!([]))}),
+                   "kernel": kernel("libkernel.sprx", json!([{"address": "0x10", "nids": [B], "nr": 54}]), json!([]))}),
         ),
         (
             "libSceTiny".to_string(),
             json!({"image": {"name": "libSceTiny.sprx"}, "functions": {},
-                   "kernel": kernel(json!([]), json!([{"nid": B, "call": 1, "tail": 0, "indirect": 0, "ref": 0}]))}),
+                   "kernel": kernel("libSceTiny.sprx", json!([]), json!([{"nid": B, "call": 1, "tail": 0, "indirect": 0, "ref": 0}]))}),
         ),
     ];
     let s = summary("ps5", "7.00", &files, &BTreeMap::new());

@@ -147,11 +147,14 @@ ATL-88 stage 2. A library's `kernel.json` holds its image's `kernel` record, rea
 alone, nothing run (`crates/atlas-measure/src/kernel.rs`): what an open kernel must give the
 system libraries, as numbers, addresses and NIDs. Unlike a function's record it covers every
 function of the image, exported or not. Its function starts are every `.eh_frame` start, with its
-extent, and every function export's address that `.eh_frame` does not list, with its `st_size`. A
-library of the same image as another has the same record.
+extent, and every function export's address that `.eh_frame` does not list, with its `st_size`.
+`image` and `sha256` name the image read: for a library measured from another of its images (one
+only a system image exports), that image, which `core.json`'s `image` does not name. Two libraries
+of one image have the same record.
 
 ```json
 "kernel": {
+  "image": "libSceTiny.sprx", "sha256": "<64 hex>",
   "stubs": {"method": "…", "assumes": "…", "task": "ATL-88.10",
     "found": [{"address": "0x1230", "nids": ["BBBBBBBBBBB"], "nr": 54},
               {"address": "0x1250", "nr": 4}]},
@@ -185,6 +188,14 @@ library of the same image as another has the same record.
   `stubs`, joined at generation (the kernel summary, `docs/kernel-summary-schema.md`).
 
 The validator (atlas-format's `validate::check_kernel`) holds the record to these rules.
+
+Measured on the owner's store when stage 2 was regenerated (2026-10-18): 22 files per platform,
+0.95 MB for PS4 11.00 and 1.19 MB for PS5 7.00 (libkernel's the largest, about 0.3 MB), 683 and
+769 stubs, 904 and 1229 functions with stub calls, 3049 and 3832 functions not read, 1071 and 1332
+imports. The scan is a linear read of the image within each library's ingest; that regeneration
+rewrote every file of measured/ (the kind's introduction moved every digest, and each other file
+changed in its digest line alone) in 70 minutes with a cold sweep cache, and again in 51 seconds
+with the sweep's cache warm.
 
 ## SDK gates
 

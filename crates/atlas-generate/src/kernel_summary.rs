@@ -377,7 +377,8 @@ pub fn summary(
     named(s, names)
 }
 
-/// The kernel records of `files` (each library's document), each image once by its file name: how
+/// The kernel records of `files` (each library's document), each image once by the file name its
+/// record names: how
 /// many there are (`None` where no file holds one), and every number each reaches, by number
 /// (section 3.3 of the plan, steps 1-4): a stub of the image, a stub call in it, and an import
 /// called, jumped to or called through its slot whose NID another image exports as a stub, the
@@ -386,7 +387,12 @@ pub fn summary(
 fn images(files: &[(String, Value)]) -> (Option<u64>, BTreeMap<u64, BTreeSet<ImageReach>>) {
     let mut records: BTreeMap<String, &Value> = BTreeMap::new();
     for (_, doc) in files {
-        let (Some(name), Some(kernel)) = (doc["image"]["name"].as_str(), doc.get("kernel")) else {
+        // The image the record was read from, which for a library measured from another of its
+        // images is that image, not the one its document names.
+        let Some(kernel) = doc.get("kernel") else {
+            continue;
+        };
+        let Some(name) = kernel["image"].as_str() else {
             continue;
         };
         records.entry(name.to_string()).or_insert(kernel);

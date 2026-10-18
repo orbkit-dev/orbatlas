@@ -95,7 +95,7 @@ Each entry of `reached_by`:
 ATL-88 stage 2. Each library's measurement holds its image's kernel record (`kernel.json`,
 docs/measure.md): the stubs at its function starts, the direct calls of them, and its imports with
 their call sites. The summary joins the records of every library file read, each image once (by
-its file name), and lists under each number every image that reaches it:
+the file name its record gives), and lists under each number every image that reaches it:
 
 ```json
 {"nr": 54, "reached_by": [],

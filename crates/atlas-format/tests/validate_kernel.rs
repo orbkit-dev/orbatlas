@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 
 fn valid() -> Value {
     json!({
+        "image": "libSceTiny.sprx",
+        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "stubs": {
             "method": "m", "assumes": "a", "task": "ATL-88.10",
             "found": [

@@ -565,6 +565,7 @@ fn with_kernel(
             "image": {"name": image},
             "functions": {},
             "kernel": {
+                "image": image,
                 "stubs": {"found": found},
                 "stub_calls": {"functions": functions, "not_read": []},
                 "imports": {"found": uses},
@@ -796,7 +797,7 @@ fn heads_summary_lists_every_stub_of_every_image() {
         let missing = |files: &[(String, Value)]| -> Vec<String> {
             let mut out = Vec::new();
             for (_, doc) in files {
-                let image = doc["image"]["name"].as_str().unwrap_or_default();
+                let image = doc["kernel"]["image"].as_str().unwrap_or_default();
                 for st in doc["kernel"]["stubs"]["found"]
                     .as_array()
                     .into_iter()
@@ -825,4 +826,32 @@ fn heads_summary_lists_every_stub_of_every_image() {
             .push(json!({"address": "0x1", "nr": 999_999}));
         assert_eq!(missing(&planted).len(), 1, "{dir}");
     }
+}
+
+/// A library measured from another of its images (its document naming its own image) holds the
+/// record of the image read: the summary keys an image by the name its record gives. The control:
+/// two libraries whose records name one image are one image.
+#[test]
+fn an_image_is_the_one_its_record_names() {
+    let mut sys = with_kernel(
+        "libkernel_sys",
+        "libkernel_sys.sprx",
+        &[("0x1230", &[B], 54)],
+        &[],
+        &[],
+    );
+    sys.1["image"]["name"] = json!("libkernel.sprx");
+    let s = of(&[
+        with_kernel(
+            "libkernel",
+            "libkernel.sprx",
+            &[("0x1230", &[B], 54)],
+            &[],
+            &[],
+        ),
+        sys,
+    ]);
+    assert_eq!(s.images_scanned, Some(2));
+    let images: Vec<String> = images_of(&s, 54).into_iter().map(|r| r.image).collect();
+    assert_eq!(images, ["libkernel.sprx", "libkernel_sys.sprx"]);
 }

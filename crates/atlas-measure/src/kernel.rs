@@ -73,11 +73,19 @@ fn with_nids(mut entry: Map<String, Value>, nids: &[String]) -> Value {
     Value::Object(entry)
 }
 
-/// The `kernel` record of the image `elf` (parsed as `module` and `image`): its `stubs`, its
+/// The `kernel` record of the image `elf` (parsed as `module` and `image`), named by its file name
+/// `name` and its `sha256`: the image read, which for a library measured from another of its images
+/// (`measured_elsewhere`) is that image, not the one its `core` names. Its `stubs`, its
 /// `stub_calls` and its `imports`, each with its method, what it assumes and its task. Refused where
 /// the image's tables of functions and imports do not read: an empty list would claim the image has
 /// none.
-pub fn record(elf: &[u8], module: &Module, image: &SceImage) -> Result<Value, String> {
+pub fn record(
+    elf: &[u8],
+    module: &Module,
+    image: &SceImage,
+    name: &str,
+    sha256: &str,
+) -> Result<Value, String> {
     let parsed = callsites::Image::parse(elf)?;
     let starts = stubs::starts(&parsed.functions(), &image.exports);
     let found: Vec<Value> = stubs::stubs(module, &starts)
@@ -141,6 +149,8 @@ pub fn record(elf: &[u8], module: &Module, image: &SceImage) -> Result<Value, St
         })
         .collect();
     Ok(json!({
+        "image": name,
+        "sha256": sha256,
         "stubs": {
             "method": M_STUBS,
             "assumes": A_STUBS,
