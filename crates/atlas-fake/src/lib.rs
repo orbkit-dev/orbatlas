@@ -10,6 +10,7 @@
 mod code;
 mod function;
 pub mod replay;
+pub mod spike;
 pub mod structures;
 
 pub use code::{type_of, CodeViews};

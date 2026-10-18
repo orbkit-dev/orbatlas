@@ -1,6 +1,6 @@
 //! ATL-5.11's first criterion, on the owner's store: orbatlas opens a project made from the
 //! reference at its HEAD (decision-22) over the store and shows sceRandomGetRandomNumber
-//! (libSceRandom, 11.00) as
+//! (libSceRandom, 11.00), from the spike's own starting point (atlas_fake::spike::start), as
 //! atlas-fake's spike recording shows it (`cargo xtask record-spike`, atlas-app over the same data
 //! and store since ATL-6): every question that recording answers of that function, asked of
 //! atlas-app, is answered alike.
@@ -158,20 +158,28 @@ fn answers(q: &Questions, a: &dyn Atlas) -> (atlas_fake::Recording, Vec<Vec<Stri
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn orbatlas_shows_sce_random_get_random_number_as_the_fake_did() {
     let store = support::store();
-    let project = support::project();
+    // The recording's starting point: the reference with the spike's own judgements put
+    // (atlas_fake::spike::start, as record-spike puts them), in a copy of this test's own.
+    let scratch = support::Scratch::project("spike-start");
+    let project = scratch.0.as_path();
+    let back = std::env::current_dir().expect("the working directory");
     // As the desktop opens it: the project the working directory, so nothing names where it lies.
     std::env::set_current_dir(project).expect("cd into the project");
     let locator = atlas_app::commands::Locator {
         home: std::env::var_os("HOME").map(Into::into),
         store_var: Some(store.clone().into_os_string()),
     };
-    let opened = atlas_app::commands::project::open(
-        std::path::Path::new("."),
-        Some("libSceRandom"),
-        &locator,
-        atlas_app::settings::Settings::located(),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
+    let open = || {
+        atlas_app::commands::project::open(
+            std::path::Path::new("."),
+            Some(atlas_fake::spike::LIBRARY),
+            &locator,
+            atlas_app::settings::Settings::located(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+    };
+    atlas_fake::spike::start(&mut open().app).unwrap_or_else(|e| panic!("{e}"));
+    let opened = open();
     let app = &opened.app;
     // The first function shown, which the window selects.
     assert_eq!(
@@ -226,6 +234,8 @@ fn orbatlas_shows_sce_random_get_random_number_as_the_fake_did() {
     let found = replay::differences(&answers(&q, &changed).0, &ours);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].starts_with("c[0]"), "{found:?}");
+    // Out of the copy before it is removed.
+    std::env::set_current_dir(back).expect("cd back");
 }
 
 /// The binary itself, without a window: it opens the project over the store and names what the
