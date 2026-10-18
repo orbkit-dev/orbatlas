@@ -13,8 +13,7 @@ pub const NOT_READ: &[&str] = &["no-size", "undecodable", "backward-branch", "in
 /// The argument registers, in a syscall's order (the stub moves rcx to r10).
 pub const ARGUMENTS: &[&str] = &["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
 
-/// A syscall number is below this: `mov rax, imm32` sign-extends a larger one.
-pub const SYSCALL_LIMIT: u64 = 0x8000_0000;
+pub use crate::schema::SYSCALL_LIMIT;
 
 /// Every fault of a library's `kernel` record (decision-26: `measured/<platform>/<lib>/kernel.json`
 /// assembled). Empty: valid.

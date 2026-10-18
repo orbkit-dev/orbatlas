@@ -128,6 +128,75 @@ pub fn arm_differs(a: &crate::measured::Arm, b: &crate::measured::Arm, fact: &st
     }
 }
 
+/// A syscall number is below this: `mov rax, imm32` sign-extends a larger one (the stubs' rule,
+/// atlas-measure's `syscall_stub`), so rax is negative. The kernel record's numbers are held to it.
+pub const SYSCALL_LIMIT: u64 = 0x8000_0000;
+
+/// The order every list of values and reasons of the stage 3 sections is written in, `paths` set
+/// aside: numbers by value, `0x` hex strings by value, other strings by their bytes, arrays item by
+/// item, objects key by key in key order. One order for the writer (atlas-measure) and this check.
+pub fn order(a: &serde_json::Value, b: &serde_json::Value) -> std::cmp::Ordering {
+    use serde_json::Value;
+    use std::cmp::Ordering;
+    let is_address = |s: &str| {
+        s.strip_prefix("0x").is_some_and(|h| {
+            !h.is_empty() && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    };
+    fn rank(v: &Value) -> u8 {
+        match v {
+            Value::Null => 0,
+            Value::Bool(_) => 1,
+            Value::Number(_) => 2,
+            Value::String(_) => 3,
+            Value::Array(_) => 4,
+            Value::Object(_) => 5,
+        }
+    }
+    match (a, b) {
+        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
+        (Value::Number(x), Value::Number(y)) => match (x.as_u64(), y.as_u64()) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            _ => x
+                .as_f64()
+                .partial_cmp(&y.as_f64())
+                .unwrap_or(Ordering::Equal),
+        },
+        (Value::String(x), Value::String(y)) => {
+            if is_address(x) && is_address(y) {
+                (x.len(), x).cmp(&(y.len(), y))
+            } else {
+                x.cmp(y)
+            }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            for (p, q) in x.iter().zip(y) {
+                match order(p, q) {
+                    Ordering::Equal => {}
+                    o => return o,
+                }
+            }
+            x.len().cmp(&y.len())
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            let keys = |m: &serde_json::Map<String, Value>| {
+                let mut k: Vec<String> = m.keys().filter(|k| *k != "paths").cloned().collect();
+                k.sort();
+                k
+            };
+            let (kx, ky) = (keys(x), keys(y));
+            for (p, q) in kx.iter().zip(&ky) {
+                match p.cmp(q).then_with(|| order(&x[p], &y[q])) {
+                    Ordering::Equal => {}
+                    o => return o,
+                }
+            }
+            kx.len().cmp(&ky.len())
+        }
+        _ => rank(a).cmp(&rank(b)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

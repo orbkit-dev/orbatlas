@@ -403,9 +403,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   hardware/ give (atlas-external's and atlas-cli's tests/store.rs). Each goes red after a change of
   the code that writes it until orbdata is regenerated, which is why none is in `cargo xtask test`:
   main stays green meanwhile.
-- **The kernel summary** (ATL-88, `include/<tree>/kernel-interfaces.json` and its two CSVs,
+- **The kernel summary** (ATL-88, `include/<tree>/kernel-interfaces.json` and its four CSVs,
   docs/kernel-summary-schema.md) is generated with the headers, from each platform's newest
-  root and its names/. The parity rule therefore covers it: generated from the reference twice,
+  root and its names/. Its stage 3 tables join the kernel records' `calls`, `syscalls` and
+  `strings`, which atlas-measure's `kernel::sites` reads with atlas-probe's `values::paths` (every
+  path from a function's entry to a site) and `values::held` (what each register and frame slot
+  holds along one) and atlas-image's `strings` (the one reader of an image's strings). The parity rule therefore covers it: generated from the reference twice,
   it gives the same bytes. Its content is held over synthetic documents, and over HEAD only to
   a rule: every number and command a library file names is listed, under its function.
 - **orbabi's freshness is orbabi's**, not a test of orbatlas's: when orbabi is regenerated from

@@ -159,8 +159,10 @@ has already) is refused (`error-name-conflict`), and so is one a pinned FreeBSD 
   prototypes, fields and manual pages link to their pages;
 - a **page of kernel interfaces** (`kernel-interfaces.html`), read from each tree's
   `kernel-interfaces.json`. It has a section for each platform, with that platform's syscall
-  numbers, ioctl commands and its three files to download. Where the site covers both
-  platforms, the page also lists the numbers and commands on both, only on PS4 and only on PS5.
+  numbers, ioctl commands and its five files to download, and, where the images' kernel records
+  were read, its devices, sysctls, mmap protections and flags, named objects and what is not
+  read. Where the site covers both platforms, the page also lists the numbers, commands, devices
+  opened, sysctls and named objects on both, only on PS4 and only on PS5.
   The index links to the page. Each function page that the summary lists has a **Kernel
   interfaces** card that links to the function's rows on the page;
 - **orbis-headers.tar.gz**: the whole `include/` (`--include`'s `orbis/` and `prospero/`, the

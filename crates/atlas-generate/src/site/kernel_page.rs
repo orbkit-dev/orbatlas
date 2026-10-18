@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{esc, fill, link};
-use crate::kernel_summary::{FunctionRef, ImageHow, ImageReach, Summary};
+use crate::kernel_summary::{FunctionRef, ImageHow, ImageReach, SiteRef, Summary};
 use crate::reader;
 
 const KERNEL: &str = include_str!("kernel.html");
@@ -99,6 +99,8 @@ fn section(root: &str, p: &Platform) -> String {
         crate::kernel_summary::JSON_FILE,
         crate::kernel_summary::SYSCALLS_CSV,
         crate::kernel_summary::IOCTLS_CSV,
+        crate::kernel_summary::DEVICES_CSV,
+        crate::kernel_summary::SYSCTLS_CSV,
     ] {
         let url = reader::header_url(&p.target.header(file));
         out.push_str(&format!("<li>{}</li>\n", link(root, &url, &url)));
@@ -143,7 +145,12 @@ fn section(root: &str, p: &Platform) -> String {
     if s.ioctls.is_empty() {
         out.push_str("<p class=\"faint\">none</p>\n");
     } else {
-        out.push_str("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>command</th><th>direction</th><th>size</th><th>group</th><th>number</th><th>used by</th><th>argument, offset, bits</th></tr></thead>\n<tbody>\n");
+        let with_images = s.images_scanned.is_some();
+        out.push_str(if with_images {
+            "<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>command</th><th>direction</th><th>size</th><th>group</th><th>number</th><th>used by</th><th>argument, offset, bits</th><th>fd opened from</th><th>given in images</th></tr></thead>\n<tbody>\n"
+        } else {
+            "<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>command</th><th>direction</th><th>size</th><th>group</th><th>number</th><th>used by</th><th>argument, offset, bits</th></tr></thead>\n<tbody>\n"
+        });
         for r in &s.ioctls {
             let group = match r.group_char {
                 Some(c) => format!("{} '{}'", r.group, c),
@@ -165,8 +172,23 @@ fn section(root: &str, p: &Platform) -> String {
                     )
                 })
                 .unzip();
+            let images = if with_images {
+                let paths: Vec<String> = r
+                    .devices
+                    .iter()
+                    .map(|d| format!("<code>{}</code>", esc(d)))
+                    .collect();
+                let sites: Vec<String> = r.images.iter().map(site_ref).collect();
+                format!(
+                    "<td class=\"name\">{}</td><td class=\"name\">{}</td>",
+                    paths.join("<br>"),
+                    sites.join("<br>")
+                )
+            } else {
+                String::new()
+            };
             out.push_str(&format!(
-                "<tr id=\"{}\"><td class=\"name\"><code>{}</code></td><td>{}</td><td class=\"num\">{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"name\">{}</td><td>{}</td></tr>\n",
+                "<tr id=\"{}\"><td class=\"name\"><code>{}</code></td><td>{}</td><td class=\"num\">{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"name\">{}</td><td>{}</td>{images}</tr>\n",
                 esc(&ioctl_anchor(platform, &r.command)),
                 esc(&r.command),
                 esc(&r.direction),
@@ -179,7 +201,217 @@ fn section(root: &str, p: &Platform) -> String {
         }
         out.push_str("</tbody>\n</table></div>\n");
     }
+    if s.images_scanned.is_some() {
+        out.push_str(&stage_3(p));
+    }
     out.push_str("</section>\n");
+    out
+}
+
+/// The anchor of device `path` in `platform`'s section: `ps5-device-/dev/x`, a byte of the path
+/// other than a letter, a digit, `/`, `.`, `-` or `_` written `~` and two hex digits, so the anchor
+/// is one in a URL as it is.
+pub fn device_anchor(platform: &str, path: &str) -> String {
+    let mut out = format!("{platform}-device-");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || b"/.-_".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("~{b:02x}"));
+        }
+    }
+    out
+}
+
+/// A function of an image (ATL-88 stage 3): its name where names/ names it, else its first NID,
+/// else its start; and the image.
+fn site_ref(f: &SiteRef) -> String {
+    let what = match (&f.name, f.nids.first()) {
+        (Some(n), _) => esc(n),
+        (None, Some(nid)) => format!("<code>{}</code>", esc(nid)),
+        (None, None) => format!("<code>{}</code>", esc(&f.function)),
+    };
+    format!("{what} <span class=\"faint\">{}</span>", esc(&f.image))
+}
+
+/// A table of `head` and `rows` (each a row's cells, already escaped), or `none`.
+fn table(head: &[&str], rows: Vec<(Option<String>, Vec<String>)>) -> String {
+    if rows.is_empty() {
+        return "<p class=\"faint\">none</p>\n".into();
+    }
+    let mut out = String::from("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr>");
+    for h in head {
+        out.push_str(&format!("<th>{}</th>", esc(h)));
+    }
+    out.push_str("</tr></thead>\n<tbody>\n");
+    for (id, cells) in rows {
+        let id = id.map_or_else(String::new, |i| format!(" id=\"{}\"", esc(&i)));
+        out.push_str(&format!("<tr{id}>"));
+        for c in cells {
+            out.push_str(&format!("<td class=\"name\">{c}</td>"));
+        }
+        out.push_str("</tr>\n");
+    }
+    out.push_str("</tbody>\n</table></div>\n");
+    out
+}
+
+fn functions(list: &[SiteRef]) -> String {
+    list.iter().map(site_ref).collect::<Vec<_>>().join("<br>")
+}
+
+/// A platform's stage 3 tables (ATL-88 stage 3): devices, sysctls, mmaps, named objects, and what
+/// is not read.
+fn stage_3(p: &Platform) -> String {
+    let s = p.summary;
+    let (platform, os) = (s.platform.as_str(), esc(p.target.os));
+    let mut out = format!("<h3>{os} · devices</h3>\n");
+    out.push_str(&table(
+        &[
+            "path",
+            "opened",
+            "by",
+            "flags",
+            "sites",
+            "functions",
+            "images",
+        ],
+        s.devices
+            .iter()
+            .map(|d| {
+                (
+                    Some(device_anchor(platform, &d.path)),
+                    vec![
+                        format!("<code>{}</code>", esc(&d.path)),
+                        if d.opened {
+                            "opened"
+                        } else {
+                            "not seen opened"
+                        }
+                        .into(),
+                        esc(&d.via.join(", ")),
+                        esc(&d.flags.join(" · ")),
+                        d.sites.to_string(),
+                        functions(&d.functions),
+                        esc(&d.images.join(", ")),
+                    ],
+                )
+            })
+            .collect(),
+    ));
+    let (mibs, names) = s
+        .sysctls
+        .as_ref()
+        .map_or((&[][..], &[][..]), |x| (&x.mibs[..], &x.names[..]));
+    out.push_str(&format!("<h3>{os} · sysctl MIBs</h3>\n"));
+    out.push_str(&table(
+        &["MIB", "sites", "functions"],
+        mibs.iter()
+            .map(|r| {
+                let mib: Vec<String> = r.mib.iter().map(u64::to_string).collect();
+                (
+                    None,
+                    vec![
+                        format!("<code>{}</code>", esc(&mib.join("."))),
+                        r.sites.to_string(),
+                        functions(&r.functions),
+                    ],
+                )
+            })
+            .collect(),
+    ));
+    out.push_str(&format!("<h3>{os} · sysctl names</h3>\n"));
+    out.push_str(&table(
+        &["name", "by", "sites", "functions"],
+        names
+            .iter()
+            .map(|r| {
+                (
+                    None,
+                    vec![
+                        format!("<code>{}</code>", esc(&r.name)),
+                        esc(&r.via.join(", ")),
+                        r.sites.to_string(),
+                        functions(&r.functions),
+                    ],
+                )
+            })
+            .collect(),
+    ));
+    out.push_str(&format!("<h3>{os} · mmap and mprotect</h3>\n"));
+    let one = |v: &Option<String>| {
+        v.as_ref().map_or_else(
+            || "not one value".into(),
+            |v| format!("<code>{}</code>", esc(v)),
+        )
+    };
+    out.push_str(&table(
+        &["function", "prot", "flags", "sites", "functions"],
+        s.mmaps
+            .iter()
+            .map(|r| {
+                (
+                    None,
+                    vec![
+                        esc(&r.callee),
+                        one(&r.prot),
+                        if r.callee == "mmap" {
+                            one(&r.flags)
+                        } else {
+                            String::new()
+                        },
+                        r.sites.to_string(),
+                        functions(&r.functions),
+                    ],
+                )
+            })
+            .collect(),
+    ));
+    out.push_str(&format!("<h3>{os} · named objects</h3>\n"));
+    out.push_str(&table(
+        &["name", "given to", "argument", "sites", "functions"],
+        s.named
+            .iter()
+            .map(|r| {
+                let position = match r.declared {
+                    Some(false) => format!("{} (parameters not declared)", r.position),
+                    _ => r.position.to_string(),
+                };
+                (
+                    None,
+                    vec![
+                        format!("<code>{}</code>", esc(&r.name)),
+                        esc(&r.callee),
+                        esc(&position),
+                        r.sites.to_string(),
+                        functions(&r.functions),
+                    ],
+                )
+            })
+            .collect(),
+    ));
+    out.push_str(&format!("<h3>{os} · not read</h3>\n"));
+    match &s.not_read {
+        None => out.push_str("<p class=\"faint\">none</p>\n"),
+        Some(n) => {
+            let counts = |m: &BTreeMap<String, u64>| {
+                if m.is_empty() {
+                    return "none".to_string();
+                }
+                m.iter()
+                    .map(|(r, c)| format!("{} {c}", esc(r)))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            };
+            out.push_str(&format!(
+                "<ul class=\"plain\">\n<li>sites of watched calls not read: {}</li>\n<li>arguments not established: {}</li>\n<li>inline syscalls not read: {}</li>\n<li>syscall numbers not established: {}</li>\n</ul>\n",
+                counts(&n.calls),
+                counts(&n.positions),
+                counts(&n.syscalls),
+                counts(&n.numbers)
+            ));
+        }
+    }
     out
 }
 
@@ -260,6 +492,81 @@ fn comparison(root: &str, a: &Platform, b: &Platform) -> String {
         only_b.len(),
         listed(root, &commands(only_b, pb))
     ));
+    let both_stage_3 = sa.images_scanned.is_some() && sb.images_scanned.is_some();
+    if both_stage_3 {
+        let paths = |s: &Summary| -> BTreeSet<String> {
+            s.devices
+                .iter()
+                .filter(|d| d.opened)
+                .map(|d| d.path.clone())
+                .collect()
+        };
+        let sysctls = |s: &Summary| -> BTreeSet<String> {
+            s.sysctls
+                .iter()
+                .flat_map(|x| {
+                    x.mibs
+                        .iter()
+                        .map(|r| {
+                            r.mib
+                                .iter()
+                                .map(u64::to_string)
+                                .collect::<Vec<_>>()
+                                .join(".")
+                        })
+                        .chain(x.names.iter().map(|r| r.name.clone()))
+                })
+                .collect()
+        };
+        let named =
+            |s: &Summary| -> BTreeSet<String> { s.named.iter().map(|r| r.name.clone()).collect() };
+        let plain = |set: BTreeSet<String>| -> String {
+            if set.is_empty() {
+                return "<p class=\"faint\">none</p>\n".into();
+            }
+            let items: Vec<String> = set
+                .iter()
+                .map(|t| format!("<code>{}</code>", esc(t)))
+                .collect();
+            format!("<p class=\"kernel-list\">{}</p>\n", items.join(" · "))
+        };
+        let devices = |set: BTreeSet<String>, platform: &str| -> Vec<(String, String)> {
+            set.into_iter()
+                .map(|d| (d.clone(), device_anchor(platform, &d)))
+                .collect()
+        };
+        for (what, id, ga, gb, linked) in [
+            ("Devices opened", "devices", paths(sa), paths(sb), true),
+            ("Sysctls", "sysctls", sysctls(sa), sysctls(sb), false),
+            ("Named objects", "named", named(sa), named(sb), false),
+        ] {
+            let both: BTreeSet<String> = ga.intersection(&gb).cloned().collect();
+            let only_a: BTreeSet<String> = ga.difference(&gb).cloned().collect();
+            let only_b: BTreeSet<String> = gb.difference(&ga).cloned().collect();
+            let show = |set: BTreeSet<String>, platform: &str| {
+                if linked {
+                    listed(root, &devices(set, platform))
+                } else {
+                    plain(set)
+                }
+            };
+            out.push_str(&format!(
+                "<h3 id=\"{id}-on-both\">{what} on both ({})</h3>\n{}",
+                both.len(),
+                show(both.clone(), pa)
+            ));
+            out.push_str(&format!(
+                "<h3 id=\"{id}-only-{pa}\">{what} only on {oa} ({})</h3>\n{}",
+                only_a.len(),
+                show(only_a, pa)
+            ));
+            out.push_str(&format!(
+                "<h3 id=\"{id}-only-{pb}\">{what} only on {ob} ({})</h3>\n{}",
+                only_b.len(),
+                show(only_b, pb)
+            ));
+        }
+    }
     out.push_str("</section>\n");
     out
 }

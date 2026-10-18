@@ -273,9 +273,12 @@ ps5,7.00,name,kern.tinyname,sysctlbyname,1,libSceTiny.sprx,0x2040,AAAAAAAAAAA,
 
 The site's `kernel-interfaces.html` is read from the `kernel-interfaces.json` of each tree of
 `include/`. It has a section for each platform, with that platform's numbers, commands and the
-three files to download, and, where the summary read images' kernel records, the images that
-reach each number. When the site covers both platforms, the page also lists the numbers
-and the commands found on both, only on PS4, and only on PS5. A function listed on that page
+five files to download, and, where the summary read images' kernel records, the images that
+reach each number, each command's paths and the functions that give it, and the stage 3 tables:
+devices, sysctl MIBs and names, mmap and mprotect, named objects, and what is not read. When the
+site covers both platforms, the page also lists the numbers and the commands found on both, only
+on PS4, and only on PS5, and, where both read kernel records, the device paths opened, the
+sysctls and the named objects likewise. A function listed on that page
 links to its own function page wherever the site has one. Each function page that the summary
 lists has a "Kernel interfaces" card that links back to its rows on the page. If a tree of
 `include/` has no `kernel-interfaces.json`, the site has no kernel page and no function page

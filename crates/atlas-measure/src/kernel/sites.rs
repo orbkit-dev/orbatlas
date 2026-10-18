@@ -332,7 +332,7 @@ pub fn reason_json(n: &NotEstablished) -> Map<String, Value> {
     m
 }
 
-/// Objects with their `paths`, in atlas-format's `validate::order`.
+/// Objects with their `paths`, in atlas-format's `schema::order`.
 pub fn counted(items: impl IntoIterator<Item = (Map<String, Value>, usize)>) -> Vec<Value> {
     let mut out: Vec<Value> = items
         .into_iter()
@@ -341,7 +341,7 @@ pub fn counted(items: impl IntoIterator<Item = (Map<String, Value>, usize)>) -> 
             Value::Object(m)
         })
         .collect();
-    out.sort_by(atlas_format::validate::order);
+    out.sort_by(atlas_format::schema::order);
     out
 }
 
@@ -509,7 +509,7 @@ pub fn syscall_number(state: &State) -> Result<u64, Reason> {
     use atlas_probe::values::held::Held;
     let written = state.written(atlas_probe::values::Gpr::Rax);
     match state.read(atlas_probe::values::Reg::r64(atlas_probe::values::Gpr::Rax)) {
-        Held::Const { value, .. } if value < atlas_format::validate::SYSCALL_LIMIT => Ok(value),
+        Held::Const { value, .. } if value < atlas_format::schema::SYSCALL_LIMIT => Ok(value),
         Held::Const { .. } => Err(Reason::NotANumber { at: written }),
         Held::Unknown(w) => Err(super::arguments::why(w)),
         _ => Err(Reason::Computed {

@@ -212,3 +212,131 @@ fn a_number_lists_the_images_that_reach_it() {
     let page = render(&[&of("ps5", &[54], &[], None)], &BTreeMap::new());
     assert!(!page.contains("in images"), "{page}");
 }
+
+// --- ATL-88 stage 3 (K3k): the stage 3 tables of the page --------------------------------------
+
+/// A summary of `platform` over one image's kernel record that opens each of `paths`, gives an
+/// ioctl on the first's fd, names a sysctl and a semaphore, and refuses one site.
+fn stage_3(platform: &str, paths: &[&str], sysctl: &str) -> Summary {
+    let callee = |name: &str| json!({"name": name, "nid": atlas_shared::nid(name)});
+    let string_at = |p: u64, t: &str| {
+        json!({"position": p, "reading": "string",
+               "values": [{"string": t, "address": "0x8000", "paths": 1}], "not_established": []})
+    };
+    let mut found: Vec<Value> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            json!({"at": format!("{:#x}", 0x2010 + i), "class": "call", "function": "0x2000",
+                   "nids": [A], "callee": callee("open"), "paths": 1,
+                   "arguments": [string_at(0, p)]})
+        })
+        .collect();
+    found.push(json!({"at": "0x2100", "class": "call", "function": "0x2000", "nids": [A],
+        "callee": callee("ioctl"), "paths": 1, "arguments": [
+            {"position": 0, "reading": "from-call",
+             "values": [{"from_call": {"at": "0x2010", "nid": atlas_shared::nid("open")}, "paths": 1}],
+             "not_established": []},
+            {"position": 1, "reading": "ioctl-command",
+             "values": [{"value": "0xc0084401", "bits": 32, "paths": 1}], "not_established": []}]}));
+    found.push(
+        json!({"at": "0x2200", "class": "call", "function": "0x2000", "nids": [A],
+        "callee": callee("sysctlbyname"), "paths": 1, "arguments": [string_at(0, sysctl)]}),
+    );
+    found.push(
+        json!({"at": "0x2300", "class": "call", "function": "0x2000", "nids": [A],
+        "callee": callee("sem_open"), "paths": 1, "arguments": [string_at(0, "/tinysem")]}),
+    );
+    let record = json!({
+        "image": "libSceTiny.sprx", "sha256": "0".repeat(64),
+        "stubs": {"found": []}, "stub_calls": {"functions": [], "not_read": []},
+        "imports": {"found": []},
+        "calls": {"found": found, "not_read": [
+            {"at": "0x4100", "callee": callee("open"), "reason": "too-many-paths", "limit": 64}]},
+        "syscalls": {"found": [], "not_read": []},
+        "strings": {"prefixes": ["/dev/"], "found": [
+            {"address": "0x8040", "text": "/dev/tinyheld", "refs": []}]},
+    });
+    summary(platform, "7.00", &[], &[record], &BTreeMap::new())
+}
+
+#[test]
+fn a_platform_lists_its_devices_sysctls_and_named_objects() {
+    let s = stage_3("ps5", &["/dev/tinydev0"], "kern.tinyname");
+    let p = render(&[&s], &BTreeMap::new());
+    for heading in [
+        "devices",
+        "sysctl MIBs",
+        "sysctl names",
+        "mmap and mprotect",
+        "named objects",
+        "not read",
+    ] {
+        assert!(
+            p.contains(&format!("<h3>PS5 · {heading}</h3>")),
+            "{heading}: {p}"
+        );
+    }
+    assert!(p.contains("id=\"ps5-device-/dev/tinydev0\""), "{p}");
+    assert!(p.contains("<code>/dev/tinyheld</code></td><td class=\"name\">not seen opened"));
+    assert!(p.contains("<code>kern.tinyname</code>"));
+    assert!(p.contains("<code>/tinysem</code>"));
+    assert!(p.contains("too-many-paths 1"));
+    // The ioctl's fd was opened from the first path.
+    let row = &p[p.find("id=\"ps5-ioctl-0xc0084401\"").expect("the command")..];
+    let row = &row[..row.find("</tr>").expect("its row")];
+    assert!(row.contains("<code>/dev/tinydev0</code>"), "{row}");
+    // The control: a summary that read no kernel record has none of these tables.
+    let stage_1 = of("ps5", &[54], &["0xc0084401"], None);
+    let p = render(&[&stage_1], &BTreeMap::new());
+    assert!(!p.contains("· devices</h3>") && !p.contains("fd opened from"));
+}
+
+#[test]
+fn the_downloads_hold_the_five_files() {
+    let p = render(&[&of("ps5", &[54], &[], None)], &BTreeMap::new());
+    for f in [
+        "kernel-interfaces.json",
+        "kernel-syscalls.csv",
+        "kernel-ioctls.csv",
+        "kernel-devices.csv",
+        "kernel-sysctls.csv",
+    ] {
+        assert!(p.contains(&format!("href=\"include/prospero/{f}\"")), "{f}");
+    }
+    // The control: another tree's file is not linked.
+    assert!(!p.contains("include/orbis/"));
+}
+
+#[test]
+fn a_device_on_both_is_listed_under_on_both() {
+    let ps4 = stage_3("ps4", &["/dev/tinyboth", "/dev/tinyfour"], "kern.tinyboth");
+    let ps5 = stage_3("ps5", &["/dev/tinyboth", "/dev/tinyfive"], "kern.tinyfive");
+    let p = render(&[&ps4, &ps5], &BTreeMap::new());
+    let both = under(&p, "devices-on-both");
+    assert!(both.contains(">/dev/tinyboth<"), "{both}");
+    assert!(both.contains("#ps4-device-/dev/tinyboth"), "{both}");
+    assert!(!both.contains("tinyfour") && !both.contains("tinyfive"));
+    // The control: a path on one side lands under only-on, and a string no call opens is in
+    // neither.
+    assert!(under(&p, "devices-only-ps4").contains(">/dev/tinyfour<"));
+    assert!(under(&p, "devices-only-ps5").contains(">/dev/tinyfive<"));
+    assert!(!under(&p, "devices-on-both").contains("tinyheld"));
+    assert!(under(&p, "sysctls-only-ps5").contains("kern.tinyfive"));
+    assert!(under(&p, "sysctls-on-both").contains("none"));
+    assert!(under(&p, "named-on-both").contains("/tinysem"));
+}
+
+#[test]
+fn a_device_anchor_is_one_in_a_url() {
+    use atlas_generate::site::kernel_page::device_anchor;
+    assert_eq!(
+        device_anchor("ps5", "/dev/tiny_0.x-y"),
+        "ps5-device-/dev/tiny_0.x-y"
+    );
+    // The control: a byte a URL would read otherwise is written as hex.
+    assert_eq!(
+        device_anchor("ps5", "/dev/tiny%d #"),
+        "ps5-device-/dev/tiny~25d~20~23"
+    );
+}

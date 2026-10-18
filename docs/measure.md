@@ -253,7 +253,7 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   | `any` | any of the above (an integer at 64 bits), or `address` alone for an image address where no string reads | |
 
   Each value once, with how many paths give it; each reason likewise, in `not_established`; the
-  two sum to the site's `paths`. Both lists are sorted (atlas-format's `validate::order`).
+  two sum to the site's `paths`. Both lists are sorted (atlas-format's `schema::order`).
 - **The reasons** a position is not established, each with what it is about (`about`) where it
   has one:
 
@@ -381,6 +381,16 @@ imports. The scan is a linear read of the image within each library's ingest; th
 rewrote every file of measured/ (the kind's introduction moved every digest, and each other file
 changed in its digest line alone) in 70 minutes with a cold sweep cache, and again in 51 seconds
 with the sweep's cache warm.
+
+Measured on the owner's store when stage 3 was regenerated (2026-10-18): the libraries' 22
+`kernel.json` per platform hold 2.39 MB for PS4 11.00 and 3.39 MB for PS5 7.00, the `images/`
+files 64 MB (391 images) and 75 MB (514). Over the 413 and 536 distinct images' records, 2925 and
+5348 watched sites are read; 248 and 346 are not (indirect-jump 127 and 161, too-many-paths 97 and
+138, unreached 24 and 47); 3 inline syscalls each are read and 14 each not read (indirect-jump).
+Reading the calls adds tens of milliseconds to a library's record (libkernel's: about 20 ms) and
+about a second to the largest image's (libSceNKWebKit). The regeneration rewrote every file of
+measured/ (atlas-image's `lib.rs` is `base`'s: every digest moved), 1364 files, in 72 minutes with a
+cold sweep cache.
 
 ## SDK gates
 
