@@ -215,3 +215,511 @@ fn an_images_file_holds_the_record_a_library_of_it_holds() {
         ));
     }
 }
+
+// --- stage 3: the calls section (ATL-88.23, the plan's K3f) -------------------------------------
+
+/// A built module's record and the export each function start is.
+struct Calls {
+    module: PathBuf,
+    kernel: Value,
+    exports: Vec<(u64, &'static str)>,
+}
+
+fn calls(ps5: bool) -> Calls {
+    let (module, doc) = built(ps5);
+    let image =
+        atlas_image::image::Image::read(std::fs::read(&module).expect("read")).expect("an image");
+    let exports = atlas_testkit::sce::KERNEL_CALLS_EXPORTS
+        .iter()
+        .filter_map(|n| image.export_address(&nid(n)).map(|a| (a, *n)))
+        .collect();
+    Calls {
+        module,
+        kernel: doc["kernel"].clone(),
+        exports,
+    }
+}
+
+impl Calls {
+    fn function_of(&self, name: &str) -> u64 {
+        self.exports
+            .iter()
+            .find(|(_, n)| *n == name)
+            .unwrap_or_else(|| panic!("{name} is exported"))
+            .0
+    }
+
+    /// The sites of `callee` in the function `name`, read.
+    fn sites(&self, name: &str, callee: &str) -> Vec<&Value> {
+        let f = self.function_of(name);
+        self.kernel["calls"]["found"]
+            .as_array()
+            .expect("found")
+            .iter()
+            .filter(|e| hex(&e["function"]) == f && e["callee"]["name"] == callee)
+            .collect()
+    }
+
+    /// The one site of `callee` in `name`.
+    fn site(&self, name: &str, callee: &str) -> &Value {
+        let s = self.sites(name, callee);
+        assert_eq!(s.len(), 1, "{name}: one site of {callee}, {s:#?}");
+        s[0]
+    }
+
+    /// The sites of the function `name` not read, by reason.
+    fn not_read(&self, name: &str) -> Vec<(String, String)> {
+        let f = self.function_of(name);
+        let size = 0x400;
+        self.kernel["calls"]["not_read"]
+            .as_array()
+            .expect("not_read")
+            .iter()
+            .filter(|e| {
+                let at = hex(&e["at"]);
+                at >= f && at < f + size && self.owner(at) == Some(name)
+            })
+            .map(|e| {
+                (
+                    e["callee"]["name"].as_str().unwrap().to_string(),
+                    e["reason"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    /// The export whose function holds `at`: the nearest start at or below it.
+    fn owner(&self, at: u64) -> Option<&'static str> {
+        self.exports
+            .iter()
+            .filter(|(a, _)| *a <= at)
+            .max_by_key(|(a, _)| *a)
+            .map(|(_, n)| *n)
+    }
+}
+
+impl Drop for Calls {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.module.parent().expect("a directory"));
+    }
+}
+
+/// Position `p` of a site: its values without their paths, and its reasons with theirs.
+fn arg(site: &Value, p: u64) -> (Vec<Value>, Vec<Value>) {
+    let a = site["arguments"]
+        .as_array()
+        .expect("arguments")
+        .iter()
+        .find(|a| a["position"] == p)
+        .unwrap_or_else(|| panic!("position {p} in {site:#}"));
+    let values = a["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            let mut v = v.clone();
+            v.as_object_mut().unwrap().remove("paths");
+            v
+        })
+        .collect();
+    (values, a["not_established"].as_array().unwrap().clone())
+}
+
+/// The string a position reads, alone.
+fn string(site: &Value, p: u64) -> Option<String> {
+    match arg(site, p).0.as_slice() {
+        [v] => v["string"].as_str().map(str::to_string),
+        _ => None,
+    }
+}
+
+/// The one reason a position gives, on every path.
+fn reason(site: &Value, p: u64) -> Option<String> {
+    let (values, reasons) = arg(site, p);
+    match (values.as_slice(), reasons.as_slice()) {
+        ([], [r]) => r["reason"].as_str().map(str::to_string),
+        _ => None,
+    }
+}
+
+fn integer(site: &Value, p: u64) -> Option<(String, u64)> {
+    match arg(site, p).0.as_slice() {
+        [v] => Some((v["value"].as_str()?.to_string(), v["bits"].as_u64()?)),
+        _ => None,
+    }
+}
+
+#[test]
+fn open_of_a_literal_reads_the_path_and_the_flags() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsOpenLiteral", "open");
+        assert_eq!(s["paths"], 1, "{layout}");
+        assert_eq!(s["class"], "call", "{layout}");
+        assert_eq!(string(s, 0).as_deref(), Some("/dev/tinydev0"), "{layout}");
+        assert_eq!(integer(s, 1), Some(("0x2".into(), 32)), "{layout}");
+        // The control: the path passed in is the function's own argument.
+        let passed = c.site("sceKernelCallsOpenPassed", "open");
+        assert_eq!(reason(passed, 0).as_deref(), Some("entry"), "{layout}");
+        assert_eq!(integer(passed, 1), Some(("0x2".into(), 32)), "{layout}");
+    }
+}
+
+#[test]
+fn a_copy_carries_the_path() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsOpenCopy", "open");
+        assert_eq!(string(s, 0).as_deref(), Some("/dev/tinydev0"), "{layout}");
+    }
+}
+
+#[test]
+fn a_writable_path_is_writable() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsOpenWritable", "open");
+        assert_eq!(reason(s, 0).as_deref(), Some("writable"), "{layout}");
+        assert!(arg(s, 0).1[0]["about"].is_string(), "{layout}");
+    }
+}
+
+#[test]
+fn a_path_built_on_the_stack_is_stack() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsOpenStack", "open");
+        assert_eq!(reason(s, 0).as_deref(), Some("stack"), "{layout}");
+    }
+}
+
+#[test]
+fn a_loaded_path_is_load() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsOpenLoaded", "open");
+        assert_eq!(reason(s, 0).as_deref(), Some("load"), "{layout}");
+    }
+}
+
+#[test]
+fn an_ioctl_on_opens_fd_names_that_open() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let open = c.site("sceKernelCallsOpenIoctl", "open");
+        let ioctl = c.site("sceKernelCallsOpenIoctl", "ioctl");
+        let (fd, none) = arg(ioctl, 0);
+        assert_eq!(none, Vec::<Value>::new(), "{layout}");
+        assert_eq!(fd.len(), 1, "{layout}");
+        assert_eq!(fd[0]["from_call"]["at"], open["at"], "{layout}");
+        assert_eq!(fd[0]["from_call"]["name"], "open", "{layout}");
+        assert_eq!(fd[0]["from_call"]["nid"], nid("open"), "{layout}");
+        let (command, _) = arg(ioctl, 1);
+        assert_eq!(command[0]["value"], "0xc0084401", "{layout}");
+        assert_eq!(
+            command[0]["decoded"],
+            json!({"direction": "in_out", "size": 8, "group": "0x44", "number": 1}),
+            "{layout}"
+        );
+        // The controls: an fd passed in is entry, one read from a global is load.
+        let passed = c.site("sceKernelCallsIoctlPassed", "ioctl");
+        assert_eq!(reason(passed, 0).as_deref(), Some("entry"), "{layout}");
+        let global = c.site("sceKernelCallsIoctlGlobal", "ioctl");
+        assert_eq!(reason(global, 0).as_deref(), Some("load"), "{layout}");
+    }
+}
+
+#[test]
+fn two_opens_on_two_branches_give_two_values_a_path_each() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let opens = c.sites("sceKernelCallsIoctlEither", "open");
+        assert_eq!(opens.len(), 2, "{layout}");
+        let ioctl = c.site("sceKernelCallsIoctlEither", "ioctl");
+        assert_eq!(ioctl["paths"], 2, "{layout}");
+        let a = ioctl["arguments"][0]["values"].as_array().unwrap();
+        let ats: Vec<&Value> = a.iter().map(|v| &v["from_call"]["at"]).collect();
+        assert_eq!(ats, vec![&opens[0]["at"], &opens[1]["at"]], "{layout}");
+        assert!(a.iter().all(|v| v["paths"] == 1), "{layout}");
+        let paths: Vec<Option<String>> = opens.iter().map(|o| string(o, 0)).collect();
+        assert_eq!(
+            paths,
+            vec![Some("/dev/tinydev0".into()), Some("/dev/tinydev3".into())],
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn an_ioctl_in_a_loop_is_read_without_the_back_edge() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let open = c.site("sceKernelCallsIoctlLoop", "open");
+        let ioctl = c.site("sceKernelCallsIoctlLoop", "ioctl");
+        let (fd, _) = arg(ioctl, 0);
+        assert!(
+            fd.iter().any(|v| v["from_call"]["at"] == open["at"]),
+            "{layout}: {ioctl:#}"
+        );
+        assert_eq!(arg(ioctl, 1).0[0]["value"], "0xc0084405", "{layout}");
+    }
+}
+
+#[test]
+fn an_indirect_site_is_read_and_its_command_is_void() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsIndirect", "ioctl");
+        assert_eq!(s["class"], "indirect", "{layout}");
+        assert_eq!(reason(s, 0).as_deref(), Some("entry"), "{layout}");
+        assert_eq!(
+            arg(s, 1).0[0]["decoded"],
+            json!({"direction": "void", "size": 0, "group": "0x44", "number": 6}),
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn a_jump_table_is_not_read() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let mut refused = c.not_read("sceKernelCallsSwitch");
+        refused.sort();
+        let want: Vec<(String, String)> = ["ioctl", "mmap", "open", "sem_open", "sysctlbyname"]
+            .iter()
+            .map(|n| (n.to_string(), "indirect-jump".to_string()))
+            .collect();
+        assert_eq!(refused, want, "{layout}");
+        // Every one is about the same jump, and none of them is read.
+        let switch = c.function_of("sceKernelCallsSwitch");
+        assert!(c.kernel["calls"]["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| hex(&e["function"]) != switch));
+        // The control: a function with no indirect jump is read.
+        assert_eq!(c.not_read("sceKernelCallsOpenIoctl"), vec![], "{layout}");
+    }
+}
+
+#[test]
+fn the_mib_on_the_stack_is_1_14() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsSysctlStack", "sysctl");
+        assert_eq!(
+            arg(s, 0).0,
+            vec![json!({"array": [1, 14], "width": 32, "where": "stack"})],
+            "{layout}"
+        );
+        assert_eq!(integer(s, 1), Some(("0x2".into(), 32)), "{layout}");
+    }
+}
+
+#[test]
+fn the_merged_mib_is_split_into_1_14() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsSysctlMerged", "sysctl");
+        assert_eq!(
+            arg(s, 0).0,
+            vec![json!({"array": [1, 14], "width": 32, "where": "stack"})],
+            "{layout}: {s:#}"
+        );
+        // The controls: the count passed in, and a MIB in a writable global.
+        let count = c.site("sceKernelCallsSysctlCount", "sysctl");
+        assert_eq!(
+            reason(count, 0).as_deref(),
+            Some("count-not-constant"),
+            "{layout}"
+        );
+        let writable = c.site("sceKernelCallsSysctlWritable", "sysctl");
+        assert_eq!(reason(writable, 0).as_deref(), Some("writable"), "{layout}");
+    }
+}
+
+#[test]
+fn sysctlbyname_reads_its_name_also_at_a_tail_call() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let call = c.site("sceKernelCallsByName", "sysctlbyname");
+        assert_eq!(
+            string(call, 0).as_deref(),
+            Some("kern.tinyname"),
+            "{layout}"
+        );
+        let tail = c.site("sceKernelCallsByNameTail", "sysctlbyname");
+        assert_eq!(tail["class"], "tail", "{layout}");
+        assert_eq!(
+            string(tail, 0).as_deref(),
+            Some("kern.tinytail"),
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn mmaps_fd_of_minus_one_is_an_integer() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsMmap", "mmap");
+        // D10: the fd's constant at the position's width.
+        assert_eq!(integer(s, 4), Some(("0xffffffff".into(), 32)), "{layout}");
+        assert_eq!(integer(s, 2), Some(("0x3".into(), 32)), "{layout}");
+        assert_eq!(integer(s, 3), Some(("0x1002".into(), 32)), "{layout}");
+        assert_eq!(integer(s, 1), Some(("0x4000".into(), 64)), "{layout}");
+        assert_eq!(arg(s, 4).1, Vec::<Value>::new(), "{layout}");
+    }
+}
+
+#[test]
+fn sem_open_reads_its_name_and_flags() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsSemOpen", "sem_open");
+        assert_eq!(string(s, 0).as_deref(), Some("/tinysem"), "{layout}");
+        assert_eq!(integer(s, 1), Some(("0x200".into(), 32)), "{layout}");
+        // The row lists two positions: the mode and value are not read.
+        assert_eq!(s["arguments"].as_array().unwrap().len(), 2, "{layout}");
+    }
+}
+
+#[test]
+fn sce_kernel_create_sema_is_read_as_any() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let s = c.site("sceKernelCallsCreateSema", "sceKernelCreateSema");
+        let readings: Vec<&Value> = s["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| &a["reading"])
+            .collect();
+        assert_eq!(readings, vec!["any"; 6], "{layout}");
+        assert_eq!(reason(s, 0).as_deref(), Some("entry"), "{layout}");
+        assert_eq!(string(s, 1).as_deref(), Some("TinySema"), "{layout}");
+        assert_eq!(integer(s, 2), Some(("0x1".into(), 64)), "{layout}");
+        assert_eq!(integer(s, 4), Some(("0x4".into(), 64)), "{layout}");
+    }
+}
+
+#[test]
+fn seven_branches_are_too_many_and_six_are_64_paths() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let seven = c.function_of("sceKernelCallsSevenBranches");
+        let refused: Vec<&Value> = c.kernel["calls"]["not_read"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| c.owner(hex(&e["at"])) == Some("sceKernelCallsSevenBranches"))
+            .collect();
+        assert_eq!(refused.len(), 1, "{layout}");
+        assert_eq!(refused[0]["reason"], "too-many-paths", "{layout}");
+        assert_eq!(refused[0]["limit"], 64, "{layout}");
+        assert!(hex(&refused[0]["at"]) > seven);
+        // The control: six branches give exactly the limit, every one the literal path.
+        let six = c.site("sceKernelCallsSixBranches", "open");
+        assert_eq!(six["paths"], 64, "{layout}");
+        assert_eq!(string(six, 0).as_deref(), Some("/dev/tinydev0"), "{layout}");
+        assert_eq!(six["arguments"][0]["values"][0]["paths"], 64, "{layout}");
+    }
+}
+
+#[test]
+fn a_ref_site_is_neither_listed_nor_refused() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        assert_eq!(
+            c.sites("sceKernelCallsAddress", "sem_open").len(),
+            0,
+            "{layout}"
+        );
+        assert_eq!(c.not_read("sceKernelCallsAddress"), vec![], "{layout}");
+        // The control: imports counts the ref.
+        let sem = c.kernel["imports"]["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["nid"] == nid("sem_open"))
+            .expect("sem_open is imported");
+        assert!(sem["ref"].as_u64().unwrap() >= 1, "{layout}");
+        assert_eq!(c.sites("sceKernelCallsSemOpen", "sem_open").len(), 1);
+    }
+}
+
+/// Each site's arguments by the export holding it and its callee, the addresses aside.
+fn by_export(c: &Calls) -> Vec<(String, String, Value, Value)> {
+    let strip = |v: &Value| -> Value {
+        let mut v = v.clone();
+        for a in v.as_array_mut().unwrap() {
+            for list in ["values", "not_established"] {
+                for x in a[list].as_array_mut().unwrap() {
+                    let o = x.as_object_mut().unwrap();
+                    o.remove("about");
+                    o.remove("address");
+                    if let Some(f) = o.get_mut("from_call") {
+                        f.as_object_mut().unwrap().remove("at");
+                    }
+                }
+            }
+        }
+        v
+    };
+    let mut out: Vec<(String, String, Value, Value)> = c.kernel["calls"]["found"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                c.owner(hex(&e["function"])).unwrap_or("?").to_string(),
+                e["callee"]["name"].as_str().unwrap().to_string(),
+                e["paths"].clone(),
+                strip(&e["arguments"]),
+            )
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+    out
+}
+
+#[test]
+fn both_layouts_give_the_same_arguments() {
+    let (ps4, ps5) = (calls(false), calls(true));
+    assert_eq!(by_export(&ps4), by_export(&ps5));
+    // The PS5 record says its prototypes are FreeBSD's as expected; the PS4 one does not.
+    let assumes = |c: &Calls| c.kernel["calls"]["assumes"].as_str().unwrap().to_string();
+    assert!(assumes(&ps5).contains("on PS5"));
+    assert!(!assumes(&ps4).contains("on PS5"));
+    // The control: the comparison sees a site's value.
+    let mut changed = by_export(&ps4);
+    changed[0].3[0]["reading"] = json!("any");
+    assert_ne!(changed, by_export(&ps5));
+}
+
+#[test]
+fn the_calls_section_is_valid_and_the_same_twice() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let faults: Vec<_> = check_kernel(&c.kernel)
+            .into_iter()
+            .filter(|f| f.at.starts_with("kernel.calls"))
+            .collect();
+        assert_eq!(faults, vec![], "{layout}");
+        let again = measured(&c.module);
+        assert_eq!(again["kernel"]["calls"], c.kernel["calls"], "{layout}");
+        // The control: a changed byte of the literal path changes the record.
+        let mut bytes = std::fs::read(&c.module).expect("read");
+        let at = bytes
+            .windows(13)
+            .position(|w| w == b"/dev/tinydev0")
+            .expect("the literal");
+        bytes[at + 12] = b'9';
+        let other = c.module.with_file_name("changed.prx");
+        std::fs::write(&other, &bytes).expect("write");
+        let changed = measured(&other);
+        assert_ne!(changed["kernel"]["calls"], c.kernel["calls"], "{layout}");
+        assert!(changed.to_string().contains("/dev/tinydev9"), "{layout}");
+    }
+}

@@ -24,6 +24,12 @@ pub struct ImportUse {
 /// two imports of one NID and library are summed, an import with no site is listed with zeros.
 pub fn imports(image: &callsites::Image<'_>) -> Vec<ImportUse> {
     let all: BTreeSet<usize> = (0..image.imports.len()).collect();
+    count(image, &image.sites(&all))
+}
+
+/// [`imports`] counted from `sites`, every site of every import of `image` (one decode of the image
+/// for this and the watched calls).
+pub fn count(image: &callsites::Image<'_>, sites: &[callsites::Site]) -> Vec<ImportUse> {
     let mut by: BTreeMap<(Option<String>, String), ImportUse> = BTreeMap::new();
     for i in &image.imports {
         by.entry((i.library.clone(), i.nid.clone()))
@@ -37,7 +43,7 @@ pub fn imports(image: &callsites::Image<'_>) -> Vec<ImportUse> {
                 refs: 0,
             });
     }
-    for site in image.sites(&all) {
+    for site in sites {
         let i = &image.imports[site.import];
         let Some(u) = by.get_mut(&(i.library.clone(), i.nid.clone())) else {
             continue;

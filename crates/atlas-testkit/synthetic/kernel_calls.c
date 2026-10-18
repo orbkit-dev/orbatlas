@@ -49,8 +49,8 @@
  *   sceKernelCallsSwitch        a switch clang lays out as a jump table: not read (indirect jump).
  *   sceKernelCallsSysctlStack   MIB {1, 14} stored as two dwords on the stack, namelen 2: int-array
  *                               [1, 14] from the stack.
- *   sceKernelCallsSysctlMerged  the same MIB in C: clang stores it as one qword, so no dword is
- *                               stored on the path (entry-not-stored under the plan's slot rules).
+ *   sceKernelCallsSysctlMerged  the same MIB in C: clang stores it as one qword, split into its
+ *                               entries [1, 14] (decision-27 D9).
  *   sceKernelCallsSysctlCount   the same MIB, namelen passed in: count-not-constant.
  *   sceKernelCallsSysctlWritable a MIB {1, 6} in a writable global: writable.
  *   sceKernelCallsByName        sysctlbyname("kern.tinyname", ...): string.

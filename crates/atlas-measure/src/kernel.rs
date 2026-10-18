@@ -10,6 +10,7 @@
 
 pub mod arguments;
 pub mod imports;
+pub mod sites;
 pub mod stubs;
 pub mod watched;
 
@@ -22,6 +23,7 @@ use crate::wrappers::ARGUMENT_REGISTERS;
 
 pub const TASK_STUBS: &str = "ATL-88.10";
 pub const TASK_IMPORTS: &str = "ATL-88.11";
+pub const TASK_CALLS: &str = "ATL-88.23";
 
 const M_STUBS: &str = "every function start of the image, each .eh_frame start and each function \
     export's address, read as an export's syscall stub is read (crate::wrappers::stub_number, \
@@ -53,6 +55,29 @@ const A_IMPORTS: &str = "a site in data the linear decode read as code is a fals
     cannot rule out, and code past where the decode lost step may hold sites it does not see; what \
     is passed at a site is not read here, and which of an import's exports it reaches is the \
     exporting image's own measurement";
+
+const M_CALLS: &str = "every call, tail call and indirect call of a function of the watched table \
+    (atlas-measure's kernel::watched, decision-27 D6: a libc row's positions from its FreeBSD 11 \
+    manual page, a sceKernel or scePthread row's six argument registers read as whatever they \
+    hold) that atlas-image's call sites find in the image, through an import or of its own export: \
+    the function holding the site (its .eh_frame extent) decoded linearly, every path from its \
+    first instruction to the site that never goes back (at most 64, decision-27 D8), each path's \
+    registers and frame slots evaluated from the function's entry, and each listed position read \
+    out of the state just before the site: a constant, a string in a segment that is not writable, \
+    an int-array on the stack or in read-only data, which call's result it is, an ioctl command \
+    decoded by ioccom.h; anything else a reason. Values and reasons are grouped with how many \
+    paths give each. A function with an indirect jump is not read (decision-27 D7); nor a site \
+    with more paths than the limit, none, or no function";
+const A_CALLS: &str = "that the code is the function's and is entered at its start; each path \
+    is a way the code can go and which is taken is not known, so a value is a path's, not a run's; \
+    a path around a loop is not read; a call returns, writes its result in rax, may change every \
+    other caller-saved register and keeps rbx, rbp, rsp and r12-r15 (System V), and may write any \
+    frame slot once the frame's address was given to a call or stored; a store through a pointer \
+    the path does not know writes nothing of the frame until then; memory other than the frame is \
+    not followed; a position's register holds the argument as the System V ABI passes it, an ioctl \
+    command in its low 32 bits. A site in data the linear decode read as code may be listed";
+const A_CALLS_PS5: &str = "; on PS5 a libc row's positions are FreeBSD's prototype as expected, \
+    not established (decision-27 point 9)";
 
 fn hex(v: u64) -> String {
     format!("{v:#x}")
@@ -136,6 +161,15 @@ pub fn record(
     sha256: &str,
 ) -> Result<Value, String> {
     let parsed = callsites::Image::parse(elf)?;
+    let every: std::collections::BTreeSet<usize> = (0..parsed.imports.len()).collect();
+    let (sites, direct) = parsed.sites_and_direct(&every, &sites::watched_exports(image));
+    let mut decoded = sites::Decoded::default();
+    let (calls, calls_not_read) =
+        sites::calls(&parsed, &sites, &direct, module, image, &mut decoded);
+    let calls_assumes = match image.platform {
+        atlas_image::sce::Platform::Ps5 => format!("{A_CALLS}{A_CALLS_PS5}"),
+        _ => A_CALLS.to_string(),
+    };
     let starts = stubs::starts(&parsed.functions(), &image.exports);
     let found: Vec<Value> = stubs::stubs(module, &starts)
         .into_iter()
@@ -179,7 +213,7 @@ pub fn record(
             with_nids(e, &start.nids)
         })
         .collect();
-    let uses: Vec<Value> = imports::imports(&parsed)
+    let uses: Vec<Value> = imports::count(&parsed, &sites)
         .into_iter()
         .map(|u| {
             let mut e = Map::new();
@@ -218,6 +252,13 @@ pub fn record(
             "assumes": A_IMPORTS,
             "task": TASK_IMPORTS,
             "found": uses,
+        },
+        "calls": {
+            "method": M_CALLS,
+            "assumes": calls_assumes,
+            "task": TASK_CALLS,
+            "found": calls,
+            "not_read": calls_not_read,
         },
     }))
 }

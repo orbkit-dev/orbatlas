@@ -193,6 +193,102 @@ of one image have the same record.
 
 The validator (atlas-format's `validate::check_kernel`) holds the record to these rules.
 
+### What is passed at a watched call
+
+ATL-88 stage 3 (decision-27, decision-28). The record's `calls` holds what the image passes at
+each call of a function of the **watched table** (`crates/atlas-measure/src/kernel/watched.rs`,
+written by hand, decision-27 D6): `open`, `_open`, `openat`, `ioctl`, `sysctl`, `sysctlbyname`,
+`sysctlnametomib`, `mmap`, `mprotect`, `shm_open`, `shm_unlink`, `sem_open`, `sem_unlink` and
+`socket`, each with the positions its FreeBSD 11 manual page gives (at the pinned `freebsd-11`
+commit, a test holding each to the page's synopsis); and thirteen `sceKernel*`/`scePthread*`
+functions, whose six argument registers are each read as whatever they hold (`any`), so no
+prototype nobody measured is written here. On PS5 the libc rows' positions are FreeBSD's as
+expected, not established, and its `assumes` says so (decision-27 point 9).
+
+```json
+"calls": {"method": "…", "assumes": "…", "task": "ATL-88.23",
+  "found": [
+    {"at": "0x3024", "class": "call", "function": "0x3000",
+     "callee": {"name": "ioctl", "nid": "DDDDDDDDDDD", "library": "libkernel"}, "paths": 2,
+     "arguments": [
+       {"position": 0, "reading": "from-call",
+        "values": [{"value": "0xffffffff", "bits": 32, "paths": 1},
+                   {"from_call": {"at": "0x300d", "nid": "EEEEEEEEEEE", "library": "libkernel",
+                                  "name": "open"}, "paths": 1}],
+        "not_established": []},
+       {"position": 1, "reading": "ioctl-command",
+        "values": [{"value": "0xc0084401", "bits": 32, "paths": 2,
+                    "decoded": {"direction": "in_out", "size": 8, "group": "0x44", "number": 1}}],
+        "not_established": []}]}],
+  "not_read": [
+    {"at": "0x4100", "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
+     "reason": "too-many-paths", "limit": 64},
+    {"at": "0x4200", "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
+     "reason": "indirect-jump", "about": "0x41f0"}]}
+```
+
+(Every value invented.)
+
+- **The sites**: every site atlas-image's call sites find of a watched import, of class `call`,
+  `tail` or `indirect` (a `ref` takes an address and calls nothing: `imports` counts it), and
+  every direct call or tail jump of the image's own export of a watched function (libkernel
+  calls its own `open`). `callee` names the row, the NID and the library; `function` is the
+  start of the `.eh_frame` function holding the site.
+- **The paths**: the function is decoded linearly over its extent; every path from its first
+  instruction to the site, following fall-through, both ways of a conditional branch and direct
+  jumps inside it, never going back (a loop is not gone around), at most 64 (decision-27 D8).
+  `paths` is how many. Each path is evaluated from the function's entry (atlas-probe's
+  `values::held`): constants, image and frame addresses, call results, and what the path stored
+  in the frame's slots.
+- **The readings**, one per listed position, of the register System V passes it in (rdi, rsi,
+  rdx, rcx, r8, r9), just before the site:
+
+  | reading | value | its keys |
+  |---|---|---|
+  | `integer` | a constant at the row's width | `value` (`0x` hex), `bits` |
+  | `ioctl-command` | a constant's low 32 bits, decoded by ioccom.h where it decodes | `value`, `bits` 32, `decoded` |
+  | `string` | the NUL-ended printable text the pointer points at, in a segment that is not writable | `string`, `address` |
+  | `int-array` | the entries the pointer points at, their count the constant of another position (at most 32): on the stack, each stored on the path, a wider store covering whole entries split little-endian (decision-27 D9); or in read-only data | `array`, `width`, `where` (`stack`, `image`), `address` (`image` only) |
+  | `from-call` | which call's result it is: an import's (`nid`, `library`, `name` where it is watched), an address of the image (`target`), or a call through a register (`indirect: true`); a constant there is that constant, mmap's fd -1 (decision-27 D10) | `from_call` {`at`, …}, or `value`, `bits` |
+  | `any` | any of the above (an integer at 64 bits), or `address` alone for an image address where no string reads | |
+
+  Each value once, with how many paths give it; each reason likewise, in `not_established`; the
+  two sum to the site's `paths`. Both lists are sorted (atlas-format's `validate::order`).
+- **The reasons** a position is not established, each with what it is about (`about`) where it
+  has one:
+
+  | reason | meaning | `about` |
+  |---|---|---|
+  | `entry` | what the function was entered with: an argument passed on | — |
+  | `call` | a call on the path overwrote the register | the call |
+  | `call-result` | a call's result where the reading is not `from-call` | the call |
+  | `load` | read from memory the path does not follow (anything but the frame) | the load |
+  | `computed` | computed from what is not known, or an address cut to fewer bits | the instruction |
+  | `other` | written by an instruction the evaluation does not follow | the instruction |
+  | `frame-lost` | rsp was moved so that the frame is not known | the instruction |
+  | `stack` | a pointer into the function's frame where a string is read (built at run time) | the instruction that made it |
+  | `writable` | the pointer is into a writable segment | the address |
+  | `not-a-string` | the bytes there are not printable ASCII ended by NUL within 256 | the address |
+  | `outside-image` | the address lies in no segment, or past its file bytes | the address |
+  | `null`, `not-a-pointer` | a pointer position holds 0, or another constant | — |
+  | `count-not-constant`, `count-too-large` | an int-array's count is no constant, or over 32 (`count`) | — |
+  | `entry-not-stored` | an int-array's entry `index` was not stored on the path, or only in part; an array a vector store copied from a constant pool reads so (decision-28 point 10) | — |
+  | `an-address` | an image or frame address where an integer or a call's result is expected (decision-28 point 5) | the image address |
+
+  An int-array's entry not read gives its reason with its `index`. A register's load of part of
+  a wider slot stays `load` (decision-28 point 12).
+- **Not read** (`not_read`, a whole site): `no-function` (no `.eh_frame` function holds it),
+  `undecodable` (a byte of the function does not decode, `about` it), `indirect-jump` (the
+  function has an indirect jump, `about` the first, so no set of paths is every path, decision-27
+  D7), `too-many-paths` (more than `limit`, 64), `unreached` (no path from the entry reaches it).
+  The summary counts them.
+- **What it assumes** (the section's `assumes`): the code is the function's and is entered at its
+  start; each path is a way the code can go, which one is taken is not known, so a value is a
+  path's and not a run's (a call that does not return is followed past); a call returns, writes
+  rax, may change every other caller-saved register, keeps rbx, rbp, rsp and r12–r15, and may
+  write any frame slot once the frame's address was given to a call or stored; memory other than
+  the frame is not followed; a site in data the linear decode read as code may be listed.
+
 ### The images no library reads
 
 Owner, 2026-10-18. Every image of the platform's reference firmware in the store, below any
