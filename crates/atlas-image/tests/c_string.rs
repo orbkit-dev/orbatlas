@@ -1,0 +1,146 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! A C string and a run of words read out of an image (ATL-88.19, the plan's K3d):
+//! `atlas_image::strings` over a module built here with a read-only and a writable segment of
+//! chosen bytes. Each rule with its control: the same read where the rule does not apply. Every
+//! text is invented.
+
+use atlas_image::strings::{c_string, words, NoString, STRING_MAX};
+use atlas_probe::{Module, Segment};
+
+const RO: u64 = 0x8000;
+const RW: u64 = 0x2_0000;
+
+/// A module of a read-only segment at [`RO`] holding `ro` (and 0x100 zero-filled bytes past it)
+/// and a writable one at [`RW`] holding `rw`.
+fn module(ro: &[u8], rw: &[u8]) -> Module {
+    Module {
+        segments: vec![
+            Segment {
+                vaddr: RO,
+                memsz: ro.len() as u64 + 0x100,
+                data: ro.to_vec(),
+                executable: false,
+                writable: false,
+            },
+            Segment {
+                vaddr: RW,
+                memsz: rw.len() as u64,
+                data: rw.to_vec(),
+                executable: false,
+                writable: true,
+            },
+        ],
+        relocations: Vec::new(),
+    }
+}
+
+#[test]
+fn a_printable_text_ended_by_nul_is_read() {
+    let m = module(b"xx/dev/tinydev0\0/dev/tinydev1\0", b"");
+    assert_eq!(c_string(&m, RO + 2), Ok("/dev/tinydev0".to_string()));
+    assert_eq!(c_string(&m, RO + 16), Ok("/dev/tinydev1".to_string()));
+    // From the middle of a text, its tail.
+    assert_eq!(c_string(&m, RO + 7), Ok("tinydev0".to_string()));
+}
+
+#[test]
+fn control_a_text_in_a_writable_segment_is_writable() {
+    let m = module(b"", b"/dev/tinydev0\0");
+    assert_eq!(c_string(&m, RW), Err(NoString::Writable));
+    // The control: the same bytes read-only are read.
+    let m = module(b"/dev/tinydev0\0", b"");
+    assert_eq!(c_string(&m, RO), Ok("/dev/tinydev0".to_string()));
+}
+
+#[test]
+fn an_address_in_no_segment_is_outside() {
+    let m = module(b"abc\0", b"def\0");
+    assert_eq!(c_string(&m, 0x100), Err(NoString::OutsideImage));
+    // Past the file bytes, where a loader zero-fills, is outside too.
+    assert_eq!(c_string(&m, RO + 4), Err(NoString::OutsideImage));
+    assert_eq!(c_string(&m, RO + 0x80), Err(NoString::OutsideImage));
+    // The control: the last file byte's segment is read.
+    assert_eq!(c_string(&m, RO), Ok("abc".to_string()));
+}
+
+#[test]
+fn a_byte_outside_printable_ascii_is_not_a_string() {
+    for bad in [b'\t', b'\n', 0x7f, 0x80, 0xff, 0x1f] {
+        let mut bytes = b"/dev/x".to_vec();
+        bytes.push(bad);
+        bytes.extend(b"y\0");
+        assert_eq!(
+            c_string(&module(&bytes, b""), RO),
+            Err(NoString::NotAString),
+            "{bad:#x}"
+        );
+    }
+    // The control: the edges of printable ASCII, a space and a tilde.
+    assert_eq!(c_string(&module(b" ~\0", b""), RO), Ok(" ~".to_string()));
+}
+
+#[test]
+fn an_empty_string_is_not_a_string() {
+    let m = module(b"\0abc\0", b"");
+    assert_eq!(c_string(&m, RO), Err(NoString::NotAString));
+    assert_eq!(c_string(&m, RO + 1), Ok("abc".to_string()));
+}
+
+#[test]
+fn a_text_of_257_bytes_is_not_a_string() {
+    let mut long = vec![b'a'; STRING_MAX + 1];
+    long.push(0);
+    assert_eq!(c_string(&module(&long, b""), RO), Err(NoString::NotAString));
+    // The control: 256 is.
+    let mut most = vec![b'a'; STRING_MAX];
+    most.push(0);
+    assert_eq!(
+        c_string(&module(&most, b""), RO).map(|s| s.len()),
+        Ok(STRING_MAX)
+    );
+}
+
+#[test]
+fn a_text_that_runs_to_the_end_of_the_file_bytes_is_not_a_string() {
+    // No NUL in the file bytes: the zero fill past them is not read.
+    assert_eq!(
+        c_string(&module(b"/dev/tinydev0", b""), RO),
+        Err(NoString::NotAString)
+    );
+    assert_eq!(
+        c_string(&module(b"/dev/tinydev0\0", b""), RO),
+        Ok("/dev/tinydev0".to_string())
+    );
+}
+
+#[test]
+fn words_are_read_little_endian() {
+    let bytes = [
+        1, 0, 0, 0, 14, 0, 0, 0, 0x78, 0x56, 0x34, 0x12, 0xff, 0xff, 0xff, 0xff,
+    ];
+    let m = module(&bytes, b"");
+    assert_eq!(words(&m, RO, 2, 32), Ok(vec![1, 14]));
+    assert_eq!(words(&m, RO + 8, 2, 32), Ok(vec![0x1234_5678, 0xffff_ffff]));
+    assert_eq!(
+        words(&m, RO, 2, 64),
+        Ok(vec![0x0000_000e_0000_0001, 0xffff_ffff_1234_5678])
+    );
+    assert_eq!(words(&m, RO, 0, 32), Ok(vec![]));
+    // A width other than 32 or 64 is refused.
+    assert_eq!(words(&m, RO, 1, 16), Err(NoString::NotAString));
+    // So is a writable segment.
+    let m = module(b"", &bytes);
+    assert_eq!(words(&m, RW, 2, 32), Err(NoString::Writable));
+}
+
+#[test]
+fn control_words_running_past_the_file_bytes_are_outside() {
+    let m = module(&[1, 0, 0, 0, 2, 0, 0, 0], b"");
+    assert_eq!(words(&m, RO, 2, 32), Ok(vec![1, 2]));
+    assert_eq!(words(&m, RO, 3, 32), Err(NoString::OutsideImage));
+    assert_eq!(words(&m, RO + 4, 1, 64), Err(NoString::OutsideImage));
+    assert_eq!(words(&m, RO, usize::MAX, 64), Err(NoString::OutsideImage));
+    assert_eq!(words(&m, 0x10, 1, 32), Err(NoString::OutsideImage));
+}

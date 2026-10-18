@@ -126,6 +126,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
         "kernel",
         &[
             "atlas-format/image_kernel",
+            "atlas-image/strings",
             "atlas-measure/kernel",
             "atlas-measure/kernel/imports",
             "atlas-measure/kernel/stubs",
