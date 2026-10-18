@@ -1944,9 +1944,6 @@ impl App {
     ) -> Result<Option<crate::take::Offer>, Refusal> {
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         let current = self.held.borrow().inputs.platform().to_string();
-        let (names, measured) = self.on(lib, |wb| {
-            Ok((wb.session.names().clone(), wb.session.measured().clone()))
-        })?;
         let there = self.names_there(lib, to);
         let entry = there
             .as_deref()
@@ -1957,14 +1954,19 @@ impl App {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let Some(mut offer) = crate::take::offer(
-            nid,
-            &current,
-            &names,
-            &measured,
-            entry.as_ref(),
-            &structures,
-        ) else {
+        // Over the session's names and measurement as they are, never a copy of them (ATL-99: a
+        // copy of libkernel's measurement on every function's sides).
+        let offer = self.on(lib, |wb| {
+            Ok(crate::take::offer(
+                nid,
+                &current,
+                wb.session.names(),
+                wb.session.measured(),
+                entry.as_ref(),
+                &structures,
+            ))
+        })?;
+        let Some(mut offer) = offer else {
             return Ok(None);
         };
         if !matches!(
@@ -1981,7 +1983,11 @@ impl App {
         let (names_path, measured_dir) = self.across_paths(lib, to);
         let entry = offer.entry.clone();
         offer.there.needs = self.needs_of(lib, |s| {
-            if s.open_across(to, names_path, &measured_dir).is_err() {
+            // An entry that lists no page waits on none: `to`'s file and measurement are not
+            // opened for it (ATL-99: libkernel's opened on the sides of its first edit).
+            if entry.get("see_also").and_then(Value::as_array).is_none()
+                || s.open_across(to, names_path, &measured_dir).is_err()
+            {
                 return Vec::new();
             }
             s.on_across(to, |s| s.see_also_needs(&entry))

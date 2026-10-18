@@ -367,13 +367,15 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
 #[test]
 fn what_the_other_libraries_declare_is_read_once_until_a_save() {
     let s = Scratch::new("beside");
+    other_library(&s, 1);
     let mut wb = wb(&s);
     let read = |wb: &Workbench| wb.session.beside_read.get();
-    // The save's check reads it, for a see_also naming a declared function (ATL-63: SEE ALSO's
-    // proposals are of the library's own functions and read nothing beside it).
+    // The save's check reads it, for a see_also naming a function another library declares
+    // (ATL-63: SEE ALSO's proposals are of the library's own functions and read nothing beside
+    // it; ATL-99: nor does the check of a see_also naming one of them).
     wb.session
-        .toggle_see_also(&unlink(), "sceKernelUsleep(3)")
-        .expect("a declared function");
+        .toggle_see_also(&unlink(), "sceOtherFunction0(3)")
+        .expect("a function declared beside");
     let probe = |wb: &Workbench| format!("{:?}", wb.session.check_faults());
     let first = probe(&wb);
     let start = read(&wb);
@@ -408,17 +410,12 @@ fn what_the_other_libraries_declare_is_read_once_until_a_save() {
     );
 }
 
-/// ATL-63: a name-start SEE ALSO is longer than the prefix the library's own names share, however
-/// many names the other libraries declare: with a library beside it declaring a dozen sceOther*
-/// functions (so that sceKernel is no longer what most sce names share), sceKernelUsleep, which
-/// shares only sceKernel with sceKernelUnlink, is still not proposed. The control: the other
-/// library's functions are declared, a see_also may name one.
-#[test]
-fn a_name_start_is_held_to_the_prefix_of_the_library_alone() {
-    let s = Scratch::new("prefix");
+/// A library beside libkernel in `s`, WRITTEN FOR THE TESTS: libSceOther, declaring `n` functions
+/// sceOtherFunction0.. measured as sceKernelUsleep is.
+fn other_library(s: &Scratch, n: usize) {
     let mut other =
         String::from("schema: \"ps4-abi-names/1\"\nlibrary: \"libSceOther\"\n\nfunctions:\n");
-    for i in 0..12 {
+    for i in 0..n {
         other.push_str(&format!("- function: \"sceOtherFunction{i}\"\n"));
     }
     std::fs::write(s.0.join("names/libSceOther.yaml"), other).expect("write");
@@ -428,7 +425,7 @@ fn a_name_start_is_held_to_the_prefix_of_the_library_alone() {
     m["module"] = json!("libSceOther");
     m["image"]["name"] = json!("libSceOther.sprx");
     m["image"]["source_path"] = json!("/system/common/lib/libSceOther.sprx");
-    m["functions"] = (0..12)
+    m["functions"] = (0..n)
         .map(|i| {
             let name = format!("sceOtherFunction{i}");
             let mut r = one.clone();
@@ -439,6 +436,17 @@ fn a_name_start_is_held_to_the_prefix_of_the_library_alone() {
         .collect::<serde_json::Map<_, _>>()
         .into();
     crate::support::ime::write_doc(&s.0.join("measured/ps4/libSceOther"), &m);
+}
+
+/// ATL-63: a name-start SEE ALSO is longer than the prefix the library's own names share, however
+/// many names the other libraries declare: with a library beside it declaring a dozen sceOther*
+/// functions (so that sceKernel is no longer what most sce names share), sceKernelUsleep, which
+/// shares only sceKernel with sceKernelUnlink, is still not proposed. The control: the other
+/// library's functions are declared, a see_also may name one.
+#[test]
+fn a_name_start_is_held_to_the_prefix_of_the_library_alone() {
+    let s = Scratch::new("prefix");
+    other_library(&s, 12);
     let mut wb = wb(&s);
     let proposed = wb.session.see_also_proposals(&unlink());
     assert!(

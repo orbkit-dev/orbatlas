@@ -331,11 +331,9 @@ impl Session {
                 .docs
                 .as_ref()
                 .map_err(|why| format!("its see_also cannot be checked: {why}"))?;
-            let declared = self.declared_functions_of(lib);
+            let declared = self.declares(lib);
             faults.extend(atlas_choices::see_also::see_also_faults(
-                &lib.names,
-                &|n| declared.contains(n),
-                docs,
+                &lib.names, &declared, docs,
             ));
         }
         // ps4-abi decision-40: a FreeBSD page matched and the sections carried, as check holds them.

@@ -396,6 +396,18 @@ impl Session {
         out
     }
 
+    /// Whether `name` is among [`Self::declared_functions_of`] `lib`, asked one name at a time:
+    /// what every other library declares is read only for a name `lib` itself does not declare
+    /// (ATL-99: a save of a library whose see_also names its own functions or FreeBSD's pages read
+    /// every other library).
+    pub(crate) fn declares<'a>(&'a self, lib: &'a Library) -> impl Fn(&str) -> bool + 'a {
+        let own = Self::declared_in(lib);
+        let beside = std::cell::OnceCell::new();
+        move |name: &str| {
+            own.contains(name) || beside.get_or_init(|| self.beside_of(lib)).contains(name)
+        }
+    }
+
     /// The functions `lib` itself declares, by name: its names as edited, and those the generator
     /// declares from the measurement alone (ATL-63: the library's names, whose shared prefix a
     /// name-start SEE ALSO must be longer than).

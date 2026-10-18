@@ -69,8 +69,10 @@ impl Workbench {
                 .function_entry(n)
                 .map(|e| &names["functions"][e])
         };
-        self.marks()
-            .faults
+        // The check's faults of this revision, read once for it: the marks hold the same, but
+        // building them assesses the whole library's progress, which a result asked after an
+        // edit must not wait on (ATL-99).
+        self.faults()
             .iter()
             .map(|f| {
                 let (nid, param) = match crate::marks::place(&self.session, &f.at) {

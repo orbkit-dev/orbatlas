@@ -386,17 +386,35 @@ impl Cached {
             Some(_) if slot.answer.is_none() => left,
             Some(t) => (t * 2 + Duration::from_millis(5)).min(left),
         };
+        let first = {
+            let d = lock(&self.shared.drawn);
+            d.view.is_some() && d.view == d.edited
+        };
+        // While the worker answers only the edited view's (after an edit), another view's query
+        // with an answer to show is not waited for: the frame would spend its time on what is not
+        // answered meanwhile, and the worker, its wait over, on that query before the edited
+        // view's (ATL-99: the list, drawn first, before the steps).
+        let settling = !first && lock(&self.shared.jobs).settle.is_some();
         let wait = match (asked, &slot.answer) {
             (true, _) => Duration::ZERO,
+            (false, Some(_)) if settling => Duration::ZERO,
             (false, Some(_)) => cheap,
             (false, None) => budget.max(cheap),
         };
+        if asked && first {
+            // Asked first by another view, and now by the edited one: answered as the edited
+            // view's, not after what that other view asked before it (ATL-99: the function's
+            // notes, which the list asks too, waited behind the list).
+            if let Some(q) = lock(&self.shared.jobs)
+                .queries
+                .iter_mut()
+                .find(|q| q.key == key && q.at == at)
+            {
+                q.first = true;
+            }
+        }
         if !asked {
             slot.asked = Some(at);
-            let first = {
-                let d = lock(&self.shared.drawn);
-                d.view.is_some() && d.view == d.edited
-            };
             let blank = slot.answer.is_none();
             lock(&self.shared.jobs).queries.push_back(Queued {
                 key: key.clone(),
