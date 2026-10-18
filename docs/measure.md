@@ -249,6 +249,9 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   their path counts are those of the enumeration wherever it ran (a store test holds the two
   equal at every site the enumeration of at most 64 paths read). More than 512 distinct states
   at one instruction refuses the site; `paths` itself has no bound but a count's (`u64`).
+  ⚠ A count is written as a JSON integer and can pass 2^53 (the store holds sites near 10^16):
+  a reader that parses JSON numbers as doubles, JavaScript's `JSON.parse` among them, rounds
+  it. Read `paths` as a 64-bit unsigned integer.
 - **The readings**, one per listed position, of the register System V passes it in (rdi, rsi,
   rdx, rcx, r8, r9), just before the site:
 
