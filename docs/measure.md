@@ -410,6 +410,13 @@ cold sweep cache. Decision-29 point 2 (a `jmp` through an import's slot is a tai
 alone: `measure --all` then rewrote the 949 kernel files and kept every other file byte for byte,
 in 48 seconds. Every indirect jump the scan found in the libraries is through a register (a jump
 table or a computed target), so no site came back.
+Decision-30 (the paths merged by equal states, at most 512 distinct states at an instruction) and
+ATL-97 (each site not read names its function) moved the `kernel` digest alone: `measure --all`
+rewrote the 949 kernel files in 30 minutes (the caller sweep's cache, keyed by atlas-probe's
+sources, was cold) and kept every other file byte for byte. Every site refused as too-many-paths
+before is read: 3022 watched sites read on PS4 and 5468 on PS5 (2925 and 5330 before), 151 and
+206 not (indirect-jump 127 and 159, unreached 24 and 47), none too-many-states; the most paths to
+one site are 9983464078049280 (PS5).
 
 ## SDK gates
 
