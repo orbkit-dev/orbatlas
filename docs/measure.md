@@ -81,7 +81,11 @@ measured/<platform>/<library>/<kind>.json                    the platform's refe
 measured/<platform>/firmware/<fw>/<library>/<kind>.json      another firmware
 measured/<platform>/callers/<corpus>/<library>/<kind>.json   a caller corpus beyond the system modules
 measured/<platform>/hardware/<library>.json                  a console's runs (PS4's; unchanged)
+measured/<platform>/images/<image>/kernel.json               an image no library's kernel record is of
 ```
+
+`images/` holds no library ([below](#the-images-no-library-reads)): a directory of it has no
+`core.json`, so no reader of libraries lists it.
 
 A library's kinds (atlas-format's `layout::LIBRARY_KINDS`), each file named after its kind:
 
@@ -188,6 +192,45 @@ of one image have the same record.
   `stubs`, joined at generation (the kernel summary, `docs/kernel-summary-schema.md`).
 
 The validator (atlas-format's `validate::check_kernel`) holds the record to these rules.
+
+### The images no library reads
+
+Owner, 2026-10-18. Every image of the platform's reference firmware in the store, below any
+directory of it (`system/common/lib`, `system/priv/lib`, `system_ex/…`), whose kernel record no
+library's `kernel.json` holds, has its record in `measured/<platform>/images/<image>/kernel.json`,
+with no `core.json`. That is every image but those the measured libraries' records name: a
+library's system image or variant (`libkernel_sys.sprx`, `<stem>ForNeoMode.sprx`) has one too,
+since its library's record is of the image the library is measured from.
+
+- **The record** is a library's, made by the same code (`atlas_measure::kernel::image_file`, then
+  `kernel::record`) at the same digest, the `kernel` kind's: the image is read, nothing is run, so
+  its relocations are not held to what a run needs.
+- **The file** is a library's `kernel.json` as the library writer writes it (its `methods` table,
+  its `digest`, its `kind`), with two keys of its envelope changed: `schema` is `orbatlas-image/2`,
+  and `image`, the directory's name, stands where a library's file names its `library`.
+  atlas-format's `image_kernel` writes it and reads it back through the library loader, into
+  `{schema: "orbatlas-image/1", image, kernel}`; the validator's `check_image` holds it, its
+  record as `check_kernel` holds a library's.
+- **The directory** is the image's file name. Where two images of the firmware share a file name,
+  each is named by its path below the firmware's directory, every `/` written as `+`
+  (`system+priv+lib+libSceFoo.sprx`); its record still names the file.
+- **What has none**: a file of the firmware that does not read as a Sony image (the dump's copy
+  keeps it as it was) and an image laid out for the other platform (the 7.00 dump's `store.prx`,
+  ps4-abi decision-29 §6b) are each named in a note. Only the reference firmware's root has
+  `images/`.
+- **Regeneration** is as for any other file: `measure --all` makes again only an image's file whose
+  digest is not this orbatlas's of the `kernel` kind, and keeps the others byte for byte; with
+  `--check` each is made and compared, a stale one said so. A file of `images/` that no image of the
+  store gives is reported, never removed. Where a library failed, its record's image is not known,
+  so no image's file is made in that run and those there are kept.
+
+Measured on the owner's store when `images/` was first regenerated (2026-10-18): 391 images for
+PS4 11.00 (58 MB, libSceNKWebKit's the largest at 7.8 MB) and 514 for PS5 7.00 (65 MB), every file
+of the two firmwares but the 22 libraries' images per platform and PS5's `store.prx`. Only
+`libkernel_web.sprx` holds stubs of its own (297 and 327); every other image reaches the kernel
+through its imports, which the summary joins. The run took 65 seconds with the sweep's cache warm;
+reading every function of an image takes no copy of the rest of its segment, so a 60 MB image is
+read in seconds.
 
 Measured on the owner's store when stage 2 was regenerated (2026-10-18): 22 files per platform,
 0.95 MB for PS4 11.00 and 1.19 MB for PS5 7.00 (libkernel's the largest, about 0.3 MB), 683 and

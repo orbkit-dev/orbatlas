@@ -26,7 +26,7 @@ mod kernel;
 mod structure;
 mod values;
 pub use corpus::*;
-pub use kernel::{check_kernel, ARGUMENTS, NOT_READ, SYSCALL_LIMIT};
+pub use kernel::{check_image, check_kernel, ARGUMENTS, NOT_READ, SYSCALL_LIMIT};
 
 /// The versions this validator knows. A file naming any other is rejected, not read hopefully.
 pub const VERSIONS: &[&str] = &[crate::schema::MEASURED];
@@ -48,10 +48,26 @@ pub struct Fault {
 
 /// Every fault in the file at `path`, or in the measurement a library's (or a corpus's) directory
 /// holds (decision-26): its files assembled and held as one document, a kind's file held with the
-/// others of its directory. Empty means valid. `under_measured` defaults to whether the path lies
+/// others of its directory; an image's `kernel.json`, or its directory, read back and held as an
+/// image's (ATL-88 stage 2). Empty means valid. `under_measured` defaults to whether the path lies
 /// inside a directory called `measured`.
 pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
     let under_measured = under_measured.unwrap_or_else(|| is_under_measured(path));
+    let image_file = if path.is_dir() {
+        crate::layout::file(path, crate::image_kernel::KIND)
+    } else {
+        path.to_path_buf()
+    };
+    let is_image = std::fs::read_to_string(&image_file)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|d| d["schema"].as_str() == Some(crate::image_kernel::FILE_SCHEMA));
+    if let Some(dir) = image_file.parent().filter(|_| is_image) {
+        return match crate::image_kernel::read(dir) {
+            Ok(doc) => check_image(&doc),
+            Err(e) => vec![fault("", "bad-files", e)],
+        };
+    }
     let kind_file = path.is_file()
         && std::fs::read_to_string(path)
             .ok()

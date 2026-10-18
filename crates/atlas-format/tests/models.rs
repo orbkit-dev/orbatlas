@@ -12,23 +12,29 @@ use std::collections::BTreeMap;
 use atlas_format::callers::Corpus;
 use atlas_format::hardware::Hardware;
 use atlas_format::measured::{self, Bounds, Ceiling, Floor, Measured};
-use atlas_format::{schema, validate};
+use atlas_format::{image_kernel, schema, validate};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
 
 /// Every measurement of the reference data's measured/, read (a library's or a corpus's files
-/// assembled, decision-26), by its path below measured/.
+/// assembled, decision-26; an image's kernel record read back, ATL-88 stage 2), by its path below
+/// measured/.
 fn reference() -> BTreeMap<String, Value> {
     let measured = atlas_testkit::reference::root().join("measured");
-    atlas_format::layout::every(&measured)
+    let mut out: BTreeMap<String, Value> = atlas_format::layout::every(&measured)
         .into_iter()
         .map(|(rel, entry)| {
             let doc = atlas_format::layout::read_entry(&measured, &rel, entry)
                 .unwrap_or_else(|e| panic!("{rel}: {e}"));
             (format!("measured/{rel}"), doc)
         })
-        .collect()
+        .collect();
+    for rel in image_kernel::every(&measured) {
+        let doc = image_kernel::read(&measured.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        out.insert(format!("measured/{rel}"), doc);
+    }
+    out
 }
 
 /// `doc` read as a `T` and written back.
@@ -73,6 +79,7 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
             schema::MEASURED => round_trip::<Measured>(doc),
             schema::CALLERS => round_trip::<Corpus>(doc),
             schema::HARDWARE => round_trip::<Hardware>(doc),
+            image_kernel::SCHEMA => round_trip::<image_kernel::ImageKernel>(doc),
             other => panic!("{path}: a schema no model reads: {other:?}"),
         };
         let back = back.unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -105,6 +112,8 @@ fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
         validate::hardware::validate_at(doc, firmware)
     } else if named == schema::CALLERS {
         validate::check_corpus(doc)
+    } else if named == image_kernel::SCHEMA {
+        validate::check_image(doc)
     } else {
         validate::check_value(doc, true)
     }

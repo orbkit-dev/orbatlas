@@ -68,7 +68,12 @@ fn of(path: &str) -> Option<Of> {
 /// The library a measured/ file is of: `measured/<platform>/<lib>/<kind>.json` and below
 /// (firmware/, callers/, hardware/), decision-26.
 fn measured_library(path: &str) -> Option<String> {
-    atlas_format::layout::library_of(path.strip_prefix("measured/")?).map(|(_, l)| l)
+    let rel = path.strip_prefix("measured/")?;
+    // An image's kernel record (ATL-88 stage 2) is of no library.
+    if atlas_format::image_kernel::is_image_path(rel) {
+        return None;
+    }
+    atlas_format::layout::library_of(rel).map(|(_, l)| l)
 }
 
 fn read(dir: &Path, rel: &str) -> Option<Result<String, String>> {

@@ -732,7 +732,41 @@ pub fn stale_files(measured: &Path) -> Vec<String> {
             out.push(format!("{rel}/{kind}.json"));
         }
     }
+    // ATL-88 stage 2: an image's kernel.json, at the kernel kind's digest.
+    for rel in atlas_format::image_kernel::every(measured) {
+        let file = format!("{rel}/{}.json", atlas_format::image_kernel::KIND);
+        if image_stale(&measured.join(&file)) {
+            out.push(file);
+        }
+    }
+    out.sort();
     out
+}
+
+/// Whether the image's `kernel.json` at `path` is missing or records a digest other than the one
+/// this orbatlas makes a `kernel` file at (a library's and an image's alike).
+fn image_stale(path: &Path) -> bool {
+    atlas_format::layout::recorded_digest(path)
+        != Some(atlas_measure::ingest::kind_digest(
+            Family::Library,
+            atlas_format::image_kernel::KIND,
+        ))
+}
+
+/// The image a library's kernel record was read from, as the `kernel.json` in its directory `dir`
+/// names it.
+fn kernel_image_of(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(atlas_format::layout::file(dir, "kernel")).ok()?;
+    serde_json::from_str::<Value>(&text).ok()?["kernel"]["image"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// Every file below `dir`, its path there with `/`, sorted: the images of a firmware of the store.
+fn store_files(dir: &Path) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    listed(dir, dir, &mut out);
+    out.into_iter().collect()
 }
 
 /// The measurement in `dir`, a library's or a corpus's directory, its files assembled.
@@ -942,12 +976,27 @@ pub fn all_into(
             let dir = base.join("firmware").join(&fw);
             roots.push((fw, dir));
         }
+        // The images the reference firmware's libraries' kernel records were read from, each by
+        // its file name; `None` once a library's is not known (it failed).
+        let mut held: Option<BTreeSet<String>> = Some(BTreeSet::new());
         for (firmware, dir) in &roots {
             for library in atlas_format::layout::libraries(dir) {
                 if cancelled() {
                     return Ran::Cancelled;
                 }
                 let rel = rel_of(platform, &library, firmware, &reference);
+                let at_reference = *firmware == reference;
+                let mut hold = |image: Option<&str>| {
+                    if at_reference {
+                        held = match (held.take(), image) {
+                            (Some(mut h), Some(i)) => {
+                                h.insert(i.to_string());
+                                Some(h)
+                            }
+                            _ => None,
+                        };
+                    }
+                };
                 let stale = stale_kinds(&measured.join(&rel), Family::Library);
                 let specs = if *firmware == reference {
                     by_library.remove(&library).unwrap_or_default()
@@ -962,6 +1011,7 @@ pub fn all_into(
                     })
                     .collect();
                 if !check && stale.is_empty() && corpora.iter().all(|(_, k)| k.is_empty()) {
+                    hold(kernel_image_of(&measured.join(&rel)).as_deref());
                     sink.keep_dir(&rel, Family::Library);
                     for (spec, _) in &corpora {
                         sink.keep_dir(&spec.rel, Family::Corpus);
@@ -983,6 +1033,7 @@ pub fn all_into(
                 };
                 let doc = match made {
                     Ok((files, doc)) => {
+                        hold(doc["kernel"]["image"].as_str());
                         match files {
                             Some(files) => sink.emit_kinds(&rel, &files, &stale, Family::Library),
                             None => sink.keep_dir(&rel, Family::Library),
@@ -990,6 +1041,7 @@ pub fn all_into(
                         doc
                     }
                     Err(e) => {
+                        hold(None);
                         for kind in Family::Library.kinds() {
                             sink.given.insert(format!("{rel}/{kind}.json"));
                         }
@@ -1016,6 +1068,17 @@ pub fn all_into(
                     }
                 }
             }
+        }
+        if images_into(
+            ctx,
+            &mut sink,
+            platform,
+            &reference,
+            held.as_ref(),
+            cancelled,
+        ) == Some(Ran::Cancelled)
+        {
+            return Ran::Cancelled;
         }
         for (library, specs) in by_library {
             for spec in specs {
@@ -1083,6 +1146,117 @@ pub fn all_into(
         ));
     }
     Ran::Done(i32::from(bad > 0))
+}
+
+/// ATL-88 stage 2 (owner 2026-10-18): `measured/<platform>/images/<image>/kernel.json` for every
+/// image of `platform`'s `reference` firmware in the store, below every directory of it, that no
+/// library's kernel record was read from (`held`, the file names of `system/common/lib`'s images
+/// the reference root's libraries' records name). Each named by atlas-format's
+/// `image_kernel::dir_names`, made by the kernel kind's code at its digest
+/// (`atlas_measure::kernel::image_file`), and, as every other file, made again only where its
+/// digest is not this orbatlas's; with `check` each compared. An image laid out for the other
+/// platform (ps4-abi decision-29 §6b) and a file that is no Sony image are each named in a note and
+/// given no file. Where a library's record is
+/// not known (`held` is `None`, the library failed), nothing is made, so an image is never written
+/// because its library failed, and the files there are kept. `Some(Ran::Cancelled)` where
+/// `cancelled` answered true.
+fn images_into(
+    ctx: &Context,
+    sink: &mut Sink<'_, '_>,
+    platform: &str,
+    reference: &str,
+    held: Option<&BTreeSet<String>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Ran> {
+    use atlas_format::image_kernel;
+    let base = format!("{}{}", platform_dir(platform), image_kernel::DIR);
+    let file_of = |dir: &str| format!("{base}/{dir}/{}.json", image_kernel::KIND);
+    let Some(held) = held else {
+        let root = atlas_format::layout::root(&sink.there, platform);
+        for dir in image_kernel::images(&root) {
+            sink.keep(&file_of(&dir));
+        }
+        return None;
+    };
+    let Some(loader) = atlas_image::sce::Platform::named(platform) else {
+        sink.fail(&format!("{platform:?} is not a platform"));
+        return None;
+    };
+    let firmware = ctx.store.firmware(platform, reference);
+    let paths = store_files(&firmware);
+    if paths.is_empty() {
+        sink.fail(&format!(
+            "the store at {} holds no image of {platform}/firmware/{reference}",
+            ctx.store.root.display()
+        ));
+        return None;
+    }
+    let names = image_kernel::dir_names(&paths);
+    for path in &paths {
+        let read_by_a_library = path
+            .strip_prefix(&format!("{SYSTEM_LIB}/"))
+            .is_some_and(|name| held.contains(name));
+        if read_by_a_library {
+            continue;
+        }
+        let dir = &names[path];
+        let file = file_of(dir);
+        let stale = image_stale(&sink.there.join(&file));
+        if !sink.check && !stale {
+            sink.keep(&file);
+            continue;
+        }
+        if cancelled() {
+            return Some(Ran::Cancelled);
+        }
+        use atlas_measure::kernel::ImageFile;
+        match atlas_measure::kernel::image_file(&firmware.join(path), dir, loader).and_then(
+            |made| match made {
+                ImageFile::Made(text) => valid_image(&text).map(|()| ImageFile::Made(text)),
+                other => Ok(other),
+            },
+        ) {
+            Ok(ImageFile::Made(_)) if sink.check && stale => {
+                sink.given.insert(file.clone());
+                let at = sink.to.join(&file);
+                sink.fail(&format!(
+                    "{}: stale: made at digest {}, and this orbatlas makes it at {} \
+                     (decision-26)",
+                    at.display(),
+                    atlas_format::layout::recorded_digest(&at)
+                        .as_deref()
+                        .unwrap_or("none"),
+                    atlas_measure::ingest::kind_digest(Family::Library, image_kernel::KIND)
+                ));
+            }
+            Ok(ImageFile::Made(text)) => sink.emit(&file, &text),
+            Ok(ImageFile::OtherPlatform(other)) => sink.io.err(&format!(
+                "note: {path} of {platform}/firmware/{reference} is laid out for {}; not read as \
+                 {platform}'s (ps4-abi decision-29 §6b)",
+                other.name()
+            )),
+            Ok(ImageFile::NotAnImage(why)) => sink.io.err(&format!(
+                "note: {path} of {platform}/firmware/{reference} is no Sony image ({why}); it has \
+                 no kernel record"
+            )),
+            Err(e) => {
+                sink.given.insert(file.clone());
+                sink.fail(&format!("{}: {e}", sink.to.join(&file).display()));
+            }
+        }
+    }
+    None
+}
+
+/// The image file `text` where it reads back and the validator finds no fault in it, else why.
+fn valid_image(text: &str) -> Result<(), String> {
+    let doc = serde_json::from_str::<Value>(text)
+        .map_err(|e| e.to_string())
+        .and_then(|v| atlas_format::image_kernel::assemble(&v))?;
+    match atlas_format::validate::check_image(&doc).first() {
+        None => Ok(()),
+        Some(f) => Err(format!("{}: {}: {}", f.at, f.code, f.message)),
+    }
 }
 
 /// `doc` where the validator finds no fault in it, else the first fault.

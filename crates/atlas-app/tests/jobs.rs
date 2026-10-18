@@ -459,5 +459,14 @@ fn measure_all_asked_to_stop_stops_between_files_and_writes_nothing_more() {
     // Control: not asked to stop, it writes every file.
     let ran = all_into(&mut ctx, &to, &measured, false, &|| false, &mut io);
     assert_eq!(ran, Ran::Done(0));
-    assert_eq!(tree(&to).len(), atlas_format::layout::LIBRARY_KINDS.len());
+    // A library's files, and the kernel.json of the caller's image, which no library is measured
+    // from (ATL-88 stage 2).
+    assert_eq!(
+        atlas_format::image_kernel::every(&to),
+        ["ps4/images/libSceTinyCaller.sprx"]
+    );
+    assert_eq!(
+        tree(&to).len(),
+        atlas_format::layout::LIBRARY_KINDS.len() + 1
+    );
 }

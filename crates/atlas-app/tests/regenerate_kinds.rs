@@ -20,6 +20,10 @@ use atlas_app::commands::{Cache, Io, Locator};
 use atlas_format::layout::Family;
 use atlas_project::{Project, Store, Tool};
 
+/// Where the image no library is measured from lies in the firmware, and its file name.
+const PRIVATE_LIB: &str = "system/priv/lib";
+const CALLS_IMAGE: &str = "libSceKernelCalls.sprx";
+
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -52,6 +56,12 @@ impl World {
         std::fs::create_dir_all(&lib).expect("mkdir");
         std::fs::copy(&tiny, lib.join("libSceTiny.sprx")).expect("copy");
         std::fs::copy(&caller, lib.join("libSceTinyCaller.sprx")).expect("copy");
+        // An image below another directory of the firmware, which no library is measured from.
+        let calls = atlas_testkit::sce::build_kernel_calls(&build.join("calls"), false)
+            .expect("kernel_calls.c builds");
+        let private = s.0.join("dump").join(PRIVATE_LIB);
+        std::fs::create_dir_all(&private).expect("mkdir");
+        std::fs::copy(&calls, private.join(CALLS_IMAGE)).expect("copy");
         let apps = s.0.join("apps/APP0001");
         std::fs::create_dir_all(&apps).expect("mkdir");
         std::fs::copy(&caller, apps.join("app.sprx")).expect("copy");
@@ -112,6 +122,9 @@ impl World {
             Family::Corpus,
         )
         .expect("written");
+        // The images no library is measured from, given their kernel.json (ATL-88 stage 2).
+        let (code, _, err) = w.all(false);
+        assert_eq!(0, code, "{err}");
         w
     }
 
@@ -278,9 +291,10 @@ fn measure_all_check_catches_a_stale_file() {
 }
 
 /// ATL-88 stage 2: a change of the kernel kind's code (its files at another digest) makes
-/// `measure --all` write the library's kernel.json alone and keep every other file byte for byte;
-/// a corpus has no kernel file. The control: a change of the code core is made from (core's files
-/// at another digest) writes core.json and leaves kernel.json, which is not made from core's file.
+/// `measure --all` write the kernel.json files alone, a library's and each image's alike, and keep
+/// every other file byte for byte; a corpus has no kernel file. The control: a change of the code
+/// core is made from (core's files at another digest) writes core.json and leaves every
+/// kernel.json, which is not made from core's file.
 #[test]
 fn a_change_of_the_kernel_kinds_code_writes_kernel_json_alone() {
     let w = World::new("kernel");
@@ -294,7 +308,14 @@ fn a_change_of_the_kernel_kinds_code_writes_kernel_json_alone() {
         .keys()
         .any(|k| k.starts_with("ps4/callers/") && k.ends_with("kernel.json")));
     let planted = w.stale(&["kernel"]);
-    assert_eq!(planted, vec!["ps4/libSceTiny/kernel.json".to_string()]);
+    assert_eq!(
+        planted,
+        vec![
+            format!("ps4/images/{CALLS_IMAGE}/kernel.json"),
+            "ps4/images/libSceTinyCaller.sprx/kernel.json".to_string(),
+            "ps4/libSceTiny/kernel.json".to_string(),
+        ]
+    );
     let (code, _, err) = w.all(false);
     assert_eq!(0, code, "{err}");
     assert_eq!(written(&err), planted, "{err}");
@@ -311,4 +332,117 @@ fn a_change_of_the_kernel_kinds_code_writes_kernel_json_alone() {
     assert_eq!(written(&err), planted, "{err}");
     assert!(!written(&err).iter().any(|f| f.ends_with("kernel.json")));
     assert_eq!(w.files(), before);
+}
+
+/// ATL-88 stage 2 (owner 2026-10-18): every image of the firmware that no library is measured from,
+/// below any directory of it, has its `images/<image>/kernel.json`: its record, of the image as the
+/// store holds it, and `--check` holds it. The controls: the image a library is measured from has
+/// none (its record is the library's kernel.json); an image's file taken away is missing to
+/// `--check`; and a file of an image the store does not hold is given by nothing.
+#[test]
+fn an_image_no_library_reads_gets_its_kernel_json() {
+    let w = World::new("images");
+    let files = w.files();
+    let images: Vec<&String> = files
+        .keys()
+        .filter(|k| k.starts_with("ps4/images/"))
+        .collect();
+    assert_eq!(
+        images,
+        [
+            &format!("ps4/images/{CALLS_IMAGE}/kernel.json"),
+            &"ps4/images/libSceTinyCaller.sprx/kernel.json".to_string(),
+        ]
+    );
+    let doc = atlas_format::image_kernel::read(&w.measured(&format!("ps4/images/{CALLS_IMAGE}")))
+        .expect("reads back");
+    assert_eq!(atlas_format::validate::check_image(&doc), vec![]);
+    let held = w
+        .store
+        .join("ps4/firmware/11.00")
+        .join(PRIVATE_LIB)
+        .join(CALLS_IMAGE);
+    assert_eq!(doc["kernel"]["image"], CALLS_IMAGE);
+    assert_eq!(
+        doc["kernel"]["sha256"],
+        atlas_shared::sha256(&std::fs::read(&held).expect("the store's image"))
+    );
+    assert!(
+        doc["kernel"]["stubs"]["found"]
+            .as_array()
+            .is_some_and(|f| !f.is_empty()),
+        "{doc}"
+    );
+    let (code, out, err) = w.all(true);
+    assert_eq!(0, code, "{err}");
+    assert!(out.contains("each what its inputs give now"), "{out}");
+
+    // The controls.
+    assert!(!files
+        .keys()
+        .any(|k| k.starts_with("ps4/images/libSceTiny.sprx")));
+    let tiny = w.measured("ps4/libSceTiny/kernel.json");
+    let text = std::fs::read_to_string(&tiny).expect("read");
+    assert!(text.contains("\"image\": \"libSceTiny.sprx\""), "{text}");
+    let gone = w.measured(&format!("ps4/images/{CALLS_IMAGE}/kernel.json"));
+    std::fs::remove_file(&gone).expect("removed");
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "{err}");
+    assert!(
+        err.contains(&format!(
+            "{CALLS_IMAGE}/kernel.json: stale: made at digest none"
+        )),
+        "{err}"
+    );
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(
+        written(&err),
+        [format!("ps4/images/{CALLS_IMAGE}/kernel.json")],
+        "{err}"
+    );
+    assert_eq!(w.files(), files);
+    let stray = w.measured("ps4/images/libSceNone.sprx");
+    std::fs::create_dir_all(&stray).expect("mkdir");
+    std::fs::copy(
+        w.measured(&format!("ps4/images/{CALLS_IMAGE}/kernel.json")),
+        stray.join("kernel.json"),
+    )
+    .expect("copy");
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "{err}");
+    assert!(
+        err.contains(
+            "libSceNone.sprx/kernel.json: nothing measure --all regenerates gives this file"
+        ),
+        "{err}"
+    );
+}
+
+/// `images/` is never measured as a library: `measure --all` over a root holding it measures the one
+/// library and no other, and `--library images` finds no such library in the store. The control:
+/// `--library libSceTiny` measures it.
+#[test]
+fn measure_all_never_takes_images_for_a_library() {
+    let w = World::new("not-a-library");
+    let planted = w.stale(&["core"]);
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    // Only the library's and its corpus's core.json, nothing of images/ made or refused.
+    assert_eq!(written(&err), planted, "{err}");
+    assert!(!err.contains("images/core.json"), "{err}");
+    let (code, _, err) = w.run(InProject {
+        library: Some("images".into()),
+        check: true,
+        ..InProject::default()
+    });
+    assert_eq!(1, code, "{err}");
+    assert!(err.contains("images: no image of the store"), "{err}");
+    // The control.
+    let (code, _, err) = w.run(InProject {
+        library: Some("libSceTiny".into()),
+        check: true,
+        ..InProject::default()
+    });
+    assert_eq!(0, code, "{err}");
 }

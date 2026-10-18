@@ -27,6 +27,41 @@ pub fn check_kernel(value: &Value) -> Vec<Fault> {
     c.faults
 }
 
+/// Every fault of an image's file assembled (`measured/<platform>/images/<image>/kernel.json`,
+/// ATL-88 stage 2): `schema`, `image` (its directory's name: the record's image, or, where two
+/// images of the firmware share that name, its path below the firmware's directory ending in it)
+/// and the `kernel` record, held as a library's is. Empty: valid.
+pub fn check_image(doc: &Value) -> Vec<Fault> {
+    let mut c = Checker {
+        under_measured: true,
+        faults: Vec::new(),
+    };
+    let Some(map) = c.obj("", doc, &["schema", "image", "kernel"], &[]) else {
+        return c.faults;
+    };
+    if map["schema"].as_str() != Some(crate::image_kernel::SCHEMA) {
+        c.fault(
+            "schema",
+            "bad-schema-version",
+            format!("not {}", crate::image_kernel::SCHEMA),
+        );
+        return c.faults;
+    }
+    c.string_if("", map, "image", Shape::Any);
+    c.kernel("kernel", &map["kernel"]);
+    if let (Some(dir), Some(name)) = (map["image"].as_str(), map["kernel"]["image"].as_str()) {
+        let path = format!("{}{name}", crate::image_kernel::PATH_SEPARATOR);
+        if dir != name && !dir.ends_with(&path) {
+            c.fault(
+                "image",
+                "bad-value",
+                format!("{dir:?} names another image than the record's, {name:?}"),
+            );
+        }
+    }
+    c.faults
+}
+
 fn address(v: &Value) -> Option<u64> {
     v.as_str()
         .filter(|s| is_address(s))

@@ -272,13 +272,15 @@ fn command_row(command: &str) -> Option<(u64, IoctlRow)> {
 type UseKey = (String, String, u64, u64, Option<u64>);
 
 /// The summary of `files` (each library's measured document of one platform's root, by library
-/// name) of `platform` at `firmware`, each function named as `names` (NID → the name names/
-/// declares) names it. Never refused: a field that does not read is left out, and nothing gives
+/// name) and `images` (the kernel record of each image of the root no library reads, its
+/// `images/<image>/kernel.json`, ATL-88 stage 2) of `platform` at `firmware`, each function named
+/// as `names` (NID → the name names/ declares) names it. Never refused: a field that does not read is left out, and nothing gives
 /// empty lists.
 pub fn summary(
     platform: &str,
     firmware: &str,
     files: &[(String, Value)],
+    images: &[Value],
     names: &BTreeMap<String, String>,
 ) -> Summary {
     let libraries: BTreeSet<String> = files.iter().map(|(l, _)| l.clone()).collect();
@@ -322,7 +324,7 @@ pub fn summary(
             }
         }
     }
-    let (images_scanned, mut by_image) = images(files);
+    let (images_scanned, mut by_image) = image_reach(files, images);
     for nr in by_image.keys() {
         syscalls.entry(*nr).or_default();
     }
@@ -377,32 +379,36 @@ pub fn summary(
     named(s, names)
 }
 
-/// The kernel records of `files` (each library's document), each image once by the file name its
-/// record names: how
+/// The kernel records of `files` (each library's document) and of `images` (the record of each
+/// image no library reads), each image once by the file name and the sha256 its record names: how
 /// many there are (`None` where no file holds one), and every number each reaches, by number
 /// (section 3.3 of the plan, steps 1-4): a stub of the image, a stub call in it, and an import
 /// called, jumped to or called through its slot whose NID another image exports as a stub, the
 /// stub's number through that image. A NID exported as a stub with two numbers is listed with both,
 /// each a conflict.
-fn images(files: &[(String, Value)]) -> (Option<u64>, BTreeMap<u64, BTreeSet<ImageReach>>) {
-    let mut records: BTreeMap<String, &Value> = BTreeMap::new();
-    for (_, doc) in files {
-        // The image the record was read from, which for a library measured from another of its
-        // images is that image, not the one its document names.
-        let Some(kernel) = doc.get("kernel") else {
-            continue;
-        };
+fn image_reach(
+    files: &[(String, Value)],
+    images: &[Value],
+) -> (Option<u64>, BTreeMap<u64, BTreeSet<ImageReach>>) {
+    let mut records: BTreeMap<(String, String), &Value> = BTreeMap::new();
+    // The image the record was read from, which for a library measured from another of its images
+    // is that image, not the one its document names.
+    let kernels = files.iter().filter_map(|(_, doc)| doc.get("kernel"));
+    for kernel in kernels.chain(images) {
         let Some(name) = kernel["image"].as_str() else {
             continue;
         };
-        records.entry(name.to_string()).or_insert(kernel);
+        let sha = kernel["sha256"].as_str().unwrap_or_default();
+        records
+            .entry((name.to_string(), sha.to_string()))
+            .or_insert(kernel);
     }
     if records.is_empty() {
         return (None, BTreeMap::new());
     }
     // Step 1: each NID a stub of which image, with which number.
     let mut stubbed: BTreeMap<&str, BTreeSet<(u64, &str)>> = BTreeMap::new();
-    for (image, k) in &records {
+    for ((image, _), k) in &records {
         for s in each(&k["stubs"]["found"]) {
             let Some(nr) = number(&s["nr"]) else { continue };
             for n in each(&s["nids"]).filter_map(Value::as_str) {
@@ -419,7 +425,7 @@ fn images(files: &[(String, Value)]) -> (Option<u64>, BTreeMap<u64, BTreeSet<Ima
     let mut add = |nr: u64, r: ImageReach| {
         out.entry(nr).or_default().insert(r);
     };
-    for (image, k) in &records {
+    for ((image, _), k) in &records {
         let reach = |how, via: Option<&str>, from: Option<&str>| ImageReach {
             image: image.clone(),
             how,
@@ -502,7 +508,8 @@ pub fn names_of<'n>(
 }
 
 /// The summary of the newest of `roots` (one platform's), its functions not yet named: every
-/// library file directly in it, as the image measured it ([`crate::generate::image_for`]).
+/// library file directly in it, as the image measured it ([`crate::generate::image_for`]), and the
+/// kernel record of every image of its `images/` (ATL-88 stage 2).
 pub fn of_roots(roots: &[crate::roots::Root]) -> Result<Summary, String> {
     let newest = roots.last().ok_or("no root to read")?;
     let target = crate::platform::Target::of_dir(&newest.dir);
@@ -511,10 +518,19 @@ pub fn of_roots(roots: &[crate::roots::Root]) -> Result<Summary, String> {
         let doc = crate::generate::image_for(&newest.dir, &library).map_err(|e| e.0)?;
         files.push((library, doc));
     }
+    let mut images = Vec::new();
+    for image in atlas_format::image_kernel::images(&newest.dir) {
+        let mut doc = atlas_format::image_kernel::read(&atlas_format::image_kernel::dir(
+            &newest.dir,
+            &image,
+        ))?;
+        images.push(doc["kernel"].take());
+    }
     Ok(summary(
         target.platform,
         &newest.firmware,
         &files,
+        &images,
         &BTreeMap::new(),
     ))
 }

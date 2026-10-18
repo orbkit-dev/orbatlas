@@ -32,7 +32,7 @@ fn of(platform: &str, nrs: &[u64], commands: &[&str], name: Option<&str>) -> Sum
     let names = name
         .map(|n| BTreeMap::from([(A.to_string(), n.to_string())]))
         .unwrap_or_default();
-    summary(platform, "7.00", &files, &names)
+    summary(platform, "7.00", &files, &[], &names)
 }
 
 fn render(summaries: &[&Summary], pages: &BTreeMap<(String, String), (String, String)>) -> String {
@@ -192,7 +192,7 @@ fn a_number_lists_the_images_that_reach_it() {
                    "kernel": kernel("libSceTiny.sprx", json!([]), json!([{"nid": B, "call": 1, "tail": 0, "indirect": 0, "ref": 0}]))}),
         ),
     ];
-    let s = summary("ps5", "7.00", &files, &BTreeMap::new());
+    let s = summary("ps5", "7.00", &files, &[], &BTreeMap::new());
     let page = render(&[&s], &BTreeMap::new());
     assert!(page.contains("<th>in images</th>"), "{page}");
     assert!(page.contains("2 images' kernel records"), "{page}");

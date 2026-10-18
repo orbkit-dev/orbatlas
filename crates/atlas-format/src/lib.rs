@@ -25,6 +25,7 @@ pub mod facts;
 pub mod firmware;
 pub mod handed_out;
 pub mod hardware;
+pub mod image_kernel;
 pub mod images;
 pub mod layout;
 pub mod measured;

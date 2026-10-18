@@ -31,7 +31,7 @@ fn example(name: &str, extra: bool) -> Summary {
         ("libkernel".to_string(), json!({ "functions": kernel })),
     ];
     let names = BTreeMap::from([(A.to_string(), name.to_string())]);
-    summary("ps5", "7.00", &files, &names)
+    summary("ps5", "7.00", &files, &[], &names)
 }
 
 const JSON: &str = r#"{

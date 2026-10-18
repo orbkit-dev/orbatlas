@@ -338,6 +338,18 @@ fn an_image_that_does_not_read_is_reported_never_dropped() {
 }
 
 /// Every file below `dir`, relative, with its bytes.
+/// The images of the store no library is measured from given their kernel.json by `measure --all`
+/// into measured/ (ATL-88 stage 2), and how many there are.
+fn settle_images(w: &World) -> usize {
+    let measured = w.project.join("measured");
+    let (code, _, err) = w.run(InProject {
+        out: Some(measured.clone()),
+        ..InProject::default()
+    });
+    assert_eq!(0, code, "{err}");
+    atlas_format::image_kernel::every(&measured).len()
+}
+
 fn tree(dir: &Path) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -381,8 +393,11 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     atlas_app::tiny::write_measured(&callers, &doc, atlas_format::layout::Family::Corpus)
         .expect("written");
     let corpus_files = tree(&callers);
-    let files =
-        atlas_format::layout::LIBRARY_KINDS.len() + atlas_format::layout::CORPUS_KINDS.len();
+    // The images no library is measured from, given their kernel.json (ATL-88 stage 2).
+    let images = settle_images(&w);
+    let files = atlas_format::layout::LIBRARY_KINDS.len()
+        + atlas_format::layout::CORPUS_KINDS.len()
+        + images;
     let corpus_core = callers.join("core.json");
     let corpus_text = std::fs::read_to_string(&corpus_core).expect("read");
     std::fs::write(w.measured("README.md"), "a person's\n").expect("write");
@@ -577,6 +592,7 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
     let four = atlas_format::layout::read_library(&w.measured("ps4/libSceTiny")).expect("PS4's");
     assert!(four["image"].get("platform").is_none());
 
+    let images = settle_images(&w);
     let all = InProject {
         check: true,
         ..InProject::default()
@@ -586,7 +602,7 @@ fn measure_platform_ps5_writes_measured_ps5_and_leaves_ps4_s_file_as_it_was() {
     assert!(
         out.contains(&format!(
             "{} file(s), each what its inputs give now",
-            2 * atlas_format::layout::LIBRARY_KINDS.len()
+            2 * atlas_format::layout::LIBRARY_KINDS.len() + images
         )),
         "{out}"
     );

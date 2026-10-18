@@ -167,3 +167,51 @@ fn the_record_holds_the_planted_stubs_calls_and_sites() {
         let _ = std::fs::remove_dir_all(module.parent().expect("a directory"));
     }
 }
+
+/// ATL-88 stage 2: the file of an image no library reads (`images/<image>/kernel.json`) holds the
+/// record a library's ingest makes of that image, by the same code at the kernel kind's digest, in
+/// both layouts. The control: an image laid out for the other platform is not read as this one's.
+#[test]
+fn an_images_file_holds_the_record_a_library_of_it_holds() {
+    use atlas_image::sce::Platform;
+    for (layout, ps5) in LAYOUTS {
+        let (module, doc) = built(ps5);
+        let platform = if ps5 { Platform::Ps5 } else { Platform::Ps4 };
+        let atlas_measure::kernel::ImageFile::Made(text) =
+            atlas_measure::kernel::image_file(&module, "the-dir", platform).expect("made")
+        else {
+            panic!("{layout}: not made");
+        };
+        let file: Value = serde_json::from_str(&text).expect("JSON");
+        let back = atlas_format::image_kernel::assemble(&file).expect("reads back");
+        assert_eq!(back["image"], "the-dir", "{layout}");
+        assert_eq!(back["kernel"], doc["kernel"], "{layout}");
+        assert_eq!(
+            atlas_format::validate::check_image(&json!({
+                "schema": back["schema"], "image": doc["kernel"]["image"], "kernel": back["kernel"]
+            })),
+            vec![],
+            "{layout}"
+        );
+        assert_eq!(
+            file["digest"],
+            atlas_measure::ingest::kind_digest(Family::Library, "kernel"),
+            "{layout}"
+        );
+        // The control.
+        let other = if ps5 { Platform::Ps4 } else { Platform::Ps5 };
+        let refused = atlas_measure::kernel::image_file(&module, "the-dir", other).expect("read");
+        assert_eq!(
+            refused,
+            atlas_measure::kernel::ImageFile::OtherPlatform(platform),
+            "{layout}"
+        );
+        // And a file that is no Sony image is said so.
+        let junk = module.with_extension("junk");
+        std::fs::write(&junk, b"not an image").expect("write");
+        assert!(matches!(
+            atlas_measure::kernel::image_file(&junk, "junk", platform),
+            Ok(atlas_measure::kernel::ImageFile::NotAnImage(_))
+        ));
+    }
+}

@@ -365,7 +365,30 @@ pub fn forwarder(module: &Module, address: u64) -> Option<Forwarder> {
 /// read by [`crate::syscall_stub::syscall_stub`] (ATL-68: one reading for PS4's stub calls and PS5's
 /// stubs). Any other code is not a stub, and gives nothing.
 pub fn stub_number(module: &Module, address: u64) -> Option<u64> {
-    crate::syscall_stub::syscall_stub(&module.bytes_from(address).ok()?).map(u64::from)
+    let code = loaded(module, address, crate::syscall_stub::STUB_LEN)?;
+    crate::syscall_stub::syscall_stub(&code).map(u64::from)
+}
+
+/// The first `len` loaded bytes of `module` at `address`, zero fill included, as
+/// `Module::bytes_from` gives them, or `None` where fewer lie between it and its segment's end:
+/// borrowed where they lie in the segment's data, so a reading of one function at a time copies
+/// none of the rest of its segment (ATL-88 stage 2 reads every function of images of 60 MB).
+fn loaded(module: &Module, address: u64, len: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+    let seg = module.segment_at(address).ok()?;
+    let start = address - seg.vaddr;
+    if u64::try_from(len).ok()? > seg.memsz - start {
+        return None;
+    }
+    let data = seg
+        .data
+        .get(usize::try_from(start).ok()?..)
+        .unwrap_or_default();
+    if let Some(bytes) = data.get(..len) {
+        return Some(std::borrow::Cow::Borrowed(bytes));
+    }
+    let mut bytes = data.to_vec();
+    bytes.resize(len, 0);
+    Some(std::borrow::Cow::Owned(bytes))
 }
 
 /// The integer argument registers, in the order of the System V convention and of a syscall's
@@ -466,13 +489,11 @@ pub fn read_stub_calls(module: &Module, address: u64, size: u64) -> Result<Vec<S
     if size == 0 {
         return Err(NotRead::NoSize);
     }
-    let bytes = module
-        .bytes_from(address)
-        .map_err(|_| NotRead::Undecodable)?;
     let bytes = usize::try_from(size)
         .ok()
-        .and_then(|n| bytes.get(..n))
+        .and_then(|n| loaded(module, address, n))
         .ok_or(NotRead::Undecodable)?;
+    let bytes: &[u8] = &bytes;
     let mut insns = Vec::new();
     let mut decoder = Decoder::with_ip(64, bytes, address, DecoderOptions::NONE);
     while decoder.can_decode() {

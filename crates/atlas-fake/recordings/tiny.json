@@ -420498,10 +420498,12 @@
               "measure: measured/ps4/libSceTinyCaller/structures.json",
               "measure: measured/ps4/libSceTinyCaller/values.json",
               "measured/ps4/libSceTinyOuter: libSceTinyOuter: no image of the store's ps4/firmware/11.00/system/common/lib exports it (the store is <store>)",
+              "measure: measured/ps5/images/libSceTiny.sprx/kernel.json",
+              "note: system_ex/common_ex/lib/Sce.Vsh.dll.sprx of ps5/firmware/7.00 is no Sony image (no PT_DYNAMIC; not a Sony image); it has no kernel record",
               "FAILED  hardware/2026-09-28-tiny.json: context is a list of tags",
               "2 difference(s) or failure(s)"
             ],
-            "done": 15,
+            "done": 16,
             "total": 21,
             "state": {
               "state": "failed",

@@ -24,7 +24,7 @@ fn lib(name: &str, functions: Value) -> (String, Value) {
 }
 
 fn of(files: &[(String, Value)]) -> Summary {
-    summary("ps5", "7.00", files, &BTreeMap::new())
+    summary("ps5", "7.00", files, &[], &BTreeMap::new())
 }
 
 /// The `how` of `nid` under `nr`, empty where it is not listed there.
@@ -140,7 +140,7 @@ fn numbers_and_functions_are_sorted() {
 fn a_name_comes_from_names_only() {
     let files = [lib("libX", json!({A: {"syscalls": [{"nr": 54}]}}))];
     let names = BTreeMap::from([(A.to_string(), "sceTinyIoctl".to_string())]);
-    let s = summary("ps5", "7.00", &files, &names);
+    let s = summary("ps5", "7.00", &files, &[], &names);
     assert_eq!(
         s.syscalls[0].reached_by[0].function.name.as_deref(),
         Some("sceTinyIoctl")
@@ -258,7 +258,7 @@ fn the_worked_example_gives_the_documented_document() {
         lib("libkernel", json!({B: {"syscall_stub": {"nr": 54}}})),
     ];
     let names = BTreeMap::from([(A.to_string(), "sceTinyIoctl".to_string())]);
-    let s = summary("ps5", "7.00", &files, &names);
+    let s = summary("ps5", "7.00", &files, &[], &names);
     let want = json!({
       "schema": "orbatlas-kernel-summary/1", "platform": "ps5", "firmware": "7.00",
       "libraries": ["libSceTiny", "libkernel"],
@@ -276,7 +276,7 @@ fn the_worked_example_gives_the_documented_document() {
     let back: Summary = serde_json::from_value(got).expect("a summary");
     assert_eq!(back, s);
     // Control: a name dropped is a different document.
-    let s = summary("ps5", "7.00", &files, &BTreeMap::new());
+    let s = summary("ps5", "7.00", &files, &[], &BTreeMap::new());
     let got: Value = serde_json::from_str(&kernel_summary::render_json(&s)).expect("JSON");
     assert_ne!(got, want);
 }
@@ -786,13 +786,20 @@ fn heads_summary_lists_every_stub_of_every_image() {
     for dir in ["measured/ps4", "measured/ps5"] {
         let roots = atlas_generate::roots::of_root(&root.join(dir)).expect("roots");
         let newest = roots.last().expect("a root");
-        let files: Vec<(String, Value)> = atlas_generate::generate::measured_libraries(&newest.dir)
-            .into_iter()
-            .map(|l| {
-                let doc = atlas_generate::generate::image_for(&newest.dir, &l).expect("read");
-                (l, doc)
-            })
-            .collect();
+        let mut files: Vec<(String, Value)> =
+            atlas_generate::generate::measured_libraries(&newest.dir)
+                .into_iter()
+                .map(|l| {
+                    let doc = atlas_generate::generate::image_for(&newest.dir, &l).expect("read");
+                    (l, doc)
+                })
+                .collect();
+        // And every image's record no library reads (ATL-88 stage 2).
+        for image in atlas_format::image_kernel::images(&newest.dir) {
+            let dir = atlas_format::image_kernel::dir(&newest.dir, &image);
+            let doc = atlas_format::image_kernel::read(&dir).expect("an image's file reads");
+            files.push((format!("images/{image}"), doc));
+        }
         let s = kernel_summary::of_roots(&roots).expect("the summary");
         let missing = |files: &[(String, Value)]| -> Vec<String> {
             let mut out = Vec::new();
@@ -854,4 +861,96 @@ fn an_image_is_the_one_its_record_names() {
     assert_eq!(s.images_scanned, Some(2));
     let images: Vec<String> = images_of(&s, 54).into_iter().map(|r| r.image).collect();
     assert_eq!(images, ["libkernel.sprx", "libkernel_sys.sprx"]);
+}
+
+/// ATL-88 stage 2: the kernel record of an image no library reads (its `images/<image>/kernel.json`)
+/// is counted in `images_scanned` and listed under each number it reaches, as a library's record
+/// is: its own stub, and an import of a NID another image exports as a stub. The control: without
+/// it, the count is the libraries' images alone and its numbers are not listed.
+#[test]
+fn an_image_no_library_reads_is_counted_and_listed() {
+    let files = [with_kernel(
+        "libkernel",
+        "libkernel.sprx",
+        &[("0x1230", &[B], 54)],
+        &[],
+        &[],
+    )];
+    let image = with_kernel(
+        "-",
+        "libSceOther.sprx",
+        &[("0x1300", &[], 77)],
+        &[],
+        &[(B, 1, 0)],
+    )
+    .1["kernel"]
+        .clone();
+    let s = summary("ps5", "7.00", &files, &[image], &BTreeMap::new());
+    assert_eq!(s.images_scanned, Some(2));
+    assert_eq!(s.libraries, ["libkernel"]);
+    assert_eq!(
+        images_of(&s, 54),
+        vec![
+            reach(
+                "libSceOther.sprx",
+                ImageHow::ImportStub,
+                Some(B),
+                Some("libkernel.sprx")
+            ),
+            reach("libkernel.sprx", ImageHow::Stub, Some(B), None),
+        ]
+    );
+    assert_eq!(
+        images_of(&s, 77),
+        vec![reach("libSceOther.sprx", ImageHow::Stub, None, None)]
+    );
+    // The control.
+    let s = summary("ps5", "7.00", &files, &[], &BTreeMap::new());
+    assert_eq!(s.images_scanned, Some(1));
+    assert!(images_of(&s, 77).is_empty());
+}
+
+/// The summary of a root reads its `images/` (atlas-format's image_kernel): an image's file written
+/// beside a library is counted. The control: the same root without it counts the library's image
+/// alone.
+#[test]
+fn the_summary_of_a_root_reads_its_images() {
+    let d = support::Scratch::new("kernel-images");
+    let root = d.join("measured/ps5");
+    let mut doc = measured("ps5", "7.00", json!({}));
+    doc["kernel"] = with_kernel(
+        "libSceTiny",
+        "libSceTiny.sprx",
+        &[("0x1230", &[B], 54)],
+        &[],
+        &[],
+    )
+    .1["kernel"]
+        .clone();
+    support::write_library(&root, &doc);
+    let summarised = || {
+        let roots = atlas_generate::roots::of_root(&root).expect("roots");
+        kernel_summary::of_roots(&roots).expect("the summary")
+    };
+    assert_eq!(summarised().images_scanned, Some(1));
+    let record = json!({
+        "image": "libSceOther.sprx", "sha256": "1".repeat(64),
+        "stubs": {"method": "m", "assumes": "a", "task": "t",
+                  "found": [{"address": "0x1300", "nr": 77}]},
+        "stub_calls": {"method": "m", "assumes": "a", "task": "t", "functions": [], "not_read": []},
+        "imports": {"method": "m", "assumes": "a", "task": "t", "found": []},
+    });
+    let dir = atlas_format::image_kernel::dir(&root, "libSceOther.sprx");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let text = atlas_format::image_kernel::render("libSceOther.sprx", &record, &"0".repeat(64))
+        .expect("rendered");
+    std::fs::write(dir.join("kernel.json"), text).expect("write");
+    let s = summarised();
+    assert_eq!(s.images_scanned, Some(2));
+    assert_eq!(
+        images_of(&s, 77),
+        vec![reach("libSceOther.sprx", ImageHow::Stub, None, None)]
+    );
+    // The image's file is no library's.
+    assert_eq!(s.libraries, ["libSceTiny"]);
 }

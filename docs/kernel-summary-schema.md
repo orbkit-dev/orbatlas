@@ -9,8 +9,8 @@ writes all three, and this page is their specification.
 The summary is built from fields that measured/ already records. Nothing is measured to make it.
 It reads every library directly in the newest root of the platform (`measured/ps4/` for PS4,
 `measured/ps5/` for PS5), its files assembled (decision-26). Each is read as the image measured it, before any caller corpus or
-console measurement is laid over it. No root of another platform and no other firmware is read
-(decision-20).
+console measurement is laid over it, and the kernel record of every image of the root's `images/`
+(ATL-88 stage 2). No root of another platform and no other firmware is read (decision-20).
 
 ## What the summary says, and what it does not
 
@@ -60,7 +60,7 @@ inputs twice gives the same bytes.
 | `platform` | string | `ps4` or `ps5` |
 | `firmware` | string | the firmware of the root that was read (`11.00`, `7.00`) |
 | `libraries` | array of strings | every library file read, sorted. This list is complete even where a library reaches nothing. |
-| `images_scanned` | integer, optional | how many distinct images' kernel records were read (ATL-88 stage 2, [below](#images)); left out where no library file holds one |
+| `images_scanned` | integer, optional | how many distinct images' kernel records were read, the libraries' and those of `images/` (ATL-88 stage 2, [below](#images)); left out where no file holds one |
 | `syscalls` | array | one row per syscall number, sorted by `nr` |
 | `ioctls` | array | one row per ioctl command, sorted by the command's value |
 
@@ -94,8 +94,10 @@ Each entry of `reached_by`:
 
 ATL-88 stage 2. Each library's measurement holds its image's kernel record (`kernel.json`,
 docs/measure.md): the stubs at its function starts, the direct calls of them, and its imports with
-their call sites. The summary joins the records of every library file read, each image once (by
-the file name its record gives), and lists under each number every image that reaches it:
+their call sites; every other image of the store has its record in `images/<image>/kernel.json`.
+The summary joins the records of every library file read and of every image of `images/`, each
+image once (by the file name and the sha256 its record gives), and lists under each number every
+image that reaches it:
 
 ```json
 {"nr": 54, "reached_by": [],
@@ -113,8 +115,8 @@ the file name its record gives), and lists under each number every image that re
 
 Each entry has `image` and `how`, and `via` and `from` where they apply. `conflict: true` marks a
 NID that is exported as a stub with more than one number (by two images, or twice by one): it is
-listed with each number, never resolved. Only the images of the libraries measured are read; a
-number an unmeasured image reaches is not listed.
+listed with each number, never resolved. An image of `images/` counts as a library's image does,
+but is of no library: it is not among `libraries` and no function of it is in `reached_by`.
 
 ### An ioctl row
 

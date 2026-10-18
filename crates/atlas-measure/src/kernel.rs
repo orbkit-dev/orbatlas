@@ -73,6 +73,53 @@ fn with_nids(mut entry: Map<String, Value>, nids: &[String]) -> Value {
     Value::Object(entry)
 }
 
+/// What [`image_file`] makes of a file of the store's firmware.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageFile {
+    /// The image's `kernel.json`.
+    Made(String),
+    /// Laid out for another platform: not read with this one's loader (ps4-abi decision-29 §6b).
+    OtherPlatform(atlas_image::sce::Platform),
+    /// No Sony image (a file the store's dump holds that does not read as one, kept as the dump had
+    /// it), and why.
+    NotAnImage(String),
+}
+
+/// The `kernel.json` of the image at `path`, one no measured library reads, as its directory `dir`
+/// below `images/` names it (ATL-88 stage 2, owner 2026-10-18; atlas-format's `image_kernel`): its
+/// [`record`], named by its file name and the sha256 of its bytes, made as a library's is from the
+/// image laid out for `platform`, at the `kernel` kind's digest. Nothing is run, so the image's
+/// relocations are not held to what a run needs. A file that does not read as a Sony image, or one
+/// laid out for another platform, is said so ([`ImageFile`]). Refused where the image reads and its
+/// record cannot be made.
+pub fn image_file(
+    path: &std::path::Path,
+    dir: &str,
+    platform: atlas_image::sce::Platform,
+) -> Result<ImageFile, String> {
+    let at = |e: String| format!("{}: {e}", path.display());
+    let bytes = std::fs::read(path).map_err(|e| at(e.to_string()))?;
+    let read = atlas_image::sce::unwrap_self(bytes.clone()).and_then(|elf| {
+        SceImage::parse(&elf)
+            .map(|i| (elf, i))
+            .map_err(|e| e.to_string())
+    });
+    let (elf, image) = match read {
+        Ok(r) => r,
+        Err(why) => return Ok(ImageFile::NotAnImage(why)),
+    };
+    if image.platform != platform {
+        return Ok(ImageFile::OtherPlatform(image.platform));
+    }
+    let module = Module::parse_with(&elf, &image.load_spec()).map_err(|e| at(e.to_string()))?;
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let kernel = record(&elf, &module, &image, &name, &atlas_shared::sha256(&bytes)).map_err(at)?;
+    let digest = crate::digests::kind_digest(atlas_format::layout::Family::Library, "kernel");
+    atlas_format::image_kernel::render(dir, &kernel, &digest).map(ImageFile::Made)
+}
+
 /// The `kernel` record of the image `elf` (parsed as `module` and `image`), named by its file name
 /// `name` and its `sha256`: the image read, which for a library measured from another of its images
 /// (`measured_elsewhere`) is that image, not the one its `core` names. Its `stubs`, its
