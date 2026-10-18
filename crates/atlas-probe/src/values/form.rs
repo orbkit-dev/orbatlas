@@ -354,16 +354,20 @@ pub enum Flow {
     Call,
     /// A `ret`.
     Return,
-    /// No next instruction: `ud2`, `int3`, `int n`, `hlt`.
+    /// No next instruction: `ud2`, `int3` (and `int 3`), `int1`, `hlt`.
     Stop,
 }
 
 /// How control leaves `insn`, by iced's flow control; `syscall` goes on to the next instruction and
-/// `hlt` stops.
+/// `hlt` stops. `int n` with n other than 3 is a call into the kernel that returns, and goes on to
+/// the next instruction (ATL-98, owner 2026-10-18: `int 41h; pop rbp; ret`, `int 43h; ret`, `int
+/// 45h; jmp` in the images, the code after it reached only through it); `int3`, and `int 3`, the
+/// breakpoint, ends the path.
 pub fn flow(insn: &Instruction) -> Flow {
     match insn.mnemonic() {
         Mnemonic::Syscall => return Flow::Next,
         Mnemonic::Hlt => return Flow::Stop,
+        Mnemonic::Int if insn.immediate8() != 3 => return Flow::Next,
         _ => {}
     }
     match insn.flow_control() {

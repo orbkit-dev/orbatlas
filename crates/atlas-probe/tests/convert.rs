@@ -309,11 +309,23 @@ fn calls_and_returns_flow_as_they_do() {
 #[test]
 fn ud2_int3_and_hlt_stop() {
     assert_eq!(other_writes(&op(&[0x0f, 0x0b])), Vec::<Gpr>::new());
-    for bytes in [&[0x0f, 0x0b][..], &[0xcc], &[0xf4], &[0xcd, 0x80]] {
+    // ud2, int3, int 3 (cd 03), hlt, int1.
+    for bytes in [&[0x0f, 0x0b][..], &[0xcc], &[0xcd, 0x03], &[0xf4], &[0xf1]] {
         assert_eq!(flow_of(bytes, 0x10), Flow::Stop, "{bytes:02x?}");
     }
     // The control: a nop goes on.
     assert_eq!(flow_of(&[0x90], 0x10), Flow::Next);
+}
+
+#[test]
+fn an_int_n_other_than_3_goes_on() {
+    // ATL-98: int 41h, int 43h, int 44h, int 45h, int 80h return to the next instruction.
+    for n in [0x41, 0x43, 0x44, 0x45, 0x80] {
+        assert_eq!(flow_of(&[0xcd, n], 0x10), Flow::Next, "int {n:#x}");
+    }
+    // The control: int 3 encoded the same way, and int3, stop.
+    assert_eq!(flow_of(&[0xcd, 0x03], 0x10), Flow::Stop);
+    assert_eq!(flow_of(&[0xcc], 0x10), Flow::Stop);
 }
 
 #[test]

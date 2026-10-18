@@ -1112,3 +1112,54 @@ fn a_tail_call_through_an_import_slot_leaves_the_function() {
     let (_, not) = read(&tail_through(false), &[0x2000]);
     assert_eq!(not[0]["reason"], "indirect-jump");
 }
+
+/// ATL-98: `mov eax, 20; <trap>; syscall; ret` at 0x1000, `trap` the bytes of an interrupt.
+fn behind(trap: &[u8]) -> atlas_probe::Module {
+    let mut code = vec![0xb8, 20, 0, 0, 0];
+    code.extend(trap);
+    code.extend([0x0f, 0x05, 0xc3]);
+    atlas_probe::Module {
+        segments: vec![atlas_probe::Segment {
+            vaddr: 0x1000,
+            memsz: code.len() as u64,
+            data: code,
+            executable: true,
+            writable: false,
+        }],
+        relocations: vec![],
+    }
+}
+
+#[test]
+fn a_site_behind_an_int_n_is_read_and_one_behind_int3_is_unreached() {
+    use atlas_measure::kernel::{sites, stubs::Start};
+    let read = |m: &atlas_probe::Module| {
+        let starts = [Start {
+            address: 0x1000,
+            size: Some(m.segments[0].data.len() as u64),
+            nids: vec![],
+        }];
+        sites::syscalls(
+            m,
+            &starts,
+            &std::collections::BTreeSet::new(),
+            &mut sites::Decoded::default(),
+        )
+    };
+    for n in [0x41, 0x45] {
+        let (found, not) = read(&behind(&[0xcd, n]));
+        assert_eq!(not, Vec::<Value>::new(), "int {n:#x}");
+        assert_eq!(found[0]["at"], "0x1007", "int {n:#x}");
+        assert_eq!(
+            found[0]["values"],
+            json!([{"nr": 20, "paths": 1}]),
+            "int {n:#x}"
+        );
+    }
+    // The control: behind int3, or int 3, no path reaches the syscall.
+    for trap in [&[0xcc][..], &[0xcd, 0x03]] {
+        let (found, not) = read(&behind(trap));
+        assert!(found.is_empty(), "{trap:02x?}");
+        assert_eq!(not[0]["reason"], "unreached", "{trap:02x?}");
+    }
+}

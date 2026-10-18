@@ -302,10 +302,12 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   (ATL-97). The summary counts them and lists each (docs/kernel-summary-schema.md).
 - **What it assumes** (the section's `assumes`): the code is the function's and is entered at its
   start; each path is a way the code can go, which one is taken is not known, so a value is a
-  path's and not a run's (a call that does not return is followed past); a call returns, writes
-  rax, may change every other caller-saved register, keeps rbx, rbp, rsp and r12–r15, and may
-  write any frame slot once the frame's address was given to a call or stored; memory other than
-  the frame is not followed; a site in data the linear decode read as code may be listed.
+  path's and not a run's (a call that does not return is followed past); an `int n` other than
+  `int 3` returns to the next instruction, and `int3`, `ud2` and `hlt` end a path (ATL-98); a call
+  returns, writes rax, may change every other caller-saved register, keeps rbx, rbp, rsp and
+  r12–r15, and may write any frame slot once the frame's address was given to a call or stored;
+  memory other than the frame is not followed; a site in data the linear decode read as code may
+  be listed.
 
 ### Inline syscalls
 

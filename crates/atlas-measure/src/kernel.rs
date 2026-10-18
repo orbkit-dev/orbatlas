@@ -76,8 +76,9 @@ const M_CALLS: &str = "every call, tail call and indirect call of a function of 
     states than the limit at an instruction on the way, no path, or no function";
 const A_CALLS: &str = "that the code is the function's and is entered at its start; each path \
     is a way the code can go and which is taken is not known, so a value is a path's, not a run's; \
-    a path around a loop is not read; a call returns, writes its result in rax, may change every \
-    other caller-saved register and keeps rbx, rbp, rsp and r12-r15 (System V), and may write any \
+    a path around a loop is not read; an int n other than int 3 returns to the next instruction \
+    and int3, ud2 and hlt end a path (ATL-98); a call returns, writes its result in rax, may \
+    change every other caller-saved register and keeps rbx, rbp, rsp and r12-r15 (System V), and may write any \
     frame slot once the frame's address was given to a call or stored; a store through a pointer \
     the path does not know writes nothing of the frame until then; memory other than the frame is \
     not followed; a position's register holds the argument as the System V ABI passes it, an ioctl \
@@ -91,8 +92,9 @@ const M_SYSCALLS: &str = "every syscall instruction of every function start of t
     (not-a-number for a constant at or above it). Numbers and reasons are grouped with how many \
     paths give each";
 const A_SYSCALLS: &str = "that the code is the function's and is entered at its start; each path \
-    is a way the code can go and which is taken is not known; a path around a loop is not read; a \
-    call returns, writes rax and keeps the callee-saved registers (System V). Only the number: \
+    is a way the code can go and which is taken is not known; a path around a loop is not read; an \
+    int n other than int 3 returns to the next instruction and int3, ud2 and hlt end a path \
+    (ATL-98); a call returns, writes rax and keeps the callee-saved registers (System V). Only the number: \
     which syscall it is and what its arguments are is not measured here (decision-20)";
 const M_STRINGS: &str = "every C string of the image's segments that are not writable (1 to 256 \
     bytes of printable ASCII and a NUL, inside the segment's file bytes) that starts with one of \
