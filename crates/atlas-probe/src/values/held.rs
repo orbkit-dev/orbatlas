@@ -165,6 +165,12 @@ impl State {
         narrow(h, r.bits, last)
     }
 
+    /// The address of the instruction that last wrote `g` on the path; `None` where the path did
+    /// not write it.
+    pub fn written(&self, g: Gpr) -> Option<u64> {
+        self.regs[idx(g)].1
+    }
+
     /// The register read by the instruction at `at`.
     fn read_in(&self, r: Reg, at: u64) -> Held {
         narrow(self.regs[idx(r.gpr)].0, r.bits, Some(at))

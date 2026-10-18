@@ -8,8 +8,10 @@
 //! nothing is run. Numbers, addresses and NIDs only; what a number or an import does is not
 //! measured here (decision-20).
 
+pub mod arguments;
 pub mod imports;
 pub mod stubs;
+pub mod watched;
 
 use atlas_image::callsites;
 use atlas_image::sce::SceImage;
