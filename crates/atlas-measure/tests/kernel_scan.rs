@@ -845,3 +845,194 @@ fn an_inline_syscall_after_a_branch_has_a_value_per_path() {
     let (found, _) = inline(&two_branches(20, 20));
     assert_eq!(found[0]["values"], json!([{"nr": 20, "paths": 2}]));
 }
+
+// --- stage 3: strings with a listed prefix (ATL-88.25, the plan's K3i) ---------------------------
+
+/// The listed strings by text: their refs' kinds, and the refs' addresses.
+fn strings(c: &Calls) -> Vec<(String, Vec<String>, Vec<u64>)> {
+    c.kernel["strings"]["found"]
+        .as_array()
+        .expect("found")
+        .iter()
+        .map(|e| {
+            let refs = e["refs"].as_array().unwrap();
+            (
+                e["text"].as_str().unwrap().to_string(),
+                refs.iter()
+                    .map(|r| r["kind"].as_str().unwrap().to_string())
+                    .collect(),
+                refs.iter().map(|r| hex(&r["at"])).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_dev_string_is_listed_with_its_refs() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        assert_eq!(
+            c.kernel["strings"]["prefixes"],
+            json!(["/dev/"]),
+            "{layout}"
+        );
+        let found = strings(&c);
+        let texts: Vec<&str> = found.iter().map(|f| f.0.as_str()).collect();
+        let mut sorted = texts.clone();
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            vec![
+                "/dev/tinydev%d",
+                "/dev/tinydev0",
+                "/dev/tinydev1",
+                "/dev/tinydev3"
+            ],
+            "{layout}"
+        );
+        let refs = |t: &str| found.iter().find(|f| f.0 == t).unwrap().clone();
+        // "/dev/tinydev0": a lea in every function that opens it.
+        let dev0 = refs("/dev/tinydev0");
+        assert!(
+            dev0.1.len() >= 5 && dev0.1.iter().all(|k| k == "code"),
+            "{layout}"
+        );
+        for name in [
+            "sceKernelCallsOpenLiteral",
+            "sceKernelCallsOpenCopy",
+            "sceKernelCallsOpenIoctl",
+        ] {
+            assert!(
+                dev0.2.iter().any(|a| c.owner(*a) == Some(name)),
+                "{layout}: {name}"
+            );
+        }
+        assert_eq!(refs("/dev/tinydev3").1, vec!["code"], "{layout}");
+        assert_eq!(refs("/dev/tinydev%d").1, vec!["code"], "{layout}");
+        // Each ref of "/dev/tinydev3" is where the open of it is read.
+        let either = c.sites("sceKernelCallsIoctlEither", "open");
+        assert!(either
+            .iter()
+            .any(|o| string(o, 0).as_deref() == Some("/dev/tinydev3")));
+    }
+}
+
+#[test]
+fn a_string_named_only_by_a_data_word_has_a_data_ref() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let found = strings(&c);
+        let dev1 = found
+            .iter()
+            .find(|f| f.0 == "/dev/tinydev1")
+            .expect("listed");
+        assert_eq!(dev1.1, vec!["data"], "{layout}");
+        // The control: no call reads it.
+        assert!(
+            !c.kernel["calls"].to_string().contains("/dev/tinydev1"),
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn a_writable_dev_string_is_not_listed() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        assert!(
+            strings(&c).iter().all(|f| f.0 != "/dev/tinydev2"),
+            "{layout}"
+        );
+        // The control: its open is read, writable.
+        let s = c.site("sceKernelCallsOpenWritable", "open");
+        assert_eq!(reason(s, 0).as_deref(), Some("writable"), "{layout}");
+    }
+}
+
+#[test]
+fn a_prefix_not_listed_lists_nothing() {
+    use atlas_measure::kernel::sites::{string_candidates, strings_found};
+    let c = calls(false);
+    let elf = std::fs::read(&c.module).expect("read");
+    let image = atlas_image::sce::SceImage::parse(&elf).expect("an image");
+    let module = atlas_probe::Module::parse_with(&elf, &image.load_spec()).expect("a module");
+    let nothing = string_candidates(&module, &["/nothing/"]);
+    assert_eq!(
+        strings_found(&nothing, &[], &module.relocations),
+        Vec::<Value>::new()
+    );
+    // The control: the listed prefix finds the strings the record holds, with their data refs.
+    let dev = string_candidates(&module, &["/dev/"]);
+    let data_only = strings_found(&dev, &[], &module.relocations);
+    let texts: Vec<&str> = data_only
+        .iter()
+        .map(|e| e["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(texts.len(), 4, "{texts:?} {dev:?}");
+    assert!(texts.contains(&"/dev/tinydev1"));
+}
+
+/// A module of chosen bytes: `"y/dev/x"`, `"/dev/z"` and, after a byte of other data, `"/dev/w"`
+/// in a read-only segment at 0x8000.
+fn merged() -> atlas_probe::Module {
+    let data = b"y/dev/x\0/dev/z\0\x01/dev/w\0".to_vec();
+    atlas_probe::Module {
+        segments: vec![atlas_probe::Segment {
+            vaddr: 0x8000,
+            memsz: data.len() as u64,
+            data,
+            executable: false,
+            writable: false,
+        }],
+        relocations: vec![],
+    }
+}
+
+#[test]
+fn a_tail_merged_string_is_listed_only_where_something_refers_to_it() {
+    use atlas_image::callsites::{Class, Direct};
+    use atlas_measure::kernel::sites::{string_candidates, strings_found};
+    let m = merged();
+    let candidates = string_candidates(&m, &["/dev/"]);
+    // Nothing refers to "/dev/x" (inside "y/dev/x"): only "/dev/z" and "/dev/w", where a string
+    // starts (after a NUL, or after a byte that is no text).
+    assert_eq!(
+        strings_found(&candidates, &[], &m.relocations),
+        vec![
+            json!({"address": "0x8008", "text": "/dev/z", "refs": []}),
+            json!({"address": "0x8010", "text": "/dev/w", "refs": []})
+        ]
+    );
+    // A lea of it lists it (decision-28 point 11), with that ref.
+    let lea = Direct {
+        at: 0x1004,
+        class: Class::Ref,
+        target: 0x8001,
+        function: Some((0x1000, 0x1010)),
+    };
+    let found = strings_found(&candidates, std::slice::from_ref(&lea), &m.relocations);
+    assert_eq!(
+        found[0],
+        json!({"address": "0x8001", "text": "/dev/x", "refs": [{"at": "0x1004", "kind": "code"}]})
+    );
+    // The control: a call of the address is no reference to a string.
+    let call = Direct {
+        class: Class::Call,
+        ..lea
+    };
+    assert_eq!(strings_found(&candidates, &[call], &m.relocations).len(), 2);
+}
+
+#[test]
+fn the_record_is_valid_and_the_same_twice() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        assert_eq!(check_kernel(&c.kernel), vec![], "{layout}");
+        let again = measured(&c.module);
+        assert_eq!(again["kernel"], c.kernel, "{layout}");
+        // The control: a record with one value broken is refused.
+        let mut broken = c.kernel.clone();
+        broken["strings"]["found"][0]["refs"][0]["kind"] = json!("lea");
+        assert!(!check_kernel(&broken).is_empty(), "{layout}");
+    }
+}

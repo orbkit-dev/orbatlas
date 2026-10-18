@@ -311,6 +311,30 @@ anything else the register reasons of `calls`. `not_read` holds a syscall whose 
 paths, `calls` would refuse, with the same reasons. Only the number: which syscall it is and what
 it is given are not measured here (decision-20). The summary joins the numbers as `inline`.
 
+### Strings with a listed prefix
+
+The record's `strings` (ATL-88.25, decision-27 D5) lists every string of the image that starts
+with a listed prefix, `/dev/` only, with what refers to it, so a path that reaches open through a
+table, or one no watched call is seen to open, is still listed:
+
+```json
+"strings": {"method": "…", "assumes": "…", "task": "ATL-88.25", "prefixes": ["/dev/"],
+  "found": [{"address": "0x8000", "text": "/dev/tinydev0",
+             "refs": [{"at": "0x2004", "kind": "code"}, {"at": "0x9010", "kind": "data"}]},
+            {"address": "0x8010", "text": "/dev/tinydev1", "refs": []}]}
+```
+
+- **A string** is 1 to 256 bytes of printable ASCII and a NUL inside the file bytes of a segment
+  that is not writable (atlas-image's `strings`); one in a writable segment may change at run
+  time and is not listed (its open reads `writable`). Each is listed where it starts: after a NUL,
+  or after any byte that is no text. One that starts inside another string (a tail the linker
+  merged: `"/dev/x"` inside `"y/dev/x"`) is listed only where something refers to its address
+  (decision-28 point 11).
+- **`refs`**: each instruction whose rip-relative operand is its address (`code`, a reference
+  atlas-image's call sites find in their linear decode), and each data word an
+  `R_X86_64_RELATIVE` relocation fills with it (`data`), sorted by `at`. A string nothing refers
+  to is listed with `refs: []`, never dropped.
+
 ### The images no library reads
 
 Owner, 2026-10-18. Every image of the platform's reference firmware in the store, below any

@@ -548,3 +548,81 @@ fn syscall_entry(function: u64, at: u64, states: &[State]) -> Value {
         "not_established": counted(reasons.iter().map(|(r, n)| (reason_json(r), *n))),
     })
 }
+
+/// Every address of a segment that is not writable where a string with one of `prefixes` reads
+/// (atlas-image's `strings`), with its text and whether it starts a string: `true` where the byte
+/// before it is no printable text (`strings::all`'s, after a NUL, and one after other data);
+/// `false` for one that starts inside another string (a tail the linker merged, `"/dev/x"` inside
+/// `"y/dev/x"`), which is listed only where something refers to it (decision-28 point 11).
+/// ATL-88.25, the plan's K3i.
+pub fn string_candidates(module: &Module, prefixes: &[&str]) -> BTreeMap<u64, (String, bool)> {
+    let mut out: BTreeMap<u64, (String, bool)> = BTreeMap::new();
+    for (a, text) in atlas_image::strings::all(module) {
+        if prefixes.iter().any(|p| text.starts_with(p)) {
+            out.insert(a, (text, true));
+        }
+    }
+    for seg in module.segments.iter().filter(|s| !s.writable) {
+        for p in prefixes
+            .iter()
+            .map(|p| p.as_bytes())
+            .filter(|p| !p.is_empty())
+        {
+            for (o, _) in seg
+                .data
+                .windows(p.len())
+                .enumerate()
+                .filter(|(_, w)| *w == p)
+            {
+                let a = seg.vaddr + o as u64;
+                if out.contains_key(&a) {
+                    continue;
+                }
+                if let Ok(text) = atlas_image::strings::c_string(module, a) {
+                    let inside = o > 0 && (0x20..=0x7e).contains(&seg.data[o - 1]);
+                    out.insert(a, (text, !inside));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The `strings` section's `found`: each of `candidates` that starts a string, and each other that
+/// something refers to, with what refers to it: an instruction's rip-relative operand (`direct`, a
+/// reference of class ref to it: `code`) and a data word the loader fills with its address (an
+/// `R_X86_64_RELATIVE` of `relocations` whose addend it is: `data`). Sorted by address, each
+/// string's refs by `at`; a string nothing refers to is listed with none.
+pub fn strings_found(
+    candidates: &BTreeMap<u64, (String, bool)>,
+    direct: &[callsites::Direct],
+    relocations: &[atlas_probe::module::Reloc],
+) -> Vec<Value> {
+    let mut refs: BTreeMap<u64, BTreeMap<u64, &str>> = BTreeMap::new();
+    for d in direct.iter().filter(|d| d.class == Class::Ref) {
+        if candidates.contains_key(&d.target) {
+            refs.entry(d.target).or_default().insert(d.at, "code");
+        }
+    }
+    for r in relocations {
+        if let atlas_probe::module::RelocKind::Relative { addend } = r.kind {
+            let a = addend as u64;
+            if candidates.contains_key(&a) {
+                refs.entry(a).or_default().insert(r.offset, "data");
+            }
+        }
+    }
+    candidates
+        .iter()
+        .filter(|(a, (_, starts))| *starts || refs.contains_key(a))
+        .map(|(a, (text, _))| {
+            let list: Vec<Value> = refs
+                .get(a)
+                .into_iter()
+                .flatten()
+                .map(|(at, kind)| json!({"at": hex(*at), "kind": kind}))
+                .collect();
+            json!({"address": hex(*a), "text": text, "refs": list})
+        })
+        .collect()
+}

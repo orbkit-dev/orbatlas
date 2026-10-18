@@ -6,7 +6,7 @@
 //! chosen bytes. Each rule with its control: the same read where the rule does not apply. Every
 //! text is invented.
 
-use atlas_image::strings::{c_string, words, NoString, STRING_MAX};
+use atlas_image::strings::{all, c_string, words, NoString, STRING_MAX};
 use atlas_probe::{Module, Segment};
 
 const RO: u64 = 0x8000;
@@ -143,4 +143,37 @@ fn control_words_running_past_the_file_bytes_are_outside() {
     assert_eq!(words(&m, RO + 4, 1, 64), Err(NoString::OutsideImage));
     assert_eq!(words(&m, RO, usize::MAX, 64), Err(NoString::OutsideImage));
     assert_eq!(words(&m, 0x10, 1, 32), Err(NoString::OutsideImage));
+}
+
+/// ATL-88.25 (K3i): every string of the read-only segments, from where each starts.
+#[test]
+fn all_lists_each_string_once_from_its_start() {
+    let m = module(b"/dev/tinydev0\0y/dev/tinydev1\0\x01ab\0\0zz", b"");
+    assert_eq!(
+        all(&m),
+        vec![
+            (RO, "/dev/tinydev0".to_string()),
+            (RO + 14, "y/dev/tinydev1".to_string()),
+        ]
+    );
+    // The control: the text inside another reads as a string where it is asked for, but `all`
+    // does not list it; nor bytes that are no string, an empty one, or the last with no NUL.
+    assert_eq!(c_string(&m, RO + 15), Ok("/dev/tinydev1".to_string()));
+    // Each listed text reads as c_string reads it.
+    for (a, t) in all(&m) {
+        assert_eq!(c_string(&m, a), Ok(t));
+    }
+    // A text of 257 bytes is none; of 256, one.
+    let long = [vec![b'a'; 257], vec![0], vec![b'b'; 256], vec![0]].concat();
+    let m = module(&long, b"");
+    assert_eq!(all(&m), vec![(RO + 258, "b".repeat(256))]);
+}
+
+#[test]
+fn all_skips_writable_segments() {
+    let m = module(b"", b"/dev/tinydev2\0");
+    assert_eq!(all(&m), vec![]);
+    // The control: the same bytes read-only are listed.
+    let m = module(b"/dev/tinydev2\0", b"");
+    assert_eq!(all(&m), vec![(RO, "/dev/tinydev2".to_string())]);
 }

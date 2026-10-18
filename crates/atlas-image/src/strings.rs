@@ -76,3 +76,33 @@ pub fn words(module: &Module, address: u64, count: usize, width: u8) -> Result<V
         .map(|w| w.iter().rev().fold(0u64, |v, b| (v << 8) | u64::from(*b)))
         .collect())
 }
+
+/// Every C string of the segments that are not writable, read as [`c_string`] reads one, at each
+/// address where one starts (a segment's first byte, or a byte after a NUL), in address order. A
+/// text inside another (after its first byte) is not listed here.
+pub fn all(module: &Module) -> Vec<(u64, String)> {
+    let mut out = Vec::new();
+    let mut segments: Vec<&Segment> = module.segments.iter().filter(|s| !s.writable).collect();
+    segments.sort_by_key(|s| s.vaddr);
+    for seg in segments {
+        let mut start = 0usize;
+        for chunk in seg.data.split_inclusive(|b| *b == 0) {
+            let at = start;
+            start += chunk.len();
+            // A chunk with no NUL is the segment's last: no NUL in its file bytes, no string.
+            let Some((0, text)) = chunk.split_last().map(|(l, t)| (*l, t)) else {
+                continue;
+            };
+            if !text.is_empty()
+                && text.len() <= STRING_MAX
+                && text.iter().all(|b| (0x20..=0x7e).contains(b))
+            {
+                out.push((
+                    seg.vaddr + at as u64,
+                    text.iter().map(|b| char::from(*b)).collect(),
+                ));
+            }
+        }
+    }
+    out
+}

@@ -25,6 +25,7 @@ pub const TASK_STUBS: &str = "ATL-88.10";
 pub const TASK_IMPORTS: &str = "ATL-88.11";
 pub const TASK_CALLS: &str = "ATL-88.23";
 pub const TASK_SYSCALLS: &str = "ATL-88.24";
+pub const TASK_STRINGS: &str = "ATL-88.25";
 
 const M_STUBS: &str = "every function start of the image, each .eh_frame start and each function \
     export's address, read as an export's syscall stub is read (crate::wrappers::stub_number, \
@@ -88,6 +89,17 @@ const A_SYSCALLS: &str = "that the code is the function's and is entered at its 
     is a way the code can go and which is taken is not known; a path around a loop is not read; a \
     call returns, writes rax and keeps the callee-saved registers (System V). Only the number: \
     which syscall it is and what its arguments are is not measured here (decision-20)";
+const M_STRINGS: &str = "every C string of the image's segments that are not writable (1 to 256 \
+    bytes of printable ASCII and a NUL, inside the segment's file bytes) that starts with one of \
+    the listed prefixes (decision-27 D5), where a string starts (the segment's first byte or a byte \
+    after a NUL), and each such string starting inside another that something refers to \
+    (decision-28 point 11); with every instruction whose rip-relative operand is its address \
+    (atlas-image's call sites, a linear decode of each executable segment: code) and every data \
+    word an R_X86_64_RELATIVE relocation fills with it (data)";
+const A_STRINGS: &str = "a string in a writable segment may change at run time and is not \
+    listed; a reference computed at run time, or from another image, is not seen; a string the \
+    decode reads a reference to inside data it took for code may gain a false reference. Which \
+    call a string reaches is not read here: calls says what reaches a watched function";
 const A_CALLS_PS5: &str = "; on PS5 a libc row's positions are FreeBSD's prototype as expected, \
     not established (decision-27 point 9)";
 
@@ -174,7 +186,13 @@ pub fn record(
 ) -> Result<Value, String> {
     let parsed = callsites::Image::parse(elf)?;
     let every: std::collections::BTreeSet<usize> = (0..parsed.imports.len()).collect();
-    let (sites, direct) = parsed.sites_and_direct(&every, &sites::watched_exports(image));
+    // One scan of the image's code: every import's sites, and the references to its watched
+    // exports and to its listed strings.
+    let candidates = sites::string_candidates(module, watched::PREFIXES);
+    let mut own = sites::watched_exports(image);
+    own.extend(candidates.keys().copied());
+    let (sites, direct) = parsed.sites_and_direct(&every, &own);
+    let strings = sites::strings_found(&candidates, &direct, &module.relocations);
     let mut decoded = sites::Decoded::default();
     let (calls, calls_not_read) =
         sites::calls(&parsed, &sites, &direct, module, image, &mut decoded);
@@ -283,6 +301,13 @@ pub fn record(
             "task": TASK_SYSCALLS,
             "found": syscalls,
             "not_read": syscalls_not_read,
+        },
+        "strings": {
+            "method": M_STRINGS,
+            "assumes": A_STRINGS,
+            "task": TASK_STRINGS,
+            "prefixes": watched::PREFIXES,
+            "found": strings,
         },
     }))
 }
