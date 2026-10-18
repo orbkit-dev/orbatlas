@@ -24,6 +24,7 @@ use crate::wrappers::ARGUMENT_REGISTERS;
 pub const TASK_STUBS: &str = "ATL-88.10";
 pub const TASK_IMPORTS: &str = "ATL-88.11";
 pub const TASK_CALLS: &str = "ATL-88.23";
+pub const TASK_SYSCALLS: &str = "ATL-88.24";
 
 const M_STUBS: &str = "every function start of the image, each .eh_frame start and each function \
     export's address, read as an export's syscall stub is read (crate::wrappers::stub_number, \
@@ -76,6 +77,17 @@ const A_CALLS: &str = "that the code is the function's and is entered at its sta
     the path does not know writes nothing of the frame until then; memory other than the frame is \
     not followed; a position's register holds the argument as the System V ABI passes it, an ioctl \
     command in its low 32 bits. A site in data the linear decode read as code may be listed";
+const M_SYSCALLS: &str = "every syscall instruction of every function start of the image (each \
+    .eh_frame start and each function export's address, over its extent) that is not a stub's own \
+    (the third instruction of a start stubs lists): the function decoded linearly, every path from \
+    its first instruction to the syscall that never goes back (at most 64), and rax read at 64 \
+    bits in the state just before it, as calls reads a position: a constant below 0x80000000 is \
+    the number; anything else a reason (not-a-number for a constant at or above it). Numbers and \
+    reasons are grouped with how many paths give each";
+const A_SYSCALLS: &str = "that the code is the function's and is entered at its start; each path \
+    is a way the code can go and which is taken is not known; a path around a loop is not read; a \
+    call returns, writes rax and keeps the callee-saved registers (System V). Only the number: \
+    which syscall it is and what its arguments are is not measured here (decision-20)";
 const A_CALLS_PS5: &str = "; on PS5 a libc row's positions are FreeBSD's prototype as expected, \
     not established (decision-27 point 9)";
 
@@ -171,7 +183,12 @@ pub fn record(
         _ => A_CALLS.to_string(),
     };
     let starts = stubs::starts(&parsed.functions(), &image.exports);
-    let found: Vec<Value> = stubs::stubs(module, &starts)
+    let stubs_found = stubs::stubs(module, &starts);
+    let stub_starts: std::collections::BTreeSet<u64> =
+        stubs_found.iter().map(|s| s.address).collect();
+    let (syscalls, syscalls_not_read) =
+        sites::syscalls(module, &starts, &stub_starts, &mut decoded);
+    let found: Vec<Value> = stubs_found
         .into_iter()
         .map(|s| {
             let mut e = Map::new();
@@ -259,6 +276,13 @@ pub fn record(
             "task": TASK_CALLS,
             "found": calls,
             "not_read": calls_not_read,
+        },
+        "syscalls": {
+            "method": M_SYSCALLS,
+            "assumes": A_SYSCALLS,
+            "task": TASK_SYSCALLS,
+            "found": syscalls,
+            "not_read": syscalls_not_read,
         },
     }))
 }

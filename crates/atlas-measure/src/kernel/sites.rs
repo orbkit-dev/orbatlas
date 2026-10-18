@@ -425,3 +425,126 @@ pub fn calls(
     }
     (found, not_read)
 }
+
+/// The `syscalls` section's `found` and `not_read`, each sorted by address (ATL-88.24, the plan's
+/// K3h): every `syscall` instruction of every function of `starts` (`stubs::starts`, with its
+/// extent) but a stub's own (the third instruction of a start `stubs` names, at its start + 10),
+/// its number `rax` read at 64 bits on every path from the function's entry. A start whose extent
+/// is not known is not read for them. An instruction two starts' extents hold is listed once.
+pub fn syscalls(
+    module: &Module,
+    starts: &[super::stubs::Start],
+    stubs: &BTreeSet<u64>,
+    decoded: &mut Decoded,
+) -> (Vec<Value>, Vec<Value>) {
+    let mut by_at: BTreeMap<u64, Result<Value, Value>> = BTreeMap::new();
+    for start in starts {
+        let Some(size) = start.size else { continue };
+        let end = start.address.saturating_add(size);
+        let own = stubs.contains(&start.address).then_some(start.address + 10);
+        let at: Vec<u64> = syscall_instructions(module, start.address, end)
+            .into_iter()
+            .filter(|a| Some(*a) != own && !by_at.contains_key(a))
+            .collect();
+        if at.is_empty() {
+            continue;
+        }
+        let refused = |a: u64, why: NotRead| {
+            let mut e = Map::new();
+            e.insert("at".into(), json!(hex(a)));
+            e.extend(why.keys());
+            Value::Object(e)
+        };
+        let f = match decoded.get(module, (start.address, end)) {
+            Ok(f) => f,
+            Err(why) => {
+                for a in at {
+                    by_at.insert(a, Err(refused(a, *why)));
+                }
+                continue;
+            }
+        };
+        for a in at {
+            let entry = match states_at(f, a) {
+                Ok(states) => Ok(syscall_entry(f.start, a, &states)),
+                Err(why) => Err(refused(a, why)),
+            };
+            by_at.insert(a, entry);
+        }
+    }
+    let (mut found, mut not_read) = (Vec::new(), Vec::new());
+    for e in by_at.into_values() {
+        match e {
+            Ok(v) => found.push(v),
+            Err(v) => not_read.push(v),
+        }
+    }
+    (found, not_read)
+}
+
+/// The addresses of the `syscall` instructions of `[start, end)` decoded linearly; none where the
+/// bytes are not the image's (the function's own refusal is read where one is found).
+fn syscall_instructions(module: &Module, start: u64, end: u64) -> Vec<u64> {
+    let Ok(seg) = module.segment_at(start) else {
+        return Vec::new();
+    };
+    let Some(bytes) = usize::try_from(start - seg.vaddr)
+        .ok()
+        .zip(usize::try_from(end.saturating_sub(start)).ok())
+        .and_then(|(from, len)| seg.data.get(from..from.checked_add(len)?))
+    else {
+        return Vec::new();
+    };
+    Decoder::with_ip(64, bytes, start, DecoderOptions::NONE)
+        .into_iter()
+        .filter(|i| i.mnemonic() == iced_x86::Mnemonic::Syscall)
+        .map(|i| i.ip())
+        .collect()
+}
+
+/// What `rax` holds at a syscall on each path (K3h rule 4): a constant below
+/// `0x80000000` its number, one at or above it `not-a-number` (decision-28 point 6); not known, the
+/// reason K3e gives; a call's result or an address, `computed` at the instruction that wrote rax.
+pub fn syscall_number(state: &State) -> Result<u64, Reason> {
+    use atlas_probe::values::held::Held;
+    let written = state.written(atlas_probe::values::Gpr::Rax);
+    match state.read(atlas_probe::values::Reg::r64(atlas_probe::values::Gpr::Rax)) {
+        Held::Const { value, .. } if value < atlas_format::validate::SYSCALL_LIMIT => Ok(value),
+        Held::Const { .. } => Err(Reason::NotANumber { at: written }),
+        Held::Unknown(w) => Err(super::arguments::why(w)),
+        _ => Err(Reason::Computed {
+            at: written.unwrap_or_default(),
+        }),
+    }
+}
+
+/// A `syscalls.found` entry: the numbers and reasons over `states`, grouped.
+fn syscall_entry(function: u64, at: u64, states: &[State]) -> Value {
+    let mut numbers: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut reasons: BTreeMap<NotEstablished, usize> = BTreeMap::new();
+    for s in states {
+        match syscall_number(s) {
+            Ok(n) => *numbers.entry(n).or_default() += 1,
+            Err(reason) => {
+                *reasons
+                    .entry(NotEstablished {
+                        reason,
+                        index: None,
+                    })
+                    .or_default() += 1
+            }
+        }
+    }
+    let values = counted(numbers.into_iter().map(|(nr, n)| {
+        let mut m = Map::new();
+        m.insert("nr".into(), json!(nr));
+        (m, n)
+    }));
+    json!({
+        "at": hex(at),
+        "function": hex(function),
+        "paths": states.len(),
+        "values": values,
+        "not_established": counted(reasons.iter().map(|(r, n)| (reason_json(r), *n))),
+    })
+}

@@ -289,6 +289,28 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   write any frame slot once the frame's address was given to a call or stored; memory other than
   the frame is not followed; a site in data the linear decode read as code may be listed.
 
+### Inline syscalls
+
+The record's `syscalls` (ATL-88.24) lists every `syscall` instruction of every function start
+(the starts `stubs` reads, each over its extent) that is not a stub's own (the third instruction
+of a start `stubs.found` lists, at its address + 10: `stubs` says it). Its number is rax, read at
+64 bits on every path from the function's entry, as `calls` reads a position:
+
+```json
+"syscalls": {"method": "…", "assumes": "…", "task": "ATL-88.24",
+  "found": [{"at": "0x5010", "function": "0x5000", "paths": 2,
+             "values": [{"nr": 4, "paths": 1}],
+             "not_established": [{"reason": "load", "about": "0x5008", "paths": 1}]}],
+  "not_read": []}
+```
+
+A constant below `0x80000000` is the number (`nr`); a constant at or above it is
+`not-a-number` (decision-28 point 6: `mov rax, imm32` sign-extends such an immediate, so rax is
+negative), about the instruction that wrote rax; a call's result or an address is `computed`;
+anything else the register reasons of `calls`. `not_read` holds a syscall whose function, or
+paths, `calls` would refuse, with the same reasons. Only the number: which syscall it is and what
+it is given are not measured here (decision-20). The summary joins the numbers as `inline`.
+
 ### The images no library reads
 
 Owner, 2026-10-18. Every image of the platform's reference firmware in the store, below any

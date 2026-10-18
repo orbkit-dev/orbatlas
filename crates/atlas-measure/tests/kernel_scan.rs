@@ -723,3 +723,125 @@ fn the_calls_section_is_valid_and_the_same_twice() {
         assert!(changed.to_string().contains("/dev/tinydev9"), "{layout}");
     }
 }
+
+// --- stage 3: inline syscalls (ATL-88.24, the plan's K3h) ----------------------------------------
+
+/// The syscalls of the function `name`: found, and not read.
+fn syscalls_of<'c>(c: &'c Calls, name: &str) -> (Vec<&'c Value>, Vec<&'c Value>) {
+    let f = c.function_of(name);
+    let found = c.kernel["syscalls"]["found"]
+        .as_array()
+        .expect("found")
+        .iter()
+        .filter(|e| hex(&e["function"]) == f)
+        .collect();
+    let not = c.kernel["syscalls"]["not_read"]
+        .as_array()
+        .expect("not_read")
+        .iter()
+        .filter(|e| c.owner(hex(&e["at"])) == Some(name))
+        .collect();
+    (found, not)
+}
+
+#[test]
+fn an_inline_syscall_of_20_is_found() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let (found, not) = syscalls_of(&c, "sceKernelCallsInline20");
+        assert_eq!(not, Vec::<&Value>::new(), "{layout}");
+        assert_eq!(found.len(), 1, "{layout}");
+        assert_eq!(found[0]["paths"], 1, "{layout}");
+        assert_eq!(
+            found[0]["values"],
+            json!([{"nr": 20, "paths": 1}]),
+            "{layout}"
+        );
+        // The control: a number loaded from memory is load, about the mov.
+        let (load, _) = syscalls_of(&c, "sceKernelCallsInlineLoad");
+        assert_eq!(load[0]["values"], json!([]), "{layout}");
+        assert_eq!(load[0]["not_established"][0]["reason"], "load", "{layout}");
+        assert_eq!(
+            hex(&load[0]["not_established"][0]["about"]),
+            c.function_of("sceKernelCallsInlineLoad"),
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn a_stubs_own_syscall_is_not_listed() {
+    for (layout, ps5) in LAYOUTS {
+        let c = calls(ps5);
+        let (found, not) = syscalls_of(&c, "sceKernelCallsStub54");
+        assert_eq!((found.len(), not.len()), (0, 0), "{layout}");
+        // The control: the same shape at a start that is no stub is listed, rax a constant at or
+        // above 0x80000000: not a number (decision-28 point 6).
+        let (found, _) = syscalls_of(&c, "sceKernelCallsNotAStub");
+        assert_eq!(found.len(), 1, "{layout}");
+        assert_eq!(found[0]["values"], json!([]), "{layout}");
+        assert_eq!(
+            found[0]["not_established"][0]["reason"], "not-a-number",
+            "{layout}"
+        );
+        // No syscall of the image is listed at a stub's own address + 10.
+        let stubs: Vec<u64> = c.kernel["stubs"]["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| hex(&s["address"]) + 10)
+            .collect();
+        assert!(c.kernel["syscalls"]["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| !stubs.contains(&hex(&e["at"]))));
+    }
+}
+
+/// `test edi, edi; je 1f; mov eax, <a>; jmp 2f; 1: mov eax, <b>; 2: syscall; ret` at 0x1000.
+fn two_branches(a: u8, b: u8) -> atlas_probe::Module {
+    let code = vec![
+        0x85, 0xff, 0x74, 0x07, 0xb8, a, 0, 0, 0, 0xeb, 0x05, 0xb8, b, 0, 0, 0, 0x0f, 0x05, 0xc3,
+    ];
+    atlas_probe::Module {
+        segments: vec![atlas_probe::Segment {
+            vaddr: 0x1000,
+            memsz: code.len() as u64,
+            data: code,
+            executable: true,
+            writable: false,
+        }],
+        relocations: vec![],
+    }
+}
+
+fn inline(module: &atlas_probe::Module) -> (Vec<Value>, Vec<Value>) {
+    use atlas_measure::kernel::{sites, stubs::Start};
+    let starts = [Start {
+        address: 0x1000,
+        size: Some(0x13),
+        nids: vec![],
+    }];
+    sites::syscalls(
+        module,
+        &starts,
+        &std::collections::BTreeSet::new(),
+        &mut sites::Decoded::default(),
+    )
+}
+
+#[test]
+fn an_inline_syscall_after_a_branch_has_a_value_per_path() {
+    let (found, not) = inline(&two_branches(4, 20));
+    assert_eq!(not, Vec::<Value>::new());
+    assert_eq!(
+        found,
+        vec![json!({"at": "0x1010", "function": "0x1000", "paths": 2,
+                    "values": [{"nr": 4, "paths": 1}, {"nr": 20, "paths": 1}],
+                    "not_established": []})]
+    );
+    // The control: the same number on both branches is one value of two paths.
+    let (found, _) = inline(&two_branches(20, 20));
+    assert_eq!(found[0]["values"], json!([{"nr": 20, "paths": 2}]));
+}
