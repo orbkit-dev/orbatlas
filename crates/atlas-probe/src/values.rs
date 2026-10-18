@@ -34,10 +34,12 @@
 //! [`crate::patterns`], never an observation of a run: which way the code goes at a branch is the
 //! caller's choice of path, not something read here. [`walk`] chooses them: every path of a
 //! function's code to each of its `ret`s, and every path after a call site, converted by
-//! [`form`].
+//! [`form`]. The kernel interface scan (ATL-88 stage 3) reads every path from a function's entry to
+//! a call site ([`paths`]).
 
 pub mod compared;
 pub mod form;
+pub mod paths;
 pub mod returned;
 pub mod walk;
 
