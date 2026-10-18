@@ -637,10 +637,11 @@ impl Checker {
                 &here,
                 e,
                 &["at", "class", "function", "callee", "paths", "arguments"],
-                &[],
+                &["nids"],
             ) else {
                 continue;
             };
+            self.nids(&here, e);
             self.string_if(&here, e, "at", Shape::Address);
             self.string_if(&here, e, "function", Shape::Address);
             if !e["class"]
@@ -742,10 +743,11 @@ impl Checker {
                 &here,
                 e,
                 &["at", "function", "paths", "values", "not_established"],
-                &[],
+                &["nids"],
             ) else {
                 continue;
             };
+            self.nids(&here, e);
             self.string_if(&here, e, "at", Shape::Address);
             self.string_if(&here, e, "function", Shape::Address);
             let paths = self.site_paths(&here, e);

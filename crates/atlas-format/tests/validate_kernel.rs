@@ -261,8 +261,8 @@ fn stage_3_calls() -> Value {
     json!({
         "method": "m", "assumes": "a", "task": "ATL-88.23",
         "found": [
-            {"at": "0x2010", "class": "call", "function": "0x2000", "callee": callee("open"),
-             "paths": 1,
+            {"at": "0x2010", "class": "call", "function": "0x2000", "nids": ["AAAAAAAAAAA"],
+             "callee": callee("open"), "paths": 1,
              "arguments": [
                 {"position": 0, "reading": "string",
                  "values": [{"string": "/dev/tinydev0", "address": "0x8000", "paths": 1}],
@@ -478,6 +478,20 @@ fn a_position_out_of_order_or_above_5_is_refused() {
         &broken(|d| d["calls"]["found"][0]["arguments"] = json!([])),
         "empty-array",
         "calls.found[0].arguments",
+    );
+}
+
+#[test]
+fn a_functions_nids_out_of_order_are_refused() {
+    refused(
+        &broken(|d| d["calls"]["found"][0]["nids"] = json!(["ZZZZZZZZZZZ", "AAAAAAAAAAA"])),
+        "bad-order",
+        "calls.found[0].nids",
+    );
+    refused(
+        &broken(|d| d["syscalls"]["found"][0]["nids"] = json!([])),
+        "empty-array",
+        "syscalls.found[0].nids",
     );
 }
 

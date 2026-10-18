@@ -1,10 +1,12 @@
-# kernel-interfaces.json — the kernel summary (`orbatlas-kernel-summary/1`)
+# kernel-interfaces.json — the kernel summary (`orbatlas-kernel-summary/2`)
 
 `include/<tree>/kernel-interfaces.json` (`include/orbis/` for PS4, `include/prospero/` for PS5)
 lists the kernel interfaces that one platform's measured system libraries use. `atlas-cli generate`
-writes it beside the headers, together with two flat tables that hold the same rows:
-`kernel-syscalls.csv` and `kernel-ioctls.csv` (ATL-88 stage 1). `crates/atlas-generate/src/kernel_summary.rs`
-writes all three, and this page is their specification.
+writes it beside the headers, together with four flat tables that hold the same rows:
+`kernel-syscalls.csv` and `kernel-ioctls.csv` (ATL-88 stage 1), `kernel-devices.csv` and
+`kernel-sysctls.csv` (stage 3). `crates/atlas-generate/src/kernel_summary.rs` writes all five, and
+this page is their specification. The schema is `/2` since stage 3 (decision-28 point 8): its
+tables are added beside stage 1's and stage 2's, which keep their keys.
 
 The summary is built from fields that measured/ already records. Nothing is measured to make it.
 It reads every library directly in the newest root of the platform (`measured/ps4/` for PS4,
@@ -29,7 +31,7 @@ console measurement is laid over it, and the kernel record of every image of the
 
 ```json
 {
-  "schema": "orbatlas-kernel-summary/1",
+  "schema": "orbatlas-kernel-summary/2",
   "platform": "ps5",
   "firmware": "7.00",
   "libraries": ["libSceTiny", "libkernel"],
@@ -56,15 +58,22 @@ inputs twice gives the same bytes.
 
 | key | | |
 |---|---|---|
-| `schema` | string | `orbatlas-kernel-summary/1`. A change that is not additive gets a new number. |
+| `schema` | string | `orbatlas-kernel-summary/2`. A change that is not additive gets a new number. |
 | `platform` | string | `ps4` or `ps5` |
 | `firmware` | string | the firmware of the root that was read (`11.00`, `7.00`) |
 | `libraries` | array of strings | every library file read, sorted. This list is complete even where a library reaches nothing. |
 | `images_scanned` | integer, optional | how many distinct images' kernel records were read, the libraries' and those of `images/` (ATL-88 stage 2, [below](#images)); left out where no file holds one |
 | `syscalls` | array | one row per syscall number, sorted by `nr` |
 | `ioctls` | array | one row per ioctl command, sorted by the command's value |
+| `devices` | array, optional | the paths a watched call opens and the listed strings no call is seen to open, sorted by path ([below](#devices)) |
+| `sysctls` | object, optional | the sysctl MIBs and names the images give ([below](#sysctls)) |
+| `mmaps` | array, optional | the protections and flags given to `mmap` and `mprotect` ([below](#mmaps)) |
+| `named` | array, optional | the names given to functions that name an object ([below](#named-objects)) |
+| `not_read` | object, optional | what the stage 3 sections do not read, counted by reason ([below](#not-read)) |
 
-If a root holds no library file, the document still exists and all three arrays are empty.
+If a root holds no library file, the document still exists and its three arrays are empty. The
+five stage 3 keys are left out where they would be empty, so a root whose kernel records hold no
+stage 3 fact gives stage 2's document under `/2`.
 
 ### A syscall row
 
@@ -143,6 +152,81 @@ plus three more keys:
 | `offset` | integer | where the value was stored in the structure, in bytes |
 | `bits` | integer or null | how wide the store was, or null where it is not known |
 
+### Stage 3: the kernel records' calls, syscalls and strings
+
+ATL-88 stage 3 (decision-27, decision-28). Each kernel record (docs/measure.md, "What is passed
+at a watched call") holds what its image passes at each call of a watched function (`calls`), its
+inline syscalls (`syscalls`) and its `/dev/` strings with what refers to them (`strings`). The
+summary joins them over every record it reads, each image once. A function of an image is named
+by a **site reference**:
+
+| key | | |
+|---|---|---|
+| `image` | string | the image's file name, as its record names it |
+| `function` | string | the function's start, `0x` and lowercase hex |
+| `nids` | array of strings, optional | the NIDs of its exports, sorted; absent where it is no export |
+| `name` | string, optional | the name names/ declares for the first of `nids` it names |
+
+An inline syscall's number is listed under its syscall row's `images` with `how: inline`.
+
+#### Devices
+
+One row per path a watched call opens (position 0 of `open`, `_open`, `shm_open`, position 1 of
+`openat`, where that position is a string), and one per string of a record's `strings` (a `/dev/`
+path) that no watched call is seen to open: the gap shows.
+
+| key | | |
+|---|---|---|
+| `path` | string | the path |
+| `opened` | boolean | whether a watched call is seen to open it |
+| `via` | array of strings | the functions that open it, sorted |
+| `flags` | array of strings | the flags given with it (`open`'s position 1, `openat`'s 2), `0x` hex, by value |
+| `sites` | integer | how many sites open it |
+| `images` | array of strings | every image that opens it or holds it as a listed string, sorted |
+| `functions` | array | every function that opens it, as site references, sorted |
+
+An **ioctl row** gains, beside its stage 1 `uses`: `devices`, the paths an fd given with the
+command at a site was opened from (its position 0 the result of a watched open of the same image
+whose path is a string), and `images`, every function of an image that gives the command to ioctl
+at a site, as site references; each left out where empty. A command whose fd is of any other kind
+(passed in, loaded) joins no path. A command only an image's site gives is a row of its own, with
+no `uses`.
+
+#### Sysctls
+
+`sysctls.mibs`: one row per MIB an int-array value of `sysctl`'s position 0 gives (`mib`, its
+entries), sorted by the MIB; `sysctls.names`: one row per string `sysctlbyname` or
+`sysctlnametomib` is given (`name`, `via` the functions), sorted by name. Each with `sites` and
+`functions`.
+
+#### Mmaps
+
+One row per (`callee`, `prot`, `flags`): `mmap`'s positions 2 and 3, `mprotect`'s position 2.
+Each is the one value its position holds on every path of a site, `0x` hex, and is left out where
+the position holds none or several. With `sites` and `functions`; sorted by (`callee`, `prot`,
+`flags`).
+
+#### Named objects
+
+One row per (`callee`, `position`, `name`): the strings given to `sem_open`, `sem_unlink`,
+`shm_open` and `shm_unlink` at position 0, and every string an `any` row's position holds (the
+`sceKernel*` and `scePthread*` rows of the watched table). `nid` is the callee's NID. An `any` row
+has `declared`: `true` where names/ declares the function's parameters, and then only positions
+below their count are listed; `false` where it declares none, and all six are listed
+(decision-28 point 7). A row of a prototype has no `declared`. With `sites` and `functions`;
+sorted by (`callee`, `position`, `name`).
+
+#### Not read
+
+| key | | |
+|---|---|---|
+| `calls` | object | watched sites not read, by reason (`indirect-jump`, `too-many-paths`, `unreached`, `undecodable`, `no-function`): the sites decision-27 D7 and D8 refuse are counted here |
+| `positions` | object | positions of the sites read that are not established, by reason, each (site, position, reason) once |
+| `syscalls` | object | inline syscalls not read, by reason |
+| `numbers` | object | syscall numbers not established, by reason |
+
+Each a map of reason → count, sorted by reason.
+
 ## The CSVs
 
 The CSVs hold the same rows in the same order as the JSON, flattened. Each file starts with a
@@ -164,6 +248,25 @@ ps5,7.00,54,libkernel,BBBBBBBBBBB,,stub
 ```
 platform,firmware,command,direction,size,group,group_char,number,library,nid,name,position,offset,bits
 ps5,7.00,0xc0084401,in_out,8,0x44,D,1,libSceTiny,AAAAAAAAAAA,sceTinyIoctl,1,0,32
+```
+
+`kernel-devices.csv` has one row for each (path, function) pair, and for a path no function
+opens, one for each image that holds it. Its `via` and `flags` fields join their values with `;`,
+its `nid` field a function's NIDs:
+
+```
+platform,firmware,path,opened,via,flags,sites,image,function,nid,name
+ps5,7.00,/dev/tinydev0,true,open,0x2,1,libSceTiny.sprx,0x2000,AAAAAAAAAAA,sceTinyOpen
+ps5,7.00,/dev/tinydev1,false,,,0,libSceTiny.sprx,,,
+```
+
+`kernel-sysctls.csv` has one row for each (MIB, function) pair, then one for each (name,
+function) pair. A MIB is written with its entries joined by `.`:
+
+```
+platform,firmware,kind,sysctl,via,sites,image,function,nid,name
+ps5,7.00,mib,1.14,sysctl,1,libSceTiny.sprx,0x2000,AAAAAAAAAAA,
+ps5,7.00,name,kern.tinyname,sysctlbyname,1,libSceTiny.sprx,0x2040,AAAAAAAAAAA,
 ```
 
 ## On the site

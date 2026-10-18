@@ -36,11 +36,11 @@ taken from. On the site, a PS5 function's availability calls the row "ps4libdoc'
 
 ## The kernel summary
 
-`generate` also writes three files into each tree, beside `availability.json`. They say which
+`generate` also writes five files into each tree, beside `availability.json`. They say which
 kernel interfaces the platform's measured libraries use. The summary records numbers only. It
 never says what a number or a command does.
 [kernel-summary-schema.md](../kernel-summary-schema.md) specifies the files
-(`orbatlas-kernel-summary/1`).
+(`orbatlas-kernel-summary/2`).
 
 - `kernel-interfaces.json` lists each syscall number with every measured function that reaches
   it, and how the library file says it does (`run`, `stub_call`, `stub`, `gate_arm`). It also
@@ -50,6 +50,12 @@ never says what a number or a command does.
 - `kernel-syscalls.csv` holds the same syscall rows, flattened: one row for each number and
   function.
 - `kernel-ioctls.csv` holds the same ioctl rows, flattened: one row for each command and use.
+- From the kernel records' stage 3 sections (what each image passes at a call of a watched
+  function, docs/measure.md), the JSON also lists the device paths opened and the `/dev/` strings
+  no call is seen to open, each ioctl command with the paths its fd was opened from, the sysctl
+  MIBs and names, mmap's protections and flags, the names given to named objects, and what is not
+  read, counted by reason. `kernel-devices.csv` and `kernel-sysctls.csv` hold the device and
+  sysctl rows, flattened.
 
 Each tree's summary is read from its own platform's newest root only. The files are always
 written, and where a root has no library file their lists are empty. `--check` holds them the

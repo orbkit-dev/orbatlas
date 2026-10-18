@@ -11,18 +11,23 @@
 //! A function's name is the one names/ gives its NID (measurement vs choice), nothing else.
 //! docs/kernel-summary-schema.md is the specification.
 
+mod calls;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The schema the JSON names, which a consumer refers to.
-pub const SCHEMA: &str = "orbatlas-kernel-summary/1";
+/// The schema the JSON names, which a consumer refers to: `/2` since stage 3's tables
+/// (decision-28 point 8).
+pub const SCHEMA: &str = "orbatlas-kernel-summary/2";
 
 /// The files beside a platform's headers.
 pub const JSON_FILE: &str = "kernel-interfaces.json";
 pub const SYSCALLS_CSV: &str = "kernel-syscalls.csv";
 pub const IOCTLS_CSV: &str = "kernel-ioctls.csv";
+pub const DEVICES_CSV: &str = "kernel-devices.csv";
+pub const SYSCTLS_CSV: &str = "kernel-sysctls.csv";
 
 /// How a measured function reaches a syscall number, as the field it is read from names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -156,6 +161,125 @@ pub struct IoctlRow {
     pub number: u32,
     /// Sorted by (library, nid, position, offset).
     pub uses: Vec<IoctlUse>,
+    /// The paths an fd given with the command at a site was opened from, by a watched open of the
+    /// same image (ATL-88 stage 3), sorted; absent where none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<String>,
+    /// Every function of an image whose kernel record gives the command to ioctl at a site (ATL-88
+    /// stage 3), sorted; absent where none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<SiteRef>,
+}
+
+/// A function of an image, by the image's file name, its start and its exports (ATL-88 stage 3).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct SiteRef {
+    pub image: String,
+    /// Its start: `0x` and lowercase hex.
+    pub function: String,
+    /// The NIDs its exports have, sorted; absent where it is no export.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nids: Vec<String>,
+    /// The name names/ declares for the first of `nids` that it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A path a watched open is given, or a listed string no watched call is seen to open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceRow {
+    pub path: String,
+    /// Whether a watched call is seen to open it.
+    pub opened: bool,
+    /// The functions that open it (`open`, `_open`, `openat`, `shm_open`), sorted.
+    pub via: Vec<String>,
+    /// The flags given with it, `0x` hex, by value.
+    pub flags: Vec<String>,
+    /// How many sites open it.
+    pub sites: u64,
+    /// Every image that opens it or holds it as a listed string, sorted.
+    pub images: Vec<String>,
+    /// Every function that opens it, sorted.
+    pub functions: Vec<SiteRef>,
+}
+
+/// A sysctl MIB given to `sysctl`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MibRow {
+    pub mib: Vec<u64>,
+    pub sites: u64,
+    pub functions: Vec<SiteRef>,
+}
+
+/// A sysctl name given to `sysctlbyname` or `sysctlnametomib`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysctlNameRow {
+    pub name: String,
+    pub via: Vec<String>,
+    pub sites: u64,
+    pub functions: Vec<SiteRef>,
+}
+
+/// The sysctls the images name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sysctls {
+    /// Sorted by the MIB.
+    pub mibs: Vec<MibRow>,
+    /// Sorted by the name.
+    pub names: Vec<SysctlNameRow>,
+}
+
+/// A protection, and for mmap the flags, given to `mmap` or `mprotect`: each the one value its
+/// position holds on every path of a site, absent where it holds none or several.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MmapRow {
+    pub callee: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<String>,
+    pub sites: u64,
+    pub functions: Vec<SiteRef>,
+}
+
+/// A name given to a function that names an object: `sem_open`, `sem_unlink`, `shm_open`,
+/// `shm_unlink` at their name, and every string an `any` row's position holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedRow {
+    pub name: String,
+    /// The function given it, and its NID.
+    pub callee: String,
+    pub nid: String,
+    pub position: u64,
+    /// For an `any` row: whether names/ declares the function's parameters (only positions below
+    /// their count are listed then; all six where it does not, decision-28 point 7). Absent for a
+    /// row of a prototype.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<bool>,
+    pub sites: u64,
+    pub functions: Vec<SiteRef>,
+}
+
+/// What the stage 3 sections do not read, counted by reason.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotRead {
+    /// Watched sites not read (`calls.not_read`).
+    pub calls: BTreeMap<String, u64>,
+    /// Positions of the sites read not established, each (site, position, reason) once.
+    pub positions: BTreeMap<String, u64>,
+    /// Inline syscalls not read (`syscalls.not_read`).
+    pub syscalls: BTreeMap<String, u64>,
+    /// Syscall numbers not established, each (syscall, reason) once.
+    pub numbers: BTreeMap<String, u64>,
+}
+
+impl NotRead {
+    fn is_empty(&self) -> bool {
+        self.calls.is_empty()
+            && self.positions.is_empty()
+            && self.syscalls.is_empty()
+            && self.numbers.is_empty()
+    }
 }
 
 /// One platform's summary.
@@ -177,6 +301,19 @@ pub struct Summary {
     pub syscalls: Vec<SyscallRow>,
     /// Sorted by the command's value.
     pub ioctls: Vec<IoctlRow>,
+    /// The paths opened and the listed strings, sorted by path (ATL-88 stage 3); absent where none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<DeviceRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sysctls: Option<Sysctls>,
+    /// Sorted by (callee, prot, flags).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mmaps: Vec<MmapRow>,
+    /// Sorted by (callee, position, name).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub named: Vec<NamedRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_read: Option<NotRead>,
 }
 
 impl Summary {
@@ -264,6 +401,8 @@ fn command_row(command: &str) -> Option<(u64, IoctlRow)> {
             group_char: (0x21..=0x7e).contains(&group).then_some(group as char),
             number: u32::from(d.number),
             uses: Vec::new(),
+            devices: Vec::new(),
+            images: Vec::new(),
         },
     ))
 }
@@ -324,7 +463,15 @@ pub fn summary(
             }
         }
     }
-    let (images_scanned, mut by_image) = image_reach(files, images);
+    let records = records(files, images);
+    let (images_scanned, mut by_image) = image_reach(&records);
+    let joined = calls::join(records.values().copied());
+    for (value, (row, _, _)) in &joined.ioctls {
+        ioctls
+            .entry(*value)
+            .or_insert_with(|| (row.clone(), BTreeSet::new()));
+    }
+    let mut stage_3 = joined.ioctls;
     for nr in by_image.keys() {
         syscalls.entry(*nr).or_default();
     }
@@ -357,8 +504,17 @@ pub fn summary(
             })
             .collect(),
         ioctls: ioctls
-            .into_values()
-            .map(|(row, uses)| IoctlRow {
+            .into_iter()
+            .map(|(value, (row, uses))| {
+                let (devices, images) = stage_3
+                    .remove(&value)
+                    .map(|(_, d, i)| (d.into_iter().collect(), i.into_iter().collect()))
+                    .unwrap_or_default();
+                (row, uses, devices, images)
+            })
+            .map(|(row, uses, devices, images)| IoctlRow {
+                devices,
+                images,
                 uses: uses
                     .into_iter()
                     .map(|(library, nid, position, offset, bits)| IoctlUse {
@@ -375,21 +531,21 @@ pub fn summary(
                 ..row
             })
             .collect(),
+        devices: joined.devices,
+        sysctls: joined.sysctls,
+        mmaps: joined.mmaps,
+        named: joined.named,
+        not_read: joined.not_read,
     };
     named(s, names)
 }
 
 /// The kernel records of `files` (each library's document) and of `images` (the record of each
-/// image no library reads), each image once by the file name and the sha256 its record names: how
-/// many there are (`None` where no file holds one), and every number each reaches, by number
-/// (section 3.3 of the plan, steps 1-4): a stub of the image, a stub call in it, and an import
-/// called, jumped to or called through its slot whose NID another image exports as a stub, the
-/// stub's number through that image. A NID exported as a stub with two numbers is listed with both,
-/// each a conflict.
-fn image_reach(
-    files: &[(String, Value)],
-    images: &[Value],
-) -> (Option<u64>, BTreeMap<u64, BTreeSet<ImageReach>>) {
+/// image no library reads), each image once by the file name and the sha256 its record names.
+fn records<'v>(
+    files: &'v [(String, Value)],
+    images: &'v [Value],
+) -> BTreeMap<(String, String), &'v Value> {
     let mut records: BTreeMap<(String, String), &Value> = BTreeMap::new();
     // The image the record was read from, which for a library measured from another of its images
     // is that image, not the one its document names.
@@ -403,12 +559,24 @@ fn image_reach(
             .entry((name.to_string(), sha.to_string()))
             .or_insert(kernel);
     }
+    records
+}
+
+/// The kernel records `records`, each image's once: how many there are (`None` where there is
+/// none), and every number each reaches, by number (section 3.3 of the plan, steps 1-4): a stub of
+/// the image, a stub call in it, and an import called, jumped to or called through its slot whose
+/// NID another image exports as a stub, the stub's number through that image; and (stage 3) an
+/// inline syscall's. A NID exported as a stub with two numbers is listed with both, each a
+/// conflict.
+fn image_reach(
+    records: &BTreeMap<(String, String), &Value>,
+) -> (Option<u64>, BTreeMap<u64, BTreeSet<ImageReach>>) {
     if records.is_empty() {
         return (None, BTreeMap::new());
     }
     // Step 1: each NID a stub of which image, with which number.
     let mut stubbed: BTreeMap<&str, BTreeSet<(u64, &str)>> = BTreeMap::new();
-    for ((image, _), k) in &records {
+    for ((image, _), k) in records {
         for s in each(&k["stubs"]["found"]) {
             let Some(nr) = number(&s["nr"]) else { continue };
             for n in each(&s["nids"]).filter_map(Value::as_str) {
@@ -425,7 +593,7 @@ fn image_reach(
     let mut add = |nr: u64, r: ImageReach| {
         out.entry(nr).or_default().insert(r);
     };
-    for ((image, _), k) in &records {
+    for ((image, _), k) in records {
         let reach = |how, via: Option<&str>, from: Option<&str>| ImageReach {
             image: image.clone(),
             how,
@@ -483,10 +651,70 @@ pub fn named(mut s: Summary, names: &BTreeMap<String, String>) -> Summary {
     for r in &mut s.syscalls {
         r.reached_by.iter_mut().for_each(|x| name(&mut x.function));
     }
+    let site = |f: &mut SiteRef| f.name = f.nids.iter().find_map(|n| names.get(n)).cloned();
     for r in &mut s.ioctls {
         r.uses.iter_mut().for_each(|u| name(&mut u.function));
+        r.images.iter_mut().for_each(site);
+    }
+    for r in &mut s.devices {
+        r.functions.iter_mut().for_each(site);
+    }
+    if let Some(x) = &mut s.sysctls {
+        x.mibs
+            .iter_mut()
+            .flat_map(|r| r.functions.iter_mut())
+            .for_each(site);
+        x.names
+            .iter_mut()
+            .flat_map(|r| r.functions.iter_mut())
+            .for_each(site);
+    }
+    for r in &mut s.mmaps {
+        r.functions.iter_mut().for_each(site);
+    }
+    for r in &mut s.named {
+        r.functions.iter_mut().for_each(site);
     }
     s
+}
+
+/// `s` with each `any` row's names cut to the positions names/ declares parameters for (`params`:
+/// NID → how many the function's names entry declares), every row of a function names/ declares
+/// none of marked so (decision-28 point 7). The rows of a prototype are as they are.
+pub fn declared(mut s: Summary, params: &BTreeMap<String, usize>) -> Summary {
+    s.named.retain_mut(|r| {
+        if r.declared.is_none() {
+            return true;
+        }
+        match params.get(&r.nid) {
+            Some(n) => {
+                r.declared = Some(true);
+                r.position < *n as u64
+            }
+            None => {
+                r.declared = Some(false);
+                true
+            }
+        }
+    });
+    s
+}
+
+/// How many parameters names/ declares for each function that has a `params` list, by NID.
+pub fn params_of<'n>(
+    names: impl Into<crate::names_dir::NamesDir<'n>>,
+) -> Result<BTreeMap<String, usize>, String> {
+    let names = names.into();
+    let mut out = BTreeMap::new();
+    for library in crate::generate::libraries(names) {
+        let doc = crate::progress::names_of(names, &library)?;
+        for e in each(doc.get("functions").unwrap_or(&Value::Null)) {
+            if let (Some(f), Some(p)) = (e["function"].as_str(), e["params"].as_array()) {
+                out.insert(atlas_shared::nid(f), p.len());
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Every function names/ declares, by NID: each library's names file's `function`s (and those a
@@ -541,7 +769,11 @@ pub fn named_files<'n>(
     s: Summary,
     names: impl Into<crate::names_dir::NamesDir<'n>>,
 ) -> Result<BTreeMap<String, String>, String> {
-    Ok(files(&named(s, &names_of(names)?)))
+    let names = names.into();
+    Ok(files(&declared(
+        named(s, &names_of(names)?),
+        &params_of(names)?,
+    )))
 }
 
 /// The three files of `s`, by file name.
@@ -550,6 +782,8 @@ pub fn files(s: &Summary) -> BTreeMap<String, String> {
         (JSON_FILE.to_string(), render_json(s)),
         (SYSCALLS_CSV.to_string(), render_syscalls_csv(s)),
         (IOCTLS_CSV.to_string(), render_ioctls_csv(s)),
+        (DEVICES_CSV.to_string(), render_devices_csv(s)),
+        (SYSCTLS_CSV.to_string(), render_sysctls_csv(s)),
     ])
 }
 
@@ -619,6 +853,93 @@ pub fn render_ioctls_csv(s: &Summary) -> String {
                 u.offset.to_string(),
                 u.bits.map(|b| b.to_string()).unwrap_or_default(),
             ]));
+        }
+    }
+    out
+}
+
+/// A function's fields of a CSV row: image, function, its NIDs joined with `;`, name.
+fn site_fields(f: &SiteRef) -> [String; 4] {
+    [
+        f.image.clone(),
+        f.function.clone(),
+        f.nids.join(";"),
+        f.name.clone().unwrap_or_default(),
+    ]
+}
+
+/// `kernel-devices.csv`: a header, then one row per (path, function) in the summary's order, and
+/// for a path no function opens, one per image that holds it.
+pub fn render_devices_csv(s: &Summary) -> String {
+    let mut out =
+        String::from("platform,firmware,path,opened,via,flags,sites,image,function,nid,name\n");
+    for r in &s.devices {
+        let head = [
+            s.platform.clone(),
+            s.firmware.clone(),
+            r.path.clone(),
+            r.opened.to_string(),
+            r.via.join(";"),
+            r.flags.join(";"),
+            r.sites.to_string(),
+        ];
+        if r.functions.is_empty() {
+            for image in &r.images {
+                let mut row = head.to_vec();
+                row.extend([image.clone(), String::new(), String::new(), String::new()]);
+                out.push_str(&line(&row));
+            }
+        }
+        for f in &r.functions {
+            let mut row = head.to_vec();
+            row.extend(site_fields(f));
+            out.push_str(&line(&row));
+        }
+    }
+    out
+}
+
+/// `kernel-sysctls.csv`: a header, then one row per (MIB, function) and per (name, function), the
+/// MIBs first, in the summary's order. A MIB is written with its entries joined by `.`.
+pub fn render_sysctls_csv(s: &Summary) -> String {
+    let mut out = String::from("platform,firmware,kind,sysctl,via,sites,image,function,nid,name\n");
+    let Some(x) = &s.sysctls else {
+        return out;
+    };
+    let mib = |m: &[u64]| m.iter().map(u64::to_string).collect::<Vec<_>>().join(".");
+    let rows = x
+        .mibs
+        .iter()
+        .map(|r| {
+            (
+                "mib",
+                mib(&r.mib),
+                "sysctl".to_string(),
+                r.sites,
+                &r.functions,
+            )
+        })
+        .chain(x.names.iter().map(|r| {
+            (
+                "name",
+                r.name.clone(),
+                r.via.join(";"),
+                r.sites,
+                &r.functions,
+            )
+        }));
+    for (kind, sysctl, via, sites, functions) in rows {
+        for f in functions {
+            let mut row = vec![
+                s.platform.clone(),
+                s.firmware.clone(),
+                kind.to_string(),
+                sysctl.clone(),
+                via.clone(),
+                sites.to_string(),
+            ];
+            row.extend(site_fields(f));
+            out.push_str(&line(&row));
         }
     }
     out

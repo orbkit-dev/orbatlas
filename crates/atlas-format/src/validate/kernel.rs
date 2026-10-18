@@ -126,7 +126,7 @@ impl Checker {
     }
 
     /// `nids`, where present: a non-empty list of NIDs, sorted, each once.
-    fn nids(&mut self, at: &str, e: &Map<String, Value>) {
+    pub(super) fn nids(&mut self, at: &str, e: &Map<String, Value>) {
         let Some(v) = e.get("nids") else { return };
         let base = join(at, "nids");
         let Some(list) = self.array(&base, Some(v), true) else {

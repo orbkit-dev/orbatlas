@@ -206,6 +206,24 @@ pub fn record(
         stubs_found.iter().map(|s| s.address).collect();
     let (syscalls, syscalls_not_read) =
         sites::syscalls(module, &starts, &stub_starts, &mut decoded);
+    // A site's and a syscall's function named by its exports, where it has any.
+    let nids_at: std::collections::BTreeMap<String, &Vec<String>> = starts
+        .iter()
+        .filter(|s| !s.nids.is_empty())
+        .map(|s| (hex(s.address), &s.nids))
+        .collect();
+    let named = |list: Vec<Value>| -> Vec<Value> {
+        list.into_iter()
+            .map(|mut e| {
+                let n = e["function"].as_str().and_then(|f| nids_at.get(f));
+                if let (Some(n), Some(o)) = (n, e.as_object_mut()) {
+                    o.insert("nids".into(), json!(n));
+                }
+                e
+            })
+            .collect()
+    };
+    let (calls, syscalls) = (named(calls), named(syscalls));
     let found: Vec<Value> = stubs_found
         .into_iter()
         .map(|s| {

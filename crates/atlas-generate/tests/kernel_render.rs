@@ -35,7 +35,7 @@ fn example(name: &str, extra: bool) -> Summary {
 }
 
 const JSON: &str = r#"{
-  "schema": "orbatlas-kernel-summary/1",
+  "schema": "orbatlas-kernel-summary/2",
   "platform": "ps5",
   "firmware": "7.00",
   "libraries": [

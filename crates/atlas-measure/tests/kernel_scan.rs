@@ -355,6 +355,12 @@ fn open_of_a_literal_reads_the_path_and_the_flags() {
         let c = calls(ps5);
         let s = c.site("sceKernelCallsOpenLiteral", "open");
         assert_eq!(s["paths"], 1, "{layout}");
+        // The function is named by its export.
+        assert_eq!(
+            s["nids"],
+            json!([nid("sceKernelCallsOpenLiteral")]),
+            "{layout}"
+        );
         assert_eq!(s["class"], "call", "{layout}");
         assert_eq!(string(s, 0).as_deref(), Some("/dev/tinydev0"), "{layout}");
         assert_eq!(integer(s, 1), Some(("0x2".into(), 32)), "{layout}");

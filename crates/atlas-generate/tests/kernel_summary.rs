@@ -260,7 +260,7 @@ fn the_worked_example_gives_the_documented_document() {
     let names = BTreeMap::from([(A.to_string(), "sceTinyIoctl".to_string())]);
     let s = summary("ps5", "7.00", &files, &[], &names);
     let want = json!({
-      "schema": "orbatlas-kernel-summary/1", "platform": "ps5", "firmware": "7.00",
+      "schema": "orbatlas-kernel-summary/2", "platform": "ps5", "firmware": "7.00",
       "libraries": ["libSceTiny", "libkernel"],
       "syscalls": [{"nr": 54, "reached_by": [
           {"library": "libSceTiny", "nid": A, "name": "sceTinyIoctl", "how": ["run", "stub_call"]},
@@ -308,7 +308,7 @@ fn kernel_files(measured: &std::path::Path, names: &std::path::Path) -> BTreeMap
 }
 
 #[test]
-fn every_tree_has_the_three_files_of_its_own_root() {
+fn every_tree_has_the_five_files_of_its_own_root() {
     let d = support::Scratch::new("kernel-files");
     let name = "sceTinyIoctl";
     let nid = atlas_shared::nid(name);
@@ -333,9 +333,11 @@ fn every_tree_has_the_three_files_of_its_own_root() {
         assert_eq!(
             keys,
             [
+                kernel_summary::DEVICES_CSV,
                 kernel_summary::JSON_FILE,
                 kernel_summary::IOCTLS_CSV,
-                kernel_summary::SYSCALLS_CSV
+                kernel_summary::SYSCALLS_CSV,
+                kernel_summary::SYSCTLS_CSV,
             ]
         );
     }
@@ -371,7 +373,7 @@ fn every_tree_has_the_three_files_of_its_own_root() {
     let empty = support::Scratch::new("kernel-files-empty");
     std::fs::create_dir_all(empty.join("measured/ps4")).expect("mkdir");
     let files = kernel_files(&empty.join("measured/ps4"), &empty.join("names"));
-    assert_eq!(files.len(), 3);
+    assert_eq!(files.len(), 5);
     let s = read(&files);
     assert!(s.libraries.is_empty() && s.syscalls.is_empty() && s.ioctls.is_empty());
     assert_eq!(
@@ -758,7 +760,7 @@ fn no_kernel_file_keeps_stage_ones_json_byte_for_byte() {
     assert!(!text.contains("images"), "{text}");
     assert_eq!(
         text,
-        "{\n  \"schema\": \"orbatlas-kernel-summary/1\",\n  \"platform\": \"ps5\",\n  \"firmware\": \"7.00\",\n  \"libraries\": [\n    \"libSceTiny\"\n  ],\n  \"syscalls\": [\n    {\n      \"nr\": 54,\n      \"reached_by\": [\n        {\n          \"library\": \"libSceTiny\",\n          \"nid\": \"AAAAAAAAAAA\",\n          \"how\": [\n            \"run\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"ioctls\": []\n}\n"
+        "{\n  \"schema\": \"orbatlas-kernel-summary/2\",\n  \"platform\": \"ps5\",\n  \"firmware\": \"7.00\",\n  \"libraries\": [\n    \"libSceTiny\"\n  ],\n  \"syscalls\": [\n    {\n      \"nr\": 54,\n      \"reached_by\": [\n        {\n          \"library\": \"libSceTiny\",\n          \"nid\": \"AAAAAAAAAAA\",\n          \"how\": [\n            \"run\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"ioctls\": []\n}\n"
     );
     // Control: with a kernel record the document says how many images it read, and reads back.
     let s = of(&[
@@ -953,4 +955,438 @@ fn the_summary_of_a_root_reads_its_images() {
     );
     // The image's file is no library's.
     assert_eq!(s.libraries, ["libSceTiny"]);
+}
+
+// --- stage 3 (ATL-88.26, the plan's K3j) ---------------------------------------------------------
+
+/// A watched site of `callee` in the function at `function`, its positions' values.
+fn site(at: &str, function: &str, callee: &str, arguments: Value) -> Value {
+    json!({"at": at, "class": "call", "function": function, "nids": [A],
+           "callee": {"name": callee, "nid": atlas_shared::nid(callee), "library": "libkernel"},
+           "paths": 1, "arguments": arguments})
+}
+
+fn string_at(position: u64, text: &str) -> Value {
+    json!({"position": position, "reading": "string",
+           "values": [{"string": text, "address": "0x8000", "paths": 1}], "not_established": []})
+}
+
+fn integer_at(position: u64, value: &str) -> Value {
+    json!({"position": position, "reading": "integer",
+           "values": [{"value": value, "bits": 32, "paths": 1}], "not_established": []})
+}
+
+fn reason_at(position: u64, reading: &str, reason: &str) -> Value {
+    json!({"position": position, "reading": reading, "values": [],
+           "not_established": [{"reason": reason, "paths": 1}]})
+}
+
+/// An image's kernel record of stage 2's empty sections and these stage 3 ones.
+fn stage_3(
+    image: &str,
+    found: Vec<Value>,
+    not_read: Vec<Value>,
+    syscalls: Vec<Value>,
+    strings: Vec<Value>,
+) -> Value {
+    json!({
+        "image": image, "sha256": format!("{:0>64}", image.len()),
+        "stubs": {"found": []}, "stub_calls": {"functions": [], "not_read": []},
+        "imports": {"found": []},
+        "calls": {"found": found, "not_read": not_read},
+        "syscalls": {"found": syscalls, "not_read": []},
+        "strings": {"prefixes": ["/dev/"], "found": strings},
+    })
+}
+
+fn of_images(images: &[Value]) -> Summary {
+    summary("ps5", "7.00", &[], images, &BTreeMap::new())
+}
+
+/// `open("/dev/tinydev0", 2)` at 0x2010, then `ioctl(fd, 0xc0084401)` at 0x2030 on its result.
+fn open_then_ioctl(fd: Value) -> Vec<Value> {
+    vec![
+        site(
+            "0x2010",
+            "0x2000",
+            "open",
+            json!([string_at(0, "/dev/tinydev0"), integer_at(1, "0x2")]),
+        ),
+        site(
+            "0x2030",
+            "0x2000",
+            "ioctl",
+            json!([
+            {"position": 0, "reading": "from-call", "values": [fd], "not_established": []},
+            {"position": 1, "reading": "ioctl-command",
+             "values": [{"value": "0xc0084401", "bits": 32, "paths": 1,
+                         "decoded": {"direction": "in_out", "size": 8, "group": "0x44", "number": 1}}],
+             "not_established": []}]),
+        ),
+    ]
+}
+
+#[test]
+fn an_inline_syscall_reaches_its_number_through_the_image() {
+    let k = stage_3(
+        "libSceTiny.sprx",
+        vec![],
+        vec![],
+        vec![json!({"at": "0x5010", "function": "0x5000", "paths": 1,
+               "values": [{"nr": 20, "paths": 1}], "not_established": []})],
+        vec![],
+    );
+    let s = of_images(&[k]);
+    let row = s.syscalls.iter().find(|r| r.nr == 20).expect("20 listed");
+    assert_eq!(row.images[0].how, kernel_summary::ImageHow::Inline);
+    assert_eq!(row.images[0].image, "libSceTiny.sprx");
+    // The control: a syscall whose number is not established adds no number.
+    let k = stage_3(
+        "libSceTiny.sprx",
+        vec![],
+        vec![],
+        vec![
+            json!({"at": "0x5010", "function": "0x5000", "paths": 1, "values": [],
+               "not_established": [{"reason": "load", "about": "0x5008", "paths": 1}]}),
+        ],
+        vec![],
+    );
+    let s = of_images(&[k]);
+    assert!(s.syscalls.is_empty());
+    assert_eq!(s.not_read.expect("counted").numbers["load"], 1);
+}
+
+#[test]
+fn an_opened_path_is_a_device_with_its_flags() {
+    let k = stage_3(
+        "libSceTiny.sprx",
+        open_then_ioctl(json!({"value": "0x3", "bits": 32, "paths": 1})),
+        vec![],
+        vec![],
+        vec![],
+    );
+    let s = of_images(&[k]);
+    assert_eq!(s.devices.len(), 1);
+    let d = &s.devices[0];
+    assert_eq!(
+        (d.path.as_str(), d.opened, d.sites),
+        ("/dev/tinydev0", true, 1)
+    );
+    assert_eq!(d.via, vec!["open"]);
+    assert_eq!(d.flags, vec!["0x2"]);
+    assert_eq!(d.images, vec!["libSceTiny.sprx"]);
+    assert_eq!(d.functions[0].function, "0x2000");
+    assert_eq!(d.functions[0].nids, vec![A]);
+    // Named through names/ by its export's NID.
+    let names = BTreeMap::from([(A.to_string(), "sceTinyOpen".to_string())]);
+    let s = kernel_summary::named(s, &names);
+    assert_eq!(
+        s.devices[0].functions[0].name.as_deref(),
+        Some("sceTinyOpen")
+    );
+    // The control: a path not established opens no device.
+    let k = stage_3(
+        "libSceTiny.sprx",
+        vec![site(
+            "0x2010",
+            "0x2000",
+            "open",
+            json!([reason_at(0, "string", "entry"), integer_at(1, "0x2")]),
+        )],
+        vec![],
+        vec![],
+        vec![],
+    );
+    assert!(of_images(&[k]).devices.is_empty());
+}
+
+#[test]
+fn a_dev_string_no_call_opens_is_listed_as_not_opened() {
+    let listed = vec![
+        json!({"address": "0x8040", "text": "/dev/tinydev1", "refs": [{"at": "0x9010", "kind": "data"}]}),
+    ];
+    let s = of_images(&[stage_3(
+        "libSceTiny.sprx",
+        vec![],
+        vec![],
+        vec![],
+        listed.clone(),
+    )]);
+    let d = &s.devices[0];
+    assert_eq!(
+        (d.path.as_str(), d.opened, d.sites),
+        ("/dev/tinydev1", false, 0)
+    );
+    assert_eq!(d.images, vec!["libSceTiny.sprx"]);
+    // The control: the same path opened is opened.
+    let opened = vec![site(
+        "0x2010",
+        "0x2000",
+        "open",
+        json!([string_at(0, "/dev/tinydev1"), integer_at(1, "0x2")]),
+    )];
+    let s = of_images(&[stage_3("libSceTiny.sprx", opened, vec![], vec![], listed)]);
+    assert_eq!(s.devices.len(), 1);
+    assert!(s.devices[0].opened);
+}
+
+#[test]
+fn an_ioctl_on_an_opens_fd_is_joined_to_that_path() {
+    let fd = json!({"from_call": {"at": "0x2010", "nid": atlas_shared::nid("open"), "name": "open"}, "paths": 1});
+    let s = of_images(&[stage_3(
+        "libSceTiny.sprx",
+        open_then_ioctl(fd),
+        vec![],
+        vec![],
+        vec![],
+    )]);
+    let row = s
+        .ioctls
+        .iter()
+        .find(|r| r.command == "0xc0084401")
+        .expect("the command");
+    assert_eq!(row.devices, vec!["/dev/tinydev0"]);
+    assert_eq!(row.images[0].image, "libSceTiny.sprx");
+    assert_eq!(row.direction, "in_out");
+    // The control: an fd passed in joins no path, but the command is listed.
+    let k = stage_3(
+        "libSceTiny.sprx",
+        open_then_ioctl(json!({"value": "0x3", "bits": 32, "paths": 1})),
+        vec![],
+        vec![],
+        vec![],
+    );
+    let s = of_images(&[k]);
+    let row = s
+        .ioctls
+        .iter()
+        .find(|r| r.command == "0xc0084401")
+        .expect("the command");
+    assert!(row.devices.is_empty());
+    assert_eq!(row.images.len(), 1);
+}
+
+#[test]
+fn a_mib_and_a_name_are_listed_with_their_images() {
+    let found = vec![
+        site(
+            "0x2010",
+            "0x2000",
+            "sysctl",
+            json!([
+            {"position": 0, "reading": "int-array",
+             "values": [{"array": [1, 14], "width": 32, "where": "stack", "paths": 1}], "not_established": []},
+            integer_at(1, "0x2")]),
+        ),
+        site(
+            "0x2050",
+            "0x2040",
+            "sysctlbyname",
+            json!([string_at(0, "kern.tinyname")]),
+        ),
+    ];
+    let s = of_images(&[stage_3("libSceTiny.sprx", found, vec![], vec![], vec![])]);
+    let x = s.sysctls.expect("sysctls");
+    assert_eq!(x.mibs[0].mib, vec![1, 14]);
+    assert_eq!(x.mibs[0].functions[0].image, "libSceTiny.sprx");
+    assert_eq!(x.names[0].name, "kern.tinyname");
+    assert_eq!(x.names[0].via, vec!["sysctlbyname"]);
+    // The control: a MIB not established names no sysctl.
+    let found = vec![site(
+        "0x2010",
+        "0x2000",
+        "sysctl",
+        json!([
+            reason_at(0, "int-array", "count-not-constant"),
+            integer_at(1, "0x2")
+        ]),
+    )];
+    assert!(
+        of_images(&[stage_3("libSceTiny.sprx", found, vec![], vec![], vec![])])
+            .sysctls
+            .is_none()
+    );
+}
+
+#[test]
+fn mmap_prot_and_flags_pairs_are_listed() {
+    let mmap = |flags: Value| {
+        site(
+            "0x2010",
+            "0x2000",
+            "mmap",
+            json!([integer_at(2, "0x3"), flags]),
+        )
+    };
+    let s = of_images(&[stage_3(
+        "libSceTiny.sprx",
+        vec![mmap(integer_at(3, "0x1002"))],
+        vec![],
+        vec![],
+        vec![],
+    )]);
+    assert_eq!(s.mmaps.len(), 1);
+    assert_eq!(
+        (s.mmaps[0].prot.as_deref(), s.mmaps[0].flags.as_deref()),
+        (Some("0x3"), Some("0x1002"))
+    );
+    // The control: flags not established are absent, the prot kept.
+    let s = of_images(&[stage_3(
+        "libSceTiny.sprx",
+        vec![mmap(reason_at(3, "integer", "load"))],
+        vec![],
+        vec![],
+        vec![],
+    )]);
+    assert_eq!(
+        (s.mmaps[0].prot.as_deref(), s.mmaps[0].flags.as_deref()),
+        (Some("0x3"), None)
+    );
+}
+
+#[test]
+fn a_named_object_and_an_any_rows_strings_are_listed() {
+    let any = |p: u64, text: &str| {
+        json!({"position": p, "reading": "any",
+        "values": [{"string": text, "address": "0x8010", "paths": 1}], "not_established": []})
+    };
+    let found = vec![
+        site(
+            "0x2010",
+            "0x2000",
+            "sem_open",
+            json!([string_at(0, "/tinysem"), integer_at(1, "0x200")]),
+        ),
+        site(
+            "0x2050",
+            "0x2040",
+            "sceKernelCreateSema",
+            json!([any(1, "TinySema"), any(5, "TinyLate")]),
+        ),
+    ];
+    let s = of_images(&[stage_3("libSceTiny.sprx", found, vec![], vec![], vec![])]);
+    let rows: Vec<(&str, &str, u64, Option<bool>)> = s
+        .named
+        .iter()
+        .map(|r| (r.callee.as_str(), r.name.as_str(), r.position, r.declared))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("sceKernelCreateSema", "TinySema", 1, Some(false)),
+            ("sceKernelCreateSema", "TinyLate", 5, Some(false)),
+            ("sem_open", "/tinysem", 0, None),
+        ]
+    );
+    // names/ declaring three parameters cuts the any row to them (decision-28 point 7); the
+    // control: one names/ does not declare keeps all six, marked so.
+    let params = BTreeMap::from([(atlas_shared::nid("sceKernelCreateSema"), 3usize)]);
+    let cut = kernel_summary::declared(s.clone(), &params);
+    let rows: Vec<(&str, u64, Option<bool>)> = cut
+        .named
+        .iter()
+        .map(|r| (r.name.as_str(), r.position, r.declared))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![("TinySema", 1, Some(true)), ("/tinysem", 0, None)]
+    );
+    let kept = kernel_summary::declared(s, &BTreeMap::new());
+    assert_eq!(kept.named.len(), 3);
+}
+
+#[test]
+fn not_read_reasons_are_counted_per_section() {
+    let callee = json!({"name": "open", "nid": atlas_shared::nid("open")});
+    let not_read = vec![
+        json!({"at": "0x4100", "callee": callee, "reason": "too-many-paths", "limit": 64}),
+        json!({"at": "0x4200", "callee": callee, "reason": "indirect-jump", "about": "0x41f0"}),
+        json!({"at": "0x4300", "callee": callee, "reason": "indirect-jump", "about": "0x41f0"}),
+    ];
+    let found = vec![site(
+        "0x2010",
+        "0x2000",
+        "open",
+        json!([
+            reason_at(0, "string", "stack"),
+            reason_at(1, "integer", "entry")
+        ]),
+    )];
+    let s = of_images(&[stage_3("libSceTiny.sprx", found, not_read, vec![], vec![])]);
+    let n = s.not_read.expect("counted");
+    assert_eq!(
+        n.calls,
+        BTreeMap::from([
+            ("indirect-jump".to_string(), 2),
+            ("too-many-paths".to_string(), 1)
+        ])
+    );
+    assert_eq!(
+        n.positions,
+        BTreeMap::from([("entry".to_string(), 1), ("stack".to_string(), 1)])
+    );
+    // The control: a record with nothing refused counts nothing.
+    let s = of_images(&[stage_3("libSceTiny.sprx", vec![], vec![], vec![], vec![])]);
+    assert!(s.not_read.is_none());
+}
+
+#[test]
+fn no_stage_3_section_keeps_the_stage_2_summary() {
+    let stage_2 = with_kernel(
+        "libkernel",
+        "libkernel.sprx",
+        &[("0x1230", &[B], 54)],
+        &[],
+        &[],
+    );
+    let before = kernel_summary::render_json(&of(std::slice::from_ref(&stage_2)));
+    // The same record with empty stage 3 sections gives the same document.
+    let mut empty = stage_2.clone();
+    let k = &mut empty.1["kernel"];
+    k["calls"] = json!({"found": [], "not_read": []});
+    k["syscalls"] = json!({"found": [], "not_read": []});
+    k["strings"] = json!({"prefixes": ["/dev/"], "found": []});
+    assert_eq!(kernel_summary::render_json(&of(&[empty.clone()])), before);
+    for key in ["devices", "sysctls", "mmaps", "named", "not_read"] {
+        assert!(!before.contains(&format!("\"{key}\"")), "{key}");
+    }
+    // The control: a stage 3 fact adds its table.
+    empty.1["kernel"]["strings"]["found"] =
+        json!([{"address": "0x8000", "text": "/dev/x", "refs": []}]);
+    assert!(kernel_summary::render_json(&of(&[empty])).contains("\"devices\""));
+}
+
+#[test]
+fn the_csvs_have_a_row_per_device_and_per_sysctl() {
+    let fd = json!({"from_call": {"at": "0x2010", "nid": atlas_shared::nid("open"), "name": "open"}, "paths": 1});
+    let mut found = open_then_ioctl(fd);
+    found.push(site(
+        "0x2050",
+        "0x2040",
+        "sysctlbyname",
+        json!([string_at(0, "kern.tinyname")]),
+    ));
+    let listed = vec![json!({"address": "0x8040", "text": "/dev/tinydev1", "refs": []})];
+    let s = of_images(&[stage_3("libSceTiny.sprx", found, vec![], vec![], listed)]);
+    assert_eq!(
+        kernel_summary::render_devices_csv(&s),
+        "platform,firmware,path,opened,via,flags,sites,image,function,nid,name\n\
+         ps5,7.00,/dev/tinydev0,true,open,0x2,1,libSceTiny.sprx,0x2000,AAAAAAAAAAA,\n\
+         ps5,7.00,/dev/tinydev1,false,,,0,libSceTiny.sprx,,,\n"
+    );
+    assert_eq!(
+        kernel_summary::render_sysctls_csv(&s),
+        "platform,firmware,kind,sysctl,via,sites,image,function,nid,name\n\
+         ps5,7.00,name,kern.tinyname,sysctlbyname,1,libSceTiny.sprx,0x2040,AAAAAAAAAAA,\n"
+    );
+    // The control: no stage 3 fact, the header alone.
+    let empty = of_images(&[]);
+    assert_eq!(
+        kernel_summary::render_sysctls_csv(&empty).lines().count(),
+        1
+    );
+    assert_eq!(
+        kernel_summary::render_devices_csv(&empty).lines().count(),
+        1
+    );
 }
