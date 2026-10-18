@@ -16,13 +16,9 @@ use super::{
     SysctlNameRow, Sysctls,
 };
 
-/// The functions that open a path, and the position of the path and of its flags.
-const OPENS: &[(&str, u64, u64)] = &[
-    ("open", 0, 1),
-    ("_open", 0, 1),
-    ("shm_open", 0, 1),
-    ("openat", 1, 2),
-];
+/// The functions that open a path, and the position of the path and of its flags. `shm_open`'s
+/// name is a named object's, not a device's (decision-29 point 3).
+const OPENS: &[(&str, u64, u64)] = &[("open", 0, 1), ("_open", 0, 1), ("openat", 1, 2)];
 
 /// The functions that name an object, and the position of the name.
 const NAMES: &[(&str, u64)] = &[

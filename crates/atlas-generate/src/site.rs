@@ -1497,6 +1497,11 @@ pub fn build_all(
 pub struct Forbidden {
     pub host: Vec<String>,
     pub freebsd: HashSet<Vec<String>>,
+    /// The strings the kernel summary publishes because they were read from console images
+    /// (device paths, sysctl names, the names of named objects): held to this host's paths alone,
+    /// never to the generic needles, since a console's `/tmp/` is the console's (decision-29
+    /// point 1).
+    pub console: Vec<String>,
 }
 
 /// How many words of a FreeBSD page in a row make a copy of its text.
@@ -1537,7 +1542,11 @@ impl Forbidden {
                 freebsd.insert(run.to_vec());
             }
         }
-        Forbidden { host, freebsd }
+        Forbidden {
+            host,
+            freebsd,
+            console: Vec::new(),
+        }
     }
 
     /// What `site` may not publish: [`host_paths`], and the text of every FreeBSD page it references,
@@ -1563,7 +1572,12 @@ impl Forbidden {
         let mut forbidden = Forbidden::new(host_paths(stores), &texts);
         for site in sites {
             forbidden.allow(&site.carried);
+            if let Some(k) = &site.kernel {
+                forbidden.console.extend(k.console_strings());
+            }
         }
+        forbidden.console.sort();
+        forbidden.console.dedup();
         Ok(forbidden)
     }
 
@@ -1822,22 +1836,20 @@ fn instruction_bytes(tokens: &[&str], text: &str) -> Option<String> {
     None
 }
 
-/// A path on some host, or on this one.
-fn host_path(text: &str, host: &[String]) -> Option<String> {
-    const GENERIC: &[&str] = &[
-        "/Users/",
-        "/home/",
-        "/private/var/",
-        "/var/folders/",
-        "/tmp/",
-        "~/",
-        "C:\\Users",
-    ];
-    for needle in host
-        .iter()
-        .map(String::as_str)
-        .chain(GENERIC.iter().copied())
-    {
+/// The paths any host may hold: a path under one of these is a host's.
+const GENERIC_HOST: &[&str] = &[
+    "/Users/",
+    "/home/",
+    "/private/var/",
+    "/var/folders/",
+    "/tmp/",
+    "~/",
+    "C:\\Users",
+];
+
+/// The first path of `text` under one of `needles`, to the next whitespace.
+fn path_under(text: &str, needles: &[&str]) -> Option<String> {
+    for needle in needles {
         if let Some(at) = text.find(needle) {
             let end = text[at..]
                 .find(char::is_whitespace)
@@ -1846,6 +1858,35 @@ fn host_path(text: &str, host: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+/// A path on some host, or on this one (`host`). The strings of `console`, read from console
+/// images, are held to `host` alone: a generic needle inside one of them is the console's path, not
+/// a host's (decision-29 point 1). Every other text is held to both.
+fn host_path(text: &str, host: &[String], console: &[String]) -> Option<String> {
+    let own: Vec<&str> = host.iter().map(String::as_str).collect();
+    if let Some(hit) = path_under(text, &own) {
+        return Some(hit);
+    }
+    path_under(text, GENERIC_HOST)?;
+    // Only where a generic needle hits: the text with every console string, as it is written
+    // plainly, escaped for HTML and quoted for JSON, taken out.
+    let mut masked = text.to_string();
+    let mut forms: Vec<String> = console
+        .iter()
+        .flat_map(|c| {
+            let json = serde_json::to_string(c).unwrap_or_default();
+            [c.clone(), esc(c), json.trim_matches('"').to_string()]
+        })
+        .filter(|f| !f.is_empty())
+        .collect();
+    forms.sort_by_key(|f| std::cmp::Reverse(f.len()));
+    for f in forms {
+        if masked.contains(&f) {
+            masked = masked.replace(&f, " ");
+        }
+    }
+    path_under(&masked, GENERIC_HOST)
 }
 
 /// A line of a raw capture: `HH:MM:SS.mmm <priority>`, as the console's log prints each.
@@ -1937,7 +1978,10 @@ fn leaks_of(shown: &str, path: &str, bytes: &[u8], forbidden: &Forbidden, out: &
             (DISASSEMBLY, disassembly(&tokens)),
             (GHIDRA_C, ghidra(text)),
             (INSTRUCTION_BYTES, instruction_bytes(&tokens, text)),
-            (HOST_PATH, host_path(text, &forbidden.host)),
+            (
+                HOST_PATH,
+                host_path(text, &forbidden.host, &forbidden.console),
+            ),
             (RAW_KLOG, raw_klog(text)),
             (
                 FREEBSD_TEXT,

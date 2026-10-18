@@ -74,8 +74,16 @@ fn hex(v: u64) -> String {
 
 /// `[start, end)` decoded linearly (as `wrappers::read_stub_calls` decodes), each instruction
 /// converted by `form::step` and `form::flow`; refused at the first undecodable byte (or bytes that
-/// are not the image's) or indirect jump (D7).
-pub fn function(module: &Module, start: u64, end: u64) -> Result<Function, NotRead> {
+/// are not the image's) or indirect jump (D7). A `jmp` through one of `slots` (an import's GOT slot
+/// or a data word its relocation fills) is a tail call: it leaves the function, as a jump to a PLT
+/// entry does, and is no indirect jump (decision-29 point 2); a `jmp` through a register or a
+/// computed table is one.
+pub fn function(
+    module: &Module,
+    start: u64,
+    end: u64,
+    slots: &BTreeSet<u64>,
+) -> Result<Function, NotRead> {
     let seg = module
         .segment_at(start)
         .map_err(|_| NotRead::Undecodable { at: start })?;
@@ -92,7 +100,13 @@ pub fn function(module: &Module, start: u64, end: u64) -> Result<Function, NotRe
         if insn.is_invalid() {
             return Err(NotRead::Undecodable { at: insn.ip() });
         }
-        let f = form::flow(&insn);
+        let mut f = form::flow(&insn);
+        if f == Flow::IndirectJump
+            && insn.is_ip_rel_memory_operand()
+            && slots.contains(&insn.ip_rel_memory_address())
+        {
+            f = Flow::Return;
+        }
         if f == Flow::IndirectJump {
             return Err(NotRead::IndirectJump { at: insn.ip() });
         }
@@ -356,14 +370,39 @@ fn argument_json(a: &Argument) -> Value {
 
 /// Every function holding a site, decoded once, by its start.
 #[derive(Default)]
-pub struct Decoded(BTreeMap<u64, Result<Function, NotRead>>);
+pub struct Decoded {
+    functions: BTreeMap<u64, Result<Function, NotRead>>,
+    /// The image's import slots and data words: a `jmp` through one is a tail call ([`function`]).
+    slots: BTreeSet<u64>,
+}
 
 impl Decoded {
+    /// For an image whose imports are reached through `slots` (their GOT slots and the data words
+    /// their relocations fill).
+    pub fn new(slots: BTreeSet<u64>) -> Decoded {
+        Decoded {
+            functions: BTreeMap::new(),
+            slots,
+        }
+    }
+
+    /// For the image `image`: every import's slots and data words.
+    pub fn of(image: &callsites::Image<'_>) -> Decoded {
+        Decoded::new(
+            image
+                .imports
+                .iter()
+                .flat_map(|i| i.slots.iter().chain(&i.data).copied())
+                .collect(),
+        )
+    }
+
     /// The function `[start, end)`, decoded the first time it is asked for.
     pub fn get(&mut self, module: &Module, (start, end): (u64, u64)) -> &Result<Function, NotRead> {
-        self.0
+        let slots = &self.slots;
+        self.functions
             .entry(start)
-            .or_insert_with(|| function(module, start, end))
+            .or_insert_with(|| function(module, start, end, slots))
     }
 }
 

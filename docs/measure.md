@@ -280,7 +280,9 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
 - **Not read** (`not_read`, a whole site): `no-function` (no `.eh_frame` function holds it),
   `undecodable` (a byte of the function does not decode, `about` it), `indirect-jump` (the
   function has an indirect jump, `about` the first, so no set of paths is every path, decision-27
-  D7), `too-many-paths` (more than `limit`, 64), `unreached` (no path from the entry reaches it).
+  D7; a `jmp` through an import's GOT slot or a data word its relocation fills is a tail call,
+  which leaves the function as a jump to a PLT entry does, and no indirect jump, decision-29
+  point 2; one through a register or a computed table is), `too-many-paths` (more than `limit`, 64), `unreached` (no path from the entry reaches it).
   The summary counts them.
 - **What it assumes** (the section's `assumes`): the code is the function's and is entered at its
   start; each path is a way the code can go, which one is taken is not known, so a value is a
@@ -390,7 +392,10 @@ files 64 MB (391 images) and 75 MB (514). Over the 413 and 536 distinct images' 
 Reading the calls adds tens of milliseconds to a library's record (libkernel's: about 20 ms) and
 about a second to the largest image's (libSceNKWebKit). The regeneration rewrote every file of
 measured/ (atlas-image's `lib.rs` is `base`'s: every digest moved), 1364 files, in 72 minutes with a
-cold sweep cache.
+cold sweep cache. Decision-29 point 2 (a `jmp` through an import's slot is a tail call) moved the `kernel` digest
+alone: `measure --all` then rewrote the 949 kernel files and kept every other file byte for byte,
+in 48 seconds. Every indirect jump the scan found in the libraries is through a register (a jump
+table or a computed target), so no site came back.
 
 ## SDK gates
 

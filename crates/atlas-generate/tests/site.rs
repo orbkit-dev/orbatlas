@@ -516,6 +516,39 @@ fn what_the_site_legitimately_says_is_no_leak() {
     assert_eq!(site::DISASSEMBLY, found[0].kind);
 }
 
+/// decision-29 point 1: a string the kernel summary publishes because it was read from a console
+/// image is held to this host's paths alone; the generic needles do not apply to it.
+#[test]
+fn a_console_string_is_held_to_this_hosts_paths_alone() {
+    let mut forbidden = site::Forbidden::new(vec!["/Users/someone".into()], &[]);
+    forbidden.console = vec!["/tmp/SceTiny/tiny_shm".into()];
+    let file = |text: &str| -> BTreeMap<String, Vec<u8>> {
+        [(
+            "include/orbis/kernel-devices.csv".to_string(),
+            text.as_bytes().to_vec(),
+        )]
+        .into()
+    };
+    // A console's /tmp/ passes, written plainly or escaped for HTML.
+    let console = "ps4,11.00,/tmp/SceTiny/tiny_shm,true,open,0x2,1,libSceTiny.sprx,0x10,,\n";
+    assert_eq!(
+        Vec::<site::Leak>::new(),
+        site::leaks(&file(console), &forbidden)
+    );
+    // The control: the same string holding this host's own path is refused.
+    let mut own = forbidden.clone();
+    own.console = vec!["/Users/someone/tiny_shm".into()];
+    let found = site::leaks(&file("ps4,11.00,/Users/someone/tiny_shm,true\n"), &own);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].kind, site::HOST_PATH);
+    // And the same text that is no console string is refused by the generic needle.
+    let found = site::leaks(&file("ps4,11.00,/tmp/SceTiny/other_shm,true\n"), &forbidden);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].kind, site::HOST_PATH);
+    let found = site::leaks(&file(console), &site::Forbidden::default());
+    assert_eq!(found.len(), 1, "without the console list: {found:?}");
+}
+
 // --- FreeBSD, the notice, the links ---------------------------------------------------------------
 
 /// Every FreeBSD reference of `files`: each `<a class="Xr">` whose target is not a page here, as

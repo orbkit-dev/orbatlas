@@ -1042,3 +1042,52 @@ fn the_record_is_valid_and_the_same_twice() {
         assert!(!check_kernel(&broken).is_empty(), "{layout}");
     }
 }
+
+/// decision-29 point 2: `mov eax, 20; syscall; jmp [rip+slot]` at 0x1000, the slot at 0x2000; and
+/// the same with `jmp rax` for the jump.
+fn tail_through(slot_jump: bool) -> atlas_probe::Module {
+    let mut code = vec![0xb8, 20, 0, 0, 0, 0x0f, 0x05];
+    if slot_jump {
+        code.extend([0xff, 0x25, 0xf3, 0x0f, 0, 0]);
+    } else {
+        code.extend([0xff, 0xe0]);
+    }
+    atlas_probe::Module {
+        segments: vec![atlas_probe::Segment {
+            vaddr: 0x1000,
+            memsz: code.len() as u64,
+            data: code,
+            executable: true,
+            writable: false,
+        }],
+        relocations: vec![],
+    }
+}
+
+#[test]
+fn a_tail_call_through_an_import_slot_leaves_the_function() {
+    use atlas_measure::kernel::{sites, stubs::Start};
+    let read = |m: &atlas_probe::Module, slots: &[u64]| {
+        let size = m.segments[0].data.len() as u64;
+        let starts = [Start {
+            address: 0x1000,
+            size: Some(size),
+            nids: vec![],
+        }];
+        sites::syscalls(
+            m,
+            &starts,
+            &std::collections::BTreeSet::new(),
+            &mut sites::Decoded::new(slots.iter().copied().collect()),
+        )
+    };
+    let (found, not) = read(&tail_through(true), &[0x2000]);
+    assert_eq!(not, Vec::<Value>::new());
+    assert_eq!(found[0]["values"], json!([{"nr": 20, "paths": 1}]));
+    // The controls: through a slot no import has, or through a register, it is an indirect jump.
+    let (found, not) = read(&tail_through(true), &[0x3000]);
+    assert!(found.is_empty());
+    assert_eq!(not[0]["reason"], "indirect-jump");
+    let (_, not) = read(&tail_through(false), &[0x2000]);
+    assert_eq!(not[0]["reason"], "indirect-jump");
+}

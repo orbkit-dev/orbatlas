@@ -171,15 +171,16 @@ An inline syscall's number is listed under its syscall row's `images` with `how:
 
 #### Devices
 
-One row per path a watched call opens (position 0 of `open`, `_open`, `shm_open`, position 1 of
-`openat`, where that position is a string), and one per string of a record's `strings` (a `/dev/`
-path) that no watched call is seen to open: the gap shows.
+One row per path a watched call opens (position 0 of `open` and `_open`, position 1 of `openat`,
+where that position is a string), and one per string of a record's `strings` (a `/dev/` path)
+that no watched call is seen to open: the gap shows. A name given to `shm_open` is a named
+object's, not a device's (decision-29 point 3).
 
 | key | | |
 |---|---|---|
 | `path` | string | the path |
 | `opened` | boolean | whether a watched call is seen to open it |
-| `via` | array of strings | the functions that open it, sorted |
+| `via` | array of strings | the functions that open it (`open`, `_open`, `openat`), sorted |
 | `flags` | array of strings | the flags given with it (`open`'s position 1, `openat`'s 2), `0x` hex, by value |
 | `sites` | integer | how many sites open it |
 | `images` | array of strings | every image that opens it or holds it as a listed string, sorted |

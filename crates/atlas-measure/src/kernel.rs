@@ -68,8 +68,10 @@ const M_CALLS: &str = "every call, tail call and indirect call of a function of 
     out of the state just before the site: a constant, a string in a segment that is not writable, \
     an int-array on the stack or in read-only data, which call's result it is, an ioctl command \
     decoded by ioccom.h; anything else a reason. Values and reasons are grouped with how many \
-    paths give each. A function with an indirect jump is not read (decision-27 D7); nor a site \
-    with more paths than the limit, none, or no function";
+    paths give each. A function with an indirect jump is not read (decision-27 D7); a jmp \
+    through an import's GOT slot or a data word its relocation fills is a tail call, which leaves \
+    the function, not an indirect jump (decision-29 point 2); nor is a site with more paths than \
+    the limit, none, or no function";
 const A_CALLS: &str = "that the code is the function's and is entered at its start; each path \
     is a way the code can go and which is taken is not known, so a value is a path's, not a run's; \
     a path around a loop is not read; a call returns, writes its result in rax, may change every \
@@ -193,7 +195,7 @@ pub fn record(
     own.extend(candidates.keys().copied());
     let (sites, direct) = parsed.sites_and_direct(&every, &own);
     let strings = sites::strings_found(&candidates, &direct, &module.relocations);
-    let mut decoded = sites::Decoded::default();
+    let mut decoded = sites::Decoded::of(&parsed);
     let (calls, calls_not_read) =
         sites::calls(&parsed, &sites, &direct, module, image, &mut decoded);
     let calls_assumes = match image.platform {

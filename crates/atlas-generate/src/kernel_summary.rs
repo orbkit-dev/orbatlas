@@ -191,7 +191,7 @@ pub struct DeviceRow {
     pub path: String,
     /// Whether a watched call is seen to open it.
     pub opened: bool,
-    /// The functions that open it (`open`, `_open`, `openat`, `shm_open`), sorted.
+    /// The functions that open it (`open`, `_open`, `openat`), sorted.
     pub via: Vec<String>,
     /// The flags given with it, `0x` hex, by value.
     pub flags: Vec<String>,
@@ -317,6 +317,18 @@ pub struct Summary {
 }
 
 impl Summary {
+    /// The strings it lists that were read from console images (ATL-88 stage 3): each device path,
+    /// sysctl name and named object's name, sorted, each once. The site holds them to this host's
+    /// paths alone (decision-29 point 1).
+    pub fn console_strings(&self) -> Vec<String> {
+        let mut out: BTreeSet<String> = self.devices.iter().map(|d| d.path.clone()).collect();
+        out.extend(self.named.iter().map(|r| r.name.clone()));
+        if let Some(x) = &self.sysctls {
+            out.extend(x.names.iter().map(|r| r.name.clone()));
+        }
+        out.into_iter().collect()
+    }
+
     /// The numbers it lists, and the commands.
     pub fn numbers(&self) -> BTreeSet<u64> {
         self.syscalls.iter().map(|r| r.nr).collect()

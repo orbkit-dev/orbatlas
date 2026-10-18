@@ -1098,6 +1098,23 @@ fn an_opened_path_is_a_device_with_its_flags() {
         vec![],
     );
     assert!(of_images(&[k]).devices.is_empty());
+    // decision-29 point 3: shm_open's name is a named object's, never a device's.
+    let k = stage_3(
+        "libSceTiny.sprx",
+        vec![site(
+            "0x2010",
+            "0x2000",
+            "shm_open",
+            json!([string_at(0, "/tmp/tinyshm"), integer_at(1, "0x2")]),
+        )],
+        vec![],
+        vec![],
+        vec![],
+    );
+    let s = of_images(&[k]);
+    assert!(s.devices.is_empty());
+    assert_eq!(s.named[0].name, "/tmp/tinyshm");
+    assert_eq!(s.console_strings(), vec!["/tmp/tinyshm".to_string()]);
 }
 
 #[test]
