@@ -422,6 +422,13 @@ sources, was cold) and kept every other file byte for byte. Every site refused a
 before is read: 3022 watched sites read on PS4 and 5468 on PS5 (2925 and 5330 before), 151 and
 206 not (indirect-jump 127 and 159, unreached 24 and 47), none too-many-states; the most paths to
 one site are 9983464078049280 (PS5).
+ATL-98 (an `int n` other than `int 3` goes on to the next instruction) and ATL-96 (the value walk
+on the same rule) moved the `kernel`, `values` and `callers/values` digests: `measure --all`
+rewrote their 1056 files in 72 minutes (the caller sweep's cache cold) and kept every other file
+byte for byte. No site read or refused changed (3022 and 5468 read, unreached 24 and 47): the
+calls' and syscalls' `assumes` say the rule, and every `values.json` changed in its digest line
+alone. Over the measured images, `int 41h` and `int 44h` occur on PS4 11.00 (3793 and 510) and
+`int 41h`, `43h`, `44h` and `45h` on PS5 7.00 (4805, 3, 3 and 401).
 
 ## SDK gates
 
