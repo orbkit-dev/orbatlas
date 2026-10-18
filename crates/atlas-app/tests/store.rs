@@ -3704,7 +3704,8 @@ fn a_new_ps5_project_lists_the_store_s_ps5_libraries_as_not_measured_yet() {
 /// PS5 libraries are listed, libkernel among them, nothing measured; on PS4 a libkernel function's
 /// side on PS5 is the store's PS5 images' (exported there, not measured yet), and the queue is
 /// narrowed by where each NID is exported. The control: before PS5 joins, there is no PS5 to
-/// select and every function is on PS4 alone.
+/// select and every function is on PS4 alone. PS5 joins unmeasured whatever the reference holds of
+/// it: its measured/ps5 and names/ps5 are not copied.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn one_project_holds_ps4_and_ps5_and_switches_between_them() {
@@ -3731,6 +3732,11 @@ fn one_project_holds_ps4_and_ps5_and_switches_between_them() {
             .status()
             .expect("cp");
         assert!(status.success(), "{d} not copied");
+    }
+    // PS5 joins unmeasured: what the reference measures and names of it is taken out of the copy.
+    for d in ["measured/ps5", "names/ps5"] {
+        std::fs::remove_dir_all(project.join(d)).ok();
+        assert!(!project.join(d).exists(), "{d} left");
     }
     let mut p = atlas_project::Project::create(
         &project,
