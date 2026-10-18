@@ -4,15 +4,24 @@
 //! What each general register holds along one path (ATL-88.17, the kernel interface scan's K3b):
 //! the path's instructions in the form ([`Step`]) read one after another from the function's entry,
 //! each register held as a constant, an address in the image, an address in the function's frame,
-//! a call's result, or not known with why ([`Held`]).
+//! a call's result, or not known with why ([`Held`]); and what the path stored in the function's
+//! frame, slot by slot (ATL-88.18, K3c): a store at a known offset of the frame is held at that
+//! offset and width, and a load of exactly that offset and width reads it back.
 //!
 //! ⚠ What it assumes: the path is a way the code can go, entered at the function's start, and
 //! which way is taken is not known; a register the path does not write holds what the function
 //! was entered with, which is not known, and `rsp` is the frame's entry; a call returns, writes
 //! its result in `rax`, may leave every other caller-saved register changed and keeps `rbx`,
-//! `rbp`, `rsp` and `r12`..`r15` (System V); memory is not followed (a load gives
-//! [`Why::Load`]). The constants agree with [`super::returned::returned_constant`]'s wherever both
-//! read an instruction.
+//! `rbp`, `rsp` and `r12`..`r15` (System V). Memory other than the frame is not followed (a load
+//! gives [`Why::Load`]). A call writes below `rsp` (its return address, the callee's own frame),
+//! and, once the frame's address has been given to a call or stored anywhere (it **escaped**), may
+//! write any slot; until then a store through a pointer the path does not know is assumed to write
+//! nothing of the frame, and after it, any slot. A store whose address is in the frame at an offset
+//! not known (an index, a frame that was lost) may write any slot. A callee's writes to its own
+//! stack arguments, above `rsp`, are not followed. The constants agree with
+//! [`super::returned::returned_constant`]'s wherever both read an instruction.
+
+use std::collections::BTreeMap;
 
 use super::{low, signed, Addr, Alu, Base, Gpr, Op, Operand, Reg, Step, Unary};
 
@@ -51,17 +60,41 @@ pub enum Held {
     Unknown(Why),
 }
 
-/// What every general register holds at one point of a path.
+/// What every general register and every slot of the frame holds at one point of a path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
     /// Each register's value and the address of the instruction that last wrote it (`None`: not
     /// written on the path), by [`Gpr`]'s order.
     regs: [(Held, Option<u64>); 16],
+    /// What the path stored in the frame: an offset from the entry `rsp` → how many bytes were
+    /// stored there and what.
+    slots: BTreeMap<i64, (u8, Held)>,
+    /// Whether the frame's address was given to a call or stored anywhere.
+    escaped: bool,
 }
 
 fn idx(g: Gpr) -> usize {
     g as usize
 }
+
+/// Where a memory operand's address lies.
+enum Place {
+    /// In the frame, at this offset from the entry `rsp`.
+    Slot(i64),
+    /// In the frame, at an offset not known.
+    InFrame,
+    /// In the image (rip-relative): never the frame.
+    Image,
+    /// Not known.
+    Unknown,
+}
+
+/// The memory operand at `rsp`.
+const TOP: Addr = Addr {
+    base: Some(Base::Gpr(Gpr::Rsp)),
+    index: None,
+    disp: 0,
+};
 
 /// `h` read at `bits`: a constant's low bits where that many are known; an address only whole; a
 /// result at most as wide as it is. A narrower read than the value holds is
@@ -95,7 +128,33 @@ impl State {
     pub fn entry() -> State {
         let mut regs = [(Held::Unknown(Why::Entry), None); 16];
         regs[idx(Gpr::Rsp)].0 = Held::Frame { offset: 0 };
-        State { regs }
+        State {
+            regs,
+            slots: BTreeMap::new(),
+            escaped: false,
+        }
+    }
+
+    /// What the path stored at frame offset `offset`, `bytes` wide: the stored value where a
+    /// store of exactly that offset and width is held, read at `bytes * 8` bits, else
+    /// [`Why::Load`] at `at`, the reading instruction. A slot of another width, or overwritten in
+    /// part, is not read here.
+    pub fn slot(&self, offset: i64, bytes: u8, at: u64) -> Held {
+        match self.slots.get(&offset) {
+            Some((b, h)) if *b == bytes => narrow(*h, bytes.saturating_mul(8), Some(at)),
+            _ => Held::Unknown(Why::Load { at }),
+        }
+    }
+
+    /// Every slot held, in offset order: its offset from the entry `rsp`, its width in bytes and
+    /// what was stored there.
+    pub fn slots(&self) -> Vec<(i64, u8, Held)> {
+        self.slots.iter().map(|(o, (b, h))| (*o, *b, *h)).collect()
+    }
+
+    /// Whether the frame's address was given to a call or stored anywhere on the path.
+    pub fn escaped(&self) -> bool {
+        self.escaped
     }
 
     /// The register read at its width: a constant's low bits where that many are known, an
@@ -160,9 +219,95 @@ impl State {
         }
     }
 
-    /// What memory at `addr`, `bits` wide, holds: not followed.
-    fn load(&self, _addr: &Addr, _bits: u8, at: u64) -> Held {
-        Held::Unknown(Why::Load { at })
+    /// Where `addr` lies, read by the instruction at `at`: a base register in the frame and no
+    /// index is a slot; a base or index in the frame otherwise, or a base or index whose frame was
+    /// lost, is somewhere in the frame; rip-relative is the image.
+    fn place(&self, addr: &Addr, at: u64) -> Place {
+        let part = |g: Gpr| self.read_in(Reg::r64(g), at);
+        let in_frame =
+            |h: Held| matches!(h, Held::Frame { .. } | Held::Unknown(Why::FrameLost { .. }));
+        let index_in_frame = addr.index.is_some_and(|(g, _)| in_frame(part(g)));
+        match addr.base {
+            Some(Base::Rip) => Place::Image,
+            Some(Base::Gpr(b)) => match part(b) {
+                Held::Frame { offset } if addr.index.is_none() => {
+                    Place::Slot(offset.wrapping_add(addr.disp))
+                }
+                h if in_frame(h) || index_in_frame => Place::InFrame,
+                _ => Place::Unknown,
+            },
+            None if index_in_frame => Place::InFrame,
+            None => Place::Unknown,
+        }
+    }
+
+    /// What memory at `addr`, `bits` wide, holds: a slot of the frame read back, else not
+    /// followed.
+    fn load(&self, addr: &Addr, bits: u8, at: u64) -> Held {
+        match self.place(addr, at) {
+            Place::Slot(s) => self.slot(s, bits / 8, at),
+            _ => Held::Unknown(Why::Load { at }),
+        }
+    }
+
+    /// The slots that `[from, from + bytes)` covers any byte of forgotten; `bytes` 0: every slot
+    /// from `from` on.
+    fn forget(&mut self, from: i64, bytes: u64) {
+        self.slots.retain(|o, (b, _)| {
+            let end = o.saturating_add(i64::from(*b));
+            let before = end <= from;
+            let after = bytes != 0 && *o >= from.saturating_add(bytes as i64);
+            before || after
+        });
+    }
+
+    /// A write of `bytes` at `addr` (0: a count not fixed, from `addr` on) whose value is not
+    /// held: the slots it covers forgotten; in the frame at an offset not known, every slot; through
+    /// a pointer not known, every slot once the frame has escaped, else none.
+    fn clobber(&mut self, addr: &Addr, bytes: u64, at: u64) {
+        match self.place(addr, at) {
+            Place::Slot(s) => self.forget(s, bytes),
+            Place::InFrame => self.slots.clear(),
+            Place::Unknown if self.escaped => self.slots.clear(),
+            Place::Unknown | Place::Image => {}
+        }
+    }
+
+    /// `value` stored at `addr`, `bits` wide, by the instruction at `at`: held in its slot where
+    /// the address is one, every slot it covers forgotten; elsewhere as [`State::clobber`]. A frame
+    /// address stored anywhere makes the frame escaped.
+    fn store(&mut self, addr: &Addr, bits: u8, value: Held, at: u64) {
+        let bytes = bits / 8;
+        match self.place(addr, at) {
+            Place::Slot(s) if bytes > 0 => {
+                self.forget(s, u64::from(bytes));
+                self.slots.insert(s, (bytes, value));
+            }
+            _ => self.clobber(addr, u64::from(bytes.max(1)), at),
+        }
+        if matches!(value, Held::Frame { .. }) {
+            self.escaped = true;
+        }
+    }
+
+    /// What a call does to the frame: where the frame's address is passed in an argument register
+    /// or has escaped, every slot is the callee's to write; else the slots below `rsp`, where the
+    /// call puts its return address and the callee its frame (all of them where `rsp` is not
+    /// known).
+    fn call_frame(&mut self, at: u64) {
+        const ARGUMENTS: [Gpr; 6] = [Gpr::Rdi, Gpr::Rsi, Gpr::Rdx, Gpr::Rcx, Gpr::R8, Gpr::R9];
+        let passed = ARGUMENTS
+            .iter()
+            .any(|g| matches!(self.read_in(Reg::r64(*g), at), Held::Frame { .. }));
+        if passed || self.escaped {
+            self.slots.clear();
+            self.escaped = true;
+            return;
+        }
+        match self.regs[idx(Gpr::Rsp)].0 {
+            Held::Frame { offset } => self.slots.retain(|o, _| *o >= offset),
+            _ => self.slots.clear(),
+        }
     }
 
     /// The address `lea` computes: in the image from `rip`; moved from an address in the image or
@@ -296,12 +441,17 @@ pub fn state_after(path: &[Step]) -> State {
 pub fn step(state: &mut State, s: &Step) {
     let at = s.at;
     match &s.op {
-        Op::Mov { dst, src } => {
-            if let Operand::Reg(d) = dst {
+        Op::Mov { dst, src } => match dst {
+            Operand::Reg(d) => {
                 let h = state.operand(src, d.bits, at);
                 state.write(*d, h, at);
             }
-        }
+            Operand::Mem { addr, bits } => {
+                let h = state.operand(src, *bits, at);
+                state.store(addr, *bits, h, at);
+            }
+            Operand::Imm(_) => {}
+        },
         Op::Movzx { dst, src } | Op::Movsx { dst, src } => {
             let sign = matches!(s.op, Op::Movsx { .. });
             let h = match src {
@@ -326,23 +476,40 @@ pub fn step(state: &mut State, s: &Step) {
             let h = state.address(addr, at);
             state.write(*dst, h, at);
         }
-        Op::Alu { op, dst, src } => {
-            if let Operand::Reg(d) = dst {
+        Op::Alu { op, dst, src } => match dst {
+            Operand::Reg(d) => {
                 let same = *src == Operand::Reg(*d);
                 let dv = state.read_in(*d, at);
                 let sv = state.operand(src, d.bits, at);
                 let h = State::alu(*op, same, src, dv, sv, d.bits, at);
                 state.write(*d, h, at);
             }
-        }
-        Op::Unary { op, dst } => {
-            if let Operand::Reg(d) = dst {
+            // Read, modified, written back: a slot's constant where both are known.
+            Operand::Mem { addr, bits } => {
+                let dv = state.load(addr, *bits, at);
+                let sv = state.operand(src, *bits, at);
+                let h = match State::alu(*op, false, src, dv, sv, *bits, at) {
+                    Held::Unknown(Why::Load { .. }) => Held::Unknown(Why::Computed { at }),
+                    h => h,
+                };
+                state.store(addr, *bits, h, at);
+            }
+            Operand::Imm(_) => {}
+        },
+        Op::Unary { op, dst } => match dst {
+            Operand::Reg(d) => {
                 let h = State::unary(*op, state.read_in(*d, at), d.bits, at);
                 state.write(*d, h, at);
             }
-        }
+            Operand::Mem { addr, bits } => {
+                let h = State::unary(*op, state.load(addr, *bits, at), *bits, at);
+                state.store(addr, *bits, h, at);
+            }
+            Operand::Imm(_) => {}
+        },
         Op::Cmp { .. } | Op::Test { .. } | Op::Jcc { .. } | Op::Jmp { .. } | Op::Ret => {}
         Op::Call { .. } => {
+            state.call_frame(at);
             for g in Gpr::CALLER_SAVED {
                 let h = if g == Gpr::Rax {
                     Held::Result { call: at, bits: 64 }
@@ -352,36 +519,30 @@ pub fn step(state: &mut State, s: &Step) {
                 state.write(Reg::r64(g), h, at);
             }
         }
-        Op::Push { .. } => state.move_rsp(-8, at),
+        Op::Push { src } => {
+            // The value as it was before rsp moves (`push rsp` pushes the old rsp).
+            let h = state.operand(src, 64, at);
+            state.move_rsp(-8, at);
+            state.store(&TOP, 64, h, at);
+        }
         Op::Pop { dst } => {
             let bits = match dst {
                 Operand::Reg(r) => r.bits,
                 _ => 64,
             };
-            let rsp = state.read_in(Reg::r64(Gpr::Rsp), at);
-            let top = Addr {
-                base: Some(Base::Gpr(Gpr::Rsp)),
-                index: None,
-                disp: 0,
-            };
-            let h = match rsp {
-                Held::Frame { .. } => state.load(&top, bits, at),
-                _ => Held::Unknown(Why::Load { at }),
-            };
+            let h = state.load(&TOP, bits, at);
             state.move_rsp(8, at);
-            if let Operand::Reg(r) = dst {
-                state.write(*r, h, at);
+            match dst {
+                Operand::Reg(r) => state.write(*r, h, at),
+                // `pop [mem]` writes its address as rsp is after the pop.
+                Operand::Mem { addr, .. } => state.store(addr, 64, h, at),
+                Operand::Imm(_) => {}
             }
         }
         Op::Leave => match state.read_in(Reg::r64(Gpr::Rbp), at) {
             Held::Frame { offset } => {
                 state.write(Reg::r64(Gpr::Rsp), Held::Frame { offset }, at);
-                let top = Addr {
-                    base: Some(Base::Gpr(Gpr::Rsp)),
-                    index: None,
-                    disp: 0,
-                };
-                let h = state.load(&top, 64, at);
+                let h = state.load(&TOP, 64, at);
                 state.write(Reg::r64(Gpr::Rbp), h, at);
                 state.move_rsp(8, at);
             }
@@ -391,6 +552,16 @@ pub fn step(state: &mut State, s: &Step) {
             }
         },
         Op::Write { writes, .. } | Op::Other { writes, .. } => {
+            // The memory first, at its address as the instruction computes it before it writes
+            // any register.
+            if let Op::Write {
+                addr: Some(addr),
+                bytes,
+                ..
+            } = &s.op
+            {
+                state.clobber(addr, u64::from(*bytes), at);
+            }
             for g in writes {
                 state.write(Reg::r64(*g), Held::Unknown(Why::Other { at }), at);
             }
