@@ -73,7 +73,16 @@ impl Checker {
         let Some(k) = self.obj(
             at,
             value,
-            &["image", "sha256", "stubs", "stub_calls", "imports"],
+            &[
+                "image",
+                "sha256",
+                "stubs",
+                "stub_calls",
+                "imports",
+                "calls",
+                "syscalls",
+                "strings",
+            ],
             &[],
         ) else {
             return;
@@ -83,10 +92,11 @@ impl Checker {
         self.kernel_stubs(&join(at, "stubs"), &k["stubs"]);
         self.kernel_stub_calls(&join(at, "stub_calls"), &k["stub_calls"]);
         self.import_uses(&join(at, "imports"), &k["imports"]);
+        self.kernel_stage_3(at, k);
     }
 
     /// A section's object: its provenance and `keys`, each required.
-    fn section<'v>(
+    pub(super) fn section<'v>(
         &mut self,
         at: &str,
         value: &'v Value,
@@ -101,7 +111,7 @@ impl Checker {
         Some(s)
     }
 
-    fn syscall_number(&mut self, at: &str, value: Option<&Value>) {
+    pub(super) fn syscall_number(&mut self, at: &str, value: Option<&Value>) {
         self.integer(at, value, 0);
         if value
             .and_then(Value::as_u64)

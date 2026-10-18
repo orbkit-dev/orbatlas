@@ -23,10 +23,15 @@ mod file;
 mod function;
 mod gates;
 mod kernel;
+mod kernel_calls;
 mod structure;
 mod values;
 pub use corpus::*;
 pub use kernel::{check_image, check_kernel, ARGUMENTS, NOT_READ, SYSCALL_LIMIT};
+pub use kernel_calls::{
+    order, PATH_LIMIT, READINGS, REASONS, REF_KINDS, SITE_CLASSES, SITE_NOT_READ, STRING_MAX,
+    WATCHED_NAMES,
+};
 
 /// The versions this validator knows. A file naming any other is rejected, not read hopefully.
 pub const VERSIONS: &[&str] = &[crate::schema::MEASURED];

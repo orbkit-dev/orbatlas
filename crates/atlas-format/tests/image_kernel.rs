@@ -24,6 +24,12 @@ fn record() -> Value {
         "imports": {"method": "m2", "assumes": "a", "task": "ATL-88.11",
                     "found": [{"nid": "CCCCCCCCCCC", "call": 1, "tail": 0, "indirect": 0,
                                "ref": 0}]},
+        "calls": {"method": "m3", "assumes": "a", "task": "ATL-88.23",
+                  "found": [], "not_read": []},
+        "syscalls": {"method": "m4", "assumes": "a", "task": "ATL-88.24",
+                     "found": [], "not_read": []},
+        "strings": {"method": "m5", "assumes": "a", "task": "ATL-88.25",
+                    "prefixes": ["/dev/"], "found": []},
     })
 }
 

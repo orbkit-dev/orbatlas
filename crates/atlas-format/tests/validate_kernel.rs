@@ -39,7 +39,10 @@ fn valid() -> Value {
                 {"nid": "DDDDDDDDDDD", "library": "libkernel", "module": "libkernel",
                  "call": 0, "tail": 0, "indirect": 0, "ref": 0}
             ]
-        }
+        },
+        "calls": stage_3_calls(),
+        "syscalls": stage_3_syscalls(),
+        "strings": stage_3_strings()
     })
 }
 
@@ -75,9 +78,9 @@ fn a_valid_file_has_no_fault() {
 #[test]
 fn an_unknown_key_is_refused() {
     refused(
-        &broken(|d| d["calls"] = json!({})),
+        &broken(|d| d["extra"] = json!({})),
         "unknown-key",
-        "kernel.calls",
+        "kernel.extra",
     );
     refused(
         &broken(|d| d["stubs"]["found"][0]["name"] = json!("x")),
@@ -246,4 +249,571 @@ fn check_value_holds_a_documents_kernel_record() {
             .any(|f| f.code == "bad-syscall-number" && f.at == "kernel.stubs.found[0].nr"),
         "{faults:#?}"
     );
+}
+
+// --- stage 3 (ATL-88.21, the plan's K3g) ---------------------------------------------------------
+
+fn callee(name: &str) -> Value {
+    json!({"name": name, "nid": "EEEEEEEEEEE", "library": "libkernel"})
+}
+
+fn stage_3_calls() -> Value {
+    json!({
+        "method": "m", "assumes": "a", "task": "ATL-88.23",
+        "found": [
+            {"at": "0x2010", "class": "call", "function": "0x2000", "callee": callee("open"),
+             "paths": 1,
+             "arguments": [
+                {"position": 0, "reading": "string",
+                 "values": [{"string": "/dev/tinydev0", "address": "0x8000", "paths": 1}],
+                 "not_established": []},
+                {"position": 1, "reading": "integer",
+                 "values": [{"value": "0x2", "bits": 32, "paths": 1}],
+                 "not_established": []}
+             ]},
+            {"at": "0x3024", "class": "call", "function": "0x3000", "callee": callee("ioctl"),
+             "paths": 2,
+             "arguments": [
+                {"position": 0, "reading": "from-call",
+                 "values": [
+                    {"value": "0xffffffff", "bits": 32, "paths": 1},
+                    {"from_call": {"at": "0x300d", "nid": "EEEEEEEEEEE", "library": "libkernel",
+                                   "name": "open"}, "paths": 1}
+                 ],
+                 "not_established": []},
+                {"position": 1, "reading": "ioctl-command",
+                 "values": [{"value": "0xc0084401", "bits": 32,
+                             "decoded": {"direction": "in_out", "size": 8, "group": "0x44",
+                                         "number": 1},
+                             "paths": 2}],
+                 "not_established": []}
+             ]},
+            {"at": "0x3100", "class": "tail", "function": "0x3000", "callee": callee("sysctl"),
+             "paths": 3,
+             "arguments": [
+                {"position": 0, "reading": "int-array",
+                 "values": [{"array": [1, 14], "width": 32, "where": "stack", "paths": 1}],
+                 "not_established": [
+                    {"reason": "load", "about": "0x30f0", "paths": 1},
+                    {"reason": "entry-not-stored", "index": 0, "paths": 1}
+                 ]},
+                {"position": 1, "reading": "integer",
+                 "values": [{"value": "0x2", "bits": 32, "paths": 3}],
+                 "not_established": []}
+             ]},
+            {"at": "0x3200", "class": "indirect", "function": "0x3000",
+             "callee": callee("sceKernelCreateSema"), "paths": 1,
+             "arguments": [
+                {"position": 0, "reading": "any", "values": [],
+                 "not_established": [{"reason": "entry", "paths": 1}]},
+                {"position": 1, "reading": "any",
+                 "values": [{"string": "TinySema", "address": "0x8010", "paths": 1}],
+                 "not_established": []},
+                {"position": 2, "reading": "any",
+                 "values": [{"value": "0x1", "bits": 64, "paths": 1}], "not_established": []},
+                {"position": 3, "reading": "any",
+                 "values": [{"address": "0x8020", "paths": 1}], "not_established": []},
+                {"position": 4, "reading": "any",
+                 "values": [{"from_call": {"at": "0x31f0", "target": "0x5000"}, "paths": 1}],
+                 "not_established": []},
+                {"position": 5, "reading": "any",
+                 "values": [{"from_call": {"at": "0x31f8", "indirect": true}, "paths": 1}],
+                 "not_established": []}
+             ]}
+        ],
+        "not_read": [
+            {"at": "0x4100", "callee": callee("open"), "reason": "too-many-paths", "limit": 64},
+            {"at": "0x4200", "callee": callee("open"), "reason": "indirect-jump",
+             "about": "0x41f0"},
+            {"at": "0x4300", "callee": callee("open"), "reason": "no-function"}
+        ]
+    })
+}
+
+fn stage_3_syscalls() -> Value {
+    json!({
+        "method": "m", "assumes": "a", "task": "ATL-88.24",
+        "found": [
+            {"at": "0x5010", "function": "0x5000", "paths": 2,
+             "values": [{"nr": 4, "paths": 1}],
+             "not_established": [{"reason": "load", "about": "0x5008", "paths": 1}]},
+            {"at": "0x5110", "function": "0x5100", "paths": 1, "values": [],
+             "not_established": [{"reason": "not-a-number", "about": "0x5104", "paths": 1}]}
+        ],
+        "not_read": [{"at": "0x6010", "reason": "unreached"}]
+    })
+}
+
+fn stage_3_strings() -> Value {
+    json!({
+        "method": "m", "assumes": "a", "task": "ATL-88.25",
+        "prefixes": ["/dev/"],
+        "found": [
+            {"address": "0x8000", "text": "/dev/tinydev0",
+             "refs": [{"at": "0x2004", "kind": "code"}, {"at": "0x9010", "kind": "data"}]},
+            {"address": "0x8040", "text": "/dev/tinydev1", "refs": []}
+        ]
+    })
+}
+
+/// The arguments of the site `site`, position `position`.
+fn argument(d: &mut Value, site: usize, position: usize) -> &mut Value {
+    &mut d["calls"]["found"][site]["arguments"][position]
+}
+
+#[test]
+fn a_valid_record_with_every_stage_3_section_has_no_fault() {
+    assert_eq!(check_kernel(&valid()), Vec::<Fault>::new());
+    // Empty sections are valid: an image that calls no watched function and holds no string.
+    let empty = broken(|d| {
+        for (s, keys) in [
+            ("calls", &["found", "not_read"][..]),
+            ("syscalls", &["found", "not_read"]),
+            ("strings", &["found"]),
+        ] {
+            for k in keys {
+                d[s][k] = json!([]);
+            }
+        }
+    });
+    assert_eq!(check_kernel(&empty), Vec::<Fault>::new());
+    // Each section is required: no record lacks one.
+    for s in ["calls", "syscalls", "strings"] {
+        refused(
+            &broken(|d| {
+                d.as_object_mut().unwrap().remove(s);
+            }),
+            "missing-key",
+            &format!("kernel.{s}"),
+        );
+        refused(
+            &broken(|d| {
+                d[s].as_object_mut().unwrap().remove("assumes");
+            }),
+            "missing-assumes",
+            &format!("{s}.assumes"),
+        );
+    }
+}
+
+#[test]
+fn a_site_class_outside_the_list_is_refused() {
+    refused(
+        &broken(|d| d["calls"]["found"][0]["class"] = json!("ref")),
+        "bad-class",
+        "calls.found[0].class",
+    );
+    for class in atlas_format::validate::SITE_CLASSES {
+        let ok = broken(|d| d["calls"]["found"][0]["class"] = json!(class));
+        assert_eq!(check_kernel(&ok), Vec::<Fault>::new(), "{class}");
+    }
+}
+
+#[test]
+fn a_callee_not_in_the_table_is_refused() {
+    refused(
+        &broken(|d| d["calls"]["found"][0]["callee"]["name"] = json!("read")),
+        "bad-callee",
+        "calls.found[0].callee.name",
+    );
+    refused(
+        &broken(|d| d["calls"]["not_read"][2]["callee"]["name"] = json!("read")),
+        "bad-callee",
+        "calls.not_read[2].callee.name",
+    );
+    refused(
+        &broken(|d| argument(d, 1, 0)["values"][1]["from_call"]["name"] = json!("read")),
+        "bad-value",
+        "from_call.name",
+    );
+    // The control: every name of the table is one.
+    for name in atlas_format::validate::WATCHED_NAMES {
+        let ok = broken(|d| d["calls"]["found"][0]["callee"]["name"] = json!(name));
+        assert_eq!(check_kernel(&ok), Vec::<Fault>::new(), "{name}");
+    }
+}
+
+#[test]
+fn paths_that_do_not_sum_are_refused() {
+    refused(
+        &broken(|d| d["calls"]["found"][1]["paths"] = json!(3)),
+        "bad-paths",
+        "calls.found[1].arguments[0]",
+    );
+    refused(
+        &broken(|d| argument(d, 2, 0)["not_established"][0]["paths"] = json!(2)),
+        "bad-paths",
+        "calls.found[2].arguments[0]",
+    );
+    refused(
+        &broken(|d| d["syscalls"]["found"][0]["values"][0]["paths"] = json!(2)),
+        "bad-paths",
+        "syscalls.found[0]",
+    );
+    refused(
+        &broken(|d| d["calls"]["found"][0]["paths"] = json!(65)),
+        "bad-paths",
+        "calls.found[0].paths",
+    );
+    refused(
+        &broken(|d| argument(d, 0, 0)["values"][0]["paths"] = json!(0)),
+        "bad-value",
+        "values[0].paths",
+    );
+}
+
+#[test]
+fn a_position_out_of_order_or_above_5_is_refused() {
+    refused(
+        &broken(|d| argument(d, 0, 1)["position"] = json!(0)),
+        "bad-position",
+        "calls.found[0].arguments[1].position",
+    );
+    refused(
+        &broken(|d| argument(d, 3, 5)["position"] = json!(6)),
+        "bad-position",
+        "calls.found[3].arguments[5].position",
+    );
+    refused(
+        &broken(|d| d["calls"]["found"][0]["arguments"] = json!([])),
+        "empty-array",
+        "calls.found[0].arguments",
+    );
+}
+
+#[test]
+fn a_reading_outside_the_list_is_refused() {
+    refused(
+        &broken(|d| argument(d, 0, 1)["reading"] = json!("pointer")),
+        "bad-reading",
+        "arguments[1].reading",
+    );
+}
+
+#[test]
+fn a_value_of_another_reading_is_refused() {
+    // An integer where a string is read.
+    refused(
+        &broken(|d| {
+            argument(d, 0, 0)["values"][0] = json!({"value": "0x2", "bits": 32, "paths": 1})
+        }),
+        "bad-value",
+        "arguments[0].values[0]",
+    );
+    // A string where an integer is read.
+    refused(
+        &broken(|d| {
+            argument(d, 0, 1)["values"][0] =
+                json!({"string": "/dev/tinydev0", "address": "0x8000", "paths": 1})
+        }),
+        "bad-value",
+        "arguments[1].values[0]",
+    );
+    // `decoded` beside an integer of an integer reading.
+    refused(
+        &broken(|d| {
+            argument(d, 0, 1)["values"][0]["decoded"] =
+                json!({"direction": "void", "size": 0, "group": "0x0", "number": 2})
+        }),
+        "unknown-key",
+        "values[0].decoded",
+    );
+    // A command decoded otherwise than ioccom.h's rule decodes it, or not decoded where it does.
+    refused(
+        &broken(|d| argument(d, 1, 1)["values"][0]["decoded"]["size"] = json!(4)),
+        "contradiction",
+        "values[0].decoded",
+    );
+    refused(
+        &broken(|d| {
+            argument(d, 1, 1)["values"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("decoded");
+        }),
+        "missing-key",
+        "values[0].decoded",
+    );
+    // An array on the stack naming an address, a from_call of no form.
+    refused(
+        &broken(|d| argument(d, 2, 0)["values"][0]["address"] = json!("0x8000")),
+        "bad-value",
+        "values[0].address",
+    );
+    refused(
+        &broken(|d| argument(d, 3, 5)["values"][0]["from_call"]["indirect"] = json!(false)),
+        "bad-value",
+        "from_call.indirect",
+    );
+    // A string that is no printable text.
+    refused(
+        &broken(|d| argument(d, 0, 0)["values"][0]["string"] = json!("/dev/\ttiny")),
+        "bad-value",
+        "values[0].string",
+    );
+    // Values out of order, or twice.
+    refused(
+        &broken(|d| {
+            let v = argument(d, 1, 0)["values"].as_array_mut().unwrap();
+            v.swap(0, 1);
+        }),
+        "bad-order",
+        "arguments[0].values[1]",
+    );
+    refused(
+        &broken(|d| {
+            let n = &mut argument(d, 2, 0)["not_established"];
+            n[1] = n[0].clone();
+        }),
+        "bad-order",
+        "not_established[1]",
+    );
+}
+
+#[test]
+fn an_integer_wider_than_its_bits_is_refused() {
+    refused(
+        &broken(|d| {
+            argument(d, 0, 1)["values"][0] = json!({"value": "0x100", "bits": 8, "paths": 1})
+        }),
+        "bad-value",
+        "values[0].value",
+    );
+    refused(
+        &broken(|d| argument(d, 0, 1)["values"][0]["bits"] = json!(12)),
+        "bad-value",
+        "values[0].bits",
+    );
+    refused(
+        &broken(|d| argument(d, 0, 1)["values"][0]["value"] = json!("0x02")),
+        "bad-value",
+        "values[0].value",
+    );
+    refused(
+        &broken(|d| argument(d, 1, 1)["values"][0]["bits"] = json!(64)),
+        "bad-value",
+        "values[0].bits",
+    );
+    refused(
+        &broken(|d| argument(d, 2, 0)["values"][0]["array"] = json!([1, 0x1_0000_0000u64])),
+        "bad-value",
+        "values[0].array[1]",
+    );
+    // The control: the widest value of its bits is one.
+    let top = broken(|d| argument(d, 0, 1)["values"][0]["value"] = json!("0xffffffff"));
+    assert_eq!(check_kernel(&top), Vec::<Fault>::new());
+}
+
+#[test]
+fn a_reason_outside_the_codes_is_refused() {
+    let reason = |d: &mut Value, v: Value| argument(d, 3, 0)["not_established"][0] = v;
+    refused(
+        &broken(|d| reason(d, json!({"reason": "guess", "paths": 1}))),
+        "bad-reason",
+        "not_established[0].reason",
+    );
+    // A syscall's own reason is no position's.
+    refused(
+        &broken(|d| reason(d, json!({"reason": "not-a-number", "paths": 1}))),
+        "bad-reason",
+        "not_established[0].reason",
+    );
+    refused(
+        &broken(|d| {
+            d["syscalls"]["found"][0]["not_established"][0] =
+                json!({"reason": "writable", "about": "0x8000", "paths": 1})
+        }),
+        "bad-reason",
+        "syscalls.found[0].not_established[0].reason",
+    );
+    // `about` exactly where the code has one.
+    refused(
+        &broken(|d| reason(d, json!({"reason": "load", "paths": 1}))),
+        "bad-reason",
+        "not_established[0].about",
+    );
+    refused(
+        &broken(|d| reason(d, json!({"reason": "entry", "about": "0x10", "paths": 1}))),
+        "bad-reason",
+        "not_established[0].about",
+    );
+    refused(
+        &broken(|d| reason(d, json!({"reason": "count-too-large", "paths": 1}))),
+        "bad-reason",
+        "not_established[0].count",
+    );
+    // The control: every code of a position, written as it is written, is one.
+    for code in atlas_format::validate::REASONS
+        .iter()
+        .filter(|c| **c != "not-a-number" && **c != "entry-not-stored")
+    {
+        let mut e = json!({"reason": code, "paths": 1});
+        match *code {
+            "entry" | "null" | "not-a-pointer" | "count-not-constant" => {}
+            "count-too-large" => e["count"] = json!(33),
+            _ => e["about"] = json!("0x2008"),
+        }
+        let ok = broken(|d| reason(d, e));
+        assert_eq!(check_kernel(&ok), Vec::<Fault>::new(), "{code}");
+    }
+}
+
+#[test]
+fn an_index_outside_an_int_array_is_refused() {
+    refused(
+        &broken(|d| {
+            argument(d, 3, 0)["not_established"][0] =
+                json!({"reason": "entry", "index": 0, "paths": 1})
+        }),
+        "bad-index",
+        "not_established[0].index",
+    );
+    refused(
+        &broken(|d| {
+            argument(d, 2, 0)["not_established"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("index");
+        }),
+        "bad-index",
+        "not_established[1].index",
+    );
+}
+
+#[test]
+fn a_too_many_paths_without_its_limit_is_refused() {
+    refused(
+        &broken(|d| {
+            d["calls"]["not_read"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("limit");
+        }),
+        "bad-reason",
+        "calls.not_read[0].limit",
+    );
+    refused(
+        &broken(|d| d["calls"]["not_read"][2]["limit"] = json!(64)),
+        "bad-reason",
+        "calls.not_read[2].limit",
+    );
+    refused(
+        &broken(|d| {
+            d["calls"]["not_read"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("about");
+        }),
+        "bad-reason",
+        "calls.not_read[1].about",
+    );
+    refused(
+        &broken(|d| d["calls"]["not_read"][2]["reason"] = json!("too-long")),
+        "bad-value",
+        "calls.not_read[2].reason",
+    );
+}
+
+#[test]
+fn a_site_both_read_and_not_read_is_refused() {
+    refused(
+        &broken(|d| d["calls"]["not_read"][0]["at"] = json!("0x3024")),
+        "bad-twice",
+        "calls.not_read[0]",
+    );
+    refused(
+        &broken(|d| d["syscalls"]["not_read"][0]["at"] = json!("0x5110")),
+        "bad-twice",
+        "syscalls.not_read[0]",
+    );
+    refused(
+        &broken(|d| d["calls"]["found"][1]["at"] = json!("0x2010")),
+        "bad-order",
+        "calls.found[1]",
+    );
+}
+
+#[test]
+fn a_syscall_number_of_0x80000000_is_refused() {
+    refused(
+        &broken(|d| d["syscalls"]["found"][0]["values"][0]["nr"] = json!(0x8000_0000u64)),
+        "bad-syscall-number",
+        "syscalls.found[0].values[0].nr",
+    );
+    let top = broken(|d| d["syscalls"]["found"][0]["values"][0]["nr"] = json!(0x7fff_ffffu64));
+    assert_eq!(check_kernel(&top), Vec::<Fault>::new());
+}
+
+#[test]
+fn a_string_without_its_prefix_is_refused() {
+    refused(
+        &broken(|d| d["strings"]["found"][1]["text"] = json!("/proc/tiny")),
+        "bad-prefix",
+        "strings.found[1].text",
+    );
+    refused(
+        &broken(|d| d["strings"]["prefixes"] = json!([])),
+        "empty-array",
+        "strings.prefixes",
+    );
+    refused(
+        &broken(|d| d["strings"]["found"][1]["address"] = json!("0x8000")),
+        "bad-order",
+        "strings.found[1]",
+    );
+    // The control: the same text under a prefix that lists it.
+    let ok = broken(|d| {
+        d["strings"]["prefixes"] = json!(["/dev/", "/proc/"]);
+        d["strings"]["found"][1]["text"] = json!("/proc/tiny");
+    });
+    assert_eq!(check_kernel(&ok), Vec::<Fault>::new());
+}
+
+#[test]
+fn a_ref_kind_outside_code_and_data_is_refused() {
+    refused(
+        &broken(|d| d["strings"]["found"][0]["refs"][0]["kind"] = json!("lea")),
+        "bad-kind",
+        "strings.found[0].refs[0].kind",
+    );
+    refused(
+        &broken(|d| d["strings"]["found"][0]["refs"][1]["at"] = json!("0x2004")),
+        "bad-order",
+        "strings.found[0].refs[1]",
+    );
+}
+
+/// An image's record is held by the same rules: the same planted break refused there too.
+#[test]
+fn an_image_record_is_held_to_the_same_rules() {
+    use atlas_format::validate::check_image;
+    let image = |kernel: Value| {
+        json!({"schema": atlas_format::image_kernel::SCHEMA, "image": "libSceTiny.sprx",
+               "kernel": kernel})
+    };
+    assert_eq!(check_image(&image(valid())), Vec::<Fault>::new());
+    let faults = check_image(&image(broken(|d| {
+        d["calls"]["found"][0]["class"] = json!("ref")
+    })));
+    assert!(
+        faults
+            .iter()
+            .any(|f| f.code == "bad-class" && f.at == "kernel.calls.found[0].class"),
+        "{faults:#?}"
+    );
+}
+
+/// The order the stage 3 lists are written in: numbers and hex by value, `paths` set aside.
+#[test]
+fn the_order_reads_hex_and_numbers_by_value() {
+    use atlas_format::validate::order;
+    use std::cmp::Ordering;
+    assert_eq!(order(&json!("0x9"), &json!("0x10")), Ordering::Less);
+    assert_eq!(order(&json!(9), &json!(10)), Ordering::Less);
+    assert_eq!(
+        order(&json!({"nr": 4, "paths": 9}), &json!({"nr": 4, "paths": 1})),
+        Ordering::Equal
+    );
+    // The control: text that is no hex is read by its bytes.
+    assert_eq!(order(&json!("b"), &json!("ab")), Ordering::Greater);
 }
