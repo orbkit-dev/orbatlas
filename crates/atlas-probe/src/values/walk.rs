@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The paths [`super::returned`] and [`super::compared`] read, walked over a function's code
-//! (ATL-86), every instruction converted into the form by [`super::form`].
+//! (ATL-86), every instruction converted into the form by [`super::form`], and its successors
+//! taken from [`form::flow`], the one successor rule the kernel scan's paths take too (ATL-96).
 //!
 //! - **What a function returns** ([`returns`]): its code, and the code of every function a direct
 //!   jump out of it lands at the start of (a tail jump: where `extent` says a function starts),
@@ -24,11 +25,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic};
+use iced_x86::{Instruction, InstructionInfoFactory, Mnemonic};
 
 use super::compared::{compared_constants, Compared, End};
+use super::form::{self, Flow};
 use super::returned::{returned_constant, NoConstant};
-use super::{form, Step};
+use super::Step;
 use crate::disasm::decode_extent;
 use crate::module::Module;
 
@@ -75,7 +77,8 @@ pub struct Way {
 /// indices.
 struct Graph {
     steps: Vec<Step>,
-    flow: Vec<FlowControl>,
+    /// How control leaves each instruction ([`form::flow`]): the one successor rule.
+    flow: Vec<Flow>,
     mnemonic: Vec<Mnemonic>,
     /// The start of the function each instruction is of.
     function: Vec<u64>,
@@ -102,13 +105,10 @@ impl Graph {
             let end = out_of[&at];
             let targets: Vec<u64> = functions[&at]
                 .iter()
-                .filter(|i| {
-                    matches!(
-                        i.flow_control(),
-                        FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch
-                    )
+                .filter_map(|i| match form::flow(i) {
+                    Flow::Jump(t) | Flow::Branch(t) => Some(t),
+                    _ => None,
                 })
-                .map(Instruction::near_branch_target)
                 .filter(|t| !(at..end).contains(t))
                 .collect();
             for to in targets {
@@ -132,7 +132,7 @@ impl Graph {
         for (&start, list) in &functions {
             for i in list {
                 steps.push(form::step(i, &mut info));
-                flow.push(i.flow_control());
+                flow.push(form::flow(i));
                 mnemonic.push(i.mnemonic());
                 function.push(start);
                 insns.push(*i);
@@ -150,25 +150,22 @@ impl Graph {
                 .get(&i.next_ip())
                 .copied()
                 .filter(|&m| function[m] == function[n]);
-            let to = i.near_branch_target();
-            let mut target = || match index.get(&to) {
+            let mut target = |to: u64| match index.get(&to) {
                 Some(&m) => Some(m),
                 None => {
                     leaves.insert(n, Exit::JumpOut { to });
                     None
                 }
             };
-            let s: Vec<usize> = match i.flow_control() {
-                FlowControl::Return | FlowControl::Exception => vec![],
-                FlowControl::Interrupt if i.mnemonic() == Mnemonic::Int3 => vec![],
-                FlowControl::IndirectBranch => {
+            let s: Vec<usize> = match flow[n] {
+                Flow::Return | Flow::Stop => vec![],
+                Flow::IndirectJump => {
                     leaves.insert(n, Exit::IndirectJump);
                     vec![]
                 }
-                FlowControl::UnconditionalBranch => target().into_iter().collect(),
-                FlowControl::ConditionalBranch => target().into_iter().chain(next).collect(),
-                _ if i.mnemonic() == Mnemonic::Hlt => vec![],
-                _ => next.into_iter().collect(),
+                Flow::Jump(to) => target(to).into_iter().collect(),
+                Flow::Branch(to) => target(to).into_iter().chain(next).collect(),
+                Flow::Next | Flow::Call => next.into_iter().collect(),
             };
             succ.push(s);
         }
@@ -248,7 +245,7 @@ pub fn returns(
         if let Some(exit) = g.leaves.get(&i) {
             out.insert(way(*exit));
         }
-        if g.flow[i] != FlowControl::Return || g.mnemonic[i] != Mnemonic::Ret {
+        if g.flow[i] != Flow::Return || g.mnemonic[i] != Mnemonic::Ret {
             continue;
         }
         for exit in back_from(&g, &pred, start, i) {
@@ -348,16 +345,15 @@ pub fn after_call(module: &Module, function: u64, size: u64, call: u64) -> Optio
     let steps: Vec<Step> = insns.iter().map(|i| form::step(i, &mut info)).collect();
     let index: BTreeMap<u64, usize> = insns.iter().enumerate().map(|(n, i)| (i.ip(), n)).collect();
     let c = *index.get(&call)?;
+    let flow: Vec<Flow> = insns.iter().map(form::flow).collect();
     let succ = |n: usize| -> Vec<usize> {
-        let i = &insns[n];
-        let next = index.get(&i.next_ip()).copied();
-        let target = index.get(&i.near_branch_target()).copied();
-        match i.flow_control() {
-            FlowControl::Return | FlowControl::Exception | FlowControl::IndirectBranch => vec![],
-            FlowControl::UnconditionalBranch => target.into_iter().collect(),
-            FlowControl::ConditionalBranch => target.into_iter().chain(next).collect(),
-            _ if i.mnemonic() == Mnemonic::Hlt => vec![],
-            _ => next.into_iter().collect(),
+        let next = index.get(&insns[n].next_ip()).copied();
+        let target = |t: u64| index.get(&t).copied();
+        match flow[n] {
+            Flow::Return | Flow::Stop | Flow::IndirectJump => vec![],
+            Flow::Jump(t) => target(t).into_iter().collect(),
+            Flow::Branch(t) => target(t).into_iter().chain(next).collect(),
+            Flow::Next | Flow::Call => next.into_iter().collect(),
         }
     };
     let mut compared = BTreeSet::new();
@@ -378,9 +374,8 @@ pub fn after_call(module: &Module, function: u64, size: u64, call: u64) -> Optio
         let mut current = first;
         let mut next = succ(first);
         while next.len() == 1 && length < MAX_LENGTH {
-            let flow = insns[current].flow_control();
-            if matches!(flow, FlowControl::Call | FlowControl::IndirectCall)
-                || (flow == FlowControl::UnconditionalBranch
+            if flow[current] == Flow::Call
+                || (matches!(flow[current], Flow::Jump(_))
                     && chain.walk(Some(node)).any(|i| i == next[0]))
             {
                 break;

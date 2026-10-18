@@ -305,3 +305,67 @@ fn an_instruction_the_form_does_not_follow_takes_rax() {
         }
     }
 }
+
+/// The trap a case puts in the code: `int n`, or `int3`.
+#[derive(Clone, Copy, Debug)]
+enum Trap {
+    Int(u32),
+    Int3,
+}
+
+fn trap(a: &mut CodeAssembler, t: Trap) {
+    match t {
+        Trap::Int(n) => a.int(n).unwrap(),
+        Trap::Int3 => a.int3().unwrap(),
+    }
+}
+
+/// ATL-96: the walk takes its successors from `form::flow` (ATL-98): `mov eax, 7; int 41h; ret`
+/// returns 7, the path going on past the `int n`. The control: past `int3` no path reaches the
+/// `ret`, so the function has no way out.
+#[test]
+fn a_return_is_read_past_int_n_and_not_past_int3() {
+    let f = |t: Trap| {
+        assemble(2, |a, l| {
+            a.set_label(&mut l[0]).unwrap();
+            a.mov(eax, 7).unwrap();
+            trap(a, t);
+            a.set_label(&mut l[1]).unwrap();
+            a.ret().unwrap();
+        })
+    };
+    for n in [0x41, 0x44, 0x45] {
+        let (m, at, size) = f(Trap::Int(n));
+        let ways = returns(&m, TEXT, size, &|_| None).unwrap();
+        assert_eq!(vec![constant(at[1], TEXT, at[0], 7, 7)], ways, "int {n:#x}");
+    }
+    let (m, _, size) = f(Trap::Int3);
+    assert_eq!(Some(vec![]), returns(&m, TEXT, size, &|_| None));
+}
+
+/// ATL-96: after a call, `int 45h; cmp eax, 1; ret` reads the compare, the path going on past the
+/// `int n`. The control: past `int3` the path ends, holding the result, with nothing compared (the
+/// walk's own rule before went on past it).
+#[test]
+fn a_compare_after_a_call_is_read_past_int_n_and_not_past_int3() {
+    let f = |t: Trap| {
+        assemble(1, |a, l| {
+            a.set_label(&mut l[0]).unwrap();
+            a.call(qword_ptr(0x40_2000)).unwrap();
+            trap(a, t);
+            a.cmp(eax, 1).unwrap();
+            a.ret().unwrap();
+        })
+    };
+    let (m, at, size) = f(Trap::Int(0x45));
+    let read = after_call(&m, TEXT, size, at[0]).unwrap();
+    assert_eq!(
+        vec![1],
+        read.compared.iter().map(|c| c.signed).collect::<Vec<_>>()
+    );
+    assert!(matches!(read.ends[..], [End::Returned { .. }]), "{read:#?}");
+    let (m, at, size) = f(Trap::Int3);
+    let read = after_call(&m, TEXT, size, at[0]).unwrap();
+    assert!(read.compared.is_empty(), "{read:#?}");
+    assert_eq!(vec![End::PathEnds], read.ends);
+}

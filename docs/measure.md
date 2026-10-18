@@ -458,7 +458,9 @@ at a function with no gate (decision-23, owner 2026-10-12).
 
 For an argument the measurement gives what callers pass; for the result, besides its width
 (`returns`, `return_use`), which values occur and where (ATL-86). Both are read from the code, not
-from a run, and say nothing of what a value means.
+from a run, and say nothing of what a value means. Control leaves an instruction as it does for
+the kernel's calls (atlas-probe's `form::flow`, ATL-96): an `int n` other than `int 3` goes on to
+the next instruction, and `int3`, `ud2` and `hlt` end a path.
 
 - **`returned_values`**, per function: each way out of its code and what it leaves in `rax`. The
   code read is the function's over its extent (its `st_size`, else the `.eh_frame` entry starting
