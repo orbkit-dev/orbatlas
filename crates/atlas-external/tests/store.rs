@@ -136,38 +136,111 @@ fn external_ps4libdoc_is_the_references_byte_for_byte_and_every_kept_name_hashes
 }
 
 /// The constant families the sets of names/ take, `(tree, header, prefix)`, from each set's `from:`
-/// line (a names file is in its writer's form: one JSON object per line).
+/// line (a names file is in its writer's form: one JSON object per line). An entry's `from:`, the
+/// platform it was taken from (`from: "ps4"`, decision-20), is a string and names no family.
 fn families(names: &BTreeMap<String, String>) -> BTreeSet<(String, String, String)> {
     names
         .values()
         .flat_map(|t| t.lines())
         .filter_map(|l| l.trim_start().strip_prefix("from: "))
-        .map(|j| {
-            let v: Value = serde_json::from_str(j).unwrap_or_else(|e| panic!("{j}: {e}"));
+        .map(|j| serde_json::from_str::<Value>(j).unwrap_or_else(|e| panic!("{j}: {e}")))
+        .filter(|v| !v.is_string())
+        .map(|v| {
             let part = |k: &str| v[k].as_str().expect(k).to_string();
             (part("tree"), part("header"), part("prefix"))
         })
         .collect()
 }
 
-/// Every paragraph id names/ carries, by section, from each `carry:` line.
-fn carried_ids(names: &BTreeMap<String, String>) -> BTreeSet<(String, String)> {
-    names
-        .values()
-        .flat_map(|t| t.lines())
-        .filter_map(|l| l.trim_start().strip_prefix("- "))
-        .filter(|j| j.starts_with("{\"section\""))
-        .flat_map(|j| {
-            let v: Value = serde_json::from_str(j).unwrap_or_else(|e| panic!("{j}: {e}"));
-            let section = v["section"].as_str().expect("a section").to_string();
-            v["paragraphs"]
-                .as_array()
-                .expect("paragraphs")
-                .iter()
-                .map(|p| (section.clone(), p.as_str().expect("an id").to_string()))
-                .collect::<Vec<_>>()
+/// Every carry names/ makes, entry by entry (a names file is in its writer's form: an entry from its
+/// `- function:` line, a carry one JSON object per line).
+fn carries(names: &BTreeMap<String, String>) -> Vec<Vec<Value>> {
+    let mut out: Vec<Vec<Value>> = Vec::new();
+    for text in names.values() {
+        for line in text.lines() {
+            if line.starts_with("- ") {
+                out.push(Vec::new());
+            }
+            let Some(j) = line.trim_start().strip_prefix("- ") else {
+                continue;
+            };
+            if j.starts_with("{\"section\"") {
+                let v: Value = serde_json::from_str(j).unwrap_or_else(|e| panic!("{j}: {e}"));
+                out.last_mut().expect("a carry is an entry's").push(v);
+            }
+        }
+    }
+    out.retain(|c| !c.is_empty());
+    out
+}
+
+/// Every paragraph id names/ carries, by section: a `paragraphs` carry's ids, and an errno-wrapper's
+/// ERRORS entries (decision-17) by the paragraphs they are in on their page, as the transposition
+/// keeps them. Which page an entry is matched to is the measurement's, above this crate; here an
+/// entry's ERRORS are read on the one page of `wanted` that holds each of its entries' keys and
+/// every paragraph its other carries name. An entry that fits no page, or more than one, is
+/// reported.
+fn carried_ids(
+    names: &BTreeMap<String, String>,
+    wanted: &freebsd_carry::Wanted,
+    docs: &atlas_external::freebsd_doc::Docs,
+) -> Result<BTreeSet<(String, String)>, String> {
+    let pages: Vec<(String, freebsd_carry::Carried)> = wanted
+        .sections
+        .iter()
+        .map(|(file, (m, _))| {
+            let text = docs.page_text(m).unwrap_or_else(|e| panic!("{file}: {e}"));
+            (file.clone(), freebsd_carry::of_page(&text))
         })
-        .collect()
+        .collect();
+    let list = |c: &Value, k: &str| -> Vec<String> {
+        c[k].as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p.as_str().expect("a string").to_string())
+            .collect()
+    };
+    let mut out = BTreeSet::new();
+    for entry in carries(names) {
+        let section = |c: &Value| c["section"].as_str().expect("a section").to_string();
+        let ids: Vec<(String, String)> = entry
+            .iter()
+            .flat_map(|c| list(c, "paragraphs").into_iter().map(|p| (section(c), p)))
+            .collect();
+        out.extend(ids.iter().cloned());
+        for c in entry.iter().filter(|c| c.get("errors").is_some()) {
+            let keys = list(c, "errors");
+            let fits: Vec<(&String, Vec<freebsd_carry::ErrorItem>)> = pages
+                .iter()
+                .filter(|(_, page)| ids.iter().all(|(s, id)| page.paragraph(s, id).is_some()))
+                .map(|(file, page)| {
+                    let items = freebsd_carry::error_items(
+                        page.sections
+                            .get(&section(c))
+                            .map(Vec::as_slice)
+                            .unwrap_or_default(),
+                    );
+                    (file, items)
+                })
+                .filter(|(_, items)| keys.iter().all(|k| items.iter().any(|i| &i.key == k)))
+                .collect();
+            let [(_, items)] = fits.as_slice() else {
+                return Err(format!(
+                    "{keys:?} of {}: on {} pages, {:?}",
+                    section(c),
+                    fits.len(),
+                    fits.iter().map(|(f, _)| f).collect::<Vec<_>>()
+                ));
+            };
+            out.extend(
+                items
+                    .iter()
+                    .filter(|i| keys.contains(&i.key))
+                    .map(|i| (section(c), i.paragraph.clone())),
+            );
+        }
+    }
+    Ok(out)
 }
 
 /// What the committed transposed sections hold, as the transposition's input: each file's page
@@ -210,7 +283,8 @@ fn wanted_of(committed: &BTreeMap<String, String>) -> freebsd_carry::Wanted {
 /// external/freebsd-man at the reference commit is byte for byte what the transposition writes:
 /// the descriptions of every pinned tree; each constant family the sets of names/ take, read by the
 /// pinned clang; and each carried page's notice and paragraphs, from its tree, for the paragraphs
-/// the committed file holds, which are those names/ carries. Which page a carry is from is matched
+/// the committed file holds, which are those names/ carries (an errno-wrapper's ERRORS entries by
+/// the paragraphs they are in, decision-17). Which page a carry is from is matched
 /// by the measurement, above this crate: atlas-cli's `external-freebsd-man --check` over the
 /// reference holds that (crates/atlas-cli/tests/commands.rs).
 #[test]
@@ -228,7 +302,37 @@ fn external_freebsd_man_is_the_references_byte_for_byte() {
                 .flat_map(|(n, ids)| ids.iter().map(|id| (n.clone(), id.clone())))
         })
         .collect();
-    assert_eq!(carried_ids(&names), held, "the paragraphs carried");
+    let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
+    let docs = freebsd_carry::Base::of(&trees)
+        .expect("every pinned tree is fetched")
+        .docs;
+    assert_eq!(
+        carried_ids(&names, &wanted, &docs),
+        Ok(held.clone()),
+        "the paragraphs carried"
+    );
+    // Its controls: names/ without its ERRORS entries carries less than the files hold, and an
+    // entry no page has is reported.
+    let without: BTreeMap<String, String> = names
+        .iter()
+        .map(|(f, t)| {
+            let kept: Vec<&str> = t.lines().filter(|l| !l.contains("\"errors\": [")).collect();
+            (f.clone(), kept.join("\n"))
+        })
+        .collect();
+    let fewer = carried_ids(&without, &wanted, &docs).expect("every carry on its page");
+    assert!(fewer.is_subset(&held) && fewer != held, "{fewer:?}");
+    let planted: BTreeMap<String, String> = names
+        .iter()
+        .map(|(f, t)| {
+            let t = t.replacen("\"errors\": [", "\"errors\": [\"EPLANTED\", ", 1);
+            (f.clone(), t)
+        })
+        .collect();
+    assert!(
+        carried_ids(&planted, &wanted, &docs).is_err_and(|e| e.contains("on 0 pages")),
+        "an entry on no page"
+    );
     let generated = freebsd_carry::transpose(
         &atlas_testkit::pins::trees::<atlas_external::Tree>(),
         &support::bin(),
