@@ -1424,6 +1424,8 @@ pub const KERNEL_CALLS_EXPORTS: &[&str] = &[
     "sceKernelCallsSysctlStack",
     "sceKernelCallsSevenBranches",
     "sceKernelCallsSixBranches",
+    "sceKernelCallsTenMarks",
+    "sceKernelCallsNineMarks",
     "sceKernelCallsOpenLiteral",
     "sceKernelCallsOpenPassed",
     "sceKernelCallsOpenWritable",

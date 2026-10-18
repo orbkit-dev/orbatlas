@@ -29,7 +29,7 @@ mod values;
 pub use corpus::*;
 pub use kernel::{check_image, check_kernel, ARGUMENTS, NOT_READ, SYSCALL_LIMIT};
 pub use kernel_calls::{
-    order, PATH_LIMIT, READINGS, REASONS, REF_KINDS, SITE_CLASSES, SITE_NOT_READ, STRING_MAX,
+    order, READINGS, REASONS, REF_KINDS, SITE_CLASSES, SITE_NOT_READ, STATE_LIMIT, STRING_MAX,
     WATCHED_NAMES,
 };
 

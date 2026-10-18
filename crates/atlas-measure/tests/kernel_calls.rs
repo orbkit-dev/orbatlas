@@ -323,6 +323,8 @@ fn each_function_calls_the_imports_planted_by_class() {
         ("sceKernelCallsSysctlStack", &[("sysctl", Call)]),
         ("sceKernelCallsSevenBranches", &[("open", Call)]),
         ("sceKernelCallsSixBranches", &[("open", Call)]),
+        ("sceKernelCallsTenMarks", &[("open", Call)]),
+        ("sceKernelCallsNineMarks", &[("open", Call)]),
         ("sceKernelCallsOpenLiteral", &[("open", Call)]),
         ("sceKernelCallsOpenPassed", &[("open", Call)]),
         ("sceKernelCallsOpenWritable", &[("open", Call)]),
@@ -440,6 +442,8 @@ fn the_planted_strings_lie_where_the_cases_say() {
             "sceKernelCallsIoctlEither",
             "sceKernelCallsSevenBranches",
             "sceKernelCallsSixBranches",
+            "sceKernelCallsTenMarks",
+            "sceKernelCallsNineMarks",
             "sceKernelCallsOpenIoctl",
             "sceKernelCallsIoctlLoop",
         ] {
@@ -625,6 +629,20 @@ fn the_paths_to_each_site_are_planted() {
         // Seven branches over one instruction: 128 paths; six (the control): 64.
         assert_eq!(forward("sceKernelCallsSevenBranches"), 7, "{layout}");
         assert_eq!(forward("sceKernelCallsSixBranches"), 6, "{layout}");
+        // Ten branches each over a store of its own frame byte: 1024 states; nine (the control):
+        // 512.
+        let marks = |name: &str| {
+            let code = b.code(name);
+            let stored: BTreeSet<u64> = code
+                .iter()
+                .filter(|i| i.mnemonic() == Mnemonic::Mov && i.op0_kind() == OpKind::Memory)
+                .filter(|i| i.memory_base() == Register::RSP && i.memory_size().size() == 1)
+                .map(|i| i.memory_displacement64())
+                .collect();
+            (forward(name), stored.len())
+        };
+        assert_eq!(marks("sceKernelCallsTenMarks"), (10, 10), "{layout}");
+        assert_eq!(marks("sceKernelCallsNineMarks"), (9, 9), "{layout}");
         // Two opens on two branches before the ioctl.
         let code = b.code("sceKernelCallsIoctlEither");
         let c = calls(&code);

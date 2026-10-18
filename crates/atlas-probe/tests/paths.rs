@@ -215,3 +215,243 @@ fn a_long_path_is_read_without_recursion() {
     assert_eq!(got[0].len(), 200_000);
     assert_eq!(got[1].len(), 100_001);
 }
+
+// --- The merged walk (decision-30) ---------------------------------------------------------------
+
+use atlas_probe::values::paths::{states_to, STATE_LIMIT};
+use std::hash::{Hash, Hasher};
+
+/// The merged walk with each state the path itself so far: every path once, as [`paths_to`] gives
+/// it (the merge leaves distinct states apart).
+fn walked(kinds: &[K], to: usize, limit: usize) -> Result<Vec<(Vec<usize>, u64)>, NoPaths> {
+    states_to(
+        &flow(kinds),
+        to,
+        limit,
+        Vec::new(),
+        |p: &mut Vec<usize>, i| p.push(i),
+    )
+}
+
+/// The states [`paths_to`]'s paths each fold to under `step` from `entry`, each once with how many
+/// paths give it, sorted: the enumeration grouped.
+fn folded<S: Clone + Ord>(
+    kinds: &[K],
+    to: usize,
+    entry: S,
+    step: impl Fn(&mut S, usize),
+) -> Result<Vec<(S, u64)>, NoPaths> {
+    let mut out: std::collections::BTreeMap<S, u64> = Default::default();
+    for p in paths_to(&flow(kinds), to, usize::MAX)? {
+        let mut s = entry.clone();
+        for &i in &p[..p.len() - 1] {
+            step(&mut s, i);
+        }
+        *out.entry(s).or_default() += 1;
+    }
+    Ok(out.into_iter().collect())
+}
+
+/// The merged walk under `step`, sorted.
+fn merged<S: Clone + Ord + Hash>(
+    kinds: &[K],
+    to: usize,
+    entry: S,
+    step: impl Fn(&mut S, usize),
+) -> Result<Vec<(S, u64)>, NoPaths> {
+    let mut got = states_to(&flow(kinds), to, usize::MAX, entry, |s, i| step(s, i))?;
+    got.sort();
+    Ok(got)
+}
+
+/// A flow of `n` instructions from a seed: plain ones, calls, returns, stops, branches and jumps
+/// forward and back, and jumps out.
+fn random_flow(seed: u64, n: usize) -> Vec<K> {
+    let mut x = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    let mut next = || {
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (x >> 33) as usize
+    };
+    (0..n)
+        .map(|i| match next() % 16 {
+            0..=5 => N,
+            6 => C,
+            7 => R,
+            8 => S,
+            9 => Out,
+            10..=13 => B((i + 1 + next() % 6).min(n - 1)),
+            14 => J((i + 1 + next() % 6).min(n - 1)),
+            _ => B(next() % n),
+        })
+        .collect()
+}
+
+#[test]
+fn the_merged_walk_gives_each_path_where_no_two_states_are_equal() {
+    let mut read = 0;
+    for seed in 0..300 {
+        let kinds = random_flow(seed, 24);
+        for to in 0..kinds.len() {
+            let paths = paths_to(&flow(&kinds), to, PATH_LIMIT);
+            let got = walked(&kinds, to, usize::MAX);
+            match paths {
+                Ok(mut p) => {
+                    let mut g: Vec<Vec<usize>> = got
+                        .expect("the walk reads what the enumeration reads")
+                        .into_iter()
+                        .map(|(mut s, n)| {
+                            assert_eq!(n, 1, "seed {seed}, to {to}");
+                            s.push(to);
+                            s
+                        })
+                        .collect();
+                    p.sort();
+                    g.sort();
+                    assert_eq!(p, g, "seed {seed}, to {to}");
+                    read += 1;
+                }
+                Err(NoPaths::TooMany { .. }) => assert!(got.is_ok(), "seed {seed}, to {to}"),
+                Err(e) => assert_eq!(got, Err(e), "seed {seed}, to {to}"),
+            }
+        }
+    }
+    assert!(read > 1000, "{read} sites read");
+}
+
+#[test]
+fn equal_states_merge_and_their_paths_add_up() {
+    // A state that keeps only some of what a path did: many paths, few states.
+    let step = |s: &mut u8, i: usize| *s = s.wrapping_add((i % 3) as u8) % 5;
+    for seed in 0..300 {
+        let kinds = random_flow(seed, 24);
+        for to in 0..kinds.len() {
+            let want = folded(&kinds, to, 0u8, step);
+            let got = merged(&kinds, to, 0u8, step);
+            assert_eq!(got, want, "seed {seed}, to {to}");
+        }
+    }
+    // The control: a merge that takes every state as one gives one state where the paths give
+    // several.
+    #[derive(Clone, PartialOrd, Ord)]
+    struct One(u8);
+    impl PartialEq for One {
+        fn eq(&self, _: &One) -> bool {
+            true
+        }
+    }
+    impl Eq for One {}
+    impl Hash for One {
+        fn hash<H: Hasher>(&self, _: &mut H) {}
+    }
+    let kinds = diamonds(3);
+    let to = kinds.len() - 1;
+    let several = |s: &mut u8, i: usize| *s = s.wrapping_add(i as u8);
+    let want = folded(&kinds, to, 0u8, several).unwrap();
+    assert!(want.len() > 1);
+    let broken = states_to(&flow(&kinds), to, usize::MAX, One(0), |s, i| {
+        several(&mut s.0, i)
+    })
+    .unwrap();
+    let broken: Vec<(u8, u64)> = broken.into_iter().map(|(s, n)| (s.0, n)).collect();
+    assert_ne!(broken, want);
+    assert_eq!(broken.len(), 1);
+}
+
+#[test]
+fn paths_past_the_enumerations_limit_are_counted_in_one_state() {
+    // Twenty diamonds whose instructions change nothing: a million paths, one state.
+    let kinds = diamonds(20);
+    let to = kinds.len() - 1;
+    assert_eq!(
+        states_to(&flow(&kinds), to, STATE_LIMIT, (), |_, _| {}),
+        Ok(vec![((), 1 << 20)])
+    );
+    // The control: the enumeration refuses them.
+    assert_eq!(
+        paths(&kinds, to),
+        Err(NoPaths::TooMany { limit: PATH_LIMIT })
+    );
+}
+
+#[test]
+fn more_distinct_states_than_the_limit_are_refused() {
+    // Each diamond's instruction marks its own bit: 2^n distinct states after n diamonds.
+    let bit = |s: &mut u64, i: usize| {
+        if i % 2 == 1 {
+            *s |= 1 << (i / 2)
+        }
+    };
+    let six = diamonds(6);
+    let got = states_to(&flow(&six), six.len() - 1, 64, 0u64, bit).expect("64 states");
+    assert_eq!(got.len(), 64);
+    assert!(got.iter().all(|(_, n)| *n == 1));
+    let seven = diamonds(7);
+    assert_eq!(
+        states_to(&flow(&seven), seven.len() - 1, 64, 0u64, bit),
+        Err(NoPaths::TooManyStates { limit: 64 })
+    );
+    // The control: the same seven under the scan's limit.
+    assert_eq!(
+        states_to(&flow(&seven), seven.len() - 1, STATE_LIMIT, 0u64, bit).map(|s| s.len()),
+        Ok(128)
+    );
+}
+
+#[test]
+fn a_state_off_every_path_to_the_site_is_not_kept() {
+    // Seven marking diamonds after the site, then a return: 128 states would be made past it, but
+    // nothing past the site leads to it.
+    let mut kinds = vec![N, N];
+    kinds.extend(diamonds(7));
+    let bit = |s: &mut u64, i: usize| *s |= 1 << (i % 64);
+    assert_eq!(states_to(&flow(&kinds), 1, 1, 0u64, bit), Ok(vec![(1, 1)]));
+    // A dead end before the site: the branch at 0 goes to the site; past it seven marking diamonds
+    // (128 states) run into a stop, and their states are not kept.
+    let mut dead = vec![B(17)];
+    for d in 0..7 {
+        dead.push(B(3 + 2 * d));
+        dead.push(N);
+    }
+    dead.extend([N, S, N]);
+    let site = dead.len() - 1;
+    assert_eq!(site, 17);
+    assert_eq!(
+        states_to(&flow(&dead), site, 64, 0u64, bit),
+        Ok(vec![(1, 1)])
+    );
+    // The control: with the stop made a plain instruction the dead end reaches the site, and its
+    // 128 states are more than 64.
+    dead[site - 1] = N;
+    assert_eq!(
+        states_to(&flow(&dead), site, 64, 0u64, bit),
+        Err(NoPaths::TooManyStates { limit: 64 })
+    );
+}
+
+#[test]
+fn a_count_past_u64_is_refused() {
+    let k = diamonds(63);
+    assert_eq!(
+        states_to(&flow(&k), k.len() - 1, 1, (), |_, _| {}),
+        Ok(vec![((), 1 << 63)])
+    );
+    let k = diamonds(64);
+    assert_eq!(
+        states_to(&flow(&k), k.len() - 1, 1, (), |_, _| {}),
+        Err(NoPaths::TooManyPaths)
+    );
+}
+
+#[test]
+fn the_merged_walk_refuses_as_the_enumeration_does() {
+    let w = |kinds: &[K], to| states_to(&flow(kinds), to, STATE_LIMIT, (), |_, _| {});
+    assert_eq!(w(&[N, I, N], 2), Err(NoPaths::IndirectJump { at: at(1) }));
+    assert_eq!(w(&[N, R, N], 2), Err(NoPaths::Unreached));
+    assert_eq!(w(&[N, N], 2), Err(NoPaths::OutOfRange));
+    // The control: a jump forward in the indirect jump's place is read.
+    assert_eq!(w(&[N, J(2), N], 2), Ok(vec![((), 1)]));
+}

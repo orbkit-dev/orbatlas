@@ -47,7 +47,7 @@ fn each_import_is_listed_with_its_calls() {
     for (layout, ps5) in LAYOUTS {
         let got = by_name(&uses(ps5));
         let want = BTreeMap::from([
-            ("open", (12, 1, 0, 0)),
+            ("open", (14, 1, 0, 0)),
             ("ioctl", (5, 1, 1, 0)),
             ("sysctl", (4, 0, 0, 0)),
             ("sysctlbyname", (1, 2, 0, 0)),

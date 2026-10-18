@@ -59,8 +59,12 @@
  *   sceKernelCallsSemOpen       sem_open("/tinysem", 0x200, 0644, 1): string, integer 0x200.
  *   sceKernelCallsCreateSema    sceKernelCreateSema(sem passed in, "TinySema", 1, 0, 4, 0): entry,
  *                               then a string and constants (positions read as any).
- *   sceKernelCallsSevenBranches seven branches before open: 128 paths, too many (limit 64).
- *   sceKernelCallsSixBranches   the control: six, 64 paths, every one the literal path.
+ *   sceKernelCallsSevenBranches seven branches over a nop before open: 128 paths, more than the 64
+ *                               paths the scan once enumerated, all in one state (decision-30).
+ *   sceKernelCallsSixBranches   six, 64 paths, every one the literal path.
+ *   sceKernelCallsTenMarks      ten branches each over a store of its own frame byte before open:
+ *                               1024 distinct states, too many (limit 512, decision-30).
+ *   sceKernelCallsNineMarks     the control: nine, 512 states and 512 paths, read.
  *   sceKernelCallsAddress       returns sem_open's address (a ref site).
  *
  * Strings with /dev/ in read-only data: "/dev/tinydev0" (referenced by several leas), "/dev/tinydev1"
@@ -122,6 +126,12 @@ HIDDEN int kernel_calls_mib[2] = { 1, 6 };
 	"	test $" bit ", %edi\n"                                                                \
 	"	je 1f\n"                                                                              \
 	"	nop\n"                                                                                \
+	"1:\n"
+/* Ten or nine of these give 2^n distinct states: a branch over a store to the frame byte `off`. */
+#define MARK(bit, off)                                                                             \
+	"	test $" bit ", %edi\n"                                                                \
+	"	je 1f\n"                                                                              \
+	"	movb $1, " off "(%rsp)\n"                                                             \
 	"1:\n"
 
 __asm__(".text\n"
@@ -299,7 +309,35 @@ __asm__(".text\n"
 	"	pop %rbx\n"
 	"	.cfi_adjust_cfa_offset -8\n"
 	"	ret\n"
-	ASM_END("sceKernelCallsSixBranches"));
+	ASM_END("sceKernelCallsSixBranches")
+
+	ASM_BEGIN("sceKernelCallsTenMarks", GLOBAL("sceKernelCallsTenMarks"))
+	"	sub $0x18, %rsp\n"
+	"	.cfi_adjust_cfa_offset 0x18\n"
+	MARK("1", "0") MARK("2", "1") MARK("4", "2") MARK("8", "3") MARK("16", "4")
+	MARK("32", "5") MARK("64", "6") MARK("128", "7") MARK("256", "8") MARK("512", "9")
+	"	lea kernel_calls_dev0(%rip), %rdi\n"
+	"	mov $2, %esi\n"
+	"	xor %eax, %eax\n"
+	"	call open@PLT\n"
+	"	add $0x18, %rsp\n"
+	"	.cfi_adjust_cfa_offset -0x18\n"
+	"	ret\n"
+	ASM_END("sceKernelCallsTenMarks")
+
+	ASM_BEGIN("sceKernelCallsNineMarks", GLOBAL("sceKernelCallsNineMarks"))
+	"	sub $0x18, %rsp\n"
+	"	.cfi_adjust_cfa_offset 0x18\n"
+	MARK("1", "0") MARK("2", "1") MARK("4", "2") MARK("8", "3") MARK("16", "4")
+	MARK("32", "5") MARK("64", "6") MARK("128", "7") MARK("256", "8")
+	"	lea kernel_calls_dev0(%rip), %rdi\n"
+	"	mov $2, %esi\n"
+	"	xor %eax, %eax\n"
+	"	call open@PLT\n"
+	"	add $0x18, %rsp\n"
+	"	.cfi_adjust_cfa_offset -0x18\n"
+	"	ret\n"
+	ASM_END("sceKernelCallsNineMarks"));
 
 int sceKernelCallsOpenLiteral(void)
 {

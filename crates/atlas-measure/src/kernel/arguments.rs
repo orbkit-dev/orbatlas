@@ -182,8 +182,8 @@ pub struct Argument {
     pub position: u8,
     pub reading: Reading,
     /// Each value once, sorted, with how many paths give it.
-    pub values: Vec<(Value, usize)>,
-    pub not_established: Vec<(NotEstablished, usize)>,
+    pub values: Vec<(Value, u64)>,
+    pub not_established: Vec<(NotEstablished, u64)>,
 }
 
 /// An int-array's count is at most this.
@@ -408,10 +408,11 @@ fn int_array(
     }
 }
 
-/// Every position of `readings` read out of every state, grouped: each value and each reason once,
-/// with how many states give it, both sorted.
+/// Every position of `readings` read out of every state, each state with how many paths reach the
+/// site in it (atlas-probe's `paths::states_to`), grouped: each value and each reason once, with
+/// how many paths give it, both sorted.
 pub fn arguments(
-    states: &[State],
+    states: &[(State, u64)],
     readings: &[(u8, Reading)],
     bytes: &dyn Bytes,
     calls: &BTreeMap<u64, Callee>,
@@ -419,12 +420,12 @@ pub fn arguments(
     readings
         .iter()
         .map(|&(position, reading)| {
-            let mut values: BTreeMap<Value, usize> = BTreeMap::new();
-            let mut not: BTreeMap<NotEstablished, usize> = BTreeMap::new();
-            for s in states {
+            let mut values: BTreeMap<Value, u64> = BTreeMap::new();
+            let mut not: BTreeMap<NotEstablished, u64> = BTreeMap::new();
+            for (s, paths) in states {
                 match read(s, position, reading, bytes, calls) {
-                    Ok(v) => *values.entry(v).or_default() += 1,
-                    Err(n) => *not.entry(n).or_default() += 1,
+                    Ok(v) => *values.entry(v).or_default() += paths,
+                    Err(n) => *not.entry(n).or_default() += paths,
                 }
             }
             Argument {

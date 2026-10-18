@@ -161,7 +161,7 @@ fn the_record_holds_the_planted_stubs_calls_and_sites() {
             .expect("open is imported");
         assert_eq!(
             (&open["library"], &open["call"], &open["tail"]),
-            (&json!("libkernel"), &json!(12), &json!(1)),
+            (&json!("libkernel"), &json!(14), &json!(1)),
             "{layout}"
         );
         let _ = std::fs::remove_dir_all(module.parent().expect("a directory"));
@@ -611,25 +611,44 @@ fn sce_kernel_create_sema_is_read_as_any() {
 }
 
 #[test]
-fn seven_branches_are_too_many_and_six_are_64_paths() {
+fn seven_branches_are_128_paths_in_one_state_and_ten_marks_are_too_many_states() {
     for (layout, ps5) in LAYOUTS {
         let c = calls(ps5);
-        let seven = c.function_of("sceKernelCallsSevenBranches");
+        // Seven branches over a nop: 128 paths, more than the enumeration read, all one state
+        // (decision-30).
+        let seven = c.site("sceKernelCallsSevenBranches", "open");
+        assert_eq!(seven["paths"], 128, "{layout}");
+        assert_eq!(
+            string(seven, 0).as_deref(),
+            Some("/dev/tinydev0"),
+            "{layout}"
+        );
+        assert_eq!(seven["arguments"][0]["values"][0]["paths"], 128, "{layout}");
+        let six = c.site("sceKernelCallsSixBranches", "open");
+        assert_eq!(six["paths"], 64, "{layout}");
+        assert_eq!(six["arguments"][0]["values"][0]["paths"], 64, "{layout}");
+        // Ten branches each over a store of its own frame byte: 1024 distinct states.
+        let ten = c.function_of("sceKernelCallsTenMarks");
         let refused: Vec<&Value> = c.kernel["calls"]["not_read"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|e| c.owner(hex(&e["at"])) == Some("sceKernelCallsSevenBranches"))
+            .filter(|e| c.owner(hex(&e["at"])) == Some("sceKernelCallsTenMarks"))
             .collect();
         assert_eq!(refused.len(), 1, "{layout}");
-        assert_eq!(refused[0]["reason"], "too-many-paths", "{layout}");
-        assert_eq!(refused[0]["limit"], 64, "{layout}");
-        assert!(hex(&refused[0]["at"]) > seven);
-        // The control: six branches give exactly the limit, every one the literal path.
-        let six = c.site("sceKernelCallsSixBranches", "open");
-        assert_eq!(six["paths"], 64, "{layout}");
-        assert_eq!(string(six, 0).as_deref(), Some("/dev/tinydev0"), "{layout}");
-        assert_eq!(six["arguments"][0]["values"][0]["paths"], 64, "{layout}");
+        assert_eq!(refused[0]["reason"], "too-many-states", "{layout}");
+        assert_eq!(refused[0]["limit"], 512, "{layout}");
+        assert!(hex(&refused[0]["at"]) > ten);
+        // The control: nine give exactly the limit, 512 states of a path each, every one the
+        // literal path.
+        let nine = c.site("sceKernelCallsNineMarks", "open");
+        assert_eq!(nine["paths"], 512, "{layout}");
+        assert_eq!(
+            string(nine, 0).as_deref(),
+            Some("/dev/tinydev0"),
+            "{layout}"
+        );
+        assert_eq!(nine["arguments"][0]["values"][0]["paths"], 512, "{layout}");
     }
 }
 

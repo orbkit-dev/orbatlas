@@ -28,6 +28,8 @@ use atlas_probe::{
 };
 use serde_json::Value;
 
+mod support;
+
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -704,4 +706,54 @@ fn names_whose_hash_is_known_give_the_ps5_dumps_nids() {
         0, bare,
         "names hashed without the suffix gave the dump's NIDs"
     );
+}
+
+/// Decision-30 on the console's images: at every watched call site and every syscall instruction
+/// of every image of PS4 11.00 and PS5 7.00 (each distinct image once) whose function decodes,
+/// where the enumeration of at most 64 paths the scan once read gives its paths, the merged walk
+/// the scan reads now gives the same states with the same path counts and the same readings of the
+/// site's positions (tests/support/merged.rs). The control: the same walk with every state taken
+/// as one differs at every site the paths give more than one state.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_merged_walk_reads_every_site_the_enumeration_read_alike() {
+    for (platform, firmware, loader) in [
+        ("ps4", "11.00", atlas_image::sce::Platform::Ps4),
+        ("ps5", "7.00", atlas_image::sce::Platform::Ps5),
+    ] {
+        let mut files = Vec::new();
+        files_under(
+            &store().join(platform).join("firmware").join(firmware),
+            &mut files,
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        let mut faults = Vec::new();
+        let mut t = support::merged::Tally::default();
+        for path in &files {
+            let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let Ok(elf) = unwrap_self(bytes.clone()) else {
+                continue;
+            };
+            let Ok(image) = SceImage::parse(&elf) else {
+                continue;
+            };
+            if image.platform != loader || !seen.insert(atlas_shared::sha256(&bytes)) {
+                continue;
+            }
+            let module = Module::parse_with(&elf, &image.load_spec())
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let before = faults.len();
+            t += support::merged::image(&elf, &module, &image, &mut faults);
+            for f in &mut faults[before..] {
+                *f = format!("{}: {f}", path.display());
+            }
+        }
+        assert_eq!(faults, Vec::<String>::new(), "{platform}");
+        assert!(seen.len() > 300, "{platform}: {} images", seen.len());
+        assert!(t.read > 2000, "{platform}: {t:?}");
+        assert_eq!(t.agree, t.read, "{platform}: {t:?}");
+        assert!(t.several > 100, "{platform}: {t:?}");
+        assert_eq!(t.control_differs, t.several, "{platform}: {t:?}");
+        eprintln!("{platform}: {} images, {t:?}", seen.len());
+    }
 }

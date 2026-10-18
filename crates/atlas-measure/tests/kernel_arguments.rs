@@ -525,7 +525,10 @@ fn any_reads_whatever_is_established_at_each_of_six_positions() {
 fn values_and_reasons_are_grouped_and_sum_to_the_paths() {
     let literal = state(vec![lea_rip(Rdi, DEV0), mov(reg(r32(Rsi)), imm(2))]);
     let loaded = state(vec![mov(reg(r64(Rdi)), mem(Rbx, 0, 64))]);
-    let states = vec![literal.clone(), loaded, literal];
+    // Two distinct states, each with how many paths give it (decision-30): the literal one twice,
+    // once as a state of two paths.
+    let states = vec![(literal.clone(), 1), (loaded, 1), (literal.clone(), 1)];
+    let merged = vec![(literal, 2), (states[1].0.clone(), 1)];
     let open = row_of(&atlas_shared::nid("open")).expect("open is watched");
     let args = arguments(&states, &readings(open), &image(), &no_calls());
     assert_eq!(args.len(), 3);
@@ -550,10 +553,15 @@ fn values_and_reasons_are_grouped_and_sum_to_the_paths() {
         )]
     );
     for a in &args {
-        let sum: usize = a.values.iter().map(|v| v.1).sum::<usize>()
-            + a.not_established.iter().map(|n| n.1).sum::<usize>();
-        assert_eq!(sum, states.len(), "position {}", a.position);
+        let sum: u64 = a.values.iter().map(|v| v.1).sum::<u64>()
+            + a.not_established.iter().map(|n| n.1).sum::<u64>();
+        assert_eq!(sum, 3, "position {}", a.position);
     }
+    // A state given with its count reads as that many paths: the same readings.
+    assert_eq!(
+        arguments(&merged, &readings(open), &image(), &no_calls()),
+        args
+    );
     // The control: one state, one path.
     let one_path = arguments(&states[..1], &readings(open), &image(), &no_calls());
     assert_eq!(one_path[0].values[0].1, 1);
@@ -657,8 +665,8 @@ fn the_table_holds_decision_27s_rows() {
     assert_eq!(row_of(&atlas_shared::nid("read")), None);
     // The limits the validator holds are the scan's.
     assert_eq!(
-        atlas_format::validate::PATH_LIMIT,
-        atlas_probe::values::paths::PATH_LIMIT as u64
+        atlas_format::validate::STATE_LIMIT,
+        atlas_probe::values::paths::STATE_LIMIT as u64
     );
     assert_eq!(
         atlas_format::validate::STRING_MAX,

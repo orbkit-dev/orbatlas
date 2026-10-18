@@ -63,15 +63,17 @@ const M_CALLS: &str = "every call, tail call and indirect call of a function of 
     manual page, a sceKernel or scePthread row's six argument registers read as whatever they \
     hold) that atlas-image's call sites find in the image, through an import or of its own export: \
     the function holding the site (its .eh_frame extent) decoded linearly, every path from its \
-    first instruction to the site that never goes back (at most 64, decision-27 D8), each path's \
-    registers and frame slots evaluated from the function's entry, and each listed position read \
-    out of the state just before the site: a constant, a string in a segment that is not writable, \
+    first instruction to the site that never goes back, each path's registers and frame slots \
+    evaluated from the function's entry, walked once in address order with the paths that reach \
+    an instruction in equal states merged and counted (at most 512 distinct states at an \
+    instruction, decision-30), and each listed position read out of each state just before the \
+    site: a constant, a string in a segment that is not writable, \
     an int-array on the stack or in read-only data, which call's result it is, an ioctl command \
     decoded by ioccom.h; anything else a reason. Values and reasons are grouped with how many \
     paths give each. A function with an indirect jump is not read (decision-27 D7); a jmp \
     through an import's GOT slot or a data word its relocation fills is a tail call, which leaves \
-    the function, not an indirect jump (decision-29 point 2); nor is a site with more paths than \
-    the limit, none, or no function";
+    the function, not an indirect jump (decision-29 point 2); nor is a site with more distinct \
+    states than the limit at an instruction on the way, no path, or no function";
 const A_CALLS: &str = "that the code is the function's and is entered at its start; each path \
     is a way the code can go and which is taken is not known, so a value is a path's, not a run's; \
     a path around a loop is not read; a call returns, writes its result in rax, may change every \
@@ -83,10 +85,11 @@ const A_CALLS: &str = "that the code is the function's and is entered at its sta
 const M_SYSCALLS: &str = "every syscall instruction of every function start of the image (each \
     .eh_frame start and each function export's address, over its extent) that is not a stub's own \
     (the third instruction of a start stubs lists): the function decoded linearly, every path from \
-    its first instruction to the syscall that never goes back (at most 64), and rax read at 64 \
-    bits in the state just before it, as calls reads a position: a constant below 0x80000000 is \
-    the number; anything else a reason (not-a-number for a constant at or above it). Numbers and \
-    reasons are grouped with how many paths give each";
+    its first instruction to the syscall that never goes back (merged and counted as calls \
+    walks them, decision-30), and rax read at 64 bits in each state just before it, as calls \
+    reads a position: a constant below 0x80000000 is the number; anything else a reason \
+    (not-a-number for a constant at or above it). Numbers and reasons are grouped with how many \
+    paths give each";
 const A_SYSCALLS: &str = "that the code is the function's and is entered at its start; each path \
     is a way the code can go and which is taken is not known; a path around a loop is not read; a \
     call returns, writes rax and keeps the callee-saved registers (System V). Only the number: \

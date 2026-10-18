@@ -60,8 +60,9 @@ pub enum Held {
     Unknown(Why),
 }
 
-/// What every general register and every slot of the frame holds at one point of a path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What every general register and every slot of the frame holds at one point of a path. Two
+/// paths in equal states go on alike: [`step`] reads nothing else (the merged walk, decision-30).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct State {
     /// Each register's value and the address of the instruction that last wrote it (`None`: not
     /// written on the path), by [`Gpr`]'s order.

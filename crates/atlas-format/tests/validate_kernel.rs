@@ -322,7 +322,7 @@ fn stage_3_calls() -> Value {
              ]}
         ],
         "not_read": [
-            {"at": "0x4100", "callee": callee("open"), "reason": "too-many-paths", "limit": 64},
+            {"at": "0x4100", "callee": callee("open"), "reason": "too-many-states", "limit": 512},
             {"at": "0x4200", "callee": callee("open"), "reason": "indirect-jump",
              "about": "0x41f0"},
             {"at": "0x4300", "callee": callee("open"), "reason": "no-function"}
@@ -450,10 +450,22 @@ fn paths_that_do_not_sum_are_refused() {
         "bad-paths",
         "syscalls.found[0]",
     );
+    // More paths than the enumeration read are counted (decision-30): a site of 2^60 paths whose
+    // values and reasons sum to them is valid. The control: one path fewer at the site.
+    let many = 1u64 << 60;
+    let counted = |site: u64| {
+        broken(|d| {
+            d["calls"]["found"][0]["paths"] = json!(site);
+            for p in 0..2 {
+                argument(d, 0, p)["values"][0]["paths"] = json!(many);
+            }
+        })
+    };
+    assert_eq!(check_kernel(&counted(many)), Vec::<Fault>::new());
     refused(
-        &broken(|d| d["calls"]["found"][0]["paths"] = json!(65)),
+        &counted(many - 1),
         "bad-paths",
-        "calls.found[0].paths",
+        "calls.found[0].arguments[0]",
     );
     refused(
         &broken(|d| argument(d, 0, 0)["values"][0]["paths"] = json!(0)),
@@ -695,7 +707,7 @@ fn an_index_outside_an_int_array_is_refused() {
 }
 
 #[test]
-fn a_too_many_paths_without_its_limit_is_refused() {
+fn a_too_many_states_without_its_limit_is_refused() {
     refused(
         &broken(|d| {
             d["calls"]["not_read"][0]
@@ -710,6 +722,28 @@ fn a_too_many_paths_without_its_limit_is_refused() {
         &broken(|d| d["calls"]["not_read"][2]["limit"] = json!(64)),
         "bad-reason",
         "calls.not_read[2].limit",
+    );
+    // too-many-states names the scan's limit; too-many-paths (a count past u64) its own.
+    refused(
+        &broken(|d| d["calls"]["not_read"][0]["limit"] = json!(64)),
+        "bad-reason",
+        "calls.not_read[0].limit",
+    );
+    let past = broken(|d| {
+        d["calls"]["not_read"][0]["reason"] = json!("too-many-paths");
+        d["calls"]["not_read"][0]["limit"] = json!(u64::MAX);
+    });
+    assert_eq!(check_kernel(&past), Vec::<Fault>::new());
+    refused(
+        &broken(|d| {
+            d["calls"]["not_read"][0]["reason"] = json!("too-many-paths");
+            d["calls"]["not_read"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("limit");
+        }),
+        "bad-reason",
+        "calls.not_read[0].limit",
     );
     refused(
         &broken(|d| {

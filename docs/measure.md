@@ -222,7 +222,7 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
         "not_established": []}]}],
   "not_read": [
     {"at": "0x4100", "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
-     "reason": "too-many-paths", "limit": 64},
+     "reason": "too-many-states", "limit": 512},
     {"at": "0x4200", "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
      "reason": "indirect-jump", "about": "0x41f0"}]}
 ```
@@ -236,10 +236,17 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   start of the `.eh_frame` function holding the site.
 - **The paths**: the function is decoded linearly over its extent; every path from its first
   instruction to the site, following fall-through, both ways of a conditional branch and direct
-  jumps inside it, never going back (a loop is not gone around), at most 64 (decision-27 D8).
-  `paths` is how many. Each path is evaluated from the function's entry (atlas-probe's
-  `values::held`): constants, image and frame addresses, call results, and what the path stored
-  in the frame's slots.
+  jumps inside it, never going back (a loop is not gone around). `paths` is how many. Each path
+  is evaluated from the function's entry (atlas-probe's `values::held`): constants, image and
+  frame addresses, call results, and what the path stored in the frame's slots. The paths are
+  not enumerated one by one (decision-30, superseding decision-27 D8): the function is walked
+  once in address order, every edge going forward, and at each instruction that leads to the
+  site the distinct states it is reached in are kept, each with how many paths give it; paths
+  that reach an instruction in equal states go on as one (atlas-probe's `paths::states_to`).
+  What reaches the site is what each path would have evaluated to, grouped, so the values and
+  their path counts are those of the enumeration wherever it ran (a store test holds the two
+  equal at every site the enumeration of at most 64 paths read). More than 512 distinct states
+  at one instruction refuses the site; `paths` itself has no bound but a count's (`u64`).
 - **The readings**, one per listed position, of the register System V passes it in (rdi, rsi,
   rdx, rcx, r8, r9), just before the site:
 
@@ -282,7 +289,10 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   function has an indirect jump, `about` the first, so no set of paths is every path, decision-27
   D7; a `jmp` through an import's GOT slot or a data word its relocation fills is a tail call,
   which leaves the function as a jump to a PLT entry does, and no indirect jump, decision-29
-  point 2; one through a register or a computed table is), `too-many-paths` (more than `limit`, 64), `unreached` (no path from the entry reaches it).
+  point 2; one through a register or a computed table is), `too-many-states` (more than
+  `limit`, 512, distinct states reach one instruction on the way to it, decision-30),
+  `too-many-paths` (more paths than a count holds, `limit` 18446744073709551615), `unreached`
+  (no path from the entry reaches it).
   The summary counts them.
 - **What it assumes** (the section's `assumes`): the code is the function's and is entered at its
   start; each path is a way the code can go, which one is taken is not known, so a value is a

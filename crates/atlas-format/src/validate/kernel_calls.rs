@@ -133,6 +133,7 @@ pub const SITE_NOT_READ: &[&str] = &[
     "no-function",
     "undecodable",
     "indirect-jump",
+    "too-many-states",
     "too-many-paths",
     "unreached",
 ];
@@ -140,8 +141,9 @@ pub const SITE_NOT_READ: &[&str] = &[
 /// What refers to a listed string: an instruction, or a data word relocated to it.
 pub const REF_KINDS: &[&str] = &["code", "data"];
 
-/// At most this many paths are read to a site (decision-27 D8; atlas-probe's `paths::PATH_LIMIT`).
-pub const PATH_LIMIT: u64 = 64;
+/// At most this many distinct states are kept at one instruction on the way to a site (decision-30;
+/// atlas-probe's `paths::STATE_LIMIT`): the limit `too-many-states` names.
+pub const STATE_LIMIT: u64 = 512;
 
 /// The longest string read (atlas-image's `strings::STRING_MAX`).
 pub const STRING_MAX: usize = 256;
@@ -213,32 +215,25 @@ impl Checker {
         self.kernel_strings(&join(at, "strings"), &k["strings"]);
     }
 
-    /// `paths` of `e`: an integer 1..=[`PATH_LIMIT`].
+    /// `paths` of `e`: an integer of at least 1 (the merged walk counts paths it does not
+    /// enumerate, decision-30).
     fn site_paths(&mut self, at: &str, e: &Map<String, Value>) -> Option<u64> {
         self.integer(&join(at, "paths"), e.get("paths"), 1);
-        let n = e.get("paths").and_then(Value::as_u64)?;
-        if n > PATH_LIMIT {
-            self.fault(
-                &join(at, "paths"),
-                "bad-paths",
-                format!("at most {PATH_LIMIT} paths are read to a site"),
-            );
-        }
-        Some(n)
+        e.get("paths").and_then(Value::as_u64)
     }
 
     /// A list of entries each with `paths` ≥ 1, sorted by [`order`] and unique; the sum of their
     /// paths.
-    fn counted<'v>(&mut self, at: &str, value: Option<&'v Value>) -> (Vec<&'v Value>, u64) {
+    fn counted<'v>(&mut self, at: &str, value: Option<&'v Value>) -> (Vec<&'v Value>, u128) {
         let Some(list) = self.array(at, value, false) else {
             return (Vec::new(), 0);
         };
-        let mut sum = 0u64;
+        let mut sum = 0u128;
         for (i, e) in list.iter().enumerate() {
             let here = format!("{at}[{i}]");
             let paths = e.get("paths");
             self.integer(&join(&here, "paths"), paths, 1);
-            sum = sum.saturating_add(paths.and_then(Value::as_u64).unwrap_or(0));
+            sum += u128::from(paths.and_then(Value::as_u64).unwrap_or(0));
             if i > 0 && order(&list[i - 1], e) != Ordering::Less {
                 self.fault(&here, "bad-order", "values and reasons ascend, each once");
             }
@@ -247,15 +242,15 @@ impl Checker {
     }
 
     /// The `values` and `not_established` of a position or a syscall: their paths sum to `paths`.
-    fn sums_to(&mut self, at: &str, a: u64, b: u64, paths: Option<u64>) {
+    fn sums_to(&mut self, at: &str, a: u128, b: u128, paths: Option<u64>) {
         if let Some(p) = paths {
-            if a.saturating_add(b) != p {
+            if a + b != u128::from(p) {
                 self.fault(
                     at,
                     "bad-paths",
                     format!(
                         "the paths of its values and reasons sum to {}, not the site's {p}",
-                        a.saturating_add(b)
+                        a + b
                     ),
                 );
             }
@@ -514,8 +509,8 @@ impl Checker {
     }
 
     /// A `not_read` entry of `calls` (with its `callee`) or `syscalls`: `reason` of
-    /// [`SITE_NOT_READ`], `limit` with `too-many-paths` alone, `about` with `undecodable` and
-    /// `indirect-jump` alone.
+    /// [`SITE_NOT_READ`], `limit` with `too-many-states` ([`STATE_LIMIT`]) and `too-many-paths`
+    /// alone, `about` with `undecodable` and `indirect-jump` alone.
     fn site_not_read(&mut self, at: &str, e: &Value, callee: bool) -> Option<u64> {
         let required: &[&str] = if callee {
             &["at", "callee", "reason"]
@@ -529,15 +524,27 @@ impl Checker {
         }
         self.string_if(at, e, "reason", Shape::OneOf(SITE_NOT_READ));
         let reason = e["reason"].as_str().unwrap_or_default();
-        if (reason == "too-many-paths") != e.contains_key("limit") {
+        let limited = matches!(reason, "too-many-states" | "too-many-paths");
+        if limited != e.contains_key("limit") {
             self.fault(
                 &join(at, "limit"),
                 "bad-reason",
-                "too-many-paths names its limit, and only it",
+                "too-many-states and too-many-paths name their limit, and only they",
             );
         }
         if e.contains_key("limit") {
             self.integer(&join(at, "limit"), e.get("limit"), 0);
+        }
+        if reason == "too-many-states"
+            && e.get("limit")
+                .and_then(Value::as_u64)
+                .is_some_and(|l| l != STATE_LIMIT)
+        {
+            self.fault(
+                &join(at, "limit"),
+                "bad-reason",
+                format!("too-many-states names the limit {STATE_LIMIT}"),
+            );
         }
         let about = matches!(reason, "undecodable" | "indirect-jump");
         if about != e.contains_key("about") {

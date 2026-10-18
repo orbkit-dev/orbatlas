@@ -3,9 +3,10 @@
 
 //! The watched call sites of one image read (ATL-88.23, the plan's K3f): every call, tail call and
 //! indirect call of a function of the watched table ([`super::watched`]), through an import or of
-//! the image's own export; the function holding it decoded once, every path from its entry to the
-//! site (atlas-probe's `paths`, decision-27 D7 and D8), what each register and frame slot holds
-//! along each (`held`), and each position the row lists read out of those states
+//! the image's own export; the function holding it decoded once, the paths from its entry to the
+//! site (atlas-probe's `paths`, decision-27 D7), walked once with the paths that reach an
+//! instruction in equal states merged and counted (decision-30), what each register and frame slot
+//! holds in each state (`held`), and each position the row lists read out of those states
 //! ([`super::arguments`]). A site, or the function holding it, that cannot be read whole is listed
 //! with why.
 
@@ -15,7 +16,7 @@ use atlas_image::callsites::{self, Class, Site};
 use atlas_image::sce::SceImage;
 use atlas_probe::values::form::{self, Flow};
 use atlas_probe::values::held::{self, State};
-use atlas_probe::values::paths::{paths_to, NoPaths, PATH_LIMIT};
+use atlas_probe::values::paths::{states_to, NoPaths, STATE_LIMIT};
 use atlas_probe::values::{Op, Step};
 use atlas_probe::Module;
 use iced_x86::{Decoder, DecoderOptions, InstructionInfoFactory};
@@ -39,9 +40,20 @@ pub struct Function {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NotRead {
     NoFunction,
-    Undecodable { at: u64 },
-    IndirectJump { at: u64 },
-    TooManyPaths { limit: usize },
+    Undecodable {
+        at: u64,
+    },
+    IndirectJump {
+        at: u64,
+    },
+    /// More than `limit` distinct states reach one instruction on the way to it (decision-30).
+    TooManyStates {
+        limit: usize,
+    },
+    /// More paths reach it than a count holds (`limit`, `u64::MAX`).
+    TooManyPaths {
+        limit: u64,
+    },
     Unreached,
 }
 
@@ -54,6 +66,7 @@ impl NotRead {
             NotRead::NoFunction => ("no-function", None, None),
             NotRead::Undecodable { at } => ("undecodable", Some(at), None),
             NotRead::IndirectJump { at } => ("indirect-jump", Some(at), None),
+            NotRead::TooManyStates { limit } => ("too-many-states", None, Some(limit as u64)),
             NotRead::TooManyPaths { limit } => ("too-many-paths", None, Some(limit)),
             NotRead::Unreached => ("unreached", None, None),
         };
@@ -121,39 +134,32 @@ pub fn function(
     })
 }
 
-/// The states just before the instruction at `at`, one per path from the function's entry
-/// (`paths::paths_to`, at most [`PATH_LIMIT`]), in the order the paths come.
-pub fn states_at(f: &Function, at: u64) -> Result<Vec<State>, NotRead> {
+/// The distinct states just before the instruction at `at`, each with how many paths from the
+/// function's entry reach it in that state (`paths::states_to`, at most [`STATE_LIMIT`] distinct
+/// states at any instruction on the way, decision-30), and how many paths there are in all.
+pub fn states_at(f: &Function, at: u64) -> Result<(Vec<(State, u64)>, u64), NotRead> {
     let to = f
         .flow
         .binary_search_by_key(&at, |(a, _)| *a)
         .map_err(|_| NotRead::Undecodable { at })?;
-    let paths = paths_to(&f.flow, to, PATH_LIMIT).map_err(|e| match e {
+    let refused = |e: NoPaths| match e {
         NoPaths::IndirectJump { at } => NotRead::IndirectJump { at },
-        NoPaths::TooMany { limit } => NotRead::TooManyPaths { limit },
+        NoPaths::TooManyStates { limit } | NoPaths::TooMany { limit } => {
+            NotRead::TooManyStates { limit }
+        }
+        NoPaths::TooManyPaths => NotRead::TooManyPaths { limit: u64::MAX },
         NoPaths::Unreached => NotRead::Unreached,
         NoPaths::OutOfRange => NotRead::Undecodable { at },
-    })?;
-    // The paths come depth first, so each shares a prefix with the one before: the state after
-    // that prefix is kept (the evaluation is a fold), and only the rest is read.
-    let mut out = Vec::with_capacity(paths.len());
-    let mut kept: Vec<(usize, State)> = Vec::new();
-    for path in &paths {
-        let before = &path[..path.len() - 1];
-        let common = kept
-            .iter()
-            .zip(before)
-            .take_while(|((i, _), j)| i == *j)
-            .count();
-        kept.truncate(common);
-        let mut state = kept.last().map_or_else(State::entry, |(_, s)| s.clone());
-        for &i in &before[common..] {
-            held::step(&mut state, &f.steps[i]);
-            kept.push((i, state.clone()));
-        }
-        out.push(state);
-    }
-    Ok(out)
+    };
+    let states = states_to(&f.flow, to, STATE_LIMIT, State::entry(), |s, i| {
+        held::step(s, &f.steps[i])
+    })
+    .map_err(refused)?;
+    let paths = states
+        .iter()
+        .try_fold(0u64, |sum, (_, n)| sum.checked_add(*n))
+        .ok_or(refused(NoPaths::TooManyPaths))?;
+    Ok((states, paths))
 }
 
 /// What each call of the image calls by an import, by the call's address: the import the site at
@@ -347,7 +353,7 @@ pub fn reason_json(n: &NotEstablished) -> Map<String, Value> {
 }
 
 /// Objects with their `paths`, in atlas-format's `schema::order`.
-pub fn counted(items: impl IntoIterator<Item = (Map<String, Value>, usize)>) -> Vec<Value> {
+pub fn counted(items: impl IntoIterator<Item = (Map<String, Value>, u64)>) -> Vec<Value> {
     let mut out: Vec<Value> = items
         .into_iter()
         .map(|(mut m, n)| {
@@ -444,7 +450,7 @@ pub fn calls(
                 continue;
             }
         };
-        let states = match states_at(f, w.at) {
+        let (states, paths) = match states_at(f, w.at) {
             Ok(s) => s,
             Err(why) => {
                 not_read.push(refused(why));
@@ -458,7 +464,7 @@ pub fn calls(
             "class": w.class.name(),
             "function": hex(f.start),
             "callee": callee,
-            "paths": states.len(),
+            "paths": paths,
             "arguments": args.iter().map(argument_json).collect::<Vec<_>>(),
         }));
     }
@@ -505,7 +511,7 @@ pub fn syscalls(
         };
         for a in at {
             let entry = match states_at(f, a) {
-                Ok(states) => Ok(syscall_entry(f.start, a, &states)),
+                Ok((states, paths)) => Ok(syscall_entry(f.start, a, &states, paths)),
                 Err(why) => Err(refused(a, why)),
             };
             by_at.insert(a, entry);
@@ -557,20 +563,21 @@ pub fn syscall_number(state: &State) -> Result<u64, Reason> {
     }
 }
 
-/// A `syscalls.found` entry: the numbers and reasons over `states`, grouped.
-fn syscall_entry(function: u64, at: u64, states: &[State]) -> Value {
-    let mut numbers: BTreeMap<u64, usize> = BTreeMap::new();
-    let mut reasons: BTreeMap<NotEstablished, usize> = BTreeMap::new();
-    for s in states {
+/// A `syscalls.found` entry: the numbers and reasons over `states` (each with how many of the
+/// `paths` reach the syscall in it), grouped.
+fn syscall_entry(function: u64, at: u64, states: &[(State, u64)], paths: u64) -> Value {
+    let mut numbers: BTreeMap<u64, u64> = BTreeMap::new();
+    let mut reasons: BTreeMap<NotEstablished, u64> = BTreeMap::new();
+    for (s, count) in states {
         match syscall_number(s) {
-            Ok(n) => *numbers.entry(n).or_default() += 1,
+            Ok(n) => *numbers.entry(n).or_default() += count,
             Err(reason) => {
                 *reasons
                     .entry(NotEstablished {
                         reason,
                         index: None,
                     })
-                    .or_default() += 1
+                    .or_default() += count
             }
         }
     }
@@ -582,7 +589,7 @@ fn syscall_entry(function: u64, at: u64, states: &[State]) -> Value {
     json!({
         "at": hex(at),
         "function": hex(function),
-        "paths": states.len(),
+        "paths": paths,
         "values": values,
         "not_established": counted(reasons.iter().map(|(r, n)| (reason_json(r), *n))),
     })

@@ -221,7 +221,7 @@ sorted by (`callee`, `position`, `name`).
 
 | key | | |
 |---|---|---|
-| `calls` | object | watched sites not read, by reason (`indirect-jump`, `too-many-paths`, `unreached`, `undecodable`, `no-function`): the sites decision-27 D7 and D8 refuse are counted here |
+| `calls` | object | watched sites not read, by reason (`indirect-jump`, `too-many-states`, `too-many-paths`, `unreached`, `undecodable`, `no-function`): the sites decision-27 D7 and decision-30 refuse are counted here |
 | `positions` | object | positions of the sites read that are not established, by reason, each (site, position, reason) once |
 | `syscalls` | object | inline syscalls not read, by reason |
 | `numbers` | object | syscall numbers not established, by reason |
