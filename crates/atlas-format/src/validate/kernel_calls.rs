@@ -510,20 +510,37 @@ impl Checker {
 
     /// A `not_read` entry of `calls` (with its `callee`) or `syscalls`: `reason` of
     /// [`SITE_NOT_READ`], `limit` with `too-many-states` ([`STATE_LIMIT`]) and `too-many-paths`
-    /// alone, `about` with `undecodable` and `indirect-jump` alone.
+    /// alone, `about` with `undecodable` and `indirect-jump` alone; `function`, the start of the
+    /// function holding the site, with every reason but `no-function` (ATL-97), and its `nids`.
     fn site_not_read(&mut self, at: &str, e: &Value, callee: bool) -> Option<u64> {
         let required: &[&str] = if callee {
             &["at", "callee", "reason"]
         } else {
             &["at", "reason"]
         };
-        let e = self.obj(at, e, required, &["limit", "about"])?;
+        let e = self.obj(at, e, required, &["limit", "about", "function", "nids"])?;
         self.string_if(at, e, "at", Shape::Address);
         if callee {
             self.callee(&join(at, "callee"), e.get("callee"));
         }
         self.string_if(at, e, "reason", Shape::OneOf(SITE_NOT_READ));
         let reason = e["reason"].as_str().unwrap_or_default();
+        if (reason == "no-function") == e.contains_key("function") {
+            self.fault(
+                &join(at, "function"),
+                "bad-reason",
+                "a site not read names the function holding it, unless no function does",
+            );
+        }
+        self.string_if(at, e, "function", Shape::Address);
+        if e.contains_key("nids") && !e.contains_key("function") {
+            self.fault(
+                &join(at, "nids"),
+                "bad-reason",
+                "nids name the exports of the function holding the site",
+            );
+        }
+        self.nids(at, e);
         let limited = matches!(reason, "too-many-states" | "too-many-paths");
         if limited != e.contains_key("limit") {
             self.fault(

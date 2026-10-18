@@ -28,6 +28,7 @@ pub const SYSCALLS_CSV: &str = "kernel-syscalls.csv";
 pub const IOCTLS_CSV: &str = "kernel-ioctls.csv";
 pub const DEVICES_CSV: &str = "kernel-devices.csv";
 pub const SYSCTLS_CSV: &str = "kernel-sysctls.csv";
+pub const NOT_READ_CSV: &str = "kernel-not-read.csv";
 
 /// How a measured function reaches a syscall number, as the field it is read from names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -260,6 +261,49 @@ pub struct NamedRow {
     pub functions: Vec<SiteRef>,
 }
 
+/// The watched function a site calls, as its record names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Callee {
+    pub name: String,
+    pub nid: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+/// One site the stage 3 sections do not read (ATL-97): a watched call's (`calls.not_read`) or an
+/// inline syscall's (`syscalls.not_read`), as its image's kernel record names it. A fact not
+/// listed may be one of these sites'.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotReadSite {
+    /// The image's file name and the sha256 of its bytes.
+    pub image: String,
+    pub sha256: String,
+    /// `call` (a watched call) or `inline-syscall`.
+    pub kind: String,
+    /// The site's address: `0x` and lowercase hex.
+    pub at: String,
+    /// The start of the function holding it; absent where none does (`no-function`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
+    /// The NIDs the function's exports have, sorted; absent where it is no export.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nids: Vec<String>,
+    /// The name names/ declares for the first of `nids` that it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The watched function called; absent for an inline syscall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callee: Option<Callee>,
+    /// Why it is not read: `no-function`, `undecodable`, `indirect-jump`, `too-many-states`,
+    /// `too-many-paths`, `unreached`; with what it is about (`about`) or its `limit` where the
+    /// reason has one.
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+
 /// What the stage 3 sections do not read, counted by reason.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotRead {
@@ -314,6 +358,10 @@ pub struct Summary {
     pub named: Vec<NamedRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_read: Option<NotRead>,
+    /// Every site counted in `not_read.calls` and `not_read.syscalls`, each once, sorted by (image,
+    /// sha256, kind, address) (ATL-97); absent where none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_read_sites: Vec<NotReadSite>,
 }
 
 impl Summary {
@@ -548,6 +596,7 @@ pub fn summary(
         mmaps: joined.mmaps,
         named: joined.named,
         not_read: joined.not_read,
+        not_read_sites: joined.not_read_sites,
     };
     named(s, names)
 }
@@ -687,6 +736,9 @@ pub fn named(mut s: Summary, names: &BTreeMap<String, String>) -> Summary {
     for r in &mut s.named {
         r.functions.iter_mut().for_each(site);
     }
+    for r in &mut s.not_read_sites {
+        r.name = r.nids.iter().find_map(|n| names.get(n)).cloned();
+    }
     s
 }
 
@@ -796,6 +848,7 @@ pub fn files(s: &Summary) -> BTreeMap<String, String> {
         (IOCTLS_CSV.to_string(), render_ioctls_csv(s)),
         (DEVICES_CSV.to_string(), render_devices_csv(s)),
         (SYSCTLS_CSV.to_string(), render_sysctls_csv(s)),
+        (NOT_READ_CSV.to_string(), render_not_read_csv(s)),
     ])
 }
 
@@ -953,6 +1006,42 @@ pub fn render_sysctls_csv(s: &Summary) -> String {
             row.extend(site_fields(f));
             out.push_str(&line(&row));
         }
+    }
+    out
+}
+
+/// `kernel-not-read.csv` (ATL-97): a header, then one row per site not read, in the summary's
+/// order. `callee` is the watched function's name, or `inline syscall`.
+pub fn render_not_read_csv(s: &Summary) -> String {
+    let mut out = String::from(
+        "platform,firmware,image,sha256,kind,at,function,nid,name,callee,callee_nid,callee_library,reason,about,limit\n",
+    );
+    for r in &s.not_read_sites {
+        let (callee, nid, library) = match &r.callee {
+            Some(c) => (
+                c.name.clone(),
+                c.nid.clone(),
+                c.library.clone().unwrap_or_default(),
+            ),
+            None => ("inline syscall".to_string(), String::new(), String::new()),
+        };
+        out.push_str(&line(&[
+            s.platform.clone(),
+            s.firmware.clone(),
+            r.image.clone(),
+            r.sha256.clone(),
+            r.kind.clone(),
+            r.at.clone(),
+            r.function.clone().unwrap_or_default(),
+            r.nids.join(";"),
+            r.name.clone().unwrap_or_default(),
+            callee,
+            nid,
+            library,
+            r.reason.clone(),
+            r.about.clone().unwrap_or_default(),
+            r.limit.map(|l| l.to_string()).unwrap_or_default(),
+        ]));
     }
     out
 }

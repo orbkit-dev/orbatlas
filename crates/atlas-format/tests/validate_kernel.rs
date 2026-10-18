@@ -322,8 +322,9 @@ fn stage_3_calls() -> Value {
              ]}
         ],
         "not_read": [
-            {"at": "0x4100", "callee": callee("open"), "reason": "too-many-states", "limit": 512},
-            {"at": "0x4200", "callee": callee("open"), "reason": "indirect-jump",
+            {"at": "0x4100", "function": "0x4000", "nids": ["AAAAAAAAAAA"], "callee": callee("open"),
+             "reason": "too-many-states", "limit": 512},
+            {"at": "0x4200", "function": "0x41f0", "callee": callee("open"), "reason": "indirect-jump",
              "about": "0x41f0"},
             {"at": "0x4300", "callee": callee("open"), "reason": "no-function"}
         ]
@@ -340,7 +341,7 @@ fn stage_3_syscalls() -> Value {
             {"at": "0x5110", "function": "0x5100", "paths": 1, "values": [],
              "not_established": [{"reason": "not-a-number", "about": "0x5104", "paths": 1}]}
         ],
-        "not_read": [{"at": "0x6010", "reason": "unreached"}]
+        "not_read": [{"at": "0x6010", "function": "0x6000", "reason": "unreached"}]
     })
 }
 
@@ -864,4 +865,47 @@ fn the_order_reads_hex_and_numbers_by_value() {
     );
     // The control: text that is no hex is read by its bytes.
     assert_eq!(order(&json!("b"), &json!("ab")), Ordering::Greater);
+}
+
+/// ATL-97: a site not read names the function holding it, and its exports' NIDs, unless no
+/// function holds it.
+#[test]
+fn a_site_not_read_names_its_function_unless_none_holds_it() {
+    refused(
+        &broken(|d| {
+            d["calls"]["not_read"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("function");
+        }),
+        "bad-reason",
+        "calls.not_read[1].function",
+    );
+    refused(
+        &broken(|d| {
+            d["syscalls"]["not_read"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("function");
+        }),
+        "bad-reason",
+        "syscalls.not_read[0].function",
+    );
+    refused(
+        &broken(|d| d["calls"]["not_read"][2]["function"] = json!("0x4300")),
+        "bad-reason",
+        "calls.not_read[2].function",
+    );
+    refused(
+        &broken(|d| d["calls"]["not_read"][2]["nids"] = json!(["AAAAAAAAAAA"])),
+        "bad-reason",
+        "calls.not_read[2].nids",
+    );
+    refused(
+        &broken(|d| d["calls"]["not_read"][0]["function"] = json!("4000")),
+        "bad-format",
+        "calls.not_read[0].function",
+    );
+    // The control: the record as written, a function on every site one holds.
+    assert_eq!(check_kernel(&valid()), Vec::<Fault>::new());
 }

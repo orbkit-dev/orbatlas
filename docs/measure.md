@@ -221,9 +221,11 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
                     "decoded": {"direction": "in_out", "size": 8, "group": "0x44", "number": 1}}],
         "not_established": []}]}],
   "not_read": [
-    {"at": "0x4100", "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
+    {"at": "0x4100", "function": "0x4000", "nids": ["AAAAAAAAAAA"],
+     "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
      "reason": "too-many-states", "limit": 512},
-    {"at": "0x4200", "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
+    {"at": "0x4200", "function": "0x41e0",
+     "callee": {"name": "open", "nid": "EEEEEEEEEEE", "library": "libkernel"},
      "reason": "indirect-jump", "about": "0x41f0"}]}
 ```
 
@@ -292,8 +294,9 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   point 2; one through a register or a computed table is), `too-many-states` (more than
   `limit`, 512, distinct states reach one instruction on the way to it, decision-30),
   `too-many-paths` (more paths than a count holds, `limit` 18446744073709551615), `unreached`
-  (no path from the entry reaches it).
-  The summary counts them.
+  (no path from the entry reaches it). Each names the start of the function holding it
+  (`function`) and that function's exports' `nids`, as `found` does, but a `no-function` one
+  (ATL-97). The summary counts them and lists each (docs/kernel-summary-schema.md).
 - **What it assumes** (the section's `assumes`): the code is the function's and is entered at its
   start; each path is a way the code can go, which one is taken is not known, so a value is a
   path's and not a run's (a call that does not return is followed past); a call returns, writes
@@ -320,8 +323,9 @@ A constant below `0x80000000` is the number (`nr`); a constant at or above it is
 `not-a-number` (decision-28 point 6: `mov rax, imm32` sign-extends such an immediate, so rax is
 negative), about the instruction that wrote rax; a call's result or an address is `computed`;
 anything else the register reasons of `calls`. `not_read` holds a syscall whose function, or
-paths, `calls` would refuse, with the same reasons. Only the number: which syscall it is and what
-it is given are not measured here (decision-20). The summary joins the numbers as `inline`.
+paths, `calls` would refuse, with the same reasons and its `function`. Only the number: which
+syscall it is and what it is given are not measured here (decision-20). The summary joins the
+numbers as `inline`.
 
 ### Strings with a listed prefix
 

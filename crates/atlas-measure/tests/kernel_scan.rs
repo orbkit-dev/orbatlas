@@ -639,6 +639,8 @@ fn seven_branches_are_128_paths_in_one_state_and_ten_marks_are_too_many_states()
         assert_eq!(refused[0]["reason"], "too-many-states", "{layout}");
         assert_eq!(refused[0]["limit"], 512, "{layout}");
         assert!(hex(&refused[0]["at"]) > ten);
+        // A site not read names the function holding it (ATL-97).
+        assert_eq!(hex(&refused[0]["function"]), ten, "{layout}");
         // The control: nine give exactly the limit, 512 states of a path each, every one the
         // literal path.
         let nine = c.site("sceKernelCallsNineMarks", "open");

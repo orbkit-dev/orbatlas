@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{esc, fill, link};
-use crate::kernel_summary::{FunctionRef, ImageHow, ImageReach, SiteRef, Summary};
+use crate::kernel_summary::{FunctionRef, ImageHow, ImageReach, NotReadSite, SiteRef, Summary};
 use crate::reader;
 
 const KERNEL: &str = include_str!("kernel.html");
@@ -101,6 +101,7 @@ fn section(root: &str, p: &Platform) -> String {
         crate::kernel_summary::IOCTLS_CSV,
         crate::kernel_summary::DEVICES_CSV,
         crate::kernel_summary::SYSCTLS_CSV,
+        crate::kernel_summary::NOT_READ_CSV,
     ] {
         let url = reader::header_url(&p.target.header(file));
         out.push_str(&format!("<li>{}</li>\n", link(root, &url, &url)));
@@ -253,6 +254,53 @@ fn table(head: &[&str], rows: Vec<(Option<String>, Vec<String>)>) -> String {
         out.push_str("</tr>\n");
     }
     out.push_str("</tbody>\n</table></div>\n");
+    out
+}
+
+/// The sites not read (ATL-97), one row each: the image, the function holding the site (its name,
+/// else its first NID, else its start; `no function`), the site, the callee (`inline syscall` for a
+/// syscall) and the reason with what it is about or its limit. `os` is escaped.
+fn not_read_sites(os: &str, sites: &[NotReadSite]) -> String {
+    let mut out = format!("<h3>{os} · sites not read ({})</h3>\n", sites.len());
+    let rows = sites
+        .iter()
+        .map(|r| {
+            let function = match (&r.name, r.nids.first(), &r.function) {
+                (Some(n), _, _) => esc(n),
+                (None, Some(nid), _) => format!("<code>{}</code>", esc(nid)),
+                (None, None, Some(f)) => format!("<code>{}</code>", esc(f)),
+                (None, None, None) => "<span class=\"faint\">no function</span>".to_string(),
+            };
+            let callee = match &r.callee {
+                Some(c) => esc(&c.name),
+                None => "<span class=\"faint\">inline syscall</span>".to_string(),
+            };
+            let mut reason = esc(&r.reason);
+            if let Some(a) = &r.about {
+                reason.push_str(&format!(
+                    " <span class=\"faint\">at</span> <code>{}</code>",
+                    esc(a)
+                ));
+            }
+            if let Some(l) = r.limit {
+                reason.push_str(&format!(" <span class=\"faint\">limit {l}</span>"));
+            }
+            (
+                None,
+                vec![
+                    esc(&r.image),
+                    function,
+                    format!("<code>{}</code>", esc(&r.at)),
+                    callee,
+                    reason,
+                ],
+            )
+        })
+        .collect();
+    out.push_str(&table(
+        &["image", "function", "site", "callee", "reason"],
+        rows,
+    ));
     out
 }
 
@@ -412,6 +460,7 @@ fn stage_3(p: &Platform) -> String {
             ));
         }
     }
+    out.push_str(&not_read_sites(&os, &s.not_read_sites));
     out
 }
 

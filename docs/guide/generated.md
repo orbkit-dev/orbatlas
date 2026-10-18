@@ -54,8 +54,9 @@ never says what a number or a command does.
   function, docs/measure.md), the JSON also lists the device paths opened and the `/dev/` strings
   no call is seen to open, each ioctl command with the paths its fd was opened from, the sysctl
   MIBs and names, mmap's protections and flags, the names given to named objects, and what is not
-  read, counted by reason. `kernel-devices.csv` and `kernel-sysctls.csv` hold the device and
-  sysctl rows, flattened.
+  read, counted by reason, and each site not read with its image, function, callee and reason
+  (ATL-97). `kernel-devices.csv`, `kernel-sysctls.csv` and `kernel-not-read.csv` hold the
+  device, sysctl and not-read rows, flattened.
 
 Each tree's summary is read from its own platform's newest root only. The files are always
 written, and where a root has no library file their lists are empty. `--check` holds them the

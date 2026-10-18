@@ -432,9 +432,13 @@ pub fn calls(
         if let Some(l) = &w.library {
             callee.insert("library".into(), json!(l));
         }
+        // A site not read names the function holding it, where one does (ATL-97).
         let refused = |why: NotRead| {
             let mut e = Map::new();
             e.insert("at".into(), json!(hex(w.at)));
+            if let Some((start, _)) = w.function {
+                e.insert("function".into(), json!(hex(start)));
+            }
             e.insert("callee".into(), Value::Object(callee.clone()));
             e.extend(why.keys());
             Value::Object(e)
@@ -497,6 +501,7 @@ pub fn syscalls(
         let refused = |a: u64, why: NotRead| {
             let mut e = Map::new();
             e.insert("at".into(), json!(hex(a)));
+            e.insert("function".into(), json!(hex(start.address)));
             e.extend(why.keys());
             Value::Object(e)
         };

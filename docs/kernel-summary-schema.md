@@ -2,10 +2,11 @@
 
 `include/<tree>/kernel-interfaces.json` (`include/orbis/` for PS4, `include/prospero/` for PS5)
 lists the kernel interfaces that one platform's measured system libraries use. `atlas-cli generate`
-writes it beside the headers, together with four flat tables that hold the same rows:
-`kernel-syscalls.csv` and `kernel-ioctls.csv` (ATL-88 stage 1), `kernel-devices.csv` and
-`kernel-sysctls.csv` (stage 3). `crates/atlas-generate/src/kernel_summary.rs` writes all five, and
-this page is their specification. The schema is `/2` since stage 3 (decision-28 point 8): its
+writes it beside the headers, together with five flat tables that hold the same rows:
+`kernel-syscalls.csv` and `kernel-ioctls.csv` (ATL-88 stage 1), `kernel-devices.csv`,
+`kernel-sysctls.csv` (stage 3) and `kernel-not-read.csv` (ATL-97).
+`crates/atlas-generate/src/kernel_summary.rs` writes all six, and this page is their
+specification. The schema is `/2` since stage 3 (decision-28 point 8): its
 tables are added beside stage 1's and stage 2's, which keep their keys.
 
 The summary is built from fields that measured/ already records. Nothing is measured to make it.
@@ -70,9 +71,10 @@ inputs twice gives the same bytes.
 | `mmaps` | array, optional | the protections and flags given to `mmap` and `mprotect` ([below](#mmaps)) |
 | `named` | array, optional | the names given to functions that name an object ([below](#named-objects)) |
 | `not_read` | object, optional | what the stage 3 sections do not read, counted by reason ([below](#not-read)) |
+| `not_read_sites` | array, optional | every site `not_read` counts, each with its image, function, callee and reason (ATL-97, [below](#sites-not-read)) |
 
 If a root holds no library file, the document still exists and its three arrays are empty. The
-five stage 3 keys are left out where they would be empty, so a root whose kernel records hold no
+six stage 3 keys are left out where they would be empty, so a root whose kernel records hold no
 stage 3 fact gives stage 2's document under `/2`.
 
 ### A syscall row
@@ -228,6 +230,31 @@ sorted by (`callee`, `position`, `name`).
 
 Each a map of reason → count, sorted by reason.
 
+#### Sites not read
+
+`not_read_sites` (ATL-97, a key added under `/2`: a reader of `/2` that does not know it reads the
+rest as before) lists every site that `not_read.calls` and `not_read.syscalls` count, each once,
+so a consumer can say that a fact is not known because these sites were not read. The counts
+stay, and equal the list: for each reason, `not_read.calls` is the number of entries of `kind`
+`call`, and `not_read.syscalls` of `kind` `inline-syscall`. Absent where no site is refused.
+
+| key | | |
+|---|---|---|
+| `image` | string | the image's file name, as its kernel record names it |
+| `sha256` | string | the sha256 of the image's bytes |
+| `kind` | string | `call` (a site of a watched function, `calls.not_read`) or `inline-syscall` (`syscalls.not_read`) |
+| `at` | string | the site's address, `0x` and lowercase hex |
+| `function` | string, optional | the start of the function holding it; absent with `no-function` |
+| `nids` | array, optional | the NIDs of that function's exports, sorted; absent where it is no export |
+| `name` | string, optional | the name names/ declares for the first of `nids` it names |
+| `callee` | object, optional | the watched function called: `name`, `nid`, `library` (optional); absent for an inline syscall |
+| `reason` | string | `no-function`, `undecodable`, `indirect-jump`, `too-many-states`, `too-many-paths` or `unreached` (docs/measure.md) |
+| `about` | string, optional | what `undecodable` and `indirect-jump` are about: an address |
+| `limit` | integer, optional | the limit `too-many-states` (512) and `too-many-paths` (2^64 − 1) name |
+
+Sorted by (`image`, `sha256`, `kind`, `at` by its value). An image read twice (a library's record
+and its `images/` file) is listed once.
+
 ## The CSVs
 
 The CSVs hold the same rows in the same order as the JSON, flattened. Each file starts with a
@@ -270,13 +297,25 @@ ps5,7.00,mib,1.14,sysctl,1,libSceTiny.sprx,0x2000,AAAAAAAAAAA,
 ps5,7.00,name,kern.tinyname,sysctlbyname,1,libSceTiny.sprx,0x2040,AAAAAAAAAAA,
 ```
 
+`kernel-not-read.csv` has one row for each site not read. Its `nid` field joins the function's NIDs
+with `;`; `callee` is the watched function's name, or `inline syscall`:
+
+```
+platform,firmware,image,sha256,kind,at,function,nid,name,callee,callee_nid,callee_library,reason,about,limit
+ps5,7.00,libSceTiny.sprx,1111…1111,call,0x4100,0x4000,AAAAAAAAAAA,sceTinyOpens,open,EEEEEEEEEEE,libkernel,too-many-states,,512
+ps5,7.00,libSceTiny.sprx,1111…1111,inline-syscall,0x6010,0x6000,,,inline syscall,,,unreached,,
+```
+
+(The sha256 is shortened here; the file holds its 64 digits.)
+
 ## On the site
 
 The site's `kernel-interfaces.html` is read from the `kernel-interfaces.json` of each tree of
 `include/`. It has a section for each platform, with that platform's numbers, commands and the
-five files to download, and, where the summary read images' kernel records, the images that
+six files to download, and, where the summary read images' kernel records, the images that
 reach each number, each command's paths and the functions that give it, and the stage 3 tables:
-devices, sysctl MIBs and names, mmap and mprotect, named objects, and what is not read. When the
+devices, sysctl MIBs and names, mmap and mprotect, named objects, what is not read, and each
+site not read (its image, function, address, callee and reason). When the
 site covers both platforms, the page also lists the numbers and the commands found on both, only
 on PS4, and only on PS5, and, where both read kernel records, the device paths opened, the
 sysctls and the named objects likewise. A function listed on that page

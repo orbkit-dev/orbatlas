@@ -308,7 +308,7 @@ fn kernel_files(measured: &std::path::Path, names: &std::path::Path) -> BTreeMap
 }
 
 #[test]
-fn every_tree_has_the_five_files_of_its_own_root() {
+fn every_tree_has_the_six_files_of_its_own_root() {
     let d = support::Scratch::new("kernel-files");
     let name = "sceTinyIoctl";
     let nid = atlas_shared::nid(name);
@@ -336,6 +336,7 @@ fn every_tree_has_the_five_files_of_its_own_root() {
                 kernel_summary::DEVICES_CSV,
                 kernel_summary::JSON_FILE,
                 kernel_summary::IOCTLS_CSV,
+                kernel_summary::NOT_READ_CSV,
                 kernel_summary::SYSCALLS_CSV,
                 kernel_summary::SYSCTLS_CSV,
             ]
@@ -373,7 +374,7 @@ fn every_tree_has_the_five_files_of_its_own_root() {
     let empty = support::Scratch::new("kernel-files-empty");
     std::fs::create_dir_all(empty.join("measured/ps4")).expect("mkdir");
     let files = kernel_files(&empty.join("measured/ps4"), &empty.join("names"));
-    assert_eq!(files.len(), 5);
+    assert_eq!(files.len(), 6);
     let s = read(&files);
     assert!(s.libraries.is_empty() && s.syscalls.is_empty() && s.ioctls.is_empty());
     assert_eq!(
@@ -1316,7 +1317,7 @@ fn a_named_object_and_an_any_rows_strings_are_listed() {
 fn not_read_reasons_are_counted_per_section() {
     let callee = json!({"name": "open", "nid": atlas_shared::nid("open")});
     let not_read = vec![
-        json!({"at": "0x4100", "callee": callee, "reason": "too-many-paths", "limit": 64}),
+        json!({"at": "0x4100", "callee": callee, "reason": "too-many-states", "limit": 512}),
         json!({"at": "0x4200", "callee": callee, "reason": "indirect-jump", "about": "0x41f0"}),
         json!({"at": "0x4300", "callee": callee, "reason": "indirect-jump", "about": "0x41f0"}),
     ];
@@ -1335,7 +1336,7 @@ fn not_read_reasons_are_counted_per_section() {
         n.calls,
         BTreeMap::from([
             ("indirect-jump".to_string(), 2),
-            ("too-many-paths".to_string(), 1)
+            ("too-many-states".to_string(), 1)
         ])
     );
     assert_eq!(
@@ -1406,4 +1407,204 @@ fn the_csvs_have_a_row_per_device_and_per_sysctl() {
         kernel_summary::render_devices_csv(&empty).lines().count(),
         1
     );
+}
+
+// --- ATL-97: every site not read, listed ---------------------------------------------------------
+
+/// What is wrong with `s`'s list of sites not read against `records` (each image's kernel record,
+/// an image named twice read once): a `not_read` entry of a record's `calls` or `syscalls` the list
+/// does not hold once with its image, sha256, function, callee and reason, an entry it holds that
+/// no record has, or a count of `not_read` that is not the list's.
+fn not_read_faults(s: &Summary, records: &[&Value]) -> Vec<String> {
+    use std::collections::BTreeSet;
+    type Key = (
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+    );
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut want: BTreeMap<Key, u64> = BTreeMap::new();
+    for k in records {
+        let (image, sha) = (k["image"].as_str().unwrap(), k["sha256"].as_str().unwrap());
+        if !seen.insert((image.to_string(), sha.to_string())) {
+            continue;
+        }
+        for (section, kind) in [("calls", "call"), ("syscalls", "inline-syscall")] {
+            for e in k[section]["not_read"].as_array().into_iter().flatten() {
+                let key = (
+                    image.to_string(),
+                    sha.to_string(),
+                    kind.to_string(),
+                    e["at"].as_str().unwrap().to_string(),
+                    e["function"].as_str().map(str::to_string),
+                    e["callee"]["nid"].as_str().map(str::to_string),
+                    e["reason"].as_str().unwrap().to_string(),
+                );
+                *want.entry(key).or_default() += 1;
+            }
+        }
+    }
+    let mut got: BTreeMap<Key, u64> = BTreeMap::new();
+    for r in &s.not_read_sites {
+        let key = (
+            r.image.clone(),
+            r.sha256.clone(),
+            r.kind.clone(),
+            r.at.clone(),
+            r.function.clone(),
+            r.callee.as_ref().map(|c| c.nid.clone()),
+            r.reason.clone(),
+        );
+        *got.entry(key).or_default() += 1;
+    }
+    let mut out = Vec::new();
+    for (k, n) in &want {
+        if got.get(k) != Some(n) {
+            out.push(format!("{k:?}: listed {:?} times, not {n}", got.get(k)));
+        }
+    }
+    for k in got.keys().filter(|k| !want.contains_key(*k)) {
+        out.push(format!("{k:?}: listed, in no record"));
+    }
+    let counted = |kind: &str| -> BTreeMap<String, u64> {
+        let mut m: BTreeMap<String, u64> = BTreeMap::new();
+        for r in s.not_read_sites.iter().filter(|r| r.kind == kind) {
+            *m.entry(r.reason.clone()).or_default() += 1;
+        }
+        m
+    };
+    let (calls, syscalls) = s
+        .not_read
+        .as_ref()
+        .map(|n| (n.calls.clone(), n.syscalls.clone()))
+        .unwrap_or_default();
+    if calls != counted("call") || syscalls != counted("inline-syscall") {
+        out.push("the counts are not the list's".into());
+    }
+    out
+}
+
+/// A record of `image` whose watched calls and inline syscalls are not read, each as the scan
+/// writes it.
+fn refused_record(image: &str, sha: &str) -> Value {
+    let open = json!({"name": "open", "nid": atlas_shared::nid("open"), "library": "libkernel"});
+    let mut k = stage_3(
+        image,
+        vec![],
+        vec![
+            json!({"at": "0x4100", "function": "0x4000", "nids": [A], "callee": open,
+                   "reason": "too-many-states", "limit": 512}),
+            json!({"at": "0x4200", "function": "0x41f0", "callee": open,
+                   "reason": "indirect-jump", "about": "0x41f8"}),
+            json!({"at": "0x900", "callee": open, "reason": "no-function"}),
+        ],
+        vec![],
+        vec![],
+    );
+    k["sha256"] = json!(sha);
+    k["syscalls"]["not_read"] =
+        json!([{"at": "0x6010", "function": "0x6000", "reason": "unreached"}]);
+    k
+}
+
+#[test]
+fn every_site_not_read_is_listed_once_with_its_function_callee_and_reason() {
+    let one = refused_record("libSceTiny.sprx", &"1".repeat(64));
+    let other = refused_record("libSceOther.sprx", &"2".repeat(64));
+    // The same image twice (a library's record and its images/ file) is listed once.
+    let records = [one.clone(), other.clone(), one.clone()];
+    let names = BTreeMap::from([(A.to_string(), "sceTinyOpens".to_string())]);
+    let s = summary("ps5", "7.00", &[], &records, &names);
+    assert_eq!(
+        not_read_faults(&s, &[&one, &other, &one]),
+        Vec::<String>::new()
+    );
+    assert_eq!(s.not_read_sites.len(), 8);
+    // Sorted by image, then kind, then address by its value (0x900 before 0x4100).
+    let order: Vec<(&str, &str, &str)> = s
+        .not_read_sites
+        .iter()
+        .map(|r| (r.image.as_str(), r.kind.as_str(), r.at.as_str()))
+        .collect();
+    assert_eq!(
+        &order[..4],
+        [
+            ("libSceOther.sprx", "call", "0x900"),
+            ("libSceOther.sprx", "call", "0x4100"),
+            ("libSceOther.sprx", "call", "0x4200"),
+            ("libSceOther.sprx", "inline-syscall", "0x6010"),
+        ]
+    );
+    let first = &s.not_read_sites[1];
+    assert_eq!(first.function.as_deref(), Some("0x4000"));
+    assert_eq!(first.name.as_deref(), Some("sceTinyOpens"));
+    assert_eq!(first.callee.as_ref().map(|c| c.name.as_str()), Some("open"));
+    assert_eq!(
+        (first.reason.as_str(), first.limit),
+        ("too-many-states", Some(512))
+    );
+    assert_eq!(s.not_read_sites[0].function, None);
+    assert_eq!(s.not_read_sites[3].callee, None);
+    assert_eq!(
+        kernel_summary::render_not_read_csv(&s).lines().take(5).collect::<Vec<_>>(),
+        [
+            "platform,firmware,image,sha256,kind,at,function,nid,name,callee,callee_nid,callee_library,reason,about,limit",
+            &format!("ps5,7.00,libSceOther.sprx,{},call,0x900,,,,open,{},libkernel,no-function,,", "2".repeat(64), atlas_shared::nid("open")),
+            &format!("ps5,7.00,libSceOther.sprx,{},call,0x4100,0x4000,{A},sceTinyOpens,open,{},libkernel,too-many-states,,512", "2".repeat(64), atlas_shared::nid("open")),
+            &format!("ps5,7.00,libSceOther.sprx,{},call,0x4200,0x41f0,,,open,{},libkernel,indirect-jump,0x41f8,", "2".repeat(64), atlas_shared::nid("open")),
+            &format!("ps5,7.00,libSceOther.sprx,{},inline-syscall,0x6010,0x6000,,,inline syscall,,,unreached,,", "2".repeat(64)),
+        ]
+    );
+    // The controls: a site dropped from the list, and one listed twice, are found.
+    let mut dropped = s.clone();
+    dropped.not_read_sites.remove(2);
+    assert!(!not_read_faults(&dropped, &[&one, &other]).is_empty());
+    let mut twice = s.clone();
+    twice.not_read_sites.push(twice.not_read_sites[0].clone());
+    assert!(!not_read_faults(&twice, &[&one, &other]).is_empty());
+    // No site not read: no list, and the stage 2 document keeps its bytes.
+    let none = of_images(&[stage_3("libSceTiny.sprx", vec![], vec![], vec![], vec![])]);
+    assert!(none.not_read_sites.is_empty());
+    assert!(!kernel_summary::render_json(&none).contains("not_read_sites"));
+}
+
+/// decision-22: over each platform's root of orbdata's HEAD, every site not read of every kernel
+/// record is listed once, with its image, function, callee and reason, and the counts are the
+/// list's. The control: a site taken from the list is found missing.
+#[test]
+fn heads_summary_lists_every_site_not_read() {
+    let root = support::root();
+    for dir in ["measured/ps4", "measured/ps5"] {
+        let roots = atlas_generate::roots::of_root(&root.join(dir)).expect("roots");
+        let newest = roots.last().expect("a root");
+        let mut records: Vec<Value> = Vec::new();
+        for l in atlas_generate::generate::measured_libraries(&newest.dir) {
+            let doc = atlas_generate::generate::image_for(&newest.dir, &l).expect("read");
+            if let Some(k) = doc.get("kernel") {
+                records.push(k.clone());
+            }
+        }
+        for image in atlas_format::image_kernel::images(&newest.dir) {
+            let mut doc = atlas_format::image_kernel::read(&atlas_format::image_kernel::dir(
+                &newest.dir,
+                &image,
+            ))
+            .expect("read");
+            records.push(doc["kernel"].take());
+        }
+        let s = kernel_summary::of_roots(&roots).expect("the summary");
+        let refs: Vec<&Value> = records.iter().collect();
+        assert_eq!(not_read_faults(&s, &refs), Vec::<String>::new(), "{dir}");
+        assert!(
+            !s.not_read_sites.is_empty(),
+            "{dir}: no site not read at all"
+        );
+        let mut dropped = s.clone();
+        dropped.not_read_sites.pop();
+        assert!(!not_read_faults(&dropped, &refs).is_empty(), "{dir}");
+    }
 }

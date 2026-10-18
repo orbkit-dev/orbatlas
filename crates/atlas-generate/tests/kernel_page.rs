@@ -252,8 +252,10 @@ fn stage_3(platform: &str, paths: &[&str], sysctl: &str) -> Summary {
         "stubs": {"found": []}, "stub_calls": {"functions": [], "not_read": []},
         "imports": {"found": []},
         "calls": {"found": found, "not_read": [
-            {"at": "0x4100", "callee": callee("open"), "reason": "too-many-paths", "limit": 64}]},
-        "syscalls": {"found": [], "not_read": []},
+            {"at": "0x4100", "function": "0x4000", "nids": [A], "callee": callee("open"),
+             "reason": "too-many-states", "limit": 512}]},
+        "syscalls": {"found": [], "not_read": [
+            {"at": "0x5010", "function": "0x5000", "reason": "indirect-jump", "about": "0x5008"}]},
         "strings": {"prefixes": ["/dev/"], "found": [
             {"address": "0x8040", "text": "/dev/tinyheld", "refs": []}]},
     });
@@ -281,7 +283,12 @@ fn a_platform_lists_its_devices_sysctls_and_named_objects() {
     assert!(p.contains("<code>/dev/tinyheld</code></td><td class=\"name\">not seen opened"));
     assert!(p.contains("<code>kern.tinyname</code>"));
     assert!(p.contains("<code>/tinysem</code>"));
-    assert!(p.contains("too-many-paths 1"));
+    assert!(p.contains("too-many-states 1"));
+    // Each site not read, listed (ATL-97): its image, function, site, callee and reason.
+    assert!(p.contains("<h3>PS5 · sites not read (2)</h3>"), "{p}");
+    let list = &p[p.find("sites not read (2)").unwrap()..];
+    assert!(list.contains("<td class=\"name\">libSceTiny.sprx</td><td class=\"name\"><code>AAAAAAAAAAA</code></td><td class=\"name\"><code>0x4100</code></td><td class=\"name\">open</td><td class=\"name\">too-many-states <span class=\"faint\">limit 512</span></td>"), "{list}");
+    assert!(list.contains("<code>0x5000</code></td><td class=\"name\"><code>0x5010</code></td><td class=\"name\"><span class=\"faint\">inline syscall</span></td><td class=\"name\">indirect-jump <span class=\"faint\">at</span> <code>0x5008</code>"), "{list}");
     // The ioctl's fd was opened from the first path.
     let row = &p[p.find("id=\"ps5-ioctl-0xc0084401\"").expect("the command")..];
     let row = &row[..row.find("</tr>").expect("its row")];
@@ -293,7 +300,7 @@ fn a_platform_lists_its_devices_sysctls_and_named_objects() {
 }
 
 #[test]
-fn the_downloads_hold_the_five_files() {
+fn the_downloads_hold_the_six_files() {
     let p = render(&[&of("ps5", &[54], &[], None)], &BTreeMap::new());
     for f in [
         "kernel-interfaces.json",
@@ -301,6 +308,7 @@ fn the_downloads_hold_the_five_files() {
         "kernel-ioctls.csv",
         "kernel-devices.csv",
         "kernel-sysctls.csv",
+        "kernel-not-read.csv",
     ] {
         assert!(p.contains(&format!("href=\"include/prospero/{f}\"")), "{f}");
     }

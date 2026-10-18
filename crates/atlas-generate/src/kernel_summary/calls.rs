@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use super::{
-    command_row, each, DeviceRow, IoctlRow, MibRow, MmapRow, NamedRow, NotRead, SiteRef,
-    SysctlNameRow, Sysctls,
+    command_row, each, Callee, DeviceRow, IoctlRow, MibRow, MmapRow, NamedRow, NotRead,
+    NotReadSite, SiteRef, SysctlNameRow, Sysctls,
 };
 
 /// The functions that open a path, and the position of the path and of its flags. `shm_open`'s
@@ -44,6 +44,7 @@ pub(super) struct Joined {
     pub mmaps: Vec<MmapRow>,
     pub named: Vec<NamedRow>,
     pub not_read: Option<NotRead>,
+    pub not_read_sites: Vec<NotReadSite>,
 }
 
 /// The argument at `position` of a site.
@@ -135,6 +136,7 @@ pub(super) fn join<'r>(records: impl IntoIterator<Item = &'r Value>) -> Joined {
     let mut maps: BTreeMap<(String, Option<u64>, Option<u64>), Sites> = BTreeMap::new();
     let mut named: BTreeMap<(String, String, u64, String, bool), Sites> = BTreeMap::new();
     let mut not_read = NotRead::default();
+    let mut not_read_sites: Vec<NotReadSite> = Vec::new();
     let mut any_section = false;
     for k in records {
         let image = k["image"].as_str().unwrap_or_default();
@@ -234,11 +236,20 @@ pub(super) fn join<'r>(records: impl IntoIterator<Item = &'r Value>) -> Joined {
                 e.2.insert(site_ref(image, site));
             }
         }
-        for e in each(&k["calls"]["not_read"]).filter_map(|e| e["reason"].as_str()) {
-            *not_read.calls.entry(e.to_string()).or_default() += 1;
-        }
-        for e in each(&k["syscalls"]["not_read"]).filter_map(|e| e["reason"].as_str()) {
-            *not_read.syscalls.entry(e.to_string()).or_default() += 1;
+        let sha256 = k["sha256"].as_str().unwrap_or_default();
+        for (section, kind) in [("calls", "call"), ("syscalls", "inline-syscall")] {
+            for e in each(&k[section]["not_read"]) {
+                let Some(reason) = e["reason"].as_str() else {
+                    continue;
+                };
+                let counts = if section == "calls" {
+                    &mut not_read.calls
+                } else {
+                    &mut not_read.syscalls
+                };
+                *counts.entry(reason.to_string()).or_default() += 1;
+                not_read_sites.push(not_read_site(image, sha256, kind, e));
+            }
         }
         for s in each(&k["syscalls"]["found"]) {
             for r in each(&s["not_established"]).filter_map(|r| r["reason"].as_str()) {
@@ -331,5 +342,40 @@ pub(super) fn join<'r>(records: impl IntoIterator<Item = &'r Value>) -> Joined {
             .collect(),
         named,
         not_read: (any_section && !not_read.is_empty()).then_some(not_read),
+        not_read_sites: sorted(not_read_sites),
     }
+}
+
+/// A `not_read` entry of `image`'s record (its `sha256`) as the summary lists it (ATL-97).
+fn not_read_site(image: &str, sha256: &str, kind: &str, e: &Value) -> NotReadSite {
+    let text = |key: &str| e[key].as_str().map(str::to_string);
+    NotReadSite {
+        image: image.to_string(),
+        sha256: sha256.to_string(),
+        kind: kind.to_string(),
+        at: text("at").unwrap_or_default(),
+        function: text("function"),
+        nids: each(&e["nids"])
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        name: None,
+        callee: e.get("callee").map(|c| Callee {
+            name: c["name"].as_str().unwrap_or_default().to_string(),
+            nid: c["nid"].as_str().unwrap_or_default().to_string(),
+            library: c["library"].as_str().map(str::to_string),
+        }),
+        reason: text("reason").unwrap_or_default(),
+        about: text("about"),
+        limit: e["limit"].as_u64(),
+    }
+}
+
+/// `sites` sorted by (image, sha256, kind, address), the address by its value.
+fn sorted(mut sites: Vec<NotReadSite>) -> Vec<NotReadSite> {
+    let address = |s: &NotReadSite| atlas_format::conventions::address(&s.at);
+    sites.sort_by(|a, b| {
+        (&a.image, &a.sha256, &a.kind, address(a)).cmp(&(&b.image, &b.sha256, &b.kind, address(b)))
+    });
+    sites
 }

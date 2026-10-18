@@ -229,6 +229,7 @@ pub fn record(
             .collect()
     };
     let (calls, syscalls) = (named(calls), named(syscalls));
+    let (calls_not_read, syscalls_not_read) = (named(calls_not_read), named(syscalls_not_read));
     let found: Vec<Value> = stubs_found
         .into_iter()
         .map(|s| {
