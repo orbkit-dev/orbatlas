@@ -4,7 +4,7 @@ title: >-
   Stage 3 reads the paths to a site merged by equal states, at most 512 distinct states at an
   instruction, superseding decision-27 D8
 date: '2026-10-18 20:00'
-status: proposed
+status: accepted
 ---
 ## Context
 
@@ -32,6 +32,8 @@ once):
 | … at most 512 | 97 | 138 |
 
 Each refused site is read in at most about 20 ms at the limit it needs.
+
+The owner accepted the limit of 512 over the task's 64 on 2026-10-18.
 
 ## Decision
 
