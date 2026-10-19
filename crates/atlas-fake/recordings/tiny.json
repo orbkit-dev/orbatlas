@@ -26281,7 +26281,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: fn_600, not exported, 2 site(s) of the image call it",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "sceTinyErrnoCallee",
+                "nids": [
+                  "0w5Rcwf15gQ"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 1536,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -26514,7 +26528,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: pthread_once",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "pthread_once",
+                "nids": [
+                  "Z4QosVuAsA0"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 2944,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -26545,7 +26573,122 @@
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: fn_ba0, not exported, 0 site(s) of the image call it",
           "followable": true,
-          "passed": true
+          "passed": true,
+          "same": {
+            "same": [
+              {
+                "name": "sceTinyDeviceInit",
+                "nids": [
+                  "9UvDZ3TZqwE"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 2976,
+                "level": "same_references",
+                "differs": [
+                  {
+                    "offset": 17,
+                    "here": {
+                      "kind": "data",
+                      "address": 65620
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65620
+                    }
+                  },
+                  {
+                    "offset": 75,
+                    "here": {
+                      "kind": "data",
+                      "address": 65620
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65620
+                    }
+                  },
+                  {
+                    "offset": 81,
+                    "here": {
+                      "kind": "data",
+                      "address": 65624
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65624
+                    }
+                  },
+                  {
+                    "offset": 130,
+                    "here": {
+                      "kind": "data",
+                      "address": 65620
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65620
+                    }
+                  },
+                  {
+                    "offset": 136,
+                    "here": {
+                      "kind": "data",
+                      "address": 65628
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65628
+                    }
+                  },
+                  {
+                    "offset": 185,
+                    "here": {
+                      "kind": "data",
+                      "address": 65620
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65620
+                    }
+                  },
+                  {
+                    "offset": 191,
+                    "here": {
+                      "kind": "data",
+                      "address": 65632
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65632
+                    }
+                  },
+                  {
+                    "offset": 222,
+                    "here": {
+                      "kind": "data",
+                      "address": 65640
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65640
+                    }
+                  },
+                  {
+                    "offset": 229,
+                    "here": {
+                      "kind": "data",
+                      "address": 65616
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65616
+                    }
+                  }
+                ]
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -26785,7 +26928,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: fn_600, not exported, 2 site(s) of the image call it",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "sceTinyErrnoCallee",
+                "nids": [
+                  "0w5Rcwf15gQ"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 1536,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -26914,7 +27071,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: snprintf",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "snprintf",
+                "nids": [
+                  "eLdDw6l0-bU"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 2864,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -26974,7 +27145,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: snprintf",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "snprintf",
+                "nids": [
+                  "eLdDw6l0-bU"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 2864,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -27034,7 +27219,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: snprintf",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "snprintf",
+                "nids": [
+                  "eLdDw6l0-bU"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 2864,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -27124,7 +27323,34 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: exit",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "exit",
+                "nids": [
+                  "uMei1W9uyNo"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 2912,
+                "level": "same_references",
+                "differs": [
+                  {
+                    "offset": 4,
+                    "here": {
+                      "kind": "data",
+                      "address": 65616
+                    },
+                    "there": {
+                      "kind": "data",
+                      "address": 65616
+                    }
+                  }
+                ]
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -299575,8 +299801,8 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 5,
-          "bytes": 355008
+          "files": 6,
+          "bytes": 444968
         },
         {
           "group": "ps5/firmware/7.00",
@@ -299794,8 +300020,8 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 5,
-          "bytes": 355008
+          "files": 6,
+          "bytes": 444968
         },
         {
           "group": "ps5/firmware/7.00",
@@ -410074,6 +410300,59 @@
             "direct": {
               "calls": "not_called",
               "passed": 0
+            },
+            "same": {
+              "same": [
+                {
+                  "name": "sceTinyDeviceSize",
+                  "nids": [
+                    "m9DUHFBdE5c"
+                  ],
+                  "image": "libSceTinyCopy.sprx",
+                  "address": 3248,
+                  "level": "same_instructions",
+                  "differs": [
+                    {
+                      "offset": 4,
+                      "here": {
+                        "kind": "data",
+                        "address": 65648
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65648
+                      }
+                    },
+                    {
+                      "offset": 11,
+                      "here": {
+                        "kind": "function",
+                        "address": 2976
+                      },
+                      "there": {
+                        "kind": "export",
+                        "nids": [
+                          "9UvDZ3TZqwE"
+                        ],
+                        "address": 2976,
+                        "name": "sceTinyDeviceInit"
+                      }
+                    },
+                    {
+                      "offset": 23,
+                      "here": {
+                        "kind": "data",
+                        "address": 65640
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65640
+                      }
+                    }
+                  ]
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -410353,6 +410632,53 @@
             "direct": {
               "calls": "not_called",
               "passed": 0
+            },
+            "same": {
+              "same": [
+                {
+                  "nids": [
+                    "ojRZtAEqu7w"
+                  ],
+                  "library": "libSceTinyOuter",
+                  "image": "libSceTinyOuter.sprx",
+                  "address": 0,
+                  "level": "same_instructions",
+                  "differs": [
+                    {
+                      "offset": 4,
+                      "here": {
+                        "kind": "import",
+                        "nid": "MJ0kZzetO8g",
+                        "library": "libSceTiny",
+                        "name": "sceTinyTakesPath"
+                      },
+                      "there": {
+                        "kind": "import",
+                        "nid": "MJ0kZzetO8g",
+                        "library": "libSceTinyUnmeasured"
+                      }
+                    },
+                    {
+                      "offset": 9,
+                      "here": {
+                        "kind": "import",
+                        "nid": "ACd+kovx3pI",
+                        "library": "libSceTiny"
+                      },
+                      "there": {
+                        "kind": "import",
+                        "nid": "ACd+kovx3pI",
+                        "library": "libSceTinyUnmeasured"
+                      }
+                    }
+                  ],
+                  "opens": {
+                    "library": "libSceTinyOuter",
+                    "function": "ojRZtAEqu7w"
+                  }
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -410397,6 +410723,20 @@
             "direct": {
               "calls": "called",
               "sites": 2
+            },
+            "same": {
+              "same": [
+                {
+                  "name": "sceTinyErrnoCallee",
+                  "nids": [
+                    "0w5Rcwf15gQ"
+                  ],
+                  "image": "libSceTinyCopy.sprx",
+                  "address": 1536,
+                  "level": "identical"
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -410520,6 +410860,121 @@
             "direct": {
               "calls": "not_called",
               "passed": 1
+            },
+            "same": {
+              "same": [
+                {
+                  "name": "sceTinyDeviceInit",
+                  "nids": [
+                    "9UvDZ3TZqwE"
+                  ],
+                  "image": "libSceTinyCopy.sprx",
+                  "address": 2976,
+                  "level": "same_references",
+                  "differs": [
+                    {
+                      "offset": 17,
+                      "here": {
+                        "kind": "data",
+                        "address": 65620
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65620
+                      }
+                    },
+                    {
+                      "offset": 75,
+                      "here": {
+                        "kind": "data",
+                        "address": 65620
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65620
+                      }
+                    },
+                    {
+                      "offset": 81,
+                      "here": {
+                        "kind": "data",
+                        "address": 65624
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65624
+                      }
+                    },
+                    {
+                      "offset": 130,
+                      "here": {
+                        "kind": "data",
+                        "address": 65620
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65620
+                      }
+                    },
+                    {
+                      "offset": 136,
+                      "here": {
+                        "kind": "data",
+                        "address": 65628
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65628
+                      }
+                    },
+                    {
+                      "offset": 185,
+                      "here": {
+                        "kind": "data",
+                        "address": 65620
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65620
+                      }
+                    },
+                    {
+                      "offset": 191,
+                      "here": {
+                        "kind": "data",
+                        "address": 65632
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65632
+                      }
+                    },
+                    {
+                      "offset": 222,
+                      "here": {
+                        "kind": "data",
+                        "address": 65640
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65640
+                      }
+                    },
+                    {
+                      "offset": 229,
+                      "here": {
+                        "kind": "data",
+                        "address": 65616
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65616
+                      }
+                    }
+                  ]
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -410593,6 +411048,66 @@
             "direct": {
               "calls": "not_called",
               "passed": 0
+            },
+            "same": {
+              "same": [
+                {
+                  "nids": [
+                    "B93woHfYt+A"
+                  ],
+                  "library": "libSceTinyOuter",
+                  "image": "libSceTinyOuter.sprx",
+                  "address": 48,
+                  "level": "same_instructions",
+                  "differs": [
+                    {
+                      "offset": 10,
+                      "here": {
+                        "kind": "import",
+                        "nid": "1ZoQ5gVVHjk",
+                        "library": "libSceTiny",
+                        "name": "sceTinyPassesSecond"
+                      },
+                      "there": {
+                        "kind": "import",
+                        "nid": "1ZoQ5gVVHjk",
+                        "library": "libSceTinyUnmeasured",
+                        "name": "sceTinyPassesSecond"
+                      }
+                    },
+                    {
+                      "offset": 21,
+                      "here": {
+                        "kind": "import",
+                        "nid": "MJ0kZzetO8g",
+                        "library": "libSceTiny",
+                        "name": "sceTinyTakesPath"
+                      },
+                      "there": {
+                        "kind": "import",
+                        "nid": "MJ0kZzetO8g",
+                        "library": "libSceTinyUnmeasured"
+                      }
+                    },
+                    {
+                      "offset": 31,
+                      "here": {
+                        "kind": "function",
+                        "address": 32
+                      },
+                      "there": {
+                        "kind": "function",
+                        "address": 32
+                      }
+                    }
+                  ],
+                  "opens": {
+                    "library": "libSceTinyOuter",
+                    "function": "B93woHfYt+A"
+                  }
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -410831,6 +411346,33 @@
             "direct": {
               "calls": "called",
               "sites": 1
+            },
+            "same": {
+              "same": [
+                {
+                  "name": "exit",
+                  "nids": [
+                    "uMei1W9uyNo"
+                  ],
+                  "image": "libSceTinyCopy.sprx",
+                  "address": 2912,
+                  "level": "same_references",
+                  "differs": [
+                    {
+                      "offset": 4,
+                      "here": {
+                        "kind": "data",
+                        "address": 65616
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65616
+                      }
+                    }
+                  ]
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -420507,7 +421049,7 @@
               "2 difference(s) or failure(s)"
             ],
             "done": 18,
-            "total": 21,
+            "total": 27,
             "state": {
               "state": "failed",
               "why": "the run failed: measured/ and orbatlas.toml are kept as they were"
@@ -478083,8 +478625,8 @@
               },
               {
                 "group": "ps4/firmware/11.00",
-                "files": 5,
-                "bytes": 355008
+                "files": 6,
+                "bytes": 444968
               },
               {
                 "group": "ps5/firmware/7.00",
@@ -478133,8 +478675,8 @@
               },
               {
                 "group": "ps4/firmware/11.00",
-                "files": 5,
-                "bytes": 355008
+                "files": 6,
+                "bytes": 444968
               },
               {
                 "group": "ps5/firmware/7.00",

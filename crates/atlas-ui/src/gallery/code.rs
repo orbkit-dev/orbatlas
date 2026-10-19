@@ -563,6 +563,16 @@ pub fn hover_cards(ui: &mut Ui) -> Option<String> {
                     "Nothing declares it. What you see in its code is the decompiler's guess.",
                 ))
                 .rows(Some("what is known"), rows.to_vec(), 0.0)
+                // ATL-100.7: the known function with the same code.
+                .same(
+                    "the same code as",
+                    vec![CardRow {
+                        key: "same references",
+                        value: "sceInventedInit (libSceInvented.sprx)",
+                        dim: false,
+                        link: None,
+                    }],
+                )
                 .badge(Some((
                     Destination::Reading,
                     "a name here is for reading only",

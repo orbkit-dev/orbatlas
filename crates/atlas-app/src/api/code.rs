@@ -336,6 +336,7 @@ pub fn card(c: &crate::workbench::Card) -> CallCard {
         follow: c.follow.clone(),
         followable: c.followable,
         passed: c.passed,
+        same: None,
     }
 }
 
@@ -838,6 +839,7 @@ pub fn summary(
             })
             .collect(),
         direct: s.direct,
+        same: None,
     }
 }
 

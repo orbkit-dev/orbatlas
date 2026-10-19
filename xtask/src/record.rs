@@ -94,7 +94,16 @@ pub fn modules(out: &Path) -> Result<tiny::Modules, String> {
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
     let apart = out.join("unmeasured");
+    let copy_flags = tiny::copy_flags();
+    let copy_flags: Vec<&str> = copy_flags.iter().map(String::as_str).collect();
     Ok(tiny::Modules {
+        // ATL-100.7: tiny's code in another image, for the identity kind.
+        copy: Some(sce::build_copy_as(
+            &out.join("copy"),
+            &copy_flags,
+            &tiny::TINY_COPY_EXPORTS,
+            tiny::TINY_COPY,
+        )?),
         tiny: sce::build_exporting(out, &flags, &also)?,
         caller: sce::build_caller(out)?,
         unmeasured: sce::build_exporting_as(&apart, &[], &[], tiny::TINY_UNMEASURED)?,

@@ -2422,6 +2422,7 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
             words: &s.words,
             differs: s.differs,
             facts: &s.facts,
+            code: s.code.as_deref(),
             take: s.take.as_ref().map(|t| crate::blocks::SideTake {
                 holds: &t.holds,
                 button: t.button.as_deref(),

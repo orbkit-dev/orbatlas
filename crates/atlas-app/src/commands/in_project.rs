@@ -787,7 +787,7 @@ fn kernel_image_of(dir: &Path) -> Option<String> {
 }
 
 /// Every file below `dir`, its path there with `/`, sorted: the images of a firmware of the store.
-fn store_files(dir: &Path) -> Vec<String> {
+pub(crate) fn store_files(dir: &Path) -> Vec<String> {
     let mut out = BTreeSet::new();
     listed(dir, dir, &mut out);
     out.into_iter().collect()

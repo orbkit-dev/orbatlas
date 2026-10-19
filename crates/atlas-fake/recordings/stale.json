@@ -520,8 +520,8 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 5,
-          "bytes": 355008
+          "files": 6,
+          "bytes": 444968
         },
         {
           "group": "ps5/firmware/7.00",
@@ -663,8 +663,8 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 5,
-          "bytes": 355008
+          "files": 6,
+          "bytes": 444968
         },
         {
           "group": "ps5/firmware/7.00",
@@ -678,11 +678,11 @@
     {
       "dump": "../dump",
       "platform": "ps4",
-      "files": 5,
-      "bytes": 355008,
+      "files": 6,
+      "bytes": 444968,
       "notes": [
         "1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
-        "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
+        "5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
       ]
     }
   ],
@@ -786,19 +786,19 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 5 file(s), 355008 bytes copied and recorded in MANIFEST.tsv",
+              "<store>/ps4/firmware/9.00: 6 file(s), 444968 bytes copied and recorded in MANIFEST.tsv",
               "1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
-              "4 of its 4 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
+              "5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
-            "done": 5,
-            "total": 5,
+            "done": 6,
+            "total": 6,
             "state": {
               "state": "succeeded",
-              "message": "ps4/firmware/9.00: 5 file(s) added to the store"
+              "message": "ps4/firmware/9.00: 6 file(s) added to the store"
             }
           },
           "finished": {
-            "Ok": "ps4/firmware/9.00: 5 file(s) added to the store"
+            "Ok": "ps4/firmware/9.00: 6 file(s) added to the store"
           },
           "project": {
             "root": "tiny-stale",
@@ -812,13 +812,13 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1045,13 +1045,13 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1264,13 +1264,13 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps5/firmware/7.00",
@@ -1468,26 +1468,24 @@
               "measure: measured/ps4/callers/cusa-99999/libSceTiny/core.json",
               "measure: measured/ps4/callers/cusa-99999/libSceTiny/structures.json",
               "measure: measured/ps4/callers/cusa-99999/libSceTiny/values.json",
+              "measure: measured/ps4/images/libSceTinyCopy.sprx/kernel.json",
               "measure: measured/ps4/images/libSceTinyOuter.sprx/kernel.json",
               "measure: measured/ps4/images/libSceTinyUnmeasured.sprx/kernel.json",
               "note: system_ex/common_ex/lib/Sce.Vsh.dll.sprx of ps4/firmware/11.00 is no Sony image (no PT_DYNAMIC; not a Sony image); it has no kernel record",
               "note: identity: ps4/firmware/11.00: Sce.Vsh.dll.sprx is no Sony image (no PT_DYNAMIC; not a Sony image)",
-              "measure: measured/ps4/identity/classes.json",
               "measure: measured/ps4/images/libSceTinyOuter.sprx/identity.json",
-              "measure: measured/ps4/images/libSceTinyUnmeasured.sprx/identity.json",
-              "measure: measured/ps4/libSceTiny/identity.json",
               "measure: measured/ps4/libSceTinyCaller/identity.json",
-              "measured: 16 file(s) written, 6 kept as they were"
+              "measured: 14 file(s) written, 10 kept as they were"
             ],
-            "done": 15,
-            "total": 15,
+            "done": 19,
+            "total": 19,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 15 file(s), made with measuring digest 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec"
+              "message": "measured/ regenerated: 19 file(s), made with measuring digest 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 15 file(s), made with measuring digest 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec"
+            "Ok": "measured/ regenerated: 19 file(s), made with measuring digest 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec"
           },
           "project": {
             "root": "tiny-stale",
@@ -1506,13 +1504,13 @@
                 },
                 {
                   "group": "ps4/firmware/11.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps4/firmware/9.00",
-                  "files": 5,
-                  "bytes": 355008
+                  "files": 6,
+                  "bytes": 444968
                 },
                 {
                   "group": "ps5/firmware/7.00",

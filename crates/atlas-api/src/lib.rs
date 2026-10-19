@@ -39,6 +39,8 @@ mod platform;
 pub use platform::*;
 mod sites;
 pub use sites::*;
+mod same;
+pub use same::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -265,6 +267,10 @@ pub struct CallCard {
     /// The function is passed by its address on the line, not called there (ATL-25).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub passed: bool,
+    /// ATL-100.7 (decision-31): the known functions with the same code as the callee, where the
+    /// identity kind measures any; shown, never a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same: Option<SameCode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

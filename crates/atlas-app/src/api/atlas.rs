@@ -36,7 +36,13 @@ impl Atlas for App {
             )
             .map_err(refused)
         })?;
-        Ok(code::card(&card))
+        let mut card = code::card(&card);
+        // ATL-100.7 (decision-31): the known functions with the same code as the callee.
+        card.same = self
+            .held
+            .borrow_mut()
+            .same_code(&card.callee.library, &card.callee.function);
+        Ok(card)
     }
 
     fn token_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
@@ -932,11 +938,14 @@ impl Atlas for App {
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         self.at(at)?;
         let f = function;
-        self.on_shown(&f.library, &f.function, |wb, shown| {
+        let mut s = self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.summary(shown)
                 .map(|s| code::summary(f, &s))
                 .map_err(refused)
-        })
+        })?;
+        // ATL-100.7 (decision-31): the known functions with the same code.
+        s.same = self.held.borrow_mut().same_code(&f.library, &f.function);
+        Ok(s)
     }
 
     fn touches(
@@ -1434,6 +1443,14 @@ impl Atlas for App {
                     _ => (atlas_api::OtherIs::Absent, Vec::new()),
                 },
             };
+            // ATL-100.7 (decision-31 point 7): its code there against its code here, read from
+            // both images, never written.
+            let code = match is {
+                atlas_api::OtherIs::Same | atlas_api::OtherIs::Differs => {
+                    held.code_there(lib, nid, &platform)
+                }
+                _ => None,
+            };
             drop(held);
             // ATL-73: this entry offered to take there, where every fact is the same.
             let send = if is == atlas_api::OtherIs::Same {
@@ -1454,6 +1471,7 @@ impl Atlas for App {
                 facts,
                 entry,
                 send,
+                code,
             });
         }
         Ok(out)

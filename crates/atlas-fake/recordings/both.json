@@ -7155,7 +7155,21 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: fn_600, not exported, 2 site(s) of the image call it",
-          "followable": true
+          "followable": true,
+          "same": {
+            "same": [
+              {
+                "name": "sceTinyErrnoCallee",
+                "nids": [
+                  "0w5Rcwf15gQ"
+                ],
+                "image": "libSceTinyCopy.sprx",
+                "address": 1536,
+                "level": "identical"
+              }
+            ],
+            "nid_sets": 1
+          }
         }
       }
     ],
@@ -101300,8 +101314,8 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 5,
-          "bytes": 355008
+          "files": 6,
+          "bytes": 444968
         },
         {
           "group": "ps5/firmware/7.00",
@@ -101518,8 +101532,8 @@
         },
         {
           "group": "ps4/firmware/11.00",
-          "files": 5,
-          "bytes": 355008
+          "files": 6,
+          "bytes": 444968
         },
         {
           "group": "ps5/firmware/7.00",
@@ -122668,6 +122682,20 @@
             "direct": {
               "calls": "called",
               "sites": 2
+            },
+            "same": {
+              "same": [
+                {
+                  "name": "sceTinyErrnoCallee",
+                  "nids": [
+                    "0w5Rcwf15gQ"
+                  ],
+                  "image": "libSceTinyCopy.sprx",
+                  "address": 1536,
+                  "level": "identical"
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -122865,6 +122893,33 @@
             "direct": {
               "calls": "called",
               "sites": 1
+            },
+            "same": {
+              "same": [
+                {
+                  "name": "exit",
+                  "nids": [
+                    "uMei1W9uyNo"
+                  ],
+                  "image": "libSceTinyCopy.sprx",
+                  "address": 2912,
+                  "level": "same_references",
+                  "differs": [
+                    {
+                      "offset": 4,
+                      "here": {
+                        "kind": "data",
+                        "address": 65616
+                      },
+                      "there": {
+                        "kind": "data",
+                        "address": 65616
+                      }
+                    }
+                  ]
+                }
+              ],
+              "nid_sets": 1
             }
           }
         }
@@ -128777,7 +128832,10 @@
                 "here": "1",
                 "there": "2"
               }
-            ]
+            ],
+            "code": {
+              "level": "identical"
+            }
           }
         ]
       }
@@ -128799,6 +128857,9 @@
                 "params": 1
               },
               "here": "own"
+            },
+            "code": {
+              "level": "identical"
             }
           }
         ]
@@ -128821,6 +128882,33 @@
                 "params": 1
               },
               "here": "nothing"
+            },
+            "code": {
+              "level": "same_references",
+              "differs": [
+                {
+                  "offset": 4,
+                  "here": {
+                    "kind": "data",
+                    "address": 65584
+                  },
+                  "there": {
+                    "kind": "data",
+                    "address": 65584
+                  }
+                },
+                {
+                  "offset": 13,
+                  "here": {
+                    "kind": "data",
+                    "address": 65592
+                  },
+                  "there": {
+                    "kind": "data",
+                    "address": 65592
+                  }
+                }
+              ]
             }
           }
         ]
@@ -128843,6 +128931,9 @@
                 "params": 1
               },
               "there": "nothing"
+            },
+            "code": {
+              "level": "identical"
             }
           }
         ]
@@ -219489,8 +219580,8 @@
               },
               {
                 "group": "ps4/firmware/11.00",
-                "files": 5,
-                "bytes": 355008
+                "files": 6,
+                "bytes": 444968
               },
               {
                 "group": "ps5/firmware/7.00",
@@ -219621,8 +219712,8 @@
               },
               {
                 "group": "ps4/firmware/11.00",
-                "files": 5,
-                "bytes": 355008
+                "files": 6,
+                "bytes": 444968
               },
               {
                 "group": "ps5/firmware/7.00",
@@ -245824,6 +245915,9 @@
                       "params": 1
                     },
                     "here": "nothing"
+                  },
+                  "code": {
+                    "level": "identical"
                   }
                 }
               ]
@@ -245847,6 +245941,9 @@
                       "documentation": true
                     },
                     "here": "own"
+                  },
+                  "code": {
+                    "level": "identical"
                   }
                 }
               ]
@@ -245869,6 +245966,33 @@
                       "params": 1
                     },
                     "there": "nothing"
+                  },
+                  "code": {
+                    "level": "same_references",
+                    "differs": [
+                      {
+                        "offset": 4,
+                        "here": {
+                          "kind": "data",
+                          "address": 65584
+                        },
+                        "there": {
+                          "kind": "data",
+                          "address": 65584
+                        }
+                      },
+                      {
+                        "offset": 13,
+                        "here": {
+                          "kind": "data",
+                          "address": 65592
+                        },
+                        "there": {
+                          "kind": "data",
+                          "address": 65592
+                        }
+                      }
+                    ]
                   }
                 }
               ]
@@ -245891,6 +246015,9 @@
                       "params": 1
                     },
                     "here": "nothing"
+                  },
+                  "code": {
+                    "level": "identical"
                   }
                 }
               ]

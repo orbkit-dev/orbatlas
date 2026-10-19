@@ -1329,6 +1329,17 @@ void sceTinyLarge(void)
 }
 #endif
 
+#if defined(TINY_COPY) && defined(TINY_DEVICE)
+/* ATL-100.7 (decision-31): tiny.c's code copied into another image (atlas_app::tiny's
+ * libSceTinyCopy), which exports two functions tiny keeps to itself under names of its own:
+ * tiny_errno_callee as sceTinyErrnoCallee and tiny_device_init as sceTinyDeviceInit. Each name is
+ * a symbol at the function's start, so nothing of the code moves. Built only with -DTINY_COPY. */
+__asm__(".globl sceTinyErrnoCallee\n"
+	".set sceTinyErrnoCallee, tiny_errno_callee\n"
+	".globl sceTinyDeviceInit\n"
+	".set sceTinyDeviceInit, tiny_device_init\n");
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

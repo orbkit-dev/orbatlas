@@ -95,6 +95,8 @@ pub fn no_proposal(ui: &mut Ui) -> Option<String> {
         words: "measured there otherwise",
         differs: true,
         facts: &["the size of argument 2: 8 there, here 4".to_string()],
+        // ATL-100.7: its code there against its code here.
+        code: Some("the same code there, same references: 1 place differs"),
         // ATL-66.7: and its entry there, offered to take.
         take: Some(crate::blocks::SideTake {
             holds: "its entry there: the return type, 2 parameters",

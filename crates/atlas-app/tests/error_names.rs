@@ -27,6 +27,7 @@ fn project(name: &str, shells: bool) -> PathBuf {
     let apart = out.join("unmeasured");
     let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
     let modules = tiny::Modules {
+        copy: None,
         shells: if shells {
             support::shells(&out)
         } else {

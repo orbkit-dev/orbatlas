@@ -59,6 +59,27 @@ pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
 pub const TINY_UNMEASURED: &str = "libSceTinyUnmeasured";
 pub const TINY_OUTER: &str = "libSceTinyOuter";
+/// ATL-100.7 (decision-31): tiny.c's code copied into another image of the firmware, no library
+/// measured from it, which exports [`TINY_COPY_EXPORTS`] alone: what is known there of tiny's
+/// code. tiny_errno_callee (fn_600) is the same code as its sceTinyErrnoCallee, identical;
+/// tiny_device_init (fn_ba0) as its sceTinyDeviceInit, the same but for the globals it writes;
+/// sceTinyDeviceSize as its own, the same instructions, the function it hands pthread_once
+/// exported there and not here.
+pub const TINY_COPY: &str = "libSceTinyCopy";
+pub const TINY_COPY_EXPORTS: [&str; 8] = [
+    "sceTinyErrnoCallee",
+    "sceTinyDeviceInit",
+    TINY_DEVICE,
+    TINY_DEVICE_CALLS[0],
+    TINY_DEVICE_CALLS[1],
+    TINY_DEVICE_CALLS[2],
+    TINY_DEVICE_CALLS[3],
+    TINY_DEVICE_CALLS[4],
+];
+/// The unexported functions of libSceTiny the copy exports, by their start, and their names
+/// there.
+pub const TINY_COPY_ERRNO_CALLEE: (u64, &str) = (0x600, "sceTinyErrnoCallee");
+pub const TINY_COPY_DEVICE_INIT: (u64, &str) = (0xba0, "sceTinyDeviceInit");
 /// An export of tiny.c without the sce prefix: a function linked by libc (ps4-abi decision-17).
 pub const TINY_LIBC: &str = "__error";
 /// Another, whose page declares its first parameter `clockid_t clock_id`, and callers pass it
@@ -157,6 +178,10 @@ pub struct Modules {
     /// tiny.c built as a PS5 module (ATL-66.5): where given, the store holds it as PS5 7.00 and
     /// the project holds PS5 beside PS4, nothing of it measured.
     pub ps5: Option<PathBuf>,
+    /// ATL-100.7: tiny.c built as [`TINY_COPY`] with [`copy_flags`], exporting
+    /// [`TINY_COPY_EXPORTS`]: where given, the store holds it in `system/priv/lib` and measured/
+    /// holds the identity kind of PS4's firmware.
+    pub copy: Option<PathBuf>,
     /// ATL-90, decision-25: a shell assembly (atlas-testkit's synthetic CIL) per platform, laid in
     /// [`SHELL_DIR`] of its firmware: its enum names tiny's error codes, [`TINY_SHELL`] and
     /// [`TINY_SHELL_PS5`].
@@ -240,6 +265,14 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             TINY_SPLIT_SLOT,
         ],
     )
+}
+
+/// ATL-100.7: the flags [`TINY_COPY`] is built with: tiny's own (so its code is tiny's), and
+/// `-DTINY_COPY`, which names the two functions it exports that tiny keeps to itself.
+pub fn copy_flags() -> Vec<String> {
+    let (mut flags, _) = flags();
+    flags.push("-DTINY_COPY".into());
+    flags
 }
 
 /// The layout the layout views are about: the structure `sceTinyPassesField` is passed.
@@ -603,6 +636,9 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     .map_err(io("the dump"))?;
     std::fs::copy(&modules.outer, private.join(format!("{TINY_OUTER}.sprx")))
         .map_err(io("the dump"))?;
+    if let Some(copy) = &modules.copy {
+        std::fs::copy(copy, private.join(format!("{TINY_COPY}.sprx"))).map_err(io("the dump"))?;
+    }
     // ATL-90, decision-25: each platform's shell assembly, where its dump keeps it.
     for (platform, shell) in &modules.shells {
         let root = if platform == "ps5" { "dump5" } else { "dump" };
@@ -786,6 +822,11 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         &outer,
         library,
     )?;
+    // ATL-100.7 (decision-31): the identity kind of PS4's firmware, as `measure --all` makes it
+    // from every image of the store's.
+    if modules.copy.is_some() {
+        identity()?;
+    }
     write(&format!("names/{TINY}.yaml"), &tiny_names())?;
     write(
         &format!("annotations/ps4/11.00/{TINY}.yaml"),
@@ -831,6 +872,9 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             nid(TINY_DEVICE_CALLS[4]): TINY_DEVICE_CALLS[4],
             // ATL-24: __stack_chk_fail is left by its NID, which is what the fold rests on.
             nid(TINY_GUARD): TINY_GUARD,
+            // ATL-100.7: what the copy alone exports.
+            nid(TINY_COPY_ERRNO_CALLEE.1): TINY_COPY_ERRNO_CALLEE.1,
+            nid(TINY_COPY_DEVICE_INIT.1): TINY_COPY_DEVICE_INIT.1,
         },
     });
     write(
@@ -846,6 +890,43 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         )?,
     )?;
     constants(scratch, settings)
+}
+
+/// ATL-100.7 (decision-31): the identity kind's files of PS4 11.00 into measured/ps4, made by
+/// atlas-measure from every image of the store's firmware, each library's of the image it is
+/// measured from, as `measure --all` makes them.
+fn identity() -> Result<(), String> {
+    let firmware = atlas_measure::module_cache::firmware_dir(Path::new(STORE), "ps4", "11.00");
+    let firmware = firmware.as_path();
+    let paths = crate::commands::in_project::store_files(firmware);
+    let libraries: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = [
+        ("common", TINY),
+        ("common", TINY_CALLER),
+        ("priv", TINY_OUTER),
+    ]
+    .into_iter()
+    .map(|(dir, library)| {
+        (
+            format!("system/{dir}/lib/{library}.sprx"),
+            [library.to_string()].into(),
+        )
+    })
+    .collect();
+    let made = atlas_measure::identity::file::platform(
+        firmware,
+        &paths,
+        atlas_image::sce::Platform::Ps4,
+        "11.00",
+        &libraries,
+    )?;
+    for (rel, text) in &made.files {
+        let path = Path::new("measured/ps4").join(rel);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(io(dir.display()))?;
+        }
+        std::fs::write(&path, text).map_err(io(path.display()))?;
+    }
+    Ok(())
 }
 
 /// tiny's orbatlas.toml: made with `digest`, needing firmware 11.00 of the store, and PS5 7.00

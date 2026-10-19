@@ -139,6 +139,8 @@ pub struct Side<'a> {
     pub words: &'a str,
     pub differs: bool,
     pub facts: &'a [String],
+    /// ATL-100.7 (decision-31 point 7): its code there against its code here, in words.
+    pub code: Option<&'a str>,
     /// ATL-66.7: what its entry there offers to take, where it offers any.
     pub take: Option<SideTake<'a>>,
     /// ATL-73: this platform's entry offered to take there, where it is.
@@ -417,6 +419,16 @@ impl<'a> StepCard<'a> {
                                 RichText::new(format!("  {f}"))
                                     .font(t.font(t.text.small))
                                     .color(c.amber),
+                            )
+                            .wrap(),
+                        );
+                    }
+                    if let Some(code) = s.code {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("  {code}"))
+                                    .font(t.font(t.text.small))
+                                    .color(c.soft),
                             )
                             .wrap(),
                         );

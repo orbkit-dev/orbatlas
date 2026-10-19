@@ -23,6 +23,15 @@ fn atlas_fake_answers_the_stale_project_s_jobs_as_atlas_app_does() {
     let apart = out.join("unmeasured");
     let sce = |r: Result<std::path::PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
     let modules = tiny::Modules {
+        copy: Some(sce(support::sce_module::build_copy_as(
+            &out.join("copy"),
+            &tiny::copy_flags()
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            &tiny::TINY_COPY_EXPORTS,
+            tiny::TINY_COPY,
+        ))),
         shells: support::shells(&out),
         ps5: Some(sce(support::sce_module::build_ps5(
             &out.join("ps5"),

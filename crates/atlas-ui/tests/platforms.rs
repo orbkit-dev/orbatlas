@@ -205,6 +205,7 @@ fn the_step_card_shows_the_function_on_the_other_platform() {
             }],
             entry: None,
             send: None,
+            code: None,
         }]),
     ));
     let mut h = card(r);

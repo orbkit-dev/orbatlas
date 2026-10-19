@@ -210,6 +210,17 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   only, never in a project or a repository), keyed by the image and address, the decompiling
   code's digest (an entry of another is dropped) and what decomp is told of the image (one told
   otherwise is shown, `Atlas::kept_c` / `kept_current`, while `function_c` decompiles it again).
+- **The same code** (ATL-100.7, decision-31 points 3 and 7): `Summary::same` and `CallCard::same`
+  (`SameCode`) are the exports of the platform's firmware in the function's class of measured/'s
+  identity kind, each at its level against it and, below identical, the references that differ;
+  atlas-app reads the class file and the image files once each (`same_code::Read`) and lists
+  only what the files write of the function's relation to each (its own row against the class's
+  first member; the first's against every other export), counting the rest. The facts line says
+  the first match first, the facts under it every match with what differs, a call's card a box of
+  them. A match is evidence and never a name: no proposal and no edit comes of it.
+  `OtherSide::code` (`CodeThere`) is the export's code on the other platform against this one's,
+  read from both images when the side is asked (`same_code::code_there`), never written, and
+  said on the step card's side of that platform.
 - **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
   (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
   `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a

@@ -119,7 +119,7 @@ fn a_firmware_dump_from_the_menu_runs_in_its_row_and_a_refusal_shows_at_its_fiel
     // what it carries; tiny's carries what no row states, so the firmware is asked.
     type_into(&mut h, "dump directory", "../dump");
     assert!(has(&h, atlas_ui::words::READ_FROM_DUMP));
-    assert!(has(&h, &atlas_ui::words::dump_read("ps4", None, 5, 355008)));
+    assert!(has(&h, &atlas_ui::words::dump_read("ps4", None, 6, 444968)));
     assert!(has(&h, atlas_ui::words::FIRMWARE_NOT_READ));
     shot(&mut h, "job-read-dump");
     type_into(&mut h, "firmware", "11.00");
@@ -144,7 +144,7 @@ fn a_firmware_dump_from_the_menu_runs_in_its_row_and_a_refusal_shows_at_its_fiel
     assert_eq!(
         ended(&mut h),
         JobState::Succeeded {
-            message: "ps4/firmware/9.00: 5 file(s) added to the store".into()
+            message: "ps4/firmware/9.00: 6 file(s) added to the store".into()
         }
     );
     assert!(has(&h, &atlas_ui::words::added("ps4", "9.00")));
@@ -358,7 +358,7 @@ fn a_dump_read_whole_is_copied_with_what_it_says() {
     type_into(&mut h, "dump directory", "../dump");
     assert!(has(
         &h,
-        &atlas_ui::words::dump_read("ps4", Some("9.00"), 5, 355008)
+        &atlas_ui::words::dump_read("ps4", Some("9.00"), 6, 444968)
     ));
     assert!(!has(&h, atlas_ui::words::FIRMWARE_NOT_READ));
     assert!(

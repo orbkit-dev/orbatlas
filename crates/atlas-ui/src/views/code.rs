@@ -4519,6 +4519,11 @@ pub fn facts(s: &atlas_api::Summary) -> Option<String> {
             parts.insert(0, words.to_string());
         }
     }
+    // ATL-100.7 (decision-31): the known function with the same code, first: beside a function
+    // with no name yet it is what says most of it. Shown, never a name.
+    if let Some(words) = s.same.as_ref().and_then(crate::words::same_code_line) {
+        parts.insert(0, words);
+    }
     (!parts.is_empty()).then(|| format!("{}.", capital(&parts.join(" · "))))
 }
 
@@ -4623,6 +4628,24 @@ fn call_card(
             return HoverCard::new("").loading(Some(&words)).show(ui).0;
         }
     };
+    // ATL-100.7 (decision-31): the known functions with the same code as the callee, each with
+    // its level; shown, never a name.
+    let same: Vec<(String, &'static str)> = card
+        .same
+        .iter()
+        .flat_map(|s| &s.same)
+        .map(|m| (crate::words::same_as(m), crate::words::same_level(m.level)))
+        .collect();
+    let same_rows = || -> Vec<CardRow<'_>> {
+        same.iter()
+            .map(|(value, key)| CardRow {
+                key,
+                value,
+                dim: false,
+                link: None,
+            })
+            .collect()
+    };
     // A function nothing names: its address, "no name yet", what is known.
     if let Some(address) = unexported(&card.callee).filter(|_| card.signature.is_none()) {
         let place = format!("{} · {address:#x}", card.callee.library);
@@ -4657,6 +4680,7 @@ fn call_card(
                 "Nothing declares it. What you see in its code is the decompiler's guess.",
             ))
             .rows(Some("what is known"), rows, 0.0)
+            .same(crate::words::SAME_CODE_HEADING, same_rows())
             .badge(Some((
                 theme::Destination::Reading,
                 "a name here is for reading only",
@@ -4730,6 +4754,7 @@ fn call_card(
         .title(runs.iter().map(|(t, i)| (t.as_str(), *i)).collect())
         .about(doc.as_deref())
         .rows(heading, rows, 64.0)
+        .same(crate::words::SAME_CODE_HEADING, same_rows())
         .source(kind.map(|k| (k, from.as_str())))
         .footer(footer)
         .show(ui)

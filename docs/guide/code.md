@@ -29,9 +29,21 @@ Over the C is one line of **facts** of its code: the globals it writes, the stri
 calls after which it may not return, who reaches it (above, sceTinyDeviceSize passes fn_ba0 to
 `pthread_once`). Its hover holds all of it, and clicking it lists every fact under it: clicking one
 goes to the line it is seen on, or reads the function it names as a call followed is. An internal
-function that no call or jump of its library names says so first: *No call site in this library
-calls it directly* (fn_ba0 above, which is only passed by its address). A call through a pointer is
-not seen there, so it says only that no direct one is.
+function that no call or jump of its library names says so: *No call site in this library calls it
+directly* (fn_ba0 above, which is only passed by its address). A call through a pointer is not seen
+there, so it says only that no direct one is.
+
+Where the function is the same code as an export of the platform's firmware, that comes first:
+*The same code as sceTinyDeviceInit (libSceTinyCopy.sprx), same references* (fn_ba0 above, which
+another image exports by that name). The level says how alike they are: **identical** (every call,
+string and export it reaches the same), **same references** (the same calls of known functions;
+the data it reaches, or a function nothing exports, not shown the same) or **same instructions**
+(some call of a known function reaches another one). Clicking the line lists each match, opening
+its code where its library is measured, and below identical each reference that differs (*at
++0xb: the function at 0xba0 here, sceTinyDeviceInit there*). A call's card shows the same in a box
+of its own. The same code is evidence for a name, never a name: you name the function. On the
+step card, the side of the other platform says whether the function's code there is the same
+(*the same code there, identical*), read from both platforms' images.
 
 Under the code, once a token is selected, one line says what its name or value rests on, marked
 as in the declaration (● yours: goes to the header; ○ not named yet: the decompiler's guess), the

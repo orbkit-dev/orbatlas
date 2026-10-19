@@ -491,6 +491,10 @@ pub struct Summary {
     /// instructions could not be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct: Option<crate::DirectCalls>,
+    /// ATL-100.7 (decision-31): the known functions with the same code, where the identity kind
+    /// measures any; shown, never a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same: Option<crate::SameCode>,
 }
 
 /// What a section of the card lists.

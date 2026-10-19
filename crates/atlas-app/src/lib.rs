@@ -39,6 +39,7 @@ pub mod preview;
 pub mod projects;
 pub mod result_use;
 pub mod result_values;
+pub mod same_code;
 mod session;
 pub use session::{NameList, ProposedName};
 pub mod sets;

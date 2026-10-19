@@ -466,6 +466,8 @@ pub struct SideWords {
     pub words: String,
     pub differs: bool,
     pub facts: Vec<String>,
+    /// ATL-100.7 (decision-31 point 7): its code there against its code here, where both read.
+    pub code: Option<String>,
     pub take: Option<TakeWords>,
     /// ATL-73: this platform's entry offered to take there.
     pub send: Option<TakeWords>,
@@ -630,6 +632,7 @@ pub fn other_side(s: &atlas_api::OtherSide) -> SideWords {
         words,
         differs,
         facts,
+        code: s.code.as_ref().map(crate::words::code_there),
         take: s.entry.as_ref().map(|e| take_words(&s.platform, e)),
         send: s.send.as_ref().map(|e| send_words(&s.platform, e)),
     }

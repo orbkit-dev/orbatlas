@@ -97,11 +97,14 @@ pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
     let Ok(s) = atlas.summary(atlas.revision(), &f) else {
         return;
     };
-    if s.sections.iter().all(|x| x.entries.is_empty()) {
+    if s.sections.iter().all(|x| x.entries.is_empty()) && s.same.is_none() {
         return;
     }
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = tk.space.tight;
+        if let Some(same) = &s.same {
+            same_code(ui, same, sel);
+        }
         for section in &s.sections {
             for e in &section.entries {
                 ui.horizontal_wrapped(|ui| {
@@ -146,6 +149,48 @@ pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
             }
         }
     });
+}
+
+/// ATL-100.7 (decision-31): each known function with the same code, its level, and below
+/// identical each reference that differs; a click on one whose library the project measures reads
+/// its code as a call followed is. Evidence, never a name: nothing here names the function.
+fn same_code(ui: &mut Ui, same: &atlas_api::SameCode, sel: &mut Selection) {
+    let tk = Tokens::of(ui.ctx());
+    let c = &tk.colour;
+    let small = |t: &str| RichText::new(t).font(tk.font(tk.text.small));
+    for m in &same.same {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = tk.space.small;
+            ui.label(small(crate::words::SAME_CODE).color(c.muted))
+                .on_hover_text(crate::words::NOT_A_NAME);
+            let words = crate::words::same_as(m);
+            let r = match &m.opens {
+                Some(_) => ui
+                    .add(egui::Label::new(small(&words).color(c.teal)).sense(egui::Sense::click())),
+                None => ui.label(small(&words).color(c.bright)),
+            };
+            let label = format!("same code: {words}");
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+            if r.clicked() {
+                if let Some(g) = &m.opens {
+                    sel.follow = Some(g.clone());
+                }
+            }
+            ui.label(small(crate::words::same_level(m.level)).color(c.soft))
+                .on_hover_text(crate::words::same_level_hover(m.level));
+        });
+        for d in &m.differs {
+            ui.add(
+                egui::Label::new(
+                    small(&format!("  {}", crate::words::same_difference(d))).color(c.amber),
+                )
+                .wrap(),
+            );
+        }
+    }
+    for rest in crate::words::same_code_rest(same) {
+        ui.add(egui::Label::new(small(&rest).color(c.soft)).wrap());
+    }
 }
 
 /// The line of `code` an address is seen on: the line printing that instruction, else the

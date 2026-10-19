@@ -71,6 +71,14 @@ struct Held {
     /// ATL-74: what each platform's measured/ exports, by platform, a set's members found in it,
     /// every measured/ file read whole, read once until a job or a selection.
     set_exports: std::collections::HashMap<String, std::sync::Arc<atlas_choices::sets::Exports>>,
+    /// ATL-100.7: the identity kind's files read, until a job or a selection.
+    identity: crate::same_code::Read,
+    /// ATL-100.7 (decision-31 point 7): each library's image read for its code, by (platform,
+    /// library), for the code compared across platforms; none where it does not read.
+    codes: std::collections::HashMap<
+        (String, String),
+        Option<std::sync::Arc<atlas_measure::identity::ImageCode>>,
+    >,
 }
 
 /// A names file as read, shared.
@@ -452,6 +460,108 @@ impl Held {
         self.other_names.clear();
         self.other_facts.clear();
         self.set_exports.clear();
+        self.identity.clear();
+        self.codes.clear();
+    }
+
+    /// ATL-100.7 (decision-31): the known functions with the same code as `function` of
+    /// `library`, on the session's platform, each NID named where a name is known; none where the
+    /// identity kind measures none.
+    fn same_code(&mut self, library: &str, function: &str) -> Option<atlas_api::SameCode> {
+        let platform = self.inputs.platform().to_string();
+        let root = crate::launch::under(
+            &self.inputs.root,
+            crate::launch::of_platform("measured", &platform, ""),
+        );
+        let start = match crate::same_code::unexported_start(function) {
+            Some(at) => at,
+            None => {
+                let doc = self.measured_on(&platform, library)?;
+                let at = doc["functions"][function]["address"].as_str()?;
+                u64::from_str_radix(at.trim_start_matches("0x"), 16).ok()?
+            }
+        };
+        let mut code = self.identity.same(&root, library, start)?;
+        crate::same_code::named(&mut code, library, &mut |l, n| self.name_of(l, n));
+        Some(code)
+    }
+
+    /// ATL-100.7 (decision-31 point 7): the export `nid` of `library` on `other` against this
+    /// platform's, from both images; none where either is not measured or does not read.
+    fn code_there(
+        &mut self,
+        library: &str,
+        nid: &str,
+        other: &str,
+    ) -> Option<atlas_api::CodeThere> {
+        let platform = self.inputs.platform().to_string();
+        let here = self.image_code(&platform, library)?;
+        let there = self.image_code(other, library)?;
+        let mut code = crate::same_code::code_there(
+            &here,
+            crate::same_code::export_at(&here, nid, library)?,
+            &there,
+            crate::same_code::export_at(&there, nid, library)?,
+        )?;
+        crate::same_code::named_there(&mut code, library, &mut |l, n| self.name_of(l, n));
+        Some(code)
+    }
+
+    /// `library`'s image on `platform` read for its code, read once; none where it is not
+    /// measured there or its image is not in the store.
+    fn image_code(
+        &mut self,
+        platform: &str,
+        library: &str,
+    ) -> Option<std::sync::Arc<atlas_measure::identity::ImageCode>> {
+        let key = (platform.to_string(), library.to_string());
+        if let Some(c) = self.codes.get(&key) {
+            return c.clone();
+        }
+        let read = self.measured_on(platform, library).and_then(|doc| {
+            let (store, home) = (&self.inputs.modules, self.inputs.home.as_deref());
+            let raw = atlas_measure::module_cache::find(store, home, &doc).ok()?;
+            let path = atlas_measure::module_cache::Wanted::of(store, home, &doc)
+                .ok()?
+                .path;
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            atlas_measure::identity::read(&name, raw)
+                .ok()
+                .map(std::sync::Arc::new)
+        });
+        self.codes.insert(key, read.clone());
+        read
+    }
+
+    /// A name for `nid`, exported by `library` where one is measured from its image: the
+    /// session's names of the library open, else that library's names file, else ps4libdoc's.
+    fn name_of(&mut self, library: Option<&str>, nid: &str) -> Option<String> {
+        let named = |doc: &Map<String, Value>| {
+            doc.get("functions")?
+                .as_array()?
+                .iter()
+                .filter_map(|e| e["function"].as_str())
+                .find(|n| atlas_shared::nid(n) == nid)
+                .map(str::to_string)
+        };
+        if let Some(wb) = &self.workbench {
+            if library.is_none_or(|l| l == wb.session.library()) {
+                if let Some(n) = named(wb.session.names()) {
+                    return Some(n);
+                }
+            }
+        }
+        if let Some(l) = library {
+            let platform = self.inputs.platform().to_string();
+            if let Some(n) = self.names_on(&platform, l).and_then(|d| named(&d)) {
+                return Some(n);
+            }
+        }
+        self.workbench
+            .as_ref()?
+            .code
+            .as_ref()?
+            .known_name(&Value::Null, nid)
     }
 
     /// `library`'s measurement on `platform`, as the generator reads it, read once (ATL-66.5);
@@ -602,6 +712,8 @@ impl App {
             other_names: Default::default(),
             other_facts: Default::default(),
             set_exports: Default::default(),
+            identity: Default::default(),
+            codes: Default::default(),
         };
         if let Some(library) = library {
             held.workbench(library).map_err(|r| match r {

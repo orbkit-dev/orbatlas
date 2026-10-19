@@ -1033,6 +1033,29 @@ pub fn build_exporting_as(
     )
 }
 
+/// ATL-100.7 (decision-31): tiny.c built as the module and library `module`, exporting `exports`
+/// alone, none of [`EXPORTS`] unless named: a copy of tiny's code in another image, whose
+/// functions are the same code as tiny's and only those named are known there. `extra` goes to
+/// the compiler (`-DTINY_COPY` adds exportable names for functions tiny keeps to itself).
+pub fn build_copy_as(
+    out: &Path,
+    extra: &[&str],
+    exports: &[&str],
+    module: &str,
+) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        extra,
+        &Spec {
+            source: "tiny.c",
+            stem: "tiny",
+            module,
+            exports,
+            imports_from: None,
+        },
+    )
+}
+
 /// tiny.c built as a PS5 module, `<out>/tiny.ps5.prx` (ATL-66.1): what [`build`] builds, laid out
 /// as the 7.00 dump's modules are (no `PT_SCE_DYNLIBDATA`, the standard tables, PS5's module and
 /// library tags; see `make_ps5`). `extra` goes to the compiler.

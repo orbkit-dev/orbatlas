@@ -67,6 +67,8 @@ pub struct HoverCard<'a> {
     heading: Option<&'a str>,
     rows: Vec<CardRow<'a>>,
     key_width: f32,
+    /// ATL-100.7: a second box, of the known functions with the same code: its heading and rows.
+    same: Option<(&'a str, Vec<CardRow<'a>>)>,
     source: Option<(SourceKind, &'a str)>,
     badge: Option<(Destination, &'a str)>,
     footer: &'a str,
@@ -85,6 +87,7 @@ impl<'a> HoverCard<'a> {
             heading: None,
             rows: Vec::new(),
             key_width: 64.0,
+            same: None,
             source: None,
             badge: None,
             footer: "",
@@ -120,6 +123,14 @@ impl<'a> HoverCard<'a> {
         self.heading = heading;
         self.rows = rows;
         self.key_width = key_width;
+        self
+    }
+
+    /// ATL-100.7 (decision-31): a sunken box under the rows of the known functions with the same
+    /// code, each row its level as the key and the function as the value; none drawn while it is
+    /// empty.
+    pub fn same(mut self, heading: &'a str, rows: Vec<CardRow<'a>>) -> HoverCard<'a> {
+        self.same = (!rows.is_empty()).then_some((heading, rows));
         self
     }
 
@@ -222,62 +233,13 @@ impl<'a> HoverCard<'a> {
                     );
                 }
                 if self.heading.is_some() || !self.rows.is_empty() {
-                    egui::Frame::new()
-                        .fill(c.sunken)
-                        .corner_radius(f32::from(t.radius.frame))
-                        .inner_margin(egui::Margin::symmetric(10, 8))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.spacing_mut().item_spacing.y = t.space.tight;
-                            if let Some(h) = self.heading {
-                                ui.label(small(h, c.muted));
-                            }
-                            for (i, row) in self.rows.iter().enumerate() {
-                                ui.horizontal_top(|ui| {
-                                    ui.spacing_mut().item_spacing.x = t.space.card_gap;
-                                    if !row.key.is_empty() {
-                                        let (rect, _) = ui.allocate_exact_size(
-                                            egui::vec2(self.key_width, 0.0),
-                                            Sense::hover(),
-                                        );
-                                        let g = egui::WidgetText::from(small(row.key, c.soft))
-                                            .into_galley(
-                                                ui,
-                                                Some(egui::TextWrapMode::Extend),
-                                                f32::INFINITY,
-                                                t.font(t.text.small),
-                                            );
-                                        ui.painter().galley(rect.min, g, c.soft);
-                                        ui.add_space(0.0);
-                                    }
-                                    let colour = if row.dim { c.muted } else { c.bright };
-                                    let mut text = small(row.value, colour);
-                                    if row.link.is_some() {
-                                        text = text.color(c.teal).underline();
-                                    }
-                                    let r = ui.add(egui::Label::new(text).wrap().sense(
-                                        if row.link.is_some() {
-                                            Sense::click()
-                                        } else {
-                                            Sense::hover()
-                                        },
-                                    ));
-                                    // A link is a button, found by its words.
-                                    if row.link.is_some() {
-                                        r.widget_info(|| {
-                                            egui::WidgetInfo::labeled(
-                                                egui::WidgetType::Button,
-                                                true,
-                                                row.value,
-                                            )
-                                        });
-                                    }
-                                    if row.link.is_some() && r.clicked() {
-                                        action = Some(HoverAction::Row(i));
-                                    }
-                                });
-                            }
-                        });
+                    if let Some(i) = sunken(ui, &t, self.heading, &self.rows, self.key_width, false)
+                    {
+                        action = Some(HoverAction::Row(i));
+                    }
+                }
+                if let Some((heading, rows)) = &self.same {
+                    sunken(ui, &t, Some(heading), rows, 112.0, true);
                 }
                 if let Some((kind, text)) = self.source {
                     ui.horizontal_wrapped(|ui| {
@@ -319,4 +281,77 @@ impl<'a> HoverCard<'a> {
         }
         (action, frame.response.union(r))
     }
+}
+
+/// A sunken box of the card: its heading and its rows, each key `key_width` wide, and with `keyed`
+/// each row found by its key and value (`identical: sceTinyErrnoCallee (…)`); the index of the
+/// row whose link was clicked.
+fn sunken(
+    ui: &mut Ui,
+    t: &Tokens,
+    heading: Option<&str>,
+    rows: &[CardRow<'_>],
+    key_width: f32,
+    keyed: bool,
+) -> Option<usize> {
+    let c = &t.colour;
+    let small = |text: &str, colour| {
+        RichText::new(text.to_string())
+            .font(t.font(t.text.small))
+            .color(colour)
+    };
+    let mut action = None;
+    egui::Frame::new()
+        .fill(c.sunken)
+        .corner_radius(f32::from(t.radius.frame))
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = t.space.tight;
+            if let Some(h) = heading {
+                ui.label(small(h, c.muted));
+            }
+            for (i, row) in rows.iter().enumerate() {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = t.space.card_gap;
+                    if !row.key.is_empty() {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(key_width, 0.0), Sense::hover());
+                        let g = egui::WidgetText::from(small(row.key, c.soft)).into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            t.font(t.text.small),
+                        );
+                        ui.painter().galley(rect.min, g, c.soft);
+                        ui.add_space(0.0);
+                    }
+                    let colour = if row.dim { c.muted } else { c.bright };
+                    let mut text = small(row.value, colour);
+                    if row.link.is_some() {
+                        text = text.color(c.teal).underline();
+                    }
+                    let r = ui.add(egui::Label::new(text).wrap().sense(if row.link.is_some() {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    }));
+                    // A link is a button, found by its words.
+                    if row.link.is_some() {
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, row.value)
+                        });
+                    } else if keyed && !row.key.is_empty() {
+                        let words = format!("{}: {}", row.key, row.value);
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &words)
+                        });
+                    }
+                    if row.link.is_some() && r.clicked() {
+                        action = Some(i);
+                    }
+                });
+            }
+        });
+    action
 }

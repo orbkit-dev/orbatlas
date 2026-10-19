@@ -70,6 +70,10 @@ pub struct OtherSide {
     /// same and holds no entry of its own of the function.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub send: Option<EntrySend>,
+    /// ATL-100.7 (decision-31 point 7): its code there against its code here, read from both
+    /// platforms' images when asked, never written; none where either image is not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<crate::CodeThere>,
 }
 
 /// ATL-73: what a take of this platform's entry into the other platform's names writes there.

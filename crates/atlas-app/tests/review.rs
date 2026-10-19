@@ -31,6 +31,15 @@ fn scratch() -> &'static Path {
         let apart = out.join("unmeasured");
         let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
         let modules = tiny::Modules {
+            copy: Some(sce(support::sce_module::build_copy_as(
+                &out.join("copy"),
+                &tiny::copy_flags()
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                &tiny::TINY_COPY_EXPORTS,
+                tiny::TINY_COPY,
+            ))),
             shells: support::shells(&out),
             ps5: Some(sce(support::sce_module::build_ps5(
                 &out.join("ps5"),
