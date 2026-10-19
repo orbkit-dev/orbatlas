@@ -482,6 +482,7 @@ impl Held {
             }
         };
         let mut code = self.identity.same(&root, library, start)?;
+        crate::same_code::opened(&mut code, &mut |l| self.measured_on(&platform, l));
         crate::same_code::named(&mut code, library, &mut |l, n| self.name_of(l, n));
         Some(code)
     }

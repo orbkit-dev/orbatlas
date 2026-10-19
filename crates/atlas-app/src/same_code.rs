@@ -181,6 +181,31 @@ pub fn named(code: &mut SameCode, library: &str, name: &mut NameOf) {
     }
 }
 
+/// Each match of `code` made a link where the library measured from its image (`measured` its
+/// measurement, as the generator reads it) measures one of its NIDs at its address: the code view
+/// opens that function. Anywhere else the match stays evidence with no link: an image may export
+/// a function under a NID its library does not measure, or one NID at two places.
+pub fn opened(
+    code: &mut SameCode,
+    measured: &mut dyn FnMut(&str) -> Option<Arc<serde_json::Value>>,
+) {
+    for s in &mut code.same {
+        s.opens = s.library.clone().and_then(|library| {
+            let doc = measured(&library)?;
+            let at = |n: &String| {
+                doc["functions"][n.as_str()]["address"]
+                    .as_str()
+                    .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+            };
+            let nid = s.nids.iter().find(|n| at(n) == Some(s.address))?;
+            Some(FunctionId {
+                library,
+                function: nid.clone(),
+            })
+        });
+    }
+}
+
 /// `code`, of an export of `library` here and on the other platform, named where `name` knows a
 /// NID.
 pub fn named_there(code: &mut CodeThere, library: &str, name: &mut NameOf) {
@@ -213,13 +238,8 @@ impl Read {
             SameAs {
                 name: None,
                 nids: m.nids.clone(),
-                opens: library
-                    .clone()
-                    .zip(m.nids.first())
-                    .map(|(l, n)| FunctionId {
-                        library: l,
-                        function: n.clone(),
-                    }),
+                // Set by [`opened`], against what the library measures.
+                opens: None,
                 library,
                 image: m.image.clone(),
                 address: m.at.0,
@@ -466,6 +486,45 @@ mod tests {
             Some(SameLevel::Identical),
             level(&e(0x200), &e(0x300)).and_then(|c| c.level)
         );
+    }
+
+    /// A match is a link only where its library measures one of its NIDs at its address. The
+    /// controls: a NID its library does not measure, the NID measured at another address, and an
+    /// image no library is measured from give none.
+    #[test]
+    fn a_match_opens_only_a_function_its_library_measures_there() {
+        let code = |library: Option<&str>| SameCode {
+            same: vec![SameAs {
+                name: None,
+                nids: vec!["EEEEEEEEEEE".into(), "FFFFFFFFFFF".into()],
+                library: library.map(str::to_string),
+                image: "libSceInvented.sprx".into(),
+                address: 0x18a0,
+                level: SameLevel::Identical,
+                differs: Vec::new(),
+                opens: None,
+            }],
+            more: 0,
+            nid_sets: 1,
+        };
+        let doc = |nid: &str, at: &str| {
+            Arc::new(serde_json::json!({"functions": {nid: {"address": at}}}))
+        };
+        let open = |c: &mut SameCode, d: Arc<serde_json::Value>| {
+            opened(c, &mut |_| Some(Arc::clone(&d)));
+            c.same[0].opens.clone()
+        };
+        let mut c = code(Some("libSceInvented"));
+        assert_eq!(
+            Some(FunctionId {
+                library: "libSceInvented".into(),
+                function: "FFFFFFFFFFF".into()
+            }),
+            open(&mut c, doc("FFFFFFFFFFF", "0x18a0"))
+        );
+        assert_eq!(None, open(&mut c, doc("GGGGGGGGGGG", "0x18a0")));
+        assert_eq!(None, open(&mut c, doc("FFFFFFFFFFF", "0x1610")));
+        assert_eq!(None, open(&mut code(None), doc("FFFFFFFFFFF", "0x18a0")));
     }
 
     /// Other instructions are said so, with no level. The controls: the same instructions have

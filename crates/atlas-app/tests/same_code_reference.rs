@@ -9,8 +9,9 @@
 
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use atlas_app::same_code::Read;
 use atlas_format::identity::{self as model, ClassList, Identity};
@@ -34,15 +35,31 @@ fn listed(root: &Path, library: &str, classes: &ClassList) -> Vec<(u64, u64, boo
         .collect()
 }
 
+/// `library`'s measurement on the platform root `root`, as the app reads it, read once.
+fn measured_of(
+    root: &Path,
+    library: &str,
+    docs: &mut BTreeMap<String, Option<Arc<serde_json::Value>>>,
+) -> Option<Arc<serde_json::Value>> {
+    docs.entry(library.to_string())
+        .or_insert_with(|| {
+            atlas_generate::generate::measured_for(root, library)
+                .ok()
+                .map(Arc::new)
+        })
+        .clone()
+}
+
 #[test]
 fn the_same_code_is_read_for_every_function_the_reference_lists() {
     let measured = support::root().join("measured");
-    let mut asked = 0;
+    let (mut asked, mut opened) = (0, 0);
     for platform in ["ps4", "ps5"] {
         let root = atlas_format::layout::root(&measured, platform);
         let doc = model::read(&model::classes_file(&root)).unwrap_or_else(|e| panic!("{e}"));
         let classes = ClassList::of(&doc[model::KIND]).unwrap_or_else(|e| panic!("{e}"));
         let mut read = Read::default();
+        let mut docs = BTreeMap::new();
         for library in atlas_format::layout::libraries(&root) {
             if !model::library_file(&root, &library).is_file() {
                 continue;
@@ -55,7 +72,7 @@ fn the_same_code_is_read_for_every_function_the_reference_lists() {
                     .filter(|(m, _)| !m.nids.is_empty())
                     .map(|(m, _)| (m.image.as_str(), m.at.0))
                     .collect();
-                let Some(same) = read.same(&root, &library, id) else {
+                let Some(mut same) = read.same(&root, &library, id) else {
                     // Only the first member, whose class holds no other export, has none.
                     assert!(
                         first && members.len() == 1,
@@ -64,6 +81,22 @@ fn the_same_code_is_read_for_every_function_the_reference_lists() {
                     continue;
                 };
                 assert_eq!(c.nid_sets, same.nid_sets);
+                // Each link opens a function its library measures at the match's address.
+                atlas_app::same_code::opened(&mut same, &mut |l| measured_of(&root, l, &mut docs));
+                for m in &same.same {
+                    if let Some(o) = &m.opens {
+                        let doc = measured_of(&root, &o.library, &mut docs).expect("measured");
+                        let at = doc["functions"][o.function.as_str()]["address"]
+                            .as_str()
+                            .map(str::to_string);
+                        assert_eq!(
+                            Some(format!("{:#x}", m.address)),
+                            at,
+                            "{platform} {library} {id:#x}: {o:?} is not measured there"
+                        );
+                        opened += 1;
+                    }
+                }
                 for m in &same.same {
                     assert!(
                         members.contains(&(m.image.as_str(), m.address)),
@@ -86,6 +119,7 @@ fn the_same_code_is_read_for_every_function_the_reference_lists() {
         }
     }
     assert!(asked > 0, "the reference lists no function in a class");
+    assert!(opened > 0, "no match opens a function");
 
     // The control: a copy of PS4's root with its class file taken away matches nothing.
     let from = atlas_format::layout::root(&measured, "ps4");
