@@ -36,6 +36,19 @@ The owner took every recommendation of the plan's section 9 on 2026-10-19.
    shape of decision-26 and decision-28), with its own digest group. It records relations between
    functions, never fingerprints. Its size is measured before the regeneration and the layout is
    revisited only if it is far above the plan's estimate.
+
+   **Revised on 2026-10-19 (layout (e)).** A3 measured the files at about 900 MB on PS4 and 168 MB
+   on PS5, because each member of a template or stub family repeated the whole family. The owner
+   took layout (e):
+   - Each class is written once per platform, in `measured/<platform>/identity/classes.json`: the
+     class id, its members (image, address, NIDs) by level against the class's first member.
+   - Each library's and image's `identity.json` gives, per function, its class id, and its level
+     and `differs` against the class's first member where it is not identical.
+   - Differences between two other members are not written; the app derives them when needed.
+   - `same-instructions` stays. Measured size: PS4 13.8 MB in 413 image files plus a 1.9 MB class
+     file, PS5 12.1 MB plus 2.0 MB.
+   - The class file is a new file of measured/ beside decision-26's layout. It is part of the
+     identity kind and carries its digest.
 2. **Q2, the floor.** Functions of at least 16 bytes and 4 instructions are listed. Shorter ones
    are counted by bucket. The floor is a constant named in the method text.
 3. **Q3, names.** A match never backs a name by itself. A name comes from the person's `reading`,
