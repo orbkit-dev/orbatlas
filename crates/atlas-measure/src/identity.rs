@@ -3,20 +3,24 @@
 
 //! Functions identified by their code across images (decision-31; ATL-100, the plan's stage A):
 //! which known function a function of an image is, as the same code as an export of some image of
-//! the platform. [`body`] reads each function's body (ATL-100.2). Relations between functions
+//! the platform. [`body`] reads each function's body (ATL-100.2), and [`classes`] puts every body
+//! of a platform's images in its class of the same code (ATL-100.4). Relations between functions
 //! only: no byte, instruction or fingerprint of an image leaves memory (the plan's section 6).
 //!
 //! ⚠ No module of the ingest reaches this yet: it is in no digest group until the identity kind's
 //! file is written (ATL-100.5).
 
 pub mod body;
+pub mod classes;
+
 use std::collections::BTreeMap;
 
 use atlas_image::callsites;
 use atlas_image::image::Image;
 use atlas_image::sce::{self, Platform, SceImage};
 
-pub use body::{Body, JumpOnly, NotRead, Reference, Target, MIN_BYTES, MIN_INSTRUCTIONS};
+pub use body::{Body, NotRead, Reference, Target, MIN_BYTES, MIN_INSTRUCTIONS};
+pub use classes::{classes, Classes};
 
 /// One image's code as the classes read it: its function exports, the body of every function
 /// `.eh_frame` bounds, and what could not be read.

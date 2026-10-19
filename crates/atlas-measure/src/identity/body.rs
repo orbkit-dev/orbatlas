@@ -11,73 +11,35 @@
 //!   registers, immediates and every other displacement are kept. Where each lies in the
 //!   instruction is iced's own account of it (`Decoder::get_constant_offsets`).
 //! - **A reference** is each masked field's target: inside the extent, its offset from the start,
-//!   which is part of the shape; outside it, a [`Reference`] whose [`Target`] says what the image
-//!   names there ([`Code::target`]): an import (its PLT entry, or its GOT slot or a data word its
-//!   relocation fills), an export of the image (every NID exported at the address), a function
-//!   start nothing exports, a read-only C string (atlas-image's [`strings::c_string`], the one
-//!   reader of an image's strings; its text kept in memory to be compared by content, never
-//!   written), or any other address.
+//!   which is part of the shape; outside it, a [`Reference`] whose [`Target`] (atlas-format's, the
+//!   identity kind's) says what the image names there ([`Names::target`]): an import (its PLT
+//!   entry, or its GOT slot or a data word its relocation fills), an export of the image (every NID
+//!   exported at the address), a function start nothing exports, a read-only C string (atlas-image's
+//!   [`strings::c_string`], the one reader of an image's strings), or any other address. A string's
+//!   text is kept beside the body ([`Body::strings`]), in memory only, to be compared by content;
+//!   it is never written (decision-31 point 4).
 //! - **The shape** is the sha256 of the masked instructions and their inside offsets: two bodies
 //!   with one shape are the same instructions. It stays in memory, never in measured/: a hash of a
 //!   short body can be enumerated back into its code (the plan's section 6).
-//! - **Only a jump** ([`JumpOnly`]): one instruction, a direct `jmp` ([`form::flow`]'s
-//!   `Flow::Jump`), or a `jmp` through an import's GOT slot or data word, which leaves the
-//!   function as a jump to its PLT entry does (decision-29 point 2). A `jmp` through a register or
-//!   any other memory is not.
-//! - **The floor** ([`MIN_BYTES`], [`MIN_INSTRUCTIONS`], decision-31 point 2): a body shorter in
-//!   either is read, and its class known, but it is not listed.
+//! - **Only a jump** ([`Body::jump_only`]): one instruction, a direct `jmp` out of the extent
+//!   ([`form::flow`]'s `Flow::Jump`) to a function start, an export or an import, or a `jmp` through an import's GOT slot or data word, which
+//!   leaves the function as a jump to its PLT entry does (decision-29 point 2). A `jmp` through a
+//!   register or any other memory is not.
+//! - **The floor** (atlas-format's [`MIN_BYTES`] and [`MIN_INSTRUCTIONS`], decision-31 point 2): a
+//!   body shorter in either is read, and its class known, but it is not listed.
 //!
 //! ⚠ The extent's bytes are borrowed from the segment, never copied: `decode_extent` copies the
 //! segment's rest for each function, and an image is read whole here (as `kernel::sites::function`
 //! reads one, for the same reason).
 
+use std::collections::BTreeMap;
+
+use atlas_format::identity::{at_floor, Address};
+pub use atlas_format::identity::{Target, MIN_BYTES, MIN_INSTRUCTIONS};
 use atlas_image::image::Image;
 use atlas_image::strings;
 use atlas_probe::values::form::{self, Flow};
 use iced_x86::{Decoder, DecoderOptions, Instruction, OpKind};
-
-/// The floor in bytes: a body shorter than this is counted, not listed (decision-31 point 2).
-pub const MIN_BYTES: u64 = 16;
-
-/// The floor in instructions: a body of fewer is counted, not listed (decision-31 point 2).
-pub const MIN_INSTRUCTIONS: u32 = 4;
-
-/// What an outside target of a body names, as far as one image says.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Target {
-    /// An import, by NID and library, through its PLT entry, its GOT slot or a data word its
-    /// relocation fills.
-    Import {
-        nid: String,
-        library: Option<String>,
-    },
-    /// A function export of the same image: every NID exported at that address, sorted.
-    Export { nids: Vec<String>, address: u64 },
-    /// An `.eh_frame` function start nothing exports.
-    Function(u64),
-    /// A C string of a segment that is not writable, with its text (in memory only: compared by
-    /// content, never written, decision-31 point 4).
-    String { address: u64, text: String },
-    /// Any other address: a global, a table, a constant pool.
-    Data(u64),
-}
-
-impl Target {
-    /// The NIDs the target names: an import's, or every one an export carries. Empty for any
-    /// other target.
-    pub fn nids(&self) -> Vec<&str> {
-        match self {
-            Target::Import { nid, .. } => vec![nid.as_str()],
-            Target::Export { nids, .. } => nids.iter().map(String::as_str).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Whether the target names an import or an export.
-    pub fn named(&self) -> bool {
-        matches!(self, Target::Import { .. } | Target::Export { .. })
-    }
-}
 
 /// One outside reference of a body: the offset of its instruction from the function's start, and
 /// its target.
@@ -87,25 +49,20 @@ pub struct Reference {
     pub target: Target,
 }
 
-/// A function that is only a jump: through an import's GOT slot or data word (`slot`), or direct,
-/// and what it jumps to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JumpOnly {
-    pub slot: bool,
-    pub to: Target,
-}
-
 /// A function's body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Body {
     pub start: u64,
     pub end: u64,
-    pub instructions: u32,
+    pub instructions: u64,
     /// The sha256 of the masked instructions and their inside offsets (in memory only).
     pub shape: [u8; 32],
     /// Every outside reference, in the order of the instructions.
     pub references: Vec<Reference>,
-    pub jump_only: Option<JumpOnly>,
+    /// The text of each string a reference names, by its address (in memory only, never written).
+    pub strings: BTreeMap<u64, String>,
+    /// Where the function goes, when it is only a jump.
+    pub jump_only: Option<Target>,
 }
 
 impl Body {
@@ -121,7 +78,15 @@ impl Body {
 
     /// Whether it is shorter than the floor, in bytes or in instructions.
     pub fn under_floor(&self) -> bool {
-        self.len() < MIN_BYTES || self.instructions < MIN_INSTRUCTIONS
+        !at_floor(self.len(), self.instructions)
+    }
+
+    /// The text of the string `target` names, where it is one.
+    pub fn text(&self, target: &Target) -> Option<&str> {
+        match target {
+            Target::String(a) => self.strings.get(&a.0).map(String::as_str),
+            _ => None,
+        }
     }
 }
 
@@ -137,8 +102,8 @@ pub enum NotRead {
 /// What a body's outside targets name: one image's account of its addresses.
 pub trait Names {
     /// What is at `address`, reached by a branch (`memory` false) or a rip-relative operand
-    /// (`memory` true).
-    fn target(&self, address: u64, memory: bool) -> Target;
+    /// (`memory` true), and a string's text where it is one.
+    fn target(&self, address: u64, memory: bool) -> (Target, Option<String>);
     /// Whether `address` is an import's GOT slot or a data word its relocation fills: a `jmp`
     /// through it is a tail call (decision-29 point 2).
     fn import_slot(&self, address: u64) -> bool;
@@ -158,35 +123,36 @@ impl<'a> Code<'a> {
 impl Names for Code<'_> {
     /// The import of a PLT entry; through memory, the import of a GOT slot or data word; an
     /// export; a function start nothing exports; through memory, a read-only C string; else data.
-    fn target(&self, address: u64, memory: bool) -> Target {
+    fn target(&self, address: u64, memory: bool) -> (Target, Option<String>) {
         let image = self.image;
         let import = |(nid, library): &(String, Option<String>)| Target::Import {
             nid: nid.clone(),
             library: library.clone(),
         };
         if let Some(i) = image.plt().get(&address) {
-            return import(i);
+            return (import(i), None);
         }
         if memory {
             if let Some(i) = image.got().get(&address) {
-                return import(i);
+                return (import(i), None);
             }
         }
         if let Some(nids) = image.exports().get(&address) {
-            return Target::Export {
+            let target = Target::Export {
                 nids: nids.clone(),
-                address,
+                address: Address(address),
             };
+            return (target, None);
         }
         if image.unexported(address).is_some() {
-            return Target::Function(address);
+            return (Target::Function(Address(address)), None);
         }
         if memory {
             if let Ok(text) = strings::c_string(image.module(), address) {
-                return Target::String { address, text };
+                return (Target::String(Address(address)), Some(text));
             }
         }
-        Target::Data(address)
+        (Target::Data(Address(address)), None)
     }
 
     fn import_slot(&self, address: u64) -> bool {
@@ -227,8 +193,9 @@ pub fn of_bytes(bytes: &[u8], start: u64, names: &dyn Names) -> Result<Body, Not
     let mut decoder = Decoder::with_ip(64, bytes, start, DecoderOptions::NONE);
     let mut stream: Vec<u8> = Vec::with_capacity(bytes.len() + bytes.len() / 2);
     let mut references = Vec::new();
+    let mut strings = BTreeMap::new();
     let mut first: Option<Instruction> = None;
-    let mut instructions = 0u32;
+    let mut instructions = 0u64;
     let mut insn = Instruction::default();
     while decoder.can_decode() {
         decoder.decode_out(&mut insn);
@@ -247,9 +214,13 @@ pub fn of_bytes(bytes: &[u8], start: u64, names: &dyn Names) -> Result<Body, Not
             }
             Some((t, memory)) => {
                 stream.push(OUTSIDE);
+                let (target, text) = names.target(t, memory);
+                if let Some(text) = text {
+                    strings.insert(t, text);
+                }
                 references.push(Reference {
                     offset: at as u32,
-                    target: names.target(t, memory),
+                    target,
                 });
             }
         }
@@ -267,6 +238,7 @@ pub fn of_bytes(bytes: &[u8], start: u64, names: &dyn Names) -> Result<Body, Not
         instructions,
         shape: digest(&stream),
         references,
+        strings,
         jump_only,
     })
 }
@@ -306,19 +278,21 @@ fn is_near_branch(insn: &Instruction) -> bool {
 }
 
 /// What the single instruction `insn` of `[start, end)` jumps to, where it is only a jump: a
-/// direct `jmp` out of the extent, or one through an import's slot.
-fn jump_only(names: &dyn Names, insn: &Instruction, start: u64, end: u64) -> Option<JumpOnly> {
+/// direct `jmp` out of the extent to a function, an export or an import (a jump to any other
+/// address goes nowhere the image names), or one through an import's slot.
+fn jump_only(names: &dyn Names, insn: &Instruction, start: u64, end: u64) -> Option<Target> {
     match form::flow(insn) {
-        Flow::Jump(t) if !(start..end).contains(&t) => Some(JumpOnly {
-            slot: false,
-            to: names.target(t, false),
-        }),
+        Flow::Jump(t) if !(start..end).contains(&t) => {
+            Some(names.target(t, false).0).filter(|to| {
+                matches!(
+                    to,
+                    Target::Function(_) | Target::Export { .. } | Target::Import { .. }
+                )
+            })
+        }
         Flow::IndirectJump if insn.is_ip_rel_memory_operand() => {
             let slot = insn.ip_rel_memory_address();
-            names.import_slot(slot).then(|| JumpOnly {
-                slot: true,
-                to: names.target(slot, true),
-            })
+            names.import_slot(slot).then(|| names.target(slot, true).0)
         }
         _ => None,
     }

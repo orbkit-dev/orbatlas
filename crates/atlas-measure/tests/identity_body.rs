@@ -10,19 +10,28 @@
 #[path = "support/identity.rs"]
 mod support;
 
+use atlas_format::identity::Address;
 use atlas_measure::identity::body::{self, Names};
-use atlas_measure::identity::{JumpOnly, NotRead, Target, MIN_BYTES, MIN_INSTRUCTIONS};
+use atlas_measure::identity::{NotRead, Target, MIN_BYTES, MIN_INSTRUCTIONS};
 use atlas_shared::nid;
 use support::{pair, LAYOUTS};
 
-/// Every target data, and no import slot but `slot`.
+/// A branch target a function, every other data (every target data with `data`), and no import
+/// slot but `slot`.
+#[derive(Default)]
 struct Plain {
     slot: Option<u64>,
+    data: bool,
 }
 
 impl Names for Plain {
-    fn target(&self, address: u64, _memory: bool) -> Target {
-        Target::Data(address)
+    fn target(&self, address: u64, memory: bool) -> (Target, Option<String>) {
+        let target = if memory || self.data {
+            Target::Data(Address(address))
+        } else {
+            Target::Function(Address(address))
+        };
+        (target, None)
     }
     fn import_slot(&self, address: u64) -> bool {
         self.slot == Some(address)
@@ -32,7 +41,7 @@ impl Names for Plain {
 const START: u64 = 0x1000;
 
 fn shape(bytes: &[u8]) -> [u8; 32] {
-    body::of_bytes(bytes, START, &Plain { slot: None })
+    body::of_bytes(bytes, START, &Plain::default())
         .expect("the bytes decode")
         .shape
 }
@@ -102,7 +111,7 @@ fn an_inside_target_is_kept() {
         v
     };
     assert_ne!(shape(&jump(0x0e)), shape(&jump(0x12)));
-    let plain = Plain { slot: None };
+    let plain = Plain::default();
     let here = body::of_bytes(&jump(0x0e), START, &plain).expect("decodes");
     let there = body::of_bytes(&jump(0x0e), START + 0x7340, &plain).expect("decodes");
     assert_eq!(here.shape, there.shape);
@@ -111,14 +120,17 @@ fn an_inside_target_is_kept() {
     let out = body::of_bytes(&jump(0x40), START, &plain).expect("decodes");
     assert_eq!(out.references.len(), 1);
     assert_eq!(out.references[0].offset, 0);
-    assert_eq!(out.references[0].target, Target::Data(START + 0x42));
+    assert_eq!(
+        out.references[0].target,
+        Target::Function(Address(START + 0x42))
+    );
 }
 
 /// Bytes that do not decode give no body; the control: the same bytes with the invalid one taken
 /// out do.
 #[test]
 fn an_extent_that_does_not_decode_is_not_read() {
-    let plain = Plain { slot: None };
+    let plain = Plain::default();
     assert_eq!(
         body::of_bytes(&[0x55, 0x0f, 0x0b, 0x06, 0xc3], START, &plain),
         Err(NotRead::Undecodable)
@@ -131,32 +143,38 @@ fn an_extent_that_does_not_decode_is_not_read() {
 }
 
 /// A `jmp [rip+d]` through an import slot is only a jump; the controls: the same `jmp` through
-/// memory that is no slot, `jmp rax`, and a `jmp` followed by anything are not.
+/// memory that is no slot, `jmp rax`, a `jmp` to an address no function, export or import is at,
+/// and a `jmp` followed by anything are not.
 #[test]
 fn only_a_jump_is_one_jmp_out() {
     let slot_jmp = [0xff, 0x25, 0xfa, 0x0f, 0x00, 0x00]; // jmp [rip+0xffa] → START + 0x1000
     let slot = START + 6 + 0xffa;
     let read = |bytes: &[u8], slot: Option<u64>| {
-        body::of_bytes(bytes, START, &Plain { slot })
+        body::of_bytes(bytes, START, &Plain { slot, data: false })
             .expect("decodes")
             .jump_only
     };
     assert_eq!(
         read(&slot_jmp, Some(slot)),
-        Some(JumpOnly {
-            slot: true,
-            to: Target::Data(slot)
-        })
+        Some(Target::Data(Address(slot)))
     );
     assert_eq!(read(&slot_jmp, None), None);
     assert_eq!(read(&[0xff, 0xe0], Some(slot)), None);
     assert_eq!(
         read(&[0xe9, 0x00, 0x10, 0x00, 0x00], None),
-        Some(JumpOnly {
-            slot: false,
-            to: Target::Data(START + 5 + 0x1000)
-        })
+        Some(Target::Function(Address(START + 5 + 0x1000)))
     );
+    // A jmp to an address the image names nothing at goes nowhere known: not only a jump.
+    let to_data = body::of_bytes(
+        &[0xe9, 0x00, 0x10, 0x00, 0x00],
+        START,
+        &Plain {
+            slot: None,
+            data: true,
+        },
+    )
+    .expect("decodes");
+    assert_eq!(to_data.jump_only, None);
     assert_eq!(read(&[0xe9, 0x00, 0x10, 0x00, 0x00, 0xcc], None), None);
 }
 
@@ -193,7 +211,7 @@ fn each_reference_says_what_it_names() {
         );
         let greet = targets("identity_greet");
         assert!(
-            matches!(&greet[..], [Target::String { text, .. }, i] if text == "identity says hello" && *i == import("identity_show")),
+            matches!(&greet[..], [s @ Target::String(_), i] if a.body("identity_greet").text(s) == Some("identity says hello") && *i == import("identity_show")),
             "{layout}: {greet:?}"
         );
         let count = targets("identity_count");
@@ -204,12 +222,12 @@ fn each_reference_says_what_it_names() {
         assert_eq!(count[0], count[1], "{layout}: one global");
         assert_eq!(
             targets("identity_outer"),
-            vec![Target::Function(a.at("identity_helper")); 2],
+            vec![Target::Function(Address(a.at("identity_helper"))); 2],
             "{layout}"
         );
         let callee = Target::Export {
             nids: vec![nid("identity_callee")],
-            address: a.at("identity_callee"),
+            address: Address(a.at("identity_callee")),
         };
         assert_eq!(
             targets("identity_via"),
@@ -275,39 +293,19 @@ fn an_export_that_only_jumps_says_where() {
         let only = |name: &str| a.body(name).jump_only.clone();
         assert_eq!(
             only("identity_jumps_internal"),
-            Some(JumpOnly {
-                slot: false,
-                to: Target::Function(a.at("identity_helper"))
-            }),
+            Some(Target::Function(Address(a.at("identity_helper")))),
             "{layout}"
         );
         assert_eq!(
             only("identity_jumps_export"),
-            Some(JumpOnly {
-                slot: false,
-                to: Target::Export {
-                    nids: vec![nid("identity_mix")],
-                    address: a.at("identity_mix")
-                }
+            Some(Target::Export {
+                nids: vec![nid("identity_mix")],
+                address: Address(a.at("identity_mix"))
             }),
             "{layout}"
         );
-        assert_eq!(
-            only("identity_jumps_plt"),
-            Some(JumpOnly {
-                slot: false,
-                to: show.clone()
-            }),
-            "{layout}"
-        );
-        assert_eq!(
-            only("identity_jumps_slot"),
-            Some(JumpOnly {
-                slot: true,
-                to: show
-            }),
-            "{layout}"
-        );
+        assert_eq!(only("identity_jumps_plt"), Some(show.clone()), "{layout}");
+        assert_eq!(only("identity_jumps_slot"), Some(show), "{layout}");
         assert_eq!(only("identity_jumps_register"), None, "{layout}");
         assert_eq!(only("identity_calls"), None, "{layout}");
         let jumping: Vec<u64> = a
