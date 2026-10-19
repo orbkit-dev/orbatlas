@@ -61,7 +61,7 @@ pub fn check_image(doc: &Value) -> Vec<Fault> {
     c.faults
 }
 
-fn address(v: &Value) -> Option<u64> {
+pub(super) fn address(v: &Value) -> Option<u64> {
     v.as_str()
         .filter(|s| is_address(s))
         .and_then(|s| u64::from_str_radix(&s[2..], 16).ok())

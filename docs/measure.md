@@ -430,6 +430,74 @@ calls' and syscalls' `assumes` say the rule, and every `values.json` changed in 
 alone. Over the measured images, `int 41h` and `int 44h` occur on PS4 11.00 (3793 and 510) and
 `int 41h`, `43h`, `44h` and `45h` on PS5 7.00 (4805, 3, 3 and 401).
 
+## The same code across images
+
+decision-31. The `identity` kind records which functions of the platform's firmware have the same
+body: relations between functions, never a fingerprint (no body's digest is written). Its model
+and validator are atlas-format's `identity` and `validate::check_identity`; no code writes it yet,
+and it is not yet one of `layout::LIBRARY_KINDS` (ATL-100.5 adds it and `measure --all`), so a
+library's directory reads the same with or without it.
+
+```text
+measured/<platform>/<library>/identity.json          a library's image
+measured/<platform>/images/<image>/identity.json     an image no library reads (decision-28)
+```
+
+The file is a kind's file as the library writer writes it (`schema` `orbatlas/2`, `kind`
+`identity`, `library`, `digest`, `methods`); an image's names its `image` in place of `library`
+and its `schema` is `orbatlas-image/2`. It reads back, through the library loader, into
+`{schema: "orbatlas-identity/1", library | image, identity}`. The record:
+
+```json
+"identity": {
+  "image": "libSceTiny.sprx", "sha256": "…", "method": "…", "assumes": "…", "task": "ATL-…",
+  "counts": {"functions": 10, "read": 9, "invalid": 1, "short": 4,
+             "short_by_length": {"0-7": 2, "8-15": 1, "16-31": 1, "32-63": 0, "64-127": 0,
+                                 "128-255": 0, "256-1023": 0, "1024-": 0},
+             "no_extent_exports": 0, "listed": 2},
+  "functions": [
+    {"start": "0x6360", "end": "0x6548", "instructions": 131, "exported": [],
+     "same": [
+       {"image": "libSceTiny.sprx", "at": "0x6150",
+        "nids": [{"nid": "AAAAAAAAAAA", "library": "libSceTiny"}],
+        "level": "identical", "differs": []},
+       {"image": "libSceOther.sprx", "at": "0x2000", "nids": [], "level": "same-references",
+        "differs": [{"offset": "0x5c", "here": {"function": "0x7000"},
+                     "there": {"function": "0x7100"}}]}],
+     "classes": 1},
+    {"start": "0x13c70", "end": "0x13c75", "instructions": 1, "exported": ["BBBBBBBBBBB"],
+     "jump_only": {"function": "0x31b40"}, "same": []}
+  ]
+}
+```
+
+- **`counts`**: `functions` is every `.eh_frame` extent but the PLT, `read` those decoded whole and
+  `invalid` those that hit an invalid instruction (`read + invalid = functions`); `short` those read
+  under the floor, 16 bytes and 4 instructions (`identity::MIN_BYTES`, `MIN_INSTRUCTIONS`), counted
+  by length in every bucket of `short_by_length`, never matched; `no_extent_exports` the function
+  exports `.eh_frame` gives no extent; `listed` the length of `functions`.
+- **`functions`** ascend by `start`, each once. A function is listed when it has a `same` member or
+  is one jump (`jump_only`, whatever its length); one with neither is not. `exported` are the NIDs
+  its image exports at its start, sorted.
+- **A target** (`jump_only`, a difference's `here` and `there`) is one of `{"import": {"nid",
+  "library"?}}`, `{"export": {"nids", "address"}}` (an export of the same image, every NID at the
+  address), `{"function": "0x…"}` (a start nothing exports), `{"string": "0x…"}` (a read-only
+  string: compared by content in memory, only its address written) and `{"data": "0x…"}`. A jump
+  goes to a function, an export or an import.
+- **`same`** lists the functions with the same instructions, ascending by level, then image (named
+  as decision-28 names an image's directory), then address; never the function itself. `nids` are
+  the NIDs exported at the member, sorted, empty for an unexported one. The levels:
+  `identical` (every reference names the same thing; a global of another image never does),
+  `differs` empty; `same-references` (every import and export named the same), `differs` the
+  positions not shown the same, none an import or an export; `same-instructions`, `differs` naming
+  at least one import or export that differs. A difference is at an offset inside the function,
+  ascending, and its sides never name the same import or exports of the same NIDs.
+- **`classes`**, written where `same` is not empty, is how many distinct NID sets `same` names (by
+  NID alone, an unexported member naming none): more than one is an ambiguous match, said so, never
+  chosen between.
+- No value of 64 hex digits but `sha256` (and the envelope's `digest`): a planted fingerprint is
+  refused.
+
 ## SDK gates
 
 A function's `sdk_gates` are the compares of the compiled SDK (`sceKernelGetCompiledSdkVersion`'s
