@@ -157,3 +157,72 @@ fn an_export_a_flag_adds_is_exported() {
         .exports
         .contains_key(&atlas_testkit::nid("sceTinyGrows")));
 }
+
+/// The two identity images (ATL-100.1) build as their own modules, each exporting exactly what it
+/// lists, in both layouts; what identity_a.c keeps internal (its helper, the alias of
+/// identity_count) and what identity_b.c copies unexported is no export. The control: the helper's
+/// NID, which a module would carry had it been exported, is in neither.
+#[test]
+fn the_identity_images_build_exporting_what_they_list() {
+    use atlas_testkit::sce::{build_identity, IdentitySide, Opt};
+    let out = scratch("identity");
+    for (side, module_name, exports) in [
+        (
+            IdentitySide::A,
+            atlas_testkit::sce::IDENTITY_A_MODULE,
+            atlas_testkit::sce::IDENTITY_A_EXPORTS,
+        ),
+        (
+            IdentitySide::B,
+            atlas_testkit::sce::IDENTITY_B_MODULE,
+            atlas_testkit::sce::IDENTITY_B_EXPORTS,
+        ),
+    ] {
+        let path = build_identity(&out, side, false, Opt::O1).expect("builds");
+        let bytes = std::fs::read(&path).expect("written");
+        let module = read(&bytes);
+        assert_eq!(module.module, module_name);
+        assert_eq!(module.exports.len(), exports.len(), "{module:?}");
+        for name in exports {
+            assert!(
+                module.exports.contains_key(&atlas_testkit::nid(name)),
+                "{name}"
+            );
+        }
+        for internal in ["identity_helper", "identity_count_alias", "identity_mix"]
+            .iter()
+            .filter(|n| !exports.contains(n))
+        {
+            assert!(
+                !module.exports.contains_key(&atlas_testkit::nid(internal)),
+                "{internal}"
+            );
+        }
+        let ps5 = build_identity(&out, side, true, Opt::O1).expect("builds as PS5");
+        let ps5 = std::fs::read(ps5).expect("written");
+        let carries = |nid: &str| ps5.windows(nid.len()).any(|w| w == nid.as_bytes());
+        for name in exports {
+            assert!(carries(&atlas_testkit::nid(name)), "PS5 {name}");
+        }
+        assert!(!carries(&atlas_testkit::nid("identity_helper")));
+    }
+    std::fs::remove_dir_all(&out).ok();
+}
+
+/// The optimisation flag reaches the compiler: identity_a.c at -O2 is another image than at -O1,
+/// and at -O1 twice the same bytes (the control: the difference is the flag's, not the build's).
+#[test]
+fn the_optimisation_level_reaches_the_compiler() {
+    use atlas_testkit::sce::{build_identity, IdentitySide, Opt};
+    let built = |what: &str, opt: Opt| {
+        let out = scratch(what);
+        let path = build_identity(&out, IdentitySide::A, false, opt).expect("builds");
+        let bytes = std::fs::read(path).expect("written");
+        std::fs::remove_dir_all(&out).ok();
+        bytes
+    };
+    let o1 = built("identity-o1", Opt::O1);
+    assert_eq!(o1, built("identity-o1-again", Opt::O1));
+    assert_ne!(o1, built("identity-o2", Opt::O2));
+    assert_ne!(o1, built("identity-os", Opt::Os));
+}

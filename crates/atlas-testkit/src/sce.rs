@@ -1483,13 +1483,153 @@ pub fn build_kernel_calls(out: &Path, ps5: bool) -> Result<PathBuf, String> {
     )
 }
 
+/// The module and library identity_a.c is built as (ATL-100.1).
+pub const IDENTITY_A_MODULE: &str = "libSceIdentityA";
+
+/// The module and library identity_b.c is built as (ATL-100.1).
+pub const IDENTITY_B_MODULE: &str = "libSceIdentityB";
+
+/// What identity_a.c exports (ATL-100.1): the known functions identity_b.c copies, the floor's
+/// edges and the jump-only shapes. identity_helper and identity_count_alias it does not export.
+pub const IDENTITY_A_EXPORTS: &[&str] = &[
+    "identity_external",
+    "identity_mix",
+    "identity_twin_one",
+    "identity_twin_two",
+    "identity_measure",
+    "identity_count",
+    "identity_greet",
+    "identity_outer",
+    "identity_callee",
+    "identity_via",
+    "identity_zero",
+    "identity_floor16",
+    "identity_floor15",
+    "identity_floor3",
+    "identity_jumps_internal",
+    "identity_jumps_export",
+    "identity_jumps_plt",
+    "identity_jumps_slot",
+    "identity_jumps_register",
+    "identity_calls",
+];
+
+/// What identity_b.c exports (ATL-100.1): its padding and the two callees; every copy of
+/// identity_a.c's code in it is unexported.
+pub const IDENTITY_B_EXPORTS: &[&str] = &[
+    "identity_padding",
+    "identity_callee",
+    "identity_callee_other",
+];
+
+/// The functions both identity images import from libkernel by NID of these names (ATL-100.1),
+/// sorted. They also import the variable `gIdentityExternal`, read through the GOT.
+pub const IDENTITY_IMPORTS: &[&str] = &["identity_len", "identity_show", "strlen"];
+
+/// One of the two identity images (ATL-100.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdentitySide {
+    /// identity_a.c, libSceIdentityA: the known functions, exported.
+    A,
+    /// identity_b.c, libSceIdentityB: their copies, unexported and moved, and the copies that
+    /// differ in one reference.
+    B,
+}
+
+/// The optimisation level a synthetic module is compiled at. Every module but the ones a test
+/// builds at another level is built at [`Opt::O1`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opt {
+    O1,
+    O2,
+    Os,
+}
+
+impl Opt {
+    /// The compiler's flag.
+    pub fn flag(self) -> &'static str {
+        match self {
+            Opt::O1 => "-O1",
+            Opt::O2 => "-O2",
+            Opt::Os => "-Os",
+        }
+    }
+}
+
+/// identity_a.c or identity_b.c built at `opt` into `<out>/identity_a.oelf` (PS4 layout) or, with
+/// `ps5`, `<out>/identity_a.ps5.prx` (`identity_b` likewise), importing [`IDENTITY_IMPORTS`] by NID
+/// from libkernel (ATL-100.1, the synthetic images of the identity kind's tests, decision-31).
+pub fn build_identity(
+    out: &Path,
+    side: IdentitySide,
+    ps5: bool,
+    opt: Opt,
+) -> Result<PathBuf, String> {
+    let (source, stem, module, exports) = match side {
+        IdentitySide::A => (
+            "identity_a.c",
+            "identity_a",
+            IDENTITY_A_MODULE,
+            IDENTITY_A_EXPORTS,
+        ),
+        IdentitySide::B => (
+            "identity_b.c",
+            "identity_b",
+            IDENTITY_B_MODULE,
+            IDENTITY_B_EXPORTS,
+        ),
+    };
+    build_at(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source,
+            stem,
+            module,
+            exports,
+            imports_from: Some("libkernel"),
+        },
+        ps5,
+        opt,
+    )
+}
+
+/// Every function the linked `.so` a build leaves beside its module (`<out>/<stem>.so`) defines,
+/// exported or not, by name, with its address: where a test finds a function the module does not
+/// export. The text is where the module has it in both layouts.
+pub fn functions(so: &Path) -> Result<BTreeMap<String, u64>, String> {
+    const STT_FUNC: u8 = 2;
+    let elf = Elf::read(std::fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?)?;
+    Ok(elf
+        .symtab
+        .iter()
+        .filter(|s| s.defined() && s.info & 0xf == STT_FUNC)
+        .map(|s| (s.name.clone(), s.value))
+        .collect())
+}
+
 fn build_spec(out: &Path, extra: &[&str], spec: &Spec) -> Result<PathBuf, String> {
     build_laid_out(out, extra, spec, false)
 }
 
-/// `spec` built, laid out as a PS4 module (`<stem>.oelf`) or, with `ps5`, as a PS5 one
-/// (`<stem>.ps5.prx`, [`make_ps5`]).
+/// `spec` built at [`Opt::O1`], laid out as a PS4 module (`<stem>.oelf`) or, with `ps5`, as a PS5
+/// one (`<stem>.ps5.prx`, [`make_ps5`]).
 fn build_laid_out(out: &Path, extra: &[&str], spec: &Spec, ps5: bool) -> Result<PathBuf, String> {
+    build_at(out, extra, spec, ps5, Opt::O1)
+}
+
+/// As [`build_laid_out`], at `opt`.
+fn build_at(
+    out: &Path,
+    extra: &[&str],
+    spec: &Spec,
+    ps5: bool,
+    opt: Opt,
+) -> Result<PathBuf, String> {
     let here = synthetic_dir();
     // Its sha256 is pinned in pins.toml.
     let ldscript = here.join("sce.ld");
@@ -1503,7 +1643,7 @@ fn build_laid_out(out: &Path, extra: &[&str], spec: &Spec, ps5: bool) -> Result<
             "-fPIC",
             "-shared",
             "-fuse-ld=lld",
-            "-O1",
+            opt.flag(),
         ])
         .arg(format!("-Wl,-T,{}", ldscript.display()))
         .args(["-Wl,-Bsymbolic", "-Wl,--no-rosegment", "-o"])
