@@ -20,6 +20,7 @@ pub mod gates;
 pub mod globals;
 pub mod hardware;
 pub mod hints;
+pub mod identity;
 pub mod images;
 pub mod ingest;
 pub mod kernel;
