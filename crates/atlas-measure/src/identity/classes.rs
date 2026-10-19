@@ -26,18 +26,25 @@
 //!   (the fixed point's equality); `same-references` when every reference that names an import or
 //!   an export names the same one and only the rest differs; `same-instructions` when a named
 //!   reference differs. Each pair says the references that differ ([`Difference`]).
-//! - **What is listed**: a function of at least the floor with a known function of its shape (an
-//!   export, or one whose settled class holds an export), and one that is only a jump whatever its
-//!   length; `classes` is atlas-format's count of the NID sets its `same` names. Shorter bodies are
-//!   counted by length.
+//! - **What is written** (layout (e), ATL-100.5): the bodies of one shape at or above the floor,
+//!   two or more of them and one an export, are one of atlas-format's [`Class`]es: its first member
+//!   the export that comes first by image name and address, every other member by its level
+//!   against it, the classes ordered by their first member and each id its place
+//!   ([`Classes::class_list`]). An image's [`Function`]s ([`Classes::listed`]) are each of its
+//!   functions of a class, with the class's id and, where it is not identical to the first member,
+//!   its level and differences against it; and each one that is only a jump, whatever its length.
+//!   Shorter bodies are counted by length ([`Classes::counts`]).
 //!
-//! In memory only; the identity kind's file is written from it (ATL-100.5).
+//! ⚠ The images' names are their names in the files (decision-28's directory names), one each:
+//! the first member and the order of the classes are by them, so the result does not depend on the
+//! order of the images given.
+//!
+//! In memory only; the identity kind's files are written from it (`identity::platform`).
 
 use std::collections::{BTreeMap, HashMap};
 
 use atlas_format::identity::{
-    self as model, bucket, Address, Counts, Difference, Export, Function, Level, Same,
-    SHORT_BUCKETS,
+    bucket, nid_sets, Address, Class, Counts, Difference, Function, Level, Member, SHORT_BUCKETS,
 };
 use atlas_image::sce::Platform;
 
@@ -79,8 +86,8 @@ pub struct Classes<'a> {
     class: Vec<u32>,
     /// Whether the member's class might still split.
     unsettled: Vec<bool>,
-    /// Whether the member is an export or its settled class holds one.
-    known: Vec<bool>,
+    /// Each shape group written as a class: its id and its first member.
+    written: Vec<Option<(u64, u32)>>,
     rounds: usize,
 }
 
@@ -145,21 +152,32 @@ pub fn classes(images: &[ImageCode]) -> Classes<'_> {
         })
         .collect();
     let (class, unsettled, rounds) = refine(&group, groups.len(), &tokens);
-    let exported: Vec<bool> = members
+    // The groups written: at the floor, two members or more, one an export; each first member the
+    // export first by image name and address, the ids in the order of the first members.
+    let key = |m: u32| {
+        let (i, start) = members[m as usize];
+        (images[i].name.as_str(), start)
+    };
+    let mut firsts: Vec<(u32, u32)> = groups
         .iter()
-        .map(|(i, start)| images[*i].exports.contains_key(start))
+        .enumerate()
+        .filter(|(_, ms)| ms.len() > 1 && !body(ms[0] as usize).under_floor())
+        .filter_map(|(g, ms)| {
+            ms.iter()
+                .copied()
+                .filter(|&m| {
+                    let (i, start) = members[m as usize];
+                    images[i].exports.contains_key(&start)
+                })
+                .min_by(|a, b| key(*a).cmp(&key(*b)))
+                .map(|first| (g as u32, first))
+        })
         .collect();
-    let count = class.iter().map(|c| *c as usize + 1).max().unwrap_or(0);
-    let mut holds = vec![false; count];
-    for m in 0..members.len() {
-        if exported[m] {
-            holds[class[m] as usize] = true;
-        }
+    firsts.sort_by(|a, b| key(a.1).cmp(&key(b.1)));
+    let mut written = vec![None; groups.len()];
+    for (id, (g, first)) in firsts.into_iter().enumerate() {
+        written[g as usize] = Some((id as u64, first));
     }
-    // A class the fixed point did not settle may hold functions that are not the export's code.
-    let known = (0..members.len())
-        .map(|m| exported[m] || (holds[class[m] as usize] && !unsettled[m]))
-        .collect();
     Classes {
         images,
         members,
@@ -168,7 +186,7 @@ pub fn classes(images: &[ImageCode]) -> Classes<'_> {
         groups,
         class,
         unsettled,
-        known,
+        written,
         rounds,
     }
 }
@@ -328,75 +346,123 @@ impl<'a> Classes<'a> {
         (level, differs)
     }
 
-    /// Every `(nid, library)` the `image`th image exports at `at`.
-    fn exports(&self, image: usize, at: u64) -> Vec<Export> {
-        self.images[image]
+    /// Every NID the `image`th image exports at `at`, sorted, each once.
+    fn exports(&self, image: usize, at: u64) -> Vec<String> {
+        let mut nids: Vec<String> = self.images[image]
             .exports
             .get(&at)
             .into_iter()
             .flatten()
-            .map(|(nid, library)| Export {
-                nid: nid.clone(),
-                library: library.clone(),
-            })
-            .collect()
+            .map(|(nid, _)| nid.clone())
+            .collect();
+        nids.sort();
+        nids.dedup();
+        nids
     }
 
-    /// Every known function of the shape of the function at `at` of the `image`th image, but
-    /// itself, by level, image and address. Empty for an address no body starts at.
-    pub fn same(&self, image: usize, at: u64) -> Vec<Same> {
-        let Some(a) = self.member(image, at) else {
-            return Vec::new();
-        };
-        let mut out: Vec<Same> = self.groups[self.group[a as usize] as usize]
-            .iter()
-            .copied()
-            .filter(|&b| b != a && self.known[b as usize])
-            .map(|b| {
-                let (level, differs) = self.level(a, b);
-                let (i, start) = self.members[b as usize];
-                Same {
-                    image: self.images[i].name.clone(),
-                    at: Address(start),
-                    nids: self.exports(i, start),
-                    level,
-                    differs,
-                    rest: Default::default(),
-                }
-            })
-            .collect();
-        out.sort_by(|x, y| (x.level, &x.image, x.at).cmp(&(y.level, &y.image, y.at)));
+    /// The written class member `m` is in: the class's id and its first member.
+    fn written_of(&self, m: u32) -> Option<(u64, u32)> {
+        self.written[self.group[m as usize] as usize]
+    }
+
+    /// The level of the function at `at` of the `image`th image against the function at `of_at`
+    /// of the `of`th, and the references that keep it from the level above (each `here` its own
+    /// target, `there` the other's): what an image's file writes against a class's first member.
+    /// `None` where either is no body, or the two are not of one shape.
+    pub fn level_of(
+        &self,
+        image: usize,
+        at: u64,
+        of: usize,
+        of_at: u64,
+    ) -> Option<(Level, Vec<Difference>)> {
+        let (a, b) = (self.member(image, at)?, self.member(of, of_at)?);
+        (self.group[a as usize] == self.group[b as usize]).then(|| self.level(a, b))
+    }
+
+    /// Member `m` as a class writes it.
+    fn as_member(&self, m: u32) -> Member {
+        let (i, start) = self.members[m as usize];
+        Member {
+            image: self.images[i].name.clone(),
+            at: Address(start),
+            nids: self.exports(i, start),
+        }
+    }
+
+    /// Every class written, by its id: the bodies of one shape at the floor, two or more and one an
+    /// export, the first member the export first by image and address, every other by its level
+    /// against it, in atlas-format's order.
+    pub fn class_list(&self) -> Vec<Class> {
+        let mut out: Vec<Class> = Vec::new();
+        for (g, written) in self.written.iter().enumerate() {
+            let Some((id, first)) = *written else {
+                continue;
+            };
+            let mut class = Class {
+                id,
+                first: self.as_member(first),
+                identical: Vec::new(),
+                same_references: Vec::new(),
+                same_instructions: Vec::new(),
+                nid_sets: 0,
+                rest: Default::default(),
+            };
+            for &m in self.groups[g].iter().filter(|&&m| m != first) {
+                let (level, _) = self.level(m, first);
+                class.push(self.as_member(m), level);
+            }
+            for list in [
+                &mut class.identical,
+                &mut class.same_references,
+                &mut class.same_instructions,
+            ] {
+                list.sort_by(|a, b| a.key().cmp(&b.key()));
+            }
+            class.nid_sets = nid_sets(class.members().map(|(m, _)| m));
+            out.push(class);
+        }
+        out.sort_by_key(|c| c.id);
         out
     }
 
-    /// The functions of the `image`th image the identity kind lists, by address.
+    /// The id of the class the function at `at` of the `image`th image is written in.
+    pub fn class_of(&self, image: usize, at: u64) -> Option<u64> {
+        self.written_of(self.member(image, at)?).map(|(id, _)| id)
+    }
+
+    /// The functions of the `image`th image the identity kind lists, by address: each of a class,
+    /// with its id, and its level and differences against the first member where it is not
+    /// identical to it; each that is only a jump, whatever its length.
     pub fn listed(&self, image: usize) -> Vec<Function> {
         let Some(code) = self.images.get(image) else {
             return Vec::new();
         };
         let mut out = Vec::new();
         for (&at, body) in &code.bodies {
-            let same = if body.under_floor() {
-                Vec::new()
-            } else {
-                self.same(image, at)
-            };
-            if same.is_empty() && body.jump_only.is_none() {
+            let m = self.member(image, at);
+            let written = m.and_then(|m| self.written_of(m).map(|w| (m, w)));
+            if written.is_none() && body.jump_only.is_none() {
                 continue;
             }
-            let mut exported: Vec<String> =
-                self.exports(image, at).into_iter().map(|e| e.nid).collect();
-            exported.sort();
-            exported.dedup();
-            let classes = (!same.is_empty()).then(|| model::classes(&same));
+            let (class, level, differs) = match written {
+                Some((m, (id, first))) if m != first => match self.level(m, first) {
+                    (Level::Identical, _) => (Some(id), None, Vec::new()),
+                    (level, differs) => (Some(id), Some(level), differs),
+                },
+                Some((_, (id, _))) => (Some(id), None, Vec::new()),
+                None => (None, None, Vec::new()),
+            };
+            let exported = self.exports(image, at);
             out.push(Function {
                 start: Address(at),
                 end: Address(body.end),
                 instructions: body.instructions,
                 exported,
                 jump_only: body.jump_only.clone(),
-                same,
-                classes,
+                class,
+                level,
+                differs,
                 rest: Default::default(),
             });
         }
@@ -420,6 +486,16 @@ impl<'a> Classes<'a> {
             .values()
             .filter(|w| **w == NotRead::Plt)
             .count();
+        let listed = code
+            .bodies
+            .iter()
+            .filter(|(at, b)| {
+                b.jump_only.is_some()
+                    || self
+                        .member(image, **at)
+                        .is_some_and(|m| self.written_of(m).is_some())
+            })
+            .count();
         Some(Counts {
             functions: (code.functions - plt) as u64,
             read: code.bodies.len() as u64,
@@ -431,14 +507,7 @@ impl<'a> Classes<'a> {
             short,
             short_by_length,
             no_extent_exports: code.no_extent_exports.len() as u64,
-            listed: self.listed(image).len() as u64,
+            listed: listed as u64,
         })
-    }
-
-    /// Whether the function at `at` of the `image`th image is an export, or in a settled class
-    /// across images with one.
-    pub fn known(&self, image: usize, at: u64) -> bool {
-        self.member(image, at)
-            .is_some_and(|m| self.known[m as usize])
     }
 }

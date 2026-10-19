@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 #[path = "../build.rs"]
 mod build;
 
-/// Where the ingest, the corpora and the sweep enter this crate.
-const ROOTS: &[&str] = &["ingest", "ceilings", "corpus"];
+/// Where the ingest, the corpora, the sweep and the identity kind's files (ATL-100.5) enter this
+/// crate.
+const ROOTS: &[&str] = &["ingest", "ceilings", "corpus", "identity"];
 
 /// The crates of ours a path may name, as written in code and as a directory.
 const CRATES: &[(&str, &str)] = &[
@@ -534,7 +535,8 @@ fn pins_toml_pins_each_kinds_digest() {
     let mut other = pinned.clone();
     other.insert("values".into(), "0".repeat(64));
     assert_ne!(other, built);
-    // Every kind of a library's files and of a corpus's has its digest, and nothing else does.
+    // Every kind of a library's files and of a corpus's has its digest, and the identity kind's
+    // (decision-31), and nothing else does.
     let named: BTreeSet<String> = atlas_format::layout::LIBRARY_KINDS
         .iter()
         .map(|k| k.to_string())
@@ -543,6 +545,7 @@ fn pins_toml_pins_each_kinds_digest() {
                 .iter()
                 .map(|k| format!("callers/{k}")),
         )
+        .chain([atlas_format::identity::KIND.to_string()])
         .collect();
     assert_eq!(named, built.keys().cloned().collect::<BTreeSet<_>>());
 }
@@ -687,10 +690,21 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
         moved("crates/atlas-measure/src/ingest/values.rs"),
         (set(&["values", "callers/values"]), false)
     );
+    // The walk is the identity kind's too: a body's one jump is read by its flow.
     assert_eq!(
         moved("crates/atlas-probe/src/values/walk.rs"),
-        (set(&["values", "callers/values"]), true)
+        (set(&["values", "callers/values", "identity"]), true)
     );
+    // decision-31: the identity kind's own code moves its digest alone.
+    for rel in [
+        "crates/atlas-measure/src/identity.rs",
+        "crates/atlas-measure/src/identity/body.rs",
+        "crates/atlas-measure/src/identity/classes.rs",
+        "crates/atlas-measure/src/identity/file.rs",
+        "crates/atlas-format/src/identity.rs",
+    ] {
+        assert_eq!(moved(rel), (set(&["identity"]), false), "{rel}");
+    }
     assert_eq!(
         moved("crates/atlas-measure/src/globals.rs"),
         (set(&["globals", "structures"]), false)
@@ -702,14 +716,21 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
             false
         )
     );
-    // ATL-88 stage 2: the kernel kind's own code moves its digest alone.
+    // ATL-88 stage 2: the kernel kind's own code moves its digest, and the identity kind's, whose
+    // bodies' strings are read by the kernel group's atlas-image strings (decision-31), and no
+    // other's.
     for rel in [
         "crates/atlas-measure/src/kernel.rs",
         "crates/atlas-measure/src/kernel/stubs.rs",
         "crates/atlas-measure/src/kernel/imports.rs",
     ] {
-        assert_eq!(moved(rel), (set(&["kernel"]), false), "{rel}");
+        assert_eq!(moved(rel), (set(&["kernel", "identity"]), false), "{rel}");
     }
+    // atlas-image is hashed whole, so the sweep, which may run any of it, moves with its strings.
+    assert_eq!(
+        moved("crates/atlas-image/src/strings.rs"),
+        (set(&["kernel", "identity"]), true)
+    );
     // core's code moves the kernel kind too: its stubs and stub calls are core's wrappers' readings.
     let core = set(&[
         "core",

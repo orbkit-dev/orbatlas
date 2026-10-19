@@ -28,8 +28,11 @@ pub(crate) fn of_file(path: &str) -> Option<(String, String)> {
         ["annotations", p, _, f] => Some((p.to_string(), stem(f, ".yaml")?)),
         ["measured", ..] => {
             let rel = path.strip_prefix("measured/")?;
-            // An image's kernel record (ATL-88 stage 2) is of no library.
-            if atlas_format::image_kernel::is_image_path(rel) {
+            // An image's kernel record (ATL-88 stage 2) is of no library, nor a platform's
+            // identity classes (decision-31).
+            if atlas_format::image_kernel::is_image_path(rel)
+                || atlas_format::identity::is_classes_path(rel)
+            {
                 return None;
             }
             atlas_format::layout::library_of(rel)

@@ -78,6 +78,11 @@ const USAGE: &str = "usage:
   atlas-cli notes [--library <name>] [--json] (in a project)
                  every function with a note of yours, read only: its platform, library, name,
                  ready or not, and the note whole; --json the same as an array
+  atlas-cli identity [--measured <dir>] [--platform <p>] [--library <name> | --image <dir> |
+                   --class <id>]
+                 the same code across images (decision-31), read only: every class of
+                 measured/<platform>/identity/classes.json; a library's or an image's functions
+                 with their class, level and differences; a class's members by level
   atlas-cli store init <dir>
   atlas-cli store add-firmware <dump> --platform <p> --firmware <fw>
   atlas-cli store add-callers <dir> [--id <id>] [--platform <p>]
@@ -252,6 +257,24 @@ const NOTES: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const IDENTITY: Spec = Spec {
+    name: "identity",
+    switches: &[],
+    values: &[
+        "--measured",
+        "--platform",
+        "--library",
+        "--image",
+        "--class",
+    ],
+    repeated: &[],
+    exclusive: &[
+        ("--library", "--image"),
+        ("--library", "--class"),
+        ("--image", "--class"),
+    ],
+    positional: (0, 0),
+};
 const STORE: Spec = Spec {
     name: "store",
     switches: &[],
@@ -277,6 +300,7 @@ const SPECS: &[&Spec] = &[
     &HINTS,
     &RESAVE,
     &NOTES,
+    &IDENTITY,
     &STORE,
 ];
 
@@ -452,6 +476,21 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
             };
             let home = Locator::from_process().home;
             atlas_app::commands::hints::hints(&h, home.as_deref(), io)
+        }
+        "identity" => {
+            let class = match owned(&p, "--class").map(|c| c.parse::<u64>()) {
+                None => None,
+                Some(Ok(c)) => Some(c),
+                Some(Err(_)) => return usage(io, "--class takes a class's id, a number"),
+            };
+            let l = atlas_app::commands::identity::Listing {
+                measured: path(&p, "--measured"),
+                platform: owned(&p, "--platform"),
+                library: owned(&p, "--library"),
+                image: owned(&p, "--image"),
+                class,
+            };
+            atlas_app::commands::identity::identity(&l, io)
         }
         "store" => match store(&p) {
             Ok(command) => {

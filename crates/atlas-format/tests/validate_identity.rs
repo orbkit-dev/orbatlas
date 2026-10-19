@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The identity record (decision-31, ATL-100.3): a valid record, and each rule broken one way at a
-//! time, refused with its code. The valid record is the control of every refusal. Every NID, name,
-//! address and digest is invented.
+//! The identity records (decision-31, layout (e); ATL-100.3, ATL-100.5): a valid image record, a
+//! valid class record and a valid set of a platform's files, and each rule broken one way at a
+//! time, refused with its code: an image's, a class file's, and the files held to one another.
+//! The valid records are the control of every refusal. Every NID, name, address and digest is
+//! invented.
 
-use atlas_format::validate::{check_identity, Fault};
-use identity_record::valid;
+use atlas_format::validate::{check_classes, check_identity, check_identity_files, Fault};
+use identity_record::{classes, classes_doc, files, valid};
 use serde_json::{json, Value};
 
 mod identity_record;
@@ -27,13 +29,23 @@ fn broken(edit: impl FnOnce(&mut Value)) -> Value {
     doc
 }
 
-fn same(doc: &mut Value, i: usize) -> &mut Value {
-    &mut doc["functions"][0]["same"][i]
+/// libSceOther's record, edited, as `refused` holds it.
+fn other_broken(edit: impl FnOnce(&mut Value)) -> Value {
+    let mut doc = identity_record::other();
+    edit(&mut doc);
+    doc
+}
+
+/// The function of libSceOther's record below identical.
+fn below(doc: &mut Value) -> &mut Value {
+    &mut doc["functions"][0]
 }
 
 #[test]
 fn a_valid_record_has_no_fault() {
-    assert_eq!(check_identity(&valid()), Vec::<Fault>::new());
+    for r in [valid(), identity_record::other(), identity_record::third()] {
+        assert_eq!(check_identity(&r), Vec::<Fault>::new(), "{}", r["image"]);
+    }
     // An image with nothing listed is valid.
     let empty = broken(|d| {
         d["functions"] = json!([]);
@@ -54,10 +66,11 @@ fn an_unknown_key_is_refused() {
         "unknown-key",
         "functions[0].name",
     );
+    // The old shape's list of the same functions is no key of layout (e).
     refused(
-        &broken(|d| same(d, 0)["score"] = json!(1)),
+        &broken(|d| d["functions"][0]["same"] = json!([])),
         "unknown-key",
-        "same[0].score",
+        "functions[0].same",
     );
     refused(
         &broken(|d| d["counts"]["shape"] = json!(1)),
@@ -100,11 +113,6 @@ fn a_fingerprint_is_refused() {
         "functions[0].shape",
     );
     refused(
-        &broken(|d| same(d, 1)["image"] = json!(shape)),
-        "fingerprint",
-        "same[1].image",
-    );
-    refused(
         &broken(|d| d["task"] = json!(shape)),
         "fingerprint",
         "identity.task",
@@ -120,95 +128,58 @@ fn a_fingerprint_is_refused() {
 #[test]
 fn lists_out_of_order_are_refused() {
     refused(
-        &broken(|d| d["functions"][1]["start"] = json!("0x6360")),
+        &broken(|d| d["functions"][1]["start"] = json!("0x6150")),
         "bad-order",
         "functions[1]",
     );
     refused(
-        &broken(|d| d["functions"][2]["exported"] = json!(["GGGGGGGGGGG", "DDDDDDDDDDD"])),
+        &broken(|d| d["functions"][3]["exported"] = json!(["GGGGGGGGGGG", "DDDDDDDDDDD"])),
         "bad-order",
-        "functions[2].exported",
+        "functions[3].exported",
     );
-    // same: by level, then image, then address.
-    refused(
-        &broken(|d| {
-            let s = d["functions"][0]["same"].as_array_mut().unwrap();
-            s.swap(0, 1);
-        }),
-        "bad-order",
-        "same[1]",
-    );
-    refused(
-        &broken(|d| {
-            let s = d["functions"][0]["same"].as_array_mut().unwrap();
-            let mut twin = s[0].clone();
-            twin["at"] = json!("0x6100");
-            s.insert(1, twin);
-        }),
-        "bad-order",
-        "same[1]",
-    );
-    refused(
-        &broken(|d| {
-            same(d, 0)["nids"] = json!([{"nid": "ZZZZZZZZZZZ", "library": "libSceTiny"},
-                                        {"nid": "AAAAAAAAAAA", "library": "libSceTiny"}]);
-        }),
-        "bad-order",
-        "same[0].nids[1]",
-    );
-    refused(
-        &broken(|d| {
-            let s = same(d, 1)["differs"].as_array_mut().unwrap();
-            s.swap(0, 1);
-        }),
-        "bad-order",
-        "same[1].differs[1]",
-    );
-    // The control: two members of one level and image ascend by address.
-    let ordered = broken(|d| {
-        let s = d["functions"][0]["same"].as_array_mut().unwrap();
-        let mut twin = s[0].clone();
-        twin["at"] = json!("0x6200");
-        s.insert(1, twin);
+    let differs = other_broken(|d| {
+        below(d)["differs"].as_array_mut().unwrap().swap(0, 1);
     });
-    assert_eq!(check_identity(&ordered), Vec::<Fault>::new());
+    let faults = check_identity(&differs);
+    assert!(
+        faults
+            .iter()
+            .any(|f| f.code == "bad-order" && f.at.contains("functions[0].differs[1]")),
+        "{faults:#?}"
+    );
 }
 
 #[test]
 fn an_extent_that_ends_before_it_starts_is_refused() {
     refused(
-        &broken(|d| d["functions"][1]["end"] = json!("0x13c70")),
+        &broken(|d| d["functions"][2]["end"] = json!("0x13c70")),
         "bad-value",
-        "functions[1].end",
+        "functions[2].end",
     );
     refused(
-        &broken(|d| d["functions"][1]["start"] = json!("0X13C70")),
+        &broken(|d| d["functions"][2]["start"] = json!("0X13C70")),
         "bad-format",
-        "functions[1].start",
+        "functions[2].start",
     );
 }
 
-/// A function under the floor is counted, never matched. The control: a function of exactly the
-/// floor, 16 bytes and 4 instructions, is listed.
+/// A function under the floor is counted, never in a class. The control: a function of exactly
+/// the floor, 16 bytes and 4 instructions, is in one.
 #[test]
-fn a_match_under_the_floor_is_refused() {
+fn a_class_under_the_floor_is_refused() {
     refused(
-        &broken(|d| d["functions"][0]["end"] = json!("0x636f")),
+        &broken(|d| d["functions"][1]["end"] = json!("0x636f")),
         "below-floor",
-        "functions[0]",
+        "functions[1]",
     );
     refused(
-        &broken(|d| d["functions"][0]["instructions"] = json!(3)),
+        &broken(|d| d["functions"][1]["instructions"] = json!(3)),
         "below-floor",
-        "functions[0]",
+        "functions[1]",
     );
     let at_floor = broken(|d| {
-        d["functions"][0]["end"] = json!("0x6370");
-        d["functions"][0]["instructions"] = json!(4);
-        // Every offset inside the 16 bytes.
-        same(d, 1)["differs"] = json!([{"offset": "0x5", "here": {"data": "0x9000"},
-                                        "there": {"data": "0x4000"}}]);
-        same(d, 2)["differs"][0]["offset"] = json!("0xa");
+        d["functions"][1]["end"] = json!("0x6370");
+        d["functions"][1]["instructions"] = json!(4);
     });
     assert_eq!(check_identity(&at_floor), Vec::<Fault>::new());
     // A jump-only function is listed whatever its length.
@@ -219,10 +190,17 @@ fn a_match_under_the_floor_is_refused() {
 fn a_function_with_nothing_to_say_is_refused() {
     refused(
         &broken(|d| {
-            d["functions"][1]
+            d["functions"][2]
                 .as_object_mut()
                 .unwrap()
                 .remove("jump_only");
+        }),
+        "bad-value",
+        "functions[2]",
+    );
+    refused(
+        &broken(|d| {
+            d["functions"][1].as_object_mut().unwrap().remove("class");
         }),
         "bad-value",
         "functions[1]",
@@ -234,17 +212,17 @@ fn a_function_with_nothing_to_say_is_refused() {
 #[test]
 fn a_jump_to_data_is_refused() {
     refused(
-        &broken(|d| d["functions"][1]["jump_only"] = json!({"data": "0x9000"})),
+        &broken(|d| d["functions"][2]["jump_only"] = json!({"data": "0x9000"})),
         "bad-value",
-        "functions[1].jump_only",
+        "functions[2].jump_only",
     );
     refused(
-        &broken(|d| d["functions"][1]["jump_only"] = json!({"string": "0x9000"})),
+        &broken(|d| d["functions"][2]["jump_only"] = json!({"string": "0x9000"})),
         "bad-value",
-        "functions[1].jump_only",
+        "functions[2].jump_only",
     );
     let to_export = broken(|d| {
-        d["functions"][1]["jump_only"] =
+        d["functions"][2]["jump_only"] =
             json!({"export": {"nids": ["HHHHHHHHHHH"], "address": "0x31b40"}});
     });
     assert_eq!(check_identity(&to_export), Vec::<Fault>::new());
@@ -253,93 +231,104 @@ fn a_jump_to_data_is_refused() {
 #[test]
 fn a_target_of_another_shape_is_refused() {
     refused(
-        &broken(|d| d["functions"][1]["jump_only"] = json!({"function": "0x1", "data": "0x2"})),
+        &broken(|d| d["functions"][2]["jump_only"] = json!({"function": "0x1", "data": "0x2"})),
         "bad-type",
-        "functions[1].jump_only",
+        "functions[2].jump_only",
     );
     refused(
-        &broken(|d| d["functions"][1]["jump_only"] = json!({"global": "0x1"})),
+        &broken(|d| d["functions"][2]["jump_only"] = json!({"global": "0x1"})),
         "unknown-key",
         "jump_only.global",
     );
     refused(
-        &broken(|d| d["functions"][1]["jump_only"] = json!({"function": 4096})),
+        &broken(|d| d["functions"][2]["jump_only"] = json!({"function": 4096})),
         "bad-type",
         "jump_only.function",
     );
     refused(
         &broken(|d| {
-            d["functions"][1]["jump_only"] = json!({"export": {"nids": [], "address": "0x1"}});
+            d["functions"][2]["jump_only"] = json!({"export": {"nids": [], "address": "0x1"}});
         }),
         "empty-array",
         "jump_only.export.nids",
     );
     refused(
-        &broken(|d| d["functions"][2]["jump_only"]["import"]["slot"] = json!("0x10")),
+        &broken(|d| d["functions"][3]["jump_only"]["import"]["slot"] = json!("0x10")),
         "unknown-key",
         "import.slot",
     );
 }
 
-#[test]
-fn a_function_the_same_as_itself_is_refused() {
-    refused(
-        &broken(|d| same(d, 0)["at"] = json!("0x6360")),
-        "bad-value",
-        "same[0]",
-    );
-    // The control: the same address in another image is another function.
-    let elsewhere = broken(|d| same(d, 1)["at"] = json!("0x6360"));
-    assert_eq!(check_identity(&elsewhere), Vec::<Fault>::new());
-}
-
+/// A level is written below identical only, with what keeps the function there, and only for a
+/// function of a class; at same-references no import or export differs, at same-instructions one
+/// does. The controls: the valid records' levels, and an export of other NIDs at
+/// same-instructions.
 #[test]
 fn a_level_and_its_differences_that_disagree_are_refused() {
-    refused(
-        &broken(|d| same(d, 0)["level"] = json!("similar")),
+    let r = |doc: &Value, code: &str, at: &str| {
+        let faults = check_identity(doc);
+        assert!(
+            faults.iter().any(|f| f.code == code && f.at.contains(at)),
+            "expected {code} at {at}, got {faults:#?}"
+        );
+    };
+    r(
+        &other_broken(|d| below(d)["level"] = json!("similar")),
         "bad-value",
-        "same[0].level",
+        "functions[0].level",
     );
-    // identical differs nowhere.
-    refused(
-        &broken(|d| same(d, 0)["differs"] = same(&mut valid(), 1)["differs"].clone()),
-        "contradiction",
-        "same[0].differs",
+    // Identical is never written: it is what no level says.
+    r(
+        &other_broken(|d| below(d)["level"] = json!("identical")),
+        "bad-value",
+        "functions[0].level",
+    );
+    // A level outside a class.
+    r(
+        &broken(|d| d["functions"][2]["level"] = json!("same-references")),
+        "unknown-key",
+        "functions[2].level",
     );
     // Below identical, what keeps it there is listed.
-    refused(
-        &broken(|d| same(d, 1)["differs"] = json!([])),
-        "contradiction",
-        "same[1].differs",
+    r(
+        &other_broken(|d| {
+            below(d).as_object_mut().unwrap().remove("differs");
+        }),
+        "missing-key",
+        "functions[0].differs",
     );
-    refused(
-        &broken(|d| same(d, 2)["differs"] = json!([])),
-        "contradiction",
-        "same[2].differs",
+    r(
+        &other_broken(|d| below(d)["differs"] = json!([])),
+        "empty-array",
+        "functions[0].differs",
+    );
+    // Differences without a level.
+    r(
+        &broken(|d| {
+            d["functions"][1]["differs"] =
+                identity_record::other()["functions"][0]["differs"].clone()
+        }),
+        "unknown-key",
+        "functions[1].differs",
     );
     // same-references: no import or export differs.
-    refused(
-        &broken(|d| {
-            same(d, 1)["differs"][1]["here"] = json!({"import": {"nid": "EEEEEEEEEEE"}});
+    r(
+        &other_broken(|d| {
+            below(d)["differs"][1]["here"] = json!({"import": {"nid": "EEEEEEEEEEE"}});
         }),
         "contradiction",
-        "same[1].differs",
+        "functions[0].differs",
     );
     // same-instructions: an import or an export differs.
-    refused(
-        &broken(|d| {
-            same(d, 2)["differs"] = json!([{"offset": "0x20", "here": {"data": "0x1"},
-                                            "there": {"data": "0x2"}}]);
-        }),
-        "contradiction",
-        "same[2].differs",
-    );
+    let mut third = identity_record::third();
+    third["functions"][0]["differs"] = json!([{"offset": "0x20", "here": {"data": "0x1"},
+                                               "there": {"data": "0x2"}}]);
+    r(&third, "contradiction", "functions[0].differs");
     // The control: an export of other NIDs differs at same-instructions.
-    let export = broken(|d| {
-        same(d, 2)["differs"] = json!([{"offset": "0x20",
-            "here": {"export": {"nids": ["AAAAAAAAAAA"], "address": "0x10"}},
-            "there": {"export": {"nids": ["CCCCCCCCCCC"], "address": "0x10"}}}]);
-    });
+    let mut export = identity_record::third();
+    export["functions"][0]["differs"] = json!([{"offset": "0x20",
+        "here": {"export": {"nids": ["AAAAAAAAAAA"], "address": "0x10"}},
+        "there": {"export": {"nids": ["CCCCCCCCCCC"], "address": "0x10"}}}]);
     assert_eq!(check_identity(&export), Vec::<Fault>::new());
 }
 
@@ -347,69 +336,34 @@ fn a_level_and_its_differences_that_disagree_are_refused() {
 /// The control: the valid record's imports of two NIDs.
 #[test]
 fn a_difference_that_names_the_same_is_refused() {
-    refused(
-        &broken(|d| {
-            same(d, 2)["differs"][0]["there"] = same(&mut valid(), 2)["differs"][0]["here"].clone();
-        }),
-        "contradiction",
-        "same[2].differs[0]",
-    );
-    refused(
-        &broken(|d| {
-            same(d, 2)["differs"] = json!([{"offset": "0x20",
-                "here": {"export": {"nids": ["AAAAAAAAAAA"], "address": "0x10"}},
-                "there": {"export": {"nids": ["AAAAAAAAAAA"], "address": "0x80"}}}]);
-        }),
-        "contradiction",
-        "same[2].differs[0]",
+    let mut same = identity_record::third();
+    same["functions"][0]["differs"][0]["there"] =
+        same["functions"][0]["differs"][0]["here"].clone();
+    assert!(
+        check_identity(&same)
+            .iter()
+            .any(|f| f.code == "contradiction" && f.at.contains("functions[0].differs[0]")),
+        "{:#?}",
+        check_identity(&same)
     );
     // An import of the same NID from another library is another import.
-    let other_library = broken(|d| {
-        same(d, 2)["differs"][0]["there"] =
-            json!({"import": {"nid": "EEEEEEEEEEE", "library": "libSceLibcInternal"}});
-    });
+    let mut other_library = identity_record::third();
+    other_library["functions"][0]["differs"][0]["there"] =
+        json!({"import": {"nid": "FFFFFFFFFFF", "library": "libSceLibcInternal"}});
     assert_eq!(check_identity(&other_library), Vec::<Fault>::new());
 }
 
 #[test]
 fn an_offset_outside_the_function_is_refused() {
-    refused(
-        &broken(|d| same(d, 2)["differs"][0]["offset"] = json!("0x1e8")),
-        "bad-value",
-        "same[2].differs[0].offset",
-    );
+    let mut outside = identity_record::third();
+    outside["functions"][0]["differs"][0]["offset"] = json!("0x1e8");
+    assert!(check_identity(&outside)
+        .iter()
+        .any(|f| f.code == "bad-value" && f.at.contains("differs[0].offset")));
     // The control: the last byte.
-    let last = broken(|d| same(d, 2)["differs"][0]["offset"] = json!("0x1e7"));
+    let mut last = identity_record::third();
+    last["functions"][0]["differs"][0]["offset"] = json!("0x1e7");
     assert_eq!(check_identity(&last), Vec::<Fault>::new());
-}
-
-/// `classes` is how many distinct NID sets `same` names, by NID alone. The control: the valid
-/// record's two (an unexported member names none).
-#[test]
-fn classes_that_disagree_with_same_are_refused() {
-    refused(
-        &broken(|d| d["functions"][0]["classes"] = json!(1)),
-        "contradiction",
-        "functions[0].classes",
-    );
-    refused(
-        &broken(|d| {
-            d["functions"][0].as_object_mut().unwrap().remove("classes");
-        }),
-        "missing-key",
-        "functions[0].classes",
-    );
-    refused(
-        &broken(|d| d["functions"][1]["classes"] = json!(0)),
-        "unknown-key",
-        "functions[1].classes",
-    );
-    // One name of two libraries is one class.
-    let one = broken(|d| {
-        same(d, 2)["nids"] = json!([{"nid": "AAAAAAAAAAA", "library": "libSceThird"}]);
-        d["functions"][0]["classes"] = json!(1);
-    });
-    assert_eq!(check_identity(&one), Vec::<Fault>::new());
 }
 
 #[test]
@@ -451,5 +405,339 @@ fn counts_that_disagree_are_refused() {
         &broken(|d| d["counts"]["invalid"] = json!(-1)),
         "bad-value",
         "counts.invalid",
+    );
+}
+
+// --- the class file ---------------------------------------------------------------------------
+
+/// The class record is refused for `code` at a path holding `at`.
+#[track_caller]
+fn class_refused(edit: impl FnOnce(&mut Value), code: &str, at: &str) {
+    let mut doc = classes();
+    edit(&mut doc);
+    let faults = check_classes(&doc);
+    assert!(
+        faults.iter().any(|f| f.code == code && f.at.contains(at)),
+        "expected {code} at {at}, got {faults:#?}"
+    );
+}
+
+fn class0(doc: &mut Value) -> &mut Value {
+    &mut doc["classes"][0]
+}
+
+#[test]
+fn a_valid_class_record_has_no_fault() {
+    assert_eq!(check_classes(&classes()), Vec::<Fault>::new());
+    // A platform with no class is valid.
+    let mut none = classes();
+    none["classes"] = json!([]);
+    none["counts"] = json!({"images": 3, "classes": 0, "members": 0});
+    assert_eq!(check_classes(&none), Vec::<Fault>::new());
+}
+
+#[test]
+fn a_class_record_of_another_shape_is_refused() {
+    class_refused(|d| class0(d)["score"] = json!(1), "unknown-key", "score");
+    class_refused(
+        |d| class0(d)["first"]["library"] = json!("libSceTiny"),
+        "unknown-key",
+        "first.library",
+    );
+    class_refused(
+        |d| class0(d)["identical"] = json!([]),
+        "empty-array",
+        "identical",
+    );
+    class_refused(
+        |d| class0(d)["first"]["nids"] = json!([{"nid": "AAAAAAAAAAA", "library": "libSceTiny"}]),
+        "bad-type",
+        "first.nids[0]",
+    );
+    class_refused(|d| d["platform"] = json!("ps3"), "bad-value", "platform");
+    class_refused(
+        |d| {
+            class0(d)["first"]["image"] =
+                json!("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210")
+        },
+        "fingerprint",
+        "first.image",
+    );
+}
+
+/// The first member is the known function: an export, the first of the class's exports by image
+/// and address. The control: an unexported member before it (libSceOther sorts before
+/// libSceTiny) is allowed.
+#[test]
+fn a_first_member_that_is_no_export_or_not_first_is_refused() {
+    class_refused(
+        |d| {
+            class0(d)["first"].as_object_mut().unwrap().remove("nids");
+        },
+        "bad-value",
+        "first",
+    );
+    class_refused(
+        |d| class0(d)["same-instructions"][0]["image"] = json!("libSceAlpha.sprx"),
+        "bad-order",
+        "same-instructions[0]",
+    );
+    assert_eq!(check_classes(&classes()), Vec::<Fault>::new());
+}
+
+#[test]
+fn classes_and_members_out_of_order_are_refused() {
+    class_refused(|d| class0(d)["id"] = json!(1), "bad-value", "classes[0].id");
+    class_refused(
+        |d| {
+            let second = d["classes"][0].clone();
+            let mut first = second.clone();
+            first["first"]["image"] = json!("libSceZeta.sprx");
+            d["classes"] = json!([first, second]);
+            d["classes"][1]["id"] = json!(1);
+            d["counts"]["classes"] = json!(2);
+            d["counts"]["members"] = json!(8);
+        },
+        "bad-order",
+        "classes[1]",
+    );
+    class_refused(
+        |d| {
+            class0(d)["identical"] = json!([{"image": "libSceTiny.sprx", "at": "0x6360"},
+                                            {"image": "libSceOther.sprx", "at": "0x6360"}]);
+            d["counts"]["members"] = json!(5);
+        },
+        "bad-order",
+        "identical[1]",
+    );
+    class_refused(
+        |d| {
+            class0(d)["identical"] = json!([{"image": "libSceOther.sprx", "at": "0x2000"}]);
+        },
+        "contradiction",
+        "same-references[0]",
+    );
+    class_refused(
+        |d| class0(d)["first"]["nids"] = json!(["ZZZZZZZZZZZ", "AAAAAAAAAAA"]),
+        "bad-order",
+        "first.nids",
+    );
+}
+
+#[test]
+fn a_class_of_one_member_and_counts_that_disagree_are_refused() {
+    class_refused(
+        |d| {
+            let c = class0(d).as_object_mut().unwrap();
+            for k in ["identical", "same-references", "same-instructions"] {
+                c.remove(k);
+            }
+            c.insert("nid_sets".into(), json!(1));
+            d["counts"]["members"] = json!(1);
+        },
+        "bad-value",
+        "classes[0]",
+    );
+    class_refused(
+        |d| class0(d)["nid_sets"] = json!(1),
+        "contradiction",
+        "nid_sets",
+    );
+    class_refused(
+        |d| d["counts"]["members"] = json!(3),
+        "contradiction",
+        "counts.members",
+    );
+    class_refused(
+        |d| d["counts"]["classes"] = json!(2),
+        "contradiction",
+        "counts.classes",
+    );
+    // One NID set exported twice is one.
+    let mut one = classes();
+    one["classes"][0]["same-instructions"][0]["nids"] = json!(["AAAAAAAAAAA"]);
+    one["classes"][0]["nid_sets"] = json!(1);
+    assert_eq!(check_classes(&one), Vec::<Fault>::new());
+}
+
+// --- the files held to one another --------------------------------------------------------------
+
+/// The platform's files, edited, are refused for `code` at a path holding `at`.
+#[track_caller]
+fn files_refused(
+    edit_classes: impl FnOnce(&mut Value),
+    edit_files: impl FnOnce(&mut Vec<(String, Value)>),
+    code: &str,
+    at: &str,
+) {
+    let mut c = classes_doc(classes());
+    edit_classes(&mut c);
+    let mut f = files();
+    edit_files(&mut f);
+    let faults = check_identity_files(&c, &f);
+    assert!(
+        faults.iter().any(|x| x.code == code && x.at.contains(at)),
+        "expected {code} at {at}, got {faults:#?}"
+    );
+}
+
+/// The image file of `image` among `files`.
+fn file_of<'f>(files: &'f mut [(String, Value)], image: &str) -> &'f mut Value {
+    &mut files
+        .iter_mut()
+        .find(|(_, d)| d["image"] == image)
+        .expect("a file of the image")
+        .1["identity"]
+}
+
+#[test]
+fn a_platforms_valid_files_have_no_fault() {
+    assert_eq!(
+        check_identity_files(&classes_doc(classes()), &files()),
+        Vec::<Fault>::new()
+    );
+    // Two libraries measured from one image, each with its file of the same record.
+    let mut twice = files();
+    let mut copy = twice[0].clone();
+    copy.0 = "libSceTinyToo/identity.json".into();
+    twice.push(copy);
+    assert_eq!(
+        check_identity_files(&classes_doc(classes()), &twice),
+        Vec::<Fault>::new()
+    );
+}
+
+#[test]
+fn a_class_a_function_names_and_the_class_file_does_not_hold_it_is_refused() {
+    files_refused(
+        |_| {},
+        |f| file_of(f, "libSceOther.sprx")["functions"][0]["class"] = json!(7),
+        "contradiction",
+        "function 0x2000",
+    );
+    // The class does not hold this function.
+    files_refused(
+        |_| {},
+        |f| {
+            let r = file_of(f, "libSceTiny.sprx");
+            r["functions"][2]["class"] = json!(0);
+            r["functions"][2]["end"] = json!("0x13d70");
+            r["functions"][2]["instructions"] = json!(40);
+        },
+        "contradiction",
+        "function 0x13c70",
+    );
+}
+
+#[test]
+fn a_level_the_class_does_not_say_is_refused() {
+    // The file says same-instructions, the class same-references.
+    files_refused(
+        |_| {},
+        |f| {
+            let r = file_of(f, "libSceOther.sprx");
+            r["functions"][0]["level"] = json!("same-instructions");
+            r["functions"][0]["differs"][0]["here"] = json!({"import": {"nid": "QQQQQQQQQQQ"}});
+        },
+        "contradiction",
+        "function 0x2000",
+    );
+    // The class's first member, with a level.
+    files_refused(
+        |_| {},
+        |f| {
+            let r = file_of(f, "libSceTiny.sprx");
+            r["functions"][0]["level"] = json!("same-references");
+            r["functions"][0]["differs"] =
+                json!([{"offset": "0x10", "here": {"data": "0x1"}, "there": {"data": "0x2"}}]);
+        },
+        "contradiction",
+        "function 0x6150",
+    );
+    // The class says identical; the file a level below.
+    files_refused(
+        |c| {
+            let class = &mut c["identity"]["classes"][0];
+            let member = class["same-references"][0].clone();
+            class["identical"].as_array_mut().unwrap().insert(0, member);
+            class.as_object_mut().unwrap().remove("same-references");
+        },
+        |_| {},
+        "contradiction",
+        "libSceOther.sprx 0x2000",
+    );
+}
+
+#[test]
+fn a_member_its_image_does_not_list_is_refused() {
+    files_refused(
+        |_| {},
+        |f| f.retain(|(_, d)| d["image"] != "libSceUpper.sprx"),
+        "contradiction",
+        "libSceUpper.sprx 0x3000",
+    );
+    files_refused(
+        |_| {},
+        |f| {
+            let r = file_of(f, "libSceTiny.sprx");
+            r["functions"].as_array_mut().unwrap().remove(1);
+            r["counts"]["listed"] = json!(3);
+        },
+        "contradiction",
+        "libSceTiny.sprx 0x6360",
+    );
+    // Exported under other NIDs than the class says.
+    files_refused(
+        |_| {},
+        |f| file_of(f, "libSceUpper.sprx")["functions"][0]["exported"] = json!(["KKKKKKKKKKK"]),
+        "contradiction",
+        "libSceUpper.sprx 0x3000",
+    );
+    // A member of two classes.
+    files_refused(
+        |c| {
+            let mut second = c["identity"]["classes"][0].clone();
+            second["id"] = json!(1);
+            second["first"]["image"] = json!("libSceZeta.sprx");
+            c["identity"]["classes"]
+                .as_array_mut()
+                .unwrap()
+                .push(second);
+        },
+        |_| {},
+        "contradiction",
+        "class 1",
+    );
+}
+
+#[test]
+fn two_files_of_one_image_that_disagree_are_refused() {
+    files_refused(
+        |_| {},
+        |f| {
+            let mut copy = f[0].clone();
+            copy.0 = "libSceTinyToo/identity.json".into();
+            copy.1["identity"]["task"] = json!("ATL-0");
+            f.push(copy);
+        },
+        "contradiction",
+        "libSceTinyToo/identity.json",
+    );
+}
+
+/// A broken file is refused through the set too, said where it is.
+#[test]
+fn a_files_own_fault_is_said_where_it_is() {
+    files_refused(
+        |_| {},
+        |f| file_of(f, "libSceOther.sprx")["functions"][0]["level"] = json!("similar"),
+        "bad-value",
+        "images/libSceOther.sprx/identity.json",
+    );
+    files_refused(
+        |c| c["identity"]["classes"][0]["nid_sets"] = json!(5),
+        |_| {},
+        "contradiction",
+        "classes",
     );
 }

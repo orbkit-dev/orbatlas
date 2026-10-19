@@ -548,7 +548,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4bd11c856eef1f6b35bde38712cb1b3b4bae24fc9fa81e5782fb286032eb7dc4: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -849,7 +849,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4bd11c856eef1f6b35bde38712cb1b3b4bae24fc9fa81e5782fb286032eb7dc4: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1082,7 +1082,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4bd11c856eef1f6b35bde38712cb1b3b4bae24fc9fa81e5782fb286032eb7dc4: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1305,7 +1305,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 4bd11c856eef1f6b35bde38712cb1b3b4bae24fc9fa81e5782fb286032eb7dc4: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
             ],
             "actions": [
               {
@@ -1471,17 +1471,23 @@
               "measure: measured/ps4/images/libSceTinyOuter.sprx/kernel.json",
               "measure: measured/ps4/images/libSceTinyUnmeasured.sprx/kernel.json",
               "note: system_ex/common_ex/lib/Sce.Vsh.dll.sprx of ps4/firmware/11.00 is no Sony image (no PT_DYNAMIC; not a Sony image); it has no kernel record",
-              "measured: 11 file(s) written, 6 kept as they were"
+              "note: identity: ps4/firmware/11.00: Sce.Vsh.dll.sprx is no Sony image (no PT_DYNAMIC; not a Sony image)",
+              "measure: measured/ps4/identity/classes.json",
+              "measure: measured/ps4/images/libSceTinyOuter.sprx/identity.json",
+              "measure: measured/ps4/images/libSceTinyUnmeasured.sprx/identity.json",
+              "measure: measured/ps4/libSceTiny/identity.json",
+              "measure: measured/ps4/libSceTinyCaller/identity.json",
+              "measured: 16 file(s) written, 6 kept as they were"
             ],
             "done": 15,
             "total": 15,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 15 file(s), made with measuring digest 4bd11c856eef1f6b35bde38712cb1b3b4bae24fc9fa81e5782fb286032eb7dc4"
+              "message": "measured/ regenerated: 15 file(s), made with measuring digest 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 15 file(s), made with measuring digest 4bd11c856eef1f6b35bde38712cb1b3b4bae24fc9fa81e5782fb286032eb7dc4"
+            "Ok": "measured/ regenerated: 15 file(s), made with measuring digest 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec"
           },
           "project": {
             "root": "tiny-stale",

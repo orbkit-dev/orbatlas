@@ -82,10 +82,14 @@ measured/<platform>/firmware/<fw>/<library>/<kind>.json      another firmware
 measured/<platform>/callers/<corpus>/<library>/<kind>.json   a caller corpus beyond the system modules
 measured/<platform>/hardware/<library>.json                  a console's runs (PS4's; unchanged)
 measured/<platform>/images/<image>/kernel.json               an image no library's kernel record is of
+measured/<platform>/<library>/identity.json                  the same code across images (decision-31)
+measured/<platform>/images/<image>/identity.json             the same, of an image no library reads
+measured/<platform>/identity/classes.json                    the classes of the same code, each once
 ```
 
-`images/` holds no library ([below](#the-images-no-library-reads)): a directory of it has no
-`core.json`, so no reader of libraries lists it.
+`images/` and `identity/` hold no library ([below](#the-images-no-library-reads),
+[and](#the-same-code-across-images)): a directory of them has no `core.json`, so no reader of
+libraries lists it.
 
 A library's kinds (atlas-format's `layout::LIBRARY_KINDS`), each file named after its kind:
 
@@ -120,7 +124,7 @@ validator, the checker, the generator, the site, the app, the CLI and the tests 
 every fact is made by (atlas-probe and atlas-image, the ingest that loops over the exports, the
 format the files are written in), and a group per part only some kinds come from: `sweep` (the
 caller sweep), `walk` (atlas-probe's reading of the values a result takes), `callers`, `gates`,
-`core`, `globals`, `kernel`, `structures`, `values` and `corpus`. Each kind (`KINDS`) is made from the groups it
+`core`, `globals`, `kernel`, `structures`, `values`, `corpus` and `identity`. Each kind (`KINDS`) is made from the groups it
 lists, and a corpus's kinds also read the callee's `core` and `gates` files:
 
 | kind | made from | reads |
@@ -134,6 +138,11 @@ lists, and a corpus's kinds also read the callee's `core` and `gates` files:
 | `callers/core` | base, sweep, callers, gates, core, corpus | core, gates |
 | `callers/structures` | base, sweep, callers, gates, core, structures, corpus | core, gates |
 | `callers/values` | base, sweep, walk, callers, gates, values, corpus | core, gates |
+| `identity` | base, walk, kernel, identity | |
+
+The identity kind lists `walk` and `kernel` because a body's one jump is read by the walk's flow
+(atlas-probe's `values/form`) and its strings by atlas-image's one reader of them (`strings`, the
+kernel group's): an edit of either moves the identity kind's digest too.
 
 A kind's digest is that of its groups and of the kinds it reads, so a file is never kept when
 anything it is made from changed, and a change to one group's code moves only the digests of the
@@ -432,41 +441,72 @@ alone. Over the measured images, `int 41h` and `int 44h` occur on PS4 11.00 (379
 
 ## The same code across images
 
-decision-31. The `identity` kind records which functions of the platform's firmware have the same
-body: relations between functions, never a fingerprint (no body's digest is written). Its model
-and validator are atlas-format's `identity` and `validate::check_identity`; no code writes it yet,
-and it is not yet one of `layout::LIBRARY_KINDS` (ATL-100.5 adds it and `measure --all`), so a
-library's directory reads the same with or without it.
+decision-31 (layout (e), ATL-100.5). The `identity` kind records which functions of the platform's
+firmware have the same instructions: relations between functions, never a fingerprint (no body's
+digest is written). Its model and validator are atlas-format's `identity` and
+`validate::check_identity`, `check_classes` and `check_identity_files`; atlas-measure's
+`identity::file::platform` makes a platform's files, and `measure --all` writes them
+([below](#--all-measured-regenerated)). It is not one of `layout::LIBRARY_KINDS`: a library's
+directory reads the same with or without its `identity.json`.
 
 ```text
-measured/<platform>/<library>/identity.json          a library's image
+measured/<platform>/identity/classes.json            every class of the same code, each once
+measured/<platform>/<library>/identity.json          a library's image (its kernel.json's)
 measured/<platform>/images/<image>/identity.json     an image no library reads (decision-28)
 ```
 
-The file is a kind's file as the library writer writes it (`schema` `orbatlas/2`, `kind`
-`identity`, `library`, `digest`, `methods`); an image's names its `image` in place of `library`
-and its `schema` is `orbatlas-image/2`. It reads back, through the library loader, into
-`{schema: "orbatlas-identity/1", library | image, identity}`. The record:
+Every image of the platform's reference firmware in the store is read, each under its directory's
+name (decision-28 point 1, one each); an image laid out for the other platform and a file that is
+no Sony image are noted and read into no class. Each file is a kind's file as the library writer
+writes it (`schema` `orbatlas/2`, `kind` `identity`, `digest`, `methods`), naming its `library`; an
+image's names its `image` and its `schema` is `orbatlas-image/2`; the class file names its
+`platform`. An image's and a library's file read back, through the library loader, into
+`{schema: "orbatlas-identity/1", library | image, identity}`; the class file into
+`{schema: "orbatlas-identity-classes/1", platform, identity}`.
+
+**A class** is the functions of one masked shape (the same instructions), at or above the floor,
+two or more of them, one an export. The class file:
 
 ```json
 "identity": {
-  "image": "libSceTiny.sprx", "sha256": "…", "method": "…", "assumes": "…", "task": "ATL-…",
+  "platform": "ps4", "firmware": "11.00", "method": "…", "assumes": "…", "task": "ATL-100.5",
+  "counts": {"images": 3, "classes": 1, "members": 4},
+  "classes": [
+    {"id": 0,
+     "first": {"image": "libSceTiny.sprx", "at": "0x6150", "nids": ["AAAAAAAAAAA"]},
+     "identical": [{"image": "libSceTiny.sprx", "at": "0x6360"}],
+     "same-references": [{"image": "libSceOther.sprx", "at": "0x2000"}],
+     "same-instructions": [{"image": "libSceUpper.sprx", "at": "0x3000", "nids": ["CCCCCCCCCCC"]}],
+     "nid_sets": 2}
+  ]
+}
+```
+
+- **`first`** is the export that comes first by image and address among the class's exports: the
+  known function the others are of. Every other member is listed once, at its level **against the
+  first**, each level's members by image and address, a level with none not written. `nids` are the
+  NIDs exported at a member, sorted, not written for an unexported one.
+- The classes ascend by their first member, and a class's **`id`** is its place among them.
+- **`nid_sets`** is how many distinct NID sets the members are exported under: more than one is an
+  ambiguous match, said so, never chosen between.
+- `counts`: the images read, the classes, and their members (the first ones with them).
+
+**An image's file** (a library's the same, naming its `library`):
+
+```json
+"identity": {
+  "image": "libSceOther.sprx", "sha256": "…", "method": "…", "assumes": "…", "task": "ATL-100.5",
   "counts": {"functions": 10, "read": 9, "invalid": 1, "short": 4,
              "short_by_length": {"0-7": 2, "8-15": 1, "16-31": 1, "32-63": 0, "64-127": 0,
                                  "128-255": 0, "256-1023": 0, "1024-": 0},
              "no_extent_exports": 0, "listed": 2},
   "functions": [
-    {"start": "0x6360", "end": "0x6548", "instructions": 131, "exported": [],
-     "same": [
-       {"image": "libSceTiny.sprx", "at": "0x6150",
-        "nids": [{"nid": "AAAAAAAAAAA", "library": "libSceTiny"}],
-        "level": "identical", "differs": []},
-       {"image": "libSceOther.sprx", "at": "0x2000", "nids": [], "level": "same-references",
-        "differs": [{"offset": "0x5c", "here": {"function": "0x7000"},
-                     "there": {"function": "0x7100"}}]}],
-     "classes": 1},
+    {"start": "0x2000", "end": "0x21e8", "instructions": 131, "exported": [], "class": 0,
+     "level": "same-references",
+     "differs": [{"offset": "0x5c", "here": {"function": "0x7000"},
+                  "there": {"function": "0x7100"}}]},
     {"start": "0x13c70", "end": "0x13c75", "instructions": 1, "exported": ["BBBBBBBBBBB"],
-     "jump_only": {"function": "0x31b40"}, "same": []}
+     "jump_only": {"function": "0x31b40"}}
   ]
 }
 ```
@@ -474,29 +514,47 @@ and its `schema` is `orbatlas-image/2`. It reads back, through the library loade
 - **`counts`**: `functions` is every `.eh_frame` extent but the PLT, `read` those decoded whole and
   `invalid` those that hit an invalid instruction (`read + invalid = functions`); `short` those read
   under the floor, 16 bytes and 4 instructions (`identity::MIN_BYTES`, `MIN_INSTRUCTIONS`), counted
-  by length in every bucket of `short_by_length`, never matched; `no_extent_exports` the function
-  exports `.eh_frame` gives no extent; `listed` the length of `functions`.
-- **`functions`** ascend by `start`, each once. A function is listed when it has a `same` member or
-  is one jump (`jump_only`, whatever its length); one with neither is not. `exported` are the NIDs
-  its image exports at its start, sorted.
+  by length in every bucket of `short_by_length`, never in a class; `no_extent_exports` the
+  function exports `.eh_frame` gives no extent; `listed` the length of `functions`.
+- **`functions`** ascend by `start`, each once. A function is listed when it is in a class
+  (`class`, the class's id) or is one jump (`jump_only`, whatever its length); one with neither is
+  not. `exported` are the NIDs its image exports at its start, sorted.
+- **`level`** and **`differs`** are written only where the function is not identical to its
+  class's first member (and never for the first itself): `same-references` (every import and export
+  named the same), `differs` the positions not shown the same, none an import or an export;
+  `same-instructions`, `differs` naming at least one import or export that differs. A difference is
+  at an offset inside the function, ascending; `here` is this function's target, `there` the first
+  member's; its sides never name the same import or exports of the same NIDs. Differences between
+  two other members are not written: a reader derives them when it needs them.
 - **A target** (`jump_only`, a difference's `here` and `there`) is one of `{"import": {"nid",
   "library"?}}`, `{"export": {"nids", "address"}}` (an export of the same image, every NID at the
   address), `{"function": "0x…"}` (a start nothing exports), `{"string": "0x…"}` (a read-only
   string: compared by content in memory, only its address written) and `{"data": "0x…"}`. A jump
   goes to a function, an export or an import.
-- **`same`** lists the functions with the same instructions, ascending by level, then image (named
-  as decision-28 names an image's directory), then address; never the function itself. `nids` are
-  the NIDs exported at the member, sorted, empty for an unexported one. The levels:
-  `identical` (every reference names the same thing; a global of another image never does),
-  `differs` empty; `same-references` (every import and export named the same), `differs` the
-  positions not shown the same, none an import or an export; `same-instructions`, `differs` naming
-  at least one import or export that differs. A difference is at an offset inside the function,
-  ascending, and its sides never name the same import or exports of the same NIDs.
-- **`classes`**, written where `same` is not empty, is how many distinct NID sets `same` names (by
-  NID alone, an unexported member naming none): more than one is an ambiguous match, said so, never
-  chosen between.
+- **The levels**: `identical` when every outside reference names the same thing (the same address
+  in one image; across images the same import, an export of the same NIDs, a string of the same
+  text, an unexported function of one settled class; a global of another image never does);
+  `same-references`; `same-instructions`.
 - No value of 64 hex digits but `sha256` (and the envelope's `digest`): a planted fingerprint is
   refused.
+
+**The files of a platform are held to one another** (`validate::check_identity_files`, and
+`check_identity_root` over a root): every class a function names is in the class file and holds the
+function at the level it says (as its first member where it says none and is the first); every
+member of a class is listed by its own image's file at its address, in that class, at the level the
+class says, exported under the NIDs the class says; a member is in one class; two files of one
+image (two libraries measured from it) hold the same record.
+
+`atlas-cli identity [--measured <dir>] [--platform <p>]` lists the classes, a line each;
+`--library <name>` or `--image <dir>` a library's or an image's functions with their class, level
+and differences; `--class <id>` a class's members by level. It reads only, the files held to one
+another first.
+
+On the owner's store (2026-10-19): PS4 11.00, 413 images (a file each, 22 of them libraries'; 5,351
+classes of 35,919 members), 28.3 MB of image files and a 4.6 MB class file as written (13.6 MB and
+2.4 MB as compact JSON); PS5 7.00, 536 images (5,932 classes of 29,315 members), 25.7 MB and
+4.1 MB (12.3 MB and 2.1 MB compact). Made in about 2.4 s per platform (release, 12 threads), peak
+memory about 2.4 GB.
 
 ## SDK gates
 
@@ -584,6 +642,11 @@ every other platform `store.needs` names a firmware of, each from its own root (
 - PS4's `hardware/` and each `firmware/<fw>/hardware/`, from the project's hardware/ and
   external/ps4libdoc, exactly as `ingest-klog` writes them. The raw captures are checked by
   `ingest-klog --raw`, not here.
+- the platform's identity files ([above](#the-same-code-across-images)), from every image of the
+  reference firmware in the store: made together, since a class spans images, wherever one of them
+  (the class file, a library's, an image's beside its `kernel.json`) is stale or missing; then only
+  the files whose text changed are written. A library at another firmware has none. What is made is
+  held to the validator, the files to one another, before any is written.
 
 **Only what is stale is made again** (decision-26 §3): a file whose recorded `digest` is not the one
 this orbatlas makes its kind at, or that is missing. A library none of whose files (nor its

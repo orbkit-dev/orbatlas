@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use atlas_format::callers::Corpus;
 use atlas_format::hardware::Hardware;
 use atlas_format::measured::{self, Bounds, Ceiling, Floor, Measured};
-use atlas_format::{image_kernel, schema, validate};
+use atlas_format::{identity, image_kernel, schema, validate};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -33,6 +33,15 @@ fn reference() -> BTreeMap<String, Value> {
     for rel in image_kernel::every(&measured) {
         let doc = image_kernel::read(&measured.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
         out.insert(format!("measured/{rel}"), doc);
+    }
+    // decision-31: each platform's identity files, read back.
+    for platform in atlas_shared::platforms::PLATFORMS {
+        let root = atlas_format::layout::root(&measured, platform);
+        for rel in identity::every(&root) {
+            let doc = identity::read(&root.join(&rel))
+                .unwrap_or_else(|e| panic!("{platform}/{rel}: {e}"));
+            out.insert(format!("measured/{platform}/{rel}"), doc);
+        }
     }
     out
 }
@@ -80,6 +89,20 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
             schema::CALLERS => round_trip::<Corpus>(doc),
             schema::HARDWARE => round_trip::<Hardware>(doc),
             image_kernel::SCHEMA => round_trip::<image_kernel::ImageKernel>(doc),
+            // decision-31: the record of an identity file, in its document.
+            identity::SCHEMA | identity::CLASSES_SCHEMA => {
+                let record = &doc[identity::KIND];
+                let back = if schema == identity::SCHEMA {
+                    round_trip::<identity::Identity>(record)
+                } else {
+                    round_trip::<identity::ClassList>(record)
+                };
+                back.map(|r| {
+                    let mut d = doc.clone();
+                    d[identity::KIND] = r;
+                    d
+                })
+            }
             other => panic!("{path}: a schema no model reads: {other:?}"),
         };
         let back = back.unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -114,6 +137,10 @@ fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
         validate::check_corpus(doc)
     } else if named == image_kernel::SCHEMA {
         validate::check_image(doc)
+    } else if named == identity::SCHEMA {
+        validate::check_identity_file(doc)
+    } else if named == identity::CLASSES_SCHEMA {
+        validate::check_classes_file(doc)
     } else {
         validate::check_value(doc, true)
     }
@@ -125,6 +152,17 @@ fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
 fn every_reference_file_is_valid() {
     for (path, doc) in reference() {
         assert_eq!(faults(&path, &doc), Vec::new(), "{path}");
+    }
+    // decision-31: each platform's identity files held to one another (none at a HEAD from
+    // before the kind, which holds no file to hold).
+    let measured = atlas_testkit::reference::root().join("measured");
+    for platform in atlas_shared::platforms::PLATFORMS {
+        let root = atlas_format::layout::root(&measured, platform);
+        assert_eq!(
+            validate::check_identity_root(&root),
+            Vec::new(),
+            "{platform}"
+        );
     }
 }
 

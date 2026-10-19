@@ -460,13 +460,22 @@ fn measure_all_asked_to_stop_stops_between_files_and_writes_nothing_more() {
     let ran = all_into(&mut ctx, &to, &measured, false, &|| false, &mut io);
     assert_eq!(ran, Ran::Done(0));
     // A library's files, and the kernel.json of the caller's image, which no library is measured
-    // from (ATL-88 stage 2).
+    // from (ATL-88 stage 2), and the identity kind's files: the class file, the library's and the
+    // caller image's (decision-31).
     assert_eq!(
         atlas_format::image_kernel::every(&to),
         ["ps4/images/libSceTinyCaller.sprx"]
     );
     assert_eq!(
+        atlas_format::identity::every(&to.join("ps4")),
+        [
+            "identity/classes.json",
+            "images/libSceTinyCaller.sprx/identity.json",
+            "libSceTiny/identity.json"
+        ]
+    );
+    assert_eq!(
         tree(&to).len(),
-        atlas_format::layout::LIBRARY_KINDS.len() + 1
+        atlas_format::layout::LIBRARY_KINDS.len() + 1 + 3
     );
 }

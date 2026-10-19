@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Classes of the same code (ATL-100.4, decision-31): over the identity images (ATL-100.1) in both
-//! layouts, each known function's copy found at the level its references allow, the fixed point
-//! following the helpers, the floor counted, an ambiguous class said, and nothing depending on the
+//! Classes of the same code (ATL-100.4, decision-31; layout (e), ATL-100.5): over the identity
+//! images (ATL-100.1) in both layouts, each known function's copy found at the level its
+//! references allow, the fixed point following the helpers, the floor counted, an ambiguous class
+//! said, the classes written once with their first member an export, and nothing depending on the
 //! order of the images; and over bodies made here, the fixed point's bound. Each check with its
 //! control. Every value is invented.
 
@@ -13,25 +14,17 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use atlas_format::identity::{Address, Difference, Export, Function, Level, Same};
+use atlas_format::identity::{Address, Class, ClassCounts, ClassList, Difference, Function, Level};
 use atlas_image::sce::Platform;
 use atlas_measure::identity::{classes, Body, Classes, ImageCode, Reference, Target};
 use atlas_shared::nid;
 use support::{pair, Built, LAYOUTS};
 
-/// The `same` of the function `name` of `built`, the `index`th image of `classes`.
-fn same(classes: &Classes, index: usize, built: &Built, name: &str) -> Vec<Same> {
-    classes.same(index, built.at(name))
-}
-
-/// The one member of `same` at `at` of the image `image`.
-fn member<'s>(same: &'s [Same], image: &str, at: u64) -> &'s Same {
-    let found: Vec<&Same> = same
-        .iter()
-        .filter(|s| s.image == image && s.at == Address(at))
-        .collect();
-    assert_eq!(found.len(), 1, "{image} {at:#x} in {same:#?}");
-    found[0]
+/// The level of `b`'s function `name` (the 2nd image) against `a`'s (the 1st), and the references
+/// that keep it from the level above, each `here` b's target and `there` a's.
+fn level(c: &Classes, a: &Built, b: &Built, name: &str, of: &str) -> (Level, Vec<Difference>) {
+    c.level_of(1, b.at(name), 0, a.at(of))
+        .unwrap_or_else(|| panic!("{name} and {of} are not of one shape"))
 }
 
 fn listed(classes: &Classes, index: usize, at: u64) -> Option<Function> {
@@ -41,15 +34,20 @@ fn listed(classes: &Classes, index: usize, at: u64) -> Option<Function> {
         .find(|l| l.start == Address(at))
 }
 
-fn names(nids: &[Export]) -> Vec<String> {
-    nids.iter().map(|e| e.nid.clone()).collect()
+/// The class the function at `at` of the `index`th image is written in.
+fn class(c: &Classes, index: usize, at: u64) -> Class {
+    let id = c.class_of(index, at).expect("in a class");
+    c.class_list()
+        .into_iter()
+        .find(|k| k.id == id)
+        .expect("the class is written")
 }
 
 /// identity_b's copy of identity_mix, moved behind its padding and not exported, is identical to
-/// identity_a's export, which it names; and so are its copies of identity_measure (the same
-/// import), identity_greet (a string of the same text) and identity_via (the same export, by
-/// NID). The control: identity_via_other, calling another export, is the same instructions only,
-/// each differing call listed with both targets.
+/// identity_a's export, the first member of their class, which names it; and so are its copies of
+/// identity_measure (the same import), identity_greet (a string of the same text) and
+/// identity_via (the same export, by NID). The control: identity_via_other, calling another
+/// export, is the same instructions only, each differing call listed with both targets.
 #[test]
 fn a_static_copy_is_identical_across_images() {
     for (layout, ps5) in LAYOUTS {
@@ -62,18 +60,22 @@ fn a_static_copy_is_identical_across_images() {
             "identity_greet",
             "identity_via",
         ] {
-            let s = same(&c, 1, &b, name);
-            let m = member(&s, "identity_a.sprx", a.at(name));
-            assert_eq!(m.level, Level::Identical, "{layout} {name}: {m:?}");
-            assert_eq!(names(&m.nids), vec![nid(name)], "{layout} {name}");
-            assert!(m.differs.is_empty(), "{layout} {name}");
-            assert!(listed(&c, 1, b.at(name)).is_some(), "{layout} {name}");
+            let (l, differs) = level(&c, &a, &b, name, name);
+            assert_eq!(l, Level::Identical, "{layout} {name}: {differs:?}");
+            assert!(differs.is_empty(), "{layout} {name}");
+            let k = class(&c, 1, b.at(name));
+            assert_eq!(k.first.image, "identity_a.sprx", "{layout} {name}");
+            assert_eq!(k.first.at, Address(a.at(name)), "{layout} {name}");
+            assert_eq!(k.first.nids, vec![nid(name)], "{layout} {name}");
+            let l = listed(&c, 1, b.at(name)).expect("listed");
+            assert_eq!(l.class, Some(k.id), "{layout} {name}");
+            assert_eq!(l.level, None, "{layout} {name}: identical writes no level");
+            assert!(l.differs.is_empty(), "{layout} {name}");
         }
-        let s = same(&c, 1, &b, "identity_via_other");
-        let m = member(&s, "identity_a.sprx", a.at("identity_via"));
-        assert_eq!(m.level, Level::SameInstructions, "{layout}: {m:?}");
-        assert_eq!(m.differs.len(), 2, "{layout}: {m:?}");
-        for d in &m.differs {
+        let (l, differs) = level(&c, &a, &b, "identity_via_other", "identity_via");
+        assert_eq!(l, Level::SameInstructions, "{layout}: {differs:?}");
+        assert_eq!(differs.len(), 2, "{layout}: {differs:?}");
+        for d in &differs {
             assert_eq!(
                 d.here,
                 Target::Export {
@@ -103,24 +105,22 @@ fn an_import_named_differently_is_not_same_references() {
         let (a, b) = pair(ps5);
         let images = [a.code.clone(), b.code.clone()];
         let c = classes(&images);
-        let at = a.at("identity_measure");
-        let other = same(&c, 1, &b, "identity_measure_other");
-        let m = member(&other, "identity_a.sprx", at);
-        assert_eq!(m.level, Level::SameInstructions, "{layout}");
+        let (l, differs) = level(&c, &a, &b, "identity_measure_other", "identity_measure");
+        assert_eq!(l, Level::SameInstructions, "{layout}");
         assert!(
-            m.differs.iter().all(
+            differs.iter().all(
                 |d| matches!(&d.here, Target::Import { nid: n, .. } if *n == nid("identity_len"))
                     && matches!(&d.there, Target::Import { nid: n, .. } if *n == nid("strlen"))
             ),
-            "{layout}: {m:?}"
+            "{layout}: {differs:?}"
         );
-        assert_eq!(m.differs.len(), 2, "{layout}");
-        let same_import = same(&c, 1, &b, "identity_measure");
-        assert_eq!(
-            member(&same_import, "identity_a.sprx", at).level,
-            Level::Identical,
-            "{layout}"
-        );
+        assert_eq!(differs.len(), 2, "{layout}");
+        // As its file writes it: the level and the differences against the first member.
+        let f = listed(&c, 1, b.at("identity_measure_other")).expect("listed");
+        assert_eq!(f.level, Some(Level::SameInstructions), "{layout}");
+        assert_eq!(f.differs, differs, "{layout}");
+        let (l, _) = level(&c, &a, &b, "identity_measure", "identity_measure");
+        assert_eq!(l, Level::Identical, "{layout}");
     }
 }
 
@@ -133,22 +133,24 @@ fn a_global_keeps_it_from_identical_across_images() {
         let (a, b) = pair(ps5);
         let images = [a.code.clone(), b.code.clone()];
         let c = classes(&images);
-        let s = same(&c, 1, &b, "identity_count");
-        let m = member(&s, "identity_a.sprx", a.at("identity_count"));
-        assert_eq!(m.level, Level::SameReferences, "{layout}");
-        assert_eq!(m.differs.len(), 2, "{layout}: {m:?}");
+        let (l, differs) = level(&c, &a, &b, "identity_count", "identity_count");
+        assert_eq!(l, Level::SameReferences, "{layout}");
+        assert_eq!(differs.len(), 2, "{layout}: {differs:?}");
         assert!(
-            m.differs
+            differs
                 .iter()
                 .all(|d| matches!((&d.here, &d.there), (Target::Data(_), Target::Data(_)))),
-            "{layout}: {m:?}"
+            "{layout}: {differs:?}"
         );
-        let alias = same(&c, 0, &a, "identity_count_alias");
-        let m = member(&alias, "identity_a.sprx", a.at("identity_count"));
-        assert_eq!(m.level, Level::Identical, "{layout}: {m:?}");
-        // The alias is no export, and is listed as the same code as one.
+        let alias = c
+            .level_of(0, a.at("identity_count_alias"), 0, a.at("identity_count"))
+            .expect("one shape");
+        assert_eq!(alias.0, Level::Identical, "{layout}: {alias:?}");
+        // The alias is no export, and is listed in the export's class, identical to it.
         let l = listed(&c, 0, a.at("identity_count_alias")).expect("listed");
         assert!(l.exported.is_empty(), "{layout}");
+        assert_eq!(l.class, c.class_of(0, a.at("identity_count")), "{layout}");
+        assert_eq!(l.level, None, "{layout}");
     }
 }
 
@@ -161,15 +163,13 @@ fn a_string_is_compared_by_its_text() {
         let (a, b) = pair(ps5);
         let images = [a.code.clone(), b.code.clone()];
         let c = classes(&images);
-        let at = a.at("identity_greet");
-        let s = same(&c, 1, &b, "identity_greet_other");
-        let m = member(&s, "identity_a.sprx", at);
-        assert_eq!(m.level, Level::SameReferences, "{layout}");
+        let (l, differs) = level(&c, &a, &b, "identity_greet_other", "identity_greet");
+        assert_eq!(l, Level::SameReferences, "{layout}");
         assert!(
-            matches!(&m.differs[..], [Difference { here: h @ Target::String(_), there: t @ Target::String(_), .. }]
+            matches!(&differs[..], [Difference { here: h @ Target::String(_), there: t @ Target::String(_), .. }]
                 if b.body("identity_greet_other").text(h) == Some("identity says other")
                     && a.body("identity_greet").text(t) == Some("identity says hello")),
-            "{layout}: {m:?}"
+            "{layout}: {differs:?}"
         );
     }
 }
@@ -183,27 +183,23 @@ fn the_fixed_point_follows_helpers() {
         let (a, b) = pair(ps5);
         let images = [a.code.clone(), b.code.clone()];
         let c = classes(&images);
-        let at = a.at("identity_outer");
-        let s = same(&c, 1, &b, "identity_outer");
-        assert_eq!(
-            member(&s, "identity_a.sprx", at).level,
-            Level::Identical,
-            "{layout}"
-        );
-        let s = same(&c, 1, &b, "identity_outer_other");
-        let m = member(&s, "identity_a.sprx", at);
-        assert_eq!(m.level, Level::SameReferences, "{layout}: {m:?}");
+        let (l, _) = level(&c, &a, &b, "identity_outer", "identity_outer");
+        assert_eq!(l, Level::Identical, "{layout}");
+        let (l, differs) = level(&c, &a, &b, "identity_outer_other", "identity_outer");
+        assert_eq!(l, Level::SameReferences, "{layout}: {differs:?}");
         assert!(
-            m.differs.iter().all(|d| d.here
+            differs.iter().all(|d| d.here
                 == Target::Function(Address(b.at("identity_helper_other")))
                 && d.there == Target::Function(Address(a.at("identity_helper")))),
-            "{layout}: {m:?}"
+            "{layout}: {differs:?}"
         );
         // Within identity_b the two outer functions call two helpers: the same references.
-        let m = member(&s, "identity_b.sprx", b.at("identity_outer"));
-        assert_eq!(m.level, Level::SameReferences, "{layout}");
-        // A helper nothing exports, in no class with an export, is known to nobody.
-        assert!(!c.known(1, b.at("identity_helper")), "{layout}");
+        let within = c
+            .level_of(1, b.at("identity_outer_other"), 1, b.at("identity_outer"))
+            .expect("one shape");
+        assert_eq!(within.0, Level::SameReferences, "{layout}");
+        // A helper nothing exports, in no class with an export, is in no class written.
+        assert_eq!(c.class_of(1, b.at("identity_helper")), None, "{layout}");
         assert!(listed(&c, 1, b.at("identity_helper")).is_none(), "{layout}");
     }
 }
@@ -220,9 +216,10 @@ fn a_short_function_is_counted_not_listed() {
         for name in ["identity_zero", "identity_floor15", "identity_floor3"] {
             assert!(listed(&c, 1, b.at(name)).is_none(), "{layout} {name}");
             assert!(listed(&c, 0, a.at(name)).is_none(), "{layout} {name}");
+            assert_eq!(c.class_of(1, b.at(name)), None, "{layout} {name}");
         }
         let l = listed(&c, 1, b.at("identity_floor16")).expect("listed");
-        assert_eq!(l.same[0].level, Level::Identical, "{layout}");
+        assert!(l.class.is_some() && l.level.is_none(), "{layout}: {l:?}");
         let counts = c.counts(1).expect("an image");
         let short: u64 = counts.short_by_length.values().sum();
         assert_eq!(short, counts.short, "{layout}");
@@ -237,25 +234,22 @@ fn a_short_function_is_counted_not_listed() {
     }
 }
 
-/// identity_a exports one body under two names: identity_b's one copy names two NID sets, and so
-/// an ambiguous match (each export names its twin alone: atlas-format counts the NID sets of `same`,
-/// not the function's own). The control: identity_b's copy of identity_mix names one.
+/// identity_a exports one body under two names: its class names two NID sets, and so an
+/// ambiguous match, said where the class is written. The control: identity_mix's class names one.
 #[test]
 fn an_ambiguous_class_says_how_many() {
     for (layout, ps5) in LAYOUTS {
         let (a, b) = pair(ps5);
         let images = [a.code.clone(), b.code.clone()];
         let c = classes(&images);
-        let twin = listed(&c, 1, b.at("identity_twin")).expect("listed");
-        assert_eq!(twin.classes, Some(2), "{layout}: {twin:?}");
-        let one = listed(&c, 0, a.at("identity_twin_one")).expect("listed");
-        // Its own NIDs are not counted: its twin is the one other set its `same` names.
-        assert_eq!(one.classes, Some(1), "{layout}");
+        let twin = class(&c, 1, b.at("identity_twin"));
+        assert_eq!(twin.nid_sets, 2, "{layout}: {twin:?}");
         assert_eq!(
-            listed(&c, 1, b.at("identity_mix")).expect("listed").classes,
-            Some(1),
+            c.class_of(0, a.at("identity_twin_one")),
+            Some(twin.id),
             "{layout}"
         );
+        assert_eq!(class(&c, 1, b.at("identity_mix")).nid_sets, 1, "{layout}");
     }
 }
 
@@ -282,24 +276,97 @@ fn a_function_that_only_jumps_is_listed() {
     }
 }
 
-/// Every image's listing as image name → listing.
-fn by_name(images: &[ImageCode]) -> BTreeMap<String, Vec<Function>> {
-    let c = classes(images);
-    images
-        .iter()
-        .enumerate()
-        .map(|(i, img)| (img.name.clone(), c.listed(i)))
-        .collect()
+/// Every class is written once: its first member an export, first by image and address among the
+/// class's exports; every other member once, at its level against the first, which is the level
+/// its own image's listing says; the ids the classes' places. The control: a class with its first
+/// member made another export of it is no longer in atlas-format's order.
+#[test]
+fn every_class_is_written_once_against_its_first_member() {
+    for (layout, ps5) in LAYOUTS {
+        let (a, b) = pair(ps5);
+        let images = [a.code.clone(), b.code.clone()];
+        let c = classes(&images);
+        let list = c.class_list();
+        assert!(!list.is_empty(), "{layout}");
+        let index = |name: &str| images.iter().position(|i| i.name == name).unwrap();
+        for (i, k) in list.iter().enumerate() {
+            assert_eq!(k.id, i as u64, "{layout}");
+            assert!(!k.first.nids.is_empty(), "{layout}: {k:?}");
+            for (m, at) in k.members() {
+                let f = listed(&c, index(&m.image), m.at.0).expect("a member is listed");
+                assert_eq!(f.class, Some(k.id), "{layout}");
+                match at {
+                    None => assert_eq!(f.level, None, "{layout}: the first"),
+                    Some(Level::Identical) => assert_eq!(f.level, None, "{layout}"),
+                    Some(l) => assert_eq!(f.level, Some(l), "{layout}"),
+                }
+                if !m.nids.is_empty() {
+                    assert!(m.key() >= k.first.key(), "{layout}: {k:?}");
+                }
+            }
+        }
+        let mut record = ClassList {
+            platform: "ps4".into(),
+            firmware: "11.00".into(),
+            method: "m".into(),
+            assumes: "a".into(),
+            task: "ATL-100.5".into(),
+            counts: ClassCounts {
+                images: 2,
+                classes: 0,
+                members: 0,
+            },
+            classes: list.clone(),
+            rest: Default::default(),
+        };
+        record.sort();
+        assert_eq!(record.classes, list, "{layout}: in the file's order");
+        let value = record.to_value().unwrap();
+        assert_eq!(
+            atlas_format::validate::check_classes(&value),
+            Vec::new(),
+            "{layout}"
+        );
+        // The control: the twin's class, its first member swapped for its other export.
+        let mut swapped = record.clone();
+        let twin = c.class_of(0, a.at("identity_twin_one")).unwrap() as usize;
+        let k = &mut swapped.classes[twin];
+        let other = k
+            .identical
+            .iter()
+            .position(|m| !m.nids.is_empty())
+            .expect("the twin's other export");
+        std::mem::swap(&mut k.first, &mut k.identical[other]);
+        assert!(
+            !atlas_format::validate::check_classes(&swapped.to_value().unwrap()).is_empty(),
+            "{layout}"
+        );
+    }
 }
 
-/// The images given in two orders list the same (the order is the control).
+/// Every image's listing as image name → listing, and the classes.
+fn by_name(images: &[ImageCode]) -> (BTreeMap<String, Vec<Function>>, Vec<Class>) {
+    let c = classes(images);
+    (
+        images
+            .iter()
+            .enumerate()
+            .map(|(i, img)| (img.name.clone(), c.listed(i)))
+            .collect(),
+        c.class_list(),
+    )
+}
+
+/// The images given in two orders list the same and write the same classes (the order is the
+/// control).
 #[test]
 fn the_result_does_not_depend_on_image_order() {
     for (layout, ps5) in LAYOUTS {
         let (a, b) = pair(ps5);
         let ab = by_name(&[a.code.clone(), b.code.clone()]);
         let ba = by_name(&[b.code.clone(), a.code.clone()]);
-        assert!(ab.values().all(|l| !l.is_empty()), "{layout}");
+        assert!(ab.0.values().all(|l| !l.is_empty()), "{layout}");
+        assert!(!ab.1.is_empty(), "{layout}");
         assert_eq!(ab, ba, "{layout}");
     }
 }
@@ -312,10 +379,13 @@ fn two_platforms_are_not_classed_together() {
     let (_, b5) = pair(true);
     let mixed = [a4.code.clone(), b5.code.clone()];
     let c = classes(&mixed);
-    assert!(c.same(1, b5.at("identity_mix")).is_empty());
+    assert_eq!(c.class_of(1, b5.at("identity_mix")), None);
+    assert!(c
+        .level_of(1, b5.at("identity_mix"), 0, a4.at("identity_mix"))
+        .is_none());
     let one = [a4.code.clone(), b4.code.clone()];
     let c = classes(&one);
-    assert!(!c.same(1, b4.at("identity_mix")).is_empty());
+    assert!(c.class_of(1, b4.at("identity_mix")).is_some());
 }
 
 // --- the fixed point's bound, over bodies made here ---------------------------------------------
@@ -375,34 +445,33 @@ fn a_class_still_splitting_at_the_bound_is_never_identical() {
     let within = MAX_ROUNDS - 4;
     let short = [chain("one", within, 2), chain("two", within, 3)];
     let c = classes(&short);
-    let s = c.same(1, 0x1000);
-    assert_eq!(s.len(), 1);
-    assert_eq!(s[0].level, Level::SameReferences);
+    let (l, _) = c.level_of(1, 0x1000, 0, 0x1000).expect("one shape");
+    assert_eq!(l, Level::SameReferences);
     assert!(c.rounds() <= MAX_ROUNDS);
     let long = [
         chain("one", MAX_ROUNDS + 8, 2),
         chain("two", MAX_ROUNDS + 8, 3),
     ];
     let c = classes(&long);
-    let s = c.same(1, 0x1000);
-    assert_eq!(s.len(), 1);
-    assert_eq!(s[0].level, Level::SameReferences);
+    let (l, differs) = c.level_of(1, 0x1000, 0, 0x1000).expect("one shape");
+    assert_eq!(l, Level::SameReferences);
     assert!(
-        matches!(&s[0].differs[..], [d] if matches!((&d.here, &d.there), (Target::Function(_), Target::Function(_)))),
-        "{s:?}"
+        matches!(&differs[..], [d] if matches!((&d.here, &d.there), (Target::Function(_), Target::Function(_)))),
+        "{differs:?}"
     );
     assert!(c.rounds() > MAX_ROUNDS);
-    // Nothing below the top is known: their classes are not settled.
-    assert!(!c.known(1, 0x1040));
+    // The functions below the top, not settled, are never identical to their copies either.
+    let (l, _) = c.level_of(1, 0x1040, 0, 0x1040).expect("one shape");
+    assert_eq!(l, Level::SameReferences);
     let equal = [chain("one", within, 2), chain("two", within, 2)];
     let c = classes(&equal);
-    let s = c.same(1, 0x1000);
-    assert_eq!(s[0].level, Level::Identical);
+    let (l, _) = c.level_of(1, 0x1000, 0, 0x1000).expect("one shape");
+    assert_eq!(l, Level::Identical);
 }
 
 /// What the classes make of each image is the identity kind's model as atlas-format holds it: a
 /// record of each image's counts and listed functions passes its validator, in the order the file
-/// writes it. The control: the same record with one `classes` miscounted is refused.
+/// writes it. The control: the same record with one function's level removed is refused.
 #[test]
 fn what_the_classes_make_is_the_identity_model() {
     use atlas_format::identity::Identity;
@@ -417,7 +486,7 @@ fn what_the_classes_make_is_the_identity_model() {
                 sha256: "0".repeat(64),
                 method: "m".into(),
                 assumes: "a".into(),
-                task: "ATL-100.4".into(),
+                task: "ATL-100.5".into(),
                 counts: c.counts(i).expect("an image"),
                 functions: c.listed(i),
                 rest: Default::default(),
@@ -432,18 +501,20 @@ fn what_the_classes_make_is_the_identity_model() {
             let value = record.to_value().expect("serialises");
             let faults = check_identity(&value);
             assert!(faults.is_empty(), "{layout} {}: {faults:?}", image.name);
-            let mut broken = record.clone();
-            let f = broken
-                .functions
-                .iter_mut()
-                .find(|f| f.classes.is_some())
-                .expect("a function with copies");
-            f.classes = f.classes.map(|n| n + 1);
-            assert!(
-                !check_identity(&broken.to_value().expect("serialises")).is_empty(),
-                "{layout} {}",
-                image.name
-            );
+            if i == 1 {
+                let mut broken = record.clone();
+                let f = broken
+                    .functions
+                    .iter_mut()
+                    .find(|f| f.level.is_some())
+                    .expect("a function below identical");
+                f.level = None;
+                assert!(
+                    !check_identity(&broken.to_value().expect("serialises")).is_empty(),
+                    "{layout} {}",
+                    image.name
+                );
+            }
         }
     }
 }

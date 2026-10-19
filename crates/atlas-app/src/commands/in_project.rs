@@ -739,6 +739,30 @@ pub fn stale_files(measured: &Path) -> Vec<String> {
             out.push(file);
         }
     }
+    // decision-31: each platform's identity files, at the identity kind's digest, and each that
+    // its root's libraries and images call for there: a library's, an image's beside its
+    // kernel.json, the class file.
+    for platform in atlas_shared::platforms::PLATFORMS {
+        let root = atlas_format::layout::root(measured, platform);
+        let libraries = atlas_format::layout::libraries(&root);
+        if libraries.is_empty() {
+            continue;
+        }
+        use atlas_measure::identity::file;
+        let mut rels: BTreeSet<String> = atlas_format::identity::every(&root).into_iter().collect();
+        rels.extend(libraries.iter().map(|l| file::library_rel(l)));
+        rels.extend(
+            atlas_format::image_kernel::images(&root)
+                .iter()
+                .map(|d| file::image_rel(d)),
+        );
+        rels.insert(file::classes_rel());
+        for rel in rels {
+            if identity_stale(&root.join(&rel)) {
+                out.push(format!("{}{rel}", platform_dir(platform)));
+            }
+        }
+    }
     out.sort();
     out
 }
@@ -977,8 +1001,9 @@ pub fn all_into(
             roots.push((fw, dir));
         }
         // The images the reference firmware's libraries' kernel records were read from, each by
-        // its file name; `None` once a library's is not known (it failed).
-        let mut held: Option<BTreeSet<String>> = Some(BTreeSet::new());
+        // its file name, with the libraries read from it; `None` once a library's is not known
+        // (it failed).
+        let mut held: Option<Held> = Some(Held::new());
         for (firmware, dir) in &roots {
             for library in atlas_format::layout::libraries(dir) {
                 if cancelled() {
@@ -990,7 +1015,7 @@ pub fn all_into(
                     if at_reference {
                         held = match (held.take(), image) {
                             (Some(mut h), Some(i)) => {
-                                h.insert(i.to_string());
+                                h.entry(i.to_string()).or_default().insert(library.clone());
                                 Some(h)
                             }
                             _ => None,
@@ -1080,6 +1105,10 @@ pub fn all_into(
         {
             return Ran::Cancelled;
         }
+        if cancelled() {
+            return Ran::Cancelled;
+        }
+        identity_into(ctx, &mut sink, platform, &reference, held.as_ref());
         for (library, specs) in by_library {
             for spec in specs {
                 for kind in Family::Corpus.kinds() {
@@ -1165,7 +1194,7 @@ fn images_into(
     sink: &mut Sink<'_, '_>,
     platform: &str,
     reference: &str,
-    held: Option<&BTreeSet<String>>,
+    held: Option<&Held>,
     cancelled: &dyn Fn() -> bool,
 ) -> Option<Ran> {
     use atlas_format::image_kernel;
@@ -1195,7 +1224,7 @@ fn images_into(
     for path in &paths {
         let read_by_a_library = path
             .strip_prefix(&format!("{SYSTEM_LIB}/"))
-            .is_some_and(|name| held.contains(name));
+            .is_some_and(|name| held.contains_key(name));
         if read_by_a_library {
             continue;
         }
@@ -1256,6 +1285,157 @@ fn valid_image(text: &str) -> Result<(), String> {
     match atlas_format::validate::check_image(&doc).first() {
         None => Ok(()),
         Some(f) => Err(format!("{}: {}: {}", f.at, f.code, f.message)),
+    }
+}
+
+/// The images of `system/common/lib` the reference firmware's libraries' kernel records were read
+/// from, each by its file name, with the libraries measured from it.
+type Held = BTreeMap<String, BTreeSet<String>>;
+
+/// Whether the identity file at `path` is missing or records a digest other than the one this
+/// orbatlas makes the `identity` kind at.
+fn identity_stale(path: &Path) -> bool {
+    atlas_format::layout::recorded_digest(path)
+        != Some(atlas_measure::ingest::kind_digest(
+            Family::Library,
+            atlas_format::identity::KIND,
+        ))
+}
+
+/// decision-31 (ATL-100.5, layout (e)): the identity kind's files of `platform`'s `reference`
+/// firmware, `measured/<platform>/identity/classes.json`, each library's `identity.json` (of the
+/// image its kernel record was read from, `held`) and each `images/<image>/identity.json`, made
+/// together from every image of the firmware in the store (atlas-measure's
+/// `identity::file::platform`), since each class spans them: made again where any of them is
+/// stale or missing (a library's, an image's beside its `kernel.json`, the class file), and with
+/// `check` each compared, a stale one said so; else each kept. What is made is held to the
+/// validator, the files to one another, before any is written. Where a library's record is not
+/// known (`held` is `None`), nothing is made and the files there are kept.
+fn identity_into(
+    ctx: &Context,
+    sink: &mut Sink<'_, '_>,
+    platform: &str,
+    reference: &str,
+    held: Option<&Held>,
+) {
+    use atlas_format::identity as model;
+    use atlas_measure::identity::file;
+    let base = platform_dir(platform);
+    let root = atlas_format::layout::root(&sink.there, platform);
+    let there = model::every(&root);
+    let Some(held) = held else {
+        for rel in &there {
+            sink.keep(&format!("{base}{rel}"));
+        }
+        return;
+    };
+    let mut expected: BTreeSet<String> = held
+        .values()
+        .flatten()
+        .map(|l| file::library_rel(l))
+        .collect();
+    // Each image this run gave a kernel.json (the images of the store's firmware no library
+    // reads, as they are now).
+    let images = format!("{base}{}/", atlas_format::image_kernel::DIR);
+    let kernel = format!("/{}.json", atlas_format::image_kernel::KIND);
+    expected.extend(
+        sink.given
+            .iter()
+            .filter_map(|g| g.strip_prefix(&images)?.strip_suffix(&kernel))
+            .map(file::image_rel),
+    );
+    expected.insert(file::classes_rel());
+    // A file there that none of them is, is given by nothing (and so said).
+    let stale = expected.iter().any(|rel| identity_stale(&root.join(rel)));
+    if !sink.check && !stale {
+        for rel in &expected {
+            sink.keep(&format!("{base}{rel}"));
+        }
+        return;
+    }
+    let Some(loader) = atlas_image::sce::Platform::named(platform) else {
+        sink.fail(&format!("{platform:?} is not a platform"));
+        return;
+    };
+    let firmware = ctx.store.firmware(platform, reference);
+    let paths = store_files(&firmware);
+    let libraries: Held = held
+        .iter()
+        .map(|(name, libs)| (format!("{SYSTEM_LIB}/{name}"), libs.clone()))
+        .collect();
+    let made = file::platform(&firmware, &paths, loader, reference, &libraries)
+        .and_then(|made| valid_identity(&made).map(|()| made));
+    let made = match made {
+        Ok(m) => m,
+        Err(e) => {
+            for rel in expected.iter().chain(&there) {
+                sink.given.insert(format!("{base}{rel}"));
+            }
+            sink.fail(&format!("{}: {e}", root.join(model::DIR).display()));
+            return;
+        }
+    };
+    for note in &made.notes {
+        sink.io.err(&format!(
+            "note: identity: {platform}/firmware/{reference}: {note}"
+        ));
+    }
+    let digest = atlas_measure::ingest::kind_digest(Family::Library, model::KIND);
+    for (rel, text) in &made.files {
+        let file = format!("{base}{rel}");
+        let at = sink.to.join(&file);
+        if sink.check && identity_stale(&sink.there.join(&file)) {
+            sink.given.insert(file.clone());
+            sink.fail(&format!(
+                "{}: stale: made at digest {}, and this orbatlas makes it at {digest} \
+                 (decision-26)",
+                at.display(),
+                atlas_format::layout::recorded_digest(&sink.there.join(&file))
+                    .as_deref()
+                    .unwrap_or("none"),
+            ));
+        } else if !sink.check
+            && std::fs::read_to_string(sink.there.join(&file))
+                .ok()
+                .as_deref()
+                == Some(text)
+        {
+            // Made again the same: the project's file, kept as it is.
+            sink.keep(&file);
+        } else {
+            sink.emit(&file, text);
+        }
+    }
+}
+
+/// The files `made` where each reads back and the validator finds no fault in them, held to one
+/// another; else the first fault.
+fn valid_identity(made: &atlas_measure::identity::file::Made) -> Result<(), String> {
+    let classes_rel = atlas_measure::identity::file::classes_rel();
+    let mut classes = None;
+    let mut files = Vec::new();
+    for (rel, text) in &made.files {
+        let doc = serde_json::from_str::<Value>(text)
+            .map_err(|e| e.to_string())
+            .and_then(|v| atlas_format::identity::assemble(&v))
+            .map_err(|e| format!("{rel}: {e}"))?;
+        if *rel == classes_rel {
+            classes = Some(doc);
+        } else {
+            files.push((rel.clone(), doc));
+        }
+    }
+    let classes = classes.ok_or("no class file made")?;
+    let faults = atlas_format::validate::check_identity_files(&classes, &files);
+    match faults.first() {
+        None => Ok(()),
+        Some(f) => Err(format!(
+            "{} fault(s), the first {}: {}: {}",
+            faults.len(),
+            f.at,
+            f.code,
+            f.message
+        )),
     }
 }
 

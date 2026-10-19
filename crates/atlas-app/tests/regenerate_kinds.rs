@@ -42,6 +42,12 @@ struct World {
 
 impl World {
     fn new(name: &str) -> World {
+        World::with(name, false)
+    }
+
+    /// With `identity`, the identity images (atlas-testkit's identity_a and identity_b, which share
+    /// code) below another directory of the firmware too, which no library is measured from.
+    fn with(name: &str, identity: bool) -> World {
         let dir = std::env::temp_dir().join(format!(
             "atlas-app-regenerate-{name}-{}",
             std::process::id()
@@ -62,6 +68,17 @@ impl World {
         let private = s.0.join("dump").join(PRIVATE_LIB);
         std::fs::create_dir_all(&private).expect("mkdir");
         std::fs::copy(&calls, private.join(CALLS_IMAGE)).expect("copy");
+        if identity {
+            use atlas_testkit::sce::{build_identity, IdentitySide, Opt};
+            for (side, name) in [
+                (IdentitySide::A, "identity_a.sprx"),
+                (IdentitySide::B, "identity_b.sprx"),
+            ] {
+                let built = build_identity(&build.join(name), side, false, Opt::O1)
+                    .expect("the identity image builds");
+                std::fs::copy(built, private.join(name)).expect("copy");
+            }
+        }
         let apps = s.0.join("apps/APP0001");
         std::fs::create_dir_all(&apps).expect("mkdir");
         std::fs::copy(&caller, apps.join("app.sprx")).expect("copy");
@@ -334,6 +351,112 @@ fn a_change_of_the_kernel_kinds_code_writes_kernel_json_alone() {
     assert_eq!(w.files(), before);
 }
 
+/// decision-31 (ATL-100.5, layout (e)): `measure --all` gives the platform's identity files, the
+/// class file, the library's of the image it is measured from and each other image's, held to one
+/// another, and `--check` holds them. A change of the identity kind's code (its files at another
+/// digest) writes those files alone and keeps every other byte for byte. The controls: one file
+/// taken away is missing to `--check` and is the one file `measure --all` writes, every other
+/// identity file made again the same; a file planted beside them is given by nothing.
+#[test]
+fn measure_all_gives_the_identity_files_and_a_change_of_its_code_writes_them_alone() {
+    let w = World::new("identity");
+    let before = w.files();
+    let root = w.measured("ps4");
+    let identity = atlas_format::identity::every(&root);
+    assert_eq!(
+        identity,
+        [
+            "identity/classes.json".to_string(),
+            format!("images/{CALLS_IMAGE}/identity.json"),
+            "images/libSceTinyCaller.sprx/identity.json".to_string(),
+            "libSceTiny/identity.json".to_string(),
+        ]
+    );
+    assert_eq!(atlas_format::validate::check_identity_root(&root), vec![]);
+    let tiny =
+        atlas_format::identity::read(&atlas_format::identity::library_file(&root, "libSceTiny"))
+            .expect("reads back");
+    assert_eq!(tiny["identity"]["image"], "libSceTiny.sprx");
+    let (code, out, err) = w.all(true);
+    assert_eq!(0, code, "{err}");
+    assert!(out.contains("each what its inputs give now"), "{out}");
+
+    let planted = w.stale(&["identity", "classes"]);
+    let mut want: Vec<String> = identity.iter().map(|r| format!("ps4/{r}")).collect();
+    want.sort();
+    assert_eq!(planted, want);
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "{err}");
+    assert!(
+        err.contains("ps4/identity/classes.json: stale: made at digest ffff"),
+        "{err}"
+    );
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), want, "{err}");
+    assert!(!err.contains("inputs:"), "a library measured: {err}");
+    assert_eq!(w.files(), before);
+
+    // The controls.
+    let gone = w.measured("ps4/libSceTiny/identity.json");
+    std::fs::remove_file(&gone).expect("removed");
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "{err}");
+    assert!(
+        err.contains("ps4/libSceTiny/identity.json: stale: made at digest none"),
+        "{err}"
+    );
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(
+        written(&err),
+        ["ps4/libSceTiny/identity.json".to_string()],
+        "{err}"
+    );
+    assert_eq!(w.files(), before);
+    let stray = w.measured("ps4/images/libSceNone.sprx");
+    std::fs::create_dir_all(&stray).expect("mkdir");
+    std::fs::copy(
+        w.measured(&format!("ps4/images/{CALLS_IMAGE}/identity.json")),
+        stray.join("identity.json"),
+    )
+    .expect("copy");
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "{err}");
+    assert!(
+        err.contains(
+            "libSceNone.sprx/identity.json: nothing measure --all regenerates gives this file"
+        ),
+        "{err}"
+    );
+    std::fs::remove_dir_all(&stray).expect("removed");
+    // An image the store's firmware gains is read into the classes: its kernel.json and its
+    // identity.json are written, and the class file made again.
+    let added = w.store.join("ps4/firmware/11.00").join(PRIVATE_LIB);
+    let built = atlas_testkit::sce::build_identity(
+        &w.s.0.join("build/added"),
+        atlas_testkit::sce::IdentitySide::A,
+        false,
+        atlas_testkit::sce::Opt::O1,
+    )
+    .expect("the identity image builds");
+    std::fs::copy(built, added.join("identity_a.sprx")).expect("copy");
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    let made = written(&err);
+    for f in [
+        "ps4/images/identity_a.sprx/kernel.json",
+        "ps4/images/identity_a.sprx/identity.json",
+    ] {
+        assert!(made.contains(&f.to_string()), "{f}: {made:?}");
+    }
+    assert_eq!(
+        atlas_format::validate::check_identity_root(&root),
+        vec![],
+        "{made:?}"
+    );
+}
+
 /// ATL-88 stage 2 (owner 2026-10-18): every image of the firmware that no library is measured from,
 /// below any directory of it, has its `images/<image>/kernel.json`: its record, of the image as the
 /// store holds it, and `--check` holds it. The controls: the image a library is measured from has
@@ -345,7 +468,7 @@ fn an_image_no_library_reads_gets_its_kernel_json() {
     let files = w.files();
     let images: Vec<&String> = files
         .keys()
-        .filter(|k| k.starts_with("ps4/images/"))
+        .filter(|k| k.starts_with("ps4/images/") && k.ends_with("/kernel.json"))
         .collect();
     assert_eq!(
         images,
@@ -445,4 +568,82 @@ fn measure_all_never_takes_images_for_a_library() {
         ..InProject::default()
     });
     assert_eq!(0, code, "{err}");
+}
+
+/// `identity` (ATL-100.5) lists what the identity files say: every class, a line each with its
+/// first member; an image's functions with their class and level against the first member, the
+/// references that keep one from the level above, or where one jumps; a class's members by level.
+/// The controls: a class the file does not hold is refused, and so is a listing over files that do
+/// not hold to one another (a member's file taken away).
+#[test]
+fn identity_lists_the_classes_and_an_images_functions() {
+    use atlas_app::commands::identity::{identity, Listing};
+    let w = World::with("listing", true);
+    let listing = |l: Listing| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = identity(
+            &Listing {
+                measured: Some(w.project.join("measured")),
+                ..l
+            },
+            &mut Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        (
+            code,
+            String::from_utf8_lossy(&out).into_owned(),
+            String::from_utf8_lossy(&err).into_owned(),
+        )
+    };
+    let doc =
+        atlas_format::identity::read(&atlas_format::identity::classes_file(&w.measured("ps4")))
+            .expect("the class file");
+    let classes = doc["identity"]["classes"]
+        .as_array()
+        .expect("classes")
+        .len();
+    assert!(classes > 0, "identity_a and identity_b share code");
+    let (code, out, err) = listing(Listing::default());
+    assert_eq!(0, code, "{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines[0].starts_with("ps4 firmware 11.00: "), "{out}");
+    assert_eq!(lines.len(), 1 + classes, "{out}");
+    assert!(lines[1].starts_with("class 0: identity_a.sprx 0x"), "{out}");
+    let (code, out, err) = listing(Listing {
+        image: Some("identity_b.sprx".into()),
+        ..Listing::default()
+    });
+    assert_eq!(0, code, "{err}");
+    assert!(out.starts_with("identity_b.sprx: "), "{out}");
+    assert!(out.contains(" identical to identity_a.sprx 0x"), "{out}");
+    assert!(
+        out.contains(" same-instructions to identity_a.sprx 0x"),
+        "{out}"
+    );
+    assert!(out.contains("  at +0x"), "{out}");
+    let (code, out, err) = listing(Listing {
+        class: Some(0),
+        ..Listing::default()
+    });
+    assert_eq!(0, code, "{err}");
+    assert!(out.starts_with("class 0: "), "{out}");
+    assert!(
+        out.lines()
+            .nth(1)
+            .is_some_and(|l| l.starts_with("  first identity_a.sprx ")),
+        "{out}"
+    );
+    // The controls.
+    let (code, _, err) = listing(Listing {
+        class: Some(classes as u64),
+        ..Listing::default()
+    });
+    assert_eq!(1, code, "{err}");
+    assert!(err.contains(&format!("no class {classes}")), "{err}");
+    std::fs::remove_file(w.measured("ps4/images/identity_b.sprx/identity.json")).expect("removed");
+    let (code, _, err) = listing(Listing::default());
+    assert_eq!(1, code);
+    assert!(err.starts_with("FAILED"), "{err}");
 }

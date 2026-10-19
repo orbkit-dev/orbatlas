@@ -3,15 +3,15 @@
 
 //! Functions identified by their code across images (decision-31; ATL-100, the plan's stage A):
 //! which known function a function of an image is, as the same code as an export of some image of
-//! the platform. [`body`] reads each function's body (ATL-100.2), and [`classes`] puts every body
-//! of a platform's images in its class of the same code (ATL-100.4). Relations between functions
-//! only: no byte, instruction or fingerprint of an image leaves memory (the plan's section 6).
-//!
-//! ⚠ No module of the ingest reaches this yet: it is in no digest group until the identity kind's
-//! file is written (ATL-100.5).
+//! the platform. [`body`] reads each function's body (ATL-100.2), [`classes`] puts every body of a
+//! platform's images in its class of the same code (ATL-100.4), and [`file`] makes the identity
+//! kind's files of a platform from the store's images of its firmware (ATL-100.5). Relations
+//! between functions only: no byte, instruction or fingerprint of an image leaves memory (the
+//! plan's section 6). The `identity` digest group (build.rs).
 
 pub mod body;
 pub mod classes;
+pub mod file;
 
 use std::collections::BTreeMap;
 

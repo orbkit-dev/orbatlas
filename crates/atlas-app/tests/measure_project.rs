@@ -338,8 +338,9 @@ fn an_image_that_does_not_read_is_reported_never_dropped() {
 }
 
 /// Every file below `dir`, relative, with its bytes.
-/// The images of the store no library is measured from given their kernel.json by `measure --all`
-/// into measured/ (ATL-88 stage 2), and how many there are.
+/// The images of the store no library is measured from given their kernel.json, and every
+/// platform's identity files made (decision-31), by `measure --all` into measured/ (ATL-88 stage
+/// 2), and how many files that is.
 fn settle_images(w: &World) -> usize {
     let measured = w.project.join("measured");
     let (code, _, err) = w.run(InProject {
@@ -347,7 +348,11 @@ fn settle_images(w: &World) -> usize {
         ..InProject::default()
     });
     assert_eq!(0, code, "{err}");
-    atlas_format::image_kernel::every(&measured).len()
+    let identity: usize = ["ps4", "ps5"]
+        .iter()
+        .map(|p| atlas_format::identity::every(&measured.join(p)).len())
+        .sum();
+    atlas_format::image_kernel::every(&measured).len() + identity
 }
 
 fn tree(dir: &Path) -> Vec<(String, Vec<u8>)> {

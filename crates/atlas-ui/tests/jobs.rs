@@ -50,9 +50,10 @@ fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
     h.run_steps(2);
 }
 
-/// The job shown, run to its end.
+/// The job shown, run to its end: frames enough for the longest recorded job, paced (Regenerate's
+/// lines, the identity kind's files among them since ATL-100.5).
 fn ended(h: &mut Harness<'_, AtlasUi>) -> JobState {
-    for _ in 0..400 {
+    for _ in 0..1000 {
         let state = h.state().jobs.progress().map(|p| p.state.clone());
         if let Some(state) = state.filter(JobState::ended) {
             h.run_steps(3);

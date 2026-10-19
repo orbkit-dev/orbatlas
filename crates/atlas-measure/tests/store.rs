@@ -757,3 +757,115 @@ fn the_merged_walk_reads_every_site_the_enumeration_read_alike() {
         eprintln!("{platform}: {} images, {t:?}", seen.len());
     }
 }
+
+/// Every file below `dir`, by its path there with `/`, sorted.
+fn every_file(dir: &Path, root: &Path, out: &mut Vec<String>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            every_file(&p, root, out);
+        } else if let Ok(rel) = p.strip_prefix(root) {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
+}
+
+/// decision-31 (ATL-100.5, layout (e)) on the store's firmware of each platform: the identity
+/// kind's files made from every image of it hold to their rules, a rule over whatever the images
+/// hold, never a recording: every file reads back and is valid, the files held to one another
+/// (every class a function names holds it at its level, every member listed by its image's file);
+/// every image of the platform has its file and only the other platform's images and the files that
+/// are no image are noted; there are classes; and the files are the same whatever the order of the
+/// images. The control, a planted broken copy: a class member taken out of the class file is
+/// refused.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_identity_files_of_the_stores_firmware_hold_to_their_rules() {
+    use atlas_image::sce::Platform;
+    use atlas_measure::identity::file;
+    for (platform, firmware) in [(Platform::Ps4, "11.00"), (Platform::Ps5, "7.00")] {
+        let dir = store()
+            .join(platform.name())
+            .join("firmware")
+            .join(firmware);
+        let mut paths = Vec::new();
+        every_file(&dir, &dir, &mut paths);
+        paths.sort();
+        let started = std::time::Instant::now();
+        let made = file::platform(
+            &dir,
+            &paths,
+            platform,
+            firmware,
+            &std::collections::BTreeMap::new(),
+        )
+        .unwrap_or_else(|e| panic!("{}: {e}", platform.name()));
+        let took = started.elapsed();
+        let p = platform.name();
+        assert!(made.images > 300, "{p}: {} images", made.images);
+        assert_eq!(made.files.len(), made.images + 1, "{p}");
+        assert_eq!(made.images + made.notes.len(), paths.len(), "{p}");
+        assert!(
+            made.notes
+                .iter()
+                .all(|n| n.contains(" is laid out for ") || n.contains(" is no Sony image")),
+            "{p}: {:?}",
+            made.notes
+        );
+        let mut classes = None;
+        let mut files = Vec::new();
+        for (rel, text) in &made.files {
+            let doc = atlas_format::identity::assemble(&serde_json::from_str(text).expect("JSON"))
+                .unwrap_or_else(|e| panic!("{p} {rel}: {e}"));
+            if *rel == file::classes_rel() {
+                classes = Some(doc);
+            } else {
+                files.push((rel.clone(), doc));
+            }
+        }
+        let classes = classes.expect("a class file");
+        assert_eq!(
+            atlas_format::validate::check_identity_files(&classes, &files),
+            Vec::new(),
+            "{p}"
+        );
+        let count = classes["identity"]["counts"]["classes"].as_u64().unwrap();
+        assert!(count > 1000, "{p}: {count} classes");
+        let size: usize = made.files.values().map(String::len).sum();
+        eprintln!(
+            "{p}: {} images, {count} classes, {} file(s) of {size} bytes, the class file {} bytes, \
+             in {took:?}",
+            made.images,
+            made.files.len(),
+            made.files[&file::classes_rel()].len()
+        );
+        // The same whatever the order of the images.
+        let mut backward = paths.clone();
+        backward.reverse();
+        let again = file::platform(
+            &dir,
+            &backward,
+            platform,
+            firmware,
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("made again");
+        assert!(again.files == made.files, "{p}: another order, other files");
+        // The control: a member of a class taken out of the class file.
+        let mut broken = classes.clone();
+        let class = broken["identity"]["classes"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|c| c.get("identical").is_some())
+            .expect("a class with an identical member");
+        class["identical"].as_array_mut().unwrap().remove(0);
+        if class["identical"].as_array().unwrap().is_empty() {
+            class.as_object_mut().unwrap().remove("identical");
+        }
+        assert!(
+            !atlas_format::validate::check_identity_files(&broken, &files).is_empty(),
+            "{p}"
+        );
+    }
+}

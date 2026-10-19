@@ -151,11 +151,24 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ("values", &["atlas-measure/ingest/values"]),
     // A caller corpus beyond the system modules, its own files (ps4-abi decision-10).
     ("corpus", &["atlas-measure/corpus"]),
+    // The same code across images (decision-31, ATL-100): a function's body, the classes of the
+    // same code, the platform's files, and their model.
+    (
+        "identity",
+        &[
+            "atlas-format/identity",
+            "atlas-measure/identity",
+            "atlas-measure/identity/body",
+            "atlas-measure/identity/classes",
+            "atlas-measure/identity/file",
+        ],
+    ),
 ];
 
 /// Each kind of fact's file, as a digest names it (a corpus's kinds under `callers/`): the groups it
 /// is made from, and the kinds whose files it reads. The kinds of a library and of a corpus are
-/// atlas-format's `layout::LIBRARY_KINDS` and `layout::CORPUS_KINDS`.
+/// atlas-format's `layout::LIBRARY_KINDS` and `layout::CORPUS_KINDS`; `identity` (decision-31) is a
+/// platform's files beside them, atlas-format's `identity`.
 pub const KINDS: &[(&str, &[&str], &[&str])] = &[
     ("core", &["base", "sweep", "callers", "gates", "core"], &[]),
     ("gates", &["base", "core", "gates"], &[]),
@@ -205,6 +218,10 @@ pub const KINDS: &[(&str, &[&str], &[&str])] = &[
         ],
         &["core", "gates"],
     ),
+    // A body's strings are read by atlas-image's one reader of them (the kernel group's) and its
+    // one jump by the walk's flow (atlas-probe's form, the walk group's): both groups are listed,
+    // so the identity kind moves with them and they stay where they are.
+    ("identity", &["base", "walk", "kernel", "identity"], &[]),
 ];
 
 /// The modules the sweep of a caller corpus reaches, beside the whole crates (all of whose files it

@@ -28,7 +28,10 @@ mod kernel_calls;
 mod structure;
 mod values;
 pub use corpus::*;
-pub use identity::{check_identity, check_identity_file};
+pub use identity::{
+    check_classes, check_classes_file, check_identity, check_identity_file, check_identity_files,
+    check_identity_root,
+};
 pub use kernel::{check_image, check_kernel, ARGUMENTS, NOT_READ, SYSCALL_LIMIT};
 pub use kernel_calls::{
     order, READINGS, REASONS, REF_KINDS, SITE_CLASSES, SITE_NOT_READ, STATE_LIMIT, STRING_MAX,
@@ -56,8 +59,9 @@ pub struct Fault {
 /// Every fault in the file at `path`, or in the measurement a library's (or a corpus's) directory
 /// holds (decision-26): its files assembled and held as one document, a kind's file held with the
 /// others of its directory; an image's `kernel.json`, or its directory, read back and held as an
-/// image's (ATL-88 stage 2); an `identity.json`, a library's or an image's, read back and held on its
-/// own (decision-31), a directory's other files read without it. Empty means valid.
+/// image's (ATL-88 stage 2); an identity file, a library's, an image's or a platform's class file,
+/// read back and held on its own (decision-31; the files of a platform held to one another are
+/// [`check_identity_root`]'s), a directory's other files read without it. Empty means valid.
 /// `under_measured` defaults to whether the path lies inside a directory called `measured`.
 pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
     let under_measured = under_measured.unwrap_or_else(|| is_under_measured(path));
@@ -68,6 +72,9 @@ pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
             .is_some_and(|d| crate::identity::is_identity_file(&d));
     if identity_file {
         return match crate::identity::read(path) {
+            Ok(doc) if doc["schema"].as_str() == Some(crate::identity::CLASSES_SCHEMA) => {
+                check_classes_file(&doc)
+            }
             Ok(doc) => check_identity_file(&doc),
             Err(e) => vec![fault("", "bad-files", e)],
         };

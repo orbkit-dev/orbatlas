@@ -1,17 +1,22 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The identity kind's model and file (decision-31, ATL-100.3): the record read into its typed
-//! model and written back is the record; a library's and an image's file are the library writer's
-//! file of a kind, read back by the library loader and valid; a planted broken copy is refused; a
-//! library's directory reads and validates the same with or without its identity file. Every
-//! value is invented.
+//! The identity kind's model and files (decision-31, layout (e); ATL-100.3, ATL-100.5): the
+//! records read into their typed models and written back are the records; a library's, an image's
+//! and the platform's class file are the library writer's file of a kind, read back by the library
+//! loader and valid; a planted broken copy is refused; a library's directory reads and validates
+//! the same with or without its identity file; and a platform's files written into a root are held
+//! to one another. Every value is invented.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use atlas_format::identity::{self, bucket, Identity, Level, Owner, Target, SHORT_BUCKETS};
+use atlas_format::identity::{
+    self, bucket, ClassList, Identity, Level, Owner, Target, SHORT_BUCKETS,
+};
 use atlas_format::layout::{self, Family};
-use atlas_format::validate::{check_file, check_identity, check_identity_file, Fault};
+use atlas_format::validate::{
+    check_classes_file, check_file, check_identity, check_identity_file, check_identity_root, Fault,
+};
 use serde_json::{json, Value};
 
 mod identity_record;
@@ -39,34 +44,62 @@ impl Drop for Scratch {
     }
 }
 
-/// The record read into the model and written back is the record, and sorting it changes
-/// nothing: it is in the file's order. The control: a record out of order is sorted back into it.
+/// The records read into the models and written back are the records, and sorting them changes
+/// nothing: they are in the files' order. The control: records out of order are sorted back.
 #[test]
-fn the_model_reads_and_writes_the_record() {
+fn the_models_read_and_write_the_records() {
     let model = Identity::of(&record::valid()).expect("reads");
     assert_eq!(model.to_value().expect("writes"), record::valid());
-    assert_eq!(model.functions[0].same[1].level, Level::SameReferences);
+    assert_eq!(model.functions[0].class, Some(0));
+    assert_eq!(model.functions[1].level(), Some(Level::Identical));
     assert_eq!(
-        model.functions[1].jump_only,
+        model.functions[2].jump_only,
         Some(Target::Function(identity::Address(0x31b40)))
     );
-    assert_eq!(model.functions[0].classes, Some(2));
+    assert_eq!(model.functions[2].level(), None);
+    let other = Identity::of(&record::other()).expect("reads");
+    assert_eq!(other.functions[0].level, Some(Level::SameReferences));
     let mut sorted = model.clone();
     sorted.sort();
     assert_eq!(sorted, model);
-
     let mut shuffled = model.clone();
     shuffled.functions.reverse();
-    shuffled.functions[2].same.reverse();
-    shuffled.functions[2].classes = None;
     shuffled.counts.listed = 0;
     assert_ne!(shuffled, model);
     shuffled.sort();
     assert_eq!(shuffled, model);
+
+    let list = ClassList::of(&record::classes()).expect("reads");
+    assert_eq!(list.to_value().expect("writes"), record::classes());
+    let members: Vec<(String, Option<Level>)> = list.classes[0]
+        .members()
+        .map(|(m, l)| (format!("{} {}", m.image, m.at), l))
+        .collect();
     assert_eq!(
-        check_identity(&shuffled.to_value().unwrap()),
-        Vec::<Fault>::new()
+        members,
+        vec![
+            ("libSceTiny.sprx 0x6150".to_string(), None),
+            ("libSceTiny.sprx 0x6360".to_string(), Some(Level::Identical)),
+            (
+                "libSceOther.sprx 0x2000".to_string(),
+                Some(Level::SameReferences)
+            ),
+            (
+                "libSceUpper.sprx 0x3000".to_string(),
+                Some(Level::SameInstructions)
+            ),
+        ]
     );
+    let mut sorted = list.clone();
+    sorted.sort();
+    assert_eq!(sorted, list);
+    let mut miscounted = list.clone();
+    miscounted.classes[0].id = 9;
+    miscounted.classes[0].nid_sets = 0;
+    miscounted.counts.members = 0;
+    assert_ne!(miscounted, list);
+    miscounted.sort();
+    assert_eq!(miscounted, list);
 }
 
 #[test]
@@ -161,6 +194,40 @@ fn an_images_file_reads_back_and_is_valid() {
     assert_eq!(check_identity_file(&schema)[0].code, "bad-schema-version");
 }
 
+/// The class file names its platform, with a library file's schema, and reads back into the class
+/// file's document, valid; its path is no library's. The controls: one naming a library too, one
+/// of another platform than its record, and a class file read as an image's.
+#[test]
+fn the_class_file_reads_back_and_is_valid() {
+    let text =
+        identity::render(Owner::Platform("ps4"), &record::classes(), DIGEST).expect("rendered");
+    let file: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(file["schema"], Family::Library.file_schema());
+    assert_eq!(file["platform"], "ps4");
+    assert!(file.get("library").is_none());
+    let doc = identity::assemble(&file).expect("reads back");
+    assert_eq!(doc, record::classes_doc(record::classes()));
+    assert_eq!(check_classes_file(&doc), Vec::<Fault>::new());
+    let d = Scratch::new("classes");
+    let path = identity::classes_file(&d.0.join("measured/ps4"));
+    assert!(path.ends_with("measured/ps4/identity/classes.json"));
+    std::fs::create_dir_all(path.parent().unwrap()).expect("mkdir");
+    std::fs::write(&path, &text).expect("write");
+    assert_eq!(check_file(&path, None), Vec::<Fault>::new());
+    assert!(identity::is_classes_path("ps4/identity/classes.json"));
+    assert!(identity::is_classes_path("ps5/identity/classes.json"));
+    assert!(!identity::is_classes_path("ps4/libkernel/identity.json"));
+    assert!(!identity::is_classes_path("ps3/identity/classes.json"));
+    // The controls.
+    let mut both = file.clone();
+    both["library"] = json!("libSceTiny");
+    assert!(identity::assemble(&both).is_err());
+    let mut other = doc.clone();
+    other["platform"] = json!("ps5");
+    assert_eq!(check_classes_file(&other)[0].code, "bad-value");
+    assert!(!check_identity_file(&doc).is_empty());
+}
+
 /// A planted broken copy is refused through the file, the validator's way: a record of the wrong
 /// level, a method id its table lacks, a table entry nothing names, a key the kind does not read,
 /// a planted fingerprint. The control: the file as written passes (above).
@@ -170,7 +237,7 @@ fn a_planted_broken_copy_is_refused() {
     let path = identity::library_file(&d.0.join("measured/ps4"), "libSceTiny");
     std::fs::create_dir_all(path.parent().unwrap()).expect("mkdir");
     let good: Value = serde_json::from_str(
-        &identity::render(Owner::Library("libSceTiny"), &record::valid(), DIGEST).unwrap(),
+        &identity::render(Owner::Library("libSceTiny"), &record::other(), DIGEST).unwrap(),
     )
     .unwrap();
     let plant = |edit: &dyn Fn(&mut Value)| {
@@ -179,7 +246,7 @@ fn a_planted_broken_copy_is_refused() {
         std::fs::write(&path, atlas_format::render::render(&file)).expect("write");
         check_file(&path, None)
     };
-    let faults = plant(&|f| f["identity"]["functions"][0]["same"][0]["level"] = json!("same"));
+    let faults = plant(&|f| f["identity"]["functions"][0]["level"] = json!("same"));
     assert_eq!(faults[0].code, "bad-value", "{faults:?}");
     let faults = plant(&|f| f["identity"]["method"] = json!("000000000000"));
     assert_eq!(faults[0].code, "bad-files", "{faults:?}");
@@ -192,16 +259,16 @@ fn a_planted_broken_copy_is_refused() {
     let faults = plant(&|f| f["digest"] = json!("1"));
     assert_eq!(faults[0].code, "bad-files", "{faults:?}");
     let faults = plant(&|f| {
-        f["identity"]["functions"][0]["same"][0]["image"] = json!(DIGEST.replace('1', "a"));
+        f["identity"]["image"] = json!(DIGEST.replace('1', "a"));
     });
     assert!(faults.iter().any(|f| f.code == "fingerprint"), "{faults:?}");
     // The control: the file as written.
     assert_eq!(plant(&|_| {}), Vec::<Fault>::new());
 }
 
-/// The kind is not one of a library's directory's yet (A4 adds it): a library's measurement reads
-/// and validates the same with an identity.json beside its files as without one, so a reference
-/// with no identity file validates as before. The control: the identity file itself is held.
+/// The kind is beside a library's directory's kinds, not one of them: a library's measurement
+/// reads and validates the same with an identity.json beside its files as without one. The
+/// control: the identity file itself is held.
 #[test]
 fn a_librarys_directory_reads_the_same_with_or_without_its_identity_file() {
     let example: Value = serde_json::from_str(
@@ -235,4 +302,67 @@ fn a_librarys_directory_reads_the_same_with_or_without_its_identity_file() {
     std::fs::write(&path, &text).unwrap();
     assert!(!check_file(&path, Some(false)).is_empty());
     assert_eq!(check_file(&dir, Some(false)), Vec::<Fault>::new());
+}
+
+/// `root`'s identity files as the writer lays them out: the class file, libSceTiny's as the
+/// library libSceTiny's, the other two as images' no library reads.
+fn write_root(root: &Path) {
+    let put = |path: PathBuf, text: String| {
+        std::fs::create_dir_all(path.parent().unwrap()).expect("mkdir");
+        std::fs::write(path, text).expect("write");
+    };
+    put(
+        identity::classes_file(root),
+        identity::render(Owner::Platform("ps4"), &record::classes(), DIGEST).unwrap(),
+    );
+    put(
+        identity::library_file(root, "libSceTiny"),
+        identity::render(Owner::Library("libSceTiny"), &record::valid(), DIGEST).unwrap(),
+    );
+    // The library's directory is one with its core.json.
+    std::fs::write(layout::file(&root.join("libSceTiny"), "core"), "{}").unwrap();
+    for r in [record::other(), record::third()] {
+        let image = r["image"].as_str().unwrap().to_string();
+        put(
+            identity::image_file(root, &image),
+            identity::render(Owner::Image(&image), &r, DIGEST).unwrap(),
+        );
+    }
+}
+
+/// A platform's files written into its root are found ([`identity::every`]) and held to one
+/// another. The controls: a member's file taken away, and the class file taken away.
+#[test]
+fn a_platforms_files_are_held_to_one_another() {
+    let d = Scratch::new("root");
+    let root = d.0.join("measured/ps4");
+    write_root(&root);
+    assert_eq!(
+        identity::every(&root),
+        vec![
+            "identity/classes.json",
+            "images/libSceOther.sprx/identity.json",
+            "images/libSceUpper.sprx/identity.json",
+            "libSceTiny/identity.json",
+        ]
+    );
+    assert_eq!(check_identity_root(&root), Vec::<Fault>::new());
+    std::fs::remove_file(identity::image_file(&root, "libSceUpper.sprx")).unwrap();
+    let faults = check_identity_root(&root);
+    assert!(
+        faults
+            .iter()
+            .any(|f| f.code == "contradiction" && f.at.contains("libSceUpper.sprx 0x3000")),
+        "{faults:#?}"
+    );
+    std::fs::remove_file(identity::classes_file(&root)).unwrap();
+    let faults = check_identity_root(&root);
+    assert_eq!(faults[0].code, "missing-key", "{faults:#?}");
+    // A root with no identity file has nothing to hold.
+    assert_eq!(
+        check_identity_root(&d.0.join("measured/ps5")),
+        Vec::<Fault>::new()
+    );
+    // The single record's rules are check_identity's.
+    assert!(check_identity(&record::valid()).is_empty());
 }
