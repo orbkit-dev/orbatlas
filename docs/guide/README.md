@@ -136,7 +136,14 @@ what is typed, each with where it stands and what is left of it; the FreeBSD pag
 them; and the commands whose title holds it, each with its key where it has one. A section that
 finds nothing says so (`none match "…"`). The arrows move the row, **Enter** runs it or opens the
 function, **⌘Enter** opens a function without leaving your step (it is read as a call followed is,
-[The code](code.md)), **Esc** closes the palette. An address is not looked up.
+[The code](code.md)), **Esc** closes the palette.
+
+An address typed, `fn_ba0` or `0xba0`, is looked up in the library you are looking at, on the
+platform shown: under **At this address** the palette offers *Open fn_ba0 in libSceTiny*,
+the function of the library's image the address lies in, and says where it starts (an address
+inside a function offers that function: *0xba4 is inside it; it starts at 0xba0*). **Enter**
+reads it as a call followed is ([Follow and Back](code.md#follow-and-back)): your step does not
+move. An address that lies in no function of the image says so in its row and opens nothing.
 
 The keys are the platform's standard ones:
 

@@ -328,6 +328,12 @@ fn walk(r: &Recording) -> Found {
     h.state_mut().palette.query = "Takes".into();
     h.run_steps(3);
     found.scan(&h, &m, "the palette, functions found");
+    // ATL-103: an address typed, in a function and in none.
+    for q in ["0xba4", "0x100000"] {
+        h.state_mut().palette.query = q.into();
+        h.run_steps(3);
+        found.scan(&h, &m, &format!("the palette, {q}"));
+    }
     h.state_mut().palette.open = false;
     h.state_mut().sheet = true;
     h.run_steps(3);

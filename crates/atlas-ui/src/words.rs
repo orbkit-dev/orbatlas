@@ -29,6 +29,7 @@ mod sites;
 pub use platforms::*;
 pub use same::*;
 pub use sites::*;
+pub mod address;
 pub mod notes;
 
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).

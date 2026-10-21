@@ -494,6 +494,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     )];
     // The functions with a note, every library, as the palette and atlas-cli notes ask.
     q.notes = true;
+    address_questions(a, &mut q);
     own_questions(a, &mut q);
     values_questions(a, &mut q);
     in_place_questions(a, &mut q);
@@ -515,6 +516,32 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         });
     }
     Ok(q)
+}
+
+/// ATL-103: an address the palette is typed, past every function of tiny's image.
+pub const NO_FUNCTION_AT: u64 = 0x10_0000;
+
+/// ATL-103: the addresses typed into the palette: each unexported function of tiny recorded
+/// (tiny_device_init, fn_ba0, which no call of the image reaches, among them) at its start and
+/// inside it, the first export recorded the same, and the control, an address in no function.
+fn address_questions(a: &dyn Atlas, q: &mut Questions) {
+    let at = a.revision();
+    let lib = tiny::TINY.to_string();
+    let export = whole().into_iter().next();
+    let functions: Vec<FunctionId> =
+        q.c.iter()
+            .filter(|g| g.library == lib && g.function.starts_with("fn_"))
+            .cloned()
+            .chain(export)
+            .collect();
+    for g in functions {
+        let Ok(c) = a.function_c(at, &g) else {
+            continue;
+        };
+        once(&mut q.functions_at, (lib.clone(), c.address));
+        once(&mut q.functions_at, (lib.clone(), c.address + 4));
+    }
+    once(&mut q.functions_at, (lib, NO_FUNCTION_AT));
 }
 
 /// ATL-85: a type of its own made from sceTinyTakesPath's return type step as the family panel

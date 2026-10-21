@@ -1151,6 +1151,18 @@ impl Atlas for Cached {
         })
     }
 
+    fn function_at(
+        &self,
+        at: Revision,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::FunctionAt, Refusal> {
+        let l = library.to_string();
+        self.ask(key!("function_at", library, address), at, move |a| {
+            a.function_at(at, &l, address)
+        })
+    }
+
     fn call_sites(
         &self,
         at: Revision,

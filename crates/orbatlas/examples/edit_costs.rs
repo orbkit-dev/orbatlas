@@ -182,6 +182,7 @@ impl Atlas for Timed {
         type_card(t: &TypeAt) -> Result<TypeCard, Refusal>;
         summary(f: &FunctionId) -> Result<Summary, Refusal>;
         touches(l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
+        function_at(l: &str, a: u64) -> Result<atlas_api::FunctionAt, Refusal>;
         call_sites(f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;
         kept_c(f: &FunctionId) -> Result<FunctionC, Refusal>;
         kept_current(f: &FunctionId) -> Result<bool, Refusal>;

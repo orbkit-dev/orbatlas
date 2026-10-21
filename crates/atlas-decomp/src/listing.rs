@@ -789,6 +789,30 @@ fn errno_parts(errno_function: u64, index: usize, failure_at: Option<usize>) -> 
     out
 }
 
+/// Where a direct call or jump to `t` leads, by the image alone: an export, an import through
+/// its PLT entry, a function start `.eh_frame` lists that the image does not export, else a bare
+/// address. The one classification a call of the listing and an address typed (ATL-103) share.
+pub fn target(image: &Image, t: u64) -> Jump {
+    match (image.exports().get(&t), image.plt().get(&t)) {
+        (Some(nids), _) => Jump::Export {
+            address: t,
+            nids: nids.clone(),
+        },
+        (None, Some((nid, library))) => Jump::Import {
+            nid: nid.clone(),
+            library: library.clone(),
+        },
+        (None, None) => match image.unexported(t) {
+            Some((end, callers)) => Jump::Function {
+                address: t,
+                end,
+                callers,
+            },
+            None => Jump::Address(t),
+        },
+    }
+}
+
 /// Where `insn` leads, if anywhere: a local label, an export, an import, an unexported function
 /// (said in a `comment`) or a bare address.
 pub(crate) fn jump(
@@ -799,29 +823,15 @@ pub(crate) fn jump(
 ) -> Option<Jump> {
     match direct_target(insn) {
         Some(t) if locals.contains(&t) => Some(Jump::Local(t)),
-        Some(t) => Some(match (image.exports().get(&t), image.plt().get(&t)) {
-            (Some(nids), _) => Jump::Export {
-                address: t,
-                nids: nids.clone(),
-            },
-            (None, Some((nid, library))) => Jump::Import {
-                nid: nid.clone(),
-                library: library.clone(),
-            },
-            (None, None) => match image.unexported(t) {
-                Some((end, callers)) => {
-                    comment(format!(
-                        "not exported · {callers} site(s) of the image call it"
-                    ));
-                    Jump::Function {
-                        address: t,
-                        end,
-                        callers,
-                    }
-                }
-                None => Jump::Address(t),
-            },
-        }),
+        Some(t) => {
+            let to = target(image, t);
+            if let Jump::Function { callers, .. } = &to {
+                comment(format!(
+                    "not exported · {callers} site(s) of the image call it"
+                ));
+            }
+            Some(to)
+        }
         None if insn.is_ip_rel_memory_operand() => image
             .got()
             .get(&insn.ip_rel_memory_address())

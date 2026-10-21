@@ -194,6 +194,12 @@ that library's image: the source names its image,
 `{"kind": "reading", "image": "libSceTinyUnmeasured.sprx", "at": "0x540"}`, and the panel says so
 (*libSceTinyUnmeasured.sprx, where the line is read*), never the image of the function you name.
 
+A function no call leads to (one only the module's start-up code calls, say) is opened by its
+address: type `fn_ba0` or `0xba0`, or any address inside it, in the palette, and **Open fn_ba0
+in …** reads it the same way, its C, its assembly, **Both**, its call sites and the facts line,
+your step where it was ([The palette](README.md#the-palette-the-keys-and-the-shortcut-sheet)).
+Nothing is written by opening it.
+
 ## Call sites
 
 ![sceTinyTakesPath's call sites: how many each source holds, then each site with what the measurement records there](img/call-sites.png)

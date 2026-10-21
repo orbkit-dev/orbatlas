@@ -149,6 +149,7 @@ impl Atlas for Probe {
         type_card(at: Revision, t: &atlas_api::TypeAt) -> Result<atlas_api::TypeCard, Refusal>;
         summary(at: Revision, f: &FunctionId) -> Result<atlas_api::Summary, Refusal>;
         touches(at: Revision, l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
+        function_at(at: Revision, l: &str, a: u64) -> Result<atlas_api::FunctionAt, Refusal>;
         call_sites(at: Revision, f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;
         kept_c(at: Revision, f: &FunctionId) -> Result<FunctionC, Refusal>;
         kept_current(at: Revision, f: &FunctionId) -> Result<bool, Refusal>;

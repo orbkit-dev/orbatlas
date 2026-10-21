@@ -184,14 +184,7 @@ impl Workbench {
                     .iter()
                     .find(|n| measured.get(n.as_str()).is_some())
                     .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
-                let name = self
-                    .session
-                    .functions()
-                    .into_iter()
-                    .find(|r| &r.nid == nid)
-                    .and_then(|r| r.name)
-                    .or_else(|| self.session.known_name(nid).map(|k| k.name.clone()))
-                    .unwrap_or_else(|| nid.clone());
+                let name = self.export_name(nid);
                 Ok(Followed::Place {
                     library: here.clone(),
                     function: nid.clone(),
@@ -252,6 +245,51 @@ impl Workbench {
             return Err(format!("{library} measures no function {function}"));
         }
         Ok(Shown::Export(function.to_string()))
+    }
+
+    /// The name an export of the current library goes by: a person's, else a name known for its
+    /// NID, else the NID.
+    fn export_name(&self, nid: &str) -> String {
+        self.session
+            .functions()
+            .into_iter()
+            .find(|r| r.nid == nid)
+            .and_then(|r| r.name)
+            .or_else(|| self.session.known_name(nid).map(|k| k.name.clone()))
+            .unwrap_or_else(|| nid.to_string())
+    }
+
+    /// ATL-103: the function of the current library's image that `address` lies in, as
+    /// `.eh_frame` bounds it: its start and end, the name it goes by, and the function it opens
+    /// as, which is where [`Self::place_of`] leads a call to its start, so it opens as a call
+    /// followed there does. Refused, saying why, where `address` lies in no function, or in the
+    /// stubs the image calls other libraries through. Nothing changes.
+    pub fn function_at(&self, address: u64) -> Result<(String, String, u64, u64), String> {
+        use atlas_decomp::listing::Jump;
+        let library = self.session.library().to_string();
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let (start, end, jump) = code
+            .function_around(&self.session, address)?
+            .ok_or_else(|| format!("{address:#x} lies in no function of {library}'s image"))?;
+        if matches!(jump, Jump::Import { .. }) {
+            return Err(format!(
+                "{address:#x} lies in the stubs {library}'s image calls other libraries through, \
+                 no function of its own"
+            ));
+        }
+        let Followed::Place { function, .. } =
+            self.place_of(&Shown::Export(String::new()), &jump)?
+        else {
+            return Err(format!("{address:#x} leads to no function of {library}"));
+        };
+        let name = match jump {
+            Jump::Export { .. } => self.export_name(&function),
+            _ => self
+                .session
+                .label(start)
+                .unwrap_or_else(|| format!("fn_{start:x}")),
+        };
+        Ok((function, name, start, end))
     }
 
     /// Whether measured/ holds `library`: open, or readable from the session's catalog.

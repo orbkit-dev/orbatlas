@@ -416776,6 +416776,260 @@
         }
       ]
     ],
+    "functions_at": [
+      [
+        [
+          "libSceTiny",
+          1536
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "name": "fn_600",
+            "start": 1536,
+            "end": 1552
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          1540
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "name": "fn_600",
+            "start": 1536,
+            "end": 1552
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          2752
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ac0"
+            },
+            "name": "fn_ac0",
+            "start": 2752,
+            "end": 2758
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          2756
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ac0"
+            },
+            "name": "fn_ac0",
+            "start": 2752,
+            "end": 2758
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          2976
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "name": "fn_ba0",
+            "start": 2976,
+            "end": 3234
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          2980
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "name": "fn_ba0",
+            "start": 2976,
+            "end": 3234
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          3488
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_da0"
+            },
+            "name": "fn_da0",
+            "start": 3488,
+            "end": 3554
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          3492
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_da0"
+            },
+            "name": "fn_da0",
+            "start": 3488,
+            "end": 3554
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          1760
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_6e0"
+            },
+            "name": "fn_6e0",
+            "start": 1760,
+            "end": 1798
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          1764
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_6e0"
+            },
+            "name": "fn_6e0",
+            "start": 1760,
+            "end": 1798
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          2352
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "name": "fn_930",
+            "start": 2352,
+            "end": 2367
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          2356
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "name": "fn_930",
+            "start": 2352,
+            "end": 2367
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          1360
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "name": "sceTinyPassesSecond",
+            "start": 1360,
+            "end": 1385
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          1364
+        ],
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "name": "sceTinyPassesSecond",
+            "start": 1360,
+            "end": 1385
+          }
+        }
+      ],
+      [
+        [
+          "libSceTiny",
+          1048576
+        ],
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "0x100000 lies in no function of libSceTiny's image"
+            }
+          }
+        }
+      ]
+    ],
     "call_sites": [
       [
         {

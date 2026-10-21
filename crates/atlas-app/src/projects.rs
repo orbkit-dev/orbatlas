@@ -460,6 +460,15 @@ impl Atlas for Closed {
         none()
     }
 
+    fn function_at(
+        &self,
+        _at: Revision,
+        _library: &str,
+        _address: u64,
+    ) -> Result<atlas_api::FunctionAt, Refusal> {
+        none()
+    }
+
     fn call_sites(
         &self,
         _at: Revision,

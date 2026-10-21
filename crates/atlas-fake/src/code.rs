@@ -32,6 +32,9 @@ pub struct CodeViews {
     /// ATL-59.10: each recorded global's functions that touch it, by its library and address.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub touches: Vec<((String, u64), Result<atlas_api::Touches, Refusal>)>,
+    /// ATL-103: the function each recorded address of a library lies in, by library and address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub functions_at: Vec<((String, u64), Result<atlas_api::FunctionAt, Refusal>)>,
     /// ATL-84: each recorded function's call sites.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub call_sites: Vec<(FunctionId, Result<atlas_api::CallSites, Refusal>)>,
@@ -122,6 +125,16 @@ impl CodeViews {
     pub fn touches(&self, library: &str, address: u64) -> Result<atlas_api::Touches, Refusal> {
         find(&self.touches, &(library.to_string(), address), || {
             format!("the functions that touch {address:#x} of {library}")
+        })
+    }
+
+    pub fn function_at(
+        &self,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::FunctionAt, Refusal> {
+        find(&self.functions_at, &(library.to_string(), address), || {
+            format!("the function at {address:#x} of {library}")
         })
     }
 

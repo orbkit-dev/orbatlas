@@ -111,6 +111,13 @@ impl AtlasUi {
                     self.sel.follow = Some(f);
                     self.show_tab(Tab::Code);
                 }
+                // ATL-103: a function opened by its address, read as a call followed is, Enter
+                // or Ctrl+Enter.
+                Run::Follow(f) => {
+                    self.sel.follow = Some(f);
+                    self.show_tab(Tab::Code);
+                }
+                Run::Nothing => {}
                 // A function of another library (a note's, a set's): that library opened at it, by
                 // the path a row of a set's queue takes; its steps shown once it opened.
                 Run::Function(f) if self.library().is_some_and(|l| l != f.library) => {

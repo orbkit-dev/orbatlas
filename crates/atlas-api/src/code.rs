@@ -78,6 +78,17 @@ pub enum Followed {
     Line { line: usize },
 }
 
+/// ATL-103: the function of a library's image an address lies in, as `.eh_frame` bounds it, the
+/// way a call to its start is followed: what opens it (an export's NID, else `fn_<start>`), the
+/// name it goes by (a person's, a label, else `fn_<start>`), where it starts and where it ends.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FunctionAt {
+    pub function: FunctionId,
+    pub name: String,
+    pub start: u64,
+    pub end: u64,
+}
+
 /// One value of a variable the decompiler merged from several: the register and usepoint a
 /// name for it alone is keyed by, the instructions writing it, the first line printing it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,8 +3,8 @@
 
 //! ATL-59.10–59.12: the code's cross-references, over a project of atlas_app::tiny of this test's
 //! own. tiny_device_init (fn_<addr>) is passed by sceTinyDeviceSize to pthread_once and called
-//! by nothing, and writes six globals; another unexported function is called. Every check with
-//! its control.
+//! by nothing, and writes six globals; another unexported function is called; ATL-103, it is
+//! found by an address it holds. Every check with its control.
 
 mod support;
 
@@ -280,6 +280,74 @@ fn find_searches_the_c_of_every_function_of_the_library(app: &mut App) {
     assert!(app.library_find(at, &other).is_err());
 }
 
+/// What names/, annotations/ and measured/ of the project hold, file by file.
+fn data_files(dir: &std::path::Path) -> Vec<(PathBuf, Vec<u8>)> {
+    fn walk(at: &std::path::Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+        let Ok(entries) = std::fs::read_dir(at) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else {
+                out.push((p.clone(), std::fs::read(&p).unwrap_or_default()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for d in ["names", "annotations", "measured"] {
+        walk(&dir.join(tiny::REPO).join(d), &mut out);
+    }
+    out.sort();
+    out
+}
+
+/// ATL-103: tiny_device_init, which no call site of its image calls, is found by its start and
+/// by an address inside it, as `fn_<start>`, the function a call to it is followed to, its C read
+/// from it; an export's start finds the export by its NID. Nothing is written and the revision
+/// stays. The control: an address in no function of the image is refused, saying so.
+fn a_function_is_found_by_any_address_it_holds(app: &App, dir: &std::path::Path) {
+    let at = app.revision();
+    let before = data_files(dir);
+    let init = init(app);
+    let start = u64::from_str_radix(init.function.strip_prefix("fn_").expect("fn_"), 16)
+        .expect("an address");
+    for address in [start, start + 1] {
+        let found = app
+            .function_at(at, tiny::TINY, address)
+            .unwrap_or_else(|r| panic!("{address:#x}: {r}"));
+        assert_eq!(init, found.function, "{address:#x}");
+        assert_eq!(
+            (start, init.function.clone()),
+            (found.start, found.name.clone())
+        );
+        assert!(found.end > address, "{found:?}");
+        app.function_c(at, &found.function)
+            .unwrap_or_else(|r| panic!("the C of {}: {r}", found.function.function));
+    }
+    let export = app
+        .function_c(at, &size())
+        .expect("sceTinyDeviceSize's C")
+        .address;
+    let found = app
+        .function_at(at, tiny::TINY, export)
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        (size(), tiny::TINY_DEVICE),
+        (found.function, found.name.as_str())
+    );
+    // The control: an address past every function of the image.
+    let none = app.function_at(at, tiny::TINY, 0x10_0000);
+    assert!(
+        matches!(&none, Err(Refusal::Refused { why, .. }) if why.contains("no function")),
+        "{none:?}"
+    );
+    assert_eq!(at, app.revision());
+    assert!(before == data_files(dir), "opening by address wrote a file");
+    assert!(!before.is_empty(), "no data file read");
+}
+
 /// One project for the three: tiny's cross-references.
 #[test]
 fn the_code_s_cross_references() {
@@ -288,5 +356,6 @@ fn the_code_s_cross_references() {
     a_function_no_call_site_calls_directly_says_so(&app);
     a_global_lists_every_function_that_reads_or_writes_it(&app);
     find_searches_the_c_of_every_function_of_the_library(&mut app);
+    a_function_is_found_by_any_address_it_holds(&app, &dir);
     std::fs::remove_dir_all(&dir).ok();
 }

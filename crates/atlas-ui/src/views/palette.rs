@@ -2,10 +2,12 @@
 //! [`crate::blocks::CommandPalette`] block. Nothing typed: what can be done right here (the step
 //! card's own button and Skip, Undo, Save), Show and Go to. Typed: the functions of the queue's
 //! scope whose name or NID holds it (each with where it stands and what is left of it), the
-//! FreeBSD pages matched for them, and the commands whose title holds it. What a row runs is a
-//! [`Run`], which the shell applies.
+//! FreeBSD pages matched for them, and the commands whose title holds it. An address typed
+//! (`fn_27d0`, `0x27d0`, ATL-103) offers first the function of the library's image it lies in,
+//! read as a call followed is, or says it lies in none. What a row runs is a [`Run`], which the
+//! shell applies.
 
-use atlas_api::{Atlas, FunctionId, ListQuery, PageId};
+use atlas_api::{Atlas, FunctionId, ListQuery, PageId, Refusal};
 
 use crate::blocks::{PaletteRow, PaletteSection};
 use crate::shell::{self, COMMANDS};
@@ -19,6 +21,10 @@ pub enum Run {
     Function(FunctionId),
     /// A FreeBSD page, read in the evidence's place.
     Page(PageId, FunctionId),
+    /// ATL-103: a function opened by its address, read as a call followed is: the step stays.
+    Follow(FunctionId),
+    /// A row that runs nothing: an address in no function, said in the row.
+    Nothing,
 }
 
 /// The step card's state, as the palette offers its buttons.
@@ -137,6 +143,9 @@ pub fn content(input: &PaletteIn<'_>, query: &str) -> Content {
         };
     }
     let mut sections = Vec::new();
+    if let Some(row) = address(input, q) {
+        sections.push(section(crate::words::address::HEADING, vec![row]));
+    }
     let found = functions(input, q);
     if !found.is_empty() {
         let pages = pages(input, &found);
@@ -248,6 +257,58 @@ fn noted(input: &PaletteIn<'_>, q: &str) -> Content {
     Content {
         sections: vec![s],
         footer: w::FOOTER.into(),
+    }
+}
+
+/// ATL-103: the row of the address `q` names (`fn_27d0`, `0x27d0`), in the library looked at on
+/// the session's platform: the function of its image the address lies in, opened as a call
+/// followed is, with where it starts; or, where it lies in none, a row that says why and runs
+/// nothing. `None` where `q` names no address or no library is looked at.
+fn address(input: &PaletteIn<'_>, q: &str) -> Option<Row> {
+    use crate::words::address as w;
+    let address = w::typed(q)?;
+    let library = input.library?;
+    let rev = input.atlas.revision();
+    let row = |title: String, under: Option<String>, run: Run| Row {
+        title,
+        under,
+        tag: None,
+        hint: None,
+        enabled: run != Run::Nothing,
+        run,
+    };
+    Some(match input.atlas.function_at(rev, library, address) {
+        Ok(f) => {
+            let platform = input
+                .atlas
+                .project(rev)
+                .map(|p| crate::words::platform_words(&p.platform))
+                .unwrap_or_default();
+            let under = if f.start == address {
+                w::starts(&platform, f.start, f.end)
+            } else {
+                w::inside(&platform, address, f.start)
+            };
+            row(
+                w::open(&f.name, library),
+                Some(under),
+                Run::Follow(f.function),
+            )
+        }
+        Err(Refusal::Loading) => row(w::looking(address, library), None, Run::Nothing),
+        Err(r) => row(
+            w::none(address, library),
+            Some(crate::words::plain(&refusal_why(&r))),
+            Run::Nothing,
+        ),
+    })
+}
+
+/// What a refusal says, without the kind it is.
+fn refusal_why(r: &Refusal) -> String {
+    match r {
+        Refusal::NotFound { why } | Refusal::Refused { why, .. } => why.clone(),
+        other => other.to_string(),
     }
 }
 

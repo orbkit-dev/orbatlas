@@ -167,3 +167,80 @@ fn the_next_function_in_another_library_of_the_set_opens_that_library() {
     assert_eq!(after.library, "libSceTiny");
     assert_ne!(h.state().status.as_deref(), Some("libSceTiny opened"));
 }
+
+/// The palette opened over sceTinyPassesSecond's step with `typed` typed into it.
+fn typed(typed: &str) -> H {
+    let mut h = window("sceTinyPassesSecond");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::TextInput, FIELD_NAME)
+        .type_text(typed);
+    h.run_steps(6);
+    h
+}
+
+/// The palette's row under "At this address", where one is offered: its title and the line under.
+fn address_row(h: &H) -> Option<(String, Option<String>, bool)> {
+    let content = h.state().palette_content(&h.ctx);
+    let s = content
+        .sections
+        .iter()
+        .find(|s| s.heading == atlas_ui::words::address::HEADING)?;
+    let r = s.rows.first()?;
+    Some((r.title.clone(), r.under.clone(), r.enabled))
+}
+
+fn fn_ba0() -> atlas_api::FunctionId {
+    atlas_api::FunctionId {
+        library: "libSceTiny".into(),
+        function: "fn_ba0".into(),
+    }
+}
+
+/// ATL-103: tiny_device_init (fn_ba0), which no call of its image reaches, typed by its start as
+/// `fn_ba0` or `0xba0`, or by an address inside it, is offered first, saying where it starts, and
+/// Enter reads it as a call followed is: the step stays on sceTinyPassesSecond, nothing is edited.
+/// The controls: an address in no function is said so in its row and opens nothing; a name is
+/// no address and offers no row.
+#[test]
+fn an_address_typed_opens_its_function_beside_the_step() {
+    use atlas_ui::words::address as w;
+    for (q, under) in [
+        ("fn_ba0", w::starts("PS4", 0xba0, 0xca2)),
+        ("0xBA0", w::starts("PS4", 0xba0, 0xca2)),
+        ("0xba4", w::inside("PS4", 0xba4, 0xba0)),
+    ] {
+        let mut h = typed(q);
+        assert_eq!(
+            address_row(&h),
+            Some((w::open("fn_ba0", "libSceTiny"), Some(under), true)),
+            "{q}"
+        );
+        h.key_press(Key::Enter);
+        h.run_steps(8);
+        assert!(!h.state().palette.open, "{q}: the palette stayed open");
+        assert_eq!(h.state().sel.function, Some(named("sceTinyPassesSecond")));
+        assert_eq!(h.state().code.followed.clone(), Some(fn_ba0()), "{q}");
+        assert!(
+            has(&h, "Back to my step"),
+            "{q}: no banner of the step kept"
+        );
+        assert_eq!(unsaved(&h), 0);
+    }
+    // The control: an address past every function of the image, refused in its row.
+    let mut h = typed("0x100000");
+    let (title, under, enabled) = address_row(&h).expect("a row for the address");
+    assert_eq!(title, w::none(0x10_0000, "libSceTiny"));
+    assert!(
+        under.as_deref().is_some_and(|u| u.contains("no function")),
+        "{under:?}"
+    );
+    assert!(!enabled, "a row of no function can be run");
+    h.key_press(Key::Enter);
+    h.run_steps(8);
+    assert!(h.state().code.followed.is_none());
+    assert_eq!(h.state().sel.function, Some(named("sceTinyPassesSecond")));
+    // The control: a name is no address.
+    let h = typed("Takes");
+    assert_eq!(address_row(&h), None);
+}

@@ -1479,6 +1479,11 @@ pub trait Atlas: Send {
     fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal>;
     /// Where a call of the C or a line of the listing leads; nothing changes.
     fn follow(&self, at: Revision, view: View, call: &CallAt) -> Result<Followed, Refusal>;
+    /// ATL-103: the function of `library`'s image, on the session's platform, that `address` lies
+    /// in, opened as a call to its start is followed; refused, saying why, where it lies in no
+    /// function the image lists. Nothing changes.
+    fn function_at(&self, at: Revision, library: &str, address: u64)
+        -> Result<FunctionAt, Refusal>;
     /// The C with a local's pending name and type tried, nothing kept.
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
     /// ATL-45: a local's split panel: its definitions and uses, or its ranges, from the

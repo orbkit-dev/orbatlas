@@ -1634,6 +1634,16 @@ impl Atlas for Fake {
         self.recording.code_views.touches(library, address)
     }
 
+    fn function_at(
+        &self,
+        at: Revision,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::FunctionAt, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.function_at(library, address)
+    }
+
     fn call_sites(
         &self,
         at: Revision,

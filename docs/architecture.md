@@ -264,7 +264,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `Palette`) is drawn over the columns by `overlays`, its content made by `views::palette` from
   atlas-api's answers: nothing typed, the step card's own button and Skip (`FunctionView::offered`,
   pressed through `FunctionView::asked`), Undo, Save, Show and Go to; typed, the queue's functions
-  found by `function_list`'s search, their FreeBSD pages (`pages_of`) and the commands by title.
+  found by `function_list`'s search, their FreeBSD pages (`pages_of`) and the commands by title;
+  an address typed (`fn_<hex>`, `0x<hex>`, ATL-103), first, the function of the library's image it
+  lies in (`Atlas::function_at`: `.eh_frame`'s bounds, opened where the listing's own
+  `listing::target` and `place_of` lead a call to its start), read as a call followed is, or in
+  its row why it lies in none.
   `ShortcutSheet` is the `?` key's. What a command says (the status) is a neutral strip where the
   confirmation is; what opening the project noticed is a strip leading to Project. Board `Saving`:
   `UnsavedList` under the top bar's unsaved edits (the window's own words of each edit, Undo on the

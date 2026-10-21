@@ -861,6 +861,26 @@ impl Atlas for App {
         Ok(code::followed(place))
     }
 
+    fn function_at(
+        &self,
+        at: Revision,
+        library: &str,
+        address: u64,
+    ) -> Result<atlas_api::FunctionAt, Refusal> {
+        self.at(at)?;
+        let (function, name, start, end) =
+            self.on(library, |wb| wb.function_at(address).map_err(refused))?;
+        Ok(atlas_api::FunctionAt {
+            function: FunctionId {
+                library: library.to_string(),
+                function,
+            },
+            name,
+            start,
+            end,
+        })
+    }
+
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
         self.at(at)?;
         let c = self.c_of(&ask.local.function)?;

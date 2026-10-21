@@ -63,6 +63,9 @@ struct Opened {
     /// image counts its unexported starts' ([`Image::unexported`]); none where the image lists no
     /// function.
     exported_callers: BTreeMap<u64, usize>,
+    /// ATL-103: `[start, end)` of every function `.eh_frame` lists, sorted, an export's as an
+    /// unexported one's; none where the image lists none.
+    functions: Vec<(u64, u64)>,
 }
 
 /// The image `measured` was measured from, from `cache` ([`atlas_measure::module_cache::find`]),
@@ -79,10 +82,14 @@ fn open_from(
     let image = Image::read(elf.clone()).map_err(at)?;
     let objects = atlas_decomp::objects::exported(&elf, &image);
     let exported_callers = exported_callers(&elf, &image);
+    let functions = atlas_image::callsites::Image::parse(&elf)
+        .map(|parsed| parsed.functions())
+        .unwrap_or_default();
     Ok(Opened {
         image,
         objects,
         exported_callers,
+        functions,
     })
 }
 
@@ -393,6 +400,23 @@ impl Code {
     ) -> Result<Option<(u64, usize)>, String> {
         self.with_image_of(session, measured, Vec::new(), |image, _| {
             Ok(image.unexported(address))
+        })
+    }
+
+    /// ATL-103: `[start, end)` of the function `.eh_frame` lists that `address` of the current
+    /// library's image lies in, and where a call to its start leads (the listing's own
+    /// [`listing::target`]); `None` where it lies in none, or why the image cannot say.
+    pub fn function_around(
+        &self,
+        session: &Session,
+        address: u64,
+    ) -> Result<Option<(u64, u64, Jump)>, String> {
+        self.with_opened_of(session, session.shown_measured()?, Vec::new(), |o, _| {
+            let i = o.functions.partition_point(|&(start, _)| start <= address);
+            let Some(&(start, end)) = i.checked_sub(1).and_then(|i| o.functions.get(i)) else {
+                return Ok(None);
+            };
+            Ok((address < end).then(|| (start, end, listing::target(&o.image, start))))
         })
     }
 
