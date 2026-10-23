@@ -7,6 +7,7 @@
 mod atlas;
 pub mod code;
 pub mod constants;
+mod demangle;
 pub mod function;
 mod header;
 use crate::commands::jobs;
@@ -1711,8 +1712,10 @@ impl App {
         for r in rows {
             let id = format!("fn_{:x}", r.address);
             let shown = r.name.clone().unwrap_or_else(|| id.clone());
-            let found =
-                search.is_empty() || shown.to_lowercase().contains(&search) || id.contains(&search);
+            let found = search.is_empty()
+                || shown.to_lowercase().contains(&search)
+                || id.contains(&search)
+                || demangle::matches(&shown, &search);
             if !found || q.set.is_some() {
                 continue;
             }
@@ -1722,6 +1725,7 @@ impl App {
                     library: q.library.clone(),
                     function: id,
                 },
+                demangled: demangle::name(&shown),
                 name: shown,
                 named: r.name.is_some(),
                 tag: None,

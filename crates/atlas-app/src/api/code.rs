@@ -310,6 +310,7 @@ pub fn followed(f: crate::workbench::Followed) -> Followed {
 /// A call's card.
 pub fn card(c: &crate::workbench::Card) -> CallCard {
     CallCard {
+        demangled: super::demangle::name(&c.name),
         callee: FunctionId {
             library: c.library.clone(),
             function: c.function.clone(),
@@ -818,10 +819,12 @@ pub fn type_card(
 pub fn summary(
     function: &FunctionId,
     s: &crate::workbench::summary::Summary,
+    symbol: &str,
 ) -> atlas_api::Summary {
     use crate::workbench::summary::Kind;
     use atlas_api::SummaryKind;
     atlas_api::Summary {
+        demangled: super::demangle::name(symbol),
         function: function.clone(),
         sections: s
             .sections

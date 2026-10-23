@@ -101,6 +101,9 @@ pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection, f: &atlas
             }
         }
     }
+    if let Some(d) = &s.demangled {
+        ui.label(d);
+    }
     if s.sections.iter().all(|x| x.entries.is_empty()) && s.same.is_none() {
         return;
     }

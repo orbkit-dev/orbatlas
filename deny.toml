@@ -10,6 +10,8 @@ all-features = true
 multiple-versions = "allow"
 wildcards = "allow"
 deny = [
+    # decision-32: the app alone demangles names for display.
+    { crate = "cpp_demangle", wrappers = ["atlas-app"] },
     # atlas-app joins the domain; only the front ends' binaries hold it, and (decision-6) xtask's
     # record, which asks it over tiny.c, and (decision-6 amended) itself, a dev-dependency turning
     # on its `tiny` for its tests.

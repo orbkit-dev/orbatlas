@@ -496,6 +496,9 @@ mod tests {
 /// guessed; each entry leads to the line of its C it is seen on, or to the function it names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
+    /// Readable Itanium spelling for display only; the symbol remains unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demangled: Option<String>,
     pub function: FunctionId,
     pub sections: Vec<SummarySection>,
     /// ATL-59.11: whether a call site of its image calls it directly; `None` where its image's

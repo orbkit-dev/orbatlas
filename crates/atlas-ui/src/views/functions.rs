@@ -135,6 +135,10 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
             (Some(c), _) => crate::words::plain(c),
             (None, _) => crate::words::left(&r.left),
         };
+        let note = match &r.demangled {
+            Some(d) => format!("{d} · {note}"),
+            None => note,
+        };
         let note = match &r.description {
             Some(d) => format!("{d} · {note}"),
             None => note,

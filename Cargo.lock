@@ -161,6 +161,7 @@ dependencies = [
  "atlas-project",
  "atlas-shared",
  "atlas-testkit",
+ "cpp_demangle",
  "iced-x86",
  "serde",
  "serde_json",
@@ -632,6 +633,15 @@ dependencies = [
  "bitflags 1.3.2",
  "core-foundation",
  "libc",
+]
+
+[[package]]
+name = "cpp_demangle"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0667304c32ea56cb4cd6d2d7c0cfe9a2f8041229db8c033af7f8d69492429def"
+dependencies = [
+ "cfg-if",
 ]
 
 [[package]]

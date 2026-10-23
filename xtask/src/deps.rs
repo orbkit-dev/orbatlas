@@ -29,6 +29,8 @@ const ABOVE_DOMAIN: &[&str] = &[
 /// Who may depend directly on each fenced crate: deny.toml's `[bans] deny` wrappers, the same
 /// lists. They change only with a decision (CLAUDE.md).
 pub const FENCES: &[(&str, &[&str])] = &[
+    // decision-32: the app alone demangles names for display.
+    ("cpp_demangle", &["atlas-app"]),
     // decision-6: and xtask, whose `record` asks it over tiny.c; amended (ATL-7.1): and itself, a
     // dev-dependency that turns on its `tiny` for its own tests.
     (

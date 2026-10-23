@@ -98,3 +98,7 @@ library's other functions open as usual. **Measure the library again** measures 
 [Project](project.md) ([Jobs](jobs.md)); **show the tool's own message** shows the precise words.
 Anything else that did not load says *This did not load:* and why, where it would be drawn, with
 the way on.
+
+C++ functions keep their symbol in the queue, with the demangled spelling beside
+it. Search also matches that readable spelling, ignoring case: `operator delete`
+finds `_ZdlPv`. A name that cannot be demangled has no extra spelling.

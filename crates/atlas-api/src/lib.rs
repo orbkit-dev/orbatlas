@@ -251,6 +251,9 @@ pub struct Signature {
 /// A callee's declaration as the decompiler is told it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CallCard {
+    /// Readable Itanium spelling for display only; the symbol remains unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demangled: Option<String>,
     pub callee: FunctionId,
     pub name: String,
     /// declared, measured, not measured, declared by libc, Ghidra's guess, …

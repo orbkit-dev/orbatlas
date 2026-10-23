@@ -57,7 +57,7 @@ pub struct ListQuery {
     /// The members of this set (`sets/`) in every library of the session's platform that measures
     /// one, where one is given: the same groups, each row of its own library (ATL-74).
     pub set: Option<String>,
-    /// What a function's name or NID holds, ignoring case; empty for every function.
+    /// What a function's name, demangled spelling or NID holds, ignoring case; empty for every function.
     pub search: String,
     /// ATL-66.5: only the functions exported where this says, among the platforms the project
     /// holds; every function where none is given.
@@ -78,6 +78,9 @@ impl ListQuery {
 /// One function of the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListRow {
+    /// Readable Itanium spelling for display only; the symbol remains unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demangled: Option<String>,
     /// An internal function's description, for reading only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,

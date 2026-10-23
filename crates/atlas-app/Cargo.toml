@@ -8,6 +8,8 @@ publish = false
 description = "The Atlas trait over the domain crates: the naming session, its revisions and its one save (ps4-abi's abi-session)"
 
 [dependencies]
+# decision-32: readable Itanium names, computed only by the app.
+cpp_demangle.workspace = true
 atlas-api = { path = "../atlas-api" }
 atlas-project = { path = "../atlas-project" }
 atlas-measure = { path = "../atlas-measure" }

@@ -456,3 +456,8 @@ something, cite a line into a step or use **Work here**, choose **Open in main v
 This swaps the readers: the window's function moves to the main view and the main view's
 function moves into that window, with their reading choices and selections. The step being
 worked on stays until you choose **Work here** in the main view.
+
+A C++ symbol keeps its mangled spelling in the C and assembly. Its call hover card,
+kept call card and summary show the readable spelling beside it, for example
+`_ZdlPv` with `operator delete(void*)`. This is display text, not a rename or a
+prototype choice. A symbol that cannot be demangled gets no extra text.

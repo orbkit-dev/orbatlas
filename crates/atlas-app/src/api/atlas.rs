@@ -971,9 +971,9 @@ impl Atlas for App {
         self.at(at)?;
         let f = function;
         let mut s = self.on_shown(&f.library, &f.function, |wb, shown| {
-            wb.summary(shown)
-                .map(|s| code::summary(f, &s))
-                .map_err(refused)
+            let summary = wb.summary(shown).map_err(refused)?;
+            let symbol = wb.decompile(shown).map_err(refused)?.name.clone();
+            Ok(code::summary(f, &summary, &symbol))
         })?;
         // ATL-100.7 (decision-31): the known functions with the same code.
         s.same = self.held.borrow_mut().same_code(&f.library, &f.function);
@@ -2293,6 +2293,7 @@ impl App {
                 view.admits(r)
                     && (q.search.is_empty()
                             || r.matches(&q.search)
+                            || super::demangle::matches(r.shown(), &q.search)
                             // decision-20: a row reads its NID until its name is taken (board
                             // Unnamed), and is found by the name a list proposes for it.
                             || wb.session.proposed_name(&r.nid).is_some_and(|p| {
@@ -2333,6 +2334,7 @@ impl App {
                                     library: q.library.clone(),
                                     function: r.nid.clone(),
                                 },
+                                demangled: super::demangle::name(r.shown()),
                                 name: r.shown().to_string(),
                                 named: r.name.is_some(),
                                 tag: r.tag.clone(),

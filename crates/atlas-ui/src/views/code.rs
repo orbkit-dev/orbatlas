@@ -1933,6 +1933,9 @@ impl CodeView {
                 }
             }
             if let Ok(s) = atlas.summary(rev, &function) {
+                if let Some(d) = &s.demangled {
+                    crate::views::quiet(ui, d);
+                }
                 // One line (docs/ui/redesign.md 7, board `Main`); all of it on hover, and a click
                 // opens every fact under it, each leading to its line (ATL-55.12b: the evidence
                 // column keeps to the step).
@@ -5092,7 +5095,10 @@ fn call_card(
     // A function nothing names: its address, "no name yet", what is known.
     if let Some(address) = unexported(&card.callee).filter(|_| card.signature.is_none()) {
         let place = format!("{} · {address:#x}", card.callee.library);
-        let title = format!("{}(…)", card.name);
+        let title = match &card.demangled {
+            Some(d) => format!("{}(…) · {d}", card.name),
+            None => format!("{}(…)", card.name),
+        };
         let mut known: Vec<String> = Vec::new();
         if card.passed {
             known.push(PASSED.into());
@@ -5164,6 +5170,9 @@ fn call_card(
             runs.push((")".into(), CardInk::Plain));
         }
         None => runs.push((format!("{}(…)", card.name), CardInk::Name)),
+    }
+    if let Some(d) = &card.demangled {
+        runs.push((format!(" · {d}"), CardInk::Plain));
     }
     let doc = card.doc.as_deref().map(crate::words::plain);
     let names: Vec<String> = match &card.signature {
