@@ -9,31 +9,67 @@ at its root, such as [orbdata](https://github.com/orbkit-dev/orbdata). The binar
 measured from live in your **store**, outside every repository. orbatlas is the tool half of ps4-abi,
 split out of it.
 
+orbatlas is not affiliated with or endorsed by Sony.
+
 **[The user's guide](docs/guide/README.md)** takes you through it step by step, one panel at a
 time, with screenshots the tests draw: [getting started](docs/guide/getting-started.md), then the
 project, the functions, the steps, the code, the evidence, the manual, the header and its live
 preview, structures and module state, constants, globals, jobs, saving, and what is generated.
 
-## What it needs
+## Building from source
 
-- [rustup](https://rustup.rs). `rust-toolchain.toml` pins the compiler, and rustup installs it on
-  the first build.
-- The pinned inputs that are not Rust crates (LLVM, Ghidra's decompiler, mandoc, the FreeBSD trees,
-  ps4libdoc, sce_symbols), fetched, built and verified by
+Build on macOS ARM64 with Xcode Command Line Tools installed, or Linux x64/ARM64.
+Linux has pinned LLVM archives but is **untested**. You need git, curl, tar (with xz
+support), make, a host C/C++ build environment and [rustup](https://rustup.rs).
+`rust-toolchain.toml` selects Rust 1.95, including rustfmt and clippy; rustup installs
+it when Cargo first runs. There are no binary releases yet; those come once orbatlas settles.
 
-  ```sh
-  cargo xtask bootstrap            # --verify checks them and fetches nothing
-  ```
+From the root of your source clone, run these in order:
 
-- A clone of [orbdata](https://github.com/orbkit-dev/orbdata) at `~/src/orbkit-dev/orbdata` (or
-  wherever `ORBATLAS_REFERENCE` names): the tests read it there with git, at the commit its HEAD
-  is and never its working tree, and hold it to rules, never to a recording of it (decision-22).
-- The commit hooks and the pinned tools they run (prek, cargo-deny, cargo-nextest), once per
-  clone:
+```sh
+cargo xtask setup
+cargo xtask bootstrap
+cargo build --release -p orbatlas -p atlas-cli
+```
 
-  ```sh
-  cargo xtask setup
-  ```
+Setup installs the pinned prek, cargo-deny and cargo-nextest and the commit hooks.
+Bootstrap reads `pins.toml`: it downloads and unpacks LLVM, checks out sparse FreeBSD
+9 and 11 trees, ps4libdoc and sce_symbols, and builds Ghidra's native decompiler and
+mandoc with the pinned LLVM. It does not need a console or a store.
+The release executables are `target/release/orbatlas` and `target/release/atlas-cli`.
+
+The inputs live in `~/.cache/ps4-abi-*`, named for reuse of ps4-abi's cache.
+Bootstrap preserves downloaded archives and source checkouts, reporting incorrect
+inputs for you to inspect. Build products can be replaced on retry: mandoc's
+extracted `src` and `bin` directories and its `built` marker are recreated when
+it rebuilds.
+Repeating bootstrap reuses and verifies existing inputs.
+
+On 2026-10-23 the cached inputs at the commits and versions in `pins.toml` occupied
+about **8.3 GB** on macOS ARM64: LLVM 7.88 GB, the two FreeBSD trees 0.20 GB,
+ps4libdoc 0.15 GB, sce_symbols 0.034 GB, Ghidra 0.030 GB and mandoc 0.016 GB.
+These are allocated sizes measured with `du -sk` on the pinned cache directories
+(GB = 1,000,000,000 bytes), not download sizes or a peak-space requirement.
+Rust's toolchain, Cargo downloads, setup's tools and this clone's `target/` need
+additional space; Linux's disk use has not been measured. There is no measured
+cold-install time yet: downloads depend on your connection, and setup, the native
+tools and the release Rust build depend on your machine. The first run includes all
+of those builds; later runs reuse their products.
+
+A clone of [orbdata](https://github.com/orbkit-dev/orbdata) supplies the measured data
+and names. Without a store you can read that project, edit names and generate headers,
+manuals and the site. Reading the console's code and measuring or regenerating its
+measurements need your own store of console binaries. That store is private, outside
+the repositories, and is never distributed with orbatlas or orbdata.
+
+See [Installing](docs/guide/installing.md) for the guide's build instructions.
+
+## Development and tests
+
+The tests also need a clone of [orbdata](https://github.com/orbkit-dev/orbdata) at
+`~/src/orbkit-dev/orbdata` (or wherever `ORBATLAS_REFERENCE` names). They read its
+committed HEAD through git, never its working tree, and hold it to rules rather than
+a recording (decision-22).
 
 `cargo xtask test` runs every test, with the cargo-nextest `cargo xtask setup` installed (each
 test a process, the test binaries side by side), and then the doc tests; arguments after it go to
@@ -64,9 +100,12 @@ manifest of every file. Make one and fill it with atlas-cli:
 ```sh
 cargo run --release -p atlas-cli -- store init <store>     # also names it in config.toml
 cargo run --release -p atlas-cli -- store add-firmware <dump> --platform ps4 --firmware 11.00
-cargo run --release -p atlas-cli -- store add-callers <dir> [--id <id>]
+cargo run --release -p atlas-cli -- store add-callers <dir>
+cargo run --release -p atlas-cli -- store add-callers <dir> --id <id>
 cargo run --release -p atlas-cli -- store add-hardware <log>
-cargo run --release -p atlas-cli -- store list | verify | path
+cargo run --release -p atlas-cli -- store list
+cargo run --release -p atlas-cli -- store verify
+cargo run --release -p atlas-cli -- store path
 ```
 
 [docs/project-file.md](docs/project-file.md) has its layout and the rules of each command.
@@ -128,10 +167,11 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
 The desktop front end runs without a backend over recorded answers:
 
 ```sh
-ORBATLAS_SPIKE_DIR=<dir holding recording.json> cargo run -p atlas-ui --example spike
+ORBATLAS_SPIKE_DIR=<recording-dir> cargo run -p atlas-ui --example spike
 ```
 
-`ORBATLAS_SPIKE_DIR` defaults to `~/.cache/orbatlas-spike`. `ORBATLAS_STORE=<store> cargo xtask
+`<recording-dir>` holds `recording.json`. `ORBATLAS_SPIKE_DIR` defaults to
+`~/.cache/orbatlas-spike`. `ORBATLAS_STORE=<store> cargo xtask
 record-spike` records them from the reference data at its HEAD over a store; that recording holds the
 console's code and never leaves your machine. `cargo xtask record` makes atlas-fake's committed
 recordings from atlas-app over the synthetic project built from tiny.c (`--check` compares), and

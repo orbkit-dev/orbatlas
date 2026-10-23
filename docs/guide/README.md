@@ -11,6 +11,9 @@ build from a few lines of C. Its library is `libSceTiny`, and its functions are 
 `sceTinyPassesSecond` and others like them. Nothing in a screenshot comes from a console's
 binaries. Your own project looks the same, with your libraries in it.
 
+Start with [Installing](installing.md): requirements, building from source, the cache
+and working without a store.
+
 ## The pages
 
 1. [Getting started](getting-started.md): what to install, the configuration file, opening a

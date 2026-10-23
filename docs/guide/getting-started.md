@@ -2,30 +2,10 @@
 
 ## What to install
 
-1. [rustup](https://rustup.rs). `rust-toolchain.toml` pins the compiler, and rustup installs it on
-   the first build. There is no binary release: you build orbatlas from source.
-2. The pinned inputs that are not Rust crates: LLVM, Ghidra's decompiler, mandoc, the FreeBSD
-   trees, ps4libdoc and sce_symbols. One command fetches, builds and verifies them, under
-   `~/.cache/ps4-abi-*`:
-
-   ```sh
-   cargo xtask bootstrap            # --verify checks them and fetches nothing
-   ```
-
-   It takes a while the first time. Running it again checks what is there and fetches only what
-   is missing. `pins.toml` names every input and its version.
-3. The commit hooks and the tools they run, once per clone:
-
-   ```sh
-   cargo xtask setup
-   ```
-
-   This installs the pinned prek, cargo-deny and cargo-nextest under the main checkout's `.tools/`
-   (every worktree shares them) and puts prek's hooks in place. pre-commit checks the dependency
-   rules, cargo-deny's bans, `cargo fmt` and clippy; pre-push runs the tests.
-4. A clone of [orbdata](https://github.com/orbkit-dev/orbdata), the data orbatlas works on, at
-   `~/src/orbkit-dev/orbdata`. The tests also read it there (or wherever `ORBATLAS_REFERENCE`
-   names), at the commit its HEAD is, through git, never from its working tree.
+Follow [Installing](installing.md) to build the desktop and command line tools from
+source, then clone [orbdata](https://github.com/orbkit-dev/orbdata). The tests read
+that clone at `~/src/orbkit-dev/orbdata` (or `ORBATLAS_REFERENCE`), through git at
+HEAD, never from its working tree.
 
 ## The configuration file
 
