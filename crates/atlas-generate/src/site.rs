@@ -1273,7 +1273,7 @@ fn libc_report(site: &Site) -> Result<Page, String> {
 /// library's page and each function's (of either platform), the types, the changelog, the libc
 /// report, the search index and the assets.
 fn rendered_paths(sites: &[Site]) -> Vec<String> {
-    let mut out = vec![reader::INDEX.to_string()];
+    let mut out = vec![reader::INDEX.to_string(), "UNLICENSE".into()];
     for site in sites {
         out.extend(
             site.libraries
@@ -1398,6 +1398,7 @@ pub fn page_of(sites: &[Site], mandoc: &Path, path: &str) -> Option<Result<Vec<u
     let text =
         |r: Result<Page, String>| Some(r.and_then(|p| framed(sites, p)).map(String::into_bytes));
     match path {
+        "UNLICENSE" => return Some(Ok(crate::UNLICENSE.as_bytes().to_vec())),
         reader::INDEX => return text(index(sites)),
         reader::CHANGELOG => {
             let pages: Result<Vec<(&Site, Page)>, String> =

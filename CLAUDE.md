@@ -52,7 +52,7 @@ depend on what, and the order of work.
 
 - `cargo xtask setup` once per clone: it installs the pinned prek, cargo-deny and cargo-nextest
   (`[workspace.metadata.tools]` in Cargo.toml, `cargo install --locked` under the main checkout's
-  `.tools/`, shared by every worktree, ATL-4) and prek's hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans), `cargo fmt
+  `.tools/`, shared by every worktree, ATL-4) and prek's hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans and licences), `cargo fmt
   --check` and clippy `-D warnings`; pre-push runs `cargo xtask test`. `.pre-commit-config.yaml` holds them.
 - ⚠ **Never commit or push with `--no-verify`**, and never edit `.git/hooks` by hand. A hook that
   refuses is right until shown otherwise; fix the code, not the hook.

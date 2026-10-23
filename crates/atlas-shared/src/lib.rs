@@ -14,7 +14,9 @@ pub mod platforms;
 pub mod sce;
 pub mod types;
 
-/// Appended to a name before hashing (orbsdk ORB-12, `tools/nids/nid.py`).
+/// Appended to a name before hashing: a public interoperability constant, not a key.
+/// Published as `_nidSuffixKey` in OpenOrbis create-fself:
+/// <https://github.com/OpenOrbis/create-fself/blob/master/pkg/oelf/OELFGenDynlibData.go#L32-L35>.
 const NID_SUFFIX: [u8; 16] = [
     0x51, 0x8d, 0x64, 0xa6, 0x35, 0xde, 0xd8, 0xc1, 0xe6, 0xb0, 0x39, 0xb1, 0xc3, 0xe5, 0x52, 0x30,
 ];

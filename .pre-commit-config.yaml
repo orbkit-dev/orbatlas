@@ -12,7 +12,7 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: deny-bans
-        name: cargo-deny's bans (cargo xtask deny)
+        name: cargo-deny's bans and licences (cargo xtask deny)
         entry: cargo xtask deny
         language: system
         pass_filenames: false

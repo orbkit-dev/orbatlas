@@ -14,15 +14,16 @@ use atlas_measure::hardware::{self, cut, extract, mask_user_ids, user_id_tags, U
 use serde_json::json;
 use serde_json::Value;
 
-/// A raw capture as the console's klog client saves it: the shell's lines around a run's, the id in
-/// both forms the harness prints it, and the same digits where they are not a user id.
+/// An invented capture in the shape the console's klog client saves (ATL-9.11): the shell's
+/// lines around a run's, the id in both forms the harness prints it, and the same digits where
+/// they are not a user id. 0x5eed1d00 (1592597760), like every value here, is invented.
 const RAW: &str = "\
 09:30:01.250 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]
 09:30:07.500 <118>sce.usinit  sceUserServiceInitialize rc 0x00000000   <- want 0x00000000
 09:30:07.500 <118>sce.users     rc 0/0, wrote [0, 16) = 16 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- want rc 0/0 and 16 bytes = 4 x int32
 09:30:07.500 <118>sce.users     0000: 00 1d ed 5e ff ff ff ff  12 34 56 78 ff ff ff ff  00 1d ed 5e aa aa aa aa  aa aa aa aa aa aa aa aa
-09:30:07.500 <118>sce.pad     scePadInit rc 0x00000000, user id 1592597760, handle 1592597760   <- want rc 0, a real user id (not -1), and a handle > 0
-09:30:07.500 <118>sce.pad2    scePadInit rc 0x00000000, user id -1, handle 50397184   <- want rc 0, a real user id (not -1)
+09:30:07.500 <118>sce.pad     scePadInit rc 0x00000000, user id 1592597760, handle 1592597760   <- want rc 0, a non-sentinel user id (not -1), and a handle > 0
+09:30:07.500 <118>sce.pad2    scePadInit rc 0x00000000, user id -1, handle 50397184   <- want rc 0, a non-sentinel user id (not -1)
 09:30:07.500 <118>sce.padstate  0000: 00 1d ed 5e 00 00 00 00  00 00 00 00 00 00 00 00  00 00 80 3f 00 00 00 00  00 00 00 00 00 00 00 00
 09:30:08.000 <118>[Shell/I] : not the harness's
 ";

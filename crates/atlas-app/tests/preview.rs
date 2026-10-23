@@ -230,6 +230,7 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
     assert_eq!(archive.content_type, "application/gzip");
     assert_eq!(archive.body, bytes(w.site.join(ARCHIVE)));
     let held = atlas_generate_archive(&archive.body);
+    assert_eq!(held["UNLICENSE"], atlas_generate::UNLICENSE.as_bytes());
     let own = format!("include/orbis/{}.h", tiny::TINY);
     assert_eq!(held[&own], cli_header.as_bytes());
     assert_eq!(
@@ -241,7 +242,7 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
         std::fs::read_dir(w.include.join("orbis"))
             .expect("include")
             .count()
-            + 1,
+            + 2,
         "every file of include/"
     );
     // A path the site has no file at is not found.

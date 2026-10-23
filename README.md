@@ -184,3 +184,14 @@ the tests and the guide's screenshots run over those.
   front end.
 - [docs/project-file.md](docs/project-file.md): `orbatlas.toml`, the store and opening a project.
 - [docs/](docs/): the rest.
+
+## Licences
+
+orbatlas is released under [BSD-2-Clause](LICENSE). All workspace crates inherit that licence.
+The vendored JetBrains Mono fonts in `crates/atlas-ui/assets/fonts/` retain their
+[OFL-1.1 terms and notices](crates/atlas-ui/assets/fonts/OFL.txt).
+FreeBSD manual text carried into generated outputs retains its own terms and notices.
+
+Generated orbabi outputs (`include/`, `man/`, `site/` and the headers archive) are released under
+the Unlicense, except third-party material, including FreeBSD manual text, which retains its own
+terms and notices. Each generated output root and the headers archive contain `UNLICENSE`.

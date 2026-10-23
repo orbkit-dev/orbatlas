@@ -104,3 +104,6 @@ impl Pinned {
         &self.mandoc
     }
 }
+
+/// The standard Unlicense, applied to generated outputs except third-party material.
+pub const UNLICENSE: &str = include_str!("UNLICENSE");

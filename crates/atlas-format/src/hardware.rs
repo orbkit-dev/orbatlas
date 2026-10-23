@@ -363,7 +363,7 @@ mod tests {
         // The controls: no user, prose, a handle and an rc are kept.
         for kept in [
             "user id -1, handle -1",
-            "a real user id (not -1), and a handle > 0",
+            "a non-sentinel user id (not -1), and a handle > 0",
             "rc 0x80960002, handle 63046912",
             "userId = -1",
         ] {

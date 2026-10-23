@@ -31,7 +31,7 @@ pub fn trees(
     pinned: &crate::Pinned,
     rows: &[atlas_format::firmware::Row],
 ) -> Result<BTreeMap<String, String>, String> {
-    let mut out = BTreeMap::new();
+    let mut out = BTreeMap::from([("UNLICENSE".into(), crate::UNLICENSE.into())]);
     for target in paths.targets() {
         let written = headers(&paths.on(target), pinned, rows)
             .map_err(|e| format!("{} ({}): {e}", target.os, target.tree))?;
@@ -129,7 +129,10 @@ pub fn manual_trees(
     paths: &Paths,
     pinned: &crate::Pinned,
 ) -> Result<(BTreeMap<String, String>, Vec<String>), String> {
-    let (mut pages, mut messages) = (BTreeMap::new(), Vec::new());
+    let (mut pages, mut messages) = (
+        BTreeMap::from([("UNLICENSE".into(), crate::UNLICENSE.into())]),
+        Vec::new(),
+    );
     for target in paths.targets() {
         let (p, m) = manuals(&paths.on(target), pinned)
             .map_err(|e| format!("{} ({}): {e}", target.os, target.tree))?;

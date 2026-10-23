@@ -263,19 +263,19 @@ pub fn hooks_installed() -> Result<(), String> {
     }
 }
 
-/// `cargo xtask deny`: the pinned cargo-deny's bans over the workspace at `manifest`.
+/// `cargo xtask deny`: the pinned cargo-deny's bans and licences over the workspace at `manifest`.
 pub fn deny(manifest: &Path) -> Result<(), String> {
     let deny = require("cargo-deny")?;
     let status = Command::new(deny)
         .args(["deny", "--manifest-path"])
         .arg(manifest)
-        .args(["check", "bans"])
+        .args(["check", "bans", "licenses"])
         .status()
         .map_err(|e| format!("cargo-deny: {e}"))?;
     if status.success() {
         Ok(())
     } else {
-        Err("cargo-deny check bans refused the graph".into())
+        Err("cargo-deny check bans and licenses refused the graph".into())
     }
 }
 
@@ -366,7 +366,7 @@ mod tests {
         let out = Command::new(require("cargo-deny").unwrap_or_else(|e| panic!("{e}")))
             .args(["deny", "--manifest-path"])
             .arg(manifest)
-            .args(["check", "bans"])
+            .args(["check", "bans", "licenses"])
             .output()
             .expect("cargo-deny runs");
         (
@@ -449,6 +449,26 @@ mod tests {
         let (ok, err) = deny_output(&s.0.join("Cargo.toml"));
         assert!(!ok, "cargo-deny let atlas-ui depend on atlas-app");
         assert!(err.contains("atlas-app"), "{err}");
+    }
+
+    #[test]
+    fn cargo_deny_refuses_a_licence_removed_from_the_policy() {
+        let s = workspace_copy();
+        let manifest = s.0.join("Cargo.toml");
+        let (ok, err) = deny_output(&manifest);
+        assert!(ok, "the current policy passes: {err}");
+        let policy = s.0.join("deny.toml");
+        let text = std::fs::read_to_string(&policy).expect("policy");
+        let planted = text.replace("    \"BSD-2-Clause\",\n", "");
+        assert_ne!(text, planted, "the plant took");
+        std::fs::write(policy, planted).expect("policy written");
+        let (ok, err) = deny_output(&manifest);
+        assert!(!ok, "cargo-deny accepted our crates without BSD-2-Clause");
+        assert!(
+            err.contains("rejected") && err.contains("BSD-2-Clause"),
+            "{err}"
+        );
+        assert!(deny(&manifest).is_err(), "xtask runs the licence check too");
     }
 
     /// A command run in a scratch repository, without the GIT_* of a hook the tests run under

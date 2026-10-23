@@ -620,6 +620,7 @@ pub fn archive_of(
     libc_report: &[u8],
 ) -> Result<Vec<u8>, String> {
     let mut files = include.clone();
+    files.insert("UNLICENSE".into(), crate::UNLICENSE.as_bytes().to_vec());
     files.insert(header_url("libc-report.md"), libc_report.to_vec());
     crate::archive::tar_gz(&files)
 }

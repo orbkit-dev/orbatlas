@@ -116,6 +116,10 @@ fn the_site_has_every_page_it_promises() {
         "include/libc-report.md".to_string(),
         std::fs::read(include.join("libc-report.md")).expect("the libc report"),
     );
+    on_disk.insert(
+        "UNLICENSE".into(),
+        atlas_generate::UNLICENSE.as_bytes().to_vec(),
+    );
     assert_eq!(held, on_disk);
     let shown = site.index.archive.as_ref().expect("the archive shown");
     assert_eq!(shown.bytes, files[reader::ARCHIVE].len());

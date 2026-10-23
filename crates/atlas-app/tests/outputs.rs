@@ -294,3 +294,45 @@ fn tinys_return_type_lists_its_values_after_the_written_prose() {
         "{returns}"
     );
 }
+
+/// Every output root and the headers archive carries the licence, with third-party terms
+/// excepted by the footer. Removing any part is detected, and generation is the same twice.
+#[test]
+fn generated_outputs_carry_the_unlicense() {
+    let copy = Copy::new("licences");
+    let once = outputs(&copy.0);
+    assert_eq!(once, outputs(&copy.0), "the same bytes twice");
+    let licence = atlas_testkit::sha256(atlas_generate::UNLICENSE.as_bytes());
+    let licensed = |files: &BTreeMap<String, String>| {
+        ["include/UNLICENSE", "man/UNLICENSE", "site/UNLICENSE"]
+            .iter()
+            .all(|p| files.get(*p) == Some(&licence))
+    };
+    assert!(licensed(&once));
+    for path in ["include/UNLICENSE", "man/UNLICENSE", "site/UNLICENSE"] {
+        let mut planted = once.clone();
+        planted.remove(path).expect("the plant took");
+        assert!(!licensed(&planted), "control: {path} missing");
+    }
+    let site = atlas_generate::outputs::site(&paths(&copy.0), &support::settings().pinned(), &[])
+        .expect("site");
+    let archive =
+        atlas_generate::archive::read(&site[atlas_generate::reader::ARCHIVE]).expect("archive");
+    let holds_licence = |files: &BTreeMap<String, Vec<u8>>| {
+        files.get("UNLICENSE").map(Vec::as_slice) == Some(atlas_generate::UNLICENSE.as_bytes())
+    };
+    assert!(holds_licence(&archive));
+    let mut planted = archive.clone();
+    planted.remove("UNLICENSE").expect("the plant took");
+    assert!(!holds_licence(&planted), "control: archive licence missing");
+    let footer = |page: &str| {
+        page.contains("href=\"UNLICENSE\">Unlicense</a>")
+            && page.contains("except third-party material such as FreeBSD manual text")
+    };
+    let index = std::str::from_utf8(&site["index.html"]).expect("HTML");
+    assert!(footer(index));
+    assert!(!footer(&index.replace("Unlicense</a>", "</a>")));
+    assert!(!footer(
+        &index.replace("except third-party material", "material")
+    ));
+}

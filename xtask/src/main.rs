@@ -5,7 +5,7 @@
 //! owner's store (spike.rs, the owner's own recording, ATL-6);
 //! `cargo xtask record` makes atlas-fake's committed recording from atlas-app over tiny.c (record.rs);
 //! `cargo xtask setup` installs the pinned prek, cargo-deny and cargo-nextest and the hooks,
-//! `cargo xtask deny` runs cargo-deny's bans (tools.rs, ATL-3) and `cargo xtask test` every test,
+//! `cargo xtask deny` runs cargo-deny's bans and licences (tools.rs, ATL-3) and `cargo xtask test` every test,
 //! by the pinned cargo-nextest (tools.rs, ATL-26);
 //! `cargo xtask bootstrap [--verify]` fetches and verifies every input pins.toml pins (bootstrap.rs,
 //! ATL-5.1);
