@@ -108,7 +108,7 @@ is no descriptor.
 
 /// A page with no SYNOPSIS for its name, which only a person can match: its one line comes from
 /// the transposition of the pages persons matched (ps4-abi decision-40's amendment).
-const INTRO: &str = ".\\\" Written for this test.
+const INTRO: &str = ".\\\" Permission to redistribute this synthetic text is granted.
 .Dd September 29, 2026
 .Dt INTRO 2
 .Os
@@ -379,7 +379,7 @@ fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
     assert!(
         read.contains(
             "The entry above is Free\\&BSD's, from unlink(2) at c0ffee00c0ff; its notice is in \
-             man/orbis/LICENSE-Free\\&BSD. Which of them the console returns is not measured."
+             man/LICENSE-Free\\&BSD. Which of them the console returns is not measured."
         ),
         "{read}"
     );
@@ -436,7 +436,7 @@ fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
 /// decision-20: PS5 has no kernel error map. The same errno-wrapper measured on PS5 (its image
 /// names the platform) carries ERRORS as FreeBSD's names, says that they are not mapped, and names
 /// no kernel_error.h; its page is PS5's (`.Os PS5`, `<prospero/libkernel.h>`, its notice in
-/// man/prospero/LICENSE-FreeBSD), and nothing of it is orbis/'s. The control is PS4's page of the
+/// man/LICENSE-FreeBSD), and its page uses no orbis/ header. The control is PS4's page of the
 /// same measurement and entry, which names each error by its kernel error.
 #[test]
 fn on_ps5_an_errno_wrappers_errors_stay_freebsds_and_say_they_are_not_mapped() {
@@ -468,7 +468,7 @@ fn on_ps5_an_errno_wrappers_errors_stay_freebsds_and_say_they_are_not_mapped() {
     let said = words(atlas_generate::platform::NO_KERNEL_ERRORS).replace("FreeBSD", "Free\\&BSD");
     let read = words(&joined(errors));
     assert!(read.contains(&said), "{read}");
-    assert!(read.contains("man/prospero/LICENSE-Free\\&BSD."), "{read}");
+    assert!(read.contains("man/LICENSE-Free\\&BSD."), "{read}");
 
     // Control: PS4's page of the same entry names the values, under orbis/kernel_error.h.
     let four = manuals::page(&library(&i, &doc, &docs), &nid()).expect("a page");
@@ -508,7 +508,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
             assert!(
                 read.contains(
                     "The paragraph above is Free\\&BSD's, from unlink(2) at c0ffee00c0ff; its \
-                     notice is in man/orbis/LICENSE-Free\\&BSD. Which of them the console returns is \
+                     notice is in man/LICENSE-Free\\&BSD. Which of them the console returns is \
                      not measured."
                 ),
                 "{s}"
@@ -526,10 +526,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
             s.find(".Fn sceKernelUnlink\n").expect("the text") < origin,
             "{s}"
         );
-        assert!(
-            s.trim_end().ends_with("man/orbis/LICENSE-Free\\&BSD."),
-            "{s}"
-        );
+        assert!(s.trim_end().ends_with("man/LICENSE-Free\\&BSD."), "{s}");
         assert!(read.contains("at c0ffee00c0ff"), "{s}");
         assert!(
             read.contains("matched to the function by measurement"),
@@ -572,19 +569,22 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         evidence: Vec::new(),
         carried: manuals::carried(&lib, &nid()).expect("carried"),
     };
-    let licence = manuals::licence(
-        atlas_generate::platform::ORBIS,
-        std::slice::from_ref(&manual),
-    )
-    .expect("a licence file");
-    assert!(
-        licence.contains("\nCopyright (c) 2026 the ps4-abi test of decision-40.\n"),
-        "{licence}"
+    let licence = manuals::notices(&docs, std::slice::from_ref(&manual))
+        .unwrap()
+        .render();
+    assert!(licence.contains("\nCopyright (c) 2026 the ps4-abi test of decision-40.\n"));
+    assert!(licence.contains(COMMIT));
+    assert!(licence.contains("lib/libc/sys/unlink.2"));
+    assert_eq!(
+        licence,
+        manuals::notices(&docs, std::slice::from_ref(&manual))
+            .unwrap()
+            .render()
     );
-    assert!(
-        licence.contains("carried into sceKernelUnlink(3)"),
-        "{licence}"
-    );
+    let path = scratch.0.join("lib/libc/sys/unlink.2");
+    std::fs::write(&path, page().replace(NOTICE, "")).unwrap();
+    assert!(manuals::notices(&docs, std::slice::from_ref(&manual)).is_err());
+    std::fs::write(&path, page()).unwrap();
 
     // Control: carrying nothing.
     let plain = names(json!({}));
@@ -597,10 +597,10 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         carried: None,
         ..manual
     };
-    assert_eq!(
-        None,
-        manuals::licence(atlas_generate::platform::ORBIS, &[manual])
-    );
+    assert!(manuals::notices(&docs, &[manual])
+        .unwrap()
+        .render()
+        .is_empty());
 }
 
 /// A carried section's text comes first and its origin below it, naming as many paragraphs as are
@@ -635,10 +635,7 @@ fn a_carried_sections_text_comes_first_and_its_origin_below_it_counting_its_para
         joined(d).contains("They describe Free\\&BSD's function"),
         "{d}"
     );
-    assert!(
-        d.trim_end().ends_with("man/orbis/LICENSE-Free\\&BSD."),
-        "{d}"
-    );
+    assert!(d.trim_end().ends_with("man/LICENSE-Free\\&BSD."), "{d}");
     // Control: the old order, the origin first and FreeBSD's lines after it, is gone.
     assert!(!d.contains("The rest of this section"), "{d}");
     assert!(

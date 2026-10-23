@@ -717,6 +717,9 @@ impl Preview {
         let mut out = BTreeMap::new();
         for library in self.libraries(g)? {
             for (name, text) in self.headers(g, &library)? {
+                if name == "LICENSE-FreeBSD" {
+                    continue;
+                }
                 if name == atlas_generate::generate::TYPES_FILE || !out.contains_key(&name) {
                     out.insert(name, text);
                 } else {
@@ -745,6 +748,9 @@ impl Preview {
             kernel,
             g.names(),
         )?);
+        let docs = self.docs(g)?;
+        let notices = atlas_generate::generate::header_notices(&docs, &out)?;
+        out.insert("LICENSE-FreeBSD".into(), notices.render());
         Ok(out)
     }
 

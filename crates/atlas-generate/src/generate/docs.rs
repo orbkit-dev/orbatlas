@@ -170,3 +170,40 @@ fn return_paragraphs(
     }
     out
 }
+
+/// Notices for the descriptions actually quoted in generated headers. Match the full source
+/// reference after removing C comment wrapping; a person's replacement doc has no such reference.
+pub fn header_notices(
+    docs: &atlas_external::freebsd_doc::Docs,
+    headers: &BTreeMap<String, String>,
+) -> Result<atlas_external::freebsd_notice::Notices, String> {
+    let text = headers
+        .iter()
+        .filter(|(name, _)| name.ends_with(".h"))
+        .flat_map(|(_, text)| text.lines())
+        .map(|line| line.trim().trim_start_matches('*').trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut notices = atlas_external::freebsd_notice::Notices::default();
+    for reference in text.split("FreeBSD ").skip(1) {
+        let Some((name, rest)) = reference.split_once(' ') else {
+            continue;
+        };
+        if atlas_external::page_ref(name).is_none() {
+            continue;
+        }
+        let Some((short, rest)) = rest.strip_prefix("at ").and_then(|s| s.split_once(" (")) else {
+            continue;
+        };
+        let Some((page, _)) = rest.split_once("), matched by ") else {
+            continue;
+        };
+        let tree = docs
+            .trees
+            .iter()
+            .find(|t| t.short() == short)
+            .ok_or_else(|| format!("no pinned FreeBSD tree at {short}, quoted from {page}"))?;
+        docs.read_notice(&mut notices, &tree.commit, page)?;
+    }
+    Ok(notices)
+}

@@ -41,6 +41,10 @@ pub fn trees(
                 .map(|(name, text)| (target.header(&name), text)),
         );
     }
+    let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
+    let notices = crate::generate::header_notices(&docs, &out)?;
+    out.retain(|name, _| !name.ends_with("/LICENSE-FreeBSD"));
+    out.insert("LICENSE-FreeBSD".into(), notices.render());
     Ok(out)
 }
 
@@ -133,12 +137,19 @@ pub fn manual_trees(
         BTreeMap::from([("UNLICENSE".into(), crate::UNLICENSE.into())]),
         Vec::new(),
     );
+    let mut notices = atlas_external::freebsd_notice::Notices::default();
     for target in paths.targets() {
-        let (p, m) = manuals(&paths.on(target), pinned)
+        let ManualOutput {
+            pages: p,
+            messages: m,
+            notices: n,
+        } = manual_output(&paths.on(target), pinned)
             .map_err(|e| format!("{} ({}): {e}", target.os, target.tree))?;
+        notices.extend(&n);
         pages.extend(p);
         messages.extend(m);
     }
+    pages.insert("LICENSE-FreeBSD".into(), notices.render());
     Ok((pages, messages))
 }
 
@@ -149,10 +160,23 @@ pub fn manuals(
     paths: &Paths,
     pinned: &crate::Pinned,
 ) -> Result<(BTreeMap<String, String>, Vec<String>), String> {
+    let ManualOutput {
+        pages, messages, ..
+    } = manual_output(paths, pinned)?;
+    Ok((pages, messages))
+}
+
+struct ManualOutput {
+    pages: BTreeMap<String, String>,
+    messages: Vec<String>,
+    notices: atlas_external::freebsd_notice::Notices,
+}
+
+fn manual_output(paths: &Paths, pinned: &crate::Pinned) -> Result<ManualOutput, String> {
     let (roots, newest) = roots(paths)?;
     let all = crate::manuals::libraries(&paths.names, &newest);
     let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
-    let pages = crate::manuals::manuals(
+    let set = crate::manuals::manual_set(
         &paths.names,
         &roots,
         &paths.external,
@@ -162,6 +186,12 @@ pub fn manuals(
         &all,
     )
     .map_err(|e| e.0)?;
+    let notices = crate::manuals::notices(&docs, &set)?;
+    let mut pages: BTreeMap<String, String> = set
+        .into_iter()
+        .map(|m| (crate::manuals::file(m.target, &m.name), m.text))
+        .collect();
+    pages.insert("LICENSE-FreeBSD".into(), notices.render());
     let declared =
         crate::manuals::declared(&paths.names, &roots, &paths.external, &all).map_err(|e| e.0)?;
     let known = |name: &str, section: &str| {
@@ -169,7 +199,11 @@ pub fn manuals(
             || docs.has_page(name, section)
     };
     let messages = crate::manuals::lint(pinned.mandoc(), &pages, &known)?;
-    Ok((pages, messages))
+    Ok(ManualOutput {
+        pages,
+        messages,
+        notices,
+    })
 }
 
 /// `external/freebsd-man`, by path under it (ps4-abi decision-24, -40, -41): FreeBSD's one-line

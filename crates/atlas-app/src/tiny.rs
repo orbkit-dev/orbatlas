@@ -434,7 +434,7 @@ fn tiny_functions() -> String {
 
 /// The page written for [`TINY_ERRNO`], ours as [`TINY_PAGE_TEXT`] is: an ERRORS of three entries,
 /// the last naming a parameter the function lacks.
-pub const TINY_ERRNO_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-57); no text of FreeBSD's.
+pub const TINY_ERRNO_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-57); no text of FreeBSD's. Permission to redistribute this synthetic page is granted.
 .Dd October 9, 2026
 .Dt SCETINYERRNOWRAPPER 2
 .Os
@@ -481,7 +481,7 @@ pub fn tiny_errno_page_older() -> String {
 
 /// The FreeBSD page written for [`TINY_PAGE`]: ours, in mdoc, so no answer carries text of
 /// FreeBSD's. Its prototype agrees with what tiny.c's function is measured to be.
-pub const TINY_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-136.14); no text of FreeBSD's.
+pub const TINY_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-136.14); no text of FreeBSD's. Permission to redistribute this synthetic page is granted.
 .Dd September 28, 2026
 .Dt SCETINYTAKESPATH 2
 .Os
@@ -503,7 +503,7 @@ It returns that byte plus five.
 "#;
 
 /// The page written for [`TINY_LIBC`], ours as [`TINY_PAGE_TEXT`] is.
-pub const TINY_LIBC_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-159); no text of FreeBSD's.
+pub const TINY_LIBC_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-159); no text of FreeBSD's. Permission to redistribute this synthetic page is granted.
 .Dd September 29, 2026
 .Dt __ERROR 2
 .Os
@@ -523,7 +523,7 @@ function of the synthetic test module returns where its error number is kept.
 
 /// The page written for [`TINY_CLOCK`], ours as [`TINY_PAGE_TEXT`] is: its first parameter a
 /// typedef the pinned headers declare.
-pub const TINY_CLOCK_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-15); no text of FreeBSD's.
+pub const TINY_CLOCK_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-15); no text of FreeBSD's. Permission to redistribute this synthetic page is granted.
 .Dd October 1, 2026
 .Dt CLOCK_GETTIME 2
 .Os

@@ -185,7 +185,7 @@ pub fn generate_with<'n>(
         let shown_measured = shown(measured_dir, &library_file(library));
         generate_library(&mut out, &tree, library, &measured, &shown_measured, &[])?;
     }
-    Ok(out)
+    with_notices(out, docs)
 }
 
 /// One library's measurement as a header is generated from it: laid over (corpora, a console's runs,
@@ -285,7 +285,7 @@ pub fn generate_roots<'n>(
     for m in measured_roots(roots, external, wanted)? {
         generate_library(&mut out, &tree, &m.library, &m.measured, &m.shown, &m.older)?;
     }
-    Ok(out)
+    with_notices(out, docs)
 }
 
 /// One library's headers, `types.h` beside them, as [`generate_roots`] writes them for it alone,
@@ -315,7 +315,7 @@ pub fn generate_read<'n>(
         stamp: &stamp,
     };
     generate_named(&mut out, &tree, &m.library, &m.measured, &m.shown, n)?;
-    Ok(out)
+    with_notices(out, docs)
 }
 
 /// ps4libdoc's names of one library's exports, by NID, with the dumps that list each: read once
@@ -542,4 +542,17 @@ pub fn generate_named_over(
         }
     }
     Ok(())
+}
+
+fn with_notices(
+    mut out: BTreeMap<String, String>,
+    docs: Option<&atlas_external::freebsd_doc::Docs>,
+) -> Result<BTreeMap<String, String>, Refused> {
+    if let Some(docs) = docs {
+        out.insert(
+            "LICENSE-FreeBSD".into(),
+            header_notices(docs, &out).map_err(Refused)?.render(),
+        );
+    }
+    Ok(out)
 }

@@ -242,7 +242,7 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
         std::fs::read_dir(w.include.join("orbis"))
             .expect("include")
             .count()
-            + 2,
+            + 3,
         "every file of include/"
     );
     // A path the site has no file at is not found.

@@ -352,6 +352,8 @@ pub struct SearchEntry {
 /// Everything the site shows.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Site {
+    #[serde(skip)]
+    pub notices: atlas_external::freebsd_notice::Notices,
     pub index: Index,
     pub libraries: Vec<LibraryPage>,
     pub functions: Vec<FunctionPage>,
@@ -609,6 +611,9 @@ fn include_files(
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         out.insert(header_url(&target.header(&name)), bytes);
     }
+    let licence = include.join("LICENSE-FreeBSD");
+    let bytes = std::fs::read(&licence).map_err(|e| format!("{}: {e}", licence.display()))?;
+    out.insert(header_url("LICENSE-FreeBSD"), bytes);
     Ok(out)
 }
 
@@ -1004,7 +1009,16 @@ pub fn include_of(
 ) -> BTreeMap<String, Vec<u8>> {
     headers
         .iter()
-        .map(|(name, text)| (header_url(&target.header(name)), text.clone().into_bytes()))
+        .map(|(name, text)| {
+            (
+                header_url(&if name == "LICENSE-FreeBSD" {
+                    name.clone()
+                } else {
+                    target.header(name)
+                }),
+                text.clone().into_bytes(),
+            )
+        })
         .collect()
 }
 
@@ -1052,16 +1066,12 @@ pub fn assemble(
     // ps4-abi decision-40: the notice of every FreeBSD page a manual page carries from, as man/ has it, and
     // the text carried, which the site may then publish.
     let owned: Vec<crate::manuals::Manual> = manuals.iter().map(|m| (*m).clone()).collect();
-    if let Some(text) = crate::manuals::licence(target, &owned) {
-        downloads.insert(
-            format!(
-                "{}/{}",
-                crate::manuals::DIR,
-                crate::manuals::licence_file(target)
-            ),
-            text.into_bytes(),
-        );
-    }
+    let mut notices = crate::manuals::notices(docs, &owned)?;
+    let header_text: BTreeMap<String, String> = include
+        .iter()
+        .map(|(name, text)| (name.clone(), String::from_utf8_lossy(text).into_owned()))
+        .collect();
+    notices.extend(&crate::generate::header_notices(docs, &header_text)?);
     let carried = carried(&owned);
 
     // Each library's progress, as `ps4-abi progress` reads it.
@@ -1132,6 +1142,7 @@ pub fn assemble(
     }
 
     Ok(Site {
+        notices,
         index: Index {
             platform: target.platform.to_string(),
             declared: newest.firmware.clone(),

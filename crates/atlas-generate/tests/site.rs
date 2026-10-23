@@ -102,6 +102,10 @@ fn the_site_has_every_page_it_promises() {
     let held = atlas_generate::archive::read(&files[reader::ARCHIVE]).expect("the archive");
     let include = root().join("include");
     let mut on_disk = BTreeMap::new();
+    on_disk.insert(
+        "include/LICENSE-FreeBSD".to_string(),
+        std::fs::read(include.join("LICENSE-FreeBSD")).expect("the FreeBSD notices"),
+    );
     for f in std::fs::read_dir(include.join("orbis"))
         .expect("include/orbis")
         .flatten()
@@ -327,7 +331,12 @@ fn scratch(
         if file == format!("{lib}.h") {
             text.push_str(plant);
         }
-        std::fs::write(dir.join("include/orbis").join(file), text).expect("write a header");
+        let tree = if file == "LICENSE-FreeBSD" {
+            "include"
+        } else {
+            "include/orbis"
+        };
+        std::fs::write(dir.join(tree).join(file), text).expect("write a header");
     }
     std::fs::write(
         dir.join("include/libc-report.md"),
@@ -614,7 +623,7 @@ fn notice_faults(path: &str, page: &str) -> Vec<String> {
         NOTICE,
         "https://github.com/idc/ps4libdoc",
         "man.freebsd.org",
-        "BSD licence",
+        "LICENSE-FreeBSD",
     ] {
         if !page.contains(needed) {
             out.push(format!("{path}: no {needed:?}"));
@@ -651,6 +660,10 @@ fn every_page_carries_the_notice_and_the_attribution() {
     }
     let index = text(files, reader::INDEX);
     assert_eq!(1, notice_faults("i", &index.replace(NOTICE, "")).len());
+    assert_eq!(
+        1,
+        notice_faults("i", &index.replace("LICENSE-FreeBSD", "removed-notice")).len()
+    );
     assert_eq!(
         2,
         notice_faults(

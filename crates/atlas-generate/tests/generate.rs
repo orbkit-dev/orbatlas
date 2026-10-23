@@ -436,7 +436,7 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
     ));
     wanted.sort();
     wanted.dedup();
-    let files = atlas_generate::generate::generate_with(
+    let mut files = atlas_generate::generate::generate_with(
         &root().join("names"),
         &root().join("measured/ps4"),
         Some(&root().join("external/ps4libdoc")),
@@ -445,6 +445,7 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
         &wanted,
     )
     .expect("the committed trees generate");
+    files.retain(|name, _| name.ends_with(".h"));
     let mut on_disk: Vec<String> = std::fs::read_dir(include())
         .expect("include/orbis")
         .flatten()

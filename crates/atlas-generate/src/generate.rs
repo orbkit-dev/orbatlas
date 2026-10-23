@@ -129,6 +129,7 @@ mod unprefixed;
 pub use alone::*;
 pub use constants::*;
 pub use declaration::*;
+pub use docs::header_notices;
 use docs::*;
 pub use error_codes::*;
 pub use header::*;

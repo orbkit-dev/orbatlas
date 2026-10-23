@@ -89,7 +89,26 @@ pub fn tree_descriptions(root: &Path, commit: &str) -> Result<Vec<Description>, 
 /// (every tree `pins.toml` pins, in its order). ⚠ A tree not fetched is an error, never a tree left
 /// out. Nothing is written.
 pub fn transpose(trees: &[crate::Tree]) -> Result<BTreeMap<String, String>, String> {
-    Ok(descriptions_files(&pinned_descriptions(trees)?))
+    let descriptions = pinned_descriptions(trees)?;
+    files_with_notices(trees, &descriptions)
+}
+
+/// Description files with the notices of their source pages.
+pub fn files_with_notices(
+    trees: &[crate::Tree],
+    descriptions: &[Description],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut files = descriptions_files(descriptions);
+    let mut notices = crate::freebsd_notice::Notices::default();
+    for d in descriptions {
+        let tree = trees
+            .iter()
+            .find(|t| t.commit == d.commit)
+            .ok_or("description tree missing")?;
+        notices.read(tree, &d.page)?;
+    }
+    files.insert("LICENSE-FreeBSD".into(), notices.render());
+    Ok(files)
 }
 
 /// The descriptions of every tree of `trees`, in their order. ⚠ A tree not fetched is an error.
@@ -164,7 +183,7 @@ takes (decision-41), every `#define` of that header whose name begins with the p
 pinned clang evaluates to an integer constant for amd64: its value, its name and its line. The
 decompiler and serve read the values from here; the gate holds them to the tree.
 
-The text is FreeBSD's, from its manual pages, under the BSD licence, at the commit each line names.
+The text is FreeBSD's, from its manual pages, under the terms in LICENSE-FreeBSD, at the commit each line names.
 ";
 
 /// The descriptions in `dir` ([`DIR`]), as written by [`transpose`].
@@ -437,7 +456,7 @@ impl Docs {
 
 /// The sentence a header carries once, at its top, when any block in it is FreeBSD's (ps4-abi decision-24).
 pub const LICENCE: &str = "Descriptions marked FreeBSD are the one-line descriptions (.Nd) of \
-    FreeBSD's manual pages, under the BSD licence, at the pinned commit each names (pins.toml; \
+    FreeBSD's manual pages, under the terms in LICENSE-FreeBSD, at the pinned commit each names (pins.toml; \
     transposed into external/freebsd-man, decision-24).";
 
 /// The sentence for a function whose measurement shows SCE's error conversion: the header's block and
@@ -586,7 +605,7 @@ pub fn block_with_returns(
         let short = d.commit.get(..12).unwrap_or(&d.commit);
         paragraphs.push(wrap(
             &in_comment(&format!(
-                "FreeBSD {}({}) at {short} ({}), matched by {}. {NOT_MEASURED}",
+                "FreeBSD {}({}) at {short} ({}), matched by {}. See LICENSE-FreeBSD for its notice. {NOT_MEASURED}",
                 d.name, d.section, d.page, f.how
             )),
             " * ",
@@ -601,6 +620,30 @@ pub fn block_with_returns(
     }
     out.push(" */".into());
     Some(out)
+}
+
+impl Docs {
+    /// Read one source page's notice from its pinned tree.
+    pub fn read_notice(
+        &self,
+        notices: &mut crate::freebsd_notice::Notices,
+        commit: &str,
+        page: &str,
+    ) -> Result<(), String> {
+        let tree = self
+            .trees
+            .iter()
+            .find(|t| t.commit == commit)
+            .ok_or_else(|| format!("no pinned FreeBSD tree at {commit}"))?;
+        notices.read(
+            &crate::Tree {
+                name: tree.label.clone(),
+                commit: tree.commit.clone(),
+                dir: tree.dir.clone(),
+            },
+            page,
+        )
+    }
 }
 
 #[cfg(test)]

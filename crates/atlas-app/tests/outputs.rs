@@ -125,7 +125,7 @@ fn outputs(repo: &Path) -> BTreeMap<String, String> {
     let (pages, lint) =
         atlas_generate::outputs::manual_trees(&paths, &pinned).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lint, Vec::<String>::new());
-    for (path, text) in pages {
+    for (path, text) in &pages {
         out.insert(
             format!("man/{path}"),
             atlas_testkit::sha256(text.as_bytes()),
@@ -133,6 +133,40 @@ fn outputs(repo: &Path) -> BTreeMap<String, String> {
     }
     let site =
         atlas_generate::outputs::site(&paths, &pinned, &[]).unwrap_or_else(|e| panic!("{e}"));
+    let complete = |headers: &BTreeMap<String, String>,
+                    pages: &BTreeMap<String, String>,
+                    site: &BTreeMap<String, Vec<u8>>| {
+        headers.contains_key("LICENSE-FreeBSD")
+            && pages.contains_key("LICENSE-FreeBSD")
+            && site.contains_key("LICENSE-FreeBSD")
+    };
+    assert!(complete(&headers, &pages, &site));
+    let mut missing = headers.clone();
+    missing.remove("LICENSE-FreeBSD");
+    assert!(!complete(&missing, &pages, &site));
+    let mut missing = pages.clone();
+    missing.remove("LICENSE-FreeBSD");
+    assert!(!complete(&headers, &missing, &site));
+    let mut missing = site.clone();
+    missing.remove("LICENSE-FreeBSD");
+    assert!(!complete(&headers, &pages, &missing));
+    let archive = atlas_generate::archive::read(&site[atlas_generate::reader::ARCHIVE])
+        .expect("headers archive");
+    assert_eq!(
+        archive["include/LICENSE-FreeBSD"],
+        headers["LICENSE-FreeBSD"].as_bytes()
+    );
+    let mut missing = archive.clone();
+    missing.remove("include/LICENSE-FreeBSD");
+    assert!(!missing.contains_key("include/LICENSE-FreeBSD"));
+    let index = String::from_utf8_lossy(&site["index.html"]);
+    let identifies = |text: &str| {
+        text.contains("sections marked FreeBSD") && text.contains("href=\"LICENSE-FreeBSD\"")
+    };
+    assert!(identifies(&index));
+    assert!(!identifies(
+        &index.replace("LICENSE-FreeBSD", "removed-notice")
+    ));
     for (path, bytes) in site {
         out.insert(format!("site/{path}"), atlas_testkit::sha256(&bytes));
     }

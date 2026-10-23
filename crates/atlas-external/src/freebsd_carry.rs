@@ -732,6 +732,28 @@ pub struct Wanted {
 /// path under [`DIR`].
 pub fn wanted_files(docs: &Docs, wanted: &Wanted) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
+    let mut notices = crate::freebsd_notice::Notices::default();
+    for tree in &docs.trees {
+        for d in tree.descriptions.values() {
+            notices.read(
+                &crate::Tree {
+                    name: tree.label.clone(),
+                    commit: tree.commit.clone(),
+                    dir: tree.dir.clone(),
+                },
+                &d.page,
+            )?;
+        }
+    }
+    for m in wanted
+        .sections
+        .values()
+        .map(|(m, _)| m)
+        .chain(wanted.persons.values())
+    {
+        docs.read_notice(&mut notices, &m.commit, &m.page)?;
+    }
+    out.insert("LICENSE-FreeBSD".into(), notices.render());
     for (file, (m, sections)) in &wanted.sections {
         out.insert(file.clone(), transposed(m, &docs.page_text(m)?, sections));
     }
@@ -817,7 +839,7 @@ impl Base {
     /// scanned.
     pub fn of(trees: &[crate::Tree]) -> Result<Base, String> {
         let descriptions = crate::freebsd_doc::pinned_descriptions(trees)?;
-        let files = crate::freebsd_doc::descriptions_files(&descriptions);
+        let files = crate::freebsd_doc::files_with_notices(trees, &descriptions)?;
         let docs = Docs::of(trees, &descriptions, Path::new(crate::freebsd_doc::FILE))?;
         Ok(Base { files, docs })
     }

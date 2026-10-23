@@ -19,6 +19,7 @@ pub mod freebsd_compare;
 pub mod freebsd_doc;
 pub mod freebsd_layout;
 pub mod freebsd_man;
+pub mod freebsd_notice;
 pub mod mdoc;
 pub mod ps4libdoc;
 pub mod sce_symbols;
