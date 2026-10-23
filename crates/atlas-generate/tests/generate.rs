@@ -2244,6 +2244,29 @@ fn a_persons_doc_is_the_block_directly_above_the_declaration() {
     );
 }
 
+#[test]
+fn a_description_after_the_first_sentence_is_its_own_paragraph() {
+    let mut names = documented_names();
+    function_of(&mut names, "sceImeGetPanelSize")["doc"] =
+        json!("Writes the panel's width and height. Processes pending events. Invokes callbacks.");
+    let text = atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured_doc(),
+        &names,
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .expect("header");
+    assert!(text.contains(
+        " * @brief Writes the panel's width and height.\n *\n * Processes pending events. Invokes callbacks."
+    ));
+    let control = documented_header();
+    assert!(!control.contains(" * Processes pending events."));
+    assert!(control.contains(" * @brief Closes the IME.\n */"));
+}
+
 /// `sceImeClose()` is an `#ifdef` pair; a comment is not attached across a directive, so the block
 /// is written inside each branch, directly above each declaration.
 #[test]
@@ -2586,9 +2609,30 @@ fn a_set_of_ones_own_is_a_type_the_header_declares() {
             {"value": 2, "name": "SCE_COMMON_DIALOG_STATUS_FINISHED", "sources": source},
         ]}]),
     );
+    function_of(&mut doc, "sceImeClose")["returns_doc"] = json!("The current status.");
+    function_of(&mut doc, "sceImeClose")["sources"].as_array_mut().expect("sources")
+        .push(json!({"for": ["returns_doc"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0"}));
     let (files, scratch) = generate_with(&doc);
     let files = files.expect("generates");
     let text = &files["libSceIme.h"];
+    assert!(text.contains(" * @return The current status.\n *\n *         One of SCE_COMMON_DIALOG_STATUS_NONE, SCE_COMMON_DIALOG_STATUS_RUNNING, or\n *         SCE_COMMON_DIALOG_STATUS_FINISHED."), "{text}");
+    let mut control = doc.clone();
+    function_of(&mut control, "sceImeClose")["returns"] = json!("int32_t");
+    let control = generate_with(&control).0.expect("ordinary return");
+    assert!(!control["libSceIme.h"].contains("One of SCE_COMMON_DIALOG_STATUS"));
+    assert!(control["libSceIme.h"].contains(" * @return The current status.\n */"));
+    let mut unwritten = doc.clone();
+    function_of(&mut unwritten, "sceImeClose")
+        .as_object_mut()
+        .expect("entry")
+        .remove("returns_doc");
+    let unwritten = generate_with(&unwritten).0.expect("set without prose");
+    assert!(unwritten["libSceIme.h"].contains(" * @return One of SCE_COMMON_DIALOG_STATUS_NONE,"));
+    let mut flags = doc.clone();
+    flags["constants"][0]["kind"] = json!("flags");
+    let flags = generate_with(&flags).0.expect("flags return");
+    assert!(flags["libSceIme.h"].contains("A bitwise OR of flags from"));
+    assert!(!flags["libSceIme.h"].contains("One of SCE_COMMON_DIALOG_STATUS"));
     let typedef = text
         .find("typedef int32_t SceCommonDialogStatus;\n")
         .expect("the typedef");

@@ -214,3 +214,83 @@ fn control_a_changed_names_file_changes_its_header() {
         )]
     );
 }
+
+/// ATL-91: tiny's return prose precedes its typed values; an ordinary return is the control.
+#[test]
+fn tinys_return_type_lists_its_values_after_the_written_prose() {
+    let copy = Copy::new("return-doc");
+    let file = copy.0.join(format!("names/{}.yaml", tiny::TINY));
+    let mut names = atlas_choices::names::read(&std::fs::read_to_string(&file).expect("names"))
+        .expect("read names");
+    let source = serde_json::json!([{"for": ["value", "name"], "kind": "reading",
+        "image": "libSceTiny.sprx", "at": "0x0"}]);
+    names["constants"]
+        .as_array_mut()
+        .expect("sets")
+        .push(serde_json::json!({
+            "set": "SceTinyStatus", "base": "int32_t", "kind": "enum", "values": [
+                {"value": 2, "name": "SCE_TINY_STATUS_FINISHED", "sources": source},
+                {"value": 0, "name": "SCE_TINY_STATUS_NONE", "sources": source},
+                {"value": 1, "name": "SCE_TINY_STATUS_RUNNING", "sources": source}
+            ]
+        }));
+    let entry = names["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|e| e["function"] == "sceTinyTakesMode")
+        .expect("function");
+    entry["returns"] = serde_json::json!("SceTinyStatus");
+    entry["doc"] = serde_json::json!("Reads the status. Processes pending events.");
+    entry["returns_doc"] = serde_json::json!("The current status.");
+    entry["sources"]
+        .as_array_mut()
+        .expect("sources")
+        .push(serde_json::json!({
+            "for": ["returns", "doc", "returns_doc"], "kind": "reading",
+            "image": "libSceTiny.sprx", "at": "0x0"
+        }));
+    let generate = |names: &serde_json::Map<String, serde_json::Value>| {
+        std::fs::write(&file, atlas_choices::names::write(names, "")).expect("write names");
+        atlas_generate::outputs::trees(
+            &paths(&copy.0),
+            &support::settings().pinned(),
+            atlas_format::firmware::ROWS,
+        )
+        .expect("headers")["orbis/libSceTiny.h"]
+            .clone()
+    };
+    let text = generate(&names);
+    assert!(text.contains(" * @brief Reads the status.\n *\n * Processes pending events."));
+    assert!(text.contains(" * @return The current status.\n *\n *         One of SCE_TINY_STATUS_NONE, SCE_TINY_STATUS_RUNNING, or SCE_TINY_STATUS_FINISHED."), "{text}");
+    let entry = names["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|e| e["function"] == "sceTinyTakesMode")
+        .expect("function");
+    entry["returns"] = serde_json::json!("int32_t");
+    entry["doc"] = serde_json::json!("Reads the status.");
+    let control = generate(&names);
+    assert!(!control.contains("One of SCE_TINY_STATUS"));
+    assert!(control.contains(" * @brief Reads the status.\n *\n * @return"));
+    let entry = names["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|e| e["function"] == "sceTinyTakesMode")
+        .expect("function");
+    entry["returns"] = serde_json::json!(tiny::CONSTANTS);
+    let inherited = generate(&names);
+    let returns = inherited
+        .split("@return The current status.")
+        .nth(1)
+        .expect("return docs")
+        .split(" */")
+        .next()
+        .expect("end of block");
+    assert!(
+        returns.contains("CLOCK_REALTIME") && returns.contains("SCE_CLOCK_EXAMPLE"),
+        "{returns}"
+    );
+}

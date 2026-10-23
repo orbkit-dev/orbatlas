@@ -437726,7 +437726,28 @@
               "at": "0x0"
             }
           },
-          "header": [],
+          "header": [
+            {
+              "kind": "same",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyTakesPath(const char *path);"
+            }
+          ],
           "manual": [
             {
               "kind": "same",
@@ -438149,6 +438170,9 @@
             "file": "libSceTiny.h",
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+              "/**",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyTakesPath(const char *path);"
             ],
             "none": null,
@@ -444993,7 +445017,56 @@
               "at": "0x0"
             }
           },
-          "header": [],
+          "header": [
+            {
+              "kind": "same",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */"
+            },
+            {
+              "kind": "same",
+              "text": "#ifdef __cplusplus"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyTakesMode(...);"
+            },
+            {
+              "kind": "same",
+              "text": "#else"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyTakesMode();"
+            },
+            {
+              "kind": "same",
+              "text": "#endif"
+            }
+          ],
           "manual": [
             {
               "kind": "same",
@@ -445413,8 +445486,14 @@
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
               "#ifdef __cplusplus",
+              "/**",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyTakesMode(...);",
               "#else",
+              "/**",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyTakesMode();",
               "#endif"
             ],
@@ -453726,7 +453805,72 @@
               "at": "0x0"
             }
           },
-          "header": [],
+          "header": [
+            {
+              "kind": "same",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */"
+            },
+            {
+              "kind": "same",
+              "text": "#ifdef __cplusplus"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * On failure it returns 0x80020000 | errno."
+            },
+            {
+              "kind": "added",
+              "text": " *"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyErrnoWrapper(...);"
+            },
+            {
+              "kind": "same",
+              "text": "#else"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * On failure it returns 0x80020000 | errno."
+            },
+            {
+              "kind": "added",
+              "text": " *"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyErrnoWrapper();"
+            },
+            {
+              "kind": "same",
+              "text": "#endif"
+            }
+          ],
           "manual": [
             {
               "kind": "same",
@@ -454130,8 +454274,18 @@
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
               "#ifdef __cplusplus",
+              "/**",
+              " * On failure it returns 0x80020000 | errno.",
+              " *",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyErrnoWrapper(...);",
               "#else",
+              "/**",
+              " * On failure it returns 0x80020000 | errno.",
+              " *",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyErrnoWrapper();",
               "#endif"
             ],
@@ -461864,7 +462018,56 @@
               "at": "0x0"
             }
           },
-          "header": [],
+          "header": [
+            {
+              "kind": "same",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */"
+            },
+            {
+              "kind": "same",
+              "text": "#ifdef __cplusplus"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyTakesBuffer(...);"
+            },
+            {
+              "kind": "same",
+              "text": "#else"
+            },
+            {
+              "kind": "added",
+              "text": "/**"
+            },
+            {
+              "kind": "added",
+              "text": " * @return atlas: 0 on success."
+            },
+            {
+              "kind": "added",
+              "text": " */"
+            },
+            {
+              "kind": "same",
+              "text": "int32_t sceTinyTakesBuffer();"
+            },
+            {
+              "kind": "same",
+              "text": "#endif"
+            }
+          ],
           "manual": [
             {
               "kind": "same",
@@ -462284,8 +462487,14 @@
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
               "#ifdef __cplusplus",
+              "/**",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyTakesBuffer(...);",
               "#else",
+              "/**",
+              " * @return atlas: 0 on success.",
+              " */",
               "int32_t sceTinyTakesBuffer();",
               "#endif"
             ],

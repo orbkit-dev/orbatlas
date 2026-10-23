@@ -472,6 +472,55 @@ fn wrap(text: &str, first: &str, rest: &str) -> Vec<String> {
     out
 }
 
+/// A description's first sentence and the text after it, for headers and manual summaries.
+pub fn description_parts(text: &str) -> (&str, &str) {
+    let text = text.trim();
+    let mut closing = Vec::new();
+    for (at, c) in text.char_indices() {
+        if closing.last() == Some(&c) {
+            closing.pop();
+        } else if let Some(close) = match c {
+            '(' => Some(')'),
+            '[' => Some(']'),
+            '“' => Some('”'),
+            '"' => Some('"'),
+            '\'' if at == 0 || text[..at].ends_with(char::is_whitespace) => Some('\''),
+            _ => None,
+        } {
+            closing.push(close);
+        }
+        if matches!(c, '.' | '!' | '?') {
+            let mut end = at + c.len_utf8();
+            let mut remaining = closing.as_slice();
+            for next in text[end..].chars() {
+                if remaining.last() != Some(&next) {
+                    break;
+                }
+                remaining = &remaining[..remaining.len() - 1];
+                end += next.len_utf8();
+            }
+            let word = text[..at + c.len_utf8()]
+                .split_whitespace()
+                .next_back()
+                .unwrap_or("")
+                .trim_start_matches(['(', '[', '"', '\'']);
+            let abbreviation = c == '.'
+                && ["e.g.", "i.e.", "etc.", "vs."].contains(&word.to_ascii_lowercase().as_str());
+            let next_word = text[end..].split_whitespace().next().unwrap_or("");
+            let identifier = next_word.chars().all(|c| !c.is_lowercase())
+                && next_word.chars().any(|c| c == '_' || c.is_ascii_digit());
+            let starts_sentence = next_word.starts_with(char::is_uppercase) && !identifier;
+            if remaining.is_empty()
+                && (!abbreviation || starts_sentence)
+                && text[end..].starts_with(char::is_whitespace)
+            {
+                return (&text[..end], text[end..].trim());
+            }
+        }
+    }
+    (text, "")
+}
+
 /// The `/** */` block clangd shows for a declaration (ps4-abi decision-24), or `None` when nothing
 /// describes it: a person's `doc` (which wins), else FreeBSD's description; the errno sentence where
 /// `errno` (the measurement shows SCE's error conversion); a person's parameter docs as `@param`;
@@ -483,8 +532,19 @@ pub fn block(
     params: &[(String, String)],
     errno: bool,
 ) -> Option<Vec<String>> {
+    block_with_returns(doc, freebsd, params, errno, &[])
+}
+
+/// As [`block`], with return paragraphs in their written order.
+pub fn block_with_returns(
+    doc: Option<&str>,
+    freebsd: Option<&Freebsd>,
+    params: &[(String, String)],
+    errno: bool,
+    returns: &[String],
+) -> Option<Vec<String>> {
     let freebsd = freebsd.filter(|_| doc.is_none());
-    if doc.is_none() && freebsd.is_none() && params.is_empty() {
+    if doc.is_none() && freebsd.is_none() && params.is_empty() && returns.is_empty() {
         return None;
     }
     let mut out = vec!["/**".to_string()];
@@ -493,7 +553,11 @@ pub fn block(
         .or_else(|| freebsd.map(|f| f.description.text.clone()));
     let mut paragraphs: Vec<Vec<String>> = Vec::new();
     if let Some(brief) = brief {
-        paragraphs.push(wrap(&in_comment(&brief), " * @brief ", " *        "));
+        let (brief, rest) = description_parts(&brief);
+        paragraphs.push(wrap(&in_comment(brief), " * @brief ", " *        "));
+        for paragraph in rest.split("\n\n").filter(|p| !p.trim().is_empty()) {
+            paragraphs.push(wrap(&in_comment(paragraph), " * ", " * "));
+        }
     }
     if errno {
         paragraphs.push(vec![format!(" * {ERRNO}")]);
@@ -508,6 +572,13 @@ pub fn block(
     }
     if !lines.is_empty() {
         paragraphs.push(lines);
+    }
+    for (i, paragraph) in returns.iter().enumerate() {
+        paragraphs.push(wrap(
+            &in_comment(paragraph),
+            if i == 0 { " * @return " } else { " *         " },
+            " *         ",
+        ));
     }
     // Whose the brief is, last: the facts come first, the provenance below them.
     if let Some(f) = freebsd {
@@ -535,6 +606,50 @@ pub fn block(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sentences_keep_abbreviations_and_enclosed_punctuation() {
+        for first in [
+            "Accepts CLOCK_REALTIME, CLOCK_MONOTONIC, etc.",
+            "Accepts clock IDs, e.g.",
+            "Accepts clock IDs, i.e.",
+            "Compares cached vs.",
+            "Accepts clock IDs, e.g. CLOCK_REALTIME.",
+            "Accepts clock IDs, e.g. CLOCK2.",
+            "Accepts clock IDs, i.e. clock constants.",
+            "Reads clocks etc. from the cache.",
+            "Compares cached vs. current state.",
+            "Reads version 1.2 of the state.",
+            "Reads the status (including cached. state).",
+            "Reads the status \"including cached. state\".",
+            "Reads the status (including cached state.)",
+            "Reads the status \"including cached state.\"",
+            "Reads the status ‘cached’ (including state!)",
+            "Reads the status “including cached state?”",
+            "Reads the status 'including cached state.'",
+        ] {
+            let text = format!("{first} Processes pending events.");
+            assert_eq!(
+                (first, "Processes pending events."),
+                description_parts(&text)
+            );
+            let comment = block(Some(&text), None, &[], false).unwrap().join("\n");
+            assert!(
+                comment.contains(&format!(
+                    " * @brief {first}\n *\n * Processes pending events."
+                )),
+                "{comment}"
+            );
+            // Without the second sentence there is no separate description paragraph.
+            assert_eq!((first, ""), description_parts(first));
+            let control = block(Some(first), None, &[], false).unwrap().join("\n");
+            assert!(!control.contains("\n *\n"), "{control}");
+        }
+        assert_eq!(
+            ("Reads status.", "Processes events."),
+            description_parts("Reads status. Processes events.")
+        );
+    }
 
     #[test]
     fn a_description_is_one_line() {

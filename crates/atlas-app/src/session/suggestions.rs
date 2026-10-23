@@ -653,6 +653,7 @@ impl Session {
         atlas_generate::generate::function_block(
             &self.lib.measured,
             &self.lib.names,
+            self.tools.headers(),
             nid,
             &known,
             &atlas_generate::generate::names_input(names_dir, library),

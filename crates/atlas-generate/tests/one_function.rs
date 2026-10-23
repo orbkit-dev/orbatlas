@@ -86,6 +86,7 @@ fn header_block(r: &Read, nid: &str) -> Result<Vec<String>, String> {
     atlas_generate::generate::function_block(
         &r.m.measured,
         &r.n.names_doc,
+        support::pinned().headers(),
         nid,
         &r.n.known,
         &r.n.shown,

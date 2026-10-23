@@ -662,7 +662,11 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
 
     // NAME: the declaration's name, and a person's doc as the one line.
     let doc = entry.and_then(|e| e["doc"].as_str());
-    let nd = doc.map_or("not described", |d| d.trim().trim_end_matches('.'));
+    let nd = doc.map_or("not described", |d| {
+        atlas_external::freebsd_doc::description_parts(d)
+            .0
+            .trim_end_matches('.')
+    });
     out.push(".Sh NAME".into());
     out.push(format!(".Nm {name}"));
     out.push(format!(".Nd {}", arg(nd)));

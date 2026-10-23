@@ -185,6 +185,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         let (body, used) = functions_body(
             &sony,
             names_doc,
+            headers,
             measured,
             names_path,
             measured_path,
@@ -350,9 +351,11 @@ pub(super) fn tags_section(names_doc: &Map<String, Value>, structures: &[&Value]
 /// The declarations of `entries`, each with its evidence link and its `/** */` block, with
 /// -Wstrict-prototypes switched off around them where one has unspecified arguments. The flag says
 /// whether a block of FreeBSD's is among them.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn functions_body(
     entries: &[&Value],
     names_doc: &Map<String, Value>,
+    headers: &dyn names::HeaderMembers,
     measured: &Value,
     names_path: &str,
     measured_path: &str,
@@ -368,6 +371,8 @@ pub(super) fn functions_body(
         // What older roots show otherwise (ps4-abi decision-29 §3) is the evidence's, on the site.
         let (block, used) = named_block(
             entry,
+            names_doc,
+            headers,
             &nid,
             measured,
             &sizes,

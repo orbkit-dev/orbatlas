@@ -15,6 +15,7 @@ pub(super) fn doc_block(
     measured: &Value,
     known: &BTreeMap<String, String>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
+    returns: &[String],
 ) -> Option<(Vec<String>, bool)> {
     let record = measured["functions"].get(nid);
     let doc = entry.and_then(|e| e["doc"].as_str());
@@ -34,7 +35,13 @@ pub(super) fn doc_block(
         _ => None,
     };
     let errno = record.is_some_and(atlas_external::freebsd_man::converts_errno);
-    let block = atlas_external::freebsd_doc::block(doc, freebsd.as_ref(), &params, errno)?;
+    let block = atlas_external::freebsd_doc::block_with_returns(
+        doc,
+        freebsd.as_ref(),
+        &params,
+        errno,
+        returns,
+    )?;
     Some((block, freebsd.is_some()))
 }
 
@@ -62,6 +69,8 @@ pub(super) fn with_doc(lines: Vec<String>, block: Option<&[String]>) -> Vec<Stri
 #[allow(clippy::too_many_arguments)]
 pub(super) fn named_block(
     entry: &Value,
+    names_doc: &Map<String, Value>,
+    headers: &dyn names::HeaderMembers,
     nid: &str,
     measured: &Value,
     sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
@@ -71,7 +80,8 @@ pub(super) fn named_block(
     known: &BTreeMap<String, String>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
 ) -> Result<(Vec<String>, bool), Refused> {
-    let doc = doc_block(nid, Some(entry), measured, known, docs);
+    let returns = return_paragraphs(entry, names_doc, headers);
+    let doc = doc_block(nid, Some(entry), measured, known, docs, &returns);
     let lines = function_text(entry, measured, sizes, names_path, measured_path, library)?;
     let freebsd = doc.as_ref().is_some_and(|d| d.1);
     Ok((
@@ -90,7 +100,7 @@ pub(super) fn alone_block(
     known: &BTreeMap<String, String>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
 ) -> Result<(Vec<String>, bool), Refused> {
-    let doc = doc_block(nid, None, measured, known, docs);
+    let doc = doc_block(nid, None, measured, known, docs, &[]);
     let lines = measured_declaration(name, nid, record, measured)?;
     let freebsd = doc.as_ref().is_some_and(|d| d.1);
     Ok((
@@ -106,4 +116,57 @@ pub(super) fn header_library(names_doc: &Map<String, Value>, measured: &Value) -
         .get("library")
         .and_then(Value::as_str)
         .map_or_else(|| library_of(measured), str::to_string)
+}
+
+/// Written return prose first, followed by the values of the person's return type.
+fn return_paragraphs(
+    entry: &Value,
+    names: &Map<String, Value>,
+    headers: &dyn names::HeaderMembers,
+) -> Vec<String> {
+    use atlas_choices::constant_sets;
+    let mut out: Vec<String> = entry["returns_doc"]
+        .as_str()
+        .map(String::from)
+        .into_iter()
+        .collect();
+    let ty = entry["returns"].as_str().and_then(constant_sets::bare_type);
+    let Some(ty) = ty else {
+        return out;
+    };
+    let Some(raw) = names
+        .get("constants")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|s| s["set"].as_str() == Some(ty.as_str()))
+    else {
+        return out;
+    };
+    let mut only = Map::new();
+    only.insert("constants".into(), Value::Array(vec![raw.clone()]));
+    let sets = constant_sets::sets(&only, &names::FamiliesOf(headers));
+    if let Some((set, _)) = sets.iter().find(|(s, _)| s.name == ty) {
+        let mut values: Vec<_> = set
+            .members
+            .iter()
+            .map(|v| (v.value, v.name.as_str()))
+            .collect();
+        values.sort_unstable();
+        let mut names: Vec<&str> = values.iter().map(|(_, n)| *n).collect();
+        if let Some(last) = names.pop() {
+            let list = match names.len() {
+                0 => last.to_string(),
+                1 => format!("{} or {last}", names[0]),
+                _ => format!("{}, or {last}", names.join(", ")),
+            };
+            let prefix = if set.kind == "flags" {
+                "A bitwise OR of flags from"
+            } else {
+                "One of"
+            };
+            out.push(format!("{prefix} {list}."));
+        }
+    }
+    out
 }

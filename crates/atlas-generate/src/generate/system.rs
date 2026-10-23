@@ -25,7 +25,7 @@ pub fn system_header_text(
         measured_path,
         known,
         docs,
-        headers: _,
+        headers,
         stamp,
     } = *h;
     let part = HeaderOf::System(image);
@@ -109,6 +109,7 @@ pub fn system_header_text(
         let (body, _) = functions_body(
             &entries,
             names_doc,
+            headers,
             measured,
             names_path,
             measured_path,

@@ -664,6 +664,7 @@ fn a_persons_page_chooses_the_headers_line_and_none_removes_it() {
         atlas_generate::generate::function_block(
             &i.measured.measured,
             doc,
+            support::pinned().headers(),
             &nid(),
             &i.names,
             "names/libkernel.yaml",

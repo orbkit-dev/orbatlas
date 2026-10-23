@@ -419,6 +419,38 @@ fn no_freebsd_sentence_reaches_a_page_and_a_names_doc_does() {
     assert!(!prose(section(&page, "DESCRIPTION")).contains(manuals::NOT_DESCRIBED));
 }
 
+#[test]
+fn name_keeps_abbreviations_and_sentence_closers() {
+    let docs = kernel::pinned_docs();
+    for first in [
+        "Accepts CLOCK_REALTIME, CLOCK_MONOTONIC, etc.",
+        "Accepts clock IDs, e.g. CLOCK_REALTIME.",
+        "Accepts clock IDs, i.e. clock constants.",
+        "Reads clocks etc. from the cache.",
+        "Compares cached vs. current state.",
+        "Reads the status (including cached state.)",
+        "Reads the status (including cached. state).",
+        "Reads version 1.2 of the state.",
+        "Reads the status \"including cached state.\"",
+    ] {
+        for rest in [" Processes pending events.", ""] {
+            let input = Inputs::kernel(Some(usleep_names(json!({
+                "function": "sceKernelUsleep",
+                "doc": format!("{first}{rest}"),
+            }))));
+            let page =
+                manuals::page(&input.library(docs), &nid("sceKernelUsleep")).expect("a page");
+            let name = section(&page, "NAME");
+            let expected = format!(
+                ".Nd \"{}\"",
+                first.trim_end_matches('.').replace('"', "\\(dq")
+            );
+            assert!(name.contains(&expected), "{name}");
+            assert!(!name.contains("Processes pending events."), "{name}");
+        }
+    }
+}
+
 /// A function nobody described gets a page that says so, and a person's parameter and return docs
 /// and errors are the page's. Over the synthetic libkernel.
 #[test]
@@ -454,7 +486,8 @@ fn an_undescribed_function_says_so_and_a_described_one_carries_its_text() {
         "{description}"
     );
     assert!(description.contains(".It Fa \"usec\"\nhow long, in microseconds"));
-    assert!(page.contains(".Nd \"Sleeps. It wakes early on nothing\""));
+    assert!(page.contains(".Nd \"Sleeps\""));
+    assert!(!page.contains(".Nd \"Sleeps. It wakes early on nothing\""));
     assert!(section(&page, "RETURN VALUES").contains("Zero once the time has passed."));
     assert!(section(&page, "ERRORS").contains(".It Bq Er \"EINVAL\"\nThe time is out of range."));
     let see = section(&page, "SEE ALSO");

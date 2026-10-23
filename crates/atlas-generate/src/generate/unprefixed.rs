@@ -65,7 +65,7 @@ pub fn unprefixed_header_text(
         measured_path,
         known,
         docs,
-        headers: _,
+        headers,
         stamp,
     } = *h;
     let mut entries: Vec<&Value> = names_doc
@@ -124,6 +124,7 @@ pub fn unprefixed_header_text(
     let (body, _) = functions_body(
         &entries,
         names_doc,
+        headers,
         measured,
         names_path,
         measured_path,

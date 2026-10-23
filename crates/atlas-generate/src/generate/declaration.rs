@@ -528,9 +528,11 @@ pub fn function_declaration(
 /// by the code [`header_text_with`] writes it with, or why the header carries none (ps4-abi doc-5 §3.2,
 /// ps4-abi ABI-70). `known` is every export name by NID; `names_path` and `measured_path` are as
 /// [`input_path`] spells them. In ASCII, as the header spells it ([`crate::ascii::plain`]).
+#[allow(clippy::too_many_arguments)]
 pub fn function_block(
     measured: &Value,
     names_doc: &Map<String, Value>,
+    headers: &dyn names::HeaderMembers,
     nid: &str,
     known: &BTreeMap<String, String>,
     names_path: &str,
@@ -540,6 +542,7 @@ pub fn function_block(
     block_lines(
         measured,
         names_doc,
+        headers,
         nid,
         known,
         names_path,
@@ -549,9 +552,11 @@ pub fn function_block(
     .map(|lines| lines.iter().map(|l| crate::ascii::plain(l)).collect())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn block_lines(
     measured: &Value,
     names_doc: &Map<String, Value>,
+    headers: &dyn names::HeaderMembers,
     nid: &str,
     known: &BTreeMap<String, String>,
     names_path: &str,
@@ -571,6 +576,8 @@ pub(super) fn block_lines(
     if let Some(entry) = entry {
         return named_block(
             entry,
+            names_doc,
+            headers,
             nid,
             measured,
             &names::structure_sizes(names_doc, measured),
