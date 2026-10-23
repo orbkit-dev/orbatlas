@@ -128,18 +128,74 @@ struct Page {
     downloads: String,
 }
 
-/// The link to [`reader::ARCHIVE`] every page's header carries: its size and sha256 beside it.
+fn kilobytes(bytes: usize) -> String {
+    format!("{:.1} KB", bytes as f64 / 1000.0)
+}
+
+/// The one archive button in the top bar.
 fn archive_link(root: &str, a: &reader::Archive) -> String {
-    format!(
-        "<a class=\"button\" href=\"{}{}\" download title=\"{} · {} bytes · sha256 {}\">↓ Download the headers <span class=\"faint\">{} bytes · sha256 {}…</span></a>",
-        esc(root),
-        esc(&a.url),
-        esc(&a.url),
-        a.bytes,
-        esc(&a.sha256),
-        a.bytes,
-        esc(a.sha256.get(..12).unwrap_or(&a.sha256))
-    )
+    button(root, &a.url, "Download headers")
+}
+
+/// Single files, with each library's headers together and the shared files in their own groups.
+fn download_groups(site: &Site, root: &str) -> String {
+    let mut groups: [BTreeMap<String, Vec<&reader::Download>>; 3] = Default::default();
+    for d in &site.index.downloads {
+        let name = d.url.rsplit('/').next().unwrap_or(&d.name);
+        let (group, row) = if name.starts_with("kernel-") {
+            (1, name)
+        } else if name == "types.h"
+            || name == "kernel_error.h"
+            || name.ends_with(".unprefixed.h")
+            || !name.ends_with(".h")
+        {
+            (2, name)
+        } else {
+            (
+                0,
+                name.strip_suffix(".names.h")
+                    .or_else(|| name.strip_suffix(".h"))
+                    .unwrap_or(name),
+            )
+        };
+        groups[group].entry(row.to_string()).or_default().push(d);
+    }
+    let mut out = String::new();
+    for (title, rows) in ["Headers", "Kernel", "Other"].into_iter().zip(groups) {
+        out.push_str(&format!("<h3>{title}</h3><ul class=\"plain\">\n"));
+        for files in rows.values() {
+            out.push_str("<li>");
+            for (i, d) in files.iter().enumerate() {
+                if i != 0 {
+                    out.push_str(" · ");
+                }
+                let name = d.url.rsplit('/').next().unwrap_or(&d.name);
+                out.push_str(&format!(
+                    "{} <span class=\"faint\">{}</span>",
+                    link(root, &d.url, name),
+                    kilobytes(d.bytes)
+                ));
+            }
+            out.push_str("</li>\n");
+        }
+        out.push_str("</ul>\n");
+    }
+    out
+}
+
+fn single_downloads(sites: &[Site], root: &str) -> String {
+    let mut out = String::from("<details class=\"single-files\"><summary>Single files</summary>\n<div class=\"download-tabs\">\n");
+    for (i, site) in sites.iter().enumerate() {
+        if sites.len() > 1 {
+            out.push_str(&format!("<input type=\"radio\" name=\"download-platform\" id=\"download-{}\"{}><label for=\"download-{}\">{}</label>\n", site.target().platform, if i == 0 { " checked" } else { "" }, site.target().platform, site.target().os));
+        }
+        out.push_str(&format!(
+            "<section class=\"download-panel\">{}</section>\n",
+            download_groups(site, root)
+        ));
+    }
+    out.push_str("</div></details>\n");
+    out
 }
 
 /// `p` in the frame of a site of `sites`, PS4's first: each platform's side bar, its libraries and
@@ -176,10 +232,15 @@ fn framed(sites: &[Site], p: Page) -> Result<String, String> {
             ("root", &root),
             ("title", &esc(&p.title)),
             ("nav", &nav),
-            ("main", &p.main),
+            (
+                "main",
+                &format!(
+                    "{}<div class=\"page-downloads\">{}</div>",
+                    p.main, p.downloads
+                ),
+            ),
             ("aside", &p.aside),
             ("archive", &archive),
-            ("downloads", &p.downloads),
         ],
     )
 }
@@ -343,56 +404,28 @@ fn index(sites: &[Site]) -> Result<Page, String> {
         .archive
         .as_ref()
         .ok_or("no archive of the headers")?;
-    let mut downloads = String::new();
-    for d in sites.iter().flat_map(|s| &s.index.downloads) {
-        downloads.push_str(&format!(
-            "<li>{} <span class=\"faint\">{} bytes</span></li>\n",
-            link(&root, &d.url, &d.url),
-            d.bytes
-        ));
-    }
-    let code = |s: String| format!("<code>{s}</code>");
-    let each = |f: &dyn Fn(crate::platform::Target) -> String, and: &str| {
-        targets.iter().map(|t| f(*t)).collect::<Vec<_>>().join(and)
-    };
-    let include_dirs = match targets.as_slice() {
-        [one] => format!("{} holds them", code(format!("include/{}/", one.tree))),
-        _ => format!(
-            "{} hold them",
-            each(&|t| code(format!("include/{}/", t.tree)), " and ")
-        ),
-    };
+    let downloads = single_downloads(sites, &root);
     main.push_str(&fill(
         INDEX_DOWNLOADS,
         &[
             ("root", &root),
             ("downloads", &downloads),
             ("archive_url", &esc(&archive.url)),
-            ("archive_bytes", &archive.bytes.to_string()),
+            ("archive_size", &kilobytes(archive.bytes)),
             ("archive_sha256", &esc(&archive.sha256)),
             (
-                "availability",
-                &each(&|t| code(t.header(crate::availability::FILE)), " and "),
+                "archive_short_sha256",
+                &esc(archive.sha256.get(..12).unwrap_or(&archive.sha256)),
             ),
             (
-                "headers",
-                &each(&|t| format!("include/{}/*.h", t.tree), ", "),
+                "platforms",
+                &targets
+                    .iter()
+                    .map(|t| t.os)
+                    .collect::<Vec<_>>()
+                    .join(" and "),
             ),
             ("tree", targets[0].tree),
-            ("include_dirs", &include_dirs),
-            (
-                "manual_paths",
-                &each(
-                    &|t| {
-                        code(format!(
-                            "{}/{}/man3/&lt;function&gt;.3",
-                            crate::manuals::DIR,
-                            t.tree
-                        ))
-                    },
-                    " or ",
-                ),
-            ),
         ],
     )?);
     Ok(Page {

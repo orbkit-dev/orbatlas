@@ -159,24 +159,19 @@ fn the_site_has_every_page_it_promises() {
     }
 }
 
-/// ATL-18: every page's header links the headers' archive, relative to the page, with its size and
-/// its sha256; the READ-ONLY badge is gone; the index says how to use it. The control: the same
+/// ATL-18, ATL-105: every page's header links the headers' archive, relative to the page;
+/// the READ-ONLY badge is gone; the index says how to use it. The control: the same
 /// page with no archive shown carries no link, so the link is the reader's data.
 #[test]
 fn every_page_links_the_headers_archive() {
     let (site, files) = committed();
-    let a = site.index.archive.as_ref().expect("the archive shown");
+    assert!(site.index.archive.is_some());
     let mut pages = 0;
     for (path, page) in html(files) {
         let root = site::root_of(path);
         let link = format!("href=\"{root}{}\" download", reader::ARCHIVE);
         assert!(page.contains(&link), "{path}: no link to the archive");
-        assert!(page.contains("Download the headers"), "{path}");
-        assert!(
-            page.contains(&format!("{} bytes", a.bytes)),
-            "{path}: no size"
-        );
-        assert!(page.contains(&a.sha256), "{path}: no sha256");
+        assert!(page.contains("Download headers"), "{path}");
         assert!(
             !page.contains("READ-ONLY") && !page.contains("class=\"badge\""),
             "{path}"
@@ -1579,4 +1574,307 @@ fn a_function_that_reaches_a_number_links_its_row_on_the_kernel_page() {
     assert!(!files.contains_key(reader::KERNEL_INTERFACES));
     assert!(!text(&files, &unlink.url).contains("kernel-interfaces.html"));
     assert!(!text(&files, reader::INDEX).contains("kernel-interfaces.html"));
+}
+
+/// Evaluate the tabs' display cascade for both selections, with the radio/label/panel order
+/// their sibling selectors match. Only the small CSS contract used by these tabs is needed.
+fn download_tabs_work(page: &str, css: &str) -> bool {
+    let Some(tabs) = page.split("<div class=\"download-tabs\">").nth(1) else {
+        return false;
+    };
+    let inputs: Vec<_> = tabs.split("<input ").skip(1).collect();
+    if inputs.len() != 2 {
+        return false;
+    }
+    for (i, platform) in ["ps4", "ps5"].iter().enumerate() {
+        let prefix = format!(
+            "type=\"radio\" name=\"download-platform\" id=\"download-{platform}\"{}><label for=\"download-{platform}\">{}</label>\n<section class=\"download-panel\">",
+            if i == 0 { " checked" } else { "" },
+            platform.to_uppercase()
+        );
+        if !inputs[i].starts_with(&prefix) {
+            return false;
+        }
+        let panel = inputs[i].split("</section>").next().unwrap();
+        let tree = if i == 0 { "orbis" } else { "prospero" };
+        if !attrs(panel, "href")
+            .iter()
+            .all(|url| url.starts_with(&format!("include/{tree}/")))
+        {
+            return false;
+        }
+    }
+    for selected in 0..2 {
+        for panel in 0..2 {
+            let mut display = "block";
+            let mut specificity = 0;
+            for rule in css.split('}') {
+                let Some((selector, declarations)) = rule.split_once('{') else {
+                    continue;
+                };
+                let rank = match selector.trim() {
+                    ".download-panel" => 1,
+                    ".download-tabs > input + label + .download-panel" => 2,
+                    ".download-tabs > input:checked + label + .download-panel"
+                        if panel == selected =>
+                    {
+                        3
+                    }
+                    _ => continue,
+                };
+                for declaration in declarations.split(';') {
+                    if let Some(("display", value)) = declaration.trim().split_once(':') {
+                        if rank >= specificity {
+                            display = value.trim();
+                            specificity = rank;
+                        }
+                    }
+                }
+            }
+            if display != if panel == selected { "block" } else { "none" } {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// ATL-105: synthetic files control the folded groups and platform tabs; a second render is identical.
+#[test]
+fn downloads_are_short_folded_and_grouped() {
+    let mut one = synthetic().0.clone();
+    let names = [
+        "libExample.h",
+        "libExample.names.h",
+        "kernel-syscalls.csv",
+        "kernel-ioctls.csv",
+        "kernel-devices.csv",
+        "kernel-sysctls.csv",
+        "kernel-not-read.csv",
+        "kernel-interfaces.json",
+        "availability.json",
+        "kernel_error.h",
+        "types.h",
+        "libExample.unprefixed.h",
+    ];
+    one.index.downloads = names
+        .iter()
+        .map(|name| reader::Download {
+            url: format!("include/orbis/{name}"),
+            name: name.to_string(),
+            bytes: 1500,
+        })
+        .collect();
+    for d in &one.index.downloads {
+        one.downloads.insert(d.url.clone(), vec![b'x'; d.bytes]);
+    }
+    let render = |sites: &[Site]| {
+        String::from_utf8(
+            site::page_of(sites, &mandoc(), reader::INDEX)
+                .unwrap()
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    let page = render(&[one.clone()]);
+    let downloads = page.split("<h2>Downloads</h2>").nth(1).unwrap();
+    assert!(downloads.contains("1.5 KB"));
+    assert!(downloads.contains("<details class=\"single-files\"><summary>"));
+    assert!(!downloads.contains(" open") && !downloads.contains("type=\"radio\""));
+    assert!(
+        downloads.contains("Reproducible")
+            && downloads.contains("tar -xzf")
+            && downloads.contains("cc -I")
+    );
+    assert!(
+        !downloads.contains("mdoc")
+            && !downloads.contains("timestamp")
+            && !downloads.contains(" bytes")
+    );
+    let archive = one.index.archive.as_ref().unwrap();
+    assert!(downloads.contains(&format!(
+        "title=\"{}\">{}…",
+        archive.sha256,
+        &archive.sha256[..12]
+    )));
+    assert!(downloads.find(&archive.url).unwrap() < downloads.find("Single files").unwrap());
+    let groups_ok = |page: &str| {
+        let group = |name: &str| -> Vec<String> {
+            page.split(&format!("<h3>{name}</h3>"))
+                .nth(1)
+                .unwrap_or("")
+                .split("</ul>")
+                .next()
+                .unwrap_or("")
+                .split("<li>")
+                .skip(1)
+                .map(str::to_string)
+                .collect()
+        };
+        let headers = group("Headers");
+        let kernel = group("Kernel");
+        let other = group("Other");
+        headers.len() == 1
+            && headers[0].contains("libExample.h")
+            && headers[0].contains("libExample.names.h")
+            && kernel.len() == 6
+            && names[2..8]
+                .iter()
+                .all(|name| kernel.iter().any(|row| row.contains(name)))
+            && other.len() == 4
+            && names[8..]
+                .iter()
+                .all(|name| other.iter().any(|row| row.contains(name)))
+    };
+    assert!(groups_ok(downloads));
+    for broken in [
+        downloads.replace("libExample.names.h", "missing"),
+        downloads.replace("kernel-syscalls.csv", "missing"),
+        downloads.replace("availability.json", "missing"),
+        downloads.replace(" · ", "</li><li>"),
+    ] {
+        assert!(!groups_ok(&broken));
+    }
+    let mut two = one.clone();
+    two.index.platform = "ps5".into();
+    for d in &mut two.index.downloads {
+        d.url = d.url.replace("orbis", "prospero");
+    }
+    two.downloads = one
+        .downloads
+        .iter()
+        .map(|(url, bytes)| (url.replace("orbis", "prospero"), bytes.clone()))
+        .collect();
+    let both = [one.clone(), two];
+
+    let joined = render(&both);
+    assert_eq!(joined, render(&both));
+    let files = site::render_all(&both, &mandoc()).unwrap();
+    assert_eq!(files, site::render_all(&both, &mandoc()).unwrap());
+    let mut changed = both.clone();
+    changed[1].index.downloads[0].bytes += 1000;
+    assert_ne!(files, site::render_all(&changed, &mandoc()).unwrap());
+    assert_eq!(Vec::<String>::new(), link_faults(&files));
+    for site in &both {
+        for d in &site.index.downloads {
+            assert_eq!(files.get(&d.url), site.downloads.get(&d.url));
+            let mut missing = files.clone();
+            missing.remove(&d.url).expect("the listed file is emitted");
+            assert!(link_faults(&missing).iter().any(|f| f.contains(&d.url)));
+        }
+    }
+    let layout_ok = |page: &str| {
+        page.contains("<details class=\"single-files\"><summary>")
+            && !page.contains("<details class=\"single-files\" open")
+            && ["Headers", "Kernel", "Other"]
+                .iter()
+                .all(|group| page.contains(&format!("<h3>{group}</h3>")))
+            && ["tar -xzf", "cc -I", "Reproducible", "1.5 KB"]
+                .iter()
+                .all(|s| page.contains(s))
+            && page.contains(&format!(
+                "title=\"{}\">{}…",
+                archive.sha256,
+                &archive.sha256[..12]
+            ))
+    };
+    assert!(layout_ok(&joined));
+    for broken in [
+        joined.replace("<summary>", " open><summary>"),
+        joined.replace("<h3>Headers</h3>", ""),
+        joined.replace("<h3>Kernel</h3>", ""),
+        joined.replace("<h3>Other</h3>", ""),
+        joined.replace("tar -xzf", ""),
+        joined.replace("cc -I", ""),
+        joined.replace("Reproducible", ""),
+        joined.replace("1.5 KB", "1500 bytes"),
+        joined.replace(&archive.sha256, ""),
+    ] {
+        assert!(!layout_ok(&broken));
+    }
+    let css = text(&files, site::STYLE);
+    assert!(download_tabs_work(&joined, &css));
+    for selector in [
+        ".download-tabs > input + label + .download-panel",
+        ".download-tabs > input:checked + label + .download-panel",
+    ] {
+        let broken = css.replace(selector, ".removed");
+        assert!(!download_tabs_work(&joined, &broken));
+    }
+    for broken in [
+        joined.replace(" checked", ""),
+        joined.replace("name=\"download-platform\"", "name=\"separate\""),
+        joined.replace("for=\"download-ps5\"", "for=\"missing\""),
+        joined.replace("class=\"download-panel\"", "class=\"missing\""),
+    ] {
+        assert!(!download_tabs_work(&broken, &css));
+    }
+    let mut empty = one.clone();
+    empty.index.downloads.clear();
+    let control = render(&[empty]);
+    assert!(!control.contains("libExample.names.h") && !control.contains("1.5 KB"));
+    assert!(!page.contains("id=\"download-ps5\""));
+    for path in [
+        reader::INDEX,
+        reader::CHANGELOG,
+        &one.libraries[0].summary.url,
+        &one.functions[0].url,
+    ] {
+        let html = String::from_utf8(
+            site::page_of(&[one.clone()], &mandoc(), path)
+                .unwrap()
+                .unwrap(),
+        )
+        .unwrap();
+        let top = html
+            .split("<header class=\"top\">")
+            .nth(1)
+            .unwrap()
+            .split("</header>")
+            .next()
+            .unwrap();
+        let top_ok =
+            |top: &str| top.matches(" download").count() == 1 && top.contains("Download headers");
+        assert!(top_ok(top));
+        assert!(!top_ok(&top.replace(" download", "")));
+        assert!(!top_ok(&format!(
+            "{top}<a href=\"extra.h\" download>Header</a>"
+        )));
+
+        let expected: Vec<&str> = if path == one.libraries[0].summary.url {
+            one.libraries[0]
+                .summary
+                .headers
+                .iter()
+                .map(|h| h.url.as_str())
+                .collect()
+        } else if path == one.functions[0].url {
+            vec![&one.functions[0].header_url, &one.functions[0].manual_url]
+        } else {
+            Vec::new()
+        };
+        let page_buttons_ok = |page: &str| {
+            let buttons = page
+                .split("<div class=\"page-downloads\">")
+                .nth(1)
+                .and_then(|p| p.split("</div>").next())
+                .unwrap_or("");
+            buttons.matches(" download").count() == expected.len()
+                && expected.iter().all(|url| {
+                    buttons.contains(&format!("href=\"{}{url}\" download", site::root_of(path)))
+                })
+        };
+        assert!(page_buttons_ok(&html), "{path}: missing page downloads");
+        let extra = html.replace(
+            "<div class=\"page-downloads\">",
+            "<div class=\"page-downloads\"><a href=\"extra.h\" download>Extra</a>",
+        );
+        assert!(!page_buttons_ok(&extra));
+        for url in &expected {
+            assert!(!page_buttons_ok(&html.replace(
+                &format!("href=\"{}{url}\" download", site::root_of(path)),
+                ""
+            )));
+        }
+    }
 }

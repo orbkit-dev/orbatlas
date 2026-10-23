@@ -192,3 +192,14 @@ a.type { color: inherit; text-decoration: underline dotted; }
 section.platform { min-width: 0; }
 section.platform > h2.platform { margin-top: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 section.platform .aside { width: auto; padding: 0; position: static; }
+
+.single-files summary { cursor: pointer; }
+.download-tabs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.download-tabs > input { position: absolute; opacity: 0; }
+.download-tabs > label { cursor: pointer; padding: 6px 12px; border-bottom: 2px solid transparent; }
+.download-tabs > input:checked + label { border-color: currentColor; }
+.download-tabs > input:focus-visible + label { outline: 2px solid currentColor; }
+.download-panel { width: 100%; order: 1; }
+.download-tabs > input + label + .download-panel { display: none; }
+.download-tabs > input:checked + label + .download-panel { display: block; }
+.page-downloads { margin-top: 16px; }
