@@ -307,15 +307,79 @@ impl File {
         })
     }
 
-    /// The unexported function at `address` named `name`; an empty name removes it. Whether it
-    /// stands now.
+    /// The description and only the sources backing it, at this image's address.
+    pub fn description(&self, address: u64) -> Option<(String, Vec<Value>)> {
+        let entry = &self.list("functions")[self.label_index(address)?];
+        let text = entry["doc"].as_str()?.to_string();
+        let sources = entry["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|s| {
+                s["for"]
+                    .as_array()
+                    .is_some_and(|p| p.contains(&json!("doc")))
+            })
+            .cloned()
+            .collect();
+        Some((text, sources))
+    }
+
+    /// An empty description removes it, keeping the name and prototype where they stand.
+    pub fn set_description(
+        &mut self,
+        address: u64,
+        text: &str,
+        source: Option<Value>,
+    ) -> Result<(), Refusal> {
+        let existing = self.label_index(address);
+        self.checked(|f| {
+            let i = match existing {
+                Some(i) => i,
+                None if text.trim().is_empty() => return Ok(()),
+                None => {
+                    let list = f.list_mut("functions")?;
+                    list.push(json!({"address": format!("{address:#x}")}));
+                    list.len() - 1
+                }
+            };
+            let entry = f.list_mut("functions")?[i]
+                .as_object_mut()
+                .ok_or_else(|| Refusal("that entry is not an object".into()))?;
+            entry.remove("doc");
+            crate::unsource(entry, &[json!("doc")]);
+            if !text.trim().is_empty() {
+                entry.insert("doc".into(), json!(text.trim()));
+                if let Some(source) = source {
+                    crate::put_source(entry, source);
+                }
+            }
+            if !entry.contains_key("doc") && !entry.contains_key("name") {
+                f.list_mut("functions")?.remove(i);
+            }
+            Ok(())
+        })
+    }
+
+    /// The unexported function at `address` named `name`; an empty name removes its name and
+    /// prototype, keeping its description. Whether a name stands now.
     pub fn set_label(&mut self, address: u64, name: &str) -> Result<bool, Refusal> {
         let name = name.trim();
         let existing = self.label_index(address);
         if name.is_empty() {
             if let Some(i) = existing {
                 self.checked(|f| {
-                    f.list_mut("functions")?.remove(i);
+                    let entry = f.list_mut("functions")?[i]
+                        .as_object_mut()
+                        .ok_or_else(|| Refusal("that entry is not an object".into()))?;
+                    if entry.contains_key("doc") {
+                        entry.remove("name");
+                        entry.remove("returns");
+                        entry.remove("params");
+                        crate::unsource(entry, &[json!("name"), json!("prototype")]);
+                    } else {
+                        f.list_mut("functions")?.remove(i);
+                    }
                     Ok(())
                 })?;
             }

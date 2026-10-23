@@ -192,6 +192,7 @@ fn f2_and_the_palette_rename_the_function_shown() {
 fn a_prototype_is_typed_with_the_name_in_one_edit() {
     let r = tiny();
     let edit = Edit::Label {
+        description: None,
         function: init_id(),
         address: 0xba0,
         name: typed::LABEL.into(),

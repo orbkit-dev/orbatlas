@@ -28,6 +28,7 @@ const ONCES: &[&str] = &["pthread_once", "_pthread_once", "scePthreadOnce"];
 /// how many direct calls and jumps of the image reach it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InternalRow {
+    pub description: Option<String>,
     pub address: u64,
     pub name: Option<String>,
     pub callers: usize,
@@ -46,6 +47,7 @@ pub struct InternalName {
 /// An unexported function as its Name dialog shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InternalFunction {
+    pub description: Option<(String, Vec<Value>)>,
     pub address: u64,
     pub name: Option<String>,
     pub prototype: Option<Prototype>,
@@ -127,10 +129,17 @@ impl Workbench {
     pub fn internal_rows(&self) -> Result<Vec<InternalRow>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         let measured = self.session.shown_measured()?;
+        let annotated = self
+            .session
+            .shown_file()
+            .filter(|f| f.annotations().is_ok());
         code.instructions(&self.session, measured, |image, naming| {
             Ok(image
                 .unexported_starts()
                 .map(|address| InternalRow {
+                    description: annotated
+                        .and_then(|f| f.description(address))
+                        .map(|(text, _)| text),
                     address,
                     name: naming.labels.get(&address).cloned(),
                     callers: image.unexported(address).map_or(0, |(_, n)| n),
@@ -252,6 +261,7 @@ impl Workbench {
                 Ok((callers, names, measured_words(measured, start, &known)))
             })?;
         Ok(InternalFunction {
+            description: self.session.description(start),
             address: start,
             name: self.session.label(start),
             prototype: self.session.prototype(start),

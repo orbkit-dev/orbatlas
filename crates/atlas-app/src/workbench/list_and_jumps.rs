@@ -503,7 +503,7 @@ impl Workbench {
             .or_else(|| f.as_ref().map(|f| f.name.clone()))
             .unwrap_or_else(|| function.clone());
         let prototype = f.as_ref().map(|f| &f.prototype);
-        let (from_chip, doc) = match prototype {
+        let (mut from_chip, mut doc) = match prototype {
             Some(Prototype::Ours { from, .. }) => (
                 match from {
                     FactFrom::Measured => format!(
@@ -535,6 +535,16 @@ impl Workbench {
             Some(Prototype::Wrapper { source, .. }) => (source.clone(), None),
             Some(Prototype::Guess { .. }) | None => ("Ghidra's guess (ABI-131)".into(), None),
         };
+        if let Jump::Function { address, .. } = &jump {
+            if let Some((text, sources)) = self.session.description(*address) {
+                doc = Some(text);
+                from_chip = sources
+                    .iter()
+                    .map(atlas_choices::names::describe_source)
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+            }
+        }
         let state = if matches!(jump, Jump::Function { .. }) {
             match prototype {
                 Some(Prototype::Ours {

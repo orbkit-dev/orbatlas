@@ -78,6 +78,9 @@ impl ListQuery {
 /// One function of the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListRow {
+    /// An internal function's description, for reading only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub function: FunctionId,
     /// Its name in names/, else ps4libdoc's, else its NID; kept whole however long.
     pub name: String,

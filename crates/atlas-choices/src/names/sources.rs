@@ -227,7 +227,7 @@ pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'s
             .into_iter()
             .filter_map(|(p, needed)| needed.then_some(p))
             .collect(),
-        "param" => [
+        "param" | "label" => [
             ("name", has("name")),
             ("type", has("type")),
             ("doc", has("doc")),
@@ -526,7 +526,7 @@ pub(super) fn check_entry_sources(
 
 /// A `doc` is text, and nothing more can be checked of it (ps4-abi decision-24): one line of it, which ends no
 /// C comment. Its source is [`check_entry_sources`]'.
-pub(super) fn check_doc(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
+pub(crate) fn check_doc(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
     let Some(doc) = entry.get("doc") else {
         return;
     };

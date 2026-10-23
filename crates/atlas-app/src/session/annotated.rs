@@ -83,6 +83,22 @@ impl Session {
         f.label(address)
     }
 
+    pub fn description(&self, address: u64) -> Option<(String, Vec<Value>)> {
+        let f = self.shown_file()?;
+        f.annotations().ok()?;
+        f.description(address)
+    }
+
+    pub fn set_description(
+        &mut self,
+        address: u64,
+        text: &str,
+        source: Option<Value>,
+    ) -> Result<(), Refusal> {
+        self.shown_annotations()?
+            .set_description(address, text, source)
+    }
+
     /// The source a name's prompt offers: a reading of the image shown at `address`.
     pub fn label_reading(&self, address: u64) -> String {
         let image = self

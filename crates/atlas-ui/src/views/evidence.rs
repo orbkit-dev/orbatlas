@@ -88,15 +88,19 @@ pub fn evidence(ui: &mut Ui, _t: &Tokens, atlas: &dyn Atlas, sel: &mut Selection
 /// Every fact of the function's code (the summary, ATL-30), each going to the line it is seen
 /// on, or reading the function it names as a call followed is: what the facts' line over the C
 /// opens.
-pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
+pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection, f: &atlas_api::FunctionId) {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
-    let Some(f) = sel.function.clone() else {
+    let Ok(s) = atlas.summary(atlas.revision(), f) else {
         return;
     };
-    let Ok(s) = atlas.summary(atlas.revision(), &f) else {
-        return;
-    };
+    if f.function.starts_with("fn_") {
+        if let Ok(i) = atlas.internal(atlas.revision(), f) {
+            if let Some(d) = &i.description {
+                super::annotate::description(ui, d);
+            }
+        }
+    }
     if s.sections.iter().all(|x| x.entries.is_empty()) && s.same.is_none() {
         return;
     }

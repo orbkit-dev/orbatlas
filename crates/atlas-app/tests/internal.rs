@@ -136,6 +136,7 @@ fn prototype() -> InternalPrototype {
 fn internal_functions_are_named_typed_listed_and_proposed() {
     let dir = project();
     names_are_proposed_from_its_facts_and_taken(&dir);
+    descriptions_are_one_edit_and_reach_no_generated_output(&dir);
     named_from_its_own_c_and_its_prototype_seen_at_its_caller(&dir);
 }
 
@@ -199,10 +200,15 @@ fn named_from_its_own_c_and_its_prototype_seen_at_its_caller(dir: &std::path::Pa
     assert!(before.signature.is_none(), "{before:?}");
     assert_eq!("not exported", before.state);
 
-    // Named and typed from its own C, in one edit.
+    // Named, typed and documented from its own C, in one edit.
+    let old_description = app
+        .internal(app.revision(), &runs)
+        .expect("internal")
+        .description;
     let message = run(
         &mut app,
         Edit::Label {
+            description: Some("Calls the synthetic routine with its count".into()),
             function: runs.clone(),
             address: address(&runs),
             name: "tiny_runs".into(),
@@ -215,6 +221,20 @@ fn named_from_its_own_c_and_its_prototype_seen_at_its_caller(dir: &std::path::Pa
         message.contains("int32_t tiny_runs(void *routine, int32_t count)"),
         "{message}"
     );
+    assert_eq!(1, app.history(app.revision()).expect("one edit").undo.len());
+    assert_eq!(
+        "Calls the synthetic routine with its count",
+        app.internal(app.revision(), &runs)
+            .expect("internal")
+            .description
+            .expect("description")
+            .text
+    );
+    run(&mut app, Edit::Undo).expect("undo all three parts");
+    let undone = app.internal(app.revision(), &runs).expect("internal");
+    assert!(undone.name.is_none() && undone.prototype.is_none());
+    assert_eq!(old_description, undone.description);
+    run(&mut app, Edit::Redo).expect("redo all three parts");
     let own = c(&app, &runs);
     assert_eq!("tiny_runs", own.name);
     assert_eq!(
@@ -281,6 +301,7 @@ fn named_from_its_own_c_and_its_prototype_seen_at_its_caller(dir: &std::path::Pa
     let refused = run(
         &mut app,
         Edit::Label {
+            description: None,
             function: runs.clone(),
             address: address(&runs),
             name: "tiny_runs".into(),
@@ -320,6 +341,7 @@ fn named_from_its_own_c_and_its_prototype_seen_at_its_caller(dir: &std::path::Pa
     let refused = run(
         &mut planted,
         Edit::Label {
+            description: None,
             function: runs.clone(),
             address: address(&runs),
             name: "tiny_runs".into(),
@@ -503,4 +525,183 @@ fn global_token(c: &FunctionC, line: usize) -> usize {
         .iter()
         .position(|t| matches!(t.subject, Some(Subject::Global { .. })))
         .expect("a global token")
+}
+
+/// A description stays in annotations/, while the generator remains responsive to names/.
+fn descriptions_are_one_edit_and_reach_no_generated_output(dir: &std::path::Path) {
+    use atlas_generate::{outputs, reader::Paths};
+    let root = dir.join(tiny::REPO);
+    let paths = Paths {
+        measured: root.join("measured"),
+        names: root.join("names"),
+        external: root.join("external/ps4libdoc"),
+        freebsd_man: root.join(atlas_external::freebsd_doc::DIR),
+        include: dir.join("description-include"),
+    };
+    let pinned = support::settings().pinned();
+    let generated = || {
+        let headers =
+            outputs::trees(&paths, &pinned, atlas_format::firmware::ROWS).expect("headers");
+        for (name, text) in &headers {
+            let file = paths.include.join(name);
+            std::fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+            std::fs::write(file, text).expect("header written");
+        }
+        let manuals = outputs::manual_trees(&paths, &pinned).expect("manuals").0;
+        let site = outputs::site(&paths, &pinned, &[]).expect("site");
+        (headers, manuals, site)
+    };
+    let before = generated();
+    let mut app = tiny::open(dir, &support::settings()).expect("open");
+    let runs = runs_of(&app);
+    let describe = |text: &str, source| Edit::Label {
+        function: runs.clone(),
+        address: address(&runs),
+        name: String::new(),
+        prototype: None,
+        description: Some(text.into()),
+        source,
+    };
+    let internal =
+        |app: &atlas_app::api::App| app.internal(app.revision(), &runs).expect("internal");
+    assert!(internal(&app).description.is_none());
+    let count = app.history(app.revision()).expect("history").undo.len();
+    let description = "Runs the synthetic routine with its count";
+    run(&mut app, describe(description, reading(&runs))).expect("documented without a chosen name");
+    assert_eq!(
+        count + 1,
+        app.history(app.revision()).expect("history").undo.len()
+    );
+    let saved = internal(&app).description.expect("description");
+    assert_eq!(description, saved.text);
+    assert_eq!(1, saved.sources.len());
+    assert_eq!("reading", saved.sources[0].kind);
+    assert!(saved.sources[0]
+        .text
+        .contains(&format!("{:#x}", address(&runs))));
+    assert!(internal(&app).name.is_none());
+    let list = app
+        .function_list(
+            app.revision(),
+            &ListQuery {
+                view: ListView::Internal,
+                ..ListQuery::of(tiny::TINY)
+            },
+        )
+        .expect("list");
+    assert_eq!(
+        Some(description),
+        list.groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .find(|r| r.function == runs)
+            .expect("row")
+            .description
+            .as_deref()
+    );
+    assert!(list
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .filter(|r| r.function != runs)
+        .all(|r| r.description.is_none()));
+    let caller = export(tiny::TINY_PASSES);
+    let pc = c(&app, &caller);
+    let (line, call) = pc
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.calls
+                .iter()
+                .position(|c| c.target.as_ref() == Some(&runs))
+                .map(|k| (i, k))
+        })
+        .expect("call");
+    let card = app
+        .call_card(
+            app.revision(),
+            &atlas_api::CallAt {
+                function: caller,
+                line,
+                call,
+            },
+        )
+        .expect("card");
+    assert_eq!(Some(description), card.doc.as_deref());
+    assert!(card.from.contains("reading"));
+    run(&mut app, Edit::Undo).expect("undo");
+    assert!(internal(&app).description.is_none());
+    run(&mut app, Edit::Redo).expect("redo");
+    assert_eq!(Some(saved.clone()), internal(&app).description);
+    run(&mut app, describe("Changed description", reading(&runs))).expect("changed");
+    assert_eq!(
+        "Changed description",
+        internal(&app).description.expect("changed").text
+    );
+    run(&mut app, Edit::Undo).expect("undo change");
+    for text in ["bad\nline", "ends */"] {
+        let revision = app.revision();
+        let mut bad = describe(text, reading(&runs));
+        if let Edit::Label { name, .. } = &mut bad {
+            *name = "must_not_stick".into();
+        }
+        assert!(run(&mut app, bad).is_err());
+        assert_eq!(revision, app.revision());
+        assert_eq!(Some(saved.clone()), internal(&app).description);
+        assert!(internal(&app).name.is_none());
+    }
+    let revision = app.revision();
+    let refused = run(
+        &mut app,
+        describe(
+            "Unsupported",
+            Source::CallSite {
+                corpus: None,
+                image: "libSceTiny.sprx".into(),
+                at: format!("{:#x}", address(&runs)),
+            },
+        ),
+    )
+    .expect_err("a call site backs no prose");
+    assert!(refused.to_string().contains("doc"), "{refused}");
+    assert_eq!(revision, app.revision());
+    assert_eq!(Some(saved.clone()), internal(&app).description);
+    let name = |name: &str| Edit::Label {
+        function: runs.clone(),
+        address: address(&runs),
+        name: name.into(),
+        source: reading(&runs),
+        prototype: None,
+        description: None,
+    };
+    run(&mut app, name("synthetic_helper")).expect("name without changing prose");
+    assert_eq!(Some(saved.clone()), internal(&app).description);
+    run(&mut app, name("")).expect("remove only the name");
+    assert!(internal(&app).name.is_none());
+    assert_eq!(Some(saved.clone()), internal(&app).description);
+    run(&mut app, Edit::Save { confirmed: vec![] }).expect("save");
+    let mut reopened = tiny::open(dir, &support::settings()).expect("reopen");
+    assert_eq!(Some(saved), internal(&reopened).description);
+    assert_eq!(before, generated(), "annotations change no generated bytes");
+    // Control: exported prose changes these same outputs.
+    let control_before = generated();
+    run(
+        &mut reopened,
+        Edit::Doc {
+            function: export(tiny::TINY_PAGE),
+            param: None,
+            text: "An exported description that the generator must notice".into(),
+            source: reading(&runs),
+            also: vec![],
+        },
+    )
+    .expect("exported doc");
+    run(&mut reopened, Edit::Save { confirmed: vec![] }).expect("save exported doc");
+    let changed = generated();
+    assert!(control_before.0 != changed.0, "header control");
+    assert!(control_before.1 != changed.1, "manual control");
+    assert!(control_before.2 != changed.2, "site control");
+    run(&mut app, describe("", reading(&runs))).expect("remove description");
+    assert!(internal(&app).description.is_none());
 }

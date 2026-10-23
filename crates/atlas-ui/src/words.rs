@@ -545,6 +545,10 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         }
         // With its prototype, the message says it whole.
         Edit::Label {
+            description: Some(_),
+            ..
+        } => plain(message),
+        Edit::Label {
             prototype: Some(_), ..
         } => plain(message),
         Edit::Label { address, name, .. } => {

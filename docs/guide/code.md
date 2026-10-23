@@ -303,13 +303,21 @@ keyed by its address in this image, and nothing of it reaches a header or the si
 The **Name this function** panel, in the floating panel, has:
 
 - the **name**, and the Takes;
+- the **description**, what you read the function doing. It needs a source: code you read,
+  a console run, a FreeBSD page or a Sony string. You can describe it before choosing a name;
 - the **prototype**: what it **returns**, and its parameters, each a type and a name (**+
   parameter** adds one, **remove** takes one away). The measurement measures exports, so it gives
   no upper bound of an internal function's parameters: the panel says so, with any flows from
   exports that reach its arguments, which give a lower bound at most;
 - the **source** of the choice.
 
-**Apply** writes the name and the prototype in one edit. decomp is told the prototype, so the
+**Apply** writes the name, prototype and description in one edit. Clear the description to
+remove it; Undo takes back the whole edit. The description appears over its C, in its summary,
+in the functions list and in its call cards. Hover its own name, a call or its address passed
+to see the description with its source. It is for reading only: nothing of it reaches a header,
+manual page or site.
+
+decomp is told the prototype, so the
 function's own C and every C calling it show its parameters' names and types, and the call card
 says *not exported, typed by a person*. The name shows at once in the C, the assembly, the summary
 card's *reached by*, the call cards and the functions list.

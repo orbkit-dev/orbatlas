@@ -11,6 +11,9 @@ use crate::Recording;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CodeViews {
+    /// The description left by each recorded label edit; the fake never invents its sources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub descriptions: Vec<(Edit, Option<atlas_api::Description>)>,
     pub listings: Vec<(FunctionId, Result<Listing, Refusal>)>,
     pub listing_cards: Vec<(CallAt, Result<CallCard, Refusal>)>,
     pub listing_menus: Vec<(TokenAt, Result<TokenMenu, Refusal>)>,

@@ -5,6 +5,23 @@
 `annotations::read`, `annotations::write`, `annotations::check`). This page holds only what orbatlas
 has changed since.
 
+## An internal function's description (ATL-81)
+
+A `functions` entry may carry `doc`, a person's description of what the function does,
+beside its `address`, `name` and optional prototype. It is a nonempty line of text, checked
+as names/'s `doc` is. Its `sources` must back `doc` explicitly (`"for": ["doc"]`), with
+one of `reading`, `console-run`, `freebsd` or `sony-string` (`DOC_KINDS`). A source backing
+only the name does not back the description. A measurement, call site or argument flow
+cannot back it. The reader and writer preserve the description and its sources.
+
+A description needs no chosen name: `name` may be absent when `doc` is present, and the
+function is still shown as `fn_<address>`. Removing its name keeps the description; removing
+the last description from an unnamed entry removes that entry. A prototype still rides on
+a chosen name.
+
+Like the rest of annotations/, this is for reading the image only; it belongs to no header,
+manual page or site.
+
 ## Structures are types; globals are instances (ATL-40)
 
 A structure of the image is defined once, under `structures` (ps4-abi ABI-166's form, unchanged): its

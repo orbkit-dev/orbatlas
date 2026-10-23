@@ -575,6 +575,7 @@ pub fn label_take(
     n: &crate::workbench::internal::InternalName,
 ) -> atlas_api::Edit {
     atlas_api::Edit::Label {
+        description: None,
         function: function.clone(),
         address,
         name: n.name.clone(),
@@ -628,6 +629,16 @@ pub fn internal(
     f: &crate::workbench::internal::InternalFunction,
 ) -> atlas_api::Internal {
     atlas_api::Internal {
+        description: f
+            .description
+            .as_ref()
+            .map(|(text, sources)| atlas_api::Description {
+                text: text.clone(),
+                sources: sources
+                    .iter()
+                    .map(|s| super::function::cited(&crate::cite::cite(s, &[])))
+                    .collect(),
+            }),
         function: function.clone(),
         address: f.address,
         name: f.name.clone(),

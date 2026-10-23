@@ -756,6 +756,64 @@ impl Fake {
     /// declared type go; it is not decompiled again, which atlas-app does.
     fn apply(&mut self, edit: &Edit) {
         match edit {
+            Edit::Label {
+                function,
+                address,
+                name,
+                description: Some(_),
+                ..
+            } => {
+                let target = FunctionId {
+                    library: function.library.clone(),
+                    function: format!("fn_{address:x}"),
+                };
+                if let Some((_, description)) = self
+                    .recording
+                    .code_views
+                    .descriptions
+                    .iter()
+                    .find(|(e, _)| e == edit)
+                {
+                    let description = description.clone();
+                    for (f, i) in &mut self.recording.code_views.internals {
+                        if *f == target {
+                            if let Ok(i) = i {
+                                i.name = Some(name.clone()).filter(|n| !n.is_empty());
+                                i.description = description.clone();
+                            }
+                        }
+                    }
+                    for (_, list) in &mut self.recording.function_views.lists {
+                        if let Ok(list) = list {
+                            for row in list.groups.iter_mut().flat_map(|g| &mut g.rows) {
+                                if row.function == target {
+                                    row.description = description.as_ref().map(|d| d.text.clone());
+                                }
+                            }
+                        }
+                    }
+                    for (_, card) in self
+                        .recording
+                        .cards
+                        .iter_mut()
+                        .chain(&mut self.recording.code_views.listing_cards)
+                    {
+                        if let Ok(card) = card {
+                            if card.callee == target {
+                                card.doc = description.as_ref().map(|d| d.text.clone());
+                                if let Some(d) = &description {
+                                    card.from = d
+                                        .sources
+                                        .iter()
+                                        .map(|s| s.text.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join(" · ");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Edit::Local(c) => self.customize(c),
             Edit::FunctionName { function, name } => {
                 for (f, n) in &mut self.recording.functions {
@@ -1898,6 +1956,21 @@ impl Atlas for Fake {
                 )))
             }
         };
+        if matches!(
+            &command.edit,
+            Edit::Label {
+                description: Some(_),
+                ..
+            }
+        ) && !self
+            .recording
+            .code_views
+            .descriptions
+            .iter()
+            .any(|(e, _)| *e == command.edit)
+        {
+            return Err(not_recorded("the description after the label edit".into()));
+        }
         let before = self.recording.clone();
         self.apply(&command.edit);
         match &command.edit {

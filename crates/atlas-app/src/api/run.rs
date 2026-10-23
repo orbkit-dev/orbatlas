@@ -103,16 +103,42 @@ impl App {
                 text,
                 source,
                 prototype,
+                description,
             } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
                 let address = match from {
                     LabelFrom::C(line, address) => wb.label_target_on(shown, *line, *address),
                     LabelFrom::Shown => wb.label_target(shown, usize::MAX),
                 }
                 .map_err(refused)?;
-                let named = wb
+                let doc_source = match (description.as_deref(), with) {
+                    (Some(text), SourceWith::Pick(pick)) if !text.trim().is_empty() => Some(
+                        wb.held_source_of("doc", &[], pick, &wb.quote_address(shown))
+                            .map_err(field_refused)?
+                            .0,
+                    ),
+                    _ => None,
+                };
+                let mut named = wb
                     .commit_annotation(shown, Target::Label { address }, text, with)
                     .map(|c| c.committed.message)
                     .map_err(field_refused)?;
+                if let Some(text) = description {
+                    wb.session
+                        .set_description(address, text, doc_source)
+                        .map_err(|r| Refusal::Refused {
+                            field: Some("description".into()),
+                            why: r.0,
+                        })?;
+                    let name = wb
+                        .session
+                        .label(address)
+                        .unwrap_or_else(|| format!("fn_{address:x}"));
+                    named = if text.trim().is_empty() {
+                        format!("{name}: description taken away")
+                    } else {
+                        format!("{name}: description saved in annotations/")
+                    };
+                }
                 // ATL-39: the prototype typed with it, backed by the same source.
                 let (Some(p), SourceWith::Pick(pick)) = (prototype, with) else {
                     return Ok(named);

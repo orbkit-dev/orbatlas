@@ -1932,6 +1932,7 @@ fn annotation_commands(
                 .map(default_pick)
                 .and_then(|p| Source::from_pick(&p).ok());
             add(Edit::Label {
+                description: None,
                 function: c.function.clone(),
                 address,
                 name: typed::LABEL.into(),
@@ -1968,6 +1969,7 @@ fn annotation_commands(
                 }),
             ] {
                 add(Edit::Label {
+                    description: None,
                     function: c.function.clone(),
                     address,
                     name: typed::LABEL.into(),

@@ -886,7 +886,8 @@ pub enum Edit {
     },
     /// A name for an unexported function start, by the C of `function`: a call or a passing of
     /// it, or its own. With a prototype (ATL-39), its prototype too, backed by the same source;
-    /// `None` leaves the prototype as it is, and an empty return type takes it away.
+    /// `None` leaves the prototype as it is, and an empty return type takes it away. A description
+    /// is for reading only, backed by the same source; it needs no chosen name.
     Label {
         function: FunctionId,
         address: u64,
@@ -894,6 +895,9 @@ pub enum Edit {
         source: Source,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prototype: Option<InternalPrototype>,
+        /// `None` leaves the description; an empty string removes it. Backed by `source`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
     },
     /// A structure laid over `[at, at + size)` of the image's data.
     Global {

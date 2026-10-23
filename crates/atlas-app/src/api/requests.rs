@@ -65,6 +65,7 @@ pub(crate) enum Req {
         source: Source,
         /// ATL-39: the prototype typed with the name, where one was.
         prototype: Option<atlas_api::InternalPrototype>,
+        description: Option<String>,
     },
     Split {
         lib: String,
@@ -1032,7 +1033,15 @@ impl App {
                 name,
                 source,
                 prototype,
-            } => vec![self.label_request(function, *address, name, source, prototype.clone())?],
+                description,
+            } => vec![self.label_request(
+                function,
+                *address,
+                name,
+                source,
+                prototype.clone(),
+                description.clone(),
+            )?],
             Edit::Global {
                 function,
                 at,
@@ -1237,6 +1246,7 @@ impl App {
         name: &str,
         source: &Source,
         prototype: Option<atlas_api::InternalPrototype>,
+        description: Option<String>,
     ) -> Result<Req, Refusal> {
         let c = self.c_of(function)?;
         let callee = format!("fn_{address:x}");
@@ -1262,6 +1272,7 @@ impl App {
             text: name.to_string(),
             source: source.clone(),
             prototype,
+            description,
         })
     }
 

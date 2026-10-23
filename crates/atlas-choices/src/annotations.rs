@@ -33,7 +33,9 @@ const IMAGE_KEYS: &[&str] = &["path", "sha256"];
 const SECTIONS: &[&str] = &["functions", "locals", "globals", "structures"];
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
 const STRUCTURE_KEYS: &[&str] = &["name", "size", "fields", "sources", "note"];
-const FUNCTION_KEYS: &[&str] = &["address", "name", "returns", "params", "sources", "note"];
+const FUNCTION_KEYS: &[&str] = &[
+    "address", "name", "returns", "params", "doc", "sources", "note",
+];
 /// A parameter of an unexported function's prototype (ATL-39).
 const PARAM_KEYS: &[&str] = &["name", "type"];
 const LOCAL_KEYS: &[&str] = &[
@@ -1090,7 +1092,13 @@ fn check_functions(f: &mut Faults, doc: &Map<String, Value>, exports: &BTreeMap<
                 f.add(&at, "duplicate", format!("{a:#x} is named twice"));
             }
         }
-        if let Some(name) = f.name(&at, entry) {
+        if let Some(name) = (entry.contains_key("name")
+            || !entry.contains_key("doc")
+            || entry.contains_key("returns")
+            || entry.contains_key("params"))
+        .then(|| f.name(&at, entry))
+        .flatten()
+        {
             if let Some(first) = seen.insert(name.clone(), address) {
                 f.add(
                     &at,
@@ -1103,6 +1111,7 @@ fn check_functions(f: &mut Faults, doc: &Map<String, Value>, exports: &BTreeMap<
             }
         }
         check_prototype(f, &at, entry);
+        names::check_doc(f, &at, entry);
         f.sources(&at, "label", entry);
     }
 }

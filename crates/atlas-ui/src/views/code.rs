@@ -117,6 +117,7 @@ pub fn changed_words(said: &str) -> String {
 /// being its structure's with the field (its name and offset) marked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rest {
+    Internal(FunctionId),
     Call(CallAt),
     Type {
         at: TypeAt,
@@ -130,6 +131,7 @@ pub type TypeCardShown<'a> = (&'a Result<TypeCard, Refusal>, Option<&'a (String,
 /// A card's answer: a call's, or a type's.
 #[derive(Clone, Debug)]
 enum Answer {
+    Internal(Result<atlas_api::Internal, Refusal>),
     Call(Result<CallCard, Refusal>),
     Type(Result<TypeCard, Refusal>),
 }
@@ -137,6 +139,7 @@ enum Answer {
 impl Answer {
     fn loading(&self) -> bool {
         match self {
+            Answer::Internal(a) => crate::cache::loading(a),
             Answer::Call(a) => crate::cache::loading(a),
             Answer::Type(a) => crate::cache::loading(a),
         }
@@ -1709,6 +1712,13 @@ impl CodeView {
             );
         }
         if self.view == View::C {
+            if unexported(&function).is_some() {
+                if let Ok(i) = atlas.internal(rev, &function) {
+                    if let Some(d) = &i.description {
+                        crate::views::annotate::description(ui, d);
+                    }
+                }
+            }
             if let Ok(s) = atlas.summary(rev, &function) {
                 // One line (docs/ui/redesign.md 7, board `Main`); all of it on hover, and a click
                 // opens every fact under it, each leading to its line (ATL-55.12b: the evidence
@@ -1738,7 +1748,7 @@ impl CodeView {
                         self.facts_open = !self.facts_open;
                     }
                     if self.facts_open {
-                        crate::views::evidence::facts_list(ui, &*atlas, sel);
+                        crate::views::evidence::facts_list(ui, &*atlas, sel, &function);
                     }
                 }
             }
@@ -1901,7 +1911,20 @@ impl CodeView {
         // The card: after the pointer rests on a call or a type, until it leaves it and the card.
         let hovered = out.hovered.and_then(|(i, j, rect)| {
             let tok = self.line(i)?.tokens.get(j)?;
-            let rest = rest_of(&function, i, &tok.text, tok.subject.as_ref()?)?;
+            let rest = tok
+                .subject
+                .as_ref()
+                .and_then(|s| rest_of(&function, i, &tok.text, s))
+                .or_else(|| {
+                    (tok.kind == TokenKind::Function
+                        && tok.text.trim() == c.name
+                        && unexported(&function).is_some()
+                        && atlas
+                            .internal(rev, &function)
+                            .ok()
+                            .is_some_and(|i| i.description.is_some()))
+                    .then(|| Rest::Internal(function.clone()))
+                })?;
             Some((rest, rect))
         });
         self.card_ui(ui, &ctx, hovered, (now, rev), atlas, sel, &function);
@@ -3731,6 +3754,7 @@ impl CodeView {
             // Over the call, its bottom 6 points above the call's top: the area's own pivot, so
             // it is placed by its size from its first frame on and never covers the call.
             let r = egui::Area::new(Id::new(match card.answer {
+                Answer::Internal(_) => "internal-card",
                 Answer::Call(_) => "call-card",
                 Answer::Type(_) => "type-card",
             }))
@@ -3739,6 +3763,31 @@ impl CodeView {
             .fixed_pos(card.shown)
             .interactable(true)
             .show(ctx, |ui| match (&card.answer, &card.at) {
+                (Answer::Internal(answer), Rest::Internal(_)) => match answer {
+                    Ok(i) => {
+                        let name = i
+                            .name
+                            .clone()
+                            .unwrap_or_else(|| format!("fn_{:x}", i.address));
+                        let text = i.description.as_ref().map(|d| d.text.as_str());
+                        let source = i.description.as_ref().map(|d| {
+                            d.sources
+                                .iter()
+                                .map(|s| s.text.as_str())
+                                .collect::<Vec<_>>()
+                                .join(" · ")
+                        });
+                        HoverCard::new(&i.function.library)
+                            .title(vec![(&name, CardInk::Name)])
+                            .about(text)
+                            .source(source.as_deref().map(|s| (SourceKind::You, s)))
+                            .footer("F2: name it · move away: close")
+                            .show(ui);
+                    }
+                    Err(r) => {
+                        crate::views::unread(ui, r);
+                    }
+                },
                 (Answer::Call(answer), Rest::Call(_)) => {
                     action = call_card(ui, answer, &call_args, function, callee_direct);
                 }
@@ -4037,6 +4086,7 @@ impl CodeView {
     /// The answer of the card of `at`, in the reading `view`.
     fn answer_of(view: View, at: &Rest, rev: Revision, atlas: &dyn Atlas) -> Answer {
         match at {
+            Rest::Internal(function) => Answer::Internal(atlas.internal(rev, function)),
             Rest::Call(call) => Answer::Call(match view {
                 View::C => atlas.call_card(rev, call),
                 View::Listing => atlas.listing_card(rev, call),
@@ -4676,9 +4726,14 @@ fn call_card(
         return HoverCard::new(&place)
             .state(CardState::Words("no name yet", Tone::Amber))
             .title(vec![(title.as_str(), CardInk::Name)])
-            .about(Some(
+            .about(card.doc.as_deref().or(Some(
                 "Nothing declares it. What you see in its code is the decompiler's guess.",
-            ))
+            )))
+            .source(
+                card.doc
+                    .as_ref()
+                    .map(|_| (SourceKind::You, card.from.as_str())),
+            )
             .rows(Some("what is known"), rows, 0.0)
             .same(crate::words::SAME_CODE_HEADING, same_rows())
             .badge(Some((
@@ -4732,11 +4787,15 @@ fn call_card(
             link: None,
         })
         .collect();
-    let kind = card.said.as_ref().map(|s| match s.kind.as_str() {
-        "libc" | "libc_unchecked" => SourceKind::Freebsd,
-        "names" => SourceKind::You,
-        _ => SourceKind::Measured,
-    });
+    let kind = if unexported(&card.callee).is_some() && card.doc.is_some() {
+        Some(SourceKind::You)
+    } else {
+        card.said.as_ref().map(|s| match s.kind.as_str() {
+            "libc" | "libc_unchecked" => SourceKind::Freebsd,
+            "names" => SourceKind::You,
+            _ => SourceKind::Measured,
+        })
+    };
     let from = crate::words::plain(&card.from);
     let footer = if card.followable {
         "click: follow it · right click: more · move away: close"

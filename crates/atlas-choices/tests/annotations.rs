@@ -189,6 +189,76 @@ fn an_unexported_functions_name_is_held_to_the_label_rules() {
     reject(&doc, "unknown-key", "functions[0].type");
 }
 
+#[test]
+fn an_internal_description_is_text_backed_by_a_doc_kind() {
+    let mut doc = good();
+    doc["functions"][0]["doc"] = json!("Prepares the synthetic session");
+    // A source for the name alone does not back the description.
+    reject(&doc, "missing-source", "functions[0].sources");
+    for kind in atlas_choices::names::DOC_KINDS {
+        let mut described = doc.clone();
+        let mut citation = json!({"for": ["doc"], "kind": kind});
+        let required = atlas_choices::names::SOURCE_KINDS
+            .iter()
+            .find(|(k, _)| k == kind)
+            .expect("a known kind")
+            .1;
+        for key in required {
+            citation[key] = json!(match *key {
+                "at" => "0x7ab0",
+                "commit" => "0123456789abcdef",
+                _ => "synthetic",
+            });
+        }
+        described["functions"][0]["sources"]
+            .as_array_mut()
+            .expect("sources")
+            .push(citation);
+        assert!(
+            codes(&described).is_empty(),
+            "{kind}: {:?}",
+            codes(&described)
+        );
+        let text = write(&described, "");
+        let back = read(&text).expect("reads back");
+        assert_eq!(described["functions"], back["functions"]);
+        assert_eq!(text, write(&back, ""));
+        let mut unnamed = described.clone();
+        unnamed["functions"][0]
+            .as_object_mut()
+            .expect("entry")
+            .remove("name");
+        assert!(
+            codes(&unnamed).is_empty(),
+            "a description needs no chosen name"
+        );
+        let mut typed = unnamed.clone();
+        typed["functions"][0]["returns"] = json!("void");
+        reject(&typed, "bad-name", "functions[0]");
+        unnamed["functions"][0]
+            .as_object_mut()
+            .expect("entry")
+            .remove("doc");
+        reject(&unnamed, "bad-name", "functions[0]");
+
+        for bad in [json!(42), json!(""), json!("two\nlines"), json!("ends */")] {
+            let mut broken = described.clone();
+            broken["functions"][0]["doc"] = bad;
+            reject(&broken, "bad-doc", "functions[0].doc");
+        }
+        for citation in [
+            json!({"for": ["doc"], "kind": "measurement", "fact": "a start"}),
+            json!({"for": ["doc"], "kind": "call-site", "image": "synthetic", "at": "0x7ab0"}),
+            json!({"for": ["doc"], "kind": "argument-flow", "chain": "synthetic"}),
+        ] {
+            let mut broken = described.clone();
+            broken["functions"][0]["sources"][1] = citation;
+            reject(&broken, "bad-source", "functions[0].sources[1]");
+            reject(&broken, "missing-source", "functions[0].sources");
+        }
+    }
+}
+
 /// A local is keyed by its function and its storage: a register from the instruction that first
 /// writes it, or a stack offset from the frame; each refusal planted in the good file.
 #[test]

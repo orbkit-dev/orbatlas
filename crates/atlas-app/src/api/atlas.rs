@@ -2219,6 +2219,7 @@ impl App {
                         .map(|(i, left, conflict)| {
                             let r = &marks.rows[*i];
                             ListRow {
+                                description: None,
                                 function: FunctionId {
                                     library: q.library.clone(),
                                     function: r.nid.clone(),

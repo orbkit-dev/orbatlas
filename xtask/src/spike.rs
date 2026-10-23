@@ -517,6 +517,7 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         })
         .unwrap_or(address);
     plans.push(plan(Edit::Label {
+        description: None,
         function: function.clone(),
         address: label_at,
         name: typed::LABEL.into(),

@@ -601,6 +601,7 @@ fn an_internal_rename_of_libkernel_answers_its_c_at_once() {
     w.until(Duration::from_secs(60), |p| !loading(p, None))
         .expect("settled");
     let label = |prototype| Edit::Label {
+        description: None,
         function: f.clone(),
         address: 0x16ff0,
         name: "dmem_init".into(),

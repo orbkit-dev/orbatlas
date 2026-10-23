@@ -586,6 +586,9 @@ pub struct Internal {
     /// Its name in annotations/, where a person gave one.
     pub name: Option<String>,
     pub prototype: Option<InternalPrototype>,
+    /// A person's description for reading this image, with the sources backing `doc`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<Description>,
     /// The most parameters measured/ allows it, where it measures a ceiling.
     pub ceiling: Option<u32>,
     /// What measured/ says of its parameters, and what it does not, in words.
@@ -594,4 +597,10 @@ pub struct Internal {
     pub callers: usize,
     /// The names proposed, each with its fact and its edit (a [`crate::Edit::Label`]).
     pub names: Vec<GlobalName>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Description {
+    pub text: String,
+    pub sources: Vec<crate::Cited>,
 }

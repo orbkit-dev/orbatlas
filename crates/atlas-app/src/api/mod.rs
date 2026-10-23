@@ -1717,6 +1717,7 @@ impl App {
                 continue;
             }
             let row = ListRow {
+                description: r.description,
                 function: FunctionId {
                     library: q.library.clone(),
                     function: id,

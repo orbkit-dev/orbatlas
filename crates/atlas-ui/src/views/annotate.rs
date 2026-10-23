@@ -207,11 +207,34 @@ pub fn unexported(f: &FunctionId) -> Option<u64> {
     u64::from_str_radix(f.function.strip_prefix("fn_")?, 16).ok()
 }
 
-/// Name this function: a name for an unexported start, a call of the function shown leads to or
-/// the function shown itself, keyed in annotations/ by its address in that function's image, and
-/// its prototype (ATL-39): a return type and parameters, each a type and a name. The names its
-/// code's facts propose are offered beside, each taken with Take, saying its fact.
+/// The description for reading only, and the sources backing it.
+pub fn description(ui: &mut Ui, description: &atlas_api::Description) {
+    let tk = crate::theme::Tokens::of(ui.ctx());
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(&description.text)
+                .font(tk.font(tk.text.body))
+                .color(tk.colour.bright),
+        )
+        .wrap(),
+    );
+    for source in &description.sources {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(&source.label)
+                    .font(tk.font(tk.text.small))
+                    .color(tk.colour.soft),
+            )
+            .wrap(),
+        )
+        .on_hover_text(&source.text);
+    }
+}
+
+/// Name this function: its name, prototype and description in annotations/, in one edit.
 pub struct LabelDialog {
+    pub description: String,
+    was_description: String,
     /// The function shown, whose image the start is in.
     pub function: FunctionId,
     pub address: u64,
@@ -238,6 +261,8 @@ impl LabelDialog {
             None,
         );
         LabelDialog {
+            description: String::new(),
+            was_description: String::new(),
             function,
             address,
             against,
@@ -267,6 +292,14 @@ impl LabelDialog {
         }
         self.filled = true;
         self.was = i.prototype.clone();
+        self.was_description = i
+            .description
+            .as_ref()
+            .map(|d| d.text.clone())
+            .unwrap_or_default();
+        if self.description.is_empty() {
+            self.description = self.was_description.clone();
+        }
         let touched = !self.name.is_empty() || !self.returns.is_empty() || !self.params.is_empty();
         if touched {
             return;
@@ -343,8 +376,11 @@ impl LabelDialog {
         };
         let name_refused = field_refused("name");
         let prototype_refused = field_refused("prototype");
+        let description_refused = field_refused("description");
         let general = match &self.refusal {
-            Some(Refusal::Refused { field: Some(f), .. }) if f == "name" || f == "prototype" => {
+            Some(Refusal::Refused { field: Some(f), .. })
+                if f == "name" || f == "prototype" || f == "description" =>
+            {
                 None
             }
             Some(r) => Some(crate::words::refusal(r)),
@@ -396,6 +432,13 @@ impl LabelDialog {
         for ((key, why, _), name) in names.iter().zip(&proposed) {
             parts.push(PanelPart::Offer { key, name, why });
         }
+        parts.push(PanelPart::Field(
+            PanelField::new("description", "description", &self.description).refusal(
+                description_refused
+                    .as_deref()
+                    .map(|text| FieldRefusal { text, fixes: &[] }),
+            ),
+        ));
         parts.push(PanelPart::Text(PROTOTYPE));
         parts.push(PanelPart::Field(PanelField::new(
             "returns",
@@ -453,6 +496,7 @@ impl LabelDialog {
             Some(PanelAction::Edited(key, text)) => {
                 match key.as_str() {
                     "name" => self.name = text,
+                    "description" => self.description = text,
                     "returns" => self.returns = text,
                     k => {
                         let at = |p: &str| k.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
@@ -520,6 +564,8 @@ impl LabelDialog {
             }
         };
         let edit = Edit::Label {
+            description: (self.description.trim() != self.was_description)
+                .then(|| self.description.trim().to_string()),
             function: self.function.clone(),
             address: self.address,
             name: self.name.trim().to_string(),

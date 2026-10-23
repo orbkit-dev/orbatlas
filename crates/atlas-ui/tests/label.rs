@@ -46,6 +46,7 @@ fn reading() -> Source {
 
 fn label_edit(name: &str) -> Edit {
     Edit::Label {
+        description: None,
         function: shown(),
         address: ADDRESS,
         name: name.into(),
