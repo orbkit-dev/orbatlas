@@ -83,6 +83,9 @@ const USAGE: &str = "usage:
                  the same code across images (decision-31), read only: every class of
                  measured/<platform>/identity/classes.json; a library's or an image's functions
                  with their class, level and differences; a class's members by level
+  atlas-cli kernel --syscall <nr> [--platform <p>]
+                 measured stubs, inline sites, stub calls and importers' sites from the store;
+                 direct callers upward to exports or roots, at most eight edges; read only
   atlas-cli store init <dir>
   atlas-cli store add-firmware <dump> --platform <p> --firmware <fw>
   atlas-cli store add-callers <dir> [--id <id>] [--platform <p>]
@@ -275,6 +278,14 @@ const IDENTITY: Spec = Spec {
     ],
     positional: (0, 0),
 };
+const KERNEL: Spec = Spec {
+    name: "kernel",
+    switches: &[],
+    values: &["--syscall", "--platform"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
 const STORE: Spec = Spec {
     name: "store",
     switches: &[],
@@ -301,6 +312,7 @@ const SPECS: &[&Spec] = &[
     &RESAVE,
     &NOTES,
     &IDENTITY,
+    &KERNEL,
     &STORE,
 ];
 
@@ -476,6 +488,18 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
             };
             let home = Locator::from_process().home;
             atlas_app::commands::hints::hints(&h, home.as_deref(), io)
+        }
+        "kernel" => {
+            let nr = match owned(&p, "--syscall").and_then(|s| s.parse::<u64>().ok()) {
+                Some(n) => n,
+                None => return usage(io, "--syscall requires a nonnegative decimal number"),
+            };
+            atlas_app::commands::kernel::kernel(
+                nr,
+                owned(&p, "--platform").as_deref(),
+                &Locator::from_process(),
+                io,
+            )
         }
         "identity" => {
             let class = match owned(&p, "--class").map(|c| c.parse::<u64>()) {

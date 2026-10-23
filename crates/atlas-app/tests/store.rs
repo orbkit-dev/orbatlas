@@ -3934,3 +3934,31 @@ fn libsceimedialog_reads_its_error_code_and_its_status_by_their_names() {
     let (plain, ..) = ime_dialog_c(&s, false, "sceImeDialogGetStatus");
     assert!(!plain.contains("TEST_DIALOG"), "{plain}");
 }
+
+/// ATL-102: on-demand sites agree with measured counts; an absent number has no importer.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn syscall_importers_match_the_measured_counts() {
+    let locator = atlas_app::commands::Locator {
+        home: None,
+        store_var: Some(modules().into_os_string()),
+    };
+    for platform in ["ps4", "ps5"] {
+        let (lines, faults) = atlas_app::commands::kernel::report(&root(), platform, 612, &locator)
+            .expect("the measured syscall report reads");
+        assert!(faults.is_empty(), "{platform}: {faults:?}");
+        assert!(
+            lines.iter().any(|l| l.starts_with("importer ")),
+            "{platform}: {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("  site ")),
+            "{platform}: {lines:?}"
+        );
+        let (control, faults) =
+            atlas_app::commands::kernel::report(&root(), platform, u64::MAX, &locator)
+                .expect("an absent number reads");
+        assert!(faults.is_empty());
+        assert_eq!(control.len(), 1);
+    }
+}

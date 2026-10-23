@@ -1506,6 +1506,43 @@ pub fn build_kernel_calls(out: &Path, ps5: bool) -> Result<PathBuf, String> {
     )
 }
 
+/// ATL-102: a synthetic stub of 612, or an importer with two internal callers and one export.
+/// `removed` builds the control with the first import call removed.
+pub fn build_kernel_syscall(
+    out: &Path,
+    ps5: bool,
+    provider: bool,
+    removed: bool,
+) -> Result<PathBuf, String> {
+    let mut flags = vec!["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    if provider {
+        flags.push("-DPROVIDER");
+    }
+    if removed {
+        flags.push("-DREMOVE_CALL");
+    }
+    build_laid_out(
+        out,
+        &flags,
+        &Spec {
+            source: "kernel_syscall.c",
+            stem: "kernel_syscall",
+            module: if provider {
+                "libkernel"
+            } else {
+                "libSceSyscallCaller"
+            },
+            exports: if provider {
+                &["syscallStub", "syscall_read"]
+            } else {
+                &["syscallEntry", "syscall_read"]
+            },
+            imports_from: Some("libkernel"),
+        },
+        ps5,
+    )
+}
+
 /// The module and library identity_a.c is built as (ATL-100.1).
 pub const IDENTITY_A_MODULE: &str = "libSceIdentityA";
 

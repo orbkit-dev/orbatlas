@@ -708,3 +708,20 @@ command palette. A person picks a job's inputs, never a number.
 - **Cancel** is seen between two files. A measuring job is Cancelled at once; the file it was
   measuring may run on unseen, and its output is never applied. A store add stops before its next
   file, removes what it copied and puts the manifest back as it was.
+
+### Finding a syscall's callers
+
+`atlas-cli kernel --syscall 612 [--platform ps5]`, run in the data project, reads the
+selected platform's current measured/ root (PS4 by default). It lists stubs with their NIDs
+and names from names/ or ps4libdoc, inline syscall sites, and in-image stub calls.
+For every measured importer of a stub's NID it reads the matching store image, located by
+its measured SHA-256, and prints each site's address, class and containing function.
+Direct callers are followed upward to an export, a function with no direct callers, a cycle,
+or eight edges; the stopping reason is printed. A site outside the image's function table
+is marked `function unknown`.
+
+Each import's call, tail, indirect and ref totals are printed beside its measured totals.
+A mismatch, missing store image, changed image or unread input is reported and returns exit
+code 1; the measured portion remains visible when an importer cannot be read. The command
+writes no files and changes no measurement digest. Its call sites have the linear decoder's
+limits described in kernel.json's imports method; a reference does not establish a call.
