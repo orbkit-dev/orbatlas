@@ -104,6 +104,7 @@ pub(crate) enum Req {
     Ready {
         lib: String,
         nid: String,
+        ready: bool,
     },
     /// decision-25: an error code's name in Sony's image, with its source, and the source of a
     /// code returned that the list does not hold yet.
@@ -156,14 +157,17 @@ pub(crate) enum Req {
     Opaque {
         lib: String,
         key: String,
+        opaque: bool,
     },
     StructureReady {
         lib: String,
         key: String,
+        ready: bool,
     },
     StructureUnsure {
         lib: String,
         key: String,
+        unsure: bool,
     },
     RemoveField {
         lib: String,
@@ -350,6 +354,27 @@ impl App {
     /// The edits `edit` is, in order; refused where what it names is not there.
     pub(crate) fn requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
         match edit {
+            Edit::Batch { edits } => {
+                if edits.is_empty() {
+                    return Err(refused("an edit of nothing"));
+                }
+                let mut requests = Vec::new();
+                for edit in edits {
+                    let next = self.requests(edit)?;
+                    if next.is_empty() {
+                        return Err(refused("a group cannot save, discard, undo or redo"));
+                    }
+                    requests.extend(next);
+                }
+                if requests
+                    .iter()
+                    .any(|r| r.library() != requests[0].library())
+                {
+                    return Err(refused("one edit changes one library"));
+                }
+                Ok(requests)
+            }
+
             Edit::FunctionName { .. }
             | Edit::Param { .. }
             | Edit::Returns { .. }
@@ -500,15 +525,12 @@ impl App {
             }
             Edit::Ready { function, ready } => {
                 let (lib, nid) = f_of(function);
-                let now = self.on_function(&lib, &nid, |wb| Ok(wb.parameters(&nid).0.ready))?;
-                if now == *ready {
-                    return Err(refused(format!(
-                        "{} is {} already",
-                        function.function,
-                        if *ready { "ready" } else { "not ready" }
-                    )));
-                }
-                vec![Req::Ready { lib, nid }]
+                self.on_function(&lib, &nid, |wb| Ok(wb.parameters(&nid).0.ready))?;
+                vec![Req::Ready {
+                    lib,
+                    nid,
+                    ready: *ready,
+                }]
             }
             Edit::Note { function, text } => {
                 let (lib, nid) = f_of(function);
@@ -791,48 +813,27 @@ impl App {
                 key: layout.clone(),
             }],
             Edit::Opaque { layout, opaque } => {
-                let now = self.layout(self.revision(), layout)?.opaque;
-                if now == *opaque {
-                    return Err(refused(format!(
-                        "{layout} is {} already",
-                        if *opaque { "opaque" } else { "laid out" }
-                    )));
-                }
+                self.layout(self.revision(), layout)?;
                 vec![Req::Opaque {
                     lib: layout_library(layout)?.library,
                     key: layout.clone(),
+                    opaque: *opaque,
                 }]
             }
             Edit::StructureReady { layout, ready } => {
-                let now = self.layout(self.revision(), layout)?.ready;
-                if now == *ready {
-                    return Err(Refusal::Refused {
-                        field: Some("ready".into()),
-                        why: format!(
-                            "{layout} is {} already",
-                            if *ready { "ready" } else { "not ready" }
-                        ),
-                    });
-                }
+                self.layout(self.revision(), layout)?;
                 vec![Req::StructureReady {
                     lib: layout_library(layout)?.library,
                     key: layout.clone(),
+                    ready: *ready,
                 }]
             }
             Edit::StructureUnsure { layout, unsure } => {
-                let now = self.layout(self.revision(), layout)?.unsure;
-                if now == *unsure {
-                    return Err(Refusal::Refused {
-                        field: Some("unsure".into()),
-                        why: format!(
-                            "{layout} is {} already",
-                            if *unsure { "unsure" } else { "not unsure" }
-                        ),
-                    });
-                }
+                self.layout(self.revision(), layout)?;
                 vec![Req::StructureUnsure {
                     lib: layout_library(layout)?.library,
                     key: layout.clone(),
+                    unsure: *unsure,
                 }]
             }
             Edit::RemoveField { layout, index } => {

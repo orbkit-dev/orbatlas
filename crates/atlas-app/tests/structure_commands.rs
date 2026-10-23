@@ -80,7 +80,7 @@ fn a_structure_is_judged_ready_and_unsure_by_its_layout_and_undone() {
     let r1 = app.revision();
     let l = app.layout(r1, &key).expect("the layout");
     assert!(!l.ready && !l.unsure, "{l:?}");
-    // Control: it is not ready, so judging it not ready is refused, naming the field.
+    // Control: setting the current target again keeps it false; Undo restores the same state.
     let again = send(
         &mut app,
         Edit::StructureReady {
@@ -88,8 +88,10 @@ fn a_structure_is_judged_ready_and_unsure_by_its_layout_and_undone() {
             ready: false,
         },
     );
-    assert_eq!(field_of(&again), Some("ready"), "{again:?}");
-    assert_eq!(app.revision(), r1);
+    again.expect("the explicit false target is already held");
+    assert!(!app.layout(app.revision(), &key).expect("unchanged").ready);
+    send(&mut app, Edit::Undo).expect("undo repeated target");
+    let r1 = app.revision();
     let applied = send(
         &mut app,
         Edit::StructureReady {
@@ -216,4 +218,86 @@ fn freebsd_s_layout_and_a_merge_are_refused_where_tiny_offers_neither() {
     let refused = send(&mut app, merge(a.end));
     assert_eq!(field_of(&refused), Some("middle"), "{refused:?}");
     assert_eq!(app.revision(), at);
+}
+
+/// The fake and the backend must both expose the two named stretches to Module state's
+/// image_structures query. Control: the first command alone cannot create the second name.
+#[test]
+fn two_named_stretches_have_the_same_batch_effect_in_app_and_fake() {
+    use atlas_fake::{typed, Fake};
+    let mut fake = Fake::tiny();
+    let edits: Vec<_> = [
+        (0x10030, 4, typed::GLOBAL),
+        (0x10034, 12, typed::GLOBAL_FIELD),
+    ]
+    .into_iter()
+    .map(|(address, bytes, label)| {
+        fake.recording()
+            .commands
+            .iter()
+            .find_map(|(e, answer)| match e {
+                Edit::Global { at, size, name, .. }
+                    if *at == address && *size == bytes && name == label && answer.is_ok() =>
+                {
+                    Some(e.clone())
+                }
+                _ => None,
+            })
+            .expect("recorded stretch")
+    })
+    .collect();
+    let Edit::Global { function, .. } = &edits[0] else {
+        unreachable!()
+    };
+    let function = function.clone();
+    let mut app = open();
+    let run = |a: &mut dyn Atlas, edit| {
+        a.command(Command {
+            against: a.revision(),
+            edit,
+        })
+    };
+    for a in [&mut app as &mut dyn Atlas, &mut fake] {
+        let before = a.image_structures(a.revision(), &function).expect("before");
+        run(a, edits[0].clone()).expect("first only");
+        let control = a
+            .image_structures(a.revision(), &function)
+            .expect("control");
+        assert!(control.structures.iter().any(|s| s.name == typed::GLOBAL));
+        assert!(!control
+            .structures
+            .iter()
+            .any(|s| s.name == typed::GLOBAL_FIELD));
+        run(a, Edit::Undo).expect("reset");
+        let revision = a.revision();
+        run(
+            a,
+            Edit::Batch {
+                edits: edits.clone(),
+            },
+        )
+        .expect("both");
+        assert_eq!(revision.0 + 1, a.revision().0);
+        assert_eq!(1, a.history(a.revision()).expect("history").undo.len());
+        let after = a.image_structures(a.revision(), &function).expect("after");
+        for (name, at, size) in [
+            (typed::GLOBAL, 0x10030, 4),
+            (typed::GLOBAL_FIELD, 0x10034, 12),
+        ] {
+            assert!(after
+                .structures
+                .iter()
+                .any(|s| s.name == name && s.size == size && s.instances == 1));
+            assert!(after.globals.iter().any(|g| g.name == name
+                && g.at == at
+                && g.size == size
+                && g.structure.as_deref() == Some(name)));
+        }
+        run(a, Edit::Undo).expect("both undone");
+        assert_eq!(
+            before,
+            a.image_structures(a.revision(), &function)
+                .expect("restored")
+        );
+    }
 }

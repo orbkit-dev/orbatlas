@@ -780,3 +780,179 @@ fn the_results_verdict_is_ready_s() {
     );
     assert_eq!(Some(None), ready_less(&a, &none));
 }
+
+/// ATL-59.9: one answer changes both fields, with one revision and one Undo. Controls:
+/// separately submitted fields need two Undos; a bad second field rolls the first back.
+#[test]
+fn a_name_and_type_are_one_atomic_edit() {
+    use atlas_api::{Part, Source};
+    let mut a = open();
+    let function = f(tiny::TINY_PAGE);
+    run(
+        &mut a,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: tiny::TINY_PAGE.into(),
+        },
+    )
+    .expect("named");
+    let source = Source::Reading {
+        corpus: None,
+        image: "libSceTiny.sprx".into(),
+        at: "0x0".into(),
+    };
+    let param = |part, text: &str| Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part,
+        text: text.into(),
+        source: source.clone(),
+        also: vec![],
+    };
+    let name = param(Part::Name, "batch_count");
+    let ty = param(Part::Type, "const void *");
+    let batch = Edit::Batch {
+        edits: vec![name.clone(), ty.clone()],
+    };
+    let before = a.result(a.revision(), &function).expect("before");
+    let history = a.history(a.revision()).expect("history");
+    let rev = a.revision();
+    let preview = a.preview_edit(rev, &batch).expect("both fields previewed");
+    let name_only = a.preview_edit(rev, &name).expect("name previewed");
+    assert_ne!(
+        preview.after.header, name_only.after.header,
+        "the type was left out"
+    );
+    assert_eq!(rev, a.revision());
+    run(&mut a, batch.clone()).expect("applied together");
+    assert_eq!(a.revision().0, rev.0 + 1);
+    assert_eq!(
+        a.history(a.revision()).expect("history").undo.len(),
+        history.undo.len() + 1
+    );
+    let after = a.result(a.revision(), &function).expect("after");
+    assert_ne!(before.header, after.header);
+    assert_eq!(preview.after.header, after.header);
+    assert!(a
+        .command(Command {
+            against: rev,
+            edit: batch.clone()
+        })
+        .is_err());
+    run(&mut a, Edit::Undo).expect("undo both");
+    assert_eq!(
+        before.header,
+        a.result(a.revision(), &function).expect("undone").header
+    );
+    run(&mut a, Edit::Redo).expect("redo both");
+    assert_eq!(
+        after.header,
+        a.result(a.revision(), &function).expect("redone").header
+    );
+    run(&mut a, Edit::Undo).expect("undo");
+    let rev = a.revision();
+    let history = a.history(rev).expect("history");
+    let mut bad_type = param(Part::Type, "const void *");
+    if let Edit::Param {
+        source: Source::Reading { at, .. },
+        ..
+    } = &mut bad_type
+    {
+        *at = "zz".into();
+    }
+    let invalid = Edit::Batch {
+        edits: vec![name.clone(), bad_type],
+    };
+    assert!(run(&mut a, invalid).is_err());
+    assert_eq!(rev, a.revision());
+    assert_eq!(history, a.history(rev).expect("unchanged history"));
+    assert_eq!(
+        before.header,
+        a.result(rev, &function).expect("rolled back").header
+    );
+    let elsewhere = Edit::Note {
+        function: FunctionId {
+            library: "libSyntheticElsewhere".into(),
+            function: "synthetic".into(),
+        },
+        text: "another library".into(),
+    };
+    assert!(
+        matches!(run(&mut a, Edit::Batch { edits: vec![name.clone(), elsewhere] }),
+        Err(Refusal::Refused { why, .. }) if why == "one edit changes one library")
+    );
+    assert_eq!(rev, a.revision());
+    // Control: the same first edit survives one Undo when submitted separately.
+    run(&mut a, name).expect("name alone");
+    let named = a.result(a.revision(), &function).expect("named");
+    assert_ne!(before.header, named.header);
+    run(&mut a, ty).expect("type alone");
+    run(&mut a, Edit::Undo).expect("undo type alone");
+    assert_eq!(
+        named.header,
+        a.result(a.revision(), &function).expect("name kept").header
+    );
+    for edit in [
+        Edit::Batch { edits: vec![] },
+        Edit::Batch {
+            edits: vec![batch, Edit::Save { confirmed: vec![] }],
+        },
+    ] {
+        let rev = a.revision();
+        assert!(run(&mut a, edit).is_err());
+        assert_eq!(rev, a.revision());
+    }
+}
+
+/// Repeated explicit targets are setters, including when grouped. Control: temporarily
+/// removing the runner's current-state guard makes the repeated opaque edit restore filler.
+#[test]
+fn grouped_structure_targets_match_sequential_edits() {
+    let mut a = open();
+    let layout = tiny::tiny_layout();
+    let before = a.layout(a.revision(), &layout).expect("layout");
+    assert!(!before.opaque);
+    assert!(!before.fields.is_empty());
+    let edits = vec![
+        Edit::Ready {
+            function: f(tiny::TINY_PAGE),
+            ready: false,
+        },
+        Edit::Opaque {
+            layout: layout.clone(),
+            opaque: true,
+        },
+        Edit::StructureReady {
+            layout: layout.clone(),
+            ready: true,
+        },
+        Edit::StructureUnsure {
+            layout: layout.clone(),
+            unsure: true,
+        },
+    ];
+    for edit in &edits {
+        run(&mut a, edit.clone()).expect("set target");
+        run(&mut a, edit.clone()).expect("same target again");
+    }
+    let sequential = a.layout(a.revision(), &layout).expect("sequential");
+    assert!(sequential.opaque && sequential.ready && sequential.unsure);
+    assert!(sequential.fields.is_empty());
+    for _ in 0..edits.len() * 2 {
+        run(&mut a, Edit::Undo).expect("undo sequential edit");
+    }
+    assert_eq!(before, a.layout(a.revision(), &layout).expect("restored"));
+    run(
+        &mut a,
+        Edit::Batch {
+            edits: edits.iter().flat_map(|e| [e.clone(), e.clone()]).collect(),
+        },
+    )
+    .expect("repeated targets grouped");
+    assert_eq!(
+        sequential,
+        a.layout(a.revision(), &layout).expect("grouped")
+    );
+    run(&mut a, Edit::Undo).expect("undo whole group");
+    assert_eq!(before, a.layout(a.revision(), &layout).expect("restored"));
+}

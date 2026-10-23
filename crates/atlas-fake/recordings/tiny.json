@@ -86431,12 +86431,7 @@
         "opaque": false
       },
       {
-        "Err": {
-          "refused": {
-            "field": null,
-            "why": "libSceTiny:pl1SObUN+Jg:arg0 is laid out already"
-          }
-        }
+        "Ok": "opaque toggled: a judgement in names/, saved with a save"
       }
     ],
     [
@@ -86460,12 +86455,7 @@
         "ready": false
       },
       {
-        "Err": {
-          "refused": {
-            "field": "ready",
-            "why": "libSceTiny:pl1SObUN+Jg:arg0 is not ready already"
-          }
-        }
+        "Ok": "ready toggled: a judgement in names/, saved with a save"
       }
     ],
     [
@@ -86485,12 +86475,7 @@
         "unsure": false
       },
       {
-        "Err": {
-          "refused": {
-            "field": "unsure",
-            "why": "libSceTiny:pl1SObUN+Jg:arg0 is not unsure already"
-          }
-        }
+        "Ok": "unsure toggled: a doubt in names/, saved with a save"
       }
     ],
     [
@@ -86541,8 +86526,8 @@
       {
         "Err": {
           "refused": {
-            "field": "ready",
-            "why": "libSceTiny:MJ0kZzetO8g:arg0 is not ready already"
+            "field": null,
+            "why": "name the structure first"
           }
         }
       }
@@ -86571,8 +86556,8 @@
       {
         "Err": {
           "refused": {
-            "field": "unsure",
-            "why": "libSceTiny:MJ0kZzetO8g:arg0 is not unsure already"
+            "field": null,
+            "why": "name the structure first"
           }
         }
       }
@@ -91532,6 +91517,66 @@
           }
         }
       }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "part": "type",
+        "text": "int",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Ok": "type set, citing reading libSceTiny.sprx 0x0"
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "name",
+            "text": "atlas_from",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          },
+          {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "type",
+            "text": "int",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ]
+      },
+      {
+        "Ok": "name set, citing reading libSceTiny.sprx 0x0 · type set, citing reading libSceTiny.sprx 0x0"
+      }
     ]
   ],
   "unsaved": [
@@ -94166,6 +94211,26 @@
     ],
     [
       {
+        "edit": "opaque",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "opaque": false
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "structure_ready",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "ready": false
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
         "edit": "structure_unsure",
         "layout": "libSceTiny:pl1SObUN+Jg:arg0",
         "unsure": true
@@ -94180,6 +94245,16 @@
             ]
           }
         ]
+      }
+    ],
+    [
+      {
+        "edit": "structure_unsure",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "unsure": false
+      },
+      {
+        "files": []
       }
     ],
     [
@@ -99269,6 +99344,85 @@
             "parts": [
               "bindings",
               "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "part": "type",
+        "text": "int",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g params.0.sources",
+              "functions MJ0kZzetO8g params.0.type"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "name",
+            "text": "atlas_from",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          },
+          {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "type",
+            "text": "int",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ]
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g params.0.name",
+              "functions MJ0kZzetO8g params.0.sources",
+              "functions MJ0kZzetO8g params.0.type"
             ]
           }
         ]
@@ -478603,6 +478757,1404 @@
           "refused": {
             "field": "from",
             "why": "ps5 has no entry of 1ZoQ5gVVHjk to take: an entry is offered where the function is measured there and its entry there holds more than its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "part": "type",
+        "text": "int",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "type",
+            "text": "int",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          },
+          "header": [
+            {
+              "kind": "same",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+            },
+            {
+              "kind": "removed",
+              "text": "int32_t sceTinyTakesPath(const char *path);"
+            },
+            {
+              "kind": "added",
+              "text": "int32_t sceTinyTakesPath(int path);"
+            }
+          ],
+          "manual": [
+            {
+              "kind": "same",
+              "text": "SCETINYTAKESPATH(3) - Library Functions Manual"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# NAME"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "**sceTinyTakesPath** - not described"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# LIBRARY"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "Library"
+            },
+            {
+              "kind": "same",
+              "text": "**libSceTiny**,"
+            },
+            {
+              "kind": "same",
+              "text": "module"
+            },
+            {
+              "kind": "same",
+              "text": "*/system/common/lib/libSceTiny.sprx*,"
+            },
+            {
+              "kind": "same",
+              "text": "NID"
+            },
+            {
+              "kind": "same",
+              "text": "**MJ0kZzetO8g**."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# SYNOPSIS"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "**#include &lt;orbis/libSceTiny.h>**"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*int32\\_t*  "
+            },
+            {
+              "kind": "removed",
+              "text": "**sceTinyTakesPath**(*const char \\*path*);"
+            },
+            {
+              "kind": "added",
+              "text": "**sceTinyTakesPath**(*int path*);"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# DESCRIPTION"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "Not described."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# RETURN VALUES"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "The return value is 32 bits wide."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# ERRORS"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "The errors are not known."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# SEE ALSO"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "No page is referenced."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# HISTORY"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "ps4libdoc's firmware dumps do not list the export."
+            },
+            {
+              "kind": "same",
+              "text": "This page describes firmware 11.00, the image measured."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# EVIDENCE"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "How each fact above was learned: the image, the firmware, the method and the"
+            },
+            {
+              "kind": "same",
+              "text": "task."
+            },
+            {
+              "kind": "same",
+              "text": "The same list is on the function's page of the site,"
+            },
+            {
+              "kind": "same",
+              "text": "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h"
+            },
+            {
+              "kind": "same",
+              "text": "links."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tarity floor 1 &#8212; the callee itself at 0x540."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloor method: sigprobe run of the callee: the highest integer argument register"
+            },
+            {
+              "kind": "same",
+              "text": "\tseen in use, plus one (see reproduce\\[])"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloor assumes: the run followed one path through the function, so a register it"
+            },
+            {
+              "kind": "same",
+              "text": "\tnever reached is silence and not absence."
+            },
+            {
+              "kind": "same",
+              "text": "\tNothing about a kernel or a caller is assumed"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tceiling method: written by the test"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tceiling assumes: tiny.c declares it"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloat ceiling 0 &#8212; tiny.c, by construction."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloat ceiling method: written by the test"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tstack ceiling 0 &#8212; tiny.c, by construction."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tstack ceiling method: written by the test"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tvariadic: no."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`"
+            },
+            {
+              "kind": "same",
+              "text": "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within"
+            },
+            {
+              "kind": "same",
+              "text": "\tthe first 6 instruction(s) / 12 byte(s) of the function."
+            },
+            {
+              "kind": "same",
+              "text": "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and"
+            },
+            {
+              "kind": "same",
+              "text": "\tnanosleep variadic and is not this rule"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test"
+            },
+            {
+              "kind": "same",
+              "text": "\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the"
+            },
+            {
+              "kind": "same",
+              "text": "\tfunction's own code (ABI-18)."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,"
+            },
+            {
+              "kind": "same",
+              "text": "\tABI-97."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tWarning: Every parameter name and type below, and the return type, are choices"
+            },
+            {
+              "kind": "same",
+              "text": "\tfrom names/libSceTiny.yaml."
+            },
+            {
+              "kind": "same",
+              "text": "\tNothing here measures a name or a return type."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tsource of the returns: measurement the synthetic module's own source"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "removed",
+              "text": "*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+            },
+            {
+              "kind": "added",
+              "text": "*\tparam 0 (path): source of the name: reading libSceTiny.sprx 0x0; source of the"
+            },
+            {
+              "kind": "added",
+              "text": "\ttype: reading libSceTiny.sprx 0x0"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "PS4 - September 28, 2026"
+            }
+          ],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+              "int32_t sceTinyTakesPath(int path);"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/ps4/libSceTiny/ and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYTAKESPATH 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyTakesPath",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"MJ0kZzetO8g\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"int32_t\"",
+              ".Fn sceTinyTakesPath \"int path\"",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Sh RETURN VALUES",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyTakesPath \\(em NID MJ0kZzetO8g.",
+              ".It",
+              "arity floor 1 \\(em the callee itself at 0x540.",
+              ".It",
+              "floor method: sigprobe run of the callee: the highest integer argument register",
+              "seen in use, plus one (see reproduce[])",
+              ".It",
+              "floor assumes: the run followed one path through the function, so a register it",
+              "never reached is silence and not absence.",
+              "Nothing about a kernel or a caller is assumed",
+              ".It",
+              "arity ceiling 1 \\(em tiny.c, by construction, from 1 call site(s): tiny.c.",
+              ".It",
+              "ceiling method: written by the test",
+              ".It",
+              "ceiling assumes: tiny.c declares it",
+              ".It",
+              "float ceiling 0 \\(em tiny.c, by construction.",
+              ".It",
+              "float ceiling method: written by the test",
+              ".It",
+              "stack ceiling 0 \\(em tiny.c, by construction.",
+              ".It",
+              "stack ceiling method: written by the test",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 6 instruction(s) / 12 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "system, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "function's own code (ABI-18).",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,",
+              "ABI-97.",
+              ".It",
+              "Warning: Every parameter name and type below, and the return type, are choices",
+              "from names/libSceTiny.yaml.",
+              "Nothing here measures a name or a return type.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".It",
+              "param 0 (path): source of the name: reading libSceTiny.sprx 0x0; source of the",
+              "type: reading libSceTiny.sprx 0x0",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYTAKESPATH(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyTakesPath** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**MJ0kZzetO8g**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*int32\\_t*  ",
+              "**sceTinyTakesPath**(*int path*);",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.",
+              "",
+              "*\tarity floor 1 &#8212; the callee itself at 0x540.",
+              "",
+              "*\tfloor method: sigprobe run of the callee: the highest integer argument register",
+              "\tseen in use, plus one (see reproduce\\[])",
+              "",
+              "*\tfloor assumes: the run followed one path through the function, so a register it",
+              "\tnever reached is silence and not absence.",
+              "\tNothing about a kernel or a caller is assumed",
+              "",
+              "*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c.",
+              "",
+              "*\tceiling method: written by the test",
+              "",
+              "*\tceiling assumes: tiny.c declares it",
+              "",
+              "*\tfloat ceiling 0 &#8212; tiny.c, by construction.",
+              "",
+              "*\tfloat ceiling method: written by the test",
+              "",
+              "*\tstack ceiling 0 &#8212; tiny.c, by construction.",
+              "",
+              "*\tstack ceiling method: written by the test",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 6 instruction(s) / 12 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "\tfunction's own code (ABI-18).",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,",
+              "\tABI-97.",
+              "",
+              "*\tWarning: Every parameter name and type below, and the return type, are choices",
+              "\tfrom names/libSceTiny.yaml.",
+              "\tNothing here measures a name or a return type.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "*\tparam 0 (path): source of the name: reading libSceTiny.sprx 0x0; source of the",
+              "\ttype: reading libSceTiny.sprx 0x0",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "int32_t sceTinyTakesPath(int path);",
+              "cxx": null,
+              "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "name",
+            "text": "atlas_from",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          },
+          {
+            "edit": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "index": 0,
+            "part": "type",
+            "text": "int",
+            "source": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ]
+      },
+      {
+        "Ok": {
+          "edit": {
+            "edit": "batch",
+            "edits": [
+              {
+                "edit": "param",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "MJ0kZzetO8g"
+                },
+                "index": 0,
+                "part": "name",
+                "text": "atlas_from",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0x0"
+                }
+              },
+              {
+                "edit": "param",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "MJ0kZzetO8g"
+                },
+                "index": 0,
+                "part": "type",
+                "text": "int",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0x0"
+                }
+              }
+            ]
+          },
+          "header": [
+            {
+              "kind": "same",
+              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+            },
+            {
+              "kind": "removed",
+              "text": "int32_t sceTinyTakesPath(const char *path);"
+            },
+            {
+              "kind": "added",
+              "text": "int32_t sceTinyTakesPath(int atlas_from);"
+            }
+          ],
+          "manual": [
+            {
+              "kind": "same",
+              "text": "SCETINYTAKESPATH(3) - Library Functions Manual"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# NAME"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "**sceTinyTakesPath** - not described"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# LIBRARY"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "Library"
+            },
+            {
+              "kind": "same",
+              "text": "**libSceTiny**,"
+            },
+            {
+              "kind": "same",
+              "text": "module"
+            },
+            {
+              "kind": "same",
+              "text": "*/system/common/lib/libSceTiny.sprx*,"
+            },
+            {
+              "kind": "same",
+              "text": "NID"
+            },
+            {
+              "kind": "same",
+              "text": "**MJ0kZzetO8g**."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# SYNOPSIS"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "**#include &lt;orbis/libSceTiny.h>**"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*int32\\_t*  "
+            },
+            {
+              "kind": "removed",
+              "text": "**sceTinyTakesPath**(*const char \\*path*);"
+            },
+            {
+              "kind": "added",
+              "text": "**sceTinyTakesPath**(*int atlas\\_from*);"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# DESCRIPTION"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "Not described."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# RETURN VALUES"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "The return value is 32 bits wide."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# ERRORS"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "The errors are not known."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# SEE ALSO"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "No page is referenced."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# HISTORY"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "ps4libdoc's firmware dumps do not list the export."
+            },
+            {
+              "kind": "same",
+              "text": "This page describes firmware 11.00, the image measured."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "# EVIDENCE"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "How each fact above was learned: the image, the firmware, the method and the"
+            },
+            {
+              "kind": "same",
+              "text": "task."
+            },
+            {
+              "kind": "same",
+              "text": "The same list is on the function's page of the site,"
+            },
+            {
+              "kind": "same",
+              "text": "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h"
+            },
+            {
+              "kind": "same",
+              "text": "links."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tarity floor 1 &#8212; the callee itself at 0x540."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloor method: sigprobe run of the callee: the highest integer argument register"
+            },
+            {
+              "kind": "same",
+              "text": "\tseen in use, plus one (see reproduce\\[])"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloor assumes: the run followed one path through the function, so a register it"
+            },
+            {
+              "kind": "same",
+              "text": "\tnever reached is silence and not absence."
+            },
+            {
+              "kind": "same",
+              "text": "\tNothing about a kernel or a caller is assumed"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tceiling method: written by the test"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tceiling assumes: tiny.c declares it"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloat ceiling 0 &#8212; tiny.c, by construction."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tfloat ceiling method: written by the test"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tstack ceiling 0 &#8212; tiny.c, by construction."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tstack ceiling method: written by the test"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tvariadic: no."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`"
+            },
+            {
+              "kind": "same",
+              "text": "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within"
+            },
+            {
+              "kind": "same",
+              "text": "\tthe first 6 instruction(s) / 12 byte(s) of the function."
+            },
+            {
+              "kind": "same",
+              "text": "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and"
+            },
+            {
+              "kind": "same",
+              "text": "\tnanosleep variadic and is not this rule"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test"
+            },
+            {
+              "kind": "same",
+              "text": "\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the"
+            },
+            {
+              "kind": "same",
+              "text": "\tfunction's own code (ABI-18)."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,"
+            },
+            {
+              "kind": "same",
+              "text": "\tABI-97."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tWarning: Every parameter name and type below, and the return type, are choices"
+            },
+            {
+              "kind": "same",
+              "text": "\tfrom names/libSceTiny.yaml."
+            },
+            {
+              "kind": "same",
+              "text": "\tNothing here measures a name or a return type."
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "*\tsource of the returns: measurement the synthetic module's own source"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "removed",
+              "text": "*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+            },
+            {
+              "kind": "added",
+              "text": "*\tparam 0 (atlas\\_from): source of the name: reading libSceTiny.sprx 0x0; source of"
+            },
+            {
+              "kind": "added",
+              "text": "\tthe type: reading libSceTiny.sprx 0x0"
+            },
+            {
+              "kind": "same",
+              "text": ""
+            },
+            {
+              "kind": "same",
+              "text": "PS4 - September 28, 2026"
+            }
+          ],
+          "after": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "file": "libSceTiny.h",
+            "header": [
+              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+              "int32_t sceTinyTakesPath(int atlas_from);"
+            ],
+            "none": null,
+            "manual": [
+              ".\\\" man/orbis/man3/sceTinyTakesPath.3 - GENERATED by atlas-cli manuals from measured/ps4/libSceTiny/ and names/libSceTiny.yaml. Do not edit;",
+              ".\\\" regenerate with atlas-cli manuals (decision-33).",
+              ".Dd September 28, 2026",
+              ".Dt SCETINYTAKESPATH 3",
+              ".Os PS4",
+              ".Sh NAME",
+              ".Nm sceTinyTakesPath",
+              ".Nd \"not described\"",
+              ".Sh LIBRARY",
+              "Library",
+              ".Sy \"libSceTiny\" ,",
+              "module",
+              ".Pa \"/system/common/lib/libSceTiny.sprx\" ,",
+              "NID",
+              ".Sy \"MJ0kZzetO8g\" .",
+              ".Sh SYNOPSIS",
+              ".In orbis/libSceTiny.h",
+              ".Ft \"int32_t\"",
+              ".Fn sceTinyTakesPath \"int atlas_from\"",
+              ".Sh DESCRIPTION",
+              "Not described.",
+              ".Sh RETURN VALUES",
+              "The return value is 32 bits wide.",
+              ".Sh ERRORS",
+              "The errors are not known.",
+              ".Sh SEE ALSO",
+              "No page is referenced.",
+              ".Sh HISTORY",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              ".Sh EVIDENCE",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              ".Bl -bullet",
+              ".It",
+              "sceTinyTakesPath \\(em NID MJ0kZzetO8g.",
+              ".It",
+              "arity floor 1 \\(em the callee itself at 0x540.",
+              ".It",
+              "floor method: sigprobe run of the callee: the highest integer argument register",
+              "seen in use, plus one (see reproduce[])",
+              ".It",
+              "floor assumes: the run followed one path through the function, so a register it",
+              "never reached is silence and not absence.",
+              "Nothing about a kernel or a caller is assumed",
+              ".It",
+              "arity ceiling 1 \\(em tiny.c, by construction, from 1 call site(s): tiny.c.",
+              ".It",
+              "ceiling method: written by the test",
+              ".It",
+              "ceiling assumes: tiny.c declares it",
+              ".It",
+              "float ceiling 0 \\(em tiny.c, by construction.",
+              ".It",
+              "float ceiling method: written by the test",
+              ".It",
+              "stack ceiling 0 \\(em tiny.c, by construction.",
+              ".It",
+              "stack ceiling method: written by the test",
+              ".It",
+              "variadic: no.",
+              ".It",
+              "variadic method: prologue read with atlas-probe's disassembler: `test al,al`",
+              "present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "the first 6 instruction(s) / 12 byte(s) of the function.",
+              "Warning: The naive form \\(em an %al test plus any movaps \\(em calls creat and",
+              "nanosleep variadic and is not this rule",
+              ".It",
+              "return width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "system, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "function's own code (ABI-18).",
+              ".It",
+              "image libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,",
+              "ABI-97.",
+              ".It",
+              "Warning: Every parameter name and type below, and the return type, are choices",
+              "from names/libSceTiny.yaml.",
+              "Nothing here measures a name or a return type.",
+              ".It",
+              "source of the returns: measurement the synthetic module's own source",
+              ".It",
+              "param 0 (atlas_from): source of the name: reading libSceTiny.sprx 0x0; source of",
+              "the type: reading libSceTiny.sprx 0x0",
+              ".El"
+            ],
+            "manual_none": null,
+            "page": [
+              "SCETINYTAKESPATH(3) - Library Functions Manual",
+              "",
+              "# NAME",
+              "",
+              "**sceTinyTakesPath** - not described",
+              "",
+              "# LIBRARY",
+              "",
+              "Library",
+              "**libSceTiny**,",
+              "module",
+              "*/system/common/lib/libSceTiny.sprx*,",
+              "NID",
+              "**MJ0kZzetO8g**.",
+              "",
+              "# SYNOPSIS",
+              "",
+              "**#include &lt;orbis/libSceTiny.h>**",
+              "",
+              "*int32\\_t*  ",
+              "**sceTinyTakesPath**(*int atlas\\_from*);",
+              "",
+              "# DESCRIPTION",
+              "",
+              "Not described.",
+              "",
+              "# RETURN VALUES",
+              "",
+              "The return value is 32 bits wide.",
+              "",
+              "# ERRORS",
+              "",
+              "The errors are not known.",
+              "",
+              "# SEE ALSO",
+              "",
+              "No page is referenced.",
+              "",
+              "# HISTORY",
+              "",
+              "ps4libdoc's firmware dumps do not list the export.",
+              "This page describes firmware 11.00, the image measured.",
+              "",
+              "# EVIDENCE",
+              "",
+              "How each fact above was learned: the image, the firmware, the method and the",
+              "task.",
+              "The same list is on the function's page of the site,",
+              "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
+              "links.",
+              "",
+              "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.",
+              "",
+              "*\tarity floor 1 &#8212; the callee itself at 0x540.",
+              "",
+              "*\tfloor method: sigprobe run of the callee: the highest integer argument register",
+              "\tseen in use, plus one (see reproduce\\[])",
+              "",
+              "*\tfloor assumes: the run followed one path through the function, so a register it",
+              "\tnever reached is silence and not absence.",
+              "\tNothing about a kernel or a caller is assumed",
+              "",
+              "*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c.",
+              "",
+              "*\tceiling method: written by the test",
+              "",
+              "*\tceiling assumes: tiny.c declares it",
+              "",
+              "*\tfloat ceiling 0 &#8212; tiny.c, by construction.",
+              "",
+              "*\tfloat ceiling method: written by the test",
+              "",
+              "*\tstack ceiling 0 &#8212; tiny.c, by construction.",
+              "",
+              "*\tstack ceiling method: written by the test",
+              "",
+              "*\tvariadic: no.",
+              "",
+              "*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`",
+              "\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within",
+              "\tthe first 6 instruction(s) / 12 byte(s) of the function.",
+              "\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and",
+              "\tnanosleep variadic and is not this rule",
+              "",
+              "*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test",
+              "\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the",
+              "\tfunction's own code (ABI-18).",
+              "",
+              "*\timage libSceTiny.sprx, firmware 11.00, sha256 7f785a33c84c.... ABI-1, ABI-6,",
+              "\tABI-97.",
+              "",
+              "*\tWarning: Every parameter name and type below, and the return type, are choices",
+              "\tfrom names/libSceTiny.yaml.",
+              "\tNothing here measures a name or a return type.",
+              "",
+              "*\tsource of the returns: measurement the synthetic module's own source",
+              "",
+              "*\tparam 0 (atlas\\_from): source of the name: reading libSceTiny.sprx 0x0; source of",
+              "\tthe type: reading libSceTiny.sprx 0x0",
+              "",
+              "PS4 - September 28, 2026"
+            ],
+            "in_header": {
+              "c": "int32_t sceTinyTakesPath(int atlas_from);",
+              "cxx": null,
+              "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
+            }
           }
         }
       }

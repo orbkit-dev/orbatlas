@@ -222,6 +222,81 @@ impl StructureViews {
 
     /// `edit` applied, where it is a change of a structure recorded.
     pub fn apply(&mut self, edit: &Edit, code: &crate::code::CodeViews) {
+        if let Edit::Global {
+            function,
+            at,
+            size,
+            name,
+            ..
+        } = edit
+        {
+            let name = name.trim().trim_start_matches("struct ").trim();
+            // Naming a stretch makes an image structure and its first instance, not just
+            // a label on the measured range. The queue reads these lists after an edit.
+            let mut made = Vec::new();
+            for (k, list) in &mut self.lists {
+                let Ok(list) = list else { continue };
+                if k.library != function.library || name.is_empty() {
+                    continue;
+                }
+                if !list.structures.iter().any(|s| s.name == name) {
+                    list.structures.push(atlas_api::ImageStructureRow {
+                        union: false,
+                        name: name.into(),
+                        size: *size,
+                        fields: 0,
+                        instances: 0,
+                        size_unknown: false,
+                        pointed_by: Vec::new(),
+                    });
+                    made.push((k.clone(), list.path.clone(), list.image.clone()));
+                }
+                list.globals.retain(|g| g.at != *at);
+                list.globals.push(atlas_api::NamedGlobal {
+                    name: name.into(),
+                    at: *at,
+                    size: *size,
+                    structure: Some(name.into()),
+                    ty: None,
+                    count: 1,
+                });
+                list.globals.sort_by_key(|g| g.at);
+                for row in &mut list.structures {
+                    row.instances = list
+                        .globals
+                        .iter()
+                        .filter(|g| g.structure.as_deref() == Some(&row.name))
+                        .count();
+                }
+            }
+            for (function, path, image) in made {
+                let key = StructureAt {
+                    function,
+                    name: name.into(),
+                };
+                self.tables.push((
+                    key.clone(),
+                    Ok(ImageStructure {
+                        union: false,
+                        at: key,
+                        size: *size,
+                        path,
+                        image,
+                        rows: vec![gap(0, *size)],
+                        instances: vec![atlas_api::Instance {
+                            name: name.into(),
+                            at: *at,
+                            count: 1,
+                        }],
+                        faults: Vec::new(),
+                        users: Vec::new(),
+                        size_unknown: false,
+                        pointed_by: Vec::new(),
+                    }),
+                ));
+            }
+            return;
+        }
         let variable = match edit {
             Edit::GlobalVariable {
                 function,

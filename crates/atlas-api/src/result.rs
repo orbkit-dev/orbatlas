@@ -133,6 +133,10 @@ impl Edit {
     /// an after-preview is of. `None` for every other edit.
     pub fn function(&self) -> Option<&FunctionId> {
         match self {
+            Edit::Batch { edits } => {
+                let f = edits.first()?.function()?;
+                edits.iter().all(|e| e.function() == Some(f)).then_some(f)
+            }
             Edit::FunctionName { function, .. }
             | Edit::Param { function, .. }
             | Edit::Returns { function, .. }

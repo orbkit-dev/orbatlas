@@ -734,6 +734,9 @@ pub enum CarrySection {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "edit", rename_all = "snake_case")]
 pub enum Edit {
+    /// Several choices applied atomically, with one confirmation and one Undo.
+    /// Every choice must change the same library. History commands and empty groups are refused.
+    Batch { edits: Vec<Edit> },
     // names/
     /// The function's name. Its evidence is its NID: a name that does not hash to it is refused,
     /// so it takes no other source.
@@ -1185,7 +1188,8 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 60] = [
+    pub const FAMILIES: [&'static str; 61] = [
+        "batch",
         "function_name",
         "param",
         "returns",
@@ -1248,9 +1252,19 @@ impl Edit {
         "discard",
     ];
 
+    /// One answer's edits, keeping a single edit in its established form.
+    pub fn together(mut edits: Vec<Edit>) -> Self {
+        if edits.len() == 1 {
+            edits.pop().expect("one edit")
+        } else {
+            Self::Batch { edits }
+        }
+    }
+
     /// The kind of edit this is.
     pub fn family(&self) -> &'static str {
         match self {
+            Edit::Batch { .. } => "batch",
             Edit::FunctionName { .. } => "function_name",
             Edit::Param { .. } => "param",
             Edit::Returns { .. } => "returns",

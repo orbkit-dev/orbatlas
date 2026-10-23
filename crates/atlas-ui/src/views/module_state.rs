@@ -2084,11 +2084,9 @@ impl ModuleStateView {
                 return;
             }
         };
-        for e in edits {
-            if let Err(r) = send(atlas, e) {
-                self.answer.refusal = Some(crate::words::refusal(&r));
-                return;
-            }
+        if let Err(r) = send(atlas, Edit::together(edits)) {
+            self.answer.refusal = Some(crate::words::refusal(&r));
+            return;
         }
         self.answer = Answer::default();
     }

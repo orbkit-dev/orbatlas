@@ -530,8 +530,9 @@ fn a_range_is_one_question_with_three_answers() {
     assert_eq!(before + 1, revision(&h));
 }
 
-/// Two separate things are cut where the second access begins, each named: two edits. The
-/// control: a cut outside the range is refused.
+/// Two separate things are cut where the second access begins, each named in one grouped command:
+/// one confirmation, one history entry, and one Undo takes back both names. The controls: a cut
+/// outside the range is refused, and both names are listed before Undo takes them away.
 #[test]
 fn two_separate_things_are_cut_and_each_named() {
     let mut h = open(tiny(), Some(Item::Range(START, END)));
@@ -549,7 +550,28 @@ fn two_separate_things_are_cut_and_each_named() {
     assert!(contains(&h, "an offset inside it"));
     type_into(&mut h, "cut at", "+4");
     button(&mut h, "Apply");
-    assert_eq!(before + 2, revision(&h));
+    assert_eq!(before + 1, revision(&h), "one grouped command");
+    assert_eq!(
+        1,
+        h.query_all_by_label_contains("what just changed:").count()
+    );
+    let a = &h.state().atlas;
+    assert_eq!(1, a.history(a.revision()).expect("history").undo.len());
+    assert!(listed(&mut h, typed::GLOBAL), "control: first name applied");
+    assert!(
+        listed(&mut h, typed::GLOBAL_FIELD),
+        "control: second name applied"
+    );
+    undo(&mut h);
+    assert!(!listed(&mut h, typed::GLOBAL), "first name taken back");
+    assert!(
+        !listed(&mut h, typed::GLOBAL_FIELD),
+        "second name taken back by the same Undo"
+    );
+    let a = &h.state().atlas;
+    let history = a.history(a.revision()).expect("history after Undo");
+    assert!(history.undo.is_empty());
+    assert_eq!(1, history.redo.len());
 }
 
 /// Memory a function hands out belongs in a header: its card says so, its button off while nothing

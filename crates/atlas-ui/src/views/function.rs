@@ -466,7 +466,9 @@ impl FunctionView {
                     _ => candidate,
                 };
                 let preview = match &candidate {
-                    Ok(Some(edits)) => edits.first().map(|e| atlas.preview_edit(rev, e)),
+                    Ok(Some(edits)) => {
+                        Some(atlas.preview_edit(rev, &Edit::together(edits.clone())))
+                    }
                     _ => None,
                 };
                 let result = atlas.result(rev, &f);
@@ -1756,8 +1758,7 @@ impl FunctionView {
         }
     }
 
-    /// The card's edits, one command each, against the revision now; the first refused stops
-    /// them and stays in the card, what was typed kept (board Refused).
+    /// The card's answer as one command; a refusal keeps what was typed in the card.
     fn send(
         &mut self,
         edits: Vec<Edit>,
@@ -1768,16 +1769,17 @@ impl FunctionView {
         if let Some(r) = result {
             self.before = Some((r.function.clone(), r.header.clone(), r.page.clone()));
         }
-        for edit in edits {
-            let against = atlas.revision();
-            if let Err(r) = atlas.command(Command { against, edit }) {
-                self.refused = Some(CardRefused {
-                    at: key.clone(),
-                    why: crate::words::refusal(&r),
-                    manual: false,
-                });
-                return;
-            }
+        let against = atlas.revision();
+        if let Err(r) = atlas.command(Command {
+            against,
+            edit: Edit::together(edits),
+        }) {
+            self.refused = Some(CardRefused {
+                at: key.clone(),
+                why: crate::words::refusal(&r),
+                manual: false,
+            });
+            return;
         }
         self.refused = None;
         self.editing = None;
@@ -2538,5 +2540,65 @@ pub fn in_header_text(h: &InHeader) -> String {
     match &h.cxx {
         Some(cxx) => format!("{mark} header: {} in C, {cxx} in C++", h.c),
         None => format!("{mark} header: {}", h.c),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atlas_fake::Fake;
+
+    /// ATL-59.9: the StepCard sends its whole answer once. Control: removing the second
+    /// recorded answer leaves the first field unchanged and keeps the refusal in this card.
+    #[test]
+    fn the_card_sends_its_answer_as_one_command() {
+        let mut atlas = Fake::tiny();
+        let edits = atlas
+            .recording()
+            .commands
+            .iter()
+            .find_map(|(e, r)| match e {
+                Edit::Batch { edits } if r.is_ok() => Some(edits.clone()),
+                _ => None,
+            })
+            .expect("a recorded answer with two fields");
+        let key = StepKey {
+            function: edits[0].function().expect("a parameter").clone(),
+            kind: "param".into(),
+            position: Some(0),
+        };
+        let before = atlas
+            .declaration(atlas.revision(), &key.function)
+            .expect("before");
+        let rev = atlas.revision();
+        let mut card = FunctionView::default();
+        card.send(edits.clone(), &key, None, &mut atlas);
+        assert!(card.refused.is_none());
+        assert_eq!(rev.0 + 1, atlas.revision().0);
+        assert_eq!(
+            1,
+            atlas.history(atlas.revision()).expect("history").undo.len()
+        );
+        run(&mut atlas, Edit::Undo).expect("undo the answer");
+        assert_eq!(
+            before,
+            atlas
+                .declaration(atlas.revision(), &key.function)
+                .expect("both undone")
+        );
+
+        let mut recording = Fake::tiny().recording().clone();
+        recording.commands.retain(|(e, _)| *e != edits[1]);
+        let mut refused = Fake::new(recording);
+        let rev = refused.revision();
+        card.send(edits, &key, None, &mut refused);
+        assert!(card.refused.as_ref().is_some_and(|r| r.at == key));
+        assert_eq!(rev, refused.revision());
+        assert_eq!(
+            before,
+            refused
+                .declaration(rev, &key.function)
+                .expect("neither applied")
+        );
     }
 }

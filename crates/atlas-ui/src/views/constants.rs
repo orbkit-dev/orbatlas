@@ -731,15 +731,9 @@ impl ConstantsView {
             match action {
                 StepCardAction::Accept => {
                     if let Some(Ok(edits)) = &edits {
-                        let mut ok = true;
-                        for e in edits.clone() {
-                            if let Err(r) = send(atlas, e) {
-                                self.refused = Some(crate::words::refusal(&r));
-                                ok = false;
-                                break;
-                            }
-                        }
-                        if ok {
+                        if let Err(r) = send(atlas, Edit::together(edits.clone())) {
+                            self.refused = Some(crate::words::refusal(&r));
+                        } else {
                             self.changed = Some((atlas.revision(), outlined.clone()));
                             self.refused = None;
                             self.jumped = None;

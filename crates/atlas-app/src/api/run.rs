@@ -281,9 +281,13 @@ impl App {
                 to,
                 offer,
             } => self.take_there(lib, nid, to, offer),
-            Req::Ready { lib, nid } => {
-                self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
-            }
+            Req::Ready { lib, nid, ready } => self.on_function(lib, nid, |wb| {
+                if wb.parameters(nid).0.ready != *ready {
+                    wb.toggle_ready(nid).map_err(refused)
+                } else {
+                    Ok("ready kept: a judgement in names/, saved with a save".into())
+                }
+            }),
             Req::ErrorName {
                 lib,
                 nid,
@@ -339,16 +343,37 @@ impl App {
                 s.add_field(key)?;
                 Ok("a field added after the last, named by its offset".into())
             }),
-            Req::Opaque { lib, key } => self.on_structure(lib, key, |s| {
-                s.toggle_opaque(key)?;
+            Req::Opaque { lib, key, opaque } => self.on_structure(lib, key, |s| {
+                if s.structure_mut(key)?
+                    .get("opaque")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                    != *opaque
+                {
+                    s.toggle_opaque(key)?;
+                }
                 Ok("opaque toggled: a judgement in names/, saved with a save".into())
             }),
-            Req::StructureReady { lib, key } => self.on_structure(lib, key, |s| {
-                s.toggle_structure_ready(key)?;
+            Req::StructureReady { lib, key, ready } => self.on_structure(lib, key, |s| {
+                if s.structure_mut(key)?
+                    .get("ready")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                    != *ready
+                {
+                    s.toggle_structure_ready(key)?;
+                }
                 Ok("ready toggled: a judgement in names/, saved with a save".into())
             }),
-            Req::StructureUnsure { lib, key } => self.on_structure(lib, key, |s| {
-                s.toggle_structure_unsure(key)?;
+            Req::StructureUnsure { lib, key, unsure } => self.on_structure(lib, key, |s| {
+                if s.structure_mut(key)?
+                    .get("unsure")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                    != *unsure
+                {
+                    s.toggle_structure_unsure(key)?;
+                }
                 Ok("unsure toggled: a doubt in names/, saved with a save".into())
             }),
             Req::RemoveField { lib, key, index } => self.on_structure(lib, key, |s| {

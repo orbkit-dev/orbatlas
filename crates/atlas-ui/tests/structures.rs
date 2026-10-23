@@ -446,3 +446,116 @@ fn an_argument_is_bound_to_a_named_structure_by_its_candidate() {
         "control: no candidate"
     );
 }
+
+/// ATL-59.9: Apply in the field panel is one answer, one confirmation and one Undo. Removing
+/// the type's recorded answer refuses the whole answer, keeping the name and the panel.
+#[test]
+fn a_field_name_and_type_are_applied_as_one_answer() {
+    use atlas_api::{Atlas, Part};
+    let mut r = tiny();
+    let name = r
+        .commands
+        .iter()
+        .find_map(|(e, a)| match e {
+            Edit::Field {
+                layout,
+                index: 1,
+                part: Part::Name,
+                text,
+                ..
+            } if layout == TINY_OBJECT && text == "handle" && a.is_ok() => Some(e.clone()),
+            _ => None,
+        })
+        .expect("recorded field name");
+    let Edit::Field {
+        layout,
+        index,
+        source,
+        ..
+    } = &name
+    else {
+        unreachable!()
+    };
+    let ty = Edit::Field {
+        layout: layout.clone(),
+        index: *index,
+        part: Part::Type,
+        text: "uint32_t".into(),
+        source: source.clone(),
+    };
+    r.commands.push((ty.clone(), Ok("type set".into())));
+    let left = r
+        .unsaved
+        .iter()
+        .find(|(e, _)| e == &name)
+        .expect("unsaved field")
+        .1
+        .clone();
+    r.unsaved.push((ty.clone(), left));
+    let before = Fake::new(r.clone())
+        .layout(atlas_api::Revision(1), TINY_OBJECT)
+        .expect("layout");
+    let apply = |r| {
+        let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+        app.show_tab(Tab::Structures);
+        app.sel.layout = Some(TINY_OBJECT.into());
+        let mut h = Harness::builder()
+            .with_size(SIZE)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(4);
+
+        right_click(&mut h, "field +0x04");
+        button(&mut h, "Name and type it…");
+        for (label, text) in [("name", "handle"), ("type", "uint32_t")] {
+            h.get_by_role_and_label(Role::TextInput, label).click();
+            h.run_steps(1);
+            h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+            h.run_steps(1);
+            h.get_by_role_and_label(Role::TextInput, label)
+                .type_text(text);
+            h.run_steps(3);
+        }
+        let rev = revision(&h);
+        button(&mut h, "Apply");
+        (h, rev)
+    };
+    let (mut h, rev) = apply(r.clone());
+    assert_eq!(
+        rev + 1,
+        revision(&h),
+        "the fields were submitted separately"
+    );
+    assert_eq!(
+        1,
+        h.query_all_by_label_contains("what just changed:").count()
+    );
+    let a = &h.state().atlas;
+    assert_eq!(1, a.history(a.revision()).expect("history").undo.len());
+    assert!(
+        !has(&h, "Name bytes +4 to +8"),
+        "the applied panel stays open"
+    );
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(4);
+    let a = &h.state().atlas;
+    assert_eq!(
+        before,
+        a.layout(a.revision(), TINY_OBJECT)
+            .expect("undone together")
+    );
+
+    r.commands.retain(|(e, _)| e != &ty);
+    let (h, rev) = apply(r);
+    assert_eq!(rev, revision(&h), "a refused type left the name applied");
+    assert_eq!(
+        0,
+        h.query_all_by_label_contains("what just changed:").count()
+    );
+    assert!(has(&h, "Name bytes +4 to +8"), "refused panel closed");
+    let a = &h.state().atlas;
+    assert!(a.history(a.revision()).expect("history").undo.is_empty());
+    assert_eq!(
+        before,
+        a.layout(a.revision(), TINY_OBJECT).expect("unchanged")
+    );
+}

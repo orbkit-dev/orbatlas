@@ -743,6 +743,24 @@ impl Fake {
         gaps
     }
 
+    fn unsaved_edit(&self, edit: &Edit, out: &mut atlas_api::Unsaved) -> Result<(), Refusal> {
+        if let Edit::Batch { edits } = edit {
+            for edit in edits {
+                self.unsaved_edit(edit, out)?;
+            }
+            return Ok(());
+        }
+        let left = self
+            .recording
+            .unsaved
+            .iter()
+            .find(|(e, _)| e == edit)
+            .map(|(_, u)| u)
+            .ok_or_else(|| not_recorded(format!("what a {} edit leaves unsaved", edit.family())))?;
+        out.merge(left);
+        Ok(())
+    }
+
     /// serve's recorded answer to `edit`, where one is recorded.
     pub fn answer(&self, edit: &Edit) -> Option<&Result<String, Refusal>> {
         self.recording
@@ -756,6 +774,13 @@ impl Fake {
     /// declared type go; it is not decompiled again, which atlas-app does.
     fn apply(&mut self, edit: &Edit) {
         match edit {
+            Edit::Batch { edits } => {
+                for edit in edits {
+                    self.apply(edit);
+                }
+                self.result_after(edit);
+                return;
+            }
             Edit::Label {
                 function,
                 address,
@@ -1022,18 +1047,13 @@ impl Fake {
             return;
         }
         let files = |edit: &Edit| -> Vec<(String, String)> {
-            self.recording
-                .unsaved
-                .iter()
-                .find(|(e, _)| e == edit)
-                .map(|(_, u)| {
-                    u.files
-                        .iter()
-                        .filter(|f| !f.parts.is_empty())
-                        .map(|f| (f.library.clone(), f.file.clone()))
-                        .collect()
-                })
-                .unwrap_or_default()
+            let mut left = atlas_api::Unsaved::default();
+            let _ = self.unsaved_edit(edit, &mut left);
+            left.files
+                .into_iter()
+                .filter(|f| !f.parts.is_empty())
+                .map(|f| (f.library, f.file))
+                .collect()
         };
         let touches = |edit: &Edit, r: &atlas_api::FileRefused| {
             files(edit)
@@ -1910,16 +1930,7 @@ impl Atlas for Fake {
         self.at(at)?;
         let mut out = atlas_api::Unsaved::default();
         for (_, edit, _) in &self.done {
-            let left = self
-                .recording
-                .unsaved
-                .iter()
-                .find(|(e, _)| e == edit)
-                .map(|(_, u)| u)
-                .ok_or_else(|| {
-                    not_recorded(format!("what a {} edit leaves unsaved", edit.family()))
-                })?;
-            out.merge(left);
+            self.unsaved_edit(edit, &mut out)?;
         }
         Ok(out)
     }
@@ -1965,6 +1976,64 @@ impl Atlas for Fake {
                 });
             }
             _ => {}
+        }
+        if let Edit::Batch { edits } = &command.edit {
+            if let Some(Err(refusal)) = self.answer(&command.edit) {
+                return Err(refusal.clone());
+            }
+            if edits.is_empty() {
+                return Err(Refusal::Refused {
+                    field: None,
+                    why: "an edit of nothing".into(),
+                });
+            }
+            // Try the recorded answers on a private copy: a refusal keeps the whole session.
+            let mut trial = Fake::new(self.recording.clone());
+            let mut messages = Vec::new();
+            let mut library = None;
+            for edit in edits {
+                if matches!(
+                    edit,
+                    Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard
+                ) {
+                    return Err(Refusal::Refused {
+                        field: None,
+                        why: "a group cannot save, discard, undo or redo".into(),
+                    });
+                }
+                let against = trial.revision();
+                messages.push(
+                    trial
+                        .command(Command {
+                            against,
+                            edit: edit.clone(),
+                        })?
+                        .message,
+                );
+                let mut left = atlas_api::Unsaved::default();
+                trial.unsaved_edit(edit, &mut left)?;
+                for next in left.libraries() {
+                    if library.as_ref().is_some_and(|lib| *lib != next) {
+                        return Err(Refusal::Refused {
+                            field: None,
+                            why: "one edit changes one library".into(),
+                        });
+                    }
+                    library = Some(next);
+                }
+            }
+            let message = messages.join(" · ");
+            trial.result_after(&command.edit);
+            let before = std::mem::replace(&mut self.recording, trial.recording);
+            self.done.push((before, command.edit, message.clone()));
+            self.undone.clear();
+            self.saved = false;
+            self.last_save = None;
+            self.revision = Revision(self.revision.0 + 1);
+            return Ok(Applied {
+                revision: self.revision,
+                message,
+            });
         }
         let message = match self.answer(&command.edit) {
             Some(Ok(message)) => message.clone(),

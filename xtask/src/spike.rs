@@ -352,16 +352,21 @@ fn name_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Pla
             name,
         }));
     }
-    for (part, text) in [(Part::Name, "atlas_param"), (Part::Type, "void *")] {
-        plans.push(plan(Edit::Param {
+    let parameter: Vec<Edit> = [(Part::Name, "atlas_param"), (Part::Type, "void *")]
+        .into_iter()
+        .map(|(part, text)| Edit::Param {
             function: function.clone(),
             index: 0,
             part,
             text: text.into(),
             source: read.clone(),
             also: vec![],
-        }));
-    }
+        })
+        .collect();
+    plans.extend(parameter.iter().cloned().map(plan));
+    // Ask the group as its own command: its answer and unsaved state must come from atlas-app,
+    // through commands(), just like the individual edits above.
+    plans.push(plan(Edit::Batch { edits: parameter }));
     plans.push(plan(Edit::Returns {
         function: function.clone(),
         ty: "int32_t".into(),
@@ -1048,6 +1053,36 @@ fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The spike asks atlas-app for a batch's own answer, just as for each ordinary command.
+    /// Control: leaving out that plan leaves no batch to record; two individual plans do not count.
+    #[test]
+    fn the_spike_plans_a_batch_as_well_as_its_individual_edits() {
+        let fake = atlas_fake::Fake::tiny();
+        let r = fake.recording();
+        let c = r.c.first().expect("tiny's C");
+        let read = Source::Reading {
+            corpus: None,
+            image: "tiny.so".into(),
+            at: format!("{:#x}", c.address),
+        };
+        let mut plans = name_plans(r, c, &read);
+        let batch = plans
+            .iter()
+            .find(|p| matches!(p.edit, Edit::Batch { .. }))
+            .expect("a batch to ask atlas-app");
+        assert!(batch.setup.is_empty());
+        let Edit::Batch { edits } = &batch.edit else {
+            unreachable!()
+        };
+        assert_eq!(edits.len(), 2);
+        for edit in edits {
+            assert!(plans.iter().any(|p| p.edit == *edit));
+        }
+        plans.retain(|p| !matches!(p.edit, Edit::Batch { .. }));
+        assert!(plans.iter().all(|p| p.edit.family() != "batch"));
+        assert!(plans.iter().any(|p| matches!(p.edit, Edit::Param { .. })));
+    }
 
     /// A command made over another is asked after it: the plan keeps its setup. The control: a
     /// plan of none has none.

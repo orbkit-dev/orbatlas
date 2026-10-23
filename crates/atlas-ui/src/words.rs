@@ -465,6 +465,11 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         }
     };
     match edit {
+        Edit::Batch { edits } => edits
+            .iter()
+            .map(|e| applied(e, message))
+            .collect::<Vec<_>>()
+            .join(" · "),
         Edit::FunctionName { name, .. } => {
             if name.is_empty() {
                 "The name taken away".into()

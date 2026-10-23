@@ -106,11 +106,10 @@ Proposed: *A pending global, split or value name is tried on the C before it is 
 Covered: none.
 
 **B9. Name and type as one edit.** StepCard, edit panels (Main, Structures). Board: one answer, one
-confirmation, one Undo. App: two edits when both change; one confirmation each, two Undo steps.
-(The after-preview takes both since ATL-55.9's `try_edits`.) Stages ATL-55.4, ATL-55.9.
-Backend: one command that applies several edits atomically, one history entry.
-Proposed: *Several edits applied as one command: one confirmation, one Undo.*
-Covered: none.
+confirmation, one Undo. Implemented in ATL-59.9: a card or panel submits its changed name and
+type as one atomic grouped command, with one confirmation and one history entry. One Undo
+reverts both; the after-preview includes both. Stages ATL-55.4, ATL-55.9.
+Covered: ATL-59.9 (atomic grouped command, one history entry and confirmation).
 
 **B10. Every function that touches a global.** Token menu on a global. Board: "Show every function
 that touches it" lists those functions. App: opens the global's range in Module state.

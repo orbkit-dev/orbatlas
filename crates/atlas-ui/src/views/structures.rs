@@ -509,15 +509,9 @@ impl StructuresView {
                 StepCardAction::Accept => {
                     if let Some(Ok(edits)) = &edits {
                         self.before = None;
-                        let mut ok = true;
-                        for e in edits.clone() {
-                            if let Err(r) = send(atlas, e) {
-                                self.refused = Some((k.clone(), crate::words::refusal(&r)));
-                                ok = false;
-                                break;
-                            }
-                        }
-                        if ok {
+                        if let Err(r) = send(atlas, Edit::together(edits.clone())) {
+                            self.refused = Some((k.clone(), crate::words::refusal(&r)));
+                        } else {
                             self.before = Some((atlas.revision(), l.clone()));
                             self.refused = None;
                             self.typed = None;
@@ -1151,11 +1145,8 @@ impl StructuresView {
                                 });
                             }
                             *refusal = None;
-                            for e in edits {
-                                if let Err(r) = send(atlas, e) {
-                                    *refusal = Some(r);
-                                    break;
-                                }
+                            if let Err(r) = send(atlas, Edit::together(edits)) {
+                                *refusal = Some(r);
                             }
                             applied = refusal.is_none();
                         }

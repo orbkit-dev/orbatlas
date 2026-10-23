@@ -1353,6 +1353,40 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     own_commands(a, &mut add);
     in_place_commands(a, &mut add);
     let _ = at;
+    // ATL-59.9: the parameter's name and type as one answer, recorded by the same commands.
+    if let Some(name) = out.iter().find(|e| {
+        matches!(
+            e,
+            Edit::Param {
+                part: Part::Name,
+                ..
+            }
+        )
+    }) {
+        if let Edit::Param {
+            function,
+            index,
+            source,
+            ..
+        } = name
+        {
+            let ty = Edit::Param {
+                function: function.clone(),
+                index: *index,
+                part: Part::Type,
+                text: "int".into(),
+                source: source.clone(),
+                also: vec![],
+            };
+            let batch = Edit::Batch {
+                edits: vec![name.clone(), ty.clone()],
+            };
+            if !out.contains(&ty) {
+                out.push(ty);
+            }
+            out.push(batch);
+        }
+    }
     Ok(out)
 }
 
