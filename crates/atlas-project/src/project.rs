@@ -88,6 +88,9 @@ impl Data {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Needs {
+    /// Notes returned when a firmware dump was added, by store group (ATL-71).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub needs: Vec<String>,
 }
@@ -231,6 +234,13 @@ impl ProjectFile {
                 ));
             } else if !needs.insert(need) {
                 p.push(format!("store.needs: {need:?} is given twice"));
+            }
+        }
+        for group in self.store.notes.keys() {
+            if !is_group(group) || !group.contains("/firmware/") {
+                p.push(format!(
+                    "store.notes: {group:?} is not <platform>/firmware/<fw>"
+                ));
             }
         }
         for (name, pin) in &self.pins {

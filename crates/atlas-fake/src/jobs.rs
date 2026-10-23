@@ -109,6 +109,7 @@ impl JobWatch for Watch {
 #[derive(Default)]
 pub(crate) struct Jobs {
     next: u64,
+    finish_refusals: std::collections::VecDeque<Refusal>,
     started: BTreeMap<u64, Arc<Replay>>,
     /// How many reads of a watch each line of a job takes ([`Fake::paced`]).
     pace: usize,
@@ -124,6 +125,15 @@ fn refused(why: impl Into<String>) -> Refusal {
 }
 
 impl Fake {
+    /// Refuse the next finishes of successful firmware adds, keeping their results for retry.
+    /// Tests model a project save failing before write access is restored.
+    pub fn refusing_firmware_finishes(
+        mut self,
+        refusals: impl IntoIterator<Item = Refusal>,
+    ) -> Fake {
+        self.jobs.finish_refusals = refusals.into_iter().collect();
+        self
+    }
     /// The same fake, each line of a job shown after `reads` reads of its watch (one by default):
     /// a test that must act while a job runs gives itself the frames to.
     pub fn paced(mut self, reads: usize) -> Fake {
@@ -199,6 +209,13 @@ impl Fake {
             }
             _ => {}
         }
+        if matches!(now.state, JobState::Succeeded { .. })
+            && matches!(now.job, Job::AddFirmware { .. })
+        {
+            if let Some(refusal) = self.jobs.finish_refusals.pop_front() {
+                return Err(refusal);
+            }
+        }
         self.jobs.started.remove(&id.0);
         let message = replay.record.finished.clone()?;
         // ATL-59.12: a Find changes nothing of the project; its matches are kept, the revision
@@ -269,6 +286,31 @@ mod tests {
     }
 
     #[test]
+    fn a_firmware_finish_refusal_keeps_the_same_result_for_retry() {
+        let job = Job::AddFirmware {
+            dump: "../dump".into(),
+            platform: "ps4".into(),
+            firmware: "9.00".into(),
+        };
+        let refusal = refused("notes not saved; retry finishing the job");
+        for blocked in [true, false] {
+            let mut fake =
+                Fake::stale().refusing_firmware_finishes(blocked.then_some(refusal.clone()));
+            let at = fake.revision();
+            let started = start(&mut fake, job.clone()).expect("recorded");
+            while !started.watch.progress().state.ended() {}
+            if blocked {
+                assert_eq!(fake.finish_job(started.id), Err(refusal.clone()));
+                assert_eq!(fake.revision(), at);
+            }
+            assert!(fake.finish_job(started.id).is_ok());
+            assert!(fake.revision().0 > at.0);
+            assert!(fake.finish_job(started.id).is_err(), "consumed once");
+        }
+    }
+
+    #[test]
+
     fn a_recorded_job_runs_line_by_line_and_finishing_it_applies_the_project_after_it() {
         let mut fake = Fake::stale();
         let before = fake.project(fake.revision()).expect("a project");

@@ -203,6 +203,7 @@ fn a_library_measured_in_its_row_cancelled_changes_nothing_and_run_to_its_end_op
     screen_answers(&mut h);
     button(&mut h, "Cancel measuring libSceTinyCaller");
     assert_eq!(ended(&mut h), JobState::Cancelled);
+    assert!(!has_button(&h, "Retry finishing ps4 9.00"));
     assert!(has(
         &h,
         &atlas_ui::words::measure_failed(atlas_ui::words::CANCELLED)
@@ -305,6 +306,7 @@ fn the_digest_card_s_regenerate_runs_in_it_and_the_card_says_when_it_is_current(
     let at = h.state().atlas.revision();
     button(&mut h, atlas_ui::words::REGENERATE);
     assert!(matches!(ended(&mut h), JobState::Failed { .. }));
+    assert!(!has_button(&h, "Retry finishing ps4 9.00"));
     let failed =
         atlas_ui::words::plain("the run failed: measured/ and orbatlas.toml are kept as they were");
     assert!(has(&h, &atlas_ui::words::regenerate_failed(&failed)));
@@ -370,4 +372,118 @@ fn a_dump_read_whole_is_copied_with_what_it_says() {
     assert!(has(&h, &atlas_ui::words::adding("ps4", "9.00")), "no row");
     assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
     assert!(groups(&h).contains(&"ps4/firmware/9.00".to_string()));
+}
+
+#[test]
+fn project_shows_the_firmware_note_and_without_it_shows_none() {
+    let show = |fake: Fake| {
+        let mut app = AtlasUi::new(Box::new(fake));
+        app.show_tab(Tab::Project);
+        let mut h = Harness::builder()
+            .with_size(support::SIZE)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(4);
+        h
+    };
+    let note = "ps5/firmware/8.00: no row of the firmware table confirms the firmware given";
+    let mut recording = Fake::tiny().recording().clone();
+    recording.project.as_mut().unwrap().notes.push(note.into());
+    let h = show(Fake::new(recording));
+    assert!(has(&h, &atlas_ui::words::plain(note)));
+    let control = show(Fake::tiny());
+    assert!(!has(&control, &atlas_ui::words::plain(note)));
+}
+
+#[test]
+fn a_retained_firmware_result_can_be_finished_from_its_row_after_save_recovers() {
+    let refusal = atlas_api::Refusal::Refused {
+        field: None,
+        why: "notes not saved (orbatlas.toml is read only); retry finishing the job".into(),
+    };
+    let mut h = over(Fake::stale().refusing_firmware_finishes([refusal.clone(), refusal]));
+    support::command(&mut h, "Add a firmware dump to the store…");
+    type_into(&mut h, "dump directory", "../dump");
+    type_into(&mut h, "firmware", "9.00");
+    let at = h.state().atlas.revision();
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(h
+        .query_all_by_label_contains(
+            "notes not saved (orbatlas.toml is read only); retry finishing the job"
+        )
+        .next()
+        .is_some());
+    let id = h
+        .state()
+        .jobs
+        .pending
+        .first()
+        .unwrap()
+        .retry
+        .expect("retained ID");
+    assert_eq!(h.state().atlas.revision(), at);
+    assert!(!groups(&h).contains(&"ps4/firmware/9.00".into()));
+    button(&mut h, "Retry finishing ps4 9.00");
+    assert_eq!(h.state().jobs.pending.first().unwrap().retry, Some(id));
+    assert_eq!(h.state().atlas.revision(), at);
+    // Write access restored: this finishes the same result, without another add.
+    button(&mut h, "Retry finishing ps4 9.00");
+    assert!(h.state().jobs.ended.as_ref().unwrap().finished.is_ok());
+    assert!(h.state().jobs.ended.as_ref().unwrap().retry.is_none());
+    assert!(h.state().atlas.revision().0 > at.0);
+    assert!(groups(&h).contains(&"ps4/firmware/9.00".into()));
+    assert!(has(&h, &atlas_ui::words::added("ps4", "9.00")));
+    assert!(!has_button(&h, "Retry finishing ps4 9.00"));
+
+    // Control: no save refusal needs no retry action.
+    let mut h = over(Fake::stale());
+    assert!(!has_button(&h, "Retry finishing ps4 9.00"));
+    support::command(&mut h, "Add a firmware dump to the store…");
+    type_into(&mut h, "dump directory", "../dump");
+    type_into(&mut h, "firmware", "9.00");
+    button(&mut h, atlas_ui::words::COPY_INTO_STORE);
+    assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+    assert!(groups(&h).contains(&"ps4/firmware/9.00".into()));
+    assert!(!has_button(&h, "Retry finishing ps4 9.00"));
+}
+
+#[test]
+fn a_pending_firmware_finish_survives_another_job_and_applies_only_once() {
+    for blocked in [true, false] {
+        let refusal = atlas_api::Refusal::Refused {
+            field: None,
+            why: "notes not saved; retry finishing the job".into(),
+        };
+        let fake = Fake::stale().refusing_firmware_finishes(blocked.then_some(refusal));
+        let mut app = AtlasUi::new(Box::new(fake));
+        app.show_tab(Tab::Project);
+        let mut h = Harness::builder()
+            .with_size(support::SIZE)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(4);
+        support::command(&mut h, "Add a firmware dump to the store…");
+        type_into(&mut h, "dump directory", "../dump");
+        type_into(&mut h, "firmware", "9.00");
+        button(&mut h, atlas_ui::words::COPY_INTO_STORE);
+        assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+        let id = h.state().jobs.pending.first().and_then(|e| e.retry);
+        assert_eq!(id.is_some(), blocked);
+        assert_eq!(has_button(&h, "Retry finishing ps4 9.00"), blocked);
+        button(&mut h, "Measure libSceTinyCaller");
+        assert!(matches!(ended(&mut h), JobState::Succeeded { .. }));
+        assert_eq!(h.state().jobs.pending.first().and_then(|e| e.retry), id);
+        assert_eq!(has_button(&h, "Retry finishing ps4 9.00"), blocked);
+        if let Some(id) = id {
+            let at = h.state().atlas.revision();
+            button(&mut h, "Retry finishing ps4 9.00");
+            assert!(h.state().jobs.pending.is_empty());
+            assert_eq!(h.state().atlas.revision().0, at.0 + 1);
+            assert!(groups(&h).contains(&"ps4/firmware/9.00".into()));
+            assert!(has(&h, &atlas_ui::words::added("ps4", "9.00")));
+            assert!(!has_button(&h, "Retry finishing ps4 9.00"));
+            let at = h.state().atlas.revision();
+            assert!(h.state_mut().atlas.finish_job(id).is_err());
+            assert_eq!(h.state().atlas.revision(), at, "applied twice");
+        }
+    }
 }

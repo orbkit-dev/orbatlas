@@ -549,6 +549,17 @@ impl Atlas for App {
             p.firmware = Some(fw.clone());
         }
         p.notes = notes;
+        if let Ok(project) = atlas_project::Project::open(&root) {
+            for (group, notes) in &project.file.store.notes {
+                if p.store
+                    .as_ref()
+                    .is_some_and(|s| s.groups.iter().any(|g| &g.group == group))
+                {
+                    p.notes
+                        .extend(notes.iter().map(|note| format!("{group}: {note}")));
+                }
+            }
+        }
         // ATL-84: a file of the callers' C kept that did not read, said once, after the others.
         p.notes.extend(self.kept_said());
         // ATL-12: the digest note sets itself right with Regenerate.
@@ -1285,8 +1296,11 @@ impl Atlas for App {
             ));
         }
         let (staged, message, staging) = self.jobs.take(id)?;
-        jobs::apply(&staged, staging.as_deref())
-            .map_err(|e| refused(format!("{message}: not applied ({e}); nothing changed")))?;
+        // Firmware notes were saved before take consumed the pending result.
+        if !matches!(staged, jobs::Staged::Firmware { .. }) {
+            jobs::apply(&staged, staging.as_deref())
+                .map_err(|e| refused(format!("{message}: not applied ({e}); nothing changed")))?;
+        }
         if let jobs::Staged::Review(made) = staged {
             self.keep_review(*made);
             self.history.changed();
@@ -1306,7 +1320,7 @@ impl Atlas for App {
         let mut held = self.held.borrow_mut();
         held.forget_others();
         match staged {
-            jobs::Staged::Store => {
+            jobs::Staged::Store | jobs::Staged::Firmware { .. } => {
                 drop(held);
                 self.history.changed();
             }

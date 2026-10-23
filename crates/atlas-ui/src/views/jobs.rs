@@ -3,10 +3,11 @@
 //! request) and its progress is shown in that row with Cancel beside it (docs/ui/redesign.md 6:
 //! "long jobs run in the row they belong to … and never cover the screen"); no window opens for
 //! it. The progress is read from the job's watch every frame, not asked of the project; when the
-//! job has ended it is finished once, which applies it (a new revision) or says why nothing
-//! changed, and its row says so until another job starts or the row is put away.
+//! job has ended it is finished, which applies it (a new revision) or says why nothing
+//! changed. A firmware result not saved can be finished again from its row. Pending finishes
+//! stay until saving succeeds or the session closes.
 
-use atlas_api::{Atlas, Job, JobProgress, JobState, Refusal, StartJob, Started};
+use atlas_api::{Atlas, Job, JobId, JobProgress, JobState, Refusal, StartJob, Started};
 
 /// A job's form: what a person picks before it starts, drawn by the panel it belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +106,8 @@ struct Running {
 /// applied, or why nothing changed).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ended {
+    /// A successful firmware add whose result still needs saving in this session.
+    pub retry: Option<JobId>,
     pub progress: JobProgress,
     pub finished: Result<String, String>,
 }
@@ -133,6 +136,8 @@ pub struct JobsView {
     running: Option<Running>,
     /// The last job that ended: its row says how until another starts or it is put away.
     pub ended: Option<Ended>,
+    /// Firmware results whose project save failed, independent of later jobs.
+    pub pending: Vec<Ended>,
     /// A review job finished (ATL-51): the window shows the Review view, once.
     pub reviewed: bool,
     /// A job of no form refused (a library's Measure, the digest card's Regenerate), and why:
@@ -152,6 +157,7 @@ impl JobsView {
             .as_ref()
             .map(|r| &r.last)
             .or(self.ended.as_ref().map(|e| &e.progress))
+            .or(self.pending.last().map(|e| &e.progress))
     }
 
     /// The form of a job, empty but for what is given.
@@ -234,12 +240,38 @@ impl JobsView {
         let finished = finished
             .map(|a| a.message)
             .map_err(|r| crate::words::refusal(&r));
-        self.ended = Some(Ended {
+        let ended = Ended {
+            retry: (finished.is_err()
+                && matches!(run.last.state, JobState::Succeeded { .. })
+                && matches!(run.last.job, Job::AddFirmware { .. }))
+            .then_some(run.started.id),
             progress: run.last.clone(),
             finished,
-        });
+        };
+        if ended.retry.is_some() {
+            self.pending.push(ended);
+        } else {
+            self.ended = Some(ended);
+        }
         self.running = None;
         ctx.request_repaint();
+    }
+
+    /// Retry applying the retained result without starting another add.
+    pub fn retry_finish(&mut self, atlas: &mut dyn Atlas, id: JobId) {
+        let Some(index) = self.pending.iter().position(|e| e.retry == Some(id)) else {
+            return;
+        };
+        let ended = &mut self.pending[index];
+        ended.finished = atlas
+            .finish_job(id)
+            .map(|a| a.message)
+            .map_err(|r| crate::words::refusal(&r));
+        if ended.finished.is_ok() {
+            let mut ended = self.pending.remove(index);
+            ended.retry = None;
+            self.ended = Some(ended);
+        }
     }
 
     /// Where the job `which` picks out stands, where one runs or ended last.

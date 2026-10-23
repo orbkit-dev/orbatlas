@@ -880,7 +880,7 @@ impl ProjectView {
                 None => setup_row(ui, "store", words::NO_STORE),
             }
             // A dump or a title being added, in its row under the store it goes to.
-            self.store_jobs(ui, jobs);
+            self.store_jobs(ui, jobs, atlas);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(t.space.gap, t.space.gap);
                 for (label, panel) in [
@@ -917,7 +917,38 @@ impl ProjectView {
 
     /// A dump or a title being added, in its row under where the files are: how far, with Cancel;
     /// then what it did.
-    fn store_jobs(&mut self, ui: &mut Ui, jobs: &mut JobsView) {
+    fn store_jobs(&mut self, ui: &mut Ui, jobs: &mut JobsView, atlas: &mut dyn Atlas) {
+        let mut retry = None;
+        for pending in &jobs.pending {
+            let Job::AddFirmware {
+                platform, firmware, ..
+            } = &pending.progress.job
+            else {
+                continue;
+            };
+            let Some(id) = pending.retry else { continue };
+            let why = pending.finished.as_ref().unwrap_err();
+            let title = words::adding(platform, firmware);
+            let text = words::store_failed(why);
+            ui.push_id(id.0, |ui| {
+                if JobRow::new(&text, RowLook::Failed)
+                    .title(&title)
+                    .label(&format!("{title}: {text}"))
+                    .button(
+                        "Retry finishing",
+                        ButtonKind::Secondary,
+                        Some(&format!("Retry finishing {platform} {firmware}")),
+                    )
+                    .show(ui)
+                    .button
+                {
+                    retry = Some(id);
+                }
+            });
+        }
+        if let Some(id) = retry {
+            jobs.retry_finish(atlas, id);
+        }
         let store = |j: &Job| matches!(j, Job::AddFirmware { .. } | Job::AddTitle { .. });
         let Some(shown) = jobs.of(store) else { return };
         let Some(job) = jobs.progress().map(|p| p.job.clone()) else {

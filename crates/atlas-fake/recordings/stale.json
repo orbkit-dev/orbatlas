@@ -849,7 +849,9 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one",
+              "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
+              "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "actions": [
               {
@@ -1082,7 +1084,9 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one",
+              "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
+              "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "actions": [
               {
@@ -1305,7 +1309,9 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one"
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 60797a6c44094aad2abc762df7121d57f13a569a9f933659ea0f5289ae86c7ec: use that orbatlas, or regenerate measured/ and record this one",
+              "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
+              "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "actions": [
               {
@@ -1543,6 +1549,10 @@
             ],
             "sets": [
               "tiny"
+            ],
+            "notes": [
+              "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
+              "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
             "platforms": [
               {

@@ -174,6 +174,7 @@ fn checked(s: &Scratch) -> (Project, Store) {
     let mut p = Project::create(&root, tool('b')).expect("made");
     p.file.store = Needs {
         needs: vec!["ps4/firmware/1.00".into()],
+        ..Needs::default()
     };
     p.file.pins.insert(
         "ps4libdoc".into(),
@@ -294,4 +295,32 @@ fn a_project_that_needs_no_store_is_checked_without_one() {
         p.check(&tool('b'), &s.locator()).as_slice(),
         [Finding::NoStore(_)]
     ));
+}
+
+#[test]
+fn firmware_notes_round_trip_and_only_name_firmware_groups() {
+    let mut file = parse(FULL).expect("older files need no notes");
+    assert!(file.store.notes.is_empty());
+    file.store.notes.insert(
+        "ps5/firmware/8.00".into(),
+        vec!["the firmware given stands".into()],
+    );
+    assert_eq!(parse(&file.to_toml().unwrap()).unwrap(), file);
+    for invalid in [
+        "ps3/firmware/8.00",
+        "ps5/callers/ppsa-12345",
+        "hardware",
+        "ps5/firmware/8",
+    ] {
+        let mut broken = file.clone();
+        broken
+            .store
+            .notes
+            .insert(invalid.into(), vec!["note".into()]);
+        assert!(
+            broken.problems().iter().any(|p| p.contains("store.notes")),
+            "{invalid}"
+        );
+    }
+    assert!(file.problems().is_empty(), "valid firmware notes accepted");
 }

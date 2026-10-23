@@ -479,3 +479,177 @@ fn measure_all_asked_to_stop_stops_between_files_and_writes_nothing_more() {
         atlas_format::layout::LIBRARY_KINDS.len() + 1 + 3
     );
 }
+
+#[test]
+fn firmware_notes_can_be_saved_by_retrying_finish_after_a_failed_save() {
+    let w = World::new("firmware-notes-retry");
+    let mut app = w.open();
+    let group = "ps4/firmware/9.00";
+    let job = Job::AddFirmware {
+        dump: w.s.0.join("dump").display().to_string(),
+        platform: "ps4".into(),
+        firmware: "9.00".into(),
+    };
+    let (id, progress) = run(&mut app, job.clone()).expect("started");
+    assert!(matches!(progress.state, JobState::Succeeded { .. }));
+    assert!(
+        w.store.join(group).is_dir(),
+        "already copied into the store"
+    );
+    let file = w.project.join("orbatlas.toml");
+    let before = std::fs::read(&file).unwrap();
+    let permissions = std::fs::metadata(&file).unwrap().permissions();
+    let mut readonly = permissions.clone();
+    readonly.set_readonly(true);
+    std::fs::set_permissions(&file, readonly).unwrap();
+    let at = app.revision();
+    let first = app.finish_job(id);
+    let second = app.finish_job(id);
+    std::fs::set_permissions(&file, permissions).unwrap();
+    for result in [first, second] {
+        let refusal = result.expect_err("the project file is read only");
+        assert!(refusal.to_string().contains("orbatlas.toml"), "{refusal}");
+    }
+    assert_eq!(app.revision(), at);
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    let refused = run(&mut app, job).expect_err("already in the store");
+    assert!(refused.to_string().contains("already"), "{refused}");
+    // Control: restoring write access lets the same job finish, consuming its result only now.
+    app.finish_job(id)
+        .expect("retried after restoring write access");
+    assert!(app.revision().0 > at.0);
+    let saved = Project::open(&w.project).unwrap().file.store.notes;
+    let said = saved.get(group).expect("the pending notes saved");
+    assert!(said
+        .iter()
+        .any(|note| note.contains("no row of the firmware table")));
+    for app in [&app, &w.open()] {
+        let notes = app.project(app.revision()).unwrap().notes;
+        assert!(said
+            .iter()
+            .all(|note| notes.contains(&format!("{group}: {note}"))));
+    }
+    assert!(app.finish_job(id).is_err(), "consumed after saving");
+}
+
+#[test]
+fn readding_confirmed_firmware_removes_its_previous_warning() {
+    let w = World::new("firmware-readd");
+    let group = "ps4/firmware/11.00";
+    // Control: re-adding an unconfirmed dump still keeps its warning. Only a confirmed add clears it.
+    for confirmed in [false, false, true] {
+        std::fs::remove_dir_all(w.store.join(group)).unwrap();
+        let manifest = w.store.join("MANIFEST.tsv");
+        let kept: String = std::fs::read_to_string(&manifest)
+            .unwrap()
+            .lines()
+            .filter(|line| !line.starts_with(&format!("{group}/")))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        std::fs::write(manifest, kept).unwrap();
+        if confirmed {
+            for entry in std::fs::read_dir(w.s.0.join("dump").join(SYSTEM_LIB)).unwrap() {
+                let path = entry.unwrap().path();
+                let mut bytes = std::fs::read(&path).unwrap();
+                let u16_at =
+                    |at| u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap()) as usize;
+                let phoff = u64::from_le_bytes(bytes[0x20..0x28].try_into().unwrap()) as usize;
+                let (size, count) = (u16_at(0x36), u16_at(0x38));
+                let param = (0..count)
+                    .map(|i| phoff + i * size)
+                    .find(|&at| bytes[at..at + 4] == 0x6100_0002u32.to_le_bytes())
+                    .map(|at| {
+                        u64::from_le_bytes(bytes[at + 8..at + 16].try_into().unwrap()) as usize
+                    })
+                    .expect("a synthetic module param");
+                bytes[param + 0x10..param + 0x14].copy_from_slice(&0x1100_8001u32.to_le_bytes());
+                std::fs::write(path, bytes).unwrap();
+            }
+        }
+        let mut app = w.open();
+        let (id, progress) = run(
+            &mut app,
+            Job::AddFirmware {
+                dump: w.s.0.join("dump").display().to_string(),
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+            },
+        )
+        .expect("started");
+        assert!(
+            matches!(progress.state, JobState::Succeeded { .. }),
+            "{progress:?}"
+        );
+        app.finish_job(id).expect("finished");
+        let saved = Project::open(&w.project).unwrap().file.store.notes;
+        assert_eq!(saved.contains_key(group), !confirmed);
+        for app in [&app, &w.open()] {
+            let notes = app.project(app.revision()).unwrap().notes;
+            assert_eq!(
+                notes
+                    .iter()
+                    .any(|note| note.starts_with(&format!("{group}: "))
+                        && note.contains("no row of the firmware table")),
+                !confirmed,
+                "{notes:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn firmware_reading_notes_survive_reopening_the_project() {
+    let w = World::new("firmware-notes");
+    let mut app = w.open();
+    let notes = |app: &App| app.project(app.revision()).expect("project").notes;
+    let group = "ps4/firmware/9.00";
+    assert!(!notes(&app).iter().any(|n| n.contains(group)));
+    let (id, progress) = run(
+        &mut app,
+        Job::AddFirmware {
+            dump: w.s.0.join("dump").display().to_string(),
+            platform: "ps4".into(),
+            firmware: "9.00".into(),
+        },
+    )
+    .expect("started");
+    assert!(matches!(progress.state, JobState::Succeeded { .. }));
+    assert!(
+        Project::open(&w.project)
+            .unwrap()
+            .file
+            .store
+            .notes
+            .is_empty(),
+        "not kept before finish"
+    );
+    app.finish_job(id).expect("finished");
+    let saved = Project::open(&w.project).unwrap().file.store.notes;
+    let said = saved.get(group).expect("the dump's notes kept");
+    assert!(
+        said.iter()
+            .any(|n| n.contains("no row of the firmware table")
+                && n.contains("firmware given stands")),
+        "{said:?}"
+    );
+    let expected: Vec<_> = said.iter().map(|n| format!("{group}: {n}")).collect();
+    for app in [&app, &w.open()] {
+        assert!(expected.iter().all(|n| notes(app).contains(n)));
+    }
+    // A note for a firmware absent from this store is not shown.
+    let mut project = Project::open(&w.project).unwrap();
+    let absent = "ps5/firmware/8.00";
+    project
+        .file
+        .store
+        .notes
+        .insert(absent.into(), vec!["absent dump".into()]);
+    project.save().unwrap();
+    assert!(!notes(&w.open()).iter().any(|n| n.contains(absent)));
+    assert!(expected.iter().all(|n| notes(&w.open()).contains(n)));
+    // Control: keeping the group but removing its saved notes removes the Project note.
+    let mut project = Project::open(&w.project).unwrap();
+    project.file.store.notes.clear();
+    project.save().unwrap();
+    assert!(!notes(&w.open()).iter().any(|n| n.contains(group)));
+}

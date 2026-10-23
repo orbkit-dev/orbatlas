@@ -43,6 +43,12 @@ fn refused(field: Option<&str>, why: impl Into<String>) -> Refusal {
 pub(crate) enum Staged {
     /// A store add, done in place: the store's groups changed.
     Store,
+    /// Firmware reading notes, kept in the project where the job began.
+    Firmware {
+        root: PathBuf,
+        group: String,
+        notes: Vec<String>,
+    },
     /// A measured file beside its place, moved in.
     File { from: PathBuf, to: PathBuf },
     /// measured/ regenerated beside it: swapped in, and this orbatlas's digest recorded.
@@ -419,7 +425,8 @@ impl Jobs {
     }
 
     /// Job `id`, ended, taken off the list: what it made where it succeeded, else why nothing
-    /// changed. One still running stays.
+    /// changed. One still running stays. Firmware notes are saved before taking the result, so a
+    /// failed save can be retried in this session; closing the app loses the pending result.
     pub fn take(&mut self, id: JobId) -> Result<(Staged, String, Option<PathBuf>), Refusal> {
         let shared = self
             .jobs
@@ -433,7 +440,16 @@ impl Jobs {
         match state {
             JobState::Running => Err(refused(None, format!("{words}: still running"))),
             JobState::Succeeded { message } => {
-                let staged = lock(&shared.staged).take();
+                let mut pending = lock(&shared.staged);
+                if let Some(staged @ Staged::Firmware { .. }) = pending.as_ref() {
+                    apply(staged, None).map_err(|e| {
+                        refused(
+                            None,
+                            format!("{message}: notes not saved ({e}); retry finishing the job"),
+                        )
+                    })?;
+                }
+                let staged = pending.take();
                 self.jobs.remove(&id.0);
                 match staged {
                     Some(s) => Ok((s, message, shared.staging.clone())),
@@ -551,6 +567,7 @@ fn started(
                     format!("{group} is in the store already"),
                 ));
             }
+            let root = place.root.clone();
             let body: Body = Box::new(move |shared, io| {
                 let watch = |i: usize, n: usize| {
                     shared.counted(i, n);
@@ -567,7 +584,11 @@ fn started(
                     .map_err(|e| e.to_string())?;
                 super::store::report(&added, io);
                 Ok((
-                    Staged::Store,
+                    Staged::Firmware {
+                        root,
+                        group: group.clone(),
+                        notes: added.notes,
+                    },
                     format!("{group}: {} file(s) added to the store", added.copied.len()),
                 ))
             });
@@ -862,6 +883,19 @@ pub fn regenerate(ctx: &mut Context, io: &mut Io<'_>) -> i32 {
 pub(crate) fn apply(staged: &Staged, staging: Option<&Path>) -> Result<(), String> {
     let done = match staged {
         Staged::Store => Ok(()),
+        Staged::Firmware { root, group, notes } => {
+            let mut project = Project::open(root).map_err(|e| e.to_string())?;
+            if notes.is_empty() {
+                project.file.store.notes.remove(group);
+            } else {
+                project
+                    .file
+                    .store
+                    .notes
+                    .insert(group.clone(), notes.clone());
+            }
+            project.save().map_err(|e| e.to_string())
+        }
         Staged::File { from, to } => moved(from, to),
         Staged::Measured {
             made,
