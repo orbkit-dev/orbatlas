@@ -1044,7 +1044,11 @@ impl Workbench {
         };
         if let Some(Some(Ok(a))) = image.map(|m| self.session.annotations_for(&m)) {
             for s in a.structures {
-                out.insert(format!("struct {}", s.name));
+                out.insert(format!(
+                    "{} {}",
+                    if s.union { "union" } else { "struct" },
+                    s.name
+                ));
             }
         }
         out.into_iter().collect()

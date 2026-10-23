@@ -333,6 +333,7 @@ pub struct TypeAt {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TypeShape {
+    Union,
     Structure,
     /// A typedef: its chain down to a base type.
     Typedef,

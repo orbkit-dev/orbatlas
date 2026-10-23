@@ -5278,13 +5278,14 @@ fn type_card(
     };
     let keyword = match card.shape {
         TypeShape::Structure => "struct ",
+        TypeShape::Union => "union ",
         TypeShape::Typedef => "typedef ",
         TypeShape::Enum => "enum ",
         _ => "",
     };
     let mut rows_text: Vec<(String, String, bool, Option<String>)> = Vec::new();
     match card.shape {
-        TypeShape::Structure => {
+        TypeShape::Structure | TypeShape::Union => {
             let mut at = 0u64;
             for f in &card.fields {
                 if f.offset > at {
@@ -5335,7 +5336,7 @@ fn type_card(
         }
         _ => {}
     }
-    let key_width = if card.shape == TypeShape::Structure {
+    let key_width = if matches!(card.shape, TypeShape::Structure | TypeShape::Union) {
         48.0
     } else {
         120.0
@@ -5409,7 +5410,7 @@ fn type_card(
 /// The type a type card's row `k` links to.
 fn type_link_of(card: &TypeCard, k: usize) -> Option<String> {
     match card.shape {
-        TypeShape::Structure => {
+        TypeShape::Structure | TypeShape::Union => {
             // Rows are the fields with the gaps between them.
             let mut at = 0u64;
             let mut row = 0usize;

@@ -231,7 +231,12 @@ pub fn image_structure_command(
     }
     let fields = told_fields(s, told);
     let refs: Vec<&Value> = fields.iter().collect();
-    layout_line(name, &refs, told_size(s), &structs, &aligns, &sizes).map(|(line, _, _)| line)
+    if s.union {
+        atlas_choices::described::union_of(name, &refs, told_size(s), &structs, &aligns, &sizes)
+            .map(|(line, _, _, _)| line)
+    } else {
+        layout_line(name, &refs, told_size(s), &structs, &aligns, &sizes).map(|(line, _, _)| line)
+    }
 }
 
 /// An image structure of annotations/ as decomp is told it ([`image_structure_command`]), what it
@@ -250,11 +255,19 @@ pub fn image_structure_described(
     }
     let fields = told_fields(s, told);
     let refs: Vec<&Value> = fields.iter().collect();
-    let (_, _, size, members) =
-        layout_of(name, &refs, told_size(s), &structs, &aligns, &sizes).ok()?;
+    let (_, _, size, members) = if s.union {
+        atlas_choices::described::union_of(name, &refs, told_size(s), &structs, &aligns, &sizes)
+            .ok()?
+    } else {
+        layout_of(name, &refs, told_size(s), &structs, &aligns, &sizes).ok()?
+    };
     Some(Described {
         name: name.clone(),
-        shape: Shape::Structure { size, members },
+        shape: if s.union {
+            Shape::Union { size, members }
+        } else {
+            Shape::Structure { size, members }
+        },
         from: from.to_string(),
         source: Source::Annotations,
     })
@@ -342,6 +355,7 @@ mod tests {
     fn a_structure_is_told_once_and_each_instance_as_a_symbol_of_it() {
         let mut a = Annotations {
             structures: vec![ImageStructure {
+                union: false,
                 name: "MibCache".into(),
                 size: 0x38,
                 sized: true,
@@ -504,6 +518,7 @@ mod tests {
     #[test]
     fn a_structure_with_no_size_is_told_as_far_as_its_fields_reach() {
         let s = |sized: bool, size: u64, fields: Vec<GlobalField>| ImageStructure {
+            union: false,
             name: "SceTinyContext".into(),
             size,
             sized,
@@ -545,5 +560,53 @@ mod tests {
             told_scalar(&pointer, &Facts::default(), &BTreeSet::new()),
             "control: not sent"
         );
+    }
+}
+
+#[cfg(test)]
+mod union_tests {
+    use super::*;
+
+    /// All alternatives reach decomp; the same overlapping fields are refused as a structure.
+    #[test]
+    fn annotation_unions_are_told_as_unions_and_described_with_all_members() {
+        let doc = serde_json::json!({"structures": [{"name": "Scratch", "kind": "union", "fields": [
+            {"offset": 0, "size": 8, "name": "count", "type": "size_t"},
+            {"offset": 0, "size": 32, "name": "path", "type": "char [32]"},
+            {"offset": 0, "size": 8, "name": "size", "type": "uint64_t"}
+        ]}]});
+        let a = atlas_choices::annotations::Annotations::of(doc.as_object().unwrap());
+        let mut s = a.structures[0].clone();
+        let told = told_names(&a);
+        let facts = Facts::default();
+        let line = image_structure_command(&s, &told, &facts).unwrap();
+        assert!(line.starts_with("parse line union Scratch {"), "{line}");
+        for name in ["count", "path[32]", "size"] {
+            assert!(line.contains(name), "{line}");
+        }
+        let described =
+            image_structure_described(&s, &told, &facts, "annotations/synthetic").unwrap();
+        assert!(
+            matches!(described.shape, Shape::Union { size: 32, members } if members.len() == 3 && members.iter().all(|m| m.offset == 0))
+        );
+        s.union = false;
+        assert!(image_structure_command(&s, &told, &facts)
+            .unwrap_err()
+            .contains("overlap"));
+        s.union = true;
+        let mut unaligned = s.clone();
+        unaligned.size = 31;
+        unaligned.fields[1].size = 31;
+        unaligned.fields[1].ty = Some("char [31]".into());
+        assert!(image_structure_command(&unaligned, &told, &facts).is_err());
+        let mut duplicate = s.clone();
+        duplicate.fields[1].name = "count".into();
+        assert!(image_structure_command(&duplicate, &told, &facts).is_err());
+        let mut empty = s.clone();
+        empty.fields.clear();
+        empty.size = 0;
+        assert!(image_structure_command(&empty, &told, &facts).is_err());
+        s.fields[1].offset = 1;
+        assert!(image_structure_command(&s, &told, &facts).is_err());
     }
 }

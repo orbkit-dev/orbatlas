@@ -124,6 +124,20 @@ fn located(doc: &Map<String, Value>, at: &str) -> Option<String> {
 /// Structures view's field table makes, each one edit.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reshape {
+    /// Change the image type's kind; union members are addressed by name.
+    Kind {
+        union: bool,
+    },
+    Member {
+        old_name: Option<String>,
+        name: String,
+        size: u64,
+        ty: Option<String>,
+        source: Option<Value>,
+    },
+    RemoveMember {
+        name: String,
+    },
     /// The field at `offset`, `size` bytes, named and typed (`None`: no type): a new one, or the
     /// one there rewritten. `source` backs the name and the type.
     Field {
@@ -134,7 +148,9 @@ pub enum Reshape {
         source: Option<Value>,
     },
     /// The field at `offset` removed: its bytes a gap again.
-    Remove { offset: u64 },
+    Remove {
+        offset: u64,
+    },
     /// The field at `offset` split at `at` (an offset of the structure inside it): it keeps its
     /// name over the bytes before, its type dropped; the bytes after are a field `name`, backed by
     /// `source`.
@@ -146,15 +162,24 @@ pub enum Reshape {
     },
     /// The field at `offset` and the one after it made one, under the first's name, over both and
     /// the gap between them, its type dropped.
-    Merge { offset: u64 },
+    Merge {
+        offset: u64,
+    },
     /// The structure's size.
-    Size { size: u64 },
+    Size {
+        size: u64,
+    },
     /// The structure renamed, every instance and local of it with it.
-    Rename { name: String, source: Option<Value> },
+    Rename {
+        name: String,
+        source: Option<Value>,
+    },
     /// The structure removed; with `instances`, the globals that are instances of it with it.
     /// Refused while an instance stands without `instances`, or while a local, a field or a
     /// variable is typed by it.
-    Delete { instances: bool },
+    Delete {
+        instances: bool,
+    },
 }
 
 /// One image's annotations file, as read and as edited.
@@ -644,7 +669,11 @@ impl File {
             return None;
         }
         let j = self.structure_index(g.get("type")?.as_str()?)?;
-        let size = self.list("structures")[j]["size"].as_u64()?;
+        let size = self
+            .annotations()
+            .ok()?
+            .structure(core::type_name(g.get("type")?.as_str()?))?
+            .size;
         Some((i, j, size))
     }
 
@@ -1090,6 +1119,9 @@ impl File {
     /// into an array is into its element), where one is named there.
     fn field_index(&self, at: u64, offset: u64) -> Option<(usize, usize)> {
         let (_, j, size) = self.instance_at(at)?;
+        if self.list("structures")[j]["kind"] == "union" {
+            return None;
+        }
         let offset = offset % size.max(1);
         let k = self.list("structures")[j]["fields"]
             .as_array()?
@@ -1125,6 +1157,9 @@ impl File {
                 "no structure at {at:#x}: name the structure first"
             )));
         };
+        if self.list("structures")[j]["kind"] == "union" {
+            return Err(Refusal("a union member is addressed by name".into()));
+        }
         let offset = offset % element.max(1);
         let existing = self.field_index(at, offset).map(|(_, k)| k);
         if part == "name" && text.is_empty() {
@@ -1221,7 +1256,35 @@ impl File {
                 Refusal(format!("no structure of this file is named {structure:?}")),
             )
         })?;
+        let union = self.list("structures")[j]["kind"] == "union";
+        if union
+            && matches!(
+                change,
+                Reshape::Field { .. }
+                    | Reshape::Remove { .. }
+                    | Reshape::Split { .. }
+                    | Reshape::Merge { .. }
+                    | Reshape::Size { .. }
+            )
+        {
+            return Err((
+                None,
+                Refusal(
+                    "a union's members are addressed by name; its size is its largest member"
+                        .into(),
+                ),
+            ));
+        }
+        if !union
+            && matches!(
+                change,
+                Reshape::Member { .. } | Reshape::RemoveMember { .. }
+            )
+        {
+            return Err((None, Refusal("member commands require a union".into())));
+        }
         let at = |offset: u64| Some(format!("+{offset:#x}"));
+
         let fields_of = |f: &File| -> Vec<Value> {
             f.list("structures")[j]["fields"]
                 .as_array()
@@ -1256,6 +1319,105 @@ impl File {
             fields
         };
         match change {
+            Reshape::Kind { union } => {
+                self.checked_at(|f| {
+                    let s = f.list_mut("structures")?[j]
+                        .as_object_mut()
+                        .ok_or_else(|| Refusal("that structure is not an object".into()))?;
+                    if *union {
+                        s.insert("kind".into(), json!("union"));
+                        s.remove("size");
+                    } else {
+                        s.remove("kind");
+                    }
+                    Ok(())
+                })?;
+                Ok(format!(
+                    "{structure} is a {}",
+                    if *union { "union" } else { "structure" }
+                ))
+            }
+            Reshape::Member {
+                old_name,
+                name,
+                size,
+                ty,
+                source,
+            } => {
+                let mut fields = fields;
+                let mut member = if let Some(old) = old_name {
+                    let k = fields
+                        .iter()
+                        .position(|f| f["name"].as_str() == Some(old))
+                        .ok_or_else(|| {
+                            (
+                                Some("name".into()),
+                                Refusal(format!("{structure} has no member {old}")),
+                            )
+                        })?;
+                    fields.remove(k)
+                } else {
+                    json!({})
+                };
+                let ty = ty.as_deref().map(str::trim).filter(|t| !t.is_empty());
+                let size = ty
+                    .and_then(|t| core::field_type_size(&self.doc, t))
+                    .unwrap_or(*size);
+                let entry = member.as_object_mut().unwrap();
+                entry.insert("offset".into(), json!(0));
+                entry.insert("size".into(), json!(size));
+                if entry.get("name").and_then(Value::as_str) != Some(name.trim()) {
+                    entry.insert("name".into(), json!(name.trim()));
+                    crate::unsource(entry, &[json!("name")]);
+                }
+                if entry.get("type").and_then(Value::as_str) != ty {
+                    match ty {
+                        Some(ty) => entry.insert("type".into(), json!(ty)),
+                        None => entry.remove("type"),
+                    };
+                    crate::unsource(entry, &[json!("type")]);
+                }
+                if let Some(mut source) = source.clone() {
+                    source["for"] = if ty.is_some() {
+                        json!(["name", "type"])
+                    } else {
+                        json!(["name"])
+                    };
+                    crate::put_source(entry, source);
+                }
+                fields.push(member);
+                self.checked_at(|f| {
+                    set_fields(f, fields)?;
+                    f.list_mut("structures")?[j]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("size");
+                    Ok(())
+                })?;
+                Ok(format!("{structure}.{name}, {size} bytes"))
+            }
+            Reshape::RemoveMember { name } => {
+                let mut fields = fields;
+                let k = fields
+                    .iter()
+                    .position(|f| f["name"].as_str() == Some(name))
+                    .ok_or_else(|| {
+                        (
+                            Some("name".into()),
+                            Refusal(format!("{structure} has no member {name}")),
+                        )
+                    })?;
+                fields.remove(k);
+                self.checked_at(|f| {
+                    set_fields(f, fields)?;
+                    f.list_mut("structures")?[j]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("size");
+                    Ok(())
+                })?;
+                Ok(format!("{structure}.{name} removed"))
+            }
             Reshape::Field {
                 offset,
                 size,
@@ -1621,5 +1783,99 @@ impl File {
             other: Vec::new(),
             platform: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod union_tests {
+    use super::*;
+
+    /// Members sharing offset zero are edited by name; offset commands refuse without changing
+    /// the document. The control is the same command on an ordinary structure.
+    #[test]
+    fn union_members_are_addressed_by_name_and_edits_are_checked() {
+        let measured = json!({"library": "libSceScratch", "image": {"name": "libSceScratch.sprx", "source_path": "/synthetic/libSceScratch.sprx", "sha256": "a".repeat(64)}});
+        let root = std::env::temp_dir()
+            .join(format!("atlas-union-{}", std::process::id()))
+            .join("annotations");
+        let mut file = File::open(&root, "ps4", "1.00", &measured).unwrap();
+        file.set_structure("Scratch", Some(32)).unwrap();
+        file.reshape("Scratch", &Reshape::Kind { union: true })
+            .unwrap();
+        let member = |old: Option<&str>, name: &str, ty: &str| Reshape::Member {
+            old_name: old.map(str::to_string),
+            name: name.into(),
+            size: 1,
+            ty: Some(ty.into()),
+            source: Some(json!({"kind": "reading", "image": "libSceScratch.sprx", "at": "0x100"})),
+        };
+        file.reshape("Scratch", &member(None, "count", "size_t"))
+            .unwrap();
+        file.reshape("Scratch", &member(None, "path", "char [32]"))
+            .unwrap();
+        assert_eq!(32, file.annotations().unwrap().structures[0].size);
+        file.doc["structures"][0]["fields"][0]["note"] =
+            json!("A person's reading of the counter.");
+        file.reshape("Scratch", &member(Some("count"), "size", "uint64_t"))
+            .unwrap();
+        assert_eq!(
+            "A person's reading of the counter.",
+            file.doc["structures"][0]["fields"][1]["note"]
+        );
+        let before = file.doc.clone();
+        for edit in [
+            Reshape::Kind { union: false },
+            Reshape::RemoveMember {
+                name: "absent".into(),
+            },
+            Reshape::Remove { offset: 0 },
+            Reshape::Size { size: 64 },
+            Reshape::Merge { offset: 0 },
+            Reshape::Split {
+                offset: 0,
+                at: 4,
+                name: "rest".into(),
+                source: None,
+            },
+            Reshape::Field {
+                offset: 0,
+                size: 8,
+                name: "wrong".into(),
+                ty: None,
+                source: None,
+            },
+            member(Some("absent"), "oops", "int"),
+            member(None, "size", "int"),
+        ] {
+            assert!(file.reshape("Scratch", &edit).is_err());
+            assert_eq!(before, file.doc);
+        }
+        file.doc.insert(
+            "globals".into(),
+            json!([{"name": "global_scratch", "at": "0x200", "type": "Scratch"}]),
+        );
+        let before = file.doc.clone();
+        assert!(file.global_field(0x200, 0).is_none());
+        assert!(file.source_global_field(0x200, 0, json!({"for": ["name"], "kind": "reading", "image": "libSceScratch.sprx", "at": "0x100"})).is_err());
+        assert!(file.set_global_field(0x200, 0, 8, "name", "wrong").is_err());
+        assert_eq!(before, file.doc);
+        file.doc.remove("globals");
+        file.reshape(
+            "Scratch",
+            &Reshape::RemoveMember {
+                name: "path".into(),
+            },
+        )
+        .unwrap();
+        let s = &file.annotations().unwrap().structures[0];
+        assert_eq!(8, s.size);
+        assert_eq!("size", s.fields[0].name);
+        file.reshape("Scratch", &Reshape::Kind { union: false })
+            .unwrap();
+        file.reshape("Scratch", &Reshape::Remove { offset: 0 })
+            .unwrap();
+        assert!(file
+            .reshape("Scratch", &member(None, "count", "size_t"))
+            .is_err());
     }
 }

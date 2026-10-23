@@ -736,7 +736,27 @@ pub fn show(p: &mut Pseudo, effects: Option<&Effects>, facts: &Facts, given: &Gi
                 *a = a.replace(alias.as_str(), name);
             }
         }
-        dedupe_declarations(p);
+        dedupe_declarations(p, None);
+    }
+    // Decomp may declare one forced union slot twice, once for each recovered use.
+    let unions: BTreeSet<&str> = given
+        .decomp
+        .renames
+        .get(&p.address)
+        .into_iter()
+        .flatten()
+        .filter(|r| matches!(r.storage, Storage::Stack { .. }))
+        .filter(|r| {
+            r.ty.as_ref().is_some_and(|ty| {
+                given.described.iter().any(|d| {
+                    d.name == *ty && matches!(d.shape, crate::ghidra_facts::Shape::Union { .. })
+                })
+            })
+        })
+        .map(|r| r.name.as_str())
+        .collect();
+    if !unions.is_empty() {
+        dedupe_declarations(p, Some(&unions));
     }
     let mut slots: BTreeMap<i64, Vec<&Local>> = BTreeMap::new();
     for l in given.ranges.iter().filter(|l| l.function == p.address) {
@@ -756,14 +776,17 @@ pub fn show(p: &mut Pseudo, effects: Option<&Effects>, facts: &Facts, given: &Gi
 /// The declarations printed twice (one name several definitions share, told to decomp as one
 /// symbol each): the later ones dropped. A declaration is a line of no instruction declaring one
 /// variable.
-fn dedupe_declarations(p: &mut Pseudo) {
+fn dedupe_declarations(p: &mut Pseudo, names: Option<&BTreeSet<&str>>) {
     let mut seen = BTreeSet::new();
     let mut i = 0;
     let mut dropped = false;
     while i < p.lines.len() {
         let l = &p.lines[i];
         let declares = l.addresses.is_empty()
-            && l.tokens.iter().any(|t| t.kind == TokenKind::Variable)
+            && l.tokens.iter().any(|t| {
+                t.kind == TokenKind::Variable
+                    && names.is_none_or(|names| names.contains(t.text.as_str()))
+            })
             && l.text().trim_end().ends_with(';')
             && !l.text().contains('=');
         if declares && !seen.insert(l.text().trim().to_string()) {

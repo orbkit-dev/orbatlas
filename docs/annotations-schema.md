@@ -142,3 +142,30 @@ whole slot (no `from`) is told to decomp as before, and may stand beside its ran
 | `duplicate` | one name on two locals of a function that are not definitions of one variable (register values, or ranges of one slot), or on such definitions with two types |
 | `bad-range` | `from` and `to` on a register's entry; one of them alone, or not an address; `from` after `to` |
 | `overlap` | two ranges of one slot share an instruction |
+
+### Unions of an image (ATL-46)
+
+A `structures` entry may add `kind: union`; leaving `kind` out keeps the existing structure
+layout (`kind: structure` is also accepted). The schema stays `orbatlas-annotations/1`.
+Every union member has `offset: 0`, a unique name, its own type, size and sources, with the same
+source rules as a structure field. The union's size is the largest member's size. `size` may be
+omitted; if supplied it must equal that maximum. Members overlap intentionally. A member's
+known type still fills its declared size, including an array's count.
+
+```yaml
+structures:
+- name: Scratch
+  kind: union
+  fields:
+  - {offset: 0, size: 8, name: count, type: size_t, sources: [{for: [name, type], kind: reading, image: synthetic.sprx, at: '0x100'}]}
+  - {offset: 0, size: 32, name: path, type: 'char [32]', sources: [{for: [name, type], kind: reading, image: synthetic.sprx, at: '0x100'}]}
+  sources: [{for: [structure], kind: reading, image: synthetic.sprx, at: '0x100'}]
+```
+
+Decomp receives a union declaration. A local may take `union Scratch` in Customize variable;
+a global may be an instance of `Scratch`, including an array of instances. These are reading aids
+for this image, saved in annotations/, and generate no header.
+
+Union member edits and removals use the member's name; a rename carries both its old and new
+name. Offset-only field, split and merge commands refuse on unions. Changing a union's size
+separately also refuses: adding, retyping or removing a member determines the maximum.

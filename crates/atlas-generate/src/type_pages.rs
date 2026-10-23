@@ -323,7 +323,7 @@ pub fn pages(
         }
         let known = s.known_as.clone().unwrap_or_else(|| base.clone());
         match lookup(&carrier, &known).map(|d| d.shape) {
-            Some(Shape::Structure { members, .. }) => {
+            Some(Shape::Structure { members, .. } | Shape::Union { members, .. }) => {
                 let title = if tagged {
                     format!("struct {base}")
                 } else {
@@ -505,9 +505,10 @@ fn page(
             p.source_word = "other".into();
         }
     }
+    let union = matches!(d.shape, Shape::Union { .. });
     match d.shape {
-        Shape::Structure { members, .. } => {
-            p.kind = "structure".into();
+        Shape::Structure { members, .. } | Shape::Union { members, .. } => {
+            p.kind = if union { "union" } else { "structure" }.into();
             p.fields = members
                 .iter()
                 .map(|m| FieldView {

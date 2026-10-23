@@ -3962,3 +3962,88 @@ fn syscall_importers_match_the_measured_counts() {
         assert_eq!(control.len(), 1);
     }
 }
+
+/// ATL-46: the address-taken slot is one union in decomp, with the path used by snprintf/open
+/// and the counter used by the counting loop. The control is the same function before typing.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn dmem_init_s_stack_slot_reads_as_union_members() {
+    use atlas_app::workbench::{structures::Change, Target};
+    use atlas_choices::annotations::Storage;
+    let s = Scratch::new("slot-union");
+    let (mut wb, at) = dmem_init_placed(&s);
+    let plain = wb.decompile(&at).expect("the C");
+    let before = plain
+        .lines
+        .iter()
+        .map(|l| l.text() + "\n")
+        .collect::<String>();
+    assert!(!before.contains("asStack_48.path") && !before.contains("asStack_48.count"));
+    wb.commit_annotation(
+        &at,
+        Target::Structure { size: 32 },
+        "DmemScratch",
+        &reading_at(0x16ff0),
+    )
+    .expect("a type");
+    wb.restructure(&at, "DmemScratch", Change::Kind { union: true })
+        .expect("union");
+    for (name, ty, size) in [
+        ("count", "size_t", 8),
+        ("path", "char [32]", 32),
+        ("size", "uint64_t", 8),
+    ] {
+        wb.restructure(
+            &at,
+            "DmemScratch",
+            Change::Member {
+                old_name: None,
+                name: name.into(),
+                size,
+                ty: Some(ty.into()),
+                pick: split_pick(),
+            },
+        )
+        .expect("member");
+    }
+    let storage = Storage::Stack { offset: -0x48 };
+    for (part, text) in [
+        (Part::Name, "asStack_48"),
+        (Part::Type, "union DmemScratch"),
+    ] {
+        wb.commit_annotation(
+            &at,
+            Target::Local {
+                function: 0x16ff0,
+                storage,
+                part,
+            },
+            text,
+            &reading_at(0x16ff0),
+        )
+        .expect("typed local");
+    }
+    let after = wb.decompile(&at).expect("the C after");
+    let lines = after.lines.iter().map(|l| l.text()).collect::<Vec<_>>();
+    for call in ["snprintf(", "open("] {
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(call) && l.contains("asStack_48.path")),
+            "{lines:#?}"
+        );
+    }
+    assert!(
+        lines.windows(3).any(|w| w[0].contains(" += 1;")
+            && w[1].contains("asStack_48.count =")
+            && w[2].contains("strchr(")),
+        "{lines:#?}"
+    );
+    assert_eq!(
+        1,
+        lines
+            .iter()
+            .filter(|l| l.trim() == "DmemScratch asStack_48;")
+            .count()
+    );
+}

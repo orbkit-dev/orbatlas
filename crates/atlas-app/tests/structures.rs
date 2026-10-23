@@ -50,7 +50,8 @@ fn placed(dir: &Path) -> serde_json::Value {
 
 fn workbench(dir: &Path, measured: &serde_json::Value) -> Workbench {
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-    let path = NamesPath::new(dir.join("names/libSceStructures.yaml")).expect("a names path");
+    let library = measured["library"].as_str().expect("a library");
+    let path = NamesPath::new(dir.join(format!("names/{library}.yaml"))).expect("a names path");
     let session = Session::from_parts(path, measured.clone(), None)
         .expect("opens")
         .with_tools(support::tools().clone())
@@ -337,4 +338,118 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
     let report = atlas_choices::annotations::check(&doc, Some(&measured));
     assert!(report.faults.is_empty(), "{:?}", report.faults);
     assert!(written.contains("\"type\":\"int32_t [11]\""), "{written}");
+}
+
+#[test]
+fn an_empty_union_offers_a_reused_slots_members_before_any_is_added() {
+    let dir = std::env::temp_dir().join(format!("atlas-app-empty-union-{}", std::process::id()));
+    let _s = Scratch(dir.clone());
+    let module = atlas_testkit::sce::build_exporting(
+        &dir.join("build"),
+        &[
+            "-DTINY_DEVICE",
+            "-DTINY_SPLIT",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &["sceTinySplitsSlot", "ioctl", "open"],
+    )
+    .expect("synthetic slot module builds");
+    let placed = dir.join("ps4/firmware/1.00/system/common/lib").join(IMAGE);
+    std::fs::create_dir_all(placed.parent().expect("a parent")).expect("mkdir");
+    std::fs::copy(module, &placed).expect("placed");
+    let measured = atlas_measure::ingest::ingest(
+        &placed,
+        &atlas_measure::ingest::Options {
+            library: "libSceTiny".into(),
+            firmware: Some("1.00".into()),
+            source_path: Some(format!("/system/common/lib/{IMAGE}")),
+            ..Default::default()
+        },
+    )
+    .expect("ingests");
+    let mut wb = workbench(&dir, &measured);
+    let export = wb
+        .shown("libSceTiny", &nid("sceTinySplitsSlot"))
+        .expect("export");
+    let function = lookup(&wb, &export);
+    let shown = wb
+        .shown("libSceTiny", &format!("fn_{function:x}"))
+        .expect("slot function");
+    let plain = wb.decompile(&shown).expect("the C");
+    let storage = plain
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(|t| t.text.contains("Stack_") && t.address.is_some())
+        .and_then(|t| t.local)
+        .expect("a stack slot");
+    wb.commit_annotation(
+        &shown,
+        Target::Structure { size: 8 },
+        "Scratch",
+        &SourceWith::Pick(reading(function)),
+    )
+    .expect("empty type");
+    wb.restructure(&shown, "Scratch", Change::Kind { union: true })
+        .expect("union");
+    // Without a typed instance there is no slot evidence to propose.
+    assert!(wb
+        .image_structure(&shown, "Scratch")
+        .expect("unbound union")
+        .rows
+        .is_empty());
+    for (part, text) in [(Part::Name, "scratch"), (Part::Type, "union Scratch")] {
+        wb.commit_annotation(
+            &shown,
+            Target::Local {
+                function,
+                storage,
+                part,
+            },
+            text,
+            &SourceWith::Pick(reading(function)),
+        )
+        .expect("typed slot");
+    }
+    let view = wb
+        .image_structure(&shown, "Scratch")
+        .expect("empty union table");
+    assert!(
+        view.rows.iter().all(|r| r.name.is_none()),
+        "{:?}",
+        view.rows
+    );
+    let proposals: Vec<_> = view.rows.iter().flat_map(|r| &r.proposals).collect();
+    for (name, ty, size) in [("count", "uint64_t", 8), ("count_", "uint32_t", 4)] {
+        let p = proposals
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("{proposals:#?}"));
+        assert_eq!((0, size, Some(ty)), (p.offset, p.size, p.ty.as_deref()));
+        assert!(
+            p.fact.contains("scratch:") && p.fact.contains("slot range"),
+            "{p:?}"
+        );
+    }
+    let p = proposals[0];
+    wb.restructure(
+        &shown,
+        "Scratch",
+        Change::Member {
+            old_name: None,
+            name: p.name.clone(),
+            size: p.size,
+            ty: p.ty.clone(),
+            pick: reading(p.at),
+        },
+    )
+    .expect("first proposal taken without inventing a member");
+    let taken = wb.image_structure(&shown, "Scratch").expect("member table");
+    assert_eq!(1, taken.rows.iter().filter(|r| r.name.is_some()).count());
+    assert!(!taken
+        .rows
+        .iter()
+        .flat_map(|r| &r.proposals)
+        .any(|other| other.name == p.name && other.ty == p.ty));
 }

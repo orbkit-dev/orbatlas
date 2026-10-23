@@ -22,6 +22,7 @@ pub fn list(
         structures: rows
             .into_iter()
             .map(|s| ImageStructureRow {
+                union: s.union,
                 name: s.name,
                 size: s.size,
                 fields: s.fields,
@@ -42,6 +43,7 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
         name: v.name.clone(),
     };
     ImageStructure {
+        union: v.union,
         rows: v
             .rows
             .into_iter()
@@ -75,20 +77,34 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
                         edit: Edit::Restructure {
                             function: function.clone(),
                             structure: v.name.clone(),
-                            change: StructureChange::Field {
-                                offset: p.offset,
-                                size: p.size,
-                                name: p.name,
-                                ty: p.ty,
-                                // ATL-59.21: padding rests on what no access touches, measured.
-                                source: match p.padding {
-                                    Some(_) => Source::Measurement { fact: p.fact },
-                                    None => Source::Reading {
+                            change: if v.union {
+                                StructureChange::Member {
+                                    old_name: None,
+                                    name: p.name.clone(),
+                                    size: p.size,
+                                    ty: p.ty.clone(),
+                                    source: Source::Reading {
                                         corpus: None,
-                                        image: p.image,
+                                        image: p.image.clone(),
                                         at: format!("{:#x}", p.at),
                                     },
-                                },
+                                }
+                            } else {
+                                StructureChange::Field {
+                                    offset: p.offset,
+                                    size: p.size,
+                                    name: p.name,
+                                    ty: p.ty,
+                                    // ATL-59.21: padding rests on what no access touches, measured.
+                                    source: match p.padding {
+                                        Some(_) => Source::Measurement { fact: p.fact },
+                                        None => Source::Reading {
+                                            corpus: None,
+                                            image: p.image,
+                                            at: format!("{:#x}", p.at),
+                                        },
+                                    },
+                                }
                             },
                         },
                         padding: p.padding,
@@ -142,6 +158,22 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
 pub fn change(c: &StructureChange) -> Change {
     let pick = super::pick_map;
     match c.clone() {
+        StructureChange::Kind { union } => Change::Kind { union },
+        StructureChange::RemoveMember { name } => Change::RemoveMember { name },
+        StructureChange::Member {
+            old_name,
+            name,
+            size,
+            ty,
+            source,
+        } => Change::Member {
+            old_name,
+            name,
+            size,
+            ty,
+            pick: pick(&source),
+        },
+
         StructureChange::Field {
             offset,
             size,

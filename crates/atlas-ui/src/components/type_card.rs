@@ -7,7 +7,7 @@ use atlas_api::{TypeCard, TypeShape};
 /// The kind of structure a card is, where the Structures view edits it (ATL-42): one of the
 /// image's annotations/, or an API structure of names/; `None` for any other type.
 pub fn editable(card: &TypeCard) -> Option<crate::StructureKind> {
-    if card.shape != TypeShape::Structure {
+    if !matches!(card.shape, TypeShape::Structure | TypeShape::Union) {
         return None;
     }
     if card.from.contains("annotations/") {

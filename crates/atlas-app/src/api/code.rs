@@ -779,9 +779,14 @@ pub fn type_card(
         return Ok(card);
     };
     card.from = d.from;
+    let union = matches!(d.shape, Shape::Union { .. });
     match d.shape {
-        Shape::Structure { members, .. } => {
-            card.shape = TypeShape::Structure;
+        Shape::Structure { members, .. } | Shape::Union { members, .. } => {
+            card.shape = if union {
+                TypeShape::Union
+            } else {
+                TypeShape::Structure
+            };
             card.fields = members
                 .into_iter()
                 .map(|m| TypeField {

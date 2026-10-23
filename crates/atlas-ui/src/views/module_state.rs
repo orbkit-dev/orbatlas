@@ -136,6 +136,7 @@ struct Answer {
 
 /// A field of a structure being renamed or retyped, in the floating panel.
 struct FieldPanel {
+    old_name: Option<String>,
     structure: String,
     offset: u64,
     /// A field added (Add a field…): its offset as typed, else the row's.
@@ -738,15 +739,25 @@ impl ModuleStateView {
             Refusal::Refused { why, .. } => crate::words::plain(why),
             other => crate::words::refusal(other),
         });
-        let parts = vec![PanelPart::Field(
-            PanelField::new("name", "name", &p.name)
-                .current(true)
-                .refusal(
-                    refusal
-                        .as_deref()
-                        .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
-                ),
-        )];
+        let parts = vec![
+            PanelPart::Field(
+                PanelField::new("name", "name", &p.name)
+                    .current(true)
+                    .refusal(
+                        refusal
+                            .as_deref()
+                            .map(|text| crate::atoms::Refusal { text, fixes: &[] }),
+                    ),
+            ),
+            PanelPart::Link {
+                key: "kind",
+                text: if s.union {
+                    "Make a structure"
+                } else {
+                    "Make a union"
+                },
+            },
+        ];
         let source = s.reading(0, s.size);
         let source_text = format!("code you read, {}", crate::words::source_said(&source));
         let title = format!("Rename {}", s.at.name);
@@ -772,6 +783,18 @@ impl ModuleStateView {
         .apply("Apply", why_not)
         .show(ui);
         match action {
+            Some(PanelAction::Link(k)) if k == "kind" => {
+                let edit = Edit::Restructure {
+                    function: s.at.function.clone(),
+                    structure: s.at.name.clone(),
+                    change: StructureChange::Kind { union: !s.union },
+                };
+                match send(atlas, edit) {
+                    Ok(()) => self.rename = None,
+                    Err(r) => p.refusal = Some(r),
+                }
+            }
+
             Some(PanelAction::Edited(_, text)) => {
                 p.name = text;
                 p.refusal = None;
@@ -899,8 +922,9 @@ impl ModuleStateView {
                         );
                         ui.label(
                             RichText::new(format!(
-                                "{} · a structure for reading only{}",
+                                "{} · a {} for reading only{}",
                                 size_words(s.size, s.size_unknown),
+                                if s.union { "union" } else { "structure" },
                                 match s.pointed_by.first() {
                                     Some(g) => format!(" · reached through {}", g.name),
                                     None => String::new(),
@@ -1028,8 +1052,13 @@ impl ModuleStateView {
             Some(StructureAct::Add) => {
                 self.rename = None;
                 self.global_panel = None;
-                let offset = s.rows.iter().map(|r| r.offset + r.size).max().unwrap_or(0);
+                let offset = if s.union {
+                    0
+                } else {
+                    s.rows.iter().map(|r| r.offset + r.size).max().unwrap_or(0)
+                };
                 self.panel = Some(FieldPanel {
+                    old_name: None,
                     structure: s.at.name.clone(),
                     offset,
                     adding: Some(format!("{offset:#x}")),
@@ -1231,12 +1260,18 @@ impl ModuleStateView {
             n => format!("{n} places"),
         };
         let shape = vec![
-            MenuItem::new(SPLIT).disabled(
+            MenuItem::new(SPLIT).disabled(if s.union {
+                Some("union members overlap and cannot be split")
+            } else {
                 r.name
                     .is_none()
-                    .then_some("its bytes are untouched: name them"),
-            ),
-            MenuItem::new(JOIN).disabled(join_why),
+                    .then_some("its bytes are untouched: name them")
+            }),
+            MenuItem::new(JOIN).disabled(if s.union {
+                Some("union members overlap and cannot be joined")
+            } else {
+                join_why
+            }),
         ];
         let name = vec![
             MenuItem::new(RENAME).hint(Some("F2")),
@@ -1310,7 +1345,13 @@ impl ModuleStateView {
                 })
             }
             JOIN => Some(StructureChange::Merge { offset: r.offset }),
-            TAKE_AWAY => Some(StructureChange::Remove { offset: r.offset }),
+            TAKE_AWAY => Some(if s.union {
+                StructureChange::RemoveMember {
+                    name: r.name.clone().unwrap_or_default(),
+                }
+            } else {
+                StructureChange::Remove { offset: r.offset }
+            }),
             _ => {
                 if let (Some(u), Some(a)) = (s.users.first(), r.accesses.first()) {
                     open_code(atlas, sel, u, a.at);
@@ -1355,7 +1396,10 @@ impl ModuleStateView {
                 None => o.strip_prefix("+").unwrap_or(o).parse().ok(),
             }
         });
-        if let Some(Some(o)) = typed_offset {
+        if s.union {
+            p.offset = 0;
+        }
+        if let Some(Some(o)) = typed_offset.filter(|_| !s.union) {
             p.offset = o;
         }
         let rev = atlas.revision();
@@ -1401,7 +1445,7 @@ impl ModuleStateView {
             "bytes"
         };
         let mut parts = Vec::new();
-        if let Some(o) = &p.adding {
+        if let Some(o) = p.adding.as_ref().filter(|_| !s.union) {
             parts.push(PanelPart::Field(
                 PanelField::new("offset", "offset", o)
                     .width(96.0)
@@ -1495,12 +1539,22 @@ impl ModuleStateView {
                 let edit = Edit::Restructure {
                     function: s.at.function.clone(),
                     structure: s.at.name.clone(),
-                    change: StructureChange::Field {
-                        offset: p.offset,
-                        size: size.unwrap_or(1),
-                        name: p.name.trim().to_string(),
-                        ty,
-                        source,
+                    change: if s.union {
+                        StructureChange::Member {
+                            old_name: p.old_name.clone(),
+                            name: p.name.trim().to_string(),
+                            size: size.unwrap_or(1),
+                            ty,
+                            source,
+                        }
+                    } else {
+                        StructureChange::Field {
+                            offset: p.offset,
+                            size: size.unwrap_or(1),
+                            name: p.name.trim().to_string(),
+                            ty,
+                            source,
+                        }
                     },
                 };
                 match send(atlas, edit) {
@@ -2896,6 +2950,7 @@ fn structure_rows(
 /// The panel of a field of a structure, as its row is now.
 fn field_panel(s: &ImageStructure, r: &FieldRow) -> FieldPanel {
     FieldPanel {
+        old_name: r.name.clone(),
         structure: s.at.name.clone(),
         offset: r.offset,
         adding: None,
@@ -3270,6 +3325,7 @@ mod tests {
         assert_eq!("padding, uint8_t pad_34[4]", proposal_value(&pad));
         assert_eq!("4 untouched bytes at +0x34", proposal_label(&pad));
         let s = |size: u64, instances: usize| ImageStructure {
+            union: false,
             at: StructureAt {
                 function: FunctionId {
                     library: "libkernel".into(),

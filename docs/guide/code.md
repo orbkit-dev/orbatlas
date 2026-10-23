@@ -461,3 +461,9 @@ A C++ symbol keeps its mangled spelling in the C and assembly. Its call hover ca
 kept call card and summary show the readable spelling beside it, for example
 `_ZdlPv` with `operator delete(void*)`. This is display text, not a rename or a
 prototype choice. A symbol that cannot be demangled gets no extra text.
+
+A slot may also take an image's union type in **Customize variable**, for example
+`union Scratch`. Define its alternative members in
+[Module state](structures.md#a-stack-slot-used-for-several-things): each begins at zero, and
+decomp reads the slot through those members. This is useful when its address is taken and the
+same bytes serve as a counter, a path buffer and an ioctl output at different points.

@@ -63,6 +63,7 @@ pub struct FieldProposal {
 /// One structure of the image shown, as its field table shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StructureView {
+    pub union: bool,
     pub name: String,
     pub size: u64,
     pub path: String,
@@ -83,6 +84,20 @@ pub struct StructureView {
 
 /// A change as the workbench takes it: [`Reshape`] with its sources as picks of the source form.
 pub enum Change {
+    /// Change the image type's kind; union members are addressed by name.
+    Kind {
+        union: bool,
+    },
+    Member {
+        old_name: Option<String>,
+        name: String,
+        size: u64,
+        ty: Option<String>,
+        pick: serde_json::Map<String, serde_json::Value>,
+    },
+    RemoveMember {
+        name: String,
+    },
     Field {
         offset: u64,
         size: u64,
@@ -120,6 +135,7 @@ pub type Listed = (String, Vec<ListedStructure>);
 /// A structure of the list: its name, its size, how many fields it names, how many globals are
 /// instances of it; whether its size is given, and the variables typed a pointer to it.
 pub struct ListedStructure {
+    pub union: bool,
     pub name: String,
     pub size: u64,
     pub fields: usize,
@@ -176,6 +192,7 @@ impl Workbench {
                         .filter(|g| !g.scalar && g.structure == s.name)
                         .count();
                     ListedStructure {
+                        union: s.union,
                         name: s.name.clone(),
                         size: s.size,
                         fields: s.fields.len(),
@@ -336,10 +353,10 @@ impl Workbench {
             .and_then(|l| l.iter().find(|e| e["name"].as_str() == Some(&s.name)))
             .cloned()
             .unwrap_or_default();
-        let sourced = |offset: u64| {
+        let sourced = |name: &str| {
             let field = entry["fields"]
                 .as_array()
-                .and_then(|f| f.iter().find(|x| x["offset"].as_u64() == Some(offset)));
+                .and_then(|f| f.iter().find(|x| x["name"].as_str() == Some(name)));
             field.is_some_and(|f| {
                 let backed = atlas_choices::names::backed_parts("field", f);
                 backed.contains("name") && (f.get("type").is_none() || backed.contains("type"))
@@ -376,13 +393,15 @@ impl Workbench {
                 size: f.size,
                 name: Some(f.name.clone()),
                 ty: f.ty.clone(),
-                sourced: sourced(f.offset),
+                sourced: sourced(&f.name),
                 accesses: touching(f.offset, f.offset + f.size),
                 proposals: Vec::new(),
             });
             cursor = cursor.max(f.offset + f.size);
         }
-        gap(&mut rows, cursor, s.size);
+        if !s.union {
+            gap(&mut rows, cursor, s.size);
+        }
         let image = measured["image"]["name"].as_str().unwrap_or("").to_string();
         let calls = self.passed_to(shown, &measured, &accesses);
         let instances: Vec<(String, u64, u64)> = a
@@ -396,6 +415,48 @@ impl Workbench {
             row.proposals = proposals(row, &calls, &image);
             row.proposals
                 .extend(padding(row, &instances, &names, &image));
+        }
+        if s.union {
+            let mut proposals = Vec::new();
+            if let Some(code) = &self.code {
+                for local in a.locals.iter().filter(|l| {
+                    l.ty.as_deref()
+                        .is_some_and(|t| atlas_choices::annotations::type_name(t) == s.name)
+                }) {
+                    if !matches!(
+                        local.storage,
+                        atlas_choices::annotations::Storage::Stack { .. }
+                    ) {
+                        continue;
+                    }
+                    if let Ok(panel) =
+                        code.split_panel(&self.session, &measured, local.function, local.storage)
+                    {
+                        slot_members(
+                            &mut proposals,
+                            &panel.ranges,
+                            &fields,
+                            doc,
+                            &local.name,
+                            &image,
+                        );
+                    }
+                }
+            }
+            if rows.is_empty() && !proposals.is_empty() {
+                rows.push(Row {
+                    offset: 0,
+                    size: s.size,
+                    name: None,
+                    ty: None,
+                    sourced: true,
+                    accesses: accesses.clone(),
+                    proposals: Vec::new(),
+                });
+            }
+            if let Some(row) = rows.first_mut() {
+                row.proposals.extend(proposals);
+            }
         }
         let faults = file
             .faults()
@@ -416,6 +477,17 @@ impl Workbench {
                 users.push(id);
             }
         }
+        for local in a.locals.iter().filter(|l| {
+            s.union
+                && l.ty
+                    .as_deref()
+                    .is_some_and(|t| atlas_choices::annotations::type_name(t) == s.name)
+        }) {
+            let id = self.session.function_start_id(&measured, local.function);
+            if !users.contains(&id) {
+                users.push(id);
+            }
+        }
         let pointed_by: Vec<(String, u64, u64, Option<String>)> = a
             .pointing_to(&s.name)
             .into_iter()
@@ -430,6 +502,7 @@ impl Workbench {
             }
         }
         Ok(StructureView {
+            union: s.union,
             users,
             sized: s.sized,
             pointed_by,
@@ -561,6 +634,28 @@ impl Workbench {
                 .map(|(s, _)| s)
         };
         let reshape = match change {
+            Change::Kind { union } => Reshape::Kind { union },
+            Change::RemoveMember { name } => Reshape::RemoveMember { name },
+            Change::Member {
+                old_name,
+                name,
+                size,
+                ty,
+                pick,
+            } => {
+                let also = if ty.is_some() {
+                    vec!["type".to_string()]
+                } else {
+                    vec![]
+                };
+                Reshape::Member {
+                    old_name,
+                    name,
+                    size,
+                    ty,
+                    source: Some(source("name", &also, &pick)?),
+                }
+            }
             Change::Field {
                 offset,
                 size,
@@ -1103,5 +1198,131 @@ mod tests {
             ..gap
         };
         assert_eq!(None, padding(&wide, &instances, &[], "x"));
+    }
+}
+
+/// Alternative readings of one slot, keeping scalar widths distinct from ioctl payloads even
+/// when both happen to be eight bytes. Each proposal keeps the analysis's evidence and span.
+fn slot_members(
+    out: &mut Vec<FieldProposal>,
+    ranges: &[atlas_decomp::split::SlotRange],
+    fields: &[atlas_choices::annotations::GlobalField],
+    doc: &serde_json::Map<String, serde_json::Value>,
+    local: &str,
+    image: &str,
+) {
+    for range in ranges {
+        let Some((ty, why)) = &range.inferred else {
+            continue;
+        };
+        let Some(size) = atlas_choices::annotations::field_type_size(doc, ty).filter(|n| *n > 0)
+        else {
+            continue;
+        };
+        let stem = if ty.starts_with("char [") {
+            "path"
+        } else if why.contains("ioctl") {
+            "size"
+        } else {
+            "count"
+        };
+        if fields
+            .iter()
+            .any(|f| f.ty.as_ref() == Some(ty) && f.name == stem)
+            || out
+                .iter()
+                .any(|p| p.ty.as_ref() == Some(ty) && p.name == stem)
+        {
+            continue;
+        }
+        let mut name = stem.to_string();
+        while fields.iter().any(|f| f.name == name) || out.iter().any(|p| p.name == name) {
+            name.push('_');
+        }
+        out.push(FieldProposal {
+            offset: 0,
+            size,
+            name,
+            ty: Some(ty.clone()),
+            fact: format!(
+                "{local}: {why} (slot range {:#x} to {:#x})",
+                range.from, range.to
+            ),
+            image: image.to_string(),
+            at: range.from,
+            padding: None,
+        });
+    }
+}
+
+#[cfg(test)]
+mod union_tests {
+    use super::*;
+    use atlas_decomp::split::SlotRange;
+
+    /// The same-width counter and ioctl output remain alternatives. Removing a range's evidence
+    /// removes its proposal, and an existing member is not proposed again.
+    #[test]
+    fn a_slots_calls_and_widths_propose_union_members_with_evidence() {
+        let range = |ty: &str, why: &str| SlotRange {
+            from: 0x100,
+            to: 0x110,
+            inferred: Some((ty.into(), why.into())),
+            uses: Vec::new(),
+            tokens: Vec::new(),
+        };
+        let mut ranges = vec![
+            range("uint64_t", "8-byte write"),
+            range("char [32]", "passed to snprintf as char *, 32 bytes"),
+            range("uint64_t", "written by ioctl's command, 8 bytes"),
+        ];
+        let mut out = Vec::new();
+        slot_members(
+            &mut out,
+            &ranges,
+            &[],
+            &Default::default(),
+            "scratch",
+            "synthetic.sprx",
+        );
+        assert_eq!(
+            vec![("count", 8), ("path", 32), ("size", 8)],
+            out.iter()
+                .map(|p| (p.name.as_str(), p.size))
+                .collect::<Vec<_>>()
+        );
+        assert!(out.iter().all(|p| p.offset == 0
+            && p.at == 0x100
+            && p.fact.contains("slot range 0x100 to 0x110")));
+        assert!(out[1].fact.contains("snprintf"));
+        assert!(out[2].fact.contains("ioctl"));
+        ranges[1].inferred = None;
+        let fields = vec![atlas_choices::annotations::GlobalField {
+            offset: 0,
+            size: 8,
+            name: "count".into(),
+            ty: Some("uint64_t".into()),
+        }];
+        out.clear();
+        slot_members(
+            &mut out,
+            &ranges,
+            &fields,
+            &Default::default(),
+            "scratch",
+            "synthetic.sprx",
+        );
+        assert_eq!(1, out.len());
+        assert_eq!("size", out[0].name);
+        out.clear();
+        slot_members(
+            &mut out,
+            &[],
+            &[],
+            &Default::default(),
+            "scratch",
+            "synthetic.sprx",
+        );
+        assert!(out.is_empty());
     }
 }

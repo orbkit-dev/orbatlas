@@ -178,6 +178,7 @@ impl StructureViews {
                 continue;
             }
             l.structures.push(atlas_api::ImageStructureRow {
+                union: false,
                 name: name.clone(),
                 size: s.size.unwrap_or(0),
                 fields: 0,
@@ -199,6 +200,7 @@ impl StructureViews {
             self.tables.push((
                 at.clone(),
                 Ok(ImageStructure {
+                    union: false,
                     at,
                     size: bytes,
                     path,
@@ -272,12 +274,13 @@ impl StructureViews {
                 match change {
                     StructureChange::Rename { name, .. } => row.name.clone_from(name),
                     StructureChange::Size { size } => row.size = *size,
+                    StructureChange::Kind { union } => row.union = *union,
                     _ => {}
                 }
             }
         }
         // The counts of fields follow the tables.
-        let counts: Vec<(String, String, usize)> = self
+        let counts: Vec<(String, String, usize, u64, bool)> = self
             .tables
             .iter()
             .filter_map(|(k, t)| {
@@ -286,17 +289,23 @@ impl StructureViews {
                     k.function.library.clone(),
                     k.name.clone(),
                     t.rows.iter().filter(|r| r.name.is_some()).count(),
+                    t.size,
+                    t.union,
                 ))
             })
             .collect();
         for (k, l) in &mut self.lists {
             let Ok(l) = l else { continue };
             for row in &mut l.structures {
-                if let Some((_, _, n)) = counts
+                if let Some((_, _, n, size, union)) = counts
                     .iter()
-                    .find(|(lib, name, _)| *lib == k.library && *name == row.name)
+                    .find(|(lib, name, _, _, _)| *lib == k.library && *name == row.name)
                 {
                     row.fields = *n;
+                    if *union {
+                        row.size = *size;
+                        row.size_unknown = false;
+                    }
                 }
             }
         }
@@ -327,6 +336,28 @@ fn apply(t: &mut ImageStructure, change: &StructureChange) {
         .collect();
     let at = |fields: &[FieldRow], offset: u64| fields.iter().position(|f| f.offset == offset);
     match change {
+        StructureChange::Kind { union } => {
+            t.union = *union;
+            t.size_unknown = !*union;
+        }
+        StructureChange::Member {
+            old_name,
+            name,
+            size,
+            ty,
+            ..
+        } => {
+            if let Some(old) = old_name {
+                fields.retain(|f| f.name.as_ref() != Some(old));
+            }
+            fields.push(FieldRow {
+                name: Some(name.clone()),
+                ty: ty.clone(),
+                ..gap(0, *size)
+            });
+        }
+        StructureChange::RemoveMember { name } => fields.retain(|f| f.name.as_ref() != Some(name)),
+
         StructureChange::Field {
             offset,
             size,
@@ -386,7 +417,7 @@ fn apply(t: &mut ImageStructure, change: &StructureChange) {
         rows.push(f);
     }
     // A structure with no size yet reaches as far as its fields (owner, 2026-10-16).
-    if t.size_unknown {
+    if t.size_unknown || t.union {
         t.size = cursor;
     }
     if t.size > cursor {

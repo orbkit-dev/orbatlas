@@ -32,7 +32,7 @@ const TOP_KEYS: &[&str] = &[
 const IMAGE_KEYS: &[&str] = &["path", "sha256"];
 const SECTIONS: &[&str] = &["functions", "locals", "globals", "structures"];
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
-const STRUCTURE_KEYS: &[&str] = &["name", "size", "fields", "sources", "note"];
+const STRUCTURE_KEYS: &[&str] = &["kind", "name", "size", "fields", "sources", "note"];
 const FUNCTION_KEYS: &[&str] = &[
     "address", "name", "returns", "params", "doc", "sources", "note",
 ];
@@ -326,6 +326,7 @@ impl Global {
 /// laid out as a global structure's are, at no address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageStructure {
+    pub union: bool,
     pub name: String,
     /// Its size in bytes: the one given, else as far as its fields reach (0 with none).
     pub size: u64,
@@ -470,9 +471,15 @@ impl Annotations {
                 };
                 let reach = fields.iter().map(|f| f.offset + f.size).max().unwrap_or(0);
                 Some(ImageStructure {
+                    union: o.get("kind").and_then(Value::as_str) == Some("union"),
                     name: o.get("name")?.as_str()?.to_string(),
-                    size: given.unwrap_or(reach),
-                    sized: given.is_some(),
+                    size: if o.get("kind").and_then(Value::as_str) == Some("union") {
+                        reach
+                    } else {
+                        given.unwrap_or(reach)
+                    },
+                    sized: given.is_some()
+                        || (reach > 0 && o.get("kind").and_then(Value::as_str) == Some("union")),
                     fields,
                 })
             })
@@ -492,7 +499,7 @@ impl Annotations {
 
     /// The image structure named `name`: `rng_req`, or `struct rng_req`.
     pub fn structure(&self, name: &str) -> Option<&ImageStructure> {
-        let name = name.trim().strip_prefix("struct ").unwrap_or(name.trim());
+        let name = type_name(name);
         self.structures.iter().find(|s| s.name == name)
     }
 
@@ -515,7 +522,10 @@ impl Annotations {
 /// for any other type (no pointer, a pointer to a pointer, an array).
 pub fn pointed(ty: &str) -> Option<&str> {
     let t = ty.trim().strip_suffix('*')?.trim();
-    let t = t.strip_prefix("struct ").map_or(t, str::trim);
+    let t = t
+        .strip_prefix("struct ")
+        .or_else(|| t.strip_prefix("union "))
+        .map_or(t, str::trim);
     let named = !t.is_empty()
         && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !t.starts_with(|c: char| c.is_ascii_digit());
@@ -540,7 +550,9 @@ fn fields_of(o: &Map<String, Value>) -> Vec<GlobalField> {
 /// The structure a global's `type` names: `SysctlMibCache`, or `struct SysctlMibCache`.
 pub fn type_name(ty: &str) -> &str {
     let t = ty.trim();
-    t.strip_prefix("struct ").map_or(t, str::trim)
+    t.strip_prefix("struct ")
+        .or_else(|| t.strip_prefix("union "))
+        .map_or(t, str::trim)
 }
 
 /// Whether a global entry is an instance of a structure of the file (ATL-40): it has no `size`
@@ -1258,7 +1270,10 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
             let base = atlas_shared::types::array(text)
                 .map_or(text, |(b, _)| b)
                 .trim_end_matches(['*', ' ']);
-            if let Some(tag) = base.strip_prefix("struct ") {
+            if let Some(tag) = base
+                .strip_prefix("struct ")
+                .or_else(|| base.strip_prefix("union "))
+            {
                 if !structures.contains_key(tag.trim()) {
                     f.add(
                         format!("{at}.type"),
@@ -1293,7 +1308,13 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
         {
             let tagless: BTreeMap<String, u64> = structures
                 .iter()
-                .flat_map(|(n, s)| [(n.clone(), *s), (format!("struct {n}"), *s)])
+                .flat_map(|(n, s)| {
+                    [
+                        (n.clone(), *s),
+                        (format!("struct {n}"), *s),
+                        (format!("union {n}"), *s),
+                    ]
+                })
                 .collect();
             if let Some(size) =
                 atlas_shared::types::type_size(t, &tagless).and_then(|s| i64::try_from(s).ok())
@@ -1379,8 +1400,16 @@ pub fn structure_sizes(doc: &Map<String, Value>) -> BTreeMap<String, u64> {
     Annotations::of(doc)
         .structures
         .into_iter()
-        .filter(|s| s.sized)
-        .flat_map(|s| [(format!("struct {}", s.name), s.size), (s.name, s.size)])
+        .filter(|s| s.sized || s.union)
+        .flat_map(|s| {
+            [
+                (
+                    format!("{} {}", if s.union { "union" } else { "struct" }, s.name),
+                    s.size,
+                ),
+                (s.name, s.size),
+            ]
+        })
         .collect()
 }
 
@@ -1424,6 +1453,29 @@ fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
                 "a structure's size is a count of bytes, above 0, or not given while its fields \
                  say how far it reaches",
             );
+        }
+        if let Some(kind) = entry.get("kind") {
+            if kind != "union" && kind != "structure" {
+                f.add(
+                    format!("{at}.kind"),
+                    "bad-kind",
+                    "kind is structure or union",
+                );
+            }
+        }
+        if entry.get("kind").is_some_and(|k| k == "union") {
+            let largest = items(entry, "fields")
+                .iter()
+                .filter_map(|m| m["size"].as_u64())
+                .max()
+                .unwrap_or(0);
+            if size.is_some_and(|n| n != largest) {
+                f.add(
+                    format!("{at}.size"),
+                    "bad-size",
+                    "a union's size is its largest member",
+                );
+            }
         }
         check_fields(f, &at, entry, size, &sizes);
         f.sources(&at, "structure", entry);
@@ -1566,7 +1618,12 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
         f.sources(&at, "global", entry);
         if instance {
             let g = resolve(entry, &read.structures);
-            if let Some(g) = g {
+            if let Some(mut g) = g {
+                if read.structure(&g.structure).is_some_and(|s| s.union) {
+                    // Overlapping alternatives do not impose each other's boundaries.
+                    let element = g.element();
+                    g.fields.retain(|f| f.size == element);
+                }
                 let (held, began) = check_instance_against(&at, &g, accesses);
                 held_faults.extend(held.faults);
                 f.1.extend(held.pending);
@@ -1623,6 +1680,7 @@ fn check_fields(
     size: Option<u64>,
     sizes: &BTreeMap<String, u64>,
 ) {
+    let union = entry.get("kind").is_some_and(|k| k == "union");
     let mut end = 0;
     let mut seen = BTreeSet::new();
     for (j, field) in items(entry, "fields").iter().enumerate() {
@@ -1642,7 +1700,10 @@ fn check_fields(
         );
         match (offset, width) {
             (Some(o), Some(w)) => {
-                if o < end {
+                if union && o != 0 {
+                    f.add(&fat, "bad-offset", "a union member begins at offset 0");
+                }
+                if !union && o < end {
                     f.add(
                         &fat,
                         "overlap",

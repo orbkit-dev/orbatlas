@@ -163,6 +163,7 @@ fn laid() -> Recording {
         0x8dd,
     );
     let table = ImageStructure {
+        union: false,
         at: StructureAt {
             function: img.clone(),
             name: STATE.into(),
@@ -209,6 +210,7 @@ fn laid() -> Recording {
     for (_, l) in &mut r.structures.lists {
         let Ok(l) = l else { continue };
         l.structures.push(ImageStructureRow {
+            union: false,
             name: STATE.into(),
             size: 16,
             fields: 1,
@@ -718,6 +720,7 @@ fn padded() -> Recording {
             proposals: vec![],
         };
     let table = ImageStructure {
+        union: false,
         at: StructureAt {
             function: img.clone(),
             name: DEVICE.into(),
@@ -777,6 +780,7 @@ fn padded() -> Recording {
     for (_, l) in &mut r.structures.lists {
         let Ok(l) = l else { continue };
         l.structures.push(ImageStructureRow {
+            union: false,
             name: DEVICE.into(),
             size: 32,
             fields: 4,
@@ -1137,4 +1141,148 @@ fn a_structure_a_global_points_to_is_listed_and_given_a_field() {
     h.run_steps(4);
     assert_eq!(before + 1, revision(&h), "one edit");
     assert!(support::floating(&h).is_none(), "the panel closed");
+}
+
+/// Two members at offset zero keep independent names. The control is the first member, which
+/// stays unchanged when the second is renamed through the editor over atlas-fake.
+#[test]
+fn a_union_member_editor_keeps_offset_zero_and_addresses_the_old_name() {
+    let mut r = tiny();
+    let img = image(&r);
+    let mut source = None;
+    for (_, table) in &mut r.structures.tables {
+        let Ok(table) = table else { continue };
+        if table.at.name != PAIR {
+            continue;
+        }
+        table.union = true;
+        table.size = 32;
+        table.rows = vec![
+            FieldRow {
+                offset: 0,
+                size: 8,
+                name: Some("count".into()),
+                ty: Some("size_t".into()),
+                sourced: true,
+                accesses: vec![],
+                proposals: vec![],
+            },
+            FieldRow {
+                offset: 0,
+                size: 32,
+                name: Some("path".into()),
+                ty: Some("char [32]".into()),
+                sourced: true,
+                accesses: vec![],
+                proposals: vec![],
+            },
+        ];
+        source = Some(table.reading(0, 32));
+    }
+    for (_, list) in &mut r.structures.lists {
+        if let Ok(list) = list {
+            for row in list.structures.iter_mut().filter(|s| s.name == PAIR) {
+                row.union = true;
+                row.size = 32;
+            }
+        }
+    }
+    r.structures.sizes.push((
+        atlas_api::TypeSizeAt {
+            function: img.clone(),
+            spelling: "char [32]".into(),
+        },
+        Ok(Some(32)),
+    ));
+    let edit = Edit::Restructure {
+        function: img.clone(),
+        structure: PAIR.into(),
+        change: StructureChange::Member {
+            old_name: Some("path".into()),
+            name: "buffer".into(),
+            size: 32,
+            ty: Some("char [32]".into()),
+            source: source.expect("table"),
+        },
+    };
+    r.commands.push((edit, Ok("member renamed".into())));
+    let mut h = open(r, Some(Item::Structure(PAIR.into())));
+    assert!(contains(&h, "32 bytes · a union for reading only"));
+    h.query_all_by_label("field +0x00")
+        .nth(1)
+        .expect("second member")
+        .click();
+    h.run_steps(4);
+    assert_eq!(Some("path".to_string()), value_of(&h, "name"));
+    type_into(&mut h, "name", "buffer");
+    let rev = revision(&h);
+    button(&mut h, "Apply");
+    assert_eq!(rev + 1, revision(&h));
+    let table = h
+        .state()
+        .atlas
+        .image_structure(
+            h.state().atlas.revision(),
+            &StructureAt {
+                function: img,
+                name: PAIR.into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        vec![Some("count"), Some("buffer")],
+        table
+            .rows
+            .iter()
+            .map(|r| r.name.as_deref())
+            .collect::<Vec<_>>()
+    );
+    assert!(table.rows.iter().all(|r| r.offset == 0));
+    button(&mut h, ms::ADD_FIELD);
+    assert!(h
+        .query_all_by_role_and_label(Role::TextInput, "offset")
+        .next()
+        .is_none());
+}
+
+/// Making a union is a mouse action in the image type's panel. The same table starts as a
+/// structure, so removing the kind command leaves the control unchanged.
+#[test]
+fn an_image_type_can_be_made_a_union_from_its_panel() {
+    let mut r = tiny();
+    let img = image(&r);
+    for (_, table) in &mut r.structures.tables {
+        if let Ok(table) = table {
+            if table.at.name == PAIR {
+                table.rows.truncate(1);
+            }
+        }
+    }
+    r.commands.push((
+        Edit::Restructure {
+            function: img.clone(),
+            structure: PAIR.into(),
+            change: StructureChange::Kind { union: true },
+        },
+        Ok("a union".into()),
+    ));
+    let mut h = open(r, Some(Item::Structure(PAIR.into())));
+    assert!(!contains(&h, "a union for reading only"));
+    button(&mut h, ms::RENAME_STRUCTURE);
+    let rev = revision(&h);
+    click(&mut h, "Make a union");
+    assert_eq!(rev + 1, revision(&h));
+    let table = h
+        .state()
+        .atlas
+        .image_structure(
+            h.state().atlas.revision(),
+            &StructureAt {
+                function: img,
+                name: PAIR.into(),
+            },
+        )
+        .unwrap();
+    assert!(table.union);
+    assert_eq!(8, table.size);
 }

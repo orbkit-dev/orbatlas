@@ -56,6 +56,10 @@ impl Member {
 /// What a type is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shape {
+    Union {
+        size: u64,
+        members: Vec<Member>,
+    },
     Structure {
         size: u64,
         members: Vec<Member>,
@@ -475,7 +479,9 @@ pub fn card(
         return Ok(card);
     };
     match &d.shape {
-        Shape::Structure { size, .. } | Shape::Enum { size, .. } => card.size = Some(*size),
+        Shape::Structure { size, .. } | Shape::Union { size, .. } | Shape::Enum { size, .. } => {
+            card.size = Some(*size)
+        }
         Shape::Core { size } => card.size = *size,
         Shape::Opaque { .. } => {}
         Shape::Typedef { to } => {
@@ -512,6 +518,7 @@ pub fn card(
                     other => {
                         card.size = match other.map(|d| d.shape) {
                             Some(Shape::Structure { size, .. })
+                            | Some(Shape::Union { size, .. })
                             | Some(Shape::Enum { size, .. }) => Some(size),
                             Some(Shape::Core { size }) => size,
                             _ if to.trim().ends_with('*') => Some(8),

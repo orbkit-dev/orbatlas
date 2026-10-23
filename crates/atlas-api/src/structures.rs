@@ -69,6 +69,8 @@ pub struct NamedGlobal {
 /// are instances of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImageStructureRow {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub union: bool,
     pub name: String,
     pub size: u64,
     pub fields: usize,
@@ -95,6 +97,8 @@ pub struct NewStructure {
 /// a field or a gap each, its instances, and what the check says of it now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImageStructure {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub union: bool,
     pub at: StructureAt,
     pub size: u64,
     /// Where it is saved.
@@ -215,6 +219,18 @@ pub struct StructureFault {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case")]
 pub enum StructureChange {
+    /// Change the image type's kind; union members are addressed by name.
+    Kind { union: bool },
+    /// Add a member, or rewrite `old_name`, carrying its old and new name on rename.
+    Member {
+        old_name: Option<String>,
+        name: String,
+        size: u64,
+        ty: Option<String>,
+        source: Source,
+    },
+    /// Remove precisely this member; offsets cannot identify overlapping members.
+    RemoveMember { name: String },
     /// The field at `offset`, `size` bytes, its name and its type (`None`: no type, an array as
     /// `int [11]`): a new one, or the one at `offset` rewritten.
     Field {

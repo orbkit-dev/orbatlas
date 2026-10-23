@@ -602,6 +602,12 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         Edit::Restructure {
             structure, change, ..
         } => match change {
+            StructureChange::Kind { union } => format!(
+                "{structure} is a {}",
+                if *union { "union" } else { "structure" }
+            ),
+            StructureChange::Member { name, .. } => format!("{structure}.{name} named or retyped"),
+            StructureChange::RemoveMember { name } => format!("{structure}.{name} removed"),
             StructureChange::Field { offset, name, .. } => {
                 format!("{structure}: +{offset:#x} is {name}")
             }

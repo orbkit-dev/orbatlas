@@ -148,3 +148,24 @@ field's name and type you gave for reading is proposed there, with the source yo
 still needs your OK. The card then says the memory is a structure in the header, with **Open in
 Structures**. Where the tool cannot move it yet (nothing laid there, a function with no name, a
 measurement older than return layouts), the button waits and says why.
+
+### A stack slot used for several things
+
+An image type can be a **union**: several named readings of the same bytes. In Module state,
+open the image's type, choose **Rename the structure…**, then **Make a union**. Add its members
+with **Add a field…**. The offset stays at zero; each member has its own name, type and evidence.
+Its size comes from its type where known, and the union's size is the largest member. Click a
+member to rename or retype that member alone. **Take the name away** removes that member.
+Splitting and joining members are unavailable because their bytes overlap.
+
+For example, define `Scratch` with `count` (`size_t`), `path` (`char [32]`) and `size`
+(`uint64_t`). In the slot's **Customize variable** panel, choose or type `union Scratch`.
+Decomp can then show `scratch.path` where a character buffer is passed and `scratch.count`
+where the counter is used. A global can also be an instance of the union.
+
+For a stack slot already typed with a union, the image type's field table offers additional
+members from the slot's uses: a character buffer's length from its call, an ioctl output's size
+from its command, and a scalar's access width. Each proposal keeps its instruction span and why
+that type was proposed. Accept it or type your own name and type; the proposal does not change
+the annotation until you accept it. All these types stay in annotations/ for this image and
+reach no header.

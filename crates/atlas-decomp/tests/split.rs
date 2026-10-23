@@ -101,13 +101,19 @@ fn exported(name: &str) -> u64 {
 /// The C of `name` with a person's `locals` in annotations/, as a person reads it: decomp's,
 /// then [`split::show`].
 fn read(name: &str, locals: Vec<Local>) -> Pseudo {
+    read_with(
+        name,
+        Annotations {
+            locals,
+            ..Annotations::default()
+        },
+    )
+}
+
+fn read_with(name: &str, a: Annotations) -> Pseudo {
     let b = built();
     let at = export(name);
     let facts = Facts::default();
-    let a = Annotations {
-        locals,
-        ..Annotations::default()
-    };
     let g = given(Some(Ok(a)), None, &facts);
     let mut d = Decompiler::new(ghidra());
     let sha = sha256(&b.raw);
@@ -399,4 +405,102 @@ fn a_range_is_never_told_to_decomp() {
     let g = given(Some(Ok(a)), None, &Facts::default());
     assert_eq!(1, g.decomp.renames.values().flatten().count());
     let _ = BTreeMap::<u8, u8>::new();
+}
+
+/// A single address-taken slot is a real union in decomp, with alternatives of different widths.
+/// Without the union annotation neither member appears; removing kind refuses the overlap.
+#[test]
+fn an_address_taken_slot_is_told_a_union() {
+    let plain = read(SLOT, Vec::new());
+    let slot = plain
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(|t| t.text.contains("Stack_") && t.address.is_some())
+        .expect("a slot");
+    assert!(!text(&plain).contains("scratch.size"));
+    let doc = serde_json::json!({"structures": [{"name": "Scratch", "kind": "union", "fields": [
+        {"offset": 0, "size": 8, "name": "size", "type": "uint64_t"},
+        {"offset": 0, "size": 4, "name": "mode", "type": "uint32_t"}
+    ]}]});
+    let mut a = Annotations::of(doc.as_object().unwrap());
+    a.locals = of(
+        SLOT,
+        vec![local(
+            slot.local.unwrap(),
+            "scratch",
+            Some("union Scratch"),
+            None,
+        )],
+    );
+    let named = read_with(SLOT, a.clone());
+    let c = text(&named);
+    assert!(c.contains("Scratch scratch;"), "{c}");
+    assert!(c.contains("scratch.size"), "{c}");
+    assert!(c.contains("scratch.mode"), "{c}");
+    let declaration = named
+        .lines
+        .iter()
+        .find(|l| l.text().trim() == "Scratch scratch;")
+        .unwrap()
+        .clone();
+    let mut twice = named.clone();
+    twice.lines.push(declaration);
+    let g = given(Some(Ok(a.clone())), None, &Facts::default());
+    let mut control = twice.clone();
+    split::show(&mut control, None, &Facts::default(), &Default::default());
+    assert_eq!(
+        2,
+        control
+            .lines
+            .iter()
+            .filter(|l| l.text().trim() == "Scratch scratch;")
+            .count()
+    );
+    split::show(&mut twice, None, &Facts::default(), &g);
+    assert_eq!(
+        1,
+        twice
+            .lines
+            .iter()
+            .filter(|l| l.text().trim() == "Scratch scratch;")
+            .count()
+    );
+    let Storage::Stack { offset } = slot.local.unwrap() else {
+        panic!("a stack slot")
+    };
+    let mut overlap = a.clone();
+    overlap.locals.extend(of(
+        SLOT,
+        vec![local(
+            Storage::Stack { offset: offset + 4 },
+            "other",
+            Some("uint32_t"),
+            None,
+        )],
+    ));
+    assert!(given(Some(Ok(overlap)), None, &Facts::default())
+        .notes
+        .iter()
+        .any(|n| n.contains("overlaps")));
+    let mut separate = a.clone();
+    separate.locals.extend(of(
+        SLOT,
+        vec![local(
+            Storage::Stack { offset: offset + 8 },
+            "other",
+            Some("uint32_t"),
+            None,
+        )],
+    ));
+    assert!(!given(Some(Ok(separate)), None, &Facts::default())
+        .notes
+        .iter()
+        .any(|n| n.contains("overlaps")));
+    a.structures[0].union = false;
+    let refused = text(&read_with(SLOT, a));
+    assert!(
+        !refused.contains("scratch.size") && !refused.contains("scratch.mode"),
+        "{refused}"
+    );
 }

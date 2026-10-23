@@ -32,6 +32,7 @@ pub fn recording() -> Recording {
     for (_, l) in &mut r.structures.lists {
         let Ok(l) = l else { continue };
         l.structures.push(ImageStructureRow {
+            union: false,
             name: LEFT.into(),
             size: 25,
             fields: 0,
@@ -50,6 +51,7 @@ pub fn recording() -> Recording {
         reading = Some(l.reading(HANDLE_AT));
     }
     let table = ImageStructure {
+        union: false,
         at: StructureAt {
             function: img.clone(),
             name: LEFT.into(),

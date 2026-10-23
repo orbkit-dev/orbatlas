@@ -214,3 +214,52 @@ pub type Sized = (
     BTreeMap<String, u64>,
     BTreeMap<String, u64>,
 );
+
+/// An annotation union: each member at zero, the largest member its size. A layout which C
+/// would round past that size is refused, as a structure's is.
+pub fn union_of(
+    name: &str,
+    fields: &[&Value],
+    size: Option<u64>,
+    structs: &BTreeSet<String>,
+    aligns: &BTreeMap<String, u64>,
+    sizes: &BTreeMap<String, u64>,
+) -> Result<(String, u64, u64, Vec<Member>), String> {
+    let mut declarations = Vec::new();
+    let mut members = Vec::new();
+    let mut alignment = 1;
+    let mut largest = 0;
+    let mut seen = BTreeSet::new();
+    for f in fields {
+        if f["offset"] != 0 || !seen.insert(f["name"].as_str()) {
+            return Err(format!(
+                "{name}: union members have unique names and offset 0"
+            ));
+        }
+        let (line, align, bytes, described) = layout_of(name, &[*f], None, structs, aligns, sizes)?;
+        declarations.push(
+            line.split_once('{')
+                .unwrap()
+                .1
+                .rsplit_once('}')
+                .unwrap()
+                .0
+                .trim()
+                .to_string(),
+        );
+        members.extend(described);
+        alignment = alignment.max(align);
+        largest = largest.max(bytes);
+    }
+    if largest == 0 || !largest.is_multiple_of(alignment) || size.is_some_and(|n| n != largest) {
+        return Err(format!(
+            "{name}: a union's size is its largest member, aligned to {alignment}"
+        ));
+    }
+    Ok((
+        format!("parse line union {name} {{ {} }};", declarations.join(" ")),
+        alignment,
+        largest,
+        members,
+    ))
+}

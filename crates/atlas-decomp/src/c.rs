@@ -587,7 +587,10 @@ pub fn given(
         .flat_map(|s| {
             [
                 (s.name.clone(), s.size),
-                (format!("struct {}", s.name), s.size),
+                (
+                    format!("{} {}", if s.union { "union" } else { "struct" }, s.name),
+                    s.size,
+                ),
             ]
         })
         .collect();

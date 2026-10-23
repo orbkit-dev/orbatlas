@@ -1049,3 +1049,113 @@ fn a_split_shares_a_name_and_a_slot_is_named_by_its_ranges() {
         "locals[3]",
     );
 }
+
+/// Union overlap is explicit: removing kind restores the structure overlap check. Every other
+/// planted error starts from the same accepted, wholly synthetic annotation.
+#[test]
+fn unions_have_zero_offsets_and_the_largest_members_size() {
+    let mut doc = good();
+    doc.remove("locals");
+    doc.remove("functions");
+    doc.insert("structures".into(), json!([{
+        "kind": "union", "name": "Scratch", "size": 32,
+        "sources": [source(&["structure"])],
+        "fields": [
+            {"offset": 0, "size": 8, "name": "count", "type": "size_t", "sources": [source(&["name", "type"])]},
+            {"offset": 0, "size": 32, "name": "path", "type": "char [32]", "sources": [source(&["name", "type"])]}
+        ]
+    }]));
+    assert!(
+        check(&doc, None).faults.is_empty(),
+        "{:?}",
+        check(&doc, None)
+    );
+    let a = annotations::Annotations::of(&doc);
+    assert!(a.structures[0].union);
+    assert_eq!(32, a.structures[0].size);
+    assert_eq!(
+        Some(32),
+        annotations::field_type_size(&doc, "union Scratch")
+    );
+    assert_eq!(doc, read(&write(&doc, "")).expect("round trip"));
+    let broken = |change: fn(&mut Value), code: &str| {
+        let mut copy = doc.clone();
+        change(&mut copy["structures"][0]);
+        assert!(
+            check(&copy, None).faults.iter().any(|f| f.code == code),
+            "{}: {:?}",
+            code,
+            check(&copy, None)
+        );
+    };
+    broken(
+        |s| {
+            s.as_object_mut().unwrap().remove("kind");
+        },
+        "overlap",
+    );
+    broken(|s| s["fields"][1]["offset"] = json!(1), "bad-offset");
+    broken(|s| s["size"] = json!(40), "bad-size");
+    broken(|s| s["fields"][1]["size"] = json!(31), "bad-size");
+    broken(|s| s["fields"][1]["name"] = json!("count"), "duplicate");
+    broken(|s| s["kind"] = json!("guess"), "bad-kind");
+    broken(
+        |s| {
+            s["fields"][1].as_object_mut().unwrap().remove("sources");
+        },
+        "missing-source",
+    );
+}
+
+/// A union's inferred extent sizes global instances and stack locals too. Without kind, the
+/// overlapping alternatives are refused; an unknown union type is also refused.
+#[test]
+fn union_types_resolve_for_globals_and_locals() {
+    let mut doc = good();
+    doc.remove("functions");
+    doc.insert("structures".into(), json!([{"name": "Scratch", "kind": "union", "fields": [
+        {"offset": 0, "size": 8, "name": "count", "type": "uint64_t", "sources": [source(&["name", "type"])]},
+        {"offset": 0, "size": 32, "name": "path", "type": "char [32]", "sources": [source(&["name", "type"])]}
+    ], "sources": [source(&["structure"])]}]));
+    doc.insert("locals".into(), json!([{"function": "0x100", "stack": "-0x40", "name": "scratch", "type": "union Scratch", "sources": [source(&["name", "type"])]}]));
+    doc.insert("globals".into(), json!([{"name": "global_scratch", "at": "0x200", "type": "union Scratch", "count": 2, "sources": [source(&["name", "type"])]}]));
+    assert_eq!("Scratch", annotations::type_name("union Scratch"));
+    assert!(
+        check(&doc, None).faults.is_empty(),
+        "{:?}",
+        check(&doc, None)
+    );
+    let a = annotations::Annotations::of(&doc);
+    assert_eq!(64, a.globals[0].size);
+    assert_eq!(2, a.globals[0].count);
+    assert_eq!(Some("union Scratch"), a.locals[0].ty.as_deref());
+    doc["locals"][0]["type"] = json!("union Missing");
+    assert!(check(&doc, None)
+        .faults
+        .iter()
+        .any(|f| f.code == "unknown-structure"));
+    doc["locals"][0]["type"] = json!("union Scratch");
+    doc["structures"][0].as_object_mut().unwrap().remove("kind");
+    assert!(check(&doc, None).faults.iter().any(|f| f.code == "overlap"));
+}
+
+/// An access may cross the end of a shorter alternative while remaining wholly inside the
+/// union's largest member. Shrinking that member makes the same synthetic accesses fail.
+#[test]
+fn global_union_accesses_are_held_to_the_whole_union() {
+    let mut doc = tiny_doc();
+    doc["structures"][0] = json!({"name": "TinyState", "kind": "union", "fields": [
+        {"offset": 0, "size": 4, "name": "word", "type": "uint32_t", "sources": [tiny_source(&["name", "type"])]},
+        {"offset": 0, "size": 16, "name": "bytes", "type": "uint8_t [16]", "sources": [tiny_source(&["name", "type"])]}
+    ], "sources": [tiny_source(&["structure"])]});
+    assert!(
+        tiny_codes(&doc, Some(tiny())).is_empty(),
+        "{:?}",
+        tiny_codes(&doc, Some(tiny()))
+    );
+    doc["structures"][0]["fields"][1]["size"] = json!(12);
+    doc["structures"][0]["fields"][1]["type"] = json!("uint8_t [12]");
+    assert!(tiny_codes(&doc, Some(tiny()))
+        .iter()
+        .any(|(_, c)| *c == "access-across-the-range"));
+}
