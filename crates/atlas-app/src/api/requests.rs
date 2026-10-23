@@ -614,9 +614,9 @@ impl App {
                         "{code} is no error code: 0x followed by 8 hex digits at most"
                     )));
                 };
-                if !matches!(source, Source::SonyName { .. }) {
+                if !matches!(source, Source::SonyName { .. } | Source::Reading { .. }) {
                     return Err(refused(
-                        "an error code's name is backed by a name in Sony's image (decision-25)"
+                        "an error code's name needs Sony's image or a reading of the C (decision-25 amended)"
                             .to_string(),
                     ));
                 }

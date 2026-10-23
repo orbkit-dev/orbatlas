@@ -790,7 +790,8 @@ pub enum Edit {
     },
     /// decision-25: an error code the function returns named by Sony's image: `name` written on
     /// its entry of `errors` (`code` its value, `0x80B80002`) with `source`, a
-    /// [`Source::SonyName`]; a code the list does not hold yet is added to it, with `returned`,
+    /// [`Source::SonyName`], or [`Source::Reading`] where Sony's table holds no code (ATL-58);
+    /// a code the list does not hold yet is added to it, with `returned`,
     /// the source that ties it to the function (a reading of where it is returned). The step's
     /// proposal, taken as it is (`ErrorNameProposal::edit`).
     ErrorName {

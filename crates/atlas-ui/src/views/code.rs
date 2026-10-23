@@ -266,6 +266,7 @@ pub enum CodeAction {
     Take(Box<atlas_api::Edit>, TokenAt),
     /// Name this field of X…: the field as the code reads it, to be named (owner, 2026-10-16).
     FieldOf(Box<atlas_api::Edit>, TokenAt),
+    ErrorName(Box<atlas_api::Edit>),
     /// A separate reader opened at a function or instruction.
     Float(FunctionId, Option<u64>),
     FloatFollow(CallAt),
@@ -484,6 +485,7 @@ pub struct CodeView {
     global: Option<GlobalDialog>,
     /// Name this field of X… (owner, 2026-10-16).
     field_of: Option<super::field_of::FieldOfDialog>,
+    error_name: Option<super::error_name::ErrorNameDialog>,
     label: Option<LabelDialog>,
     /// Find's text, while Find is open, and the match it is on.
     pub find: Option<String>,
@@ -586,6 +588,7 @@ impl Default for CodeView {
             split: None,
             global: None,
             field_of: None,
+            error_name: None,
             label: None,
             find: None,
             find_at: None,
@@ -981,6 +984,7 @@ impl CodeView {
             || self.split.is_some()
             || self.global.is_some()
             || self.field_of.is_some()
+            || self.error_name.is_some()
             || self.label.is_some()
             || self.touching.is_some()
             || self.pointer_accesses.is_some()
@@ -993,6 +997,7 @@ impl CodeView {
         self.split = None;
         self.global = None;
         self.field_of = None;
+        self.error_name = None;
         self.label = None;
         self.touching = None;
         self.pointer_accesses = None;
@@ -3125,6 +3130,7 @@ impl CodeView {
             && matches!(
                 &a,
                 CodeAction::Take(..)
+                    | CodeAction::ErrorName(..)
                     | CodeAction::FieldOf(..)
                     | CodeAction::WorkHere
                     | CodeAction::Cite(..)
@@ -3177,6 +3183,20 @@ impl CodeView {
             }
             CodeAction::ToggleFold(at) => self.toggle_fold(at),
             CodeAction::Act(action, token) => self.act(action, token, rev, atlas, sel, ctx, status),
+            CodeAction::ErrorName(edit) => {
+                let edit = super::error_name::offered(atlas, *edit);
+                let name = match &edit {
+                    atlas_api::Edit::ErrorName { name, .. } => name.clone(),
+                    _ => String::new(),
+                };
+                self.close_panels();
+                self.error_name = Some(super::error_name::ErrorNameDialog {
+                    edit,
+                    against: rev,
+                    name,
+                    refusal: None,
+                });
+            }
             CodeAction::FieldOf(edit, _) => {
                 if let Some(d) = super::field_of::FieldOfDialog::new(*edit, rev) {
                     self.close_panels();
@@ -3481,6 +3501,19 @@ impl CodeView {
                 }
             }
             if tok.kind == TokenKind::Constant {
+                if !read_only {
+                    if let Some(edit) = super::error_name::returned(atlas, c, &token) {
+                        push(
+                            Group::Name,
+                            Pick::Do(Box::new(CodeAction::ErrorName(Box::new(edit)))),
+                            "Name this error…".into(),
+                            "A name backed by this line of the C".into(),
+                            None,
+                            false,
+                            None,
+                        );
+                    }
+                }
                 if let Some((call, k)) = argument_at(line, token.token) {
                     if let Some(target) = line.calls.get(call).and_then(|x| x.target.clone()) {
                         if target.library == token.function.library {
@@ -4316,6 +4349,13 @@ impl CodeView {
                 }
                 Outcome::Applied(_) => self.global = None,
             }
+        }
+        if let Some(d) = &mut self.error_name {
+            match d.ui(ui, atlas) {
+                Outcome::Open | Outcome::SplitAll => {}
+                Outcome::Close | Outcome::Applied(_) => self.error_name = None,
+            }
+            return;
         }
         if let Some(d) = &mut self.field_of {
             match d.ui(ui, atlas) {

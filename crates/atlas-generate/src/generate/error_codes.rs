@@ -35,7 +35,11 @@ pub fn error_codes_section(functions: &[&Value], names_path: &str) -> Vec<String
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|s| s["kind"] == names::SONY_NAME)
+                .filter(|s| {
+                    s["for"]
+                        .as_array()
+                        .is_some_and(|parts| parts.iter().any(|p| p == "name"))
+                })
                 .map(names::describe_source)
                 .collect::<Vec<_>>()
                 .join("; ");
@@ -53,7 +57,7 @@ pub fn error_codes_section(functions: &[&Value], names_path: &str) -> Vec<String
     let mut out = vec![HEADING.to_string(), String::new()];
     out.extend(comment(&format!(
         "Sony's error codes the functions of {names_path} return, each by the name Sony's image \
-         gives it (decision-25): only the codes an entry lists, never Sony's table."
+         gives it, or a reading where its table has no code (decision-25 amended): only the codes an entry lists, never Sony's table."
     )));
     let width = codes.keys().map(String::len).max().unwrap_or(0);
     for (name, (value, functions, said)) in &codes {

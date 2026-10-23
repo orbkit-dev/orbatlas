@@ -41,6 +41,12 @@ pub(super) fn read_error_codes(p: &mut Pseudo, codes: Option<&ErrorCodes>) {
                  (display only, ATL-90)",
                 named.name, t.text, named.from
             );
+            if named.of.is_empty() {
+                words = format!(
+                    "{} is {}, as decomp printed it: a person's error name, backed by {} (ATL-58)",
+                    named.name, t.text, named.from
+                );
+            }
             if !named.also.is_empty() {
                 let also: Vec<String> = named
                     .also
@@ -274,6 +280,22 @@ mod tests {
             "{}",
             r.words
         );
+        // ATL-58: the same substitution carries a person's reading rather than claiming an enum.
+        let mut chosen = codes.clone();
+        let named = chosen.codes.get_mut(&0x80ff_0001).expect("code");
+        named.name = "ORBIS_TINY_ERROR_BUSY".into();
+        named.of.clear();
+        named.from = "reading libSceTiny.sprx at 0x1234".into();
+        let mut p = pseudo(lines());
+        read_error_codes(&mut p, Some(&chosen));
+        assert_eq!("return ORBIS_TINY_ERROR_BUSY", text(&p)[1]);
+        let said = &p.lines[1].tokens[2]
+            .reading
+            .as_ref()
+            .expect("reading")
+            .words;
+        assert!(said.contains("reading libSceTiny.sprx at 0x1234"), "{said}");
+        assert!(!said.contains("of your store"), "{said}");
         let mut p = pseudo(lines());
         read_error_codes(&mut p, None);
         assert_eq!(text(&pseudo(lines())), text(&p));

@@ -80609,6 +80609,218 @@
   "commands": [
     [
       {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "code": "0x00000005",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x544"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x544"
+        }
+      },
+      {
+        "Ok": "0x00000005 named ORBIS_TINY_ERROR_CHOSEN, with its source"
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        "code": "0x00000003",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x86d"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x86d"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "code": "0x00000003",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        }
+      },
+      {
+        "Ok": "0x00000003 named ORBIS_TINY_ERROR_CHOSEN, with its source"
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "code": "0x00000001",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        }
+      },
+      {
+        "Ok": "0x00000001 named ORBIS_TINY_ERROR_CHOSEN, with its source"
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "0s75ZeJXMU0"
+        },
+        "code": "0x00000001",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xa64"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xa64"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "QL1emo7cbhc"
+        },
+        "code": "0x00000001",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xb12"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xb12"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "a3MmBF4kTMI"
+        },
+        "code": "0x00000001",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xdf9"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xdf9"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI"
+        },
+        "code": "0xFFFFFFFF",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x634"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x634"
+        }
+      },
+      {
+        "Ok": "0xFFFFFFFF named ORBIS_TINY_ERROR_CHOSEN, with its source"
+      }
+    ],
+    [
+      {
         "edit": "arity",
         "function": {
           "library": "libSceTiny",
@@ -84978,7 +85190,7 @@
         }
       },
       {
-        "Ok": "0x80FF0001 named SCE_TINY_ERROR_ONE, as Sony's image names it"
+        "Ok": "0x80FF0001 named SCE_TINY_ERROR_ONE, with its source"
       }
     ],
     [
@@ -91323,6 +91535,134 @@
     ]
   ],
   "unsaved": [
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "code": "0x00000005",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x544"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x544"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g errors"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "code": "0x00000003",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 errors"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "code": "0x00000001",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x614"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 errors"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "error_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI"
+        },
+        "code": "0xFFFFFFFF",
+        "name": "ORBIS_TINY_ERROR_CHOSEN",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x634"
+        },
+        "returned": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x634"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions y8KQ-PJxzxI errors"
+            ]
+          }
+        ]
+      }
+    ],
     [
       {
         "edit": "returns",

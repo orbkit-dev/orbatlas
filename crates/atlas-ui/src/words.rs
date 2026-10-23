@@ -496,8 +496,14 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             }
         }
         Edit::Error { code, .. } => format!("Error {code} written"),
-        Edit::ErrorName { code, name, .. } => {
-            format!("Error {code} named {name}, as Sony's image names it")
+        Edit::ErrorName {
+            code, name, source, ..
+        } => {
+            if matches!(source, atlas_api::Source::SonyName { .. }) {
+                format!("Error {code} named {name}, as Sony's image names it")
+            } else {
+                format!("Error {code} named {name}, with its reading")
+            }
         }
         Edit::FreebsdPage { page, .. } => {
             format!("Matched to FreeBSD's {}({})", page.name, page.section)
@@ -1369,6 +1375,13 @@ pub fn error_name_way(p: &atlas_api::ErrorNameProposal) -> (String, String, Stri
          page lists it by its name and value.",
         p.name
     );
+    if let Edit::ErrorName {
+        source: source @ atlas_api::Source::Reading { .. },
+        ..
+    } = &p.edit
+    {
+        text = format!("{seen} The name {} is backed by {}. Taken, the header defines it and the manual page lists it by its name and value.", p.name, source_said(source));
+    }
     for (platform, firmware, name) in &p.elsewhere {
         text.push_str(&format!(
             " {}'s image names it {name}: its own header names it so.",

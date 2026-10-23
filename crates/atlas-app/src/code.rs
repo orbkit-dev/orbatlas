@@ -170,10 +170,32 @@ impl Code {
             .as_str()
             .filter(|f| !f.is_empty())
             .map_or_else(|| at.firmware.clone(), str::to_string);
-        session
+        let mut table = session
             .error_tables()
             .get(&platform, &firmware)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let chosen = crate::error_names::chosen(session);
+        if chosen.is_empty() {
+            return table;
+        }
+        for (value, (name, source)) in chosen {
+            Arc::make_mut(&mut table)
+                .codes
+                .entry(value)
+                .or_insert_with(|| atlas_choices::error_codes::Named {
+                    name,
+                    from: match source {
+                        atlas_api::Source::Reading { image, at, .. } => {
+                            format!("reading {image} at {at}")
+                        }
+                        _ => unreachable!("chosen errors have reading provenance"),
+                    },
+                    of: String::new(),
+                    image: String::new(),
+                    also: Vec::new(),
+                });
+        }
+        table
     }
 
     /// Which image of `library`, which nothing measures, the store holds for the session's platform

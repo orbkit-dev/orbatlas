@@ -294,7 +294,7 @@ impl App {
             } => self.on_session(lib, nid, |s| {
                 s.set_error_name(nid, *value, name, source.clone(), returned.clone())?;
                 Ok(format!(
-                    "{} named {name}, as Sony's image names it",
+                    "{} named {name}, with its source",
                     atlas_choices::names::error_code(*value)
                 ))
             }),

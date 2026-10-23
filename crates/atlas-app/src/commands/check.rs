@@ -99,7 +99,17 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         faults.extend(held);
         // decision-25: an error code's name in Sony's image held to the store's table.
         let tables = crate::error_names::Tables::of(store_of(c));
-        let (held, unverified) = crate::error_names::faults(&inputs.names, &tables, &platform);
+        let (held, unverified) = crate::error_names::faults(
+            &inputs.names,
+            &tables,
+            &platform,
+            &inputs
+                .measured
+                .iter()
+                .chain(inputs.older.iter().map(|(_, m)| m))
+                .filter_map(|m| m["image"]["firmware"].as_str())
+                .collect::<Vec<_>>(),
+        );
         unverified_said(&inputs.names_path, &unverified, io);
         faults.extend(held);
         Ok((inputs, report, faults))

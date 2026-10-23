@@ -48,6 +48,8 @@ pub struct Named {
     pub from: String,
     /// The enum alone, `Sce.Vsh.Common.ErrorCode`, and the assembly alone, by its path under the
     /// firmware's directory: what a name's source in names/ records (decision-25).
+    /// Empty for a reading-backed name supplied by the app (ATL-58); `from` then cites that
+    /// reading, and `image` is empty because no assembly backs the name.
     pub of: String,
     pub image: String,
     /// Every other name of the value, each with where it was read first, in precedence order.

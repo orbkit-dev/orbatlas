@@ -326,8 +326,8 @@ nothing is written for them.
 |---|---|---|
 | `code` | required | as before; a named error's is its value, `0x` and at most 8 hex digits |
 | `text` | required, optional where `name` is given | the person's line of what it means |
-| `name` | optional | a C identifier: the code's name in Sony's image |
-| `sources` | required with `name` | the error's own sources: `for: ["name"]` a `sony-name` source, and `for: ["code"]` one that ties the code to the function where the list's own source does not (a code taken from the measurement: a `reading` of the instruction that sets it) |
+| `name` | optional | a C identifier: Sony's name, or a reading-backed name for a code absent from Sony's table |
+| `sources` | required with `name` | the error's own sources: `for: ["name"]` a `sony-name` source or, for a code absent from the table, a `reading`, and `for: ["code"]` one that ties the code to the function where the list's own source does not (a code taken from the measurement: a `reading` of the instruction that sets it) |
 
 A new source kind, `sony-name`: a name in Sony's image. Anyone with their own dump reads the same.
 
@@ -339,7 +339,12 @@ A new source kind, `sony-name`: a name in Sony's image. Anyone with their own du
 | `value` | required | the code, `0x80B80002`: the error's own |
 | `enum` | required | the enum the name is a member of, `Sce.Vsh.Common.ErrorCode` |
 
-It backs an error's `name` alone, and an error's name is backed by it alone. An error's `code` is
+It backs an error's `name` alone. Under decision-25's ATL-58 amendment, a code absent from
+Sony's table may instead have a person's name backed by a `reading` source, with its image and
+the instruction address of the C line read. Where Sony's table holds the code, only its Sony
+name and `sony-name` provenance are allowed; another name is refused with Sony's name in the
+message. The header carries the reading provenance. With no table available, check reports
+the absence as unverified. An error's `code` is
 backed by a source of the kinds a list's is (a reading, a console run, a FreeBSD line, a Sony
 string); the list needs the entry's own `errors` source only where an error has no such source of
 its own. Typed, it is `sony-name <image> <platform> <firmware> <value> <enum>`; the source form
@@ -357,8 +362,8 @@ What `check` refuses, the file alone:
 | code | when |
 |---|---|
 | `bad-doc` | a `name` that is no C identifier, a named error whose code is no value, an error with neither `name` nor `text` |
-| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by another kind, its `value` not the error's code, its `platform` none of ps4, ps5 |
-| `missing-source` | a name with no `sony-name` source, a list no source backs and an error with no tie of its own |
+| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by a kind other than sony-name or reading, its `value` not the error's code, its `platform` none of ps4, ps5 |
+| `missing-source` | a name with neither a complete `sony-name` nor a complete `reading` source, a list no source backs and an error with no tie of its own |
 | `error-name-conflict` | a name another function of the library gives another value, a value it names otherwise, or a name the header writes already (a set, a set's value, a function, a structure) |
 | `freebsd-name` | a name a pinned FreeBSD header `#define`s |
 
@@ -367,7 +372,7 @@ leaves it out), as a source read in a caller corpus is:
 
 | code | when |
 |---|---|
-| `error-name-not-sonys` | the store's table at the source's platform and firmware names the value otherwise, or from another enum or assembly |
+| `error-name-not-sonys` | the store's table at the source's platform and firmware names the value otherwise, or from another enum or assembly; a reading-backed name names a code held by any measured firmware's table on this platform |
 | `error-code-not-in-image` | the table names the value nowhere |
 | `error-name-other-platform` | the source's platform is not the file's |
 | `error-name-not-verified` | pending, not a contradiction: no store is read, or it holds no assembly of that firmware, and the name is neither passed nor refused |

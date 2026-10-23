@@ -6,6 +6,7 @@ pub mod code;
 pub mod code_diff;
 pub mod constants;
 pub mod customize;
+pub mod error_name;
 pub mod evidence;
 pub mod family_panel;
 pub mod field_of;

@@ -326,6 +326,13 @@ impl Session {
 
     pub(crate) fn faults_of(&self, lib: &Library) -> Result<Vec<Fault>, String> {
         let mut faults = lib.faults(&self.tools);
+        let firmwares: Vec<_> = std::iter::once(&lib.image)
+            .chain(lib.older.iter().map(|(_, m)| m))
+            .filter_map(|m| m["image"]["firmware"].as_str())
+            .collect();
+        faults.extend(
+            crate::error_names::faults(&lib.names, &self.error_tables, &lib.platform, &firmwares).0,
+        );
         if atlas_choices::see_also::has_see_also(&lib.names) {
             let docs = self
                 .docs

@@ -26,7 +26,7 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ),
 ];
 /// decision-25: the kind of source that names an error code by Sony's image. It backs an error's
-/// `name` alone, and an error's name is backed by it alone.
+/// `name` alone, or a reading names a code absent from Sony's table (decision-25 amended).
 pub const SONY_NAME: &str = "sony-name";
 /// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
@@ -414,16 +414,16 @@ pub(super) fn check_entry_sources(
             }
         }
         for part in parts {
-            // decision-25: an error code's name is Sony's, backed by its image alone, and such a
+            // decision-25 amended: an error code's name cites Sony's image or a reading, and a Sony
             // source backs nothing else; an error's own source of its code is a reading, a run, a
             // FreeBSD line or a Sony string, as the list's is.
             let why = match (what, part) {
                 _ if kind == SONY_NAME && (what, part) != ("error", "name") => Some(
                     "a sony-name source backs an error code's name alone (decision-25)".to_string(),
                 ),
-                ("error", "name") if kind != SONY_NAME => Some(format!(
+                ("error", "name") if kind != SONY_NAME && kind != "reading" => Some(format!(
                     "a {kind} source backs no error code's name: it is backed by a name in Sony's \
-                     image, {SONY_NAME} (decision-25)"
+                     image, {SONY_NAME}, or a reading where its table has no code (decision-25 amended)"
                 )),
                 ("error", "code") if !DOC_KINDS.contains(&kind) => Some(format!(
                     "a {kind} source backs no error's code: it cites one of {} (decision-25)",

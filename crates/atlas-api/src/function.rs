@@ -460,7 +460,8 @@ pub struct FillIn {
 
 /// decision-25: a name Sony's image gives an error code the function returns (the measurement
 /// shows a way out leaving it) or its errors list holds, as the store's table reads it. Taken by
-/// its `edit`, one edit; nothing is written until then.
+/// its `edit`, one edit; nothing is written until then. ATL-58 also reuses a reading-backed
+/// name chosen for another function, where Sony's table holds no code.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorNameProposal {
     /// The code, `0x80B80002`.

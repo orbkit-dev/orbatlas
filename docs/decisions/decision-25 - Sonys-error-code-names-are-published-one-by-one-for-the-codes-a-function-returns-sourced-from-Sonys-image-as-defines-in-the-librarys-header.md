@@ -45,3 +45,27 @@ on 2026-10-16.
   value checked against the store's table at check time.
 - The decompiler's use of the table (ATL-90 part 1) is unaffected. It stays a reading aid, read
   from the store at run time.
+
+## Amendment (ATL-58, 2026-10-23)
+
+### Context
+
+ATL-58 lets a person name an error from a reading of the C, including codes Sony's error table
+does not hold. The owner chose the hybrid on 2026-10-23.
+
+### Decision
+
+- Where Sony's error table in the platform's image holds a code, Sony's name remains its only
+  name, with its `sony-name` provenance. A different person's name is refused with Sony's name
+  in the message.
+- Where the table does not hold the code, a person's name backed by a `reading` of the C,
+  with its line's instruction address and image, is allowed. The header carries that provenance.
+- The existing rules still hold: one name per value and one value per name, per code taken by
+  the person, never the whole table. A named code is shown by name and proposed wherever another
+  function returns it.
+
+### Consequences
+
+The source validator accepts a reading for an error's name; the app holds it to Sony's table
+where available, and check reports an unavailable table as unverified. The generator writes the
+reading beside the define. No measured format or orbdata schema changes.

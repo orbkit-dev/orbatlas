@@ -320,7 +320,8 @@ impl Session {
     }
 
     /// decision-25: the error code `value` the function at `nid` returns named `name` by Sony's
-    /// image, `source` (a `sony-name` source) backing it, in place of a name it held. A code its
+    /// image, or a person's reading where its table has no code (ATL-58), with `source` backing
+    /// it, in place of a name it held. A code its
     /// errors list does not hold is added with `returned`, the source that ties it to the
     /// function; without one it is refused, as a code neither the measurement nor the person
     /// gives. Held to check's rules as every edit is.
@@ -333,6 +334,26 @@ impl Session {
         returned: Option<Value>,
     ) -> Result<(), Refusal> {
         let code = names::error_code(value);
+        let selection = self.selection();
+        if let Some(table) = self
+            .error_tables()
+            .get(&selection.platform, &selection.firmware)
+        {
+            if let Some(sony) = table.get(value) {
+                if sony.name != name {
+                    return refuse(format!(
+                        "{code} is named {} in Sony's image; that is its only name (decision-25)",
+                        sony.name
+                    ));
+                }
+                if source["kind"] != names::SONY_NAME {
+                    return refuse(format!(
+                        "{code} is named {} in Sony's image: take its sony-name source",
+                        sony.name
+                    ));
+                }
+            }
+        }
         self.checked(|s| {
             let entry = s.function_mut(nid)?;
             let mut list: Vec<Value> = entry

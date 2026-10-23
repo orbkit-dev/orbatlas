@@ -1300,6 +1300,48 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     let first = r.c.first().ok_or("the recording holds no C")?;
     let read = reading_of(first);
 
+    // ATL-58: a returned number named from the C line, as its menu sends it.
+    for c in &r.c {
+        for line in &c.lines {
+            if !line.tokens.iter().any(|t| t.text.trim() == "return") {
+                continue;
+            }
+            let (Some(address), Some(image)) = (line.addresses.first(), c.image.as_ref()) else {
+                continue;
+            };
+            for token in &line.tokens {
+                if token.kind != atlas_api::TokenKind::Constant {
+                    continue;
+                }
+                let number = token.text.as_str();
+                let value = number
+                    .strip_prefix("0x")
+                    .and_then(|s| u32::from_str_radix(s, 16).ok())
+                    .or_else(|| {
+                        number
+                            .strip_prefix("-0x")
+                            .and_then(|s| i32::from_str_radix(s, 16).ok())
+                            .map(|v| (-v) as u32)
+                    })
+                    .or_else(|| number.parse::<i32>().ok().map(|v| v as u32));
+                let Some(value) = value.filter(|v| *v != 0) else {
+                    continue;
+                };
+                let source = Source::Reading {
+                    corpus: None,
+                    image: image.clone(),
+                    at: format!("{address:#x}"),
+                };
+                add(Edit::ErrorName {
+                    function: c.function.clone(),
+                    code: format!("0x{value:08X}"),
+                    name: "ORBIS_TINY_ERROR_CHOSEN".into(),
+                    source: source.clone(),
+                    returned: Some(source),
+                });
+            }
+        }
+    }
     function_commands(r, &read, &mut add);
     layout_commands(r, &read, &mut add);
     module_state_commands(r, &mut add);

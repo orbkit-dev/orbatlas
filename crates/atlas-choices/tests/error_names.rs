@@ -81,13 +81,33 @@ fn a_named_error_is_backed_by_sonys_image_and_tied_by_its_own_source() {
         "missing-source",
         "errors[0].sources",
     );
-    // The name backed by a reading.
+    // ATL-58: a reading may back a code absent from Sony's table.
+    let reading = json!({"for": ["name"], "kind": "reading",
+                         "image": "libSceIme.sprx", "at": "0x10"});
+    passes(&with_errors(
+        names(),
+        "sceImeClose",
+        named(json!([tie(), reading])),
+    ));
+    // A source of another kind remains refused.
     refused(
         &with_errors(
             names(),
             "sceImeClose",
-            named(json!([tie(), {"for": ["name"], "kind": "reading",
-                                 "image": "libSceIme.sprx", "at": "0x10"}])),
+            named(json!([tie(),
+            {"for": ["name"], "kind": "sony-string", "image": "libSceIme.sprx",
+             "at": "0x10", "text": "a string"}])),
+        ),
+        "bad-source",
+        "errors[0].sources[1]",
+    );
+    // Removing the reading's line loses its provenance.
+    refused(
+        &with_errors(
+            names(),
+            "sceImeClose",
+            named(json!([tie(),
+            {"for": ["name"], "kind": "reading", "image": "libSceIme.sprx"}])),
         ),
         "bad-source",
         "errors[0].sources[1]",

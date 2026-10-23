@@ -345,3 +345,344 @@ fn a_returned_code_is_proposed_with_where_it_is_returned() {
     };
     assert!(apply(&mut app, untied).is_err());
 }
+
+/// ATL-58: a person's reading names a code outside Sony's table. The same reading cannot
+/// rename a code Sony's table holds; a missing tie cannot add an error.
+#[test]
+fn reading_names_an_absent_code_with_provenance_and_reuses_it() {
+    let dir = project("error-reading", true);
+    let mode = f("sceTinyTakesMode");
+    let code = 0x80ff002au32;
+    let file = dir
+        .join(tiny::REPO)
+        .join(format!("measured/ps4/{}", tiny::TINY));
+    let mut doc: serde_json::Value = support::ime::read_doc(&file);
+    let other_function = f(tiny::TINY_PAGE);
+    for (function, set_at) in [(&mode, "0x2646"), (&other_function, "0x2656")] {
+        doc["functions"][&function.function]["returned_values"] = serde_json::json!({
+            "exits": [{"at": "0x2650", "in": "0x2370", "value": format!("{code:#x}"),
+                "signed": i64::from(code as i32), "bits": 32, "set_at": set_at}],
+            "method": "written for the tests", "assumes": "written for the tests", "task": "ATL-58",
+        });
+    }
+    support::ime::write_doc(&file, &doc);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let source = atlas_api::Source::Reading {
+        corpus: None,
+        image: "libSceTiny.sprx".into(),
+        at: "0x2646".into(),
+    };
+    let edit = Edit::ErrorName {
+        function: mode.clone(),
+        code: format!("0x{code:08X}"),
+        name: "ORBIS_TINY_ERROR_BUSY".into(),
+        source: source.clone(),
+        returned: Some(source.clone()),
+    };
+    assert!(proposed(&app, &f(tiny::TINY_PAGE), "errors").is_empty());
+    let mut untied = edit.clone();
+    if let Edit::ErrorName { returned, .. } = &mut untied {
+        *returned = None;
+    }
+    assert!(apply(&mut app, untied).is_err());
+    apply(&mut app, edit.clone()).unwrap();
+    let (header, page) = generated(&app, &mode);
+    assert!(
+        header.contains("#define ORBIS_TINY_ERROR_BUSY 0x80ff002a"),
+        "{header}"
+    );
+    assert!(
+        header.contains("reading") && header.contains("0x2646"),
+        "{header}"
+    );
+    assert!(page.contains("ORBIS_TINY_ERROR_BUSY"), "{page}");
+    let other = proposed(&app, &f(tiny::TINY_PAGE), "errors");
+    assert_eq!(1, other.len(), "{other:?}");
+    let Edit::ErrorName {
+        source: original, ..
+    } = &other[0].edit
+    else {
+        panic!()
+    };
+    assert_eq!(&source, original);
+    assert!(
+        matches!(&other[0].edit, Edit::ErrorName { returned: Some(atlas_api::Source::Reading { at, .. }), .. } if at == "0x2656")
+    );
+    apply(&mut app, other[0].edit.clone()).unwrap();
+    let (header, _) = generated(&app, &mode);
+    assert_eq!(1, header.matches("#define ORBIS_TINY_ERROR_BUSY ").count());
+
+    // The C is read again after naming: a different function's returned -1 uses the name too.
+    let buffer = f(tiny::TINY_ERRORS);
+    let before = app.function_c(app.revision(), &buffer).unwrap();
+    assert!(!before
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| t.text == "ORBIS_TINY_ERROR_NEGATIVE"));
+    apply(
+        &mut app,
+        Edit::ErrorName {
+            function: mode.clone(),
+            code: "0xFFFFFFFF".into(),
+            name: "ORBIS_TINY_ERROR_NEGATIVE".into(),
+            source: source.clone(),
+            returned: Some(source.clone()),
+        },
+    )
+    .unwrap();
+    let named = app.function_c(app.revision(), &buffer).unwrap();
+    assert!(
+        named
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .any(|t| t.text == "ORBIS_TINY_ERROR_NEGATIVE"),
+        "{named:?}"
+    );
+    apply(&mut app, Edit::Undo).unwrap();
+    assert_eq!(before, app.function_c(app.revision(), &buffer).unwrap());
+
+    // Sony's code cannot acquire a person's name, nor reading-only provenance.
+    let wrong = Edit::ErrorName {
+        function: f(tiny::TINY_ERRORS),
+        code: ONE.into(),
+        name: "ORBIS_TINY_ERROR_OTHER".into(),
+        source: source.clone(),
+        returned: None,
+    };
+    let refusal = apply(&mut app, wrong).unwrap_err().to_string();
+    assert!(refusal.contains(tiny::TINY_ERROR_ONE.0), "{refusal}");
+    apply(&mut app, Edit::Save { confirmed: vec![] }).unwrap();
+    let saved = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let (status, said) = check(&dir, &saved, true);
+    assert_eq!(0, status, "{said}");
+    let (status, said) = check(&dir, &saved, false);
+    assert_eq!(0, status, "{said}");
+    assert!(
+        said.contains(atlas_app::error_names::NOT_VERIFIED),
+        "{said}"
+    );
+    let text = std::fs::read_to_string(&saved).unwrap();
+    assert!(
+        text.contains("ORBIS_TINY_ERROR_BUSY") && text.contains("0x2646"),
+        "{text}"
+    );
+    reading_headers_compile_and_repeat(&dir);
+
+    // Reopening after a new assembly arrives must hold existing names to Sony's table.
+    let shell = atlas_testkit::cil::assembly_file(
+        &dir.join("new-shell"),
+        "ps4",
+        &[(
+            tiny::TINY_SHELL_ENUM.0,
+            tiny::TINY_SHELL_ENUM.1,
+            &[("SCE_TINY_ERROR_BUSY", code)],
+        )],
+    )
+    .unwrap();
+    let installed = dir
+        .join("store/ps4/firmware/11.00")
+        .join(tiny::SHELL_DIR)
+        .join(tiny::TINY_SHELL_FILE);
+    let original = std::fs::read(&installed).unwrap();
+    std::fs::copy(&shell, &installed).unwrap();
+    let mut reopened = tiny::open(&dir, &support::settings()).unwrap();
+    apply(
+        &mut reopened,
+        Edit::Note {
+            function: mode.clone(),
+            text: "A synthetic note.".into(),
+        },
+    )
+    .unwrap();
+    reopened
+        .command(Command {
+            against: reopened.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+    let report = reopened
+        .history(reopened.revision())
+        .unwrap()
+        .last_save
+        .unwrap();
+    assert!(
+        report
+            .refused
+            .iter()
+            .any(|f| f.why.contains(atlas_app::error_names::NOT_SONYS)
+                && f.why.contains("SCE_TINY_ERROR_BUSY")),
+        "{report:?}"
+    );
+    assert_eq!(
+        text,
+        std::fs::read_to_string(&saved).unwrap(),
+        "a conflicting file must not be saved"
+    );
+    // Control: removing the new table removes the conflict and permits the save.
+    std::fs::write(&installed, original).unwrap();
+    let mut reopened = tiny::open(&dir, &support::settings()).unwrap();
+    apply(
+        &mut reopened,
+        Edit::Note {
+            function: mode.clone(),
+            text: "A synthetic note.".into(),
+        },
+    )
+    .unwrap();
+    apply(&mut reopened, Edit::Save { confirmed: vec![] }).unwrap();
+    assert_ne!(text, std::fs::read_to_string(&saved).unwrap());
+
+    // Another measured firmware alone can make a reading-backed name conflict.
+    let old_shell = dir
+        .join("store/ps4/firmware/10.00")
+        .join(tiny::SHELL_DIR)
+        .join(tiny::TINY_SHELL_FILE);
+    std::fs::create_dir_all(old_shell.parent().unwrap()).unwrap();
+    std::fs::copy(&shell, &old_shell).unwrap();
+    let mut older = doc.clone();
+    older["image"]["firmware"] = "10.00".into();
+    let older_file = dir.join("older.json");
+    std::fs::write(&older_file, serde_json::to_vec(&older).unwrap()).unwrap();
+    let ask = atlas_app::commands::check::Check {
+        positional: vec![saved.display().to_string(), file.display().to_string()],
+        older: vec![older_file.display().to_string()],
+        store: Some(dir.join("store")),
+        ..Default::default()
+    };
+    let run = |ask: &atlas_app::commands::check::Check| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = atlas_app::commands::check::check(
+            ask,
+            &support::settings(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        (
+            status,
+            format!(
+                "{}{}",
+                String::from_utf8(out).unwrap(),
+                String::from_utf8(err).unwrap()
+            ),
+        )
+    };
+    let (status, said) = run(&ask);
+    assert_eq!(1, status, "{said}");
+    assert!(said.contains("SCE_TINY_ERROR_BUSY"), "{said}");
+    let mut control = ask.clone();
+    control.older.clear();
+    let (status, said) = run(&control);
+    assert_eq!(0, status, "{said}");
+
+    // Check also refuses a hand-written reading
+    // that names Sony's code.
+    let wrong = dir.join("wrong-reading.yaml");
+    std::fs::write(&wrong, text.replace("0x80FF002A", ONE)).unwrap();
+    let (status, said) = check(&dir, &wrong, true);
+    assert_eq!(1, status, "{said}");
+    assert!(said.contains(tiny::TINY_ERROR_ONE.0), "{said}");
+}
+
+/// The reading path's complete generated tree repeats and compiles; removing its define fails.
+fn reading_headers_compile_and_repeat(dir: &Path) {
+    let repo = dir.join(tiny::REPO);
+    let paths = atlas_generate::reader::Paths {
+        measured: repo.join("measured"),
+        names: repo.join("names"),
+        external: repo.join("external/ps4libdoc"),
+        freebsd_man: repo.join(atlas_external::freebsd_doc::DIR),
+        include: dir.join("reading-include"),
+    };
+    let generate = || {
+        atlas_generate::outputs::trees(
+            &paths,
+            &support::settings().pinned(),
+            atlas_format::firmware::ROWS,
+        )
+        .unwrap()
+    };
+    let first = generate();
+    assert_eq!(first, generate());
+    let mut changed = first.clone();
+    let (_, header) = changed
+        .iter_mut()
+        .find(|(_, text)| text.contains("#define ORBIS_TINY_ERROR_BUSY "))
+        .unwrap();
+    *header = header.replace("#define ORBIS_TINY_ERROR_BUSY 0x80ff002a", "");
+    assert_ne!(
+        first, changed,
+        "the repeat check must detect a missing define"
+    );
+    for (name, text) in &first {
+        let file = paths.include.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let header = first
+        .iter()
+        .find(|(_, text)| text.contains("#define ORBIS_TINY_ERROR_BUSY "))
+        .unwrap()
+        .0;
+    let tree = atlas_testkit::pins::trees::<atlas_external::Tree>()
+        .into_iter()
+        .find(|t| t.name == "11")
+        .unwrap();
+    let sysroot = dir.join("reading-sysroot");
+    atlas_external::freebsd_layout::sysroot(&tree.dir, &sysroot.join("usr/include")).unwrap();
+    let clang = atlas_testkit::pins::llvm_bin().unwrap().join("clang");
+    let source = dir.join("reading.c");
+    std::fs::write(&source, format!("#include <{header}>\n_Static_assert(ORBIS_TINY_ERROR_BUSY == 0x80ff002a, \"named value\");\n")).unwrap();
+    let compile = || {
+        std::process::Command::new(&clang)
+            .args([
+                "--target=x86_64-unknown-freebsd12",
+                "-std=c11",
+                "-fsyntax-only",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+            ])
+            .arg("--sysroot")
+            .arg(&sysroot)
+            .arg("-isystem")
+            .arg(tree.dir.join("include"))
+            .arg("-I")
+            .arg(&paths.include)
+            .arg(&source)
+            .output()
+            .unwrap()
+    };
+    let output = compile();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    std::fs::write(paths.include.join(header), &changed[header]).unwrap();
+    assert!(
+        !compile().status.success(),
+        "a missing define must fail compilation"
+    );
+}
+
+#[test]
+fn schema_diagnostic_accepts_reading_provenance() {
+    let doc = include_str!("../../../docs/names-schema.md");
+    let diagnostic = |text: &str| {
+        text.lines()
+            .find(|l| l.starts_with("| `missing-source` | a name"))
+            .unwrap()
+            .contains("neither a complete `sony-name` nor a complete `reading` source")
+    };
+    assert!(diagnostic(doc));
+    assert!(!diagnostic(&doc.replace(
+        "neither a complete `sony-name` nor a complete `reading` source",
+        "no `sony-name` source"
+    )));
+}

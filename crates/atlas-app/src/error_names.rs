@@ -91,13 +91,11 @@ pub fn proposals(
 ) -> Vec<atlas_api::ErrorNameProposal> {
     let nid = function.function.as_str();
     let at = session.selection();
-    let Some(table) = session
+    let table = session
         .error_tables()
         .get(&at.platform, &at.firmware)
-        .filter(|t| !t.is_empty())
-    else {
-        return Vec::new();
-    };
+        .unwrap_or_default();
+    let chosen = chosen(session);
     let values = crate::result_values::of(session, nid);
     // The codes returned, each with where the code sets it.
     let mut returned: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
@@ -105,7 +103,9 @@ pub fn proposals(
         let (Some(signed), Some(bits)) = (e.signed, e.bits) else {
             continue;
         };
-        let Some(value) = word(signed, bits).filter(|v| table.get(*v).is_some()) else {
+        let Some(value) =
+            word(signed, bits).filter(|v| table.get(*v).is_some() || chosen.contains_key(v))
+        else {
             continue;
         };
         let set = returned.entry(value).or_default();
@@ -129,21 +129,33 @@ pub fn proposals(
         })
         .collect();
     let mut codes: Vec<u32> = returned.keys().copied().collect();
-    codes.extend(listed.keys().filter(|v| table.get(**v).is_some()));
+    codes.extend(
+        listed
+            .keys()
+            .filter(|v| table.get(**v).is_some() || chosen.contains_key(*v)),
+    );
     codes.sort_unstable();
     codes.dedup();
     let mut out = Vec::new();
     for value in codes {
-        let Some(named) = table.get(value) else {
-            continue;
-        };
         let code = names::error_code(value);
-        let sony = SonyName {
-            image: named.image.clone(),
-            platform: at.platform.clone(),
-            firmware: at.firmware.clone(),
-            value,
-            of: named.of.clone(),
+        let (name, from, source) = if let Some(named) = table.get(value) {
+            let sony = SonyName {
+                image: named.image.clone(),
+                platform: at.platform.clone(),
+                firmware: at.firmware.clone(),
+                value,
+                of: named.of.clone(),
+            };
+            (named.name.clone(), named.from.clone(), source_of(&sony))
+        } else if let Some((name, source)) = chosen.get(&value) {
+            (
+                name.clone(),
+                "a reading of the C".to_string(),
+                source.clone(),
+            )
+        } else {
+            continue;
         };
         let places = returned.get(&value).cloned().unwrap_or_default();
         // A code the list does not hold is tied to the function by a reading of where it is
@@ -161,14 +173,14 @@ pub fn proposals(
             .filter(|(p, _)| *p != at.platform)
             .filter_map(|(p, fw)| {
                 let there = session.error_tables().get(p, fw)?;
-                let name = &there.get(value)?.name;
-                (*name != named.name).then(|| (p.clone(), fw.clone(), name.clone()))
+                let other = &there.get(value)?.name;
+                (*other != name).then(|| (p.clone(), fw.clone(), other.clone()))
             })
             .collect();
         out.push(atlas_api::ErrorNameProposal {
             code: code.clone(),
-            name: named.name.clone(),
-            from: named.from.clone(),
+            name: name.clone(),
+            from,
             returned: places
                 .iter()
                 .map(|a| atlas_api::Where::Code {
@@ -182,8 +194,8 @@ pub fn proposals(
             edit: atlas_api::Edit::ErrorName {
                 function: function.clone(),
                 code,
-                name: named.name.clone(),
-                source: source_of(&sony),
+                name,
+                source,
                 returned: tie,
             },
         });
@@ -206,13 +218,46 @@ pub fn source_of(s: &SonyName) -> atlas_api::Source {
 /// table of its source's platform and firmware: what it refuses ([`NOT_SONYS`],
 /// [`NOT_IN_IMAGE`], [`OTHER_PLATFORM`]) and what is not verified ([`NOT_VERIFIED`]), every one
 /// of them where no store is read: never passed unsaid, never refused for want of a store.
+/// Reading-backed names are held to every measured firmware's table on this platform.
 pub fn faults(
     doc: &Map<String, Value>,
     tables: &Tables,
     platform: &str,
+    firmwares: &[&str],
 ) -> (Vec<Fault>, Vec<Fault>) {
     let (mut faults, mut unverified) = (Vec::new(), Vec::new());
     for e in names::named_errors(doc) {
+        if e.sources.is_empty() {
+            for firmware in firmwares
+                .iter()
+                .copied()
+                .chain(firmwares.is_empty().then_some(""))
+            {
+                match tables.get(platform, firmware) {
+                    Some(table) if !table.is_empty() => {
+                        if let Some(sony) = table.get(e.value) {
+                            faults.push(Fault {
+                                at: e.at.clone(),
+                                code: NOT_SONYS,
+                                message: format!(
+                                    "{} is named {} in Sony's image of {platform} {firmware}; \
+                                     take that name and its sony-name source",
+                                    names::error_code(e.value),
+                                    sony.name
+                                ),
+                            });
+                        }
+                    }
+                    _ => unverified.push(Fault {
+                        at: e.at.clone(),
+                        code: NOT_VERIFIED,
+                        message:
+                            "Sony's table is unavailable: the absence of this code is not verified"
+                                .to_string(),
+                    }),
+                }
+            }
+        }
         for (at, s) in &e.sources {
             let code = names::error_code(e.value);
             if s.platform != platform {
@@ -273,4 +318,43 @@ pub fn faults(
         }
     }
     (faults, unverified)
+}
+
+/// The library's reading-backed error names, with their original provenance.
+pub fn chosen(session: &Session) -> BTreeMap<u32, (String, atlas_api::Source)> {
+    let mut out = BTreeMap::new();
+    for entry in session.list("functions") {
+        for e in entry["errors"].as_array().into_iter().flatten() {
+            let (Some(value), Some(name)) = (
+                e["code"].as_str().and_then(names::error_value),
+                e["name"].as_str(),
+            ) else {
+                continue;
+            };
+            for source in e["sources"].as_array().into_iter().flatten() {
+                if source["kind"] == "reading"
+                    && source["for"]
+                        .as_array()
+                        .is_some_and(|p| p.iter().any(|p| p == "name"))
+                {
+                    if let (Some(image), Some(at)) =
+                        (source["image"].as_str(), source["at"].as_str())
+                    {
+                        out.insert(
+                            value,
+                            (
+                                name.to_string(),
+                                atlas_api::Source::Reading {
+                                    corpus: source["corpus"].as_str().map(str::to_string),
+                                    image: image.to_string(),
+                                    at: at.to_string(),
+                                },
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    out
 }
