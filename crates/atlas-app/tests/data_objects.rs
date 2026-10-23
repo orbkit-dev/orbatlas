@@ -156,6 +156,44 @@ fn an_exported_object_is_named_by_its_nid() {
         .any(|(t, a, s, _)| t == "iRam0000000000010018" && *a == 0x10018 && s.is_none()));
 }
 
+/// An export stays editable without global cross-references; its symbol still gives its size.
+#[test]
+fn an_exported_object_without_cross_references_keeps_its_proposal() {
+    let s = Scratch::new("export-no-refs");
+    let module = tiny(&s.0, true);
+    let original = wb(&s.0, &module, "libSceTiny", None, &[]);
+    let mut measured = original.session.measured().clone();
+    measured["globals"]["addresses"] = serde_json::json!([]);
+    let session = Session::from_parts(
+        NamesPath::new(s.0.join("names/libSceTiny.yaml")).unwrap(),
+        measured,
+        None,
+    )
+    .unwrap();
+    let code = Code::open(&s.0, session.measured()).with_ghidra(support::settings().decomp);
+    // The control: without the object identity, no measured access can supply a proposal.
+    assert!(code.global_proposal(&session, 0x10018).is_err());
+    let wb = Workbench::new(session).with_code(code);
+    let shown = Shown::Export(nid("fnBumps"));
+    let c = wb.decompile(&shown).expect("C without cross-references");
+    let (line, token) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| Some((i, l.tokens.iter().position(|t| t.global == Some(0x10018))?)))
+        .expect("the exported object token");
+    let p = wb
+        .global_target(&shown, line, token)
+        .expect("object proposal");
+    let object = p.object.expect("export identity");
+    assert_eq!(nid(COUNTER), object.nid);
+    assert_eq!(Some(4), object.size);
+    assert!(!object.imported);
+    assert_eq!(4, p.width);
+    assert!(p.pointer.is_empty());
+    assert!(p.accesses.is_empty());
+}
+
 /// AC #5: a person's name for the object in names/, by its NID, wins over ps4libdoc's and says
 /// where it came from; the dialog's proposal is the object's, its width the export's size; a name
 /// typed through the workbench is written to names/ and read back in the C. The controls: a name
@@ -221,6 +259,7 @@ fn a_persons_name_for_an_object_wins_and_says_so() {
             (&counter, None),
             "atlas_renamed",
             Some("int32_t"),
+            None,
             &pick,
         )
         .expect("named");
@@ -233,7 +272,7 @@ fn a_persons_name_for_an_object_wins_and_says_so() {
     assert!(text(&wb, &nid("fnBumps")).contains("atlas_renamed"));
     // The control: a name that is no identifier is refused, and nothing changes.
     assert!(wb
-        .name_object(&shown, (&counter, None), "1bad", None, &pick)
+        .name_object(&shown, (&counter, None), "1bad", None, None, &pick)
         .is_err());
     assert!(text(&wb, &nid("fnBumps")).contains("atlas_renamed"));
 

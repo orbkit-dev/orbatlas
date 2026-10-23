@@ -580,6 +580,7 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
     // ATL-16: libkernel's exported __stack_chk_guard, which sceKernelGetCompiledSdkVersion's
     // canary reads, named in names/ by its NID.
     plans.push(plan(Edit::Object {
+        structure: None,
         function: f("libkernel", "WB66evu8bsU"),
         nid: "f7uOxY9mM1U".into(),
         library: None,

@@ -159,13 +159,14 @@ impl App {
                 object,
                 name,
                 ty,
+                structure,
                 source,
             } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("an object's name is written with its source"));
                 };
                 let object = (object.0.as_str(), object.1.as_deref());
-                wb.name_object(shown, object, name, ty.as_deref(), pick)
+                wb.name_object(shown, object, name, ty.as_deref(), structure.as_ref(), pick)
                     .map_err(field_refused)
             }),
             Req::Instance {

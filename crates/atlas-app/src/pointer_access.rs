@@ -20,7 +20,7 @@ use iced_x86::{
 };
 
 /// What an instruction does through the pointer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Direction {
     Read,
     Write,
@@ -29,7 +29,7 @@ pub enum Direction {
 
 /// One access, with the global load it follows. Two different loads reaching the same
 /// instruction remain separate evidence; callers may group them for display.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Access {
     pub global: u64,
     pub loaded_at: u64,

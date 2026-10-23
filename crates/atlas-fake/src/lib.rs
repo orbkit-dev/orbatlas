@@ -911,7 +911,9 @@ impl Fake {
             }
         }
         self.recording.function_views.apply(edit);
-        self.recording.structures.apply(edit);
+        self.recording
+            .structures
+            .apply(edit, &self.recording.code_views);
         self.apply_note(edit);
         // ATL-55.5: a function judged ready is in the ready group of its steps' head, as the
         // queue reads it; judged ready no longer, it is back among those in progress.

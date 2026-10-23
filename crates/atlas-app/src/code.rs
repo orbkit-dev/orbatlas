@@ -869,8 +869,11 @@ impl Code {
         let path = session
             .annotations_path(measured)
             .map(|p| p.display().to_string());
-        let given =
-            atlas_decomp::c::given(session.annotations_for(measured), path.as_deref(), &facts);
+        let given = atlas_decomp::c::given(
+            code_annotations(session, measured, &facts.objects),
+            path.as_deref(),
+            &facts,
+        );
         Ok(of(&facts, &given))
     }
 
@@ -976,8 +979,11 @@ impl Code {
         let path = session
             .annotations_path(measured)
             .map(|p| p.display().to_string());
-        let mut a =
-            atlas_decomp::c::given(session.annotations_for(measured), path.as_deref(), facts);
+        let mut a = atlas_decomp::c::given(
+            code_annotations(session, measured, &facts.objects),
+            path.as_deref(),
+            facts,
+        );
         a.notes.extend(facts.object_notes.iter().cloned());
         a
     }
@@ -1049,7 +1055,7 @@ impl Code {
             for o in objects.iter().filter(|o| o.imported) {
                 written.data_imports.insert(o.address, o.name.clone());
             }
-            let person = match session.annotations_for(measured) {
+            let person = match code_annotations(session, measured, &objects) {
                 Some(Ok(a)) => a.globals,
                 _ => Vec::new(),
             };
@@ -1062,6 +1068,22 @@ impl Code {
             // ATL-90: Sony's error codes of the store, shown by name in the C.
             facts.errors = Some(self.error_codes(session, measured));
             Ok((written, facts, imports))
+        })
+    }
+
+    /// The address of an exported data object by its NID.
+    pub fn exported_object_address(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        nid: &str,
+    ) -> Result<Option<u64>, String> {
+        self.with_opened_of(session, measured, Vec::new(), |opened, _| {
+            Ok(opened
+                .objects
+                .iter()
+                .find(|o| o.nids.iter().any(|n| n == nid))
+                .map(|o| o.address))
         })
     }
 
@@ -1407,6 +1429,71 @@ impl Code {
         .flatten()
     }
 
+    /// The global's range, separating loaded pointers from the data laid in place (ATL-92).
+    /// A person's existing instance or variable is kept; the instruction evidence is still read.
+    pub fn global_proposal(
+        &self,
+        session: &Session,
+        address: u64,
+    ) -> Result<crate::globals::Proposal, String> {
+        let mut p = session.global_proposal(address).map_err(|r| r.0)?;
+        let accesses = self.pointer_accesses(session)?;
+        p.pointer = accesses
+            .iter()
+            .filter(|a| a.global == address)
+            .cloned()
+            .collect();
+        if p.instance.is_some() || p.scalar.is_some() {
+            return Ok(p);
+        }
+        if !p.pointer.is_empty() {
+            p.start = address;
+            p.size = 8;
+            p.offset = 0;
+            p.width = 8;
+            p.candidate = None;
+            p.from =
+                "the loaded value is accessed: a pointer to a structure, at its own address".into();
+        } else if let Some((mut start, mut end)) = p.candidate {
+            let original = (start, end);
+            // A neighbouring pointer is a separate variable, never part of this candidate.
+            for a in &accesses {
+                if (start..address).contains(&a.global) {
+                    start = start.max(a.global.saturating_add(8));
+                } else if a.global > address && a.global < end {
+                    end = a.global;
+                }
+            }
+            if (start, end) == original {
+                return Ok(p);
+            }
+            let own = session.accesses_in(session.shown_measured()?, start, end);
+            let addresses: BTreeSet<_> = own.iter().map(|a| a.address).collect();
+            if addresses.len() > 1 {
+                p.start = start;
+                p.size = end - start;
+                p.offset = address - start;
+                p.candidate = Some((start, end));
+                p.from = format!(
+                    "the candidate range [{start:#x}, {end:#x}) of accesses to the data itself, \
+                     excluding neighbouring pointers: a proposal, never a structure"
+                );
+            } else {
+                p.start = address;
+                p.size = p.width;
+                p.offset = 0;
+                p.candidate = None;
+                p.from = "the address alone: neighbouring pointers are separate variables".into();
+            }
+        }
+        p.accesses = session.accesses_in(
+            session.shown_measured()?,
+            p.start,
+            p.start.saturating_add(p.size),
+        );
+        Ok(p)
+    }
+
     /// Runtime walk over the measured global cross-references, shared with field proposals.
     pub fn pointer_accesses(
         &self,
@@ -1458,6 +1545,45 @@ impl Code {
 }
 
 use atlas_decomp::compiler;
+
+// An exported pointer's name stays in names/, while its pointed-to type is this image's.
+// Map it after those types, through the same path as annotated pointer variables.
+fn code_annotations(
+    session: &Session,
+    measured: &serde_json::Value,
+    objects: &[atlas_decomp::objects::Object],
+) -> Option<Result<atlas_choices::annotations::Annotations, String>> {
+    session.annotations_for(measured).map(|a| {
+        a.map(|mut a| {
+            for o in objects.iter().filter(|o| !o.imported) {
+                let Some(ty) =
+                    o.ty.as_deref()
+                        .filter(|t| atlas_shared::types::is_pointer(t))
+                else {
+                    continue;
+                };
+                let Some(held) = atlas_api::pointed_structure(ty) else {
+                    continue;
+                };
+                if !a.structures.iter().any(|s| s.name == held)
+                    || a.globals.iter().any(|g| {
+                        g.at < o.address.saturating_add(8)
+                            && o.address < g.at.saturating_add(g.size)
+                    })
+                {
+                    continue;
+                }
+                a.globals.push(atlas_choices::annotations::Global::scalar(
+                    &o.name,
+                    o.address,
+                    8,
+                    Some(ty.to_string()),
+                ));
+            }
+            a
+        })
+    })
+}
 
 /// The data objects of `opened` decomp is told of (ATL-16), each named by its NID: an export of the
 /// image by a person's name in this library's names/, else ps4libdoc's, else its NID; an import

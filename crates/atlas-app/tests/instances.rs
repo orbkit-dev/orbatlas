@@ -466,3 +466,99 @@ fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
     let report = atlas_choices::annotations::check(&doc, Some(&measured));
     assert!(report.faults.is_empty(), "{:?}", report.faults);
 }
+
+/// ATL-92: every proposed element must exclude loaded pointers, even after array expansion.
+#[test]
+fn instance_suggestions_exclude_neighbouring_pointers_in_each_element() {
+    use atlas_app::pointer_access::{Access, Direction};
+
+    let dir = std::env::temp_dir().join(format!("atlas-instance-pointers-{}", std::process::id()));
+    let _s = Scratch(dir.clone());
+    let mut measured = placed(&dir);
+    let (total, avail) = caches(&measured);
+    // A third copy of the second cache's synthetic cross-references permits array expansion.
+    let extra: Vec<_> = measured["globals"]["addresses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|a| {
+            let at = atlas_choices::names::parse_address(a["address"].as_str()?)?;
+            (avail..avail + SIZE).contains(&at).then(|| {
+                let mut a = a.clone();
+                a["address"] = format!("{:#x}", at + SIZE).into();
+                a
+            })
+        })
+        .collect();
+    measured["globals"]["addresses"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|a| {
+            atlas_choices::names::parse_address(a["address"].as_str().unwrap()).unwrap()
+                < avail + SIZE
+        });
+    measured["globals"]["addresses"]
+        .as_array_mut()
+        .unwrap()
+        .extend(extra);
+    let mut wb = workbench(&dir, &measured);
+    let shown = wb
+        .shown("libSceInstances", &nid("sceInstancesInit"))
+        .unwrap();
+    named(
+        &mut wb,
+        &shown,
+        Target::Global {
+            at: total,
+            size: SIZE,
+        },
+        "MibCache",
+    );
+    for (offset, size, name) in [(0, 8, "name"), (8, 4, "count"), (0xc, 44, "mib")] {
+        named(
+            &mut wb,
+            &shown,
+            Target::GlobalField {
+                at: total,
+                offset,
+                size,
+                part: Part::Name,
+            },
+            name,
+        );
+    }
+    let propose = |pointers: &[Access]| {
+        wb.session
+            .instance_proposals(&measured, avail, pointers, IMAGE)
+            .into_iter()
+            .filter_map(|p| match p.takes {
+                Takes::Instance { at, count, .. } if at == avail => Some(count),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(vec![2], propose(&[]), "control: both in-place elements fit");
+    let pointer = |global| Access {
+        global,
+        loaded_at: 0x2000,
+        function: 0x2000,
+        at: 0x2007,
+        offset: 0x18,
+        width: 8,
+        direction: Direction::Read,
+    };
+    assert!(
+        propose(&[pointer(avail + 8)]).is_empty(),
+        "a neighbouring pointer cannot become a field"
+    );
+    assert_eq!(
+        vec![1],
+        propose(&[pointer(avail + SIZE + 8)]),
+        "array expansion stops before the pointer"
+    );
+    assert_eq!(
+        vec![2],
+        propose(&[pointer(avail + 2 * SIZE)]),
+        "control: a pointer past the array does not exclude it"
+    );
+}

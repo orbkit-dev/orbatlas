@@ -542,3 +542,176 @@ fn a_field_read_through_a_pointer_is_named_from_the_menu() {
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
     assert!(!open(&h), "the panel closed");
 }
+
+/// ATL-92: pointer evidence arrives through atlas-api over atlas-fake. Removing it restores
+/// the in-place control's range proposal; the UI has no instruction reader of its own.
+#[test]
+fn a_loaded_pointer_shows_its_offsets_and_instruction_sites() {
+    loaded_pointer(false);
+}
+
+#[test]
+fn an_exported_pointer_offers_take_with_its_evidence() {
+    loaded_pointer(true);
+}
+
+fn loaded_pointer(exported: bool) {
+    // Only accessibility labels and fields are checked here, so no renderer is needed.
+    let build = |fake| {
+        let mut app = AtlasUi::new(Box::new(fake));
+        app.sel.function = Some(state_set());
+        let mut h = Harness::builder()
+            .with_size(support::SIZE)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(2);
+        h
+    };
+    let mut recording = Fake::tiny().recording().clone();
+    let (_, proposal) = recording
+        .code_views
+        .globals
+        .iter_mut()
+        .find(|(t, p)| t.function == state_set() && p.as_ref().is_ok_and(|p| p.address == 0x10030))
+        .unwrap();
+    let p = proposal.as_mut().unwrap();
+    if exported {
+        p.object = Some(atlas_api::DataObject {
+            nid: "synthetic-object".into(),
+            imported: false,
+            imported_from: None,
+            size: Some(8),
+            name: STATE.into(),
+            ty: None,
+            person: false,
+            from: "synthetic export".into(),
+            reading_at: p.address,
+            header: None,
+        });
+    }
+    p.start = p.address;
+    p.size = 8;
+    p.width = Some(8);
+    p.offset = 0;
+    p.candidate = None;
+    p.pointer = vec![atlas_api::GlobalPointerAccess {
+        loaded_at: 0x2000,
+        function: 0x2000,
+        at: 0x2007,
+        offset: 0x18,
+        width: 4,
+        kind: atlas_api::TouchKind::Read,
+    }];
+    let mut take = support::pointer::variable_edit(
+        Some("struct ObservedState *"),
+        Some(atlas_api::NewStructure {
+            name: "ObservedState".into(),
+            size: None,
+            observed: true,
+        }),
+    );
+    if let atlas_api::Edit::GlobalVariable { size, source, .. } = &mut take {
+        *size = 8;
+        *source = p.source.as_ref().unwrap().pick.clone();
+    }
+    if exported {
+        let atlas_api::Edit::GlobalVariable {
+            function,
+            name,
+            ty,
+            source,
+            structure,
+            ..
+        } = take
+        else {
+            unreachable!()
+        };
+        take = atlas_api::Edit::Object {
+            function,
+            nid: "synthetic-object".into(),
+            library: None,
+            name,
+            ty,
+            source,
+            structure,
+        };
+    }
+    recording
+        .commands
+        .push((take, Ok("observed pointer taken (synthetic)".into())));
+    let control = recording.clone();
+    let mut h = build(Fake::new(recording));
+
+    name_it(&mut h, STATE);
+    assert!(label_containing(&h, "A pointer to a structure"));
+    assert!(label_containing(
+        &h,
+        "+0x18, 4 bytes: read at 0x2007 in fn_2000"
+    ));
+    assert!(label_containing(&h, "after the load at 0x2000"));
+    assert!(!label_containing(
+        &h,
+        "the accesses around it look like one structure"
+    ));
+    assert!(field_drawn(&h, "type"));
+    type_into(&mut h, "name", typed::VARIABLE);
+    type_into(&mut h, "type", "struct ObservedState *");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Take pointer proposal");
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0);
+    assert!(!open(&h));
+    let table = h
+        .state()
+        .atlas
+        .image_structure(
+            h.state().atlas.revision(),
+            &atlas_api::StructureAt {
+                function: state_set(),
+                name: "ObservedState".into(),
+            },
+        )
+        .unwrap();
+    assert!(table.size_unknown);
+    assert!(table
+        .rows
+        .iter()
+        .any(|r| r.offset == 0x18 && r.size == 4 && r.name.as_deref() == Some("field_0x18")));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    assert!(h
+        .state()
+        .atlas
+        .image_structure(h.state().atlas.revision(), &table.at)
+        .is_err());
+    for (offset, why) in [(0x1a, "overlapping accesses"), (-8, "a negative offset")] {
+        let mut r = control.clone();
+        let p = r
+            .code_views
+            .globals
+            .iter_mut()
+            .find_map(|(_, p)| {
+                p.as_mut()
+                    .ok()
+                    .filter(|p| p.address == 0x10030 && !p.pointer.is_empty())
+            })
+            .unwrap();
+        let mut extra = p.pointer[0].clone();
+        extra.offset = offset;
+        p.pointer.push(extra);
+        let mut h = build(Fake::new(r));
+        name_it(&mut h, STATE);
+        type_into(&mut h, "type", "struct ObservedState *");
+        assert!(label_containing(&h, why));
+        assert!(!label_containing(&h, "Take pointer proposal"));
+        assert!(field_drawn(&h, "type"), "manual typing remains");
+        assert!(label_containing(&h, "after the load at 0x2000"));
+    }
+    // Control: the unmodified recording describes an object accessed in place.
+
+    let mut h = build(Fake::tiny());
+    name_it(&mut h, STATE);
+    assert!(!label_containing(&h, "A pointer to a structure"));
+    assert!(label_containing(
+        &h,
+        "the accesses around it look like one structure"
+    ));
+}

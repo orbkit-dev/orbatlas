@@ -925,7 +925,8 @@ pub enum Edit {
     /// of a structure there made one value (its structure kept). An empty name takes away whatever
     /// global is named at `at`, its bytes unnamed again. With `structure` (owner, 2026-10-16), the
     /// structure it points to is made in the same edit, a structure of the image with no instance
-    /// and no field, and the variable typed a pointer to it (`struct <name> *`).
+    /// and the variable typed a pointer to it (`struct <name> *`). With `observed`, its first
+    /// fields come from accesses through that global's loaded value (ATL-92).
     GlobalVariable {
         function: FunctionId,
         at: u64,
@@ -946,6 +947,9 @@ pub enum Edit {
         library: Option<String>,
         name: String,
         ty: Option<String>,
+        /// A pointed-to structure made with the object in one edit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        structure: Option<NewStructure>,
         source: Source,
     },
     /// An instance at `at` of the structure `structure` of the image's annotations/, `count` of

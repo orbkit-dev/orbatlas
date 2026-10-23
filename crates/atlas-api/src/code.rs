@@ -253,6 +253,47 @@ pub struct GlobalProposal {
     /// (ATL-40).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub structures: Vec<StructureType>,
+    /// Instructions accessing the global's loaded value, read from the image at runtime.
+    /// Offsets and widths are access spans, not a choice of field boundaries (ATL-92).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointer: Vec<GlobalPointerAccess>,
+}
+
+/// One access through a global, with the load it follows. Addresses belong to the image.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GlobalPointerAccess {
+    pub loaded_at: u64,
+    pub function: u64,
+    pub at: u64,
+    pub offset: i64,
+    pub width: u64,
+    pub kind: crate::TouchKind,
+}
+
+/// The widest access at each offset, when ordinary non-overlapping fields can represent them.
+pub fn pointer_fields(accesses: &[GlobalPointerAccess]) -> Result<Vec<(u64, u64)>, &'static str> {
+    let mut fields = std::collections::BTreeMap::<u64, u64>::new();
+    for a in accesses {
+        let offset =
+            u64::try_from(a.offset).map_err(|_| "a negative offset needs manual typing")?;
+        fields
+            .entry(offset)
+            .and_modify(|w| *w = (*w).max(a.width))
+            .or_insert(a.width);
+    }
+    let mut end = 0;
+    for (&offset, &width) in &fields {
+        if offset < end {
+            return Err("overlapping accesses need manual typing");
+        }
+        end = offset
+            .checked_add(width)
+            .ok_or("an access span is too large")?;
+    }
+    if fields.is_empty() {
+        return Err("no accesses through a loaded pointer");
+    }
+    Ok(fields.into_iter().collect())
 }
 
 /// An instance of a structure laid over the image's data (ATL-40): its own name, its first byte,
@@ -626,4 +667,40 @@ pub struct PointerAccess {
     pub at: u64,
     pub width: u64,
     pub kind: crate::TouchKind,
+}
+
+#[cfg(test)]
+mod pointer_field_tests {
+    use super::*;
+
+    /// Removing a wide access narrows the field; adding a conflicting or negative access
+    /// prevents automatic creation while leaving the evidence intact.
+    #[test]
+    fn widest_accesses_form_fields_only_when_the_spans_fit() {
+        let access = |offset, width| GlobalPointerAccess {
+            loaded_at: 0x1000,
+            function: 0x1000,
+            at: 0x1007,
+            offset,
+            width,
+            kind: crate::TouchKind::Read,
+        };
+        let mut evidence = vec![access(0x18, 4), access(0x18, 8), access(0x28, 1)];
+        assert_eq!(Ok(vec![(0x18, 8), (0x28, 1)]), pointer_fields(&evidence));
+        evidence.remove(1);
+        assert_eq!(Ok(vec![(0x18, 4), (0x28, 1)]), pointer_fields(&evidence));
+        evidence.push(access(0x1a, 8));
+        assert_eq!(
+            Err("overlapping accesses need manual typing"),
+            pointer_fields(&evidence)
+        );
+        assert_eq!(3, evidence.len());
+        evidence.pop();
+        evidence.push(access(-8, 4));
+        assert_eq!(
+            Err("a negative offset needs manual typing"),
+            pointer_fields(&evidence)
+        );
+        assert!(pointer_fields(&[]).is_err());
+    }
 }

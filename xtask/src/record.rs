@@ -1499,6 +1499,7 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
                 ty: Some(format!("struct {} *", typed::POINTEE)),
                 source: source.clone(),
                 structure: Some(atlas_api::NewStructure {
+                    observed: false,
                     name: typed::POINTEE.into(),
                     size: None,
                 }),
@@ -2208,6 +2209,7 @@ fn annotation_commands(
                 library: o.imported_from.clone(),
                 name: typed::OBJECT.into(),
                 ty,
+                structure: None,
                 source: source.clone(),
             });
         }

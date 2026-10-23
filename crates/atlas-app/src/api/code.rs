@@ -544,6 +544,7 @@ pub fn take_edit(
             library: library.clone(),
             name,
             ty: ty.clone(),
+            structure: None,
             source,
         },
         Takes::Structure { at, size } => Edit::Global {
@@ -676,6 +677,22 @@ pub fn global(
     source: Option<SourceLine>,
 ) -> GlobalProposal {
     GlobalProposal {
+        pointer: g
+            .pointer
+            .iter()
+            .map(|a| atlas_api::GlobalPointerAccess {
+                loaded_at: a.loaded_at,
+                function: a.function,
+                at: a.at,
+                offset: a.offset,
+                width: a.width,
+                kind: match a.direction {
+                    crate::pointer_access::Direction::Read => atlas_api::TouchKind::Read,
+                    crate::pointer_access::Direction::Write => atlas_api::TouchKind::Write,
+                    crate::pointer_access::Direction::ReadWrite => atlas_api::TouchKind::ReadWrite,
+                },
+            })
+            .collect(),
         names: g
             .names
             .iter()

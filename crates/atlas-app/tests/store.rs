@@ -1214,7 +1214,7 @@ fn libkernels_canary_reads_stack_chk_guard() {
     pick.insert("kind".into(), "reading".into());
     pick.insert("image".into(), "libkernel.sprx".into());
     pick.insert("at".into(), "0x61410".into());
-    wb.name_object(&at, ("f7uOxY9mM1U", None), "atlas_guard", None, &pick)
+    wb.name_object(&at, ("f7uOxY9mM1U", None), "atlas_guard", None, None, &pick)
         .expect("named");
     let (global, said) = guard(&wb, "atlas_guard").expect("the person's name");
     assert_eq!(Some(0x61410), global);
@@ -1488,7 +1488,7 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
     pick.insert("kind".into(), "reading".into());
     pick.insert("image".into(), "libkernel.sprx".into());
     pick.insert("at".into(), "0x61410".into());
-    wb.name_object(&at, ("f7uOxY9mM1U", None), "atlas_guard", None, &pick)
+    wb.name_object(&at, ("f7uOxY9mM1U", None), "atlas_guard", None, None, &pick)
         .expect("named");
     let renamed = wb.decompile(&at).expect("the C");
     assert!(renamed

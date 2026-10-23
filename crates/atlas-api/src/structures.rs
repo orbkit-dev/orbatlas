@@ -85,9 +85,13 @@ pub struct ImageStructureRow {
 }
 
 /// A structure made with the global that points to it, in one edit (owner, 2026-10-16): a
-/// structure of the image with no instance and no field, its size given or not yet known.
+/// structure of the image with no instance, its size given or not yet known. ATL-92's observed
+/// proposal creates its first fields from the instruction accesses and leaves its size unknown.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct NewStructure {
+    /// Create the fields observed through this global's loaded pointer (ATL-92).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observed: bool,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,

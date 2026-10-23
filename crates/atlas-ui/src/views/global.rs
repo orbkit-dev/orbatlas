@@ -401,6 +401,36 @@ impl GlobalDialog {
             })
             .collect();
         let count_note = "more than 1 makes an array";
+        let pointer_lines: Vec<String> = p
+            .pointer
+            .iter()
+            .map(|a| {
+                let direction = match a.kind {
+                    atlas_api::TouchKind::Read => "read",
+                    atlas_api::TouchKind::Write => "write",
+                    atlas_api::TouchKind::ReadWrite => "read/write",
+                    _ => "access",
+                };
+                format!(
+                    "{:+#x}, {} bytes: {direction} at {:#x} in fn_{:x}, \
+                     after the load at {:#x}",
+                    a.offset, a.width, a.at, a.function, a.loaded_at
+                )
+            })
+            .collect();
+        let observed = atlas_api::pointer_fields(&p.pointer);
+        if !pointer_lines.is_empty() {
+            parts.push(PanelPart::Proposal {
+                name: "A pointer to a structure",
+                why: "the code accesses the loaded value; neighbouring globals stay separate",
+            });
+            for line in &pointer_lines {
+                parts.push(PanelPart::Text(line));
+            }
+            if let Err(why) = &observed {
+                parts.push(PanelPart::Text(why));
+            }
+        }
         // ATL-29: what the code does with it proposes, whatever it is: each taken in one edit.
         if let Some(n) = p.names.first() {
             parts.push(PanelPart::Proposal {
@@ -433,8 +463,11 @@ impl GlobalDialog {
                     });
                 }
                 // A pointer's 8 bytes: a structure it points to, picked or made.
-                if p.object.is_none() && width == 8 {
-                    parts.extend(self.pointer.parts(&pointer_words));
+                if width == 8 && !p.object.as_ref().is_some_and(|o| o.imported) {
+                    parts.extend(
+                        self.pointer
+                            .parts_observed(&pointer_words, observed.is_ok()),
+                    );
                     if let Some(r) = &self.pointer.refused {
                         parts.push(PanelPart::Refused(r));
                     }
@@ -627,7 +660,8 @@ impl GlobalDialog {
                     self.pointer.refused = Some("name the variable first".into());
                     return Outcome::Open;
                 }
-                Asked::Make(s) => {
+                Asked::Make(mut s) => {
+                    s.observed = observed.is_ok();
                     self.making = Some(s);
                     let out = self.apply(atlas);
                     self.making = None;
@@ -827,6 +861,7 @@ impl GlobalDialog {
                     library: o.imported_from.clone(),
                     name: name.into(),
                     ty: Some(ty.to_string()).filter(|t| !t.is_empty()),
+                    structure: self.making.clone(),
                     source,
                 },
             )),

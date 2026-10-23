@@ -355,9 +355,17 @@ impl Workbench {
             .or_else(|| p.field.clone())
             .or_else(|| p.scalar.as_ref().map(|(n, _)| n.clone()));
         // ATL-40: an instance of a structure the file has, where the accesses fit it.
-        let instances = if p.object.is_none() && p.structure.is_none() && p.scalar.is_none() {
-            self.session
-                .instance_proposals(measured, address, &image_name)
+        let instances = if p.object.is_none()
+            && p.structure.is_none()
+            && p.scalar.is_none()
+            && p.pointer.is_empty()
+        {
+            code.pointer_accesses(&self.session)
+                .map(|pointers| {
+                    self.session
+                        .instance_proposals(measured, address, &pointers, &image_name)
+                })
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -443,9 +451,12 @@ impl Workbench {
                 );
             }
             // Contiguous cells written in one pattern: an array.
-            if let (Some((name, function, width)), None, None) =
-                (pattern(&writes), &p.object, &p.structure)
-            {
+            if let (Some((name, function, width)), None, None, true) = (
+                pattern(&writes),
+                &p.object,
+                &p.structure,
+                p.pointer.is_empty(),
+            ) {
                 let same = |cell: u64, effects: &mut BTreeMap<u64, Option<Effects>>| {
                     pattern(&cell_writes(image, naming, effects, &accesses, cell))
                         == Some((name.clone(), function, width))

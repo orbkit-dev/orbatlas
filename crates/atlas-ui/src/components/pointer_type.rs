@@ -79,6 +79,10 @@ impl PointerType {
 
     /// Its parts, drawn under the type field.
     pub fn parts<'a>(&self, w: &'a Words) -> Vec<PanelPart<'a>> {
+        self.parts_observed(w, false)
+    }
+
+    pub fn parts_observed<'a>(&self, w: &'a Words, observed: bool) -> Vec<PanelPart<'a>> {
         let mut out = vec![PanelPart::Picks {
             key: PICKS,
             options: w.options.iter().map(String::as_str).collect(),
@@ -95,8 +99,8 @@ impl PointerType {
                         .width(72.0)
                         .note("bytes, or empty: not known until its fields say"),
                 ],
-                text: MADE_WITH,
-                button: MAKE_IT,
+                text: if observed { "Made in one edit with the variable and the widest observed field at each offset. Leave size empty: the object's size is unknown." } else { MADE_WITH },
+                button: if observed { "Take pointer proposal" } else { MAKE_IT },
             });
         }
         out
@@ -154,7 +158,11 @@ impl PointerType {
                     },
                 };
                 *ty = format!("struct {name} *");
-                Asked::Make(NewStructure { name, size })
+                Asked::Make(NewStructure {
+                    name,
+                    size,
+                    observed: false,
+                })
             }
             _ => Asked::Not,
         }
@@ -204,6 +212,7 @@ mod tests {
         match c.act(&PanelAction::Link(MAKE.into()), &mut ty, &structures) {
             Asked::Make(n) => assert_eq!(
                 NewStructure {
+                    observed: false,
                     name: "TinyHandle".into(),
                     size: None
                 },

@@ -195,6 +195,7 @@ pub(crate) enum Req {
         object: (String, Option<String>),
         name: String,
         ty: Option<String>,
+        structure: Option<atlas_api::NewStructure>,
         source: Source,
     },
     /// An instance of a structure of the image's annotations/ placed at `at` (ATL-40).
@@ -1146,6 +1147,7 @@ impl App {
                 library,
                 name,
                 ty,
+                structure,
                 source,
             } => vec![Req::Object {
                 lib: function.library.clone(),
@@ -1153,6 +1155,7 @@ impl App {
                 object: (nid.clone(), library.clone()),
                 name: name.clone(),
                 ty: ty.clone(),
+                structure: structure.clone(),
                 source: source.clone(),
             }],
             Edit::MergeRanges {

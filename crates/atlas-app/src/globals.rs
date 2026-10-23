@@ -68,6 +68,9 @@ pub struct Proposal {
     /// the code is read ([`crate::workbench::Workbench::global_names`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<crate::workbench::global_names::NameProposal>,
+    /// Instructions accessing the loaded value, read at runtime (ATL-92), not measured/.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pointer: Vec<crate::pointer_access::Access>,
 }
 
 /// An instance of a structure a person laid over the data (ATL-40).
@@ -622,6 +625,7 @@ impl Session {
                 .map(|g| (g.name, g.ty)),
             object: None,
             names: Vec::new(),
+            pointer: Vec::new(),
         })
     }
 
@@ -675,6 +679,7 @@ impl Session {
             scalar: None,
             object: Some(object),
             names: Vec::new(),
+            pointer: Vec::new(),
         })
     }
 
@@ -875,6 +880,7 @@ impl Session {
         &self,
         measured: &Value,
         address: u64,
+        pointers: &[crate::pointer_access::Access],
         image: &str,
     ) -> Vec<crate::workbench::global_names::NameProposal> {
         use crate::workbench::global_names::{snake, NameProposal, Takes};
@@ -918,6 +924,12 @@ impl Session {
                 }
             }
             let fits = |start: u64| -> Option<(Vec<Access>, Vec<String>)> {
+                if pointers
+                    .iter()
+                    .any(|p| start < p.global.saturating_add(8) && p.global < start + s.size)
+                {
+                    return None;
+                }
                 if a.globals
                     .iter()
                     .any(|g| start < g.at + g.size && g.at < start + s.size)

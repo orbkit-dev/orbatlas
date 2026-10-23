@@ -86,6 +86,7 @@ pub fn made() -> Edit {
         ty: Some(format!("struct {} *", typed::POINTEE)),
         source,
         structure: Some(NewStructure {
+            observed: false,
             name: typed::POINTEE.into(),
             size: None,
         }),

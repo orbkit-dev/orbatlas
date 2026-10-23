@@ -320,6 +320,7 @@ fn the_structure_a_global_points_to_is_made_with_it_and_given_fields() {
     let mut make = variable(VARIABLE, None);
     if let Edit::GlobalVariable { structure, .. } = &mut make {
         *structure = Some(atlas_api::NewStructure {
+            observed: false,
             name: MADE.into(),
             size: None,
         });

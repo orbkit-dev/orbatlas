@@ -186,15 +186,37 @@ fn seeds_must_load_the_named_global_and_indexed_addresses_are_not_fields() {
 /// here, with instruction bodies chosen here. Changing mov to lea is the in-place control.
 #[test]
 fn a_synthetic_image_joins_global_cross_references_to_two_functions() {
+    synthetic_pointer(false);
+}
+
+#[test]
+fn an_exported_pointer_keeps_evidence_and_takes_fields_by_nid() {
+    synthetic_pointer(true);
+}
+
+fn synthetic_pointer(exported: bool) {
     use atlas_app::{code::Code, NamesPath, Session};
     use atlas_image::{callsites, image::Image};
     use serde_json::json;
 
-    let dir = std::env::temp_dir().join(format!("atlas-pointer-image-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "atlas-pointer-image-{}-{exported}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
-    let module = atlas_testkit::sce::build(
+    let module = atlas_testkit::sce::build_exporting(
         &dir.join("build"),
-        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &[
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+            "-DTINY_CANARY",
+            "-DTINY_CLOCK_GETTIME",
+        ],
+        if exported {
+            &["__stack_chk_guard"]
+        } else {
+            &[]
+        },
     )
     .unwrap();
     let raw = std::fs::read(module).unwrap();
@@ -208,14 +230,24 @@ fn a_synthetic_image_joins_global_cross_references_to_two_functions() {
         .collect();
     assert_eq!(2, bounds.len());
 
-    let global = image
-        .module()
-        .segments
-        .iter()
-        .find(|s| s.writable && s.memsz >= 32)
-        .unwrap()
-        .vaddr
-        + 16;
+    let global = if exported {
+        atlas_image::sce::SceImage::parse(&raw)
+            .unwrap()
+            .exports
+            .iter()
+            .find(|e| e.nid == atlas_shared::nid("__stack_chk_guard"))
+            .unwrap()
+            .address
+    } else {
+        image
+            .module()
+            .segments
+            .iter()
+            .find(|s| s.writable && s.memsz >= 32)
+            .unwrap()
+            .vaddr
+            + 16
+    };
     let mut raw = raw.clone();
     let mut refs = Vec::new();
     for (i, &(start, end)) in bounds.iter().enumerate() {
@@ -286,7 +318,7 @@ fn a_synthetic_image_joins_global_cross_references_to_two_functions() {
         atlas_app::settings::Settings::located().unwrap(),
     );
     inputs.pinned_pages = false;
-    let app = atlas_app::api::App::open(inputs, None, "libSceTiny", "synthetic").unwrap();
+    let mut app = atlas_app::api::App::open(inputs, None, "libSceTiny", "synthetic").unwrap();
     let target = PointerTarget {
         library: "libSceTiny".into(),
         global,
@@ -316,6 +348,18 @@ fn a_synthetic_image_joins_global_cross_references_to_two_functions() {
         line,
         token,
     };
+    let proposal = app.global_proposal(app.revision(), &token).unwrap();
+    assert_eq!(2, proposal.pointer.len());
+    assert!(proposal.candidate.is_none());
+    assert_eq!(
+        (bounds[0].0, bounds[0].0 + 7, 0x18, 4),
+        (
+            proposal.pointer[0].loaded_at,
+            proposal.pointer[0].at,
+            proposal.pointer[0].offset,
+            proposal.pointer[0].width,
+        )
+    );
     let targets = app
         .pointer_targets(app.revision(), View::C, &token)
         .unwrap();
@@ -339,6 +383,194 @@ fn a_synthetic_image_joins_global_cross_references_to_two_functions() {
         app.pointer_accesses(atlas_api::Revision(app.revision().0 + 1), &target),
         Err(Refusal::Stale { .. })
     ));
+    // ATL-92: one take creates the variable and widest observed field, one Undo removes both.
+    let before = app.revision();
+    let edit = atlas_api::Edit::GlobalVariable {
+        function: c.function.clone(),
+        at: global,
+        size: 8,
+        name: "test_global".into(),
+        ty: None,
+        source: atlas_api::Source::Reading {
+            corpus: None,
+            image: "libSceTiny.sprx".into(),
+            at: format!("{global:#x}"),
+        },
+        structure: Some(atlas_api::NewStructure {
+            name: "ObservedState".into(),
+            size: None,
+            observed: true,
+        }),
+    };
+    let edit = if exported {
+        let atlas_api::Edit::GlobalVariable {
+            function,
+            name,
+            ty,
+            source,
+            structure,
+            ..
+        } = edit
+        else {
+            unreachable!()
+        };
+        assert!(proposal.object.is_some());
+        atlas_api::Edit::Object {
+            function,
+            nid: atlas_shared::nid("__stack_chk_guard"),
+            library: None,
+            name,
+            ty,
+            source,
+            structure,
+        }
+    } else {
+        edit
+    };
+    app.command(atlas_api::Command {
+        against: before,
+        edit: edit.clone(),
+    })
+    .unwrap();
+    assert_eq!(before.0 + 1, app.revision().0);
+    let table = app
+        .image_structure(
+            app.revision(),
+            &atlas_api::StructureAt {
+                function: c.function.clone(),
+                name: "ObservedState".into(),
+            },
+        )
+        .unwrap();
+    assert!(table.size_unknown);
+    let fields: Vec<_> = table
+        .rows
+        .iter()
+        .filter(|r| !r.is_gap())
+        .map(|r| (r.offset, r.size, r.name.as_deref()))
+        .collect();
+    assert_eq!(vec![(0x18, 8, Some("field_0x18"))], fields);
+    let text = |app: &atlas_app::api::App| {
+        app.function_c(app.revision(), &c.function)
+            .unwrap()
+            .lines
+            .iter()
+            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(
+        text(&app).contains("test_global->field_0x18"),
+        "{}",
+        text(&app)
+    );
+    app.command(atlas_api::Command {
+        against: app.revision(),
+        edit: atlas_api::Edit::Undo,
+    })
+    .unwrap();
+    assert!(app.image_structure(app.revision(), &table.at).is_err());
+    assert!(
+        !text(&app).contains("test_global->field_0x18"),
+        "control: Undo restores C"
+    );
+    let mut manual = edit.clone();
+    if let atlas_api::Edit::GlobalVariable {
+        structure: Some(s), ..
+    }
+    | atlas_api::Edit::Object {
+        structure: Some(s), ..
+    } = &mut manual
+    {
+        s.observed = false;
+    }
+    app.command(atlas_api::Command {
+        against: app.revision(),
+        edit: manual,
+    })
+    .unwrap();
+    let manual = app.image_structure(app.revision(), &table.at).unwrap();
+    assert!(
+        manual.rows.is_empty(),
+        "control: no observed fields without taking the proposal"
+    );
+    assert!(!text(&app).contains("test_global->field_0x18"));
+    app.command(atlas_api::Command {
+        against: app.revision(),
+        edit: atlas_api::Edit::Undo,
+    })
+    .unwrap();
+    let mut sized = edit.clone();
+    if let atlas_api::Edit::GlobalVariable {
+        structure: Some(s), ..
+    }
+    | atlas_api::Edit::Object {
+        structure: Some(s), ..
+    } = &mut sized
+    {
+        s.size = Some(0x20);
+    }
+    let before = app.revision();
+    assert!(app
+        .command(atlas_api::Command {
+            against: before,
+            edit: sized
+        })
+        .is_err());
+    assert_eq!(
+        before,
+        app.revision(),
+        "a measured extent is no object size"
+    );
+    // Conflicting spans are refused even when a caller bypasses the UI.
+    for displacement in [0xf8, 0x1a] {
+        let mut conflicting = raw.clone();
+        conflicting[file_offset(&raw, bounds[0].0) + 9] = displacement;
+        std::fs::write(&placed, &conflicting).unwrap();
+        let mut measured = session.measured().clone();
+        measured["image"]["sha256"] = atlas_testkit::sha256(&conflicting).into();
+        atlas_format::layout::write(
+            &dir.join("measured/ps4/libSceTiny"),
+            &measured,
+            atlas_format::layout::Family::Library,
+            &|kind| {
+                atlas_measure::digests::kind_digest(atlas_format::layout::Family::Library, kind)
+            },
+            None,
+        )
+        .unwrap();
+        let mut inputs = atlas_app::launch::Inputs::new(
+            &dir,
+            &dir,
+            atlas_app::settings::Settings::located().unwrap(),
+        );
+        inputs.pinned_pages = false;
+        let mut conflict =
+            atlas_app::api::App::open(inputs, None, "libSceTiny", "synthetic").unwrap();
+        let before = conflict.revision();
+        let refused = conflict
+            .command(atlas_api::Command {
+                against: before,
+                edit: edit.clone(),
+            })
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains(if displacement == 0xf8 {
+                "negative offset"
+            } else {
+                "overlapping accesses"
+            }),
+            "{refused}"
+        );
+        assert_eq!(before, conflict.revision());
+        assert!(
+            conflict
+                .image_structure(conflict.revision(), &table.at)
+                .is_err(),
+            "nothing partially created"
+        );
+    }
+    std::fs::write(&placed, &raw).unwrap();
     // Removing every seed removes the answer, including from a fresh runtime reader.
     let mut no_refs = session.measured().clone();
     no_refs["globals"]["addresses"] = json!([]);
@@ -422,4 +654,123 @@ fn conditional_moves_keep_the_old_origin_and_copy_the_selected_origin() {
     // Control: removing the conditional copy keeps only the original destination.
     code[16..20].fill(0x90);
     assert_eq!(vec![(GLOBAL, START + 20, 0x18)], origins(&code));
+}
+
+/// ATL-92: adjacent cells loaded and dereferenced are separate pointers. Changing both loads
+/// to lea makes the very same image an in-place structure control, measured afresh each time.
+#[test]
+fn pointer_proposals_separate_neighbours_and_keep_in_place_accesses() {
+    use atlas_app::{code::Code, NamesPath, Session};
+    use atlas_image::{callsites, image::Image};
+
+    let dir = std::env::temp_dir().join(format!("atlas-pointer-proposal-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let module = atlas_testkit::sce::build(
+        &dir.join("build"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+    )
+    .unwrap();
+    let mut raw = std::fs::read(module).unwrap();
+    let image = Image::read(raw.clone()).unwrap();
+    let (start, end) = callsites::Image::parse(&raw)
+        .unwrap()
+        .functions()
+        .into_iter()
+        .find(|(start, end)| end - start >= 32 && image.exports().contains_key(start))
+        .unwrap();
+    let global = image
+        .module()
+        .segments
+        .iter()
+        .find(|s| s.writable && s.memsz >= 32)
+        .unwrap()
+        .vaddr;
+    let file = file_offset(&raw, start);
+    let body = &mut raw[file..file + (end - start) as usize];
+    body.fill(0x90);
+    for (i, offset) in [0x10, 0x08].into_iter().enumerate() {
+        let at = start + (i * 12) as u64;
+        let cell = global + (i * 8) as u64;
+        let b = &mut body[i * 12..][..12];
+        // mov rax,[rip+cell]; mov ecx,[rax+offset]; mov [rdi],ecx
+        b[..3].copy_from_slice(&[0x48, 0x8b, 0x05]);
+        b[3..7].copy_from_slice(
+            &i32::try_from(cell as i64 - (at + 7) as i64)
+                .unwrap()
+                .to_le_bytes(),
+        );
+        b[7..].copy_from_slice(&[0x8b, 0x48, offset, 0x89, 0x0f]);
+    }
+    body[24] = 0xc3;
+    let placed = dir.join("ps4/firmware/1.00/system/common/lib/libSceTiny.sprx");
+    std::fs::create_dir_all(placed.parent().unwrap()).unwrap();
+    let propose = |raw: &[u8]| {
+        std::fs::write(&placed, raw).unwrap();
+        let measured = atlas_measure::ingest::ingest(
+            &placed,
+            &atlas_measure::ingest::Options {
+                library: "libSceTiny".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let session = Session::from_parts(
+            NamesPath::new(dir.join("names/libSceTiny.yaml")).unwrap(),
+            measured,
+            None,
+        )
+        .unwrap();
+        let code = Code::open(&dir, session.measured());
+        let baseline = session.global_proposal(global).unwrap();
+        let first = code.global_proposal(&session, global).unwrap();
+        let second = code.global_proposal(&session, global + 8).unwrap();
+        (baseline, first, second)
+    };
+    let (baseline, first, second) = propose(&raw);
+    assert!(
+        baseline.candidate.is_some(),
+        "the old range would join them"
+    );
+    for (i, p) in [&first, &second].into_iter().enumerate() {
+        let cell = global + (i * 8) as u64;
+        assert_eq!((cell, 8, 0), (p.start, p.size, p.offset));
+        assert!(p.candidate.is_none());
+        assert!(p.from.contains("pointer to a structure"));
+        assert_eq!(1, p.pointer.len());
+        let a = &p.pointer[0];
+        assert_eq!(
+            (
+                cell,
+                start + (i * 12) as u64,
+                start,
+                start + (i * 12 + 7) as u64
+            ),
+            (a.global, a.loaded_at, a.function, a.at)
+        );
+        assert_eq!(
+            ([0x10, 0x08][i], 4, Direction::Read),
+            (a.offset, a.width, a.direction)
+        );
+        assert!(p.accesses.iter().all(|a| a.address == cell));
+    }
+    // One in-place global beside a pointer: the pointer does not become its field.
+    raw[file + 1] = 0x8d;
+    let (_, first, second) = propose(&raw);
+    assert!(first.pointer.is_empty());
+    assert!(first.candidate.is_none());
+    assert_eq!(global, first.start);
+    assert!(first.start + first.size <= global + 8);
+    assert_eq!(1, second.pointer.len());
+    // Both in place: accesses to their own bytes still propose the measured structure range.
+    raw[file + 13] = 0x8d;
+    let (baseline, first, second) = propose(&raw);
+    assert!(first.pointer.is_empty() && second.pointer.is_empty());
+    assert_eq!(baseline.candidate, first.candidate);
+    assert!(first.candidate.is_some());
+    assert!(first.accesses.iter().any(|a| a.address == global + 0x10));
+    assert!(first
+        .accesses
+        .iter()
+        .any(|a| a.address == global + 0x10 && a.at == start + 19));
+    std::fs::remove_dir_all(dir).unwrap();
 }

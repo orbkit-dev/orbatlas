@@ -44,6 +44,19 @@ and its size, and the C shows `pthread_once(&dmem_init_once,dmem_init)`.
 
 ## What is it?
 
+When the instructions load a global's value and access memory through it, the panel proposes
+**A pointer to a structure** and starts at **A variable of its own**. It lists every constant
+offset found through that value, its width, read/write direction, instruction and function
+addresses, and the load it follows. These are access spans, not established field boundaries
+or a complete object size. Adjacent globals loaded and dereferenced are separate pointers;
+the proposed in-place range excludes them. An address taken with `lea` and accessed in place
+keeps its in-place range proposal. A structure or variable you already named is kept.
+
+Name the variable and type a pointer to a new structure, leave its size empty, then choose
+**Take pointer proposal** to create the observed fields in one edit. Undo removes both.
+Overlapping spans or negative offsets keep their evidence and say why automatic creation is
+unavailable; you can still type a type and name fields manually as described below.
+
 The panel first asks what the datum is:
 
 - **A variable of its own**: a name and a type, at its own size, written in one edit. A global
@@ -141,3 +154,11 @@ The walk follows register copies and direct branches within each function. A reg
 loses its pointer, and a call loses volatile registers. Indexed/computed addresses, pointers
 spilled to the stack and indirect jumps are not followed; these limits are also said in the list.
 The result describes instruction sites, not which paths execute at runtime.
+
+For a loaded pointer, name the variable and type a pointer to a new structure (for example,
+`struct Context *`). Leave the structure's size empty and choose **Take pointer proposal**.
+This makes the variable and the structure's first fields in one edit; Undo removes both.
+Each nonnegative offset becomes `field_0x…`, as wide as the widest observed access there.
+The object's full size stays unknown. If these spans overlap or any offset is negative, the
+panel keeps every evidence site and says why automatic creation is unavailable. You can still
+type a type manually; unions and interior pointers are separate work (ATL-46).

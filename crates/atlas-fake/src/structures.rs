@@ -221,25 +221,99 @@ impl StructureViews {
     }
 
     /// `edit` applied, where it is a change of a structure recorded.
-    pub fn apply(&mut self, edit: &Edit) {
-        if let Edit::GlobalVariable {
-            function,
-            at,
-            size,
-            name,
-            ty,
-            structure,
-            ..
-        } = edit
-        {
+    pub fn apply(&mut self, edit: &Edit, code: &crate::code::CodeViews) {
+        let variable = match edit {
+            Edit::GlobalVariable {
+                function,
+                at,
+                size,
+                name,
+                ty,
+                structure,
+                ..
+            } => Some((function, *at, *size, name, ty, structure)),
+            Edit::Object {
+                function,
+                nid,
+                name,
+                ty,
+                structure,
+                library: None,
+                ..
+            } => code.globals.iter().find_map(|(t, p)| {
+                let p = p.as_ref().ok()?;
+                (t.function.library == function.library
+                    && p.object.as_ref().is_some_and(|o| &o.nid == nid))
+                .then_some((
+                    function,
+                    p.address,
+                    p.width.unwrap_or(8),
+                    name,
+                    ty,
+                    structure,
+                ))
+            }),
+            _ => None,
+        };
+        if let Some((function, at, size, name, ty, structure)) = variable {
             if let Some(s) = structure.as_ref().filter(|_| !name.trim().is_empty()) {
-                self.make_pointed(function, s, name.trim(), *at, *size);
+                self.make_pointed(function, s, name.trim(), at, size);
+                if s.observed {
+                    let fields = code
+                        .globals
+                        .iter()
+                        .find_map(|(t, p)| {
+                            p.as_ref().ok().filter(|p| {
+                                t.function.library == function.library
+                                    && p.address == at
+                                    && !p.pointer.is_empty()
+                            })
+                        })
+                        .and_then(|p| atlas_api::pointer_fields(&p.pointer).ok())
+                        .unwrap_or_default();
+                    for (k, table) in &mut self.tables {
+                        if k.function.library != function.library || k.name != s.name {
+                            continue;
+                        }
+                        let Ok(table) = table else { continue };
+                        for &(offset, size) in &fields {
+                            apply(
+                                table,
+                                &StructureChange::Field {
+                                    offset,
+                                    size,
+                                    name: format!("field_{offset:#x}"),
+                                    ty: None,
+                                    source: atlas_api::Source::Reading {
+                                        corpus: None,
+                                        image: table.image.clone(),
+                                        at: format!("{at:#x}"),
+                                    },
+                                },
+                            );
+                        }
+                    }
+                    for (k, list) in &mut self.lists {
+                        if k.library != function.library {
+                            continue;
+                        }
+                        if let Ok(list) = list {
+                            if let Some(row) = list.structures.iter_mut().find(|r| r.name == s.name)
+                            {
+                                row.fields = fields.len();
+                                row.size = fields.last().map_or(0, |(o, w)| o + w);
+                            }
+                        }
+                    }
+                }
             }
             let pointer = structure
                 .as_ref()
                 .map(|s| format!("struct {} *", s.name.trim()));
             let ty = pointer.as_deref().or(ty.as_deref());
-            self.name_variable(&function.library, *at, *size, name, ty);
+            if matches!(edit, Edit::GlobalVariable { .. }) {
+                self.name_variable(&function.library, at, size, name, ty);
+            }
             return;
         }
         let Edit::Restructure {
