@@ -376,3 +376,9 @@ leaves it out), as a source read in a caller corpus is:
 | `error-code-not-in-image` | the table names the value nowhere |
 | `error-name-other-platform` | the source's platform is not the file's |
 | `error-name-not-verified` | pending, not a contradiction: no store is read, or it holds no assembly of that firmware, and the name is neither passed nor refused |
+
+An automatically accepted `argument-flow` source also carries optional `flow` provenance:
+`{"callees": ["calleeName"], "named": "names"}`. The producer records each hop's
+callee and the attribution (`names`, `FreeBSD page`, or `FreeBSD syscall table`) beside
+`chain`. Header reads these structured fields; an older source with only prose makes no
+structured claim about its callees or attribution.

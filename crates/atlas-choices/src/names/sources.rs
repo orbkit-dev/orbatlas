@@ -37,7 +37,7 @@ pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-stri
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
     "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain",
-    "note", "platform", "firmware", "value", "enum",
+    "note", "platform", "firmware", "value", "enum", "flow",
 ];
 /// ATL-84: the kinds of source that may name a caller corpus, `corpus`, beside their image: a line
 /// read, or a call site, in a title's or Sony's application. Its id is the store's

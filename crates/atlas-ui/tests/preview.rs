@@ -224,3 +224,44 @@ fn preview_in_browser_is_in_project() {
         .expect("the button");
     assert!(b.accesskit_node().is_disabled());
 }
+
+/// Header words the recorded facts, never the old source chips; the control removes only
+/// those facts and leaves every declaration and source chip in place.
+#[test]
+fn a_declarations_evidence_is_worded_from_its_facts() {
+    // This checks labels and navigation, without rendering an image.
+    let header = |r| {
+        let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+        app.show_tab(Tab::Header);
+        app.sel.function = Some(takes_path());
+        let mut h = Harness::builder()
+            .with_size((1440.0, 2400.0))
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(5);
+        h
+    };
+    let mut h = header(tiny());
+    let name = "The name hashes to its NID, MJ0kZzetO8g.";
+    assert!(has(&h, name));
+    click(&mut h, "declaration sceTinyTakesMode");
+    assert!(has(&h, "Argument 1 is int32_t."));
+    assert!(has(&h, "Argument 1 is called mode."));
+    click(&mut h, "struct TinyObject {");
+    assert!(contains(&h, "-byte read at"));
+    let mut r = tiny();
+    for (_, answer) in &mut r.previews.headers {
+        if let Ok(header) = answer {
+            for declaration in &mut header.declarations {
+                std::sync::Arc::make_mut(&mut declaration.evidence).clear();
+            }
+        }
+    }
+    let mut control = header(r);
+    assert!(has(&control, words::MATCHES));
+    assert!(!has(&control, name));
+    click(&mut control, "declaration sceTinyTakesMode");
+    assert!(!has(&control, "Argument 1 is int32_t."));
+    assert!(!has(&control, "Argument 1 is called mode."));
+    click(&mut control, "struct TinyObject {");
+    assert!(!contains(&control, "-byte read at"));
+}

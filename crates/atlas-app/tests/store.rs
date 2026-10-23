@@ -4047,3 +4047,62 @@ fn dmem_init_s_stack_slot_reads_as_union_members() {
             .count()
     );
 }
+
+/// Header's cold and cached costs on libkernel. The control opens another library and never
+/// receives libkernel's declarations. Report timings, with no machine-specific bound.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_header_evidence_cost() {
+    use atlas_api::Atlas;
+    let own = Scratch::new("libkernel_header_evidence_cost");
+    own.own_names("libkernel", &format!("{MUNMAP}{RENAME}"));
+    own.names("libSceRandom");
+    let app = kernel_app(&own);
+    let start = Instant::now();
+    let header = app
+        .header(app.revision(), "libkernel")
+        .expect("libkernel header");
+    let cold = start.elapsed();
+    let start = Instant::now();
+    let again = app
+        .header(app.revision(), "libkernel")
+        .expect("cached header");
+    let warm = start.elapsed();
+    let start = Instant::now();
+    for _ in 0..1000 {
+        std::hint::black_box(
+            app.header(app.revision(), "libkernel")
+                .expect("cached header"),
+        );
+    }
+    let average = start.elapsed() / 1000;
+    eprintln!("libkernel Header: cached average over 1000 calls {average:?}");
+
+    assert!(!header.declarations.is_empty());
+    assert_eq!(header, again);
+    for (first, cached) in header.declarations.iter().zip(&again.declarations) {
+        assert!(std::sync::Arc::ptr_eq(&first.evidence, &cached.evidence));
+        assert!(!std::sync::Arc::ptr_eq(
+            &first.evidence,
+            &std::sync::Arc::new((*first.evidence).clone())
+        ));
+    }
+    let other = app
+        .header(app.revision(), "libSceRandom")
+        .expect("other header");
+    assert_ne!(header.library, other.library);
+    assert_ne!(header.files, other.files);
+    eprintln!(
+        "libkernel Header: cold {cold:?}, cached {warm:?}, {} declarations",
+        header.declarations.len()
+    );
+    let recorded = serde_json::to_value(&header).expect("header facts serialize");
+    assert!(
+        recorded["declarations"]
+            .as_array()
+            .expect("declarations")
+            .iter()
+            .any(|d| d["evidence"].as_array().is_some_and(|e| !e.is_empty())),
+        "no declaration carries evidence"
+    );
+}

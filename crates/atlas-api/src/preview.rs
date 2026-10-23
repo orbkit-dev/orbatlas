@@ -54,6 +54,9 @@ pub enum DeclarationKind {
 /// A declaration of a library's own header, by the generator's own lines of it (ATL-55.10).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct HeaderDeclaration {
+    /// What each part rests on; the front end words the facts, keeping precise detail on hover.
+    #[serde(default, skip_serializing_if = "evidence_empty")]
+    pub evidence: std::sync::Arc<Vec<HeaderEvidence>>,
     pub kind: DeclarationKind,
     /// The name it is declared by.
     pub name: String,
@@ -80,6 +83,40 @@ pub struct HeaderDeclaration {
     pub filler: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+}
+
+fn evidence_empty(value: &std::sync::Arc<Vec<HeaderEvidence>>) -> bool {
+    value.is_empty()
+}
+
+/// A declaration's evidence, with the source and location kept apart from its wording.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct HeaderEvidence {
+    pub fact: HeaderFact,
+    pub origin: crate::Origin,
+    pub source: Option<crate::By>,
+    pub at: Vec<crate::Where>,
+    pub precise: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "fact", rename_all = "snake_case")]
+pub enum HeaderFact {
+    NameHashes {
+        nid: String,
+    },
+    Chosen {
+        element: crate::Element,
+        value: String,
+    },
+    Measured {
+        value: crate::Fact,
+    },
+    Access {
+        offset: i64,
+        width: u64,
+        access: String,
+    },
 }
 
 /// A file of the site as `atlas-cli site` would write it now, by its path in the site.

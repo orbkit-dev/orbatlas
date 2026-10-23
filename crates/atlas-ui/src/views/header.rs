@@ -647,7 +647,7 @@ impl HeaderView {
         ui.spacing_mut().item_spacing.y = t.space.section;
         match (&d.kind, &d.function) {
             (DeclarationKind::Function, Some(f)) => self.function(ui, atlas, sel, d, f),
-            _ => self.structure(ui, atlas, sel, h, d),
+            _ => self.structure(ui, sel, h, d),
         }
     }
 
@@ -733,22 +733,7 @@ impl HeaderView {
                 sel.show_steps = true;
             }
         }
-        // What each part of the line rests on: the entry's sources.
-        let items: Vec<EvidenceItem> = decl
-            .iter()
-            .flat_map(|x| &x.sources)
-            .map(|c| EvidenceItem {
-                kind: Some(match Origin::of_kind(&c.kind) {
-                    Origin::Measured => SourceKind::Measured,
-                    Origin::Freebsd => SourceKind::Freebsd,
-                    Origin::Person => SourceKind::You,
-                }),
-                text: words::plain(&c.text),
-                place: words::plain(&c.label),
-                jump: false,
-                hover: Some(words::precise(&c.text)),
-            })
-            .collect();
+        let items = declaration_evidence(d);
         EvidenceColumn::new(words::EVIDENCE_ABOUT, &items)
             .note(&evidence_legend())
             .show(ui);
@@ -757,7 +742,6 @@ impl HeaderView {
     fn structure(
         &mut self,
         ui: &mut Ui,
-        atlas: &dyn Atlas,
         sel: &mut Selection,
         h: &HeaderPreview,
         d: &HeaderDeclaration,
@@ -796,32 +780,29 @@ impl HeaderView {
                 sel.edit_api_structure(key);
             }
         }
-        // What its size and offsets rest on: every measured access.
-        let layout = d
-            .layout
-            .as_ref()
-            .and_then(|k| atlas.layout(atlas.revision(), k).ok());
-        let items: Vec<EvidenceItem> = layout
-            .iter()
-            .flat_map(|l| {
-                let image = l.image.clone();
-                l.accesses.iter().map(move |a| EvidenceItem {
-                    kind: Some(SourceKind::Measured),
-                    text: crate::views::structure_model::access_sentence(a),
-                    place: match a.at {
-                        Some(at) => format!("{image} {at:#x}"),
-                        None => image.clone(),
-                    },
-                    jump: false,
-                    hover: None,
-                })
-            })
-            .collect();
+        let items = declaration_evidence(d);
         EvidenceColumn::new(words::EVIDENCE_ABOUT, &items)
             .note(&evidence_legend())
             .show(ui);
         let _ = Id::new("header-structure");
     }
+}
+
+fn declaration_evidence(d: &HeaderDeclaration) -> Vec<EvidenceItem> {
+    d.evidence
+        .iter()
+        .map(|e| EvidenceItem {
+            kind: Some(match e.origin {
+                Origin::Measured => SourceKind::Measured,
+                Origin::Freebsd => SourceKind::Freebsd,
+                Origin::Person => SourceKind::You,
+            }),
+            text: words::header_fact(&e.fact),
+            place: words::header_place(e),
+            jump: false,
+            hover: Some(words::precise(&e.precise)),
+        })
+        .collect()
 }
 
 /// What the three source kinds mean, under the evidence (board `Header`).

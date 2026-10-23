@@ -132,6 +132,7 @@ pub fn declarations(
             .function_entry_of(&nid)
             .is_some_and(|e| e.rest.get("ready") == Some(&serde_json::Value::Bool(true)));
         out.push(HeaderDeclaration {
+            evidence: function_evidence(wb, &nid, &name).into(),
             kind: DeclarationKind::Function,
             name,
             function: Some(FunctionId {
@@ -175,6 +176,7 @@ pub fn declarations(
         let (fields, filler, _) = shape(&lines[first..end], &name);
         let (_, _, size) = shape(&lines, &name);
         out.push(HeaderDeclaration {
+            evidence: structure_evidence(wb, layout.as_deref()).into(),
             kind: DeclarationKind::Structure,
             name,
             function: None,
@@ -230,5 +232,332 @@ mod tests {
         assert_eq!(shape(&text, "TinyObject"), (3, 2, Some(24)));
         let plain = ["struct S {", "\tint32_t mode;", "};"];
         assert_eq!(shape(&plain, "S"), (1, 0, None));
+    }
+}
+
+/// The declaration's own inputs, read without building progress or decompiling its library.
+fn function_evidence(wb: &Workbench, nid: &str, name: &str) -> Vec<atlas_api::HeaderEvidence> {
+    let session = &wb.session;
+    let known = serde_json::json!({"function": name});
+    let entry = session
+        .function_entry(nid)
+        .map(|i| &session.list("functions")[i])
+        .or(Some(&known));
+    function_facts(session.measured(), entry, nid, session.freebsd_trees())
+}
+
+fn function_facts(
+    measured: &serde_json::Value,
+    entry: Option<&serde_json::Value>,
+    nid: &str,
+    trees: &[atlas_external::Tree],
+) -> Vec<atlas_api::HeaderEvidence> {
+    use atlas_api::{Element, Fact, HeaderEvidence, HeaderFact, Origin, Registers};
+    let record = &measured["functions"][nid];
+    let image = record_image(measured, record);
+    let at = record["address"]
+        .as_str()
+        .and_then(address)
+        .map(|address| atlas_api::Where::Code {
+            module: image.to_string(),
+            address,
+        })
+        .into_iter()
+        .collect::<Vec<_>>();
+    let mut out = Vec::new();
+    if let Some(entry) = entry {
+        if entry["function"]
+            .as_str()
+            .is_some_and(|name| atlas_shared::nid(name) == nid)
+        {
+            out.push(HeaderEvidence {
+                fact: HeaderFact::NameHashes {
+                    nid: nid.to_string(),
+                },
+                origin: Origin::Measured,
+                source: None,
+                at: at.clone(),
+                precise: format!(
+                    "{} hashes to {nid}",
+                    entry["function"].as_str().unwrap_or_default()
+                ),
+            });
+        }
+        chosen(&mut out, entry, "returns", Element::ReturnType, trees);
+        chosen(
+            &mut out,
+            &entry["arity"],
+            "value",
+            Element::ExactCount,
+            trees,
+        );
+        chosen(&mut out, entry, "variadic", Element::Variadic, trees);
+        for (position, param) in entry["params"].as_array().into_iter().flatten().enumerate() {
+            for (key, part) in [
+                ("name", atlas_api::ArgPart::Name),
+                ("type", atlas_api::ArgPart::Type),
+            ] {
+                chosen(
+                    &mut out,
+                    param,
+                    key,
+                    Element::Argument { position, part },
+                    trees,
+                );
+            }
+        }
+    }
+    for (key, of) in [
+        ("arity", Registers::Integer),
+        ("float_arity", Registers::Float),
+        ("stack_arity", Registers::Stack),
+    ] {
+        let bounds = &record[key];
+        let floor = bounds["floor"]["value"].as_u64();
+        let ceiling = bounds["ceiling"]["value"].as_u64();
+        if floor.is_some() || ceiling.is_some() {
+            out.push(HeaderEvidence {
+                fact: HeaderFact::Measured {
+                    value: Fact::Count {
+                        of,
+                        floor,
+                        ceiling,
+                        callers: bounds["ceiling"]["callers"].as_array().map_or(0, Vec::len),
+                    },
+                },
+                origin: Origin::Measured,
+                source: None,
+                at: at.clone(),
+                precise: bounds.to_string(),
+            });
+        }
+    }
+    out
+}
+
+/// The record's image, falling back to the base only when no alternate is recorded.
+fn record_image<'a>(measured: &'a serde_json::Value, record: &'a serde_json::Value) -> &'a str {
+    record["only_in"].as_str().unwrap_or_else(|| {
+        measured["image"]["source_path"]
+            .as_str()
+            .and_then(|p| std::path::Path::new(p).file_name())
+            .and_then(|p| p.to_str())
+            .unwrap_or_default()
+    })
+}
+
+fn address(text: &str) -> Option<u64> {
+    u64::from_str_radix(text.trim_start_matches("0x"), 16).ok()
+}
+
+/// Only the values a source actually backs are said to rest on it.
+fn chosen(
+    out: &mut Vec<atlas_api::HeaderEvidence>,
+    entry: &serde_json::Value,
+    key: &str,
+    element: atlas_api::Element,
+    trees: &[atlas_external::Tree],
+) {
+    let value = match &entry[key] {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Number(n) => n.to_string(),
+        serde_json::Value::Bool(b) => b.to_string(),
+        _ => return,
+    };
+    let backed = if element == atlas_api::Element::ExactCount {
+        "arity"
+    } else {
+        key
+    };
+    for source in entry["sources"].as_array().into_iter().flatten() {
+        if !source["for"]
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|p| p.as_str() == Some(backed)))
+        {
+            continue;
+        }
+        out.push(atlas_api::HeaderEvidence {
+            fact: atlas_api::HeaderFact::Chosen {
+                element: element.clone(),
+                value: value.to_string(),
+            },
+            origin: atlas_api::Origin::of_kind(source["kind"].as_str().unwrap_or_default()),
+            source: Some(header_source(source, trees)),
+            at: Vec::new(),
+            precise: atlas_choices::names::describe_source(source),
+        });
+    }
+}
+
+fn structure_evidence(wb: &Workbench, key: Option<&str>) -> Vec<atlas_api::HeaderEvidence> {
+    let Some(key) = key else { return Vec::new() };
+    let measured = wb.session.measured();
+    let entry = wb.session.structure_entry_of(key);
+    let keys = entry
+        .as_ref()
+        .map(|e| e.measured_keys())
+        .filter(|keys| !keys.is_empty())
+        .unwrap_or_else(|| vec![key]);
+    structure_facts(measured, &keys)
+}
+
+fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api::HeaderEvidence> {
+    keys.iter()
+        .copied()
+        .flat_map(|key| {
+            measured["structures"][key]["accesses"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(move |a| (a, record_image(measured, &measured["structures"][key])))
+        })
+        .filter_map(|(a, image)| {
+            Some(atlas_api::HeaderEvidence {
+                fact: atlas_api::HeaderFact::Access {
+                    offset: a["offset"].as_i64()?,
+                    width: a["width"].as_u64()?,
+                    access: a["access"].as_str()?.to_string(),
+                },
+                origin: atlas_api::Origin::Measured,
+                source: None,
+                at: a["at"]
+                    .as_str()
+                    .and_then(address)
+                    .map(|address| atlas_api::Where::Code {
+                        module: image.to_string(),
+                        address,
+                    })
+                    .into_iter()
+                    .collect(),
+                precise: a.to_string(),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod evidence_tests {
+    use super::*;
+    use atlas_api::{ArgPart, Element, HeaderFact, Origin};
+    use serde_json::json;
+
+    /// Alternate-only records keep their own image; removing provenance restores the base.
+    #[test]
+    fn alternate_records_keep_their_image() {
+        let mut measured = json!({"image": {"source_path": "/base.sprx"},
+        "functions": {"n": {"only_in": "alternate.sprx", "address": "0x20", "arity": {"floor": {"value": 1}}}},
+        "structures": {"s": {"only_in": "alternate.sprx", "accesses": [{"offset": 0, "width": 4, "access": "read", "at": "0x30"}]}}});
+        for expected in ["alternate.sprx", "base.sprx"] {
+            let functions = function_facts(&measured, None, "n", &[]);
+            let structures = structure_facts(&measured, &["s"]);
+            for facts in [functions, structures] {
+                assert!(!facts.is_empty());
+                assert!(facts.iter().all(|e| matches!(&e.at[..], [atlas_api::Where::Code {module, ..}] if module == expected)));
+            }
+            measured["functions"]["n"]
+                .as_object_mut()
+                .unwrap()
+                .remove("only_in");
+            measured["structures"]["s"]
+                .as_object_mut()
+                .unwrap()
+                .remove("only_in");
+        }
+    }
+
+    /// Prose cannot supply or change a flow's structured facts.
+    #[test]
+    fn flow_facts_do_not_read_prose() {
+        let mut source = json!({"kind": "argument-flow", "chain": "old prose",
+        "flow": {"callees": ["syntheticCallee"], "named": "names"}});
+        let expected = atlas_api::By::Flow {
+            callees: vec!["syntheticCallee".into()],
+            named: Some("names".into()),
+        };
+        assert_eq!(header_source(&source, &[]), expected);
+        source["chain"] =
+            json!("argument 0 reaches parameter 0 of forged; that parameter is x from FreeBSD");
+        assert_eq!(header_source(&source, &[]), expected);
+        source.as_object_mut().unwrap().remove("flow");
+        assert_eq!(
+            header_source(&source, &[]),
+            atlas_api::By::Flow {
+                callees: vec![],
+                named: None
+            }
+        );
+    }
+
+    /// Removing a source removes its claim; changing the name removes hash evidence, and
+    /// deleting the measured bounds removes the count. No source description becomes a fact.
+    #[test]
+    fn declaration_facts_keep_their_values_sources_and_locations() {
+        let nid = atlas_shared::nid("syntheticHeader");
+        let measured = json!({"image": {"source_path": "synthetic.sprx"}, "functions": {
+            &nid: {"address": "0x20", "arity": {"floor": {"value": 1}}}
+        }});
+        let entry = json!({"function": "syntheticHeader", "params": [{"name": "mode", "type": "int32_t", "sources": [
+            {"for": ["type"], "kind": "reading", "image": "synthetic.sprx", "at": "0x40"}
+        ]}]});
+        let facts = function_facts(&measured, Some(&entry), &nid, &[]);
+        assert!(facts.iter().any(
+            |e| matches!(&e.fact, HeaderFact::NameHashes { nid: n } if n == &nid)
+                && !e.at.is_empty()
+        ));
+        let chosen = |facts: &[atlas_api::HeaderEvidence]| {
+            facts
+                .iter()
+                .filter(|e| matches!(e.fact, HeaderFact::Chosen { .. }))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let backed = chosen(&facts);
+        assert_eq!(backed.len(), 1, "the source backs the type alone");
+        assert_eq!(
+            backed[0].fact,
+            HeaderFact::Chosen {
+                element: Element::Argument {
+                    position: 0,
+                    part: ArgPart::Type
+                },
+                value: "int32_t".into()
+            }
+        );
+        assert_eq!(backed[0].origin, Origin::Person);
+        assert!(backed[0].source.is_some());
+        assert!(!backed[0].precise.is_empty());
+        let mut unbacked = entry.clone();
+        unbacked["params"][0]["sources"] = json!([]);
+        assert!(chosen(&function_facts(&measured, Some(&unbacked), &nid, &[])).is_empty());
+        let mut renamed = entry;
+        renamed["function"] = json!("anotherSyntheticHeader");
+        assert!(!function_facts(&measured, Some(&renamed), &nid, &[])
+            .iter()
+            .any(|e| matches!(e.fact, HeaderFact::NameHashes { .. })));
+        let counts = |m: &serde_json::Value| {
+            function_facts(m, None, &nid, &[])
+                .into_iter()
+                .filter(|e| matches!(e.fact, HeaderFact::Measured { .. }))
+                .count()
+        };
+        assert_eq!(counts(&measured), 1);
+        assert_eq!(counts(&json!({})), 0);
+    }
+}
+
+/// Flow facts are carried by the producer; legacy prose supplies no structured claim.
+fn header_source(source: &serde_json::Value, trees: &[atlas_external::Tree]) -> atlas_api::By {
+    if source["kind"] == "argument-flow" {
+        atlas_api::By::Flow {
+            callees: source["flow"]["callees"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect(),
+            named: source["flow"]["named"].as_str().map(str::to_string),
+        }
+    } else {
+        crate::cite::by(source, trees)
     }
 }

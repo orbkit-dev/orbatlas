@@ -254,7 +254,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   (`ItemList`; `HeaderPreview::declarations`, each the generator's own lines of it, whether its
   line says less than its entry), draws the file whole (`FileView`, only the rows in view, its
   repeats folded saying how many lines) and the declaration selected (`InfoCard`, the
-  `EvidenceColumn`). Review's queue is the pull request, its review's row and its changes; its
+  `EvidenceColumn`). Each declaration carries its evidence as facts (`HeaderEvidence`): the
+  name's hash, sourced choices, measured argument bounds and structure accesses, with their
+  source, location and precise detail; atlas-ui words them (ATL-59.19). Evidence is shared
+  immutably across cached replies at the same revision. Locations follow each record’s `only_in`
+  image where present; argument-flow sources carry structured callees and attribution from the
+  proposal producer, independent of their prose. Review's queue is the pull
+  request, its review's row and its changes; its
   material what a change does to the header, the manual page and the C; its result the verdict,
   the checks (`CheckList`, worded from `ReviewCheck::found`, facts: files, conflicts with their
   entry, code and NID, files no longer generated, measured/ remade, console runs) and why it

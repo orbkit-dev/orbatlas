@@ -692,3 +692,52 @@ fn a_page_with_no_os_is_footed_freebsd_not_the_host() {
         "{named}"
     );
 }
+
+/// Evidence travels with HeaderPreview and changes with an unsaved edit. The control keeps
+/// the old preview: it still carries the old type, never the newly chosen spelling.
+#[test]
+fn a_headers_evidence_changes_with_its_entry() {
+    use atlas_api::{ArgPart, Element, HeaderFact};
+    let mut a = open();
+    let facts = |a: &dyn Atlas| {
+        a.header(a.revision(), tiny::TINY)
+            .expect("headers")
+            .declarations
+            .into_iter()
+            .find(|d| d.name == "sceTinyTakesMode")
+            .expect("mode declaration")
+            .evidence
+    };
+    let before = facts(&a);
+    let cached = facts(&a);
+    assert!(std::sync::Arc::ptr_eq(&before, &cached));
+    assert!(!std::sync::Arc::ptr_eq(
+        &before,
+        &std::sync::Arc::new((*before).clone())
+    ));
+    let has_type = |e: &[atlas_api::HeaderEvidence], ty: &str| {
+        e.iter().any(|e| matches!(&e.fact,
+        HeaderFact::Chosen { element: Element::Argument { position: 0, part: ArgPart::Type }, value } if value == ty))
+    };
+    assert!(has_type(&before, "int32_t"));
+    a.command(Command {
+        against: a.revision(),
+        edit: Edit::Param {
+            function: f("sceTinyTakesMode"),
+            index: 0,
+            part: Part::Type,
+            text: "uint32_t".into(),
+            source: Source::Reading {
+                corpus: None,
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+            also: vec![],
+        },
+    })
+    .expect("a same-width type choice");
+    let after = facts(&a);
+    assert!(has_type(&after, "uint32_t"));
+    assert!(!has_type(&after, "int32_t"));
+    assert!(!has_type(&before, "uint32_t"));
+}

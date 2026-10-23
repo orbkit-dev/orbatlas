@@ -513,6 +513,8 @@ fn function_param_names(view: &View, sources: &Sources, callee: &str, j: usize) 
 /// chain written out as its `argument-flow` source; the type too where every hop is whole.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
+    /// Structured callees, independent of the human-readable chain.
+    pub callees: Vec<String>,
     pub name: String,
     pub ty: Option<String>,
     pub origin: Whence,
@@ -527,7 +529,13 @@ impl Proposal {
         } else {
             serde_json::json!(["name"])
         };
-        serde_json::json!({"for": parts, "kind": "argument-flow", "chain": self.chain})
+        let named = match self.origin {
+            Whence::Syscall | Whence::Ioctl => "FreeBSD syscall table",
+            Whence::Page | Whence::PageUnchecked => "FreeBSD page",
+            Whence::Names => "names",
+        };
+        serde_json::json!({"for": parts, "kind": "argument-flow", "chain": self.chain,
+    "flow": {"callees": self.callees, "named": named}})
     }
 }
 
@@ -624,6 +632,7 @@ pub fn proposals(
                 continue;
             }
             let p = Proposal {
+                callees: chain.hops.iter().map(|h| h.callee.clone()).collect(),
                 chain: proposal_chain(&chain.text(), &named.name, &named.whence),
                 ty: named.ty.filter(|_| chain.whole()),
                 name: named.name,
@@ -803,4 +812,25 @@ pub fn ioctl_fields(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod provenance_tests {
+    use super::*;
+    /// Changing prose cannot change provenance; changing a callee does.
+    #[test]
+    fn source_carries_structured_provenance() {
+        let mut proposal = Proposal {
+            name: "mode".into(),
+            ty: None,
+            origin: Whence::Names,
+            chain: "first prose".into(),
+            callees: vec!["syntheticCallee".into()],
+        };
+        let first = proposal.source();
+        proposal.chain = "completely different prose".into();
+        assert_eq!(first["flow"], proposal.source()["flow"]);
+        proposal.callees.clear();
+        assert_ne!(first["flow"], proposal.source()["flow"]);
+    }
 }

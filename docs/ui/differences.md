@@ -181,7 +181,9 @@ Covered: none.
 "The name hashes to its NID". App: the entry's sources (Cited) in plain words. Stage ATL-55.10.
 Backend: a declaration's evidence in HeaderPreview as facts (kind, source, where).
 Proposed: *A declaration's evidence in Header comes as facts, worded as board Header does.*
-Covered: none.
+Covered: ATL-59.19: `HeaderDeclaration::evidence` carries the name's hash, sourced choices,
+measured argument bounds and structure accesses, with source, location and precise detail;
+atlas-ui words them in the existing EvidenceColumn. Checked over atlas-fake and on libkernel.
 
 ### Structures, Module state, Constants
 

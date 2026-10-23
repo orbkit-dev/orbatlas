@@ -124553,6 +124553,62 @@
             },
             "declarations": [
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "access",
+                      "offset": 4,
+                      "width": 4,
+                      "access": "read"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1610
+                      }
+                    ],
+                    "precise": "{\"access\":\"read\",\"at\":\"0x64a\",\"evidence\":\"observed\",\"method\":\"sigprobe: one access through this pointer argument, aimed at a trapped region (reproduce)\",\"offset\":4,\"task\":\"ABI-1\",\"width\":4,\"zero\":null}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "access",
+                      "offset": 8,
+                      "width": 8,
+                      "access": "read"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1642
+                      }
+                    ],
+                    "precise": "{\"access\":\"read\",\"at\":\"0x66a\",\"evidence\":\"observed\",\"method\":\"sigprobe: one access through this pointer argument, aimed at a trapped region (reproduce)\",\"offset\":8,\"task\":\"ABI-1\",\"width\":8,\"zero\":null}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "access",
+                      "offset": 16,
+                      "width": 8,
+                      "access": "write"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1664
+                      }
+                    ],
+                    "precise": "{\"access\":\"write\",\"at\":\"0x680\",\"evidence\":\"observed\",\"method\":\"sigprobe: one access through this pointer argument, aimed at a trapped region (reproduce)\",\"offset\":16,\"task\":\"ABI-1\",\"width\":8,\"zero\":false}"
+                  }
+                ],
                 "kind": "structure",
                 "name": "TinyObject",
                 "layout": "libSceTiny:pl1SObUN+Jg:arg0",
@@ -124565,6 +124621,105 @@
                 "size": 24
               },
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "name_hashes",
+                      "nid": "m9DUHFBdE5c"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 3248
+                      }
+                    ],
+                    "precise": "sceTinyDeviceSize hashes to m9DUHFBdE5c"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "return_type"
+                      },
+                      "value": "uint64_t"
+                    },
+                    "origin": "measured",
+                    "source": {
+                      "by": "measured"
+                    },
+                    "at": [],
+                    "precise": "returns: measurement the synthetic module's own source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "integer",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 3248
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"a caller's locals above rsp count too\",\"callers\":[\"tiny.c\"],\"method\":\"written by the test\",\"source\":\"written by the test\",\"task\":\"ATL-78\",\"value\":0}}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "float",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 3248
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"a caller's locals above rsp count too\",\"callers\":[\"tiny.c\"],\"method\":\"written by the test\",\"source\":\"written by the test\",\"task\":\"ATL-78\",\"value\":0}}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "stack",
+                        "floor": null,
+                        "ceiling": 3,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 3248
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"a caller's locals above rsp count too\",\"callers\":[\"tiny.c\"],\"method\":\"written by the test\",\"source\":\"written by the test\",\"task\":\"ATL-78\",\"value\":3}}"
+                  }
+                ],
                 "kind": "function",
                 "name": "sceTinyDeviceSize",
                 "function": {
@@ -124579,6 +124734,77 @@
                 "filler": 0
               },
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "name_hashes",
+                      "nid": "Fy0Ob1yWhY8"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 16
+                      }
+                    ],
+                    "precise": "sceTinyErrnoWrapper hashes to Fy0Ob1yWhY8"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "return_type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "measured",
+                    "source": {
+                      "by": "measured"
+                    },
+                    "at": [],
+                    "precise": "returns: measurement the synthetic module's own source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "name"
+                      },
+                      "value": "x"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  }
+                ],
                 "kind": "function",
                 "name": "sceTinyErrnoWrapper",
                 "function": {
@@ -124593,6 +124819,105 @@
                 "filler": 0
               },
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "name_hashes",
+                      "nid": "8IQEsfSk1oo"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 2288
+                      }
+                    ],
+                    "precise": "sceTinyStateGet hashes to 8IQEsfSk1oo"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "return_type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "measured",
+                    "source": {
+                      "by": "measured"
+                    },
+                    "at": [],
+                    "precise": "returns: measurement the synthetic module's own source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "integer",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 2288
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"each caller was compiled against Sony's prototype and type-checked against it, so a register it provably did not set since an earlier call is no argument. ⚠ An untouched register proves only that the caller did not set it; that assumption is the whole of the ceiling. It bounds the integer register arguments only: a seventh argument would go on the stack, which nothing here reads\",\"callers\":[\"libSceTinyCaller.sprx:fn_90:0x9d\"],\"method\":\"the caller run to each call site in both import-return modes, and the argument registers read at the call: 1 + the highest position not holding the clobber marker an earlier emulated call left (decision-7). A later call counts only when both modes reach it and agree; the ceiling is the lowest such site's\",\"source\":\"1 call site(s) in 1 caller image(s) of test system\",\"task\":\"ABI-7\",\"value\":0}}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "float",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 2288
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"each caller was compiled against Sony's prototype, so a vector register it provably did not set since an earlier call is no argument. ⚠ An untouched register proves only that the caller did not set it; that assumption is the whole of the ceiling. It bounds the eight vector argument registers only: a ninth float argument would go on the stack\",\"callers\":[\"libSceTinyCaller.sprx:fn_90:0x9d\"],\"method\":\"the caller run to each call site in both import-return modes, and xmm0-xmm7 read at the call: 1 + the highest one not holding the clobber marker an earlier emulated call left there (decision-7, applied to the vector registers). A later call counts only when both modes reach it and agree; the ceiling is the lowest such site's\",\"source\":\"1 call site(s) in 1 caller image(s) of test system\",\"task\":\"ABI-38\",\"value\":0}}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "stack",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 2288
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"each caller was compiled against Sony's prototype, and a callee may overwrite its stack arguments, so a caller writes them again before every call: an eightbyte it did not write since its previous call is no argument. ⚠ A local the caller wrote there counts too, which only raises the bound\",\"callers\":[\"libSceTinyCaller.sprx:fn_90:0x9d\"],\"method\":\"the caller run to each call site in both import-return modes, and the eightbytes above rsp at the call that the caller's own code wrote since its previous call, pushes included: 1 + the highest. A later call counts only when both modes reach it and agree; the ceiling is the lowest such site's\",\"source\":\"1 call site(s) in 1 caller image(s) of test system\",\"task\":\"ABI-31\",\"value\":0}}"
+                  }
+                ],
                 "kind": "function",
                 "name": "sceTinyStateGet",
                 "function": {
@@ -124607,6 +124932,99 @@
                 "filler": 0
               },
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "name_hashes",
+                      "nid": "y8KQ-PJxzxI"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1568
+                      }
+                    ],
+                    "precise": "sceTinyTakesBuffer hashes to y8KQ-PJxzxI"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "return_type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "measured",
+                    "source": {
+                      "by": "measured"
+                    },
+                    "at": [],
+                    "precise": "returns: measurement the synthetic module's own source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "name"
+                      },
+                      "value": "buffer"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "type"
+                      },
+                      "value": "const char *"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "integer",
+                        "floor": 1,
+                        "ceiling": null,
+                        "callers": 0
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1568
+                      }
+                    ],
+                    "precise": "{\"floor\":{\"assumes\":\"the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed\",\"method\":\"sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])\",\"source\":\"the callee itself at 0x620\",\"task\":\"ABI-1\",\"value\":1}}"
+                  }
+                ],
                 "kind": "function",
                 "name": "sceTinyTakesBuffer",
                 "function": {
@@ -124621,6 +125039,99 @@
                 "filler": 0
               },
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "name_hashes",
+                      "nid": "Zvyo9tPRsR8"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1552
+                      }
+                    ],
+                    "precise": "sceTinyTakesMode hashes to Zvyo9tPRsR8"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "return_type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "measured",
+                    "source": {
+                      "by": "measured"
+                    },
+                    "at": [],
+                    "precise": "returns: measurement the synthetic module's own source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "name"
+                      },
+                      "value": "mode"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "integer",
+                        "floor": 1,
+                        "ceiling": null,
+                        "callers": 0
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1552
+                      }
+                    ],
+                    "precise": "{\"floor\":{\"assumes\":\"the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed\",\"method\":\"sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])\",\"source\":\"the callee itself at 0x610\",\"task\":\"ABI-1\",\"through_operands\":{\"arguments\":[{\"argument\":0,\"at\":\"0x614\",\"bits\":64,\"copied_at\":null}],\"assumes\":\"that compiled code reads an argument register before writing it only when the function takes that argument: a register the caller did not set holds nothing the function could compute with. What breaks it is code that handles registers it was not passed, and that code moves them — saves them to restore later, or passes them on — rather than computing with them, which is why a move alone is not counted, a syscall wrapper's mov r10,rcx among them. A function that computes with a register it was not passed would be counted all the same, and nothing here tells it apart. The run followed one path, so a read it never reached is silence and not absence\",\"method\":\"the run's evidence per argument: other_floor is 1 + the highest argument the function's own code was seen using in any other way in a register or through a probe region (a dereference, a store, a return, a call through it, a move before a call); each argument listed was seen above it only as an operand: an instruction of the function's own code that is not a move read the argument's value, in its own register or in a copy a move made, before anything wrote the register it was read in. An operand of arithmetic or of a compare counts, and so does the base or the index of an address. ⚠ A move is no read: mov, movzx, movsx, movsxd, xchg, cmov, push and a move into a vector register copy a value without using it, and the copy counts only once an instruction that is not a move reads it, which copied_at names. A call or a syscall ends every copy held in a caller-saved register; a zeroing idiom (xor, sub or sbb of a register with itself) reads nothing; an implicit operand (a rep count, a dividend) is not counted\",\"other_floor\":0,\"task\":\"ABI-130\"},\"value\":1}}"
+                  }
+                ],
                 "kind": "function",
                 "name": "sceTinyTakesMode",
                 "function": {
@@ -124635,6 +125146,143 @@
                 "filler": 0
               },
               {
+                "evidence": [
+                  {
+                    "fact": {
+                      "fact": "name_hashes",
+                      "nid": "MJ0kZzetO8g"
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1344
+                      }
+                    ],
+                    "precise": "sceTinyTakesPath hashes to MJ0kZzetO8g"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "return_type"
+                      },
+                      "value": "int32_t"
+                    },
+                    "origin": "measured",
+                    "source": {
+                      "by": "measured"
+                    },
+                    "at": [],
+                    "precise": "returns: measurement the synthetic module's own source"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "name"
+                      },
+                      "value": "path"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "chosen",
+                      "element": {
+                        "element": "argument",
+                        "position": 0,
+                        "part": "type"
+                      },
+                      "value": "const char *"
+                    },
+                    "origin": "person",
+                    "source": {
+                      "by": "reading",
+                      "image": "libSceTiny.sprx",
+                      "at": "0x0"
+                    },
+                    "at": [],
+                    "precise": "name and type: reading libSceTiny.sprx 0x0"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "integer",
+                        "floor": 1,
+                        "ceiling": 1,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1344
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"tiny.c declares it\",\"callers\":[\"tiny.c\"],\"method\":\"written by the test\",\"source\":\"tiny.c, by construction\",\"task\":\"ABI-97\",\"value\":1},\"floor\":{\"assumes\":\"the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed\",\"method\":\"sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])\",\"source\":\"the callee itself at 0x540\",\"task\":\"ABI-1\",\"value\":1}}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "float",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1344
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"tiny.c declares it\",\"callers\":[\"tiny.c\"],\"method\":\"written by the test\",\"source\":\"tiny.c, by construction\",\"task\":\"ABI-97\",\"value\":0}}"
+                  },
+                  {
+                    "fact": {
+                      "fact": "measured",
+                      "value": {
+                        "fact": "count",
+                        "of": "stack",
+                        "floor": null,
+                        "ceiling": 0,
+                        "callers": 1
+                      }
+                    },
+                    "origin": "measured",
+                    "source": null,
+                    "at": [
+                      {
+                        "at": "code",
+                        "module": "libSceTiny.sprx",
+                        "address": 1344
+                      }
+                    ],
+                    "precise": "{\"ceiling\":{\"assumes\":\"tiny.c declares it\",\"callers\":[\"tiny.c\"],\"method\":\"written by the test\",\"source\":\"tiny.c, by construction\",\"task\":\"ABI-97\",\"value\":0}}"
+                  }
+                ],
                 "kind": "function",
                 "name": "sceTinyTakesPath",
                 "function": {
@@ -242459,6 +243107,77 @@
                   },
                   "declarations": [
                     {
+                      "evidence": [
+                        {
+                          "fact": {
+                            "fact": "name_hashes",
+                            "nid": "Fy0Ob1yWhY8"
+                          },
+                          "origin": "measured",
+                          "source": null,
+                          "at": [
+                            {
+                              "at": "code",
+                              "module": "libSceTiny.sprx",
+                              "address": 16
+                            }
+                          ],
+                          "precise": "sceTinyErrnoWrapper hashes to Fy0Ob1yWhY8"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "return_type"
+                            },
+                            "value": "int32_t"
+                          },
+                          "origin": "measured",
+                          "source": {
+                            "by": "measured"
+                          },
+                          "at": [],
+                          "precise": "returns: measurement the synthetic module's own source"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "argument",
+                              "position": 0,
+                              "part": "name"
+                            },
+                            "value": "y"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "name and type: reading libSceTiny.sprx 0x0"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "argument",
+                              "position": 0,
+                              "part": "type"
+                            },
+                            "value": "int32_t"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "name and type: reading libSceTiny.sprx 0x0"
+                        }
+                      ],
                       "kind": "function",
                       "name": "sceTinyErrnoWrapper",
                       "function": {
@@ -242473,6 +243192,79 @@
                       "filler": 0
                     },
                     {
+                      "evidence": [
+                        {
+                          "fact": {
+                            "fact": "name_hashes",
+                            "nid": "daSK3+x2RDQ"
+                          },
+                          "origin": "measured",
+                          "source": null,
+                          "at": [
+                            {
+                              "at": "code",
+                              "module": "libSceTiny.sprx",
+                              "address": 2256
+                            }
+                          ],
+                          "precise": "sceTinyStateSet hashes to daSK3+x2RDQ"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "return_type"
+                            },
+                            "value": "int32_t"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "returns: reading libSceTiny.sprx 0x0"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "argument",
+                              "position": 0,
+                              "part": "name"
+                            },
+                            "value": "v"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "name and type: reading libSceTiny.sprx 0x0"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "argument",
+                              "position": 0,
+                              "part": "type"
+                            },
+                            "value": "int32_t"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "name and type: reading libSceTiny.sprx 0x0"
+                        }
+                      ],
                       "kind": "function",
                       "name": "sceTinyStateSet",
                       "function": {
@@ -242487,6 +243279,101 @@
                       "filler": 0
                     },
                     {
+                      "evidence": [
+                        {
+                          "fact": {
+                            "fact": "name_hashes",
+                            "nid": "y8KQ-PJxzxI"
+                          },
+                          "origin": "measured",
+                          "source": null,
+                          "at": [
+                            {
+                              "at": "code",
+                              "module": "libSceTiny.sprx",
+                              "address": 1568
+                            }
+                          ],
+                          "precise": "sceTinyTakesBuffer hashes to y8KQ-PJxzxI"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "return_type"
+                            },
+                            "value": "int32_t"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "returns: reading libSceTiny.sprx 0x0"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "argument",
+                              "position": 0,
+                              "part": "name"
+                            },
+                            "value": "data"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "name and type: reading libSceTiny.sprx 0x0"
+                        },
+                        {
+                          "fact": {
+                            "fact": "chosen",
+                            "element": {
+                              "element": "argument",
+                              "position": 0,
+                              "part": "type"
+                            },
+                            "value": "const char *"
+                          },
+                          "origin": "person",
+                          "source": {
+                            "by": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x0"
+                          },
+                          "at": [],
+                          "precise": "name and type: reading libSceTiny.sprx 0x0"
+                        },
+                        {
+                          "fact": {
+                            "fact": "measured",
+                            "value": {
+                              "fact": "count",
+                              "of": "integer",
+                              "floor": 1,
+                              "ceiling": null,
+                              "callers": 0
+                            }
+                          },
+                          "origin": "measured",
+                          "source": null,
+                          "at": [
+                            {
+                              "at": "code",
+                              "module": "libSceTiny.sprx",
+                              "address": 1568
+                            }
+                          ],
+                          "precise": "{\"floor\":{\"assumes\":\"the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed\",\"method\":\"sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])\",\"source\":\"the callee itself at 0x620\",\"task\":\"ABI-1\",\"value\":1}}"
+                        }
+                      ],
                       "kind": "function",
                       "name": "sceTinyTakesBuffer",
                       "function": {

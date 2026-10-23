@@ -1066,3 +1066,53 @@ pub fn page_more(n: [usize; 4]) -> String {
         ),
     }
 }
+
+/// The facts of a declaration (board `Header`); source descriptions stay on hover.
+pub fn header_fact(f: &atlas_api::HeaderFact) -> String {
+    use atlas_api::{ArgPart, Element, HeaderFact};
+    match f {
+        HeaderFact::NameHashes { nid } => format!("The name hashes to its NID, {nid}."),
+        HeaderFact::Chosen {
+            element:
+                Element::Argument {
+                    position,
+                    part: ArgPart::Name,
+                },
+            value,
+        } => format!("Argument {} is called {value}.", position + 1),
+        HeaderFact::Chosen {
+            element:
+                Element::Argument {
+                    position,
+                    part: ArgPart::Type,
+                },
+            value,
+        } => format!("Argument {} is {value}.", position + 1),
+        HeaderFact::Chosen {
+            element: Element::ReturnType,
+            value,
+        } => format!("It returns {value}."),
+        HeaderFact::Chosen { element, value } => format!("{}: {value}.", super::element(element)),
+        HeaderFact::Measured { value } => super::fact(value),
+        HeaderFact::Access {
+            offset,
+            width,
+            access,
+        } => {
+            let how = match access.as_str() {
+                "read" => "read",
+                "write" => "write",
+                "execute" => "execute",
+                _ => access,
+            };
+            format!("A {width}-byte {how} at {offset:+#x}.")
+        }
+    }
+}
+
+pub fn header_place(e: &atlas_api::HeaderEvidence) -> String {
+    e.source
+        .as_ref()
+        .map(super::by)
+        .unwrap_or_else(|| super::places(&e.at))
+}
