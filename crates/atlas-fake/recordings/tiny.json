@@ -416776,6 +416776,742 @@
         }
       ]
     ],
+    "pointer_targets": [
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "-rgrC7sMLYM"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "-rgrC7sMLYM"
+            },
+            "line": 5,
+            "token": 5
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "PrU+N+Xx37k"
+            },
+            "line": 5,
+            "token": 6
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "0s75ZeJXMU0"
+            },
+            "line": 11,
+            "token": 3
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "0s75ZeJXMU0"
+            },
+            "line": 12,
+            "token": 3
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "efz4QBEyqHc"
+            },
+            "line": 11,
+            "token": 5
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "efz4QBEyqHc"
+            },
+            "line": 13,
+            "token": 4
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "line": 7,
+            "token": 8
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "line": 8,
+            "token": 3
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            },
+            "line": 5,
+            "token": 3
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "8IQEsfSk1oo"
+            },
+            "line": 5,
+            "token": 3
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "8IQEsfSk1oo"
+            },
+            "line": 5,
+            "token": 7
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            "line": 6,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "ojRZtAEqu7w"
+            },
+            "line": 8,
+            "token": 10
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 13,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 17,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 18,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 22,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 23,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 27,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 28,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 31,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 32,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "corpus:cusa-99999/eboot.bin",
+              "function": "fn_20"
+            },
+            "line": 5,
+            "token": 3
+          }
+        ],
+        {
+          "Err": {
+            "not_found": {
+              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+            }
+          }
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "corpus:cusa-99999/eboot.bin",
+              "function": "fn_0"
+            },
+            "line": 7,
+            "token": 10
+          }
+        ],
+        {
+          "Err": {
+            "not_found": {
+              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+            }
+          }
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fRXxGGDh09A"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fRXxGGDh09A"
+            },
+            "line": 6,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "line": 5,
+            "token": 5
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "uMei1W9uyNo"
+            },
+            "line": 7,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ]
+    ],
+    "pointer_accesses": [
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65560,
+          "name": "NssxzaJ25go",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 73736,
+          "name": "gTinyExternal",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65656,
+          "name": "__stack_chk_guard",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65648,
+          "name": "0x10070",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65640,
+          "name": "xRam0000000000010068",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65600,
+          "name": "xRam0000000000010040",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65588,
+          "name": "iRam0000000000010034",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65584,
+          "name": "iRam0000000000010030",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65592,
+          "name": "iRam0000000000010038",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyCaller",
+          "global": 73736,
+          "name": "ACd_kovx3pI",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65620,
+          "name": "iRam0000000000010054",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65624,
+          "name": "iRam0000000000010058",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65628,
+          "name": "iRam000000000001005c",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65632,
+          "name": "iRam0000000000010060",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65616,
+          "name": "xRam0000000000010050",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "corpus:cusa-99999/eboot.bin",
+          "global": 65560,
+          "name": "xRam0000000000010018",
+          "offset": 0
+        },
+        {
+          "Err": {
+            "not_found": {
+              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "library": "corpus:cusa-99999/eboot.bin",
+          "global": 73736,
+          "name": "ACd_kovx3pI",
+          "offset": 0
+        },
+        {
+          "Err": {
+            "not_found": {
+              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65572,
+          "name": "uRam0000000000010024",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65576,
+          "name": "iRam0000000000010028",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65608,
+          "name": "iRam0000000000010048",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ]
+    ],
     "functions_at": [
       [
         [

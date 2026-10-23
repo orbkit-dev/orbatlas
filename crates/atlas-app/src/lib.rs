@@ -35,6 +35,7 @@ pub mod launch;
 pub mod layouts;
 pub mod marks;
 pub mod notes;
+pub mod pointer_access;
 pub mod preview;
 pub mod projects;
 pub mod result_use;

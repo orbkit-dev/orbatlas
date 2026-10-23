@@ -456,6 +456,22 @@ impl Atlas for Closed {
         none()
     }
 
+    fn pointer_targets(
+        &self,
+        _at: Revision,
+        _view: View,
+        _token: &TokenAt,
+    ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
+        none()
+    }
+    fn pointer_accesses(
+        &self,
+        _at: Revision,
+        _target: &atlas_api::PointerTarget,
+    ) -> Result<Vec<atlas_api::PointerAccess>, Refusal> {
+        none()
+    }
+
     fn touches(&self, _at: Revision, _library: &str, _address: u64) -> Result<Touches, Refusal> {
         none()
     }

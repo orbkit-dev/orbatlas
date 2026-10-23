@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::Recording;
 
+pub type PointerOrigins = (
+    (View, TokenAt),
+    Result<Vec<atlas_api::PointerTarget>, Refusal>,
+);
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CodeViews {
     /// The description left by each recorded label edit; the fake never invents its sources.
@@ -35,6 +40,13 @@ pub struct CodeViews {
     /// ATL-59.10: each recorded global's functions that touch it, by its library and address.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub touches: Vec<((String, u64), Result<atlas_api::Touches, Refusal>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointer_targets: Vec<PointerOrigins>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointer_accesses: Vec<(
+        atlas_api::PointerTarget,
+        Result<Vec<atlas_api::PointerAccess>, Refusal>,
+    )>,
     /// ATL-103: the function each recorded address of a library lies in, by library and address.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub functions_at: Vec<((String, u64), Result<atlas_api::FunctionAt, Refusal>)>,
@@ -129,6 +141,22 @@ impl CodeViews {
         find(&self.touches, &(library.to_string(), address), || {
             format!("the functions that touch {address:#x} of {library}")
         })
+    }
+
+    pub fn pointer_targets(
+        &self,
+        view: View,
+        token: &TokenAt,
+    ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
+        find(&self.pointer_targets, &(view, token.clone()), || {
+            "pointer origins".into()
+        })
+    }
+    pub fn pointer_accesses(
+        &self,
+        target: &atlas_api::PointerTarget,
+    ) -> Result<Vec<atlas_api::PointerAccess>, Refusal> {
+        find(&self.pointer_accesses, target, || "pointer accesses".into())
     }
 
     pub fn function_at(
@@ -308,6 +336,28 @@ impl CodeViews {
                     }
                 }
                 for (j, t) in line.tokens.iter().enumerate() {
+                    if !self.pointer_targets.is_empty()
+                        && matches!(
+                            t.subject,
+                            Some(Subject::Global { .. } | Subject::Field { .. })
+                        )
+                    {
+                        let token = TokenAt {
+                            function: f.clone(),
+                            line: i,
+                            token: j,
+                        };
+                        if !self
+                            .pointer_targets
+                            .iter()
+                            .any(|((view, at), _)| *view == View::C && *at == token)
+                        {
+                            gaps.push(format!(
+                                "no pointer origins of token {j} on line {i} of {}",
+                                c.name
+                            ));
+                        }
+                    }
                     if let Some(ty) = type_of(f, &t.subject) {
                         if !self.types.iter().any(|(k, _)| *k == ty) {
                             gaps.push(format!("no card of the type {} of {}", ty.name, c.name));
@@ -325,6 +375,18 @@ impl CodeViews {
                         gaps.push(format!(
                             "no proposal of the global on line {i} of {}",
                             c.name
+                        ));
+                    }
+                }
+            }
+        }
+        for (_, answer) in &self.pointer_targets {
+            if let Ok(targets) = answer {
+                for target in targets {
+                    if !self.pointer_accesses.iter().any(|(t, _)| t == target) {
+                        gaps.push(format!(
+                            "no pointer accesses through {} {:+#x}",
+                            target.name, target.offset
                         ));
                     }
                 }

@@ -123878,6 +123878,188 @@
         }
       ]
     ],
+    "pointer_targets": [
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            "line": 6,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fRXxGGDh09A"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fRXxGGDh09A"
+            },
+            "line": 6,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "line": 5,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "line": 5,
+            "token": 5
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "uMei1W9uyNo"
+            },
+            "line": 7,
+            "token": 1
+          }
+        ],
+        {
+          "Ok": []
+        }
+      ]
+    ],
+    "pointer_accesses": [
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65584,
+          "name": "iRam0000000000010030",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65592,
+          "name": "iRam0000000000010038",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65572,
+          "name": "uRam0000000000010024",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65576,
+          "name": "iRam0000000000010028",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65608,
+          "name": "iRam0000000000010048",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "global": 65616,
+          "name": "iRam0000000000010050",
+          "offset": 0
+        },
+        {
+          "Ok": []
+        }
+      ]
+    ],
     "call_sites": [
       [
         {
@@ -241785,6 +241967,188 @@
                   ],
                   "image": "libSceTiny.sprx"
                 }
+              }
+            ]
+          ],
+          "pointer_targets": [
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  "line": 5,
+                  "token": 1
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ],
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  "line": 6,
+                  "token": 1
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ],
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fRXxGGDh09A"
+                  },
+                  "line": 5,
+                  "token": 1
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ],
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fRXxGGDh09A"
+                  },
+                  "line": 6,
+                  "token": 1
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ],
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "line": 5,
+                  "token": 1
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ],
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "line": 5,
+                  "token": 5
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ],
+            [
+              [
+                "c",
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_b60"
+                  },
+                  "line": 7,
+                  "token": 1
+                }
+              ],
+              {
+                "Ok": []
+              }
+            ]
+          ],
+          "pointer_accesses": [
+            [
+              {
+                "library": "libSceTiny",
+                "global": 65584,
+                "name": "iRam0000000000010030",
+                "offset": 0
+              },
+              {
+                "Ok": []
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "global": 65592,
+                "name": "iRam0000000000010038",
+                "offset": 0
+              },
+              {
+                "Ok": []
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "global": 65572,
+                "name": "uRam0000000000010024",
+                "offset": 0
+              },
+              {
+                "Ok": []
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "global": 65576,
+                "name": "iRam0000000000010028",
+                "offset": 0
+              },
+              {
+                "Ok": []
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "global": 65608,
+                "name": "iRam0000000000010048",
+                "offset": 0
+              },
+              {
+                "Ok": []
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "global": 65616,
+                "name": "iRam0000000000010050",
+                "offset": 0
+              },
+              {
+                "Ok": []
               }
             ]
           ],

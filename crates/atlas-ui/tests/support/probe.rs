@@ -148,6 +148,8 @@ impl Atlas for Probe {
         global_proposal(at: Revision, t: &TokenAt) -> Result<GlobalProposal, Refusal>;
         type_card(at: Revision, t: &atlas_api::TypeAt) -> Result<atlas_api::TypeCard, Refusal>;
         summary(at: Revision, f: &FunctionId) -> Result<atlas_api::Summary, Refusal>;
+        pointer_targets(at: Revision, view: View, token: &TokenAt) -> Result<Vec<atlas_api::PointerTarget>, Refusal>;
+        pointer_accesses(at: Revision, target: &atlas_api::PointerTarget) -> Result<Vec<atlas_api::PointerAccess>, Refusal>;
         touches(at: Revision, l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
         function_at(at: Revision, l: &str, a: u64) -> Result<atlas_api::FunctionAt, Refusal>;
         call_sites(at: Revision, f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;

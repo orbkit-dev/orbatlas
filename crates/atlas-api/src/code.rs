@@ -604,3 +604,22 @@ pub struct Description {
     pub text: String,
     pub sources: Vec<crate::Cited>,
 }
+
+/// One instruction-backed search through one global's loaded pointer (ATL-93).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PointerTarget {
+    pub library: String,
+    pub global: u64,
+    pub name: String,
+    pub offset: i64,
+}
+
+/// One instruction accessing the selected offset. Loads reaching the same site are grouped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PointerAccess {
+    pub function: FunctionId,
+    pub name: String,
+    pub at: u64,
+    pub width: u64,
+    pub kind: crate::TouchKind,
+}

@@ -442,3 +442,17 @@ The C says what a value means where the data can tell:
 
 Each of these is display only. The token keeps its value, and its menu's head says the number and
 what the reading rests on.
+
+## Code in floating windows
+
+A call's menu offers **Follow in floating window**; **Open in floating window** keeps the
+function currently read beside the main view, including after Follow. An access list offers
+**Open in floating window** beside each instruction. Open several to compare occurrences.
+Each window says its function, library and address. Drag its head to move it; drag an edge or
+corner to resize it. Closing one changes neither another window nor the main view.
+
+Each window keeps its own C/Assembly choice, token selection and Follow/Back history. To name
+something, cite a line into a step or use **Work here**, choose **Open in main view** first.
+This swaps the readers: the window's function moves to the main view and the main view's
+function moves into that window, with their reading choices and selections. The step being
+worked on stays until you choose **Work here** in the main view.

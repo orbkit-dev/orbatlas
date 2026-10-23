@@ -23,6 +23,7 @@ use super::code_diff::{changes, CodeChange};
 use super::customize::{Customize, Outcome};
 use super::global::GlobalDialog;
 use super::split::{Done, SplitView};
+use crate::atoms::{Button, ButtonKind};
 use crate::blocks::code_view::{self as cv, CodeToken, Ink, Look, Mark, Row as CodeRow, RowKind};
 use crate::blocks::hover_card::{CardRow, CardState, HoverAction, HoverCard, Ink as CardInk};
 use crate::blocks::token_menu::{MenuAside, MenuGroup, MenuItem as Item, TokenMenu as MenuBlock};
@@ -265,6 +266,10 @@ pub enum CodeAction {
     Take(Box<atlas_api::Edit>, TokenAt),
     /// Name this field of X…: the field as the code reads it, to be named (owner, 2026-10-16).
     FieldOf(Box<atlas_api::Edit>, TokenAt),
+    /// A separate reader opened at a function or instruction.
+    Float(FunctionId, Option<u64>),
+    FloatFollow(CallAt),
+    PointerAccesses(atlas_api::PointerTarget),
     /// A call followed.
     Follow(CallAt),
     /// Back to the place before the last call followed.
@@ -443,9 +448,23 @@ struct Changed {
     change: CodeChange,
 }
 
+/// An independent reader; its selection never enters the shell's editing context.
+pub struct CodeReader {
+    pub id: u64,
+    pub selection: Selection,
+    pub code: CodeView,
+}
+
 pub struct CodeView {
     /// ATL-55.12b: the facts' line over the C opened to their list, each leading to its line.
     pub facts_open: bool,
+    pub readers: Vec<CodeReader>,
+    next_reader: u64,
+    reader: bool,
+    instance: u64,
+    float_requests: Vec<(FunctionId, Option<u64>)>,
+    floating_follow: Option<CallAt>,
+    pub pointer_accesses: Option<atlas_api::PointerTarget>,
     c: Option<(Revision, FunctionId, Result<FunctionC, Refusal>)>,
     /// ATL-84: `c` holds the C of this caller an earlier run kept, shown while its C is asked,
     /// and whether it is what decomp is told for now (`None` until that is known).
@@ -546,6 +565,13 @@ impl Default for CodeView {
     fn default() -> CodeView {
         CodeView {
             facts_open: false,
+            readers: Vec::new(),
+            next_reader: 0,
+            reader: false,
+            instance: 0,
+            float_requests: Vec::new(),
+            floating_follow: None,
+            pointer_accesses: None,
             c: None,
             kept: None,
             listing: None,
@@ -736,6 +762,191 @@ pub fn call_arguments(line: &CodeLine, call: usize) -> Vec<String> {
 
 impl CodeView {
     /// Name it's panel opened over the C, as its menu item opens it (ATL-42's tests).
+    /// Open an independent reader without moving the main view or its step.
+    pub fn open_reader(&mut self, function: FunctionId, at: Option<u64>) {
+        let mut selection = Selection {
+            function: Some(function.clone()),
+            ..Selection::default()
+        };
+        let mut code = CodeView {
+            reader: true,
+            ..CodeView::default()
+        };
+        if let Some(at) = at {
+            code.open_at(function, at, &mut selection);
+        }
+        self.next_reader += 1;
+        code.instance = self.next_reader;
+        self.readers.push(CodeReader {
+            id: self.next_reader,
+            selection,
+            code,
+        });
+    }
+
+    /// Independent windows are drawn even when a different material or an edit panel is open.
+    pub fn reader_windows(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        at: Rect,
+    ) {
+        if let Some(call) = self.floating_follow.clone() {
+            match atlas.follow(atlas.revision(), self.view, &call) {
+                Ok(Followed::Place { function, .. }) => {
+                    self.float_requests.push((function, None));
+                    self.floating_follow = None;
+                }
+                Ok(Followed::Line { line }) => {
+                    self.scroll_to = Some(line);
+                    self.floating_follow = None;
+                }
+                Err(Refusal::Loading) => {}
+                Err(r) => {
+                    self.refuse_with(None, Some(call.function), &r, false);
+                    self.floating_follow = None;
+                }
+            }
+        }
+        for (function, address) in std::mem::take(&mut self.float_requests) {
+            self.open_reader(function, address);
+        }
+        let mut readers = std::mem::take(&mut self.readers);
+        let t = Tokens::of(ui.ctx());
+        readers.retain_mut(|reader| {
+            let function = reader.code.displayed(&reader.selection);
+            let name = function
+                .as_ref()
+                .and_then(|f| atlas.function_c(atlas.revision(), f).ok())
+                .map(|c| format!("{} · {} · {:#x}", c.name, c.function.library, c.address))
+                .unwrap_or_else(|| {
+                    function
+                        .as_ref()
+                        .map(|f| f.function.clone())
+                        .unwrap_or_default()
+                });
+            let title = format!("Code · {name}");
+            let mut swap = false;
+            let out = crate::blocks::FloatingPanel::new(
+                &title,
+                at.translate(egui::vec2(
+                    (reader.id % 5) as f32 * 24.0,
+                    (reader.id % 5) as f32 * 24.0,
+                )),
+            )
+            .with_id(egui::Id::new(("code-reader", reader.id)))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (view, label) in [(View::C, "C"), (View::Listing, "Assembly")] {
+                        let kind = if reader.code.view == view {
+                            ButtonKind::Primary
+                        } else {
+                            ButtonKind::Secondary
+                        };
+                        if ui.add(Button::new(label, kind).small()).clicked() {
+                            reader.code.both = false;
+                            reader.code.view = view;
+                        }
+                    }
+                    if ui
+                        .add_enabled(
+                            !reader.code.back.is_empty(),
+                            Button::new(BACK, ButtonKind::Secondary).small(),
+                        )
+                        .clicked()
+                    {
+                        reader.code.go_back(&mut reader.selection);
+                    }
+                    if ui
+                        .add(Button::new("Open in main view", ButtonKind::Secondary).small())
+                        .clicked()
+                    {
+                        swap = true;
+                    }
+                    if ui
+                        .add(Button::new("Open in floating window", ButtonKind::Secondary).small())
+                        .clicked()
+                    {
+                        if let Some(f) = reader.code.displayed(&reader.selection) {
+                            self.float_requests.push((f, None));
+                        }
+                    }
+                });
+                ui.label(
+                    "To name, cite a line or Work here, open in main view (swaps the readers).",
+                );
+                let mut status = None;
+                reader.code.ui(
+                    ui,
+                    &t,
+                    atlas,
+                    &mut reader.selection,
+                    &mut status,
+                    &KeyMap::parse("{}").expect("empty key map"),
+                );
+                if let Some(status) = status {
+                    ui.label(status);
+                }
+            });
+            if let Some(target) = reader.code.pointer_accesses.take() {
+                self.pointer_accesses = Some(target);
+            }
+            if let Some(touching) = reader.code.touching.take() {
+                self.touching = Some(touching);
+            }
+            if swap {
+                self.swap_reader(reader, sel);
+            }
+            for request in std::mem::take(&mut reader.code.float_requests) {
+                self.float_requests.push(request);
+            }
+            if let Some(call) = reader.code.floating_follow.clone() {
+                match atlas.follow(atlas.revision(), reader.code.view, &call) {
+                    Ok(Followed::Place { function, .. }) => {
+                        self.float_requests.push((function, None));
+                        reader.code.floating_follow = None;
+                    }
+                    Ok(Followed::Line { line }) => {
+                        reader.code.scroll_to = Some(line);
+                        reader.code.floating_follow = None;
+                    }
+                    Err(Refusal::Loading) => {}
+                    Err(r) => {
+                        reader
+                            .code
+                            .refuse_with(None, Some(call.function), &r, false);
+                        reader.code.floating_follow = None;
+                    }
+                }
+            }
+            !out.closed
+        });
+        self.readers = readers;
+    }
+
+    fn swap_reader(&mut self, reader: &mut CodeReader, sel: &mut Selection) {
+        let main = self.displayed(sel);
+        let floating = reader.code.displayed(&reader.selection);
+        self.close_panels();
+        reader.code.close_panels();
+        let requests = std::mem::take(&mut self.float_requests);
+        std::mem::swap(self, &mut reader.code);
+        self.float_requests.extend(requests);
+        self.reader = false;
+        reader.code.reader = true;
+        self.named = sel.function.clone();
+        self.followed = floating.filter(|f| Some(f) != sel.function.as_ref());
+        reader.selection.function = main;
+        reader.code.named = reader.selection.function.clone();
+        reader.code.followed = None;
+        std::mem::swap(&mut sel.token, &mut reader.selection.token);
+        std::mem::swap(&mut sel.line, &mut reader.selection.line);
+        std::mem::swap(&mut sel.scroll, &mut reader.selection.scroll);
+        std::mem::swap(&mut sel.follow, &mut reader.selection.follow);
+        std::mem::swap(&mut self.next_reader, &mut reader.code.next_reader);
+    }
+
     pub fn open_global(&mut self, dialog: GlobalDialog) {
         self.global = Some(dialog);
     }
@@ -772,6 +983,7 @@ impl CodeView {
             || self.field_of.is_some()
             || self.label.is_some()
             || self.touching.is_some()
+            || self.pointer_accesses.is_some()
     }
 
     /// The token menu's panels closed, as their Cancel closes them: the floating window's ×.
@@ -783,6 +995,7 @@ impl CodeView {
         self.field_of = None;
         self.label = None;
         self.touching = None;
+        self.pointer_accesses = None;
     }
 
     /// A popup or a panel of the view is open: the plain keys are theirs.
@@ -1649,10 +1862,10 @@ impl CodeView {
         self.read(atlas, &function);
         let rev = atlas.revision();
         ui.spacing_mut().item_spacing.y = tk.space.card_gap;
-        if self.followed.is_some() || !self.back.is_empty() {
+        if !self.reader && (self.followed.is_some() || !self.back.is_empty()) {
             self.head(ui, keys, &function);
         }
-        if self.followed.is_some() {
+        if !self.reader && self.followed.is_some() {
             self.banner(ui, atlas, sel, &function);
         }
         let c = match &self.c {
@@ -2079,8 +2292,9 @@ impl CodeView {
                 .iter()
                 .position(|l| l.address.is_some_and(|a| linked_from_c.contains(&a)))
         });
-        let id = Id::new(("assembly-beside", function));
+        let id = view_id(self.instance, ("assembly-beside", function));
         let out = cv::CodeView::new(id, &kinds, columns)
+            .reader_scroll()
             .notes(Some(cv::Notes {
                 at: note_at,
                 notes: &notes,
@@ -2202,7 +2416,7 @@ impl CodeView {
             },
         ];
         let ctx = ui.ctx().clone();
-        let area = egui::Area::new(Id::new("assembly-menu"))
+        let area = egui::Area::new(view_id(self.instance, "assembly-menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(pos)
             .show(&ctx, |ui| {
@@ -2470,7 +2684,7 @@ impl CodeView {
             None => (changed, Mark::Changed),
         };
         let selected_lines = range.map(|r| r.lines()).unwrap_or(0);
-        let id = Id::new(("code", function, self.view == View::C));
+        let id = view_id(self.instance, ("code", function, self.view == View::C));
         let mut dedented: Vec<(usize, CodeLine)> = Vec::new();
         for r in &rows {
             if let RowAt::Line(i, Some(by)) = r {
@@ -2495,13 +2709,18 @@ impl CodeView {
             cv::FIND_NOTE
         });
         let out = cv::CodeView::new(id, &kinds, columns)
+            .reader_scroll()
             .scroll_to(scroll_row)
             .max_height(Some(room))
             .footer(footer)
             .show(ui, |k| match rows[k] {
                 RowAt::Fold(usize::MAX, _) => CodeRow::Bar {
                     text: bar_text.clone(),
-                    buttons: vec![COPY_SELECTION, CITE_SELECTION, IN_ASSEMBLY_BAR],
+                    buttons: if self.reader {
+                        vec![COPY_SELECTION, IN_ASSEMBLY_BAR]
+                    } else {
+                        vec![COPY_SELECTION, CITE_SELECTION, IN_ASSEMBLY_BAR]
+                    },
                 },
                 RowAt::Fold(f, folded) => CodeRow::Fold {
                     label: fold_labels[f].clone(),
@@ -2635,6 +2854,7 @@ impl CodeView {
         }
         if let Some(b) = out.bar {
             let first = range.map(|r| r.from.0);
+            let b = if self.reader && b == 1 { 2 } else { b };
             let action = match b {
                 0 => CodeAction::CopySelection,
                 1 => match first.and_then(|l| self.line_of(function, l)) {
@@ -2733,6 +2953,15 @@ impl CodeView {
             words.push_str(&format!(" · {}", crate::words::left(&left)));
             words
         });
+        if ui
+            .add(Button::new("Open in floating window", ButtonKind::Secondary).small())
+            .clicked()
+        {
+            self.actions.push(CodeAction::Float(function.clone(), None));
+        }
+        if self.reader {
+            return;
+        }
         match cv::FollowBanner::new(&what).this(this.as_deref()).show(ui) {
             Some(cv::FollowAction::BackToStep) => self.actions.push(CodeAction::BackToStep),
             Some(cv::FollowAction::WorkHere) => self.actions.push(CodeAction::WorkHere),
@@ -2743,10 +2972,14 @@ impl CodeView {
     fn find_bar(&mut self, ui: &mut Ui) {
         let matches = self.matches();
         let Some(q) = self.find.clone() else { return };
-        let r = FindBar::new(Id::new("find-bar"), matches.len(), self.find_at)
-            .focus(std::mem::take(&mut self.find_focus))
-            .whole_library(self.find_library)
-            .show(ui, &q);
+        let r = FindBar::new(
+            view_id(self.instance, "find-bar"),
+            matches.len(),
+            self.find_at,
+        )
+        .focus(std::mem::take(&mut self.find_focus))
+        .whole_library(self.find_library)
+        .show(ui, &q);
         if let Some(a) = r {
             self.actions.push(CodeAction::Find(a));
         }
@@ -2885,7 +3118,29 @@ impl CodeView {
         status: &mut Option<String>,
     ) {
         let rev = atlas.revision();
+        if self.reader
+            && matches!(
+                &a,
+                CodeAction::Take(..)
+                    | CodeAction::FieldOf(..)
+                    | CodeAction::WorkHere
+                    | CodeAction::Cite(..)
+                    | CodeAction::GoToStep(..)
+                    | CodeAction::InConstants(..)
+                    | CodeAction::NameValue(..)
+                    | CodeAction::InModuleState(..)
+            )
+        {
+            return;
+        }
         match a {
+            CodeAction::Float(function, at) => self.float_requests.push((function, at)),
+            CodeAction::FloatFollow(at) => self.floating_follow = Some(at),
+            CodeAction::PointerAccesses(target) => {
+                self.pointer_accesses = Some(target);
+                self.menu = None;
+            }
+
             CodeAction::Select(at) => {
                 sel.token = Some(at);
                 self.range = None;
@@ -3075,7 +3330,7 @@ impl CodeView {
             View::C => c.lines.get(token.line).cloned(),
             View::Listing => None,
         };
-        let read_only = c.banner.is_some();
+        let read_only = self.reader || c.banner.is_some();
         let words_of = |k: Option<String>| k;
         // Each item of each group, and what it does.
         let mut picks: Vec<Vec<Pick>> = vec![Vec::new(); 4];
@@ -3101,6 +3356,14 @@ impl CodeView {
             Ok(m) => {
                 let first_take = m.items.iter().position(|i| i.action == Action::Take);
                 for (k, item) in m.items.iter().enumerate() {
+                    if self.reader
+                        && !matches!(
+                            item.action,
+                            Action::Follow | Action::Card | Action::Uses | Action::Copy
+                        )
+                    {
+                        continue;
+                    }
                     let (label, hint) = menu_words(item, tok.as_ref(), m.kind);
                     let hint = hint
                         .or_else(|| words_of(keys.words(ctx, action_command(item.action))))
@@ -3282,6 +3545,61 @@ impl CodeView {
                 }
             }
         }
+        if matches!(
+            tok.as_ref().and_then(|t| t.subject.as_ref()),
+            Some(Subject::Global { .. } | Subject::Field { .. })
+        ) {
+            match atlas.pointer_targets(atlas.revision(), self.view, &token) {
+                Ok(targets) if !targets.is_empty() => {
+                    for target in targets {
+                        let label = format!("Every access through {} {:+#x}", target.name, target.offset);
+                        push(Group::Go, Pick::Do(Box::new(CodeAction::PointerAccesses(target))), label,
+                            "Follows this global's loads in every function".into(), None, false, None);
+                    }
+                }
+                answer => push(Group::Go, Pick::Do(Box::new(CodeAction::CopyText(String::new()))),
+                    "Every access through a global pointer".into(), String::new(), None, false,
+                    Some(match answer {
+                        Err(Refusal::Loading) => "Finding originating globals…".into(),
+                        Err(r) => crate::words::refusal(&r),
+                        Ok(_) => "No originating global load can be traced to this dereference's instructions. Argument pointers, computed addresses and stack spills are not followed.".into(),
+                    })),
+            }
+        }
+        if matches!(
+            tok.as_ref().and_then(|t| t.subject.as_ref()),
+            Some(Subject::Call { .. })
+        ) {
+            let call = match tok.as_ref().and_then(|t| t.subject.as_ref()) {
+                Some(Subject::Call { call }) => *call,
+                _ => 0,
+            };
+            push(
+                Group::Go,
+                Pick::Do(Box::new(CodeAction::FloatFollow(CallAt {
+                    function: token.function.clone(),
+                    line: token.line,
+                    call,
+                }))),
+                "Follow in floating window".into(),
+                String::new(),
+                None,
+                false,
+                None,
+            );
+        }
+        push(
+            Group::Go,
+            Pick::Do(Box::new(CodeAction::Float(
+                token.function.clone(),
+                line.as_ref().and_then(|l| l.addresses.first().copied()),
+            ))),
+            "Open in floating window".into(),
+            String::new(),
+            None,
+            false,
+            None,
+        );
         // ATL-55.9 (board `Menus`): a global opened in Module state, where it is part of what
         // Module state lists, and the functions that touch it.
         if let Some(Subject::Global { address }) = tok.as_ref().and_then(|t| t.subject.clone()) {
@@ -3409,6 +3727,11 @@ impl CodeView {
         };
         for g in 0..4 {
             let mut both: Vec<(Pick, _)> = picks[g].drain(..).zip(labels[g].drain(..)).collect();
+            if self.reader {
+                both.retain(|(p, _)| !matches!(p, Pick::Do(a) if matches!(**a,
+                    CodeAction::Cite(..) | CodeAction::Take(..) | CodeAction::FieldOf(..) | CodeAction::GoToStep(..) |
+                    CodeAction::InConstants(..) | CodeAction::NameValue(..) | CodeAction::InModuleState(..))));
+            }
             both.sort_by_key(|(p, _)| rank(p));
             for (p, l) in both {
                 picks[g].push(p);
@@ -3454,7 +3777,7 @@ impl CodeView {
         let last = self.menu.as_ref().and_then(|m| m.rect);
         let pos = placed(ctx, pos, last);
         let mut chosen = None;
-        let r = egui::Area::new(Id::new("token-menu"))
+        let r = egui::Area::new(view_id(self.instance, "token-menu"))
             .order(egui::Order::Foreground)
             .constrain(false)
             .fixed_pos(pos)
@@ -3551,7 +3874,7 @@ impl CodeView {
             // Read only or not, as the assembly's menu: the line is cited in the image it is read
             // in (`LineAt::image`), a library nothing measures, another library followed into,
             // or a caller corpus's (ATL-84).
-            if self.view == View::C {
+            if !self.reader && self.view == View::C {
                 let why = l
                     .address
                     .is_none()
@@ -3626,7 +3949,7 @@ impl CodeView {
         let last = self.view_menu.as_ref().and_then(|m| m.rect);
         let pos = placed(ctx, pos, last);
         let mut chosen = None;
-        let r = egui::Area::new(Id::new("view-menu"))
+        let r = egui::Area::new(view_id(self.instance, "view-menu"))
             .order(egui::Order::Foreground)
             .constrain(false)
             .fixed_pos(pos)
@@ -3753,11 +4076,14 @@ impl CodeView {
             let mut action = None;
             // Over the call, its bottom 6 points above the call's top: the area's own pivot, so
             // it is placed by its size from its first frame on and never covers the call.
-            let r = egui::Area::new(Id::new(match card.answer {
-                Answer::Internal(_) => "internal-card",
-                Answer::Call(_) => "call-card",
-                Answer::Type(_) => "type-card",
-            }))
+            let r = egui::Area::new(view_id(
+                self.instance,
+                match card.answer {
+                    Answer::Internal(_) => "internal-card",
+                    Answer::Call(_) => "call-card",
+                    Answer::Type(_) => "type-card",
+                },
+            ))
             .order(egui::Order::Foreground)
             .pivot(card.pivot)
             .fixed_pos(card.shown)
@@ -3801,7 +4127,9 @@ impl CodeView {
                 (Answer::Call(Ok(c)), Rest::Call(at), Some(HoverAction::Click)) if c.followable => {
                     follow_card = Some(at.clone());
                 }
-                (Answer::Type(Ok(c)), Rest::Type { .. }, Some(HoverAction::Click)) => {
+                (Answer::Type(Ok(c)), Rest::Type { .. }, Some(HoverAction::Click))
+                    if !self.reader =>
+                {
                     // ATL-42: a structure the Structures view edits, opened there.
                     if let Some(kind) = crate::components::type_card::editable(c) {
                         match kind {
@@ -3865,6 +4193,63 @@ impl CodeView {
     }
 
     fn panels(&mut self, ui: &mut Ui, t: &Tokens, atlas: &mut dyn Atlas, sel: &mut Selection) {
+        if let Some(target) = self.pointer_accesses.clone() {
+            ui.label(format!(
+                "Every access through {} {:+#x}",
+                target.name, target.offset
+            ));
+            ui.label("Instruction walk: register copies and direct branches; computed/indexed addresses, stack spills and indirect jumps are not followed.");
+            match atlas.pointer_accesses(atlas.revision(), &target) {
+                Ok(rows) => {
+                    if rows.is_empty() {
+                        ui.label("No pointer access at this offset.");
+                    }
+                    for row in rows {
+                        let label = format!(
+                            "{} · {:#x} · {} · {} bytes",
+                            row.name,
+                            row.at,
+                            crate::words::touch_kind(&row.kind),
+                            row.width
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add(Button::new(&label, ButtonKind::Secondary).small())
+                                .clicked()
+                            {
+                                self.go(
+                                    super::xref::Jump::Access {
+                                        function: row.function.clone(),
+                                        at: row.at,
+                                    },
+                                    sel,
+                                );
+                            }
+                            if ui
+                                .add(
+                                    Button::new("Open in floating window", ButtonKind::Secondary)
+                                        .small(),
+                                )
+                                .clicked()
+                            {
+                                self.float_requests
+                                    .push((row.function.clone(), Some(row.at)));
+                            }
+                        });
+                    }
+                }
+                Err(r) => {
+                    ui.label(crate::words::refusal(&r));
+                }
+            }
+            if ui
+                .add(Button::new("Close access list", ButtonKind::Secondary).small())
+                .clicked()
+            {
+                self.pointer_accesses = None;
+            }
+            return;
+        }
         // ATL-59.10: every function that touches a global.
         if let Some(touching) = &self.touching {
             match touching.ui(ui, &*atlas) {
@@ -4010,7 +4395,7 @@ impl CodeView {
                     .map(|(_, rect)| rect.left_bottom() + egui::vec2(0.0, 4.0))
             })
             .unwrap_or(area.left_top() + egui::vec2(48.0, 4.0));
-        egui::Area::new(Id::new("token-refusal"))
+        egui::Area::new(view_id(self.instance, "token-refusal"))
             .order(egui::Order::Foreground)
             .fixed_pos(under)
             .show(ctx, |ui| {
@@ -4134,6 +4519,14 @@ impl CodeView {
         ctx: &egui::Context,
         status: &mut Option<String>,
     ) {
+        if self.reader
+            && !matches!(
+                action,
+                Action::Follow | Action::Card | Action::Uses | Action::Copy
+            )
+        {
+            return;
+        }
         let lines = self.lines();
         let Some(tok) = lines
             .get(token.line)
@@ -5053,4 +5446,13 @@ pub fn argument_of(lines: &[atlas_api::CodeLine], token: &TokenAt) -> Option<usi
         }
     }
     seen.iter().position(|k| *k == key(t))
+}
+
+fn view_id(instance: u64, source: impl std::hash::Hash + std::fmt::Debug) -> Id {
+    let id = Id::new(source);
+    if instance == 0 {
+        id
+    } else {
+        id.with(("reader", instance))
+    }
 }

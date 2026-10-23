@@ -181,6 +181,8 @@ impl Atlas for Timed {
         global_proposal(t: &TokenAt) -> Result<GlobalProposal, Refusal>;
         type_card(t: &TypeAt) -> Result<TypeCard, Refusal>;
         summary(f: &FunctionId) -> Result<Summary, Refusal>;
+        pointer_targets(view: View, token: &TokenAt) -> Result<Vec<atlas_api::PointerTarget>, Refusal>;
+        pointer_accesses(target: &atlas_api::PointerTarget) -> Result<Vec<atlas_api::PointerAccess>, Refusal>;
         touches(l: &str, a: u64) -> Result<atlas_api::Touches, Refusal>;
         function_at(l: &str, a: u64) -> Result<atlas_api::FunctionAt, Refusal>;
         call_sites(f: &FunctionId) -> Result<atlas_api::CallSites, Refusal>;

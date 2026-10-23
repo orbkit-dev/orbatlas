@@ -161,6 +161,7 @@ dependencies = [
  "atlas-project",
  "atlas-shared",
  "atlas-testkit",
+ "iced-x86",
  "serde",
  "serde_json",
 ]

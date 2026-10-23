@@ -1012,6 +1012,17 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
             if let Some(ty) = atlas_fake::type_of(g, &t.subject) {
                 once(&mut q.types, ty);
             }
+            if matches!(
+                &t.subject,
+                Some(Subject::Global { .. } | Subject::Field { .. })
+            ) {
+                once(&mut q.pointer_targets, (View::C, token.clone()));
+                if let Ok(targets) = a.pointer_targets(at, View::C, &token) {
+                    for target in targets {
+                        once(&mut q.pointer_accesses, target);
+                    }
+                }
+            }
             match &t.subject {
                 Some(Subject::Local { storage }) => once(
                     &mut q.forms,
@@ -1022,6 +1033,17 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                 ),
                 Some(Subject::Global { address }) => {
                     q.globals.push(token.clone());
+                    // Also record the in-place control: an offset query is answered even where
+                    // this global's value never reaches a pointer access.
+                    once(
+                        &mut q.pointer_accesses,
+                        atlas_api::PointerTarget {
+                            library: g.library.clone(),
+                            global: *address,
+                            name: t.text.trim().to_string(),
+                            offset: 0,
+                        },
+                    );
                     // ATL-59.10: the functions that touch it.
                     once(&mut q.touches, (g.library.clone(), *address));
                     if let Ok(p) = a.global_proposal(at, &token) {

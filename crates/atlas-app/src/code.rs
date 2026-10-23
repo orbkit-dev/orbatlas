@@ -30,6 +30,7 @@ pub struct Code {
     home: Option<PathBuf>,
     /// Per library, its image or ps4-abi doc-5 §4's message saying why there is none, opened when first
     /// shown: a session holds several libraries (ps4-abi ABI-64).
+    pointer_accesses: RefCell<BTreeMap<String, Vec<crate::pointer_access::Access>>>,
     images: RefCell<BTreeMap<String, Result<Opened, String>>>,
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
@@ -136,6 +137,7 @@ impl Code {
         Code {
             cache: cache.to_path_buf(),
             home: None,
+            pointer_accesses: RefCell::default(),
             images: RefCell::new(BTreeMap::from([(image_key(measured), image)])),
             syscalls: Vec::new(),
             names: BTreeMap::new(),
@@ -1403,6 +1405,46 @@ impl Code {
         })
         .ok()
         .flatten()
+    }
+
+    /// Runtime walk over the measured global cross-references, shared with field proposals.
+    pub fn pointer_accesses(
+        &self,
+        session: &Session,
+    ) -> Result<Vec<crate::pointer_access::Access>, String> {
+        let measured = session.shown_measured()?;
+        if !measured["globals"].is_object() {
+            return Err(
+                "This image has no measured global cross-references; regenerate its globals."
+                    .into(),
+            );
+        }
+        let key = image_key(measured);
+        if let Some(found) = self.pointer_accesses.borrow().get(&key) {
+            return Ok(found.clone());
+        }
+        let mut functions = std::collections::BTreeMap::<u64, Vec<(u64, u64)>>::new();
+        for a in session.accesses_in(measured, 0, u64::MAX) {
+            if a.width == Some(8) && a.access == "read" {
+                functions
+                    .entry(a.function)
+                    .or_default()
+                    .push((a.at, a.address));
+            }
+        }
+        let mut found = Vec::new();
+        for (function, loads) in functions {
+            let (start, end, _) = self
+                .function_around(session, function)?
+                .ok_or_else(|| format!("No function bounds for global loads in {function:#x}"))?;
+            found.extend(self.instructions(session, measured, |image, _| {
+                crate::pointer_access::walk(&image.bytes_from(start)?, start, end, &loads)
+            })?);
+        }
+        self.pointer_accesses
+            .borrow_mut()
+            .insert(key, found.clone());
+        Ok(found)
     }
 
     pub fn instructions<R>(

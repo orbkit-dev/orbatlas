@@ -5,6 +5,7 @@
 
 use super::requests::Req;
 use super::*;
+use atlas_api::Subject;
 
 impl Atlas for App {
     fn revision(&self) -> Revision {
@@ -977,6 +978,114 @@ impl Atlas for App {
         // ATL-100.7 (decision-31): the known functions with the same code.
         s.same = self.held.borrow_mut().same_code(&f.library, &f.function);
         Ok(s)
+    }
+
+    fn pointer_targets(
+        &self,
+        at: Revision,
+        view: View,
+        token: &TokenAt,
+    ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
+        self.at(at)?;
+        let line = match view {
+            View::C => self.c_of(&token.function)?.lines.get(token.line).cloned(),
+            View::Listing => self
+                .listing(at, &token.function)?
+                .lines
+                .get(token.line)
+                .map(|l| {
+                    let mut line = l.line.clone();
+                    line.addresses = l.address.into_iter().collect();
+                    line
+                }),
+        }
+        .ok_or_else(|| missing("No such code line"))?;
+        let subject = line
+            .tokens
+            .get(token.token)
+            .and_then(|t| t.subject.as_ref());
+        let field = match subject {
+            Some(Subject::Field { offset, .. }) => Some(*offset as i64),
+            Some(Subject::Global { .. }) => None,
+            _ => return Ok(Vec::new()),
+        };
+        self.on(&token.function.library, |wb| {
+            let code = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| missing("No image is open"))?;
+            let accesses = code.pointer_accesses(&wb.session).map_err(refused)?;
+            let mut targets = Vec::new();
+            for a in accesses
+                .iter()
+                .filter(|a| line.addresses.contains(&a.at) && field.is_none_or(|o| a.offset == o))
+            {
+                if let Some(Subject::Global { address }) = subject {
+                    if a.global != *address {
+                        continue;
+                    }
+                }
+                let name = wb
+                    .session
+                    .global_proposal(a.global)
+                    .ok()
+                    .and_then(|p| p.scalar.map(|s| s.0))
+                    .unwrap_or_else(|| format!("{:#x}", a.global));
+                let target = atlas_api::PointerTarget {
+                    library: token.function.library.clone(),
+                    global: a.global,
+                    name,
+                    offset: a.offset,
+                };
+                if !targets.contains(&target) {
+                    targets.push(target);
+                }
+            }
+            Ok(targets)
+        })
+    }
+
+    fn pointer_accesses(
+        &self,
+        at: Revision,
+        target: &atlas_api::PointerTarget,
+    ) -> Result<Vec<atlas_api::PointerAccess>, Refusal> {
+        self.at(at)?;
+        self.on(&target.library, |wb| {
+            let code = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| missing("No image is open"))?;
+            let accesses = code.pointer_accesses(&wb.session).map_err(refused)?;
+            let mut rows = Vec::new();
+            for a in accesses
+                .iter()
+                .filter(|a| a.global == target.global && a.offset == target.offset)
+            {
+                let (function, name, _, _) = wb.function_at(a.function).map_err(refused)?;
+                let row = atlas_api::PointerAccess {
+                    function: FunctionId {
+                        library: target.library.clone(),
+                        function,
+                    },
+                    name,
+                    at: a.at,
+                    width: a.width,
+                    kind: match a.direction {
+                        crate::pointer_access::Direction::Read => atlas_api::TouchKind::Read,
+                        crate::pointer_access::Direction::Write => atlas_api::TouchKind::Write,
+                        crate::pointer_access::Direction::ReadWrite => {
+                            atlas_api::TouchKind::ReadWrite
+                        }
+                    },
+                };
+                if !rows.contains(&row) {
+                    rows.push(row);
+                }
+            }
+            rows.sort_by_key(|r| r.at);
+            Ok(rows)
+        })
     }
 
     fn touches(

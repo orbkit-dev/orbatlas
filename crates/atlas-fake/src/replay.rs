@@ -63,6 +63,8 @@ pub struct Questions {
     /// ATL-30: the functions whose summary card.
     pub summaries: Vec<FunctionId>,
     /// ATL-59.10: the globals whose functions that touch them, by library and address.
+    pub pointer_targets: Vec<(View, TokenAt)>,
+    pub pointer_accesses: Vec<atlas_api::PointerTarget>,
     pub touches: Vec<(String, u64)>,
     /// ATL-84: the functions whose call sites.
     pub call_sites: Vec<FunctionId>,
@@ -177,6 +179,8 @@ impl Questions {
             globals: keys(&c.globals),
             types: keys(&c.types),
             summaries: keys(&c.summaries),
+            pointer_targets: keys(&c.pointer_targets),
+            pointer_accesses: keys(&c.pointer_accesses),
             touches: keys(&c.touches),
             call_sites: keys(&c.call_sites),
             functions_at: keys(&c.functions_at),
@@ -572,6 +576,14 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.summaries {
         c.summaries.push((k.clone(), a.summary(at, k)));
+    }
+    for k @ (view, token) in &q.pointer_targets {
+        c.pointer_targets
+            .push((k.clone(), a.pointer_targets(at, *view, token)));
+    }
+    for k in &q.pointer_accesses {
+        c.pointer_accesses
+            .push((k.clone(), a.pointer_accesses(at, k)));
     }
     for k @ (library, address) in &q.touches {
         c.touches

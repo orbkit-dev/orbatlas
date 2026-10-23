@@ -1139,6 +1139,28 @@ impl Atlas for Cached {
         self.ask(key!("type_card", ty), at, move |a| a.type_card(at, &t))
     }
 
+    fn pointer_targets(
+        &self,
+        at: Revision,
+        view: View,
+        token: &TokenAt,
+    ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
+        let t = token.clone();
+        self.ask(key!("pointer_targets", view, token), at, move |a| {
+            a.pointer_targets(at, view, &t)
+        })
+    }
+    fn pointer_accesses(
+        &self,
+        at: Revision,
+        target: &atlas_api::PointerTarget,
+    ) -> Result<Vec<atlas_api::PointerAccess>, Refusal> {
+        let t = target.clone();
+        self.ask(key!("pointer_accesses", target), at, move |a| {
+            a.pointer_accesses(at, &t)
+        })
+    }
+
     fn touches(
         &self,
         at: Revision,

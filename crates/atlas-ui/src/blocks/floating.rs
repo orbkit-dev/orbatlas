@@ -50,6 +50,7 @@ pub fn id() -> Id {
 /// column's place, as the shell lays it out).
 pub struct FloatingPanel<'a> {
     title: &'a str,
+    id: Id,
     at: Rect,
 }
 
@@ -64,7 +65,17 @@ pub struct FloatingOutput<R> {
 
 impl<'a> FloatingPanel<'a> {
     pub fn new(title: &'a str, at: Rect) -> FloatingPanel<'a> {
-        FloatingPanel { title, at }
+        FloatingPanel {
+            title,
+            at,
+            id: id(),
+        }
+    }
+
+    /// Independent windows keep their own position, size and resize handles.
+    pub fn with_id(mut self, id: Id) -> Self {
+        self.id = id;
+        self
     }
 
     /// The window over every view, `add` drawing the panel in its body.
@@ -77,7 +88,7 @@ impl<'a> FloatingPanel<'a> {
         let screen = ctx.content_rect();
         // Its size: as it was left this session, else a form's width (the evidence column's
         // where that is wider) and the evidence column's height; within the screen.
-        let size_key = id().with("size");
+        let size_key = self.id.with("size");
         let most = (screen.size() - Vec2::splat(2.0 * (pad + MARGIN))).max(Vec2::new(LEAST, LOW));
         let fit = |s: Vec2| s.clamp(Vec2::new(LEAST, LOW), most);
         let mut size = fit(ctx
@@ -88,7 +99,8 @@ impl<'a> FloatingPanel<'a> {
             )));
         let outer = |size: Vec2| size + Vec2::splat(2.0 * pad);
         // Where it was left this session, else over the evidence column; inside the window.
-        let key = id().with("at");
+        let key = self.id.with("at");
+        let first = ctx.data(|d| d.get_temp::<egui::Pos2>(key)).is_none();
         let mut pos = ctx
             .data(|d| d.get_temp::<egui::Pos2>(key))
             .unwrap_or(egui::pos2(
@@ -107,7 +119,7 @@ impl<'a> FloatingPanel<'a> {
         let mut closed = false;
         let mut body = Rect::NOTHING;
         let mut resized = Vec2::ZERO;
-        let inner = egui::Area::new(id())
+        let inner = egui::Area::new(self.id)
             .order(egui::Order::Middle)
             .current_pos(pos)
             .constrain(false)
@@ -171,7 +183,7 @@ impl<'a> FloatingPanel<'a> {
                         })
                         .inner
                     });
-                resized = grips(ui, &t, frame.response.rect);
+                resized = grips(ui, &t, frame.response.rect, self.id);
                 frame.inner
             });
         // Dragged by its head (or any place no control takes): where it is left is kept. Its
@@ -187,6 +199,9 @@ impl<'a> FloatingPanel<'a> {
             d.insert_temp(key, pos);
             d.insert_temp(size_key, size);
         });
+        if first {
+            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, self.id));
+        }
         let inner = inner.inner;
         FloatingOutput {
             inner,
@@ -198,7 +213,7 @@ impl<'a> FloatingPanel<'a> {
 
 /// The window's right and bottom edges and its corner, each dragged to resize it (the corner
 /// drawn as a grip); how far they were dragged this frame.
-fn grips(ui: &mut Ui, t: &Tokens, frame: Rect) -> Vec2 {
+fn grips(ui: &mut Ui, t: &Tokens, frame: Rect, id: Id) -> Vec2 {
     let edge = 6.0;
     let corner = 14.0;
     let right = Rect::from_min_max(
@@ -236,7 +251,7 @@ fn grips(ui: &mut Ui, t: &Tokens, frame: Rect) -> Vec2 {
     ];
     for (rect, name, cursor, axes) in handles {
         let r = ui
-            .interact(rect, id().with(("resize", name)), Sense::drag())
+            .interact(rect, id.with(("resize", name)), Sense::drag())
             .on_hover_cursor(cursor);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, name));
         if r.dragged() {

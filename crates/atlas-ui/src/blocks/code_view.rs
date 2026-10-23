@@ -174,6 +174,7 @@ pub struct CodeView<'a> {
     kinds: &'a [RowKind],
     columns: usize,
     scroll_to: Option<usize>,
+    reader_scroll: bool,
     max_height: Option<f32>,
     footer: Option<&'a str>,
     notes: Option<Notes<'a>>,
@@ -204,6 +205,7 @@ impl<'a> CodeView<'a> {
             kinds,
             columns,
             scroll_to: None,
+            reader_scroll: false,
             max_height: None,
             footer: None,
             notes: None,
@@ -213,6 +215,12 @@ impl<'a> CodeView<'a> {
     /// A column of notes beside the lines, its head over both (board `Assembly`).
     pub fn notes(mut self, notes: Option<Notes<'a>>) -> CodeView<'a> {
         self.notes = notes;
+        self
+    }
+
+    /// Keep scrolling with this reader when it moves between UI parents.
+    pub fn reader_scroll(mut self) -> Self {
+        self.reader_scroll = true;
         self
     }
 
@@ -328,8 +336,15 @@ impl<'a> CodeView<'a> {
                         });
                     }
                 }
+                let salt = self.id.with("scroll");
+                let memory = self.id.with("reader-scroll");
+                if self.reader_scroll {
+                    if let Some(state) = egui::scroll_area::State::load(ui.ctx(), memory) {
+                        state.store(ui.ctx(), ui.make_persistent_id(egui::IdSalt::new(salt)));
+                    }
+                }
                 let mut area = egui::ScrollArea::both()
-                    .id_salt(self.id.with("scroll"))
+                    .id_salt(salt)
                     .auto_shrink([false, true])
                     .scroll_source(egui::containers::scroll_area::ScrollSource {
                         drag: egui::containers::scroll_area::DragScroll::Never,
@@ -471,6 +486,9 @@ impl<'a> CodeView<'a> {
                         }
                     }
                 });
+                if self.reader_scroll {
+                    shown.state.store(ui.ctx(), memory);
+                }
                 out.area = shown.inner_rect;
                 if let Some(f) = self.footer {
                     let top = ui.cursor().top() + 4.0;

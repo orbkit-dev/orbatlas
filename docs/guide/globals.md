@@ -123,3 +123,21 @@ declares a pointer to it (a copy of the variable) offers the same. A field alrea
 listed with why it is not offered.
 
 ![Name this field of TinyHandleState, at +0x8, 8 bytes](img/global-field-of.png)
+
+## Every access through a global pointer
+
+Right click a dereference at a constant offset, or its named field, and choose **Every access
+through g_context +0x18** (the action names the originating global and offset). If several
+globals can originate that field's access, the menu lists each one: choose the global whose
+loads you want to follow. With none, it says why no originating global can be identified.
+
+The list shows every instruction found at that offset through that global's loads, across the
+library: function, instruction address, read/write direction and width in bytes. Click a row
+to read its code there, or **Open in floating window** to keep several occurrences side by side.
+It reads instructions and the measured global cross-references, never decompiled text, and
+writes no new measurement. Reading a global object in place does not count as a pointer access.
+
+The walk follows register copies and direct branches within each function. A register overwritten
+loses its pointer, and a call loses volatile registers. Indexed/computed addresses, pointers
+spilled to the stack and indirect jumps are not followed; these limits are also said in the list.
+The result describes instruction sites, not which paths execute at runtime.

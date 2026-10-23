@@ -23,6 +23,8 @@ atlas-shared = { path = "../atlas-shared" }
 atlas-format = { path = "../atlas-format" }
 serde.workspace = true
 serde_json.workspace = true
+# ATL-93: read pointer accesses from instructions at run time, outside measuring digests.
+iced-x86 = "1"
 
 [features]
 # The synthetic project of tiny.c (`tiny`): xtask's `record` and this crate's tests only, never a

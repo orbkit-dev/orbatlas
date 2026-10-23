@@ -1502,6 +1502,20 @@ pub trait Atlas: Send {
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<Summary, Refusal>;
     /// ATL-59.10: every function of `library` whose code touches the global at `address`, each
     /// access with what it does, from measured/'s globals scan.
+    /// The originating globals and offsets of this dereference, from its instructions.
+    /// Empty when no global load can be traced to it; the UI explains that limit.
+    fn pointer_targets(
+        &self,
+        at: Revision,
+        view: View,
+        token: &TokenAt,
+    ) -> Result<Vec<PointerTarget>, Refusal>;
+    /// Every instruction accessing this offset through this one global's loads.
+    fn pointer_accesses(
+        &self,
+        at: Revision,
+        target: &PointerTarget,
+    ) -> Result<Vec<PointerAccess>, Refusal>;
     fn touches(&self, at: Revision, library: &str, address: u64) -> Result<Touches, Refusal>;
     /// ATL-84: every call site of `function`, by source (its own image, the other libraries of
     /// the store, each caller corpus), each with what the measurement records there: read from

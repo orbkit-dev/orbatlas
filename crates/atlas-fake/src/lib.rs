@@ -1682,6 +1682,24 @@ impl Atlas for Fake {
         self.recording.code_views.summary(function)
     }
 
+    fn pointer_targets(
+        &self,
+        at: Revision,
+        view: View,
+        token: &TokenAt,
+    ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.pointer_targets(view, token)
+    }
+    fn pointer_accesses(
+        &self,
+        at: Revision,
+        target: &atlas_api::PointerTarget,
+    ) -> Result<Vec<atlas_api::PointerAccess>, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.pointer_accesses(target)
+    }
+
     fn touches(
         &self,
         at: Revision,

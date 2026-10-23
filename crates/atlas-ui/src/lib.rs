@@ -2459,6 +2459,8 @@ impl Viewer<'_> {
     /// every view, so the code, the assembly, Both and Call sites stay usable under it. One at a
     /// time: the token menu's, else a type of its own, else the step card's source.
     fn floating(&mut self, ui: &mut Ui) {
+        self.code
+            .reader_windows(ui, self.atlas, self.sel, self.cols.panel);
         let t = self.theme;
         let at = self.cols.panel;
         if self.code.editing() {
