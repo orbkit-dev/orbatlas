@@ -1143,7 +1143,12 @@ impl FunctionView {
                         why: "No page describes a function that takes these arguments and is reached this way.",
                         how: Some("The tool matches by what the code does and by the name, and no page of the pinned FreeBSD trees fits either."),
                         page: &typed,
-                        source: source.as_deref(),
+                        source: source.as_ref().map(|(kind, text, open)| crate::blocks::SourceRow {
+                            kind: *kind,
+                            text,
+                            required: true,
+                            open: *open,
+                        }),
                         refusal: refusal.as_deref(),
                     },
                 )
@@ -1172,8 +1177,12 @@ impl FunctionView {
     }
 
     /// Who says the page pointed at fits: the source form of the function's `freebsd_page`, drawn
-    /// under the panel; nothing to say over it until a pick is made.
-    fn point_source(&mut self, atlas: &mut dyn Atlas, f: &FunctionId) -> Option<String> {
+    /// under the panel, with the shared guidance where nothing matches.
+    fn point_source(
+        &mut self,
+        atlas: &mut dyn Atlas,
+        f: &FunctionId,
+    ) -> Option<(Option<crate::theme::SourceKind>, String, bool)> {
         let of = atlas_api::FormFor::Part {
             function: f.clone(),
             part: FieldOf::FreebsdPage.part(),
@@ -1182,12 +1191,8 @@ impl FunctionView {
             .point_form
             .get_or_insert_with(|| crate::components::SourceChoice::new(of.clone(), None));
         choice.about(of, None);
-        let form = choice.form.as_mut()?;
-        form.read(&*atlas);
-        Some(match form.pick() {
-            Some(p) if form.source().is_ok() => crate::words::pick_words(&p),
-            _ => "pick how you know it".to_string(),
-        })
+        choice.read(&*atlas);
+        Some(crate::components::source_words(choice))
     }
 
     /// The page typed used as the function's FreeBSD page, with its source: one edit.

@@ -143,6 +143,9 @@ pub fn recorded(source: &str, parts: &[String]) -> String {
     }
 }
 
+/// A source form with no matching evidence.
+pub const NOTHING_FOUND: &str = "Nothing found to back this. Add your own: select the line in the code that shows it, or pick another source.";
+
 /// Why Use this source cannot be pressed.
 pub const PICK_FIRST: &str = "pick a source first";
 pub const FIX_FIRST: &str = "fix what is refused first";

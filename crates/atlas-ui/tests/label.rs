@@ -11,7 +11,7 @@ use atlas_api::{
 use atlas_fake::{Fake, Recording};
 use atlas_ui::AtlasUi;
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{harness_of, has, right_click};
 
@@ -299,7 +299,7 @@ fn control_a_call_to_an_export_opens_no_naming_dialog() {
 }
 
 #[test]
-fn control_with_no_source_form_the_label_is_refused_on_its_source() {
+fn with_no_source_form_the_label_cannot_be_applied() {
     let mut r = recording();
     r.function_views.source_forms.clear();
     let mut h = harness(r);
@@ -307,10 +307,18 @@ fn control_with_no_source_form_the_label_is_refused_on_its_source() {
     name_it(&mut h, "fn_1234", NAME);
     assert_eq!(h.state().atlas.revision(), before, "applied with no source");
     assert!(h.state().code.customize_open());
-    assert!(
-        has(&h, "no source is picked"),
-        "the source's refusal is not shown"
-    );
+    assert!(has(&h, atlas_ui::blocks::edit_panel::SAY_HOW));
+    assert!(h
+        .get_by_role_and_label(Role::Button, "Apply")
+        .accesskit_node()
+        .is_disabled());
+
+    // The same label with its source applies.
+    let mut h = harness(recording());
+    let before = h.state().atlas.revision();
+    name_it(&mut h, "fn_1234", NAME);
+    assert_eq!(h.state().atlas.revision().0, before.0 + 1);
+    assert!(!h.state().code.customize_open());
 }
 
 /// Over the committed recording, made from atlas-app over tiny.c: a function recorded whole calls

@@ -841,3 +841,416 @@ fn a_line_of_a_library_nothing_measures_is_cited_in_its_image() {
     );
     assert_eq!(None, c.form.as_ref().and_then(|s| s.cited.clone()));
 }
+
+/// ATL-101: the same return-type form without a match and with a measurement or FreeBSD page.
+/// The matched source is the control: removing the guard would enable both buttons.
+#[test]
+fn a_return_type_without_a_source_says_how_to_add_one() {
+    use atlas_api::{Level, LevelChoice, Pick, SourceKind};
+    use atlas_ui::components::source::SourceChoice;
+    use atlas_ui::words::NOTHING_FOUND;
+    for (matched, kind) in [
+        (false, "measurement"),
+        (true, "measurement"),
+        (false, "freebsd"),
+        (true, "freebsd"),
+    ] {
+        let mut recording = Fake::tiny().recording().clone();
+        // This case is an unanswered step, not the done return type tiny normally holds.
+        let f = named(NO_ARGUMENTS);
+        let steps = recording
+            .steps
+            .iter_mut()
+            .find(|s| s.function == f)
+            .unwrap();
+        let step = steps
+            .steps
+            .iter_mut()
+            .find(|s| s.kind == "returns")
+            .unwrap();
+        step.state = atlas_api::StepState::Current;
+        step.held = None;
+        for (at, fill) in &mut recording.function_views.fill_ins {
+            if at.function == f {
+                if let Ok(fill) = fill {
+                    for field in &mut fill.fields {
+                        if field.of == atlas_api::FieldOf::Returns {
+                            field.value.clear();
+                            field.source = None;
+                        }
+                    }
+                }
+            }
+        }
+        let of = returns_form(NO_ARGUMENTS);
+        let form = recording
+            .function_views
+            .source_forms
+            .iter_mut()
+            .find(|(key, _)| *key == of)
+            .unwrap()
+            .1
+            .as_mut()
+            .unwrap();
+        form.reuse.clear();
+        form.kinds = vec![SourceKind {
+            kind: kind.into(),
+            label: kind.into(),
+            says: "the return type".into(),
+            level: Some(Level {
+                label: "Fact".into(),
+                choices: if matched {
+                    vec![LevelChoice {
+                        label: "the return type".into(),
+                        detail: None,
+                        set: if kind == "freebsd" {
+                            Pick::from([
+                                ("commit".into(), "synthetic-commit".into()),
+                                ("file".into(), "synthetic.3".into()),
+                                ("line".into(), "42".into()),
+                            ])
+                        } else {
+                            Pick::from([("fact".into(), "return type".into())])
+                        },
+                        next: None,
+                    }]
+                } else {
+                    vec![]
+                },
+                picked: 0,
+                typed: None,
+                none: None,
+            }),
+        }];
+        form.kinds.insert(
+            0,
+            SourceKind {
+                kind: "reading".into(),
+                label: "Code I read".into(),
+                says: "an address in the image".into(),
+                level: Some(Level {
+                    label: "image".into(),
+                    choices: vec![LevelChoice {
+                        label: "libSceTiny.sprx".into(),
+                        detail: Some("the function's entry is 0x40".into()),
+                        set: Pick::from([
+                            ("image".into(), "libSceTiny.sprx".into()),
+                            ("at".into(), "0x40".into()),
+                        ]),
+                        next: None,
+                    }],
+                    picked: 0,
+                    typed: None,
+                    none: None,
+                }),
+            },
+        );
+        let fake = Fake::new(recording);
+        let before = atlas_api::Atlas::revision(&fake);
+        let mut choice = SourceChoice::new(of, None);
+        choice.form.as_mut().unwrap().prefer(kind);
+        choice.read(&fake);
+        assert_eq!(choice.source().is_ok(), matched);
+        let (kind, words, open) = atlas_ui::components::source_words(&choice);
+        let mut panel = Harness::new_ui(move |ui| {
+            atlas_ui::blocks::EditPanel::new(
+                egui::Id::new("source-test"),
+                "Return type",
+                atlas_ui::theme::Destination::Header,
+            )
+            .source(Some(atlas_ui::blocks::SourceRow {
+                kind,
+                text: &words,
+                required: true,
+                open,
+            }))
+            .apply("Apply", None)
+            .show(ui);
+            use atlas_ui::blocks::step_card::{Primary, Source};
+            atlas_ui::blocks::StepCard::new("Return type", "What is its type?", "")
+                .source(Some(Source {
+                    kind,
+                    text: &words,
+                    required: true,
+                    change: true,
+                }))
+                .primary(Primary {
+                    label: "Set it",
+                    why_not: None,
+                })
+                .show(ui, egui::Id::new("source-card-test"));
+        });
+        panel.run_steps(2);
+        assert_eq!(
+            panel
+                .get_by_role_and_label(Role::Button, "Apply")
+                .accesskit_node()
+                .is_disabled(),
+            !matched
+        );
+        assert_eq!(
+            panel
+                .get_by_role_and_label(Role::Button, "Set it")
+                .accesskit_node()
+                .is_disabled(),
+            !matched
+        );
+        assert_eq!(
+            panel.query_all_by_label(NOTHING_FOUND).next().is_some(),
+            !matched
+        );
+
+        let mut app = AtlasUi::new(Box::new(fake));
+        app.show_tab(Tab::Steps);
+        app.sel.function = Some(named(NO_ARGUMENTS));
+        let mut h = Harness::builder()
+            .with_size(TALL)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(4);
+        h.get_by_role_and_label(Role::Button, "step returns")
+            .click();
+        h.run_steps(4);
+        assert_eq!(has(&h, NOTHING_FOUND), !matched);
+        if !matched {
+            assert!(h
+                .get_by_role_and_label(Role::Button, "Set the return type")
+                .accesskit_node()
+                .is_disabled());
+            assert!(has(&h, "Add a source"));
+        }
+        let input = h.get_by_role_and_label(Role::TextInput, "type");
+        input.click();
+        h.run_steps(1);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::TextInput, "type")
+            .type_text("uint32_t");
+        h.run_steps(4);
+        assert_eq!(
+            h.get_by_role_and_label(Role::Button, "Set the return type")
+                .accesskit_node()
+                .is_disabled(),
+            !matched
+        );
+        assert_eq!(has(&h, NOTHING_FOUND), !matched);
+        if !matched {
+            assert!(has(&h, "Add a source"));
+        }
+        assert_eq!(h.state().atlas.revision(), before);
+    }
+}
+
+/// Missing and invalid FreeBSD lines explain the fix. A numeric line is the control.
+#[test]
+fn an_incomplete_source_says_what_to_type() {
+    use atlas_api::{Level, LevelChoice, Pick, SourceKind, Typed};
+    use atlas_ui::components::source::SourceChoice;
+    let mut recording = Fake::tiny().recording().clone();
+    let of = returns_form(NO_ARGUMENTS);
+    let form = recording
+        .function_views
+        .source_forms
+        .iter_mut()
+        .find(|(key, _)| *key == of)
+        .unwrap()
+        .1
+        .as_mut()
+        .unwrap();
+    form.reuse.clear();
+    form.kinds = vec![SourceKind {
+        kind: "freebsd".into(),
+        label: "FreeBSD".into(),
+        says: "FreeBSD".into(),
+        level: Some(Level {
+            label: "File".into(),
+            picked: 0,
+            typed: None,
+            none: None,
+            choices: vec![LevelChoice {
+                label: "sys/kern/syscalls.master".into(),
+                detail: None,
+                set: Pick::from([
+                    ("commit".into(), "synthetic-commit".into()),
+                    ("file".into(), "sys/kern/syscalls.master".into()),
+                ]),
+                next: Some(Box::new(Level {
+                    label: "Line".into(),
+                    picked: 0,
+                    choices: vec![],
+                    none: None,
+                    typed: Some(Typed {
+                        key: "line".into(),
+                        label: "the line".into(),
+                        cursor: false,
+                    }),
+                })),
+            }],
+        }),
+    }];
+    let fake = Fake::new(recording);
+    let mut choice = SourceChoice::new(of, None);
+    choice.form.as_mut().unwrap().prefer("freebsd");
+    choice.read(&fake);
+    let form = choice.form.as_mut().unwrap();
+    assert!(form.kind.is_none());
+    form.prefer("freebsd");
+    assert_eq!(
+        form.source().unwrap_err().message,
+        "FreeBSD's sys/kern/syscalls.master: type the line"
+    );
+    for (line, message) in [
+        (
+            "",
+            Some("FreeBSD's sys/kern/syscalls.master: type the line"),
+        ),
+        (
+            "abc",
+            Some("FreeBSD's sys/kern/syscalls.master: a line is a number"),
+        ),
+        ("42", None),
+    ] {
+        let complete = message.is_none();
+        if !line.is_empty() {
+            choice
+                .form
+                .as_mut()
+                .unwrap()
+                .typed
+                .insert("line".into(), line.into());
+        }
+        assert_eq!(choice.source().is_ok(), complete);
+        if let Some(message) = message {
+            assert_eq!(
+                choice.form.as_ref().unwrap().source().unwrap_err().message,
+                message
+            );
+        }
+
+        let (kind, words, open) = atlas_ui::components::source_words(&choice);
+        let mut h = Harness::new_ui(move |ui| {
+            atlas_ui::blocks::EditPanel::new(
+                egui::Id::new("incomplete-source"),
+                "Return type",
+                atlas_ui::theme::Destination::Header,
+            )
+            .source(Some(atlas_ui::blocks::SourceRow {
+                kind,
+                text: &words,
+                required: true,
+                open,
+            }))
+            .apply("Apply", None)
+            .show(ui);
+        });
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_role_and_label(Role::Button, "Apply")
+                .accesskit_node()
+                .is_disabled(),
+            !complete
+        );
+        assert_eq!(
+            h.query_all_by_label(message.unwrap_or("no refusal"))
+                .next()
+                .is_some(),
+            !complete
+        );
+    }
+}
+
+/// Pointing at a page uses the same empty-source guidance and gate as the step cards.
+#[test]
+fn a_page_pointed_at_waits_for_its_source() {
+    use atlas_api::{Level, LevelChoice, Pick, SourceKind};
+    for matched in [false, true] {
+        let mut recording = Fake::tiny().recording().clone();
+        let f = named(NO_ARGUMENTS);
+        for pages in &mut recording.function_pages {
+            if pages.function == f {
+                pages.freebsd = None;
+            }
+        }
+        for (g, carry) in &mut recording.function_views.carries {
+            if *g == f {
+                if let Ok(carry) = carry {
+                    carry.matched = None;
+                }
+            }
+        }
+        let of = atlas_api::FormFor::Part {
+            function: f.clone(),
+            part: "freebsd_page".into(),
+        };
+        let form = recording
+            .function_views
+            .source_forms
+            .iter_mut()
+            .find(|(key, _)| *key == of)
+            .unwrap()
+            .1
+            .as_mut()
+            .unwrap();
+        form.reuse.clear();
+        form.kinds = vec![SourceKind {
+            kind: "measurement".into(),
+            label: "Measurement".into(),
+            says: "synthetic fact".into(),
+            level: Some(Level {
+                label: "Fact".into(),
+                choices: if matched {
+                    vec![LevelChoice {
+                        label: "synthetic fact".into(),
+                        detail: None,
+                        set: Pick::from([("fact".into(), "synthetic fact".into())]),
+                        next: None,
+                    }]
+                } else {
+                    vec![]
+                },
+                picked: 0,
+                typed: None,
+                none: None,
+            }),
+        }];
+        let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+        app.sel.function = Some(f);
+        app.show_tab(Tab::Freebsd);
+        let mut h = Harness::builder()
+            .with_size(TALL)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(4);
+        assert!(h
+            .get_by_role_and_label(Role::Button, "Use it")
+            .accesskit_node()
+            .is_disabled());
+        h.get_by_role_and_label(Role::TextInput, "Point at a page yourself")
+            .click();
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::TextInput, "Point at a page yourself")
+            .type_text("synthetic(3)");
+
+        h.run_steps(4);
+        assert_eq!(
+            h.get_by_role_and_label(Role::Button, "Use it")
+                .accesskit_node()
+                .is_disabled(),
+            !matched
+        );
+        // The unanswered step beside the page has its own guidance too.
+        assert_eq!(
+            h.query_all_by_label(atlas_ui::words::NOTHING_FOUND).count(),
+            if matched { 1 } else { 2 },
+        );
+
+        if !matched {
+            assert!(has(&h, "Add a source"));
+            assert!(!has(&h, "change the page's source"));
+            h.query_all_by_role_and_label(Role::Button, "Add a source")
+                .last()
+                .unwrap()
+                .click();
+            h.run_steps(4);
+            assert!(has(&h, "Use this source"));
+        }
+    }
+}

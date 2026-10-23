@@ -31,7 +31,7 @@ pub struct SourceFormState {
     /// The source reused, where one is.
     pub reuse: Option<usize>,
     /// The kind chosen, where no source is reused.
-    pub kind: usize,
+    pub kind: Option<usize>,
     /// The choice taken at each level, where not the one the level picks.
     pub picks: Vec<usize>,
     /// What is typed at a level, by the pick's field it sets.
@@ -99,7 +99,7 @@ impl SourceFormState {
             of,
             form: None,
             reuse: None,
-            kind: 0,
+            kind: None,
             picks: Vec::new(),
             typed: BTreeMap::new(),
             also: BTreeSet::new(),
@@ -118,7 +118,7 @@ impl SourceFormState {
             .and_then(|f| f.kinds.iter().position(|x| x.kind == kind))
         {
             self.reuse = None;
-            self.kind = k;
+            self.kind = Some(k);
         }
     }
 
@@ -143,13 +143,26 @@ impl SourceFormState {
         if first {
             if let Ok(f) = &answer {
                 self.reuse = (!f.reuse.is_empty()).then_some(0);
+                let complete = |k| {
+                    let mut candidate = self.clone();
+                    candidate.reuse = None;
+                    candidate.kind = Some(k);
+                    candidate.form = Some((at, Ok(f.clone())));
+                    candidate.source().is_ok()
+                };
                 let preferred = self
                     .prefer
                     .as_ref()
-                    .and_then(|p| f.kinds.iter().position(|k| k.kind == *p));
+                    .and_then(|p| f.kinds.iter().position(|k| k.kind == *p))
+                    .filter(|&k| complete(k));
+                if self.reuse.is_none() && preferred.is_none() && self.preset.is_none() {
+                    self.kind = (0..f.kinds.len()).find(|&k| {
+                        matches!(f.kinds[k].kind.as_str(), "freebsd" | "measurement") && complete(k)
+                    });
+                }
                 if let Some(k) = preferred {
                     self.reuse = None;
-                    self.kind = k;
+                    self.kind = Some(k);
                 }
                 if let Some(p) = self.preset.clone() {
                     self.apply(f, &p);
@@ -173,7 +186,7 @@ impl SourceFormState {
             return false;
         };
         self.reuse = None;
-        self.kind = k;
+        self.kind = Some(k);
         self.picks.clear();
         self.typed.clear();
         // ATL-84: a reading in a caller corpus, or of an image the form offers not, keeps its
@@ -225,7 +238,7 @@ impl SourceFormState {
 
     fn levels<'a>(&self, form: &'a SourceForm) -> Vec<Shown<'a>> {
         let mut out = Vec::new();
-        let Some(kind) = form.kinds.get(self.kind) else {
+        let Some(kind) = self.kind.and_then(|k| form.kinds.get(k)) else {
             return out;
         };
         let mut level = kind.level.as_ref();
@@ -251,7 +264,7 @@ impl SourceFormState {
         if let Some(r) = self.reuse.and_then(|i| form.reuse.get(i)) {
             return Some(r.pick.clone());
         }
-        let kind = form.kinds.get(self.kind)?;
+        let kind = form.kinds.get(self.kind?)?;
         let mut pick = Pick::new();
         pick.insert("kind".into(), kind.kind.clone());
         for s in self.levels(form) {
@@ -317,9 +330,41 @@ impl SourceFormState {
     pub fn source(&self) -> Result<(Source, Vec<String>), PickRefused> {
         let pick = self.pick().ok_or_else(|| PickRefused {
             field: "kind".into(),
-            message: "no source is picked".into(),
+            message: "Add a source first".into(),
         })?;
-        Ok((Source::from_pick(&pick)?, self.also()))
+        let source = Source::from_pick(&pick).map_err(|r| {
+            let label = self
+                .form()
+                .and_then(|f| self.kind.and_then(|k| f.kinds.get(k)))
+                .map(|k| k.label.as_str())
+                .unwrap_or("Source");
+            let label = if pick.get("kind").is_some_and(|k| k == "freebsd") {
+                format!(
+                    "FreeBSD's {}",
+                    pick.get("file").map(String::as_str).unwrap_or(label)
+                )
+            } else {
+                label.to_string()
+            };
+            if pick.contains_key(&r.field) {
+                return PickRefused {
+                    field: r.field,
+                    message: format!("{label}: {}", r.message),
+                };
+            }
+            let action = self
+                .levels(self.form().expect("a pick has a form"))
+                .iter()
+                .filter_map(|s| s.level.typed.as_ref())
+                .find(|t| t.key == r.field)
+                .map(|t| format!("type {}", t.label.to_lowercase()))
+                .unwrap_or_else(|| format!("choose {}", r.field));
+            PickRefused {
+                field: r.field,
+                message: format!("{label}: {action}"),
+            }
+        })?;
+        Ok((source, self.also()))
     }
 
     /// The address a reading takes from the line selected in the code view (ATL-2.9): the
@@ -354,7 +399,7 @@ impl SourceFormState {
             _ => None,
         };
         self.reuse = None;
-        self.kind = k;
+        self.kind = Some(k);
         self.picks.clear();
         self.typed.clear();
         self.typed.insert("at".into(), format!("{address:#x}"));
@@ -636,7 +681,7 @@ impl SourceChoice {
         if let (Some(r), Some(a)) = (reading, line.and_then(|l| l.address)) {
             let s = &draft.state;
             let follows = s.reuse.is_none()
-                && s.kind == r
+                && s.kind == Some(r)
                 && draft.taken != Some(a)
                 && s.typed.get("at").is_none_or(|v| {
                     v.is_empty() || draft.taken.is_some_and(|t| *v == format!("{t:#x}"))
@@ -664,8 +709,9 @@ impl SourceChoice {
         let question = crate::words::source_question(&subject, ask.said.as_deref());
         let about = crate::words::source_about(&self.of, !form.reuse.is_empty());
         let refused = refusal.map(crate::words::refusal);
+        let incomplete = draft.state.source().err().map(|r| r.message);
         let why_not = match (draft.state.source(), &checked) {
-            (Err(_), _) => Some(crate::words::PICK_FIRST),
+            (Err(_), _) => incomplete.as_deref(),
             (
                 Ok(_),
                 Some(Ok(Checked {
@@ -804,10 +850,10 @@ impl View {
         line: Option<&LineAt>,
         atlas: &dyn Atlas,
     ) -> View {
-        let check_refused = match checked {
+        let check_refused = s.source().err().or_else(|| match checked {
             Some(Ok(c)) => c.refused.clone(),
             _ => None,
-        };
+        });
         let refused_of = |keys: &[String]| {
             check_refused
                 .as_ref()
@@ -819,7 +865,7 @@ impl View {
             Some(i) if i < form.reuse.len() => {
                 form.kinds.iter().position(|k| k.kind == reused_kind(i))
             }
-            _ => Some(s.kind),
+            _ => s.kind,
         };
         let mut fallbacks = BTreeMap::new();
         let mut options = Vec::new();
@@ -968,7 +1014,11 @@ impl View {
             (None, None, None, None, None);
         match checked {
             Some(Ok(c)) => {
-                refused = c.refused.as_ref().map(|r| crate::words::plain(&r.message));
+                refused = s
+                    .source()
+                    .err()
+                    .map(|r| r.message)
+                    .or_else(|| c.refused.as_ref().map(|r| crate::words::plain(&r.message)));
                 // What it backs as the check says it (`doc and returns: freebsd …`).
                 recorded = c
                     .cited
@@ -1019,7 +1069,7 @@ impl View {
                     .iter()
                     .position(|r| r.pick.get("kind") == Some(kind));
                 s.reuse = first;
-                s.kind = k;
+                s.kind = Some(k);
                 s.picks.clear();
                 s.typed.clear();
                 s.cited = None;
@@ -1041,8 +1091,10 @@ impl View {
                         }
                         None => {
                             s.reuse = None;
-                            s.kind = self.kinds[o];
-                            if form.kinds[s.kind].kind == "reading" && s.take_line(line).is_ok() {
+                            s.kind = Some(self.kinds[o]);
+                            if form.kinds[self.kinds[o]].kind == "reading"
+                                && s.take_line(line).is_ok()
+                            {
                                 d.taken = line.and_then(|l| l.address);
                             }
                         }
@@ -1127,6 +1179,16 @@ fn line_words(line: Option<&LineAt>, atlas: &dyn Atlas) -> String {
 /// the panel is open; no kind where nothing is picked and none is offered.
 pub fn source_words(c: &SourceChoice) -> (Option<SourceKind>, String, bool) {
     let open = c.is_open();
+    if let Some(f) = &c.form {
+        if f.form().is_some() {
+            if f.pick().is_none() {
+                return (None, crate::words::NOTHING_FOUND.into(), open);
+            }
+            if let Err(r) = f.source() {
+                return (None, r.message, open);
+            }
+        }
+    }
     if let Some((kind, words)) = c.form.as_ref().and_then(SourceFormState::said) {
         return (Some(kind), words, open);
     }

@@ -354,7 +354,21 @@ impl FunctionView {
                 });
                 let fill = at.as_ref().map(|at| atlas.fill_in(rev, at));
                 let fill = fill.and_then(Result::ok);
-                if let Some(at) = &at {
+                if let (Some(at), Some(s), Some(fill)) =
+                    (&at, shown.map(|i| &steps.steps[i]), &fill)
+                {
+                    if fill.take.is_none()
+                        && choices_of(fill).is_empty()
+                        && fill.form
+                        && s.state != StepState::Done
+                        && slots(s, fill).iter().any(|x| x.of.sourced())
+                        && slots(s, fill)
+                            .iter()
+                            .all(|x| x.value.iter().all(|v| v.trim().is_empty()))
+                        && !no_measurement(s, fill)
+                    {
+                        self.edit_of(at, s, fill);
+                    }
                     self.typed_for(at, atlas);
                 }
                 // ATL-55.7: a line cited from the code for this step: the source panel open in
@@ -1215,7 +1229,7 @@ impl FunctionView {
                 .and_then(|e| e.form.as_ref())
                 .map(crate::components::source_words)
             {
-                Some((Some(k), w, _)) => (Some(k), w),
+                Some((k, w, _)) => (k, w),
                 _ => (None, "pick how you know".to_string()),
             };
             card.source = Some((kind, words, true, true));
@@ -2461,6 +2475,16 @@ pub(crate) fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction
                     required: *required,
                     change: *change,
                 }),
+        )
+        .source_button(
+            if c.source
+                .as_ref()
+                .is_some_and(|(kind, _, required, _)| kind.is_none() && *required)
+            {
+                "Add a source"
+            } else {
+                "change"
+            },
         )
         .inputs(&c.input_title, &inputs)
         .preview(c.preview.as_ref().map(|(title, _, note)| Preview {

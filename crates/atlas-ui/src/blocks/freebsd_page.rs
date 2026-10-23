@@ -72,7 +72,7 @@ pub enum FreebsdState<'a> {
         why: &'a str,
         how: Option<&'a str>,
         page: &'a str,
-        source: Option<&'a str>,
+        source: Option<super::edit_panel::SourceRow<'a>>,
         refusal: Option<&'a str>,
     },
     /// Still read.
@@ -329,7 +329,7 @@ impl<'a> FreebsdPage<'a> {
         why: &str,
         how: Option<&str>,
         page: &str,
-        source: Option<&str>,
+        source: Option<super::edit_panel::SourceRow<'_>>,
         refusal: Option<&str>,
         action: &mut Option<FreebsdAction>,
     ) {
@@ -421,7 +421,8 @@ impl<'a> FreebsdPage<'a> {
                     if r.changed() {
                         *action = Some(FreebsdAction::Typed(text));
                     }
-                    let enabled = !page.trim().is_empty();
+                    let why_not = source.filter(|s| s.required && (s.kind.is_none() || s.open));
+                    let enabled = !page.trim().is_empty() && source.is_some() && why_not.is_none();
                     if ui
                         .add(Button::new(USE_IT, ButtonKind::Secondary).enabled(enabled))
                         .clicked()
@@ -430,33 +431,18 @@ impl<'a> FreebsdPage<'a> {
                     }
                 });
                 if let Some(s) = source {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            RichText::new("Source")
-                                .font(t.font(t.text.small))
-                                .color(c.muted),
-                        );
-                        ui.label(RichText::new(s).font(t.font(t.text.small)).color(c.soft));
-                        let r = ui.add(
-                            egui::Label::new(
-                                RichText::new("change")
-                                    .font(t.font(t.text.small))
-                                    .color(c.teal)
-                                    .underline(),
-                            )
-                            .sense(egui::Sense::click()),
-                        );
-                        r.widget_info(|| {
-                            WidgetInfo::labeled(
-                                WidgetType::Button,
-                                true,
-                                "change the page's source",
-                            )
-                        });
-                        if r.clicked() {
-                            *action = Some(FreebsdAction::ChangeSource);
-                        }
-                    });
+                    if super::edit_panel::source_line(
+                        ui,
+                        t,
+                        "Source",
+                        &s,
+                        ("Add a source", "change the page's source"),
+                    ) {
+                        *action = Some(FreebsdAction::ChangeSource);
+                    }
+                    if s.open {
+                        ui.label(crate::words::PANEL_OPEN);
+                    }
                 }
                 if let Some(r) = refusal {
                     crate::blocks::Refused::new(r).show(ui);

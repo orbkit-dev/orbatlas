@@ -189,6 +189,7 @@ pub struct StepCard<'a> {
     /// ATL-66.5: the function's side on each other platform the project holds.
     sides: &'a [Side<'a>],
     source: Option<Source<'a>>,
+    source_button: &'a str,
     inputs: &'a [Input<'a>],
     input_title: &'a str,
     preview: Option<Preview<'a>>,
@@ -216,6 +217,7 @@ impl<'a> StepCard<'a> {
             notes: &[],
             sides: &[],
             source: None,
+            source_button: "change",
             inputs: &[],
             input_title: "or type your own",
             preview: None,
@@ -250,6 +252,12 @@ impl<'a> StepCard<'a> {
 
     pub fn source(mut self, s: Option<Source<'a>>) -> StepCard<'a> {
         self.source = s;
+        self
+    }
+
+    /// The action beside the source: adding one, where none was found, or changing it.
+    pub fn source_button(mut self, label: &'a str) -> StepCard<'a> {
+        self.source_button = label;
         self
     }
 
@@ -316,7 +324,22 @@ impl<'a> StepCard<'a> {
     /// Drawn the width of `ui`, its typed text kept under `id`; what the person did. Enter
     /// accepts where no text field has focus and the primary can be pressed; Enter in a field of
     /// the card accepts too.
-    pub fn show(self, ui: &mut Ui, id: Id) -> Option<StepCardAction> {
+    pub fn show(mut self, ui: &mut Ui, id: Id) -> Option<StepCardAction> {
+        // Each proposed choice carries its source. A typed edit still has its own refusal.
+        if let (Some(p), Some(s)) = (
+            &mut self.primary,
+            self.source.filter(|s| {
+                s.required
+                    && s.kind.is_none()
+                    && !matches!(self.proposal, Some(Proposal::Pick(_, _)))
+            }),
+        ) {
+            p.why_not = p.why_not.or(Some(if s.text.is_empty() {
+                "Add a source first"
+            } else {
+                s.text
+            }));
+        }
         let t = Tokens::of(ui.ctx());
         let c = &t.colour;
         let mut action = None;
@@ -452,7 +475,7 @@ impl<'a> StepCard<'a> {
                     }
                 }
                 if let Some(s) = self.source {
-                    if source(ui, &t, s) {
+                    if source(ui, &t, s, self.source_button) {
                         action = Some(StepCardAction::ChangeSource);
                     }
                 }
@@ -716,7 +739,7 @@ fn proposal(ui: &mut Ui, t: &Tokens, p: Proposal<'_>) -> Option<StepCardAction> 
 }
 
 /// Who says so, and "change"; whether "change" was pressed.
-fn source(ui: &mut Ui, t: &Tokens, s: Source<'_>) -> bool {
+fn source(ui: &mut Ui, t: &Tokens, s: Source<'_>, button: &str) -> bool {
     let c = &t.colour;
     let mut change = false;
     ui.horizontal_wrapped(|ui| {
@@ -749,7 +772,7 @@ fn source(ui: &mut Ui, t: &Tokens, s: Source<'_>) -> bool {
         );
         if s.change
             && ui
-                .add(Button::new("change", ButtonKind::Secondary).small())
+                .add(Button::new(button, ButtonKind::Secondary).small())
                 .clicked()
         {
             change = true;

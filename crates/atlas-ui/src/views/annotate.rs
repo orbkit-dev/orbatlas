@@ -146,7 +146,7 @@ impl ValueDialog {
         .source(Some(SourceRow {
             kind,
             text: &text,
-            required: false,
+            required: true,
             open,
         }))
         .changed(changes.filter(|_| !self.name.trim().is_empty()));
@@ -445,7 +445,7 @@ impl LabelDialog {
         .source(Some(SourceRow {
             kind,
             text: &text,
-            required: false,
+            required: true,
             open,
         }))
         .show(ui);

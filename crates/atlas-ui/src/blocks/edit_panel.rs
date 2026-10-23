@@ -283,8 +283,17 @@ impl<'a> EditPanel<'a> {
 
     /// The panel, `under_source` drawn under its source line (the one source form, once
     /// "change" opened it); what the person did.
-    pub fn show_with(self, ui: &mut Ui, under_source: impl FnOnce(&mut Ui)) -> Option<PanelAction> {
+    pub fn show_with(
+        mut self,
+        ui: &mut Ui,
+        under_source: impl FnOnce(&mut Ui),
+    ) -> Option<PanelAction> {
         let t = Tokens::of(ui.ctx());
+        if let Some(s) = self.source.filter(|s| s.required && s.kind.is_none()) {
+            self.why_not = self
+                .why_not
+                .or(Some(if s.text.is_empty() { SAY_HOW } else { s.text }));
+        }
         let c = &t.colour;
         let mut action = None;
         egui::Frame::new()
@@ -470,7 +479,7 @@ fn link(ui: &mut Ui, t: &Tokens, text: &str) -> bool {
 /// A source line: `label`, then its kind's tag, what it says and the link that changes it; or,
 /// where none is given and one is required, "required" and the way to say one. `links` are the
 /// link's words (say one, change it); whether the link was clicked.
-fn source_line(
+pub(crate) fn source_line(
     ui: &mut Ui,
     t: &Tokens,
     label: &str,
@@ -489,7 +498,18 @@ fn source_line(
         ui.label(small(label, c.muted));
         if s.required && s.kind.is_none() {
             ui.label(small("required", c.amber));
-            clicked = link(ui, t, say);
+            if !s.text.is_empty() {
+                ui.add(egui::Label::new(small(s.text, c.soft)).wrap());
+            }
+            clicked = link(
+                ui,
+                t,
+                if s.text.is_empty() {
+                    say
+                } else {
+                    "Add a source"
+                },
+            );
         } else {
             if let Some(k) = s.kind {
                 ui.add(Tag::source(k));

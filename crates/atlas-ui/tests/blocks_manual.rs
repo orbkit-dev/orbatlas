@@ -2,7 +2,7 @@
 //! project, no recording and no Atlas. The ManualPage returns a tick, a text typed and an Add, and
 //! fills in place only the sections the step fills; the FreebsdPage reads a section in place on a
 //! click, returns its button's pull, and where no page matches offers the two ways on, Use it held
-//! until a page is typed. Every check with its control.
+//! until a page is typed and its source is complete. Every check with its control.
 
 use atlas_ui::blocks::freebsd_page::{self as fp, FreebsdAction, FreebsdState, PageRow};
 use atlas_ui::blocks::manual_page::{
@@ -196,7 +196,12 @@ fn panel(matched: bool, typed: &str) -> Harness<'static, Panel> {
                     why: "No page describes it.",
                     how: None,
                     page: &typed,
-                    source: None,
+                    source: Some(atlas_ui::blocks::SourceRow {
+                        kind: Some(atlas_ui::theme::SourceKind::You),
+                        text: "synthetic code",
+                        required: true,
+                        open: false,
+                    }),
                     refusal: None,
                 }
             };

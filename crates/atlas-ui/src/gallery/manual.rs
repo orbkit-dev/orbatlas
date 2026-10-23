@@ -261,7 +261,12 @@ pub fn freebsd(ui: &mut Ui) -> Option<String> {
                          of the pinned FreeBSD trees fits either.",
                     ),
                     page: "random(4)",
-                    source: Some("code you read, libSceTiny.sprx 0x0"),
+                    source: Some(crate::blocks::SourceRow {
+                        kind: Some(crate::theme::SourceKind::You),
+                        text: "code you read, libSceTiny.sprx 0x0",
+                        required: true,
+                        open: false,
+                    }),
                     refusal: None,
                 },
             )

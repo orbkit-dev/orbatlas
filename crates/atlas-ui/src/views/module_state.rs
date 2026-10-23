@@ -1875,6 +1875,11 @@ impl ModuleStateView {
                     .as_ref()
                     .map(crate::components::source_words)
                     .unwrap_or((None, String::new(), false));
+                let missing = a
+                    .source
+                    .as_ref()
+                    .and_then(|s| s.source().err())
+                    .map(|r| crate::words::refusal(&r));
                 let mut change = false;
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = tk.space.small;
@@ -1891,7 +1896,13 @@ impl ModuleStateView {
                             .font(tk.font(tk.text.small))
                             .color(c.soft),
                     );
-                    let link = if open { "keep this line" } else { "change" };
+                    let link = if open {
+                        "keep this line"
+                    } else if kind.is_none() {
+                        "Add a source"
+                    } else {
+                        "change"
+                    };
                     // Its own id: the words change as it is pressed, the link stays one.
                     let shown = ui.add(egui::Label::new(
                         RichText::new(link)
@@ -1924,13 +1935,16 @@ impl ModuleStateView {
                 }
                 ui.horizontal(|ui| {
                     if ui
-                        .add(crate::atoms::Button::new(
-                            "Apply",
-                            crate::atoms::ButtonKind::Primary,
-                        ))
+                        .add(
+                            crate::atoms::Button::new("Apply", crate::atoms::ButtonKind::Primary)
+                                .enabled(missing.is_none()),
+                        )
                         .clicked()
                     {
                         apply = true;
+                    }
+                    if let Some(why) = &missing {
+                        ui.label(why);
                     }
                     ui.add(crate::atoms::KeyHint::new("Enter"));
                     // One structure over this and the range beside it (ATL-8).

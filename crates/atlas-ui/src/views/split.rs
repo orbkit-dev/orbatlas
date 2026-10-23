@@ -210,7 +210,7 @@ impl SplitView {
         .source(Some(SourceRow {
             kind,
             text: &text,
-            required: false,
+            required: true,
             open,
         }))
         .apply("Apply the split", None)

@@ -596,7 +596,12 @@ impl GlobalDialog {
         if let Some(n) = note {
             parts.push(PanelPart::Text(n));
         }
-        let why_not = (required && self.source.source().is_err()).then_some("needs a source");
+        let missing = self
+            .source
+            .source()
+            .err()
+            .map(|r| crate::words::refusal(&r));
+        let why_not = missing.as_deref().filter(|_| required);
         let action = EditPanel::new(Id::new(("global-name-it", p.address)), &title, destination)
             .about(Some(&about))
             .parts(parts)

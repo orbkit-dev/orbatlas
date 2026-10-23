@@ -280,7 +280,7 @@ impl Customize {
         let source = SourceRow {
             kind,
             text: &source_text,
-            required: false,
+            required: true,
             open,
         };
         let id = Id::new(("customize", &self.form.local));
