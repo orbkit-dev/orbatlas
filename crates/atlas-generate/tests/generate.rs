@@ -2673,3 +2673,109 @@ fn a_set_of_ones_own_is_a_type_the_header_declares() {
         );
     }
 }
+
+/// Both platform trees carry the data commit, recorded orbatlas and measuring digest, unchanged
+/// on a second generation. The control removes PS5's opening stamp and fails the same check.
+#[test]
+fn both_platforms_keep_the_data_provenance() {
+    let scratch = Scratch::new("platform-stamps");
+    let paths = atlas_generate::reader::Paths {
+        measured: scratch.0.join("measured"),
+        names: scratch.0.join("names"),
+        external: scratch.0.join("external/ps4libdoc"),
+        freebsd_man: scratch.0.join("external/freebsd-man"),
+        include: scratch.0.join("include"),
+    };
+    for target in atlas_generate::platform::TARGETS {
+        let on = paths.on(*target);
+        std::fs::create_dir_all(&on.names).expect("names directory");
+        write_names(&on.names.join("libSceIme.yaml"), &names_doc());
+        let mut doc = measured_doc();
+        doc["image"]["platform"] = json!(target.platform);
+        doc["tools"] = json!([{"name": "orbatlas"}]);
+        support::write_library(&on.measured, &doc);
+    }
+    std::fs::create_dir_all(&paths.freebsd_man).expect("FreeBSD directory");
+    let descriptions: Vec<_> = support::pinned()
+        .trees
+        .iter()
+        .map(|tree| atlas_external::freebsd_doc::Description {
+            name: "synthetic_function".into(),
+            section: "3".into(),
+            text: "a synthetic description".into(),
+            page: "synthetic.3".into(),
+            commit: tree.commit.clone(),
+        })
+        .collect();
+    for (name, text) in atlas_external::freebsd_doc::descriptions_files(&descriptions) {
+        std::fs::write(paths.freebsd_man.join(name), text).expect("synthetic descriptions");
+    }
+    std::fs::write(
+        scratch.0.join("orbatlas.toml"),
+        "[orbatlas]\ncommit = 'synthetic-orbatlas'\n",
+    )
+    .expect("project file");
+    let git = |args: &[&str]| {
+        let out = atlas_testkit::git::git()
+            .arg("-C")
+            .arg(&scratch.0)
+            .args([
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "synthetic inputs",
+    ]);
+    let commit = git(&["rev-parse", "HEAD"]);
+    let generate = || {
+        atlas_generate::outputs::trees(&paths, support::pinned(), atlas_format::firmware::ROWS)
+            .expect("both trees generate")
+    };
+    let first = generate();
+    assert_eq!(first, generate());
+    let has_stamp = |text: &str| {
+        let opening = text.split("\n *\n").next().expect("opening");
+        opening.contains(&commit)
+            && opening.contains("orbatlas synthetic-orbatlas")
+            && opening.contains("measuring digest")
+            && !opening.contains("uncommitted")
+    };
+    for target in atlas_generate::platform::TARGETS {
+        let tree = target.tree;
+        let header = &first[&format!("{tree}/libSceIme.h")];
+        assert!(has_stamp(header), "{header}");
+        let measured =
+            atlas_generate::generate::measured_for(&paths.on(*target).measured, "libSceIme")
+                .expect("synthetic measurement");
+        let digest = measured["tools"][0]["revision"].as_str().expect("digest");
+        assert!(
+            header.contains(digest.trim_start_matches("sha256:")),
+            "{header}"
+        );
+    }
+    let ps5 = &first["prospero/libSceIme.h"];
+    let without_stamp = ps5.split_once("\n *\n").expect("opening").1;
+    assert!(!has_stamp(without_stamp));
+}

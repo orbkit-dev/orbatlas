@@ -34,9 +34,15 @@ pub static NO_STAMP: Stamp = Stamp {
 const DATA: &[&str] = &["measured", "names", "external", "hardware"];
 
 impl Stamp {
-    /// The stamp of the data `names` is part of: its root is names/'s parent.
+    /// The stamp of the data `names` is part of: names/'s parent, above a platform's subdirectory.
     pub fn of(names: NamesDir) -> Stamp {
-        let root = match names.dir.parent() {
+        let target = crate::platform::Target::of_dir(names.dir);
+        let dir = if target.is_reference() {
+            names.dir
+        } else {
+            names.dir.parent().unwrap_or(names.dir)
+        };
+        let root = match dir.parent() {
             Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
             _ => std::path::PathBuf::from("."),
         };
