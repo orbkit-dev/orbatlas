@@ -341,6 +341,19 @@ impl Workbench {
         })
     }
 
+    /// One pending-code trial, including resolution: save before any read and restore on refusal
+    /// as well as success. Both API edits and local fields use the session's trial runner.
+    pub(crate) fn trial<S, K, R, E>(
+        state: &mut S,
+        keep: impl FnOnce(&mut S) -> Result<K, E>,
+        edit: impl FnOnce(&mut S) -> Result<(), E>,
+        read: impl FnOnce(&mut S) -> Result<R, E>,
+        restore: impl FnOnce(&mut S, K) -> Result<(), E>,
+    ) -> Result<R, E> {
+        let kept = keep(state)?;
+        Session::trial(state, edit, read, |s| restore(s, kept))
+    }
+
     /// The C of the function shown as it would read with the local token `token` of line `line`
     /// given each of `parts` (its name, its type) (ps4-abi ABI-136.24): decomp's own C, the edits tried on
     /// the session's annotations and put back, so nothing of them is kept. Read once per pending
@@ -373,32 +386,37 @@ impl Workbench {
         }
         let at = self.shown_address(shown).map_err(plain)?;
         let code = self.code.as_ref().ok_or(plain(Self::NO_CODE.into()))?;
+
         // ATL-55.7: the part the session refused, so the refusal is drawn under its field.
         let failed = std::cell::Cell::new(None);
-        let result = self
-            .session
-            .trial(
-                |s| {
-                    // The name first: a type is given to a named local.
-                    let mut ordered = parts.clone();
-                    ordered.sort_by_key(|(p, _)| *p != Part::Name);
-                    for (p, t) in &ordered {
-                        failed.set(Some(*p));
-                        s.set_local(function, storage, *p, t)?;
-                    }
-                    failed.set(None);
-                    Ok(())
-                },
-                |s| {
-                    let measured = s.shown_measured()?.clone();
-                    code.decompile_of(s, &measured, at)
-                },
-            )
-            .map_err(|r| TrialRefused {
-                part: failed.get(),
-                why: r.0,
-            })
-            .and_then(|r| r.map_err(plain));
+        let result = Self::trial(
+            &mut self.session,
+            |s| Ok((s.trial_point(), code.trial_reader())),
+            |s| {
+                // The name first: a type is given to a named local.
+                let mut ordered = parts.clone();
+                ordered.sort_by_key(|(p, _)| *p != Part::Name);
+                for (p, t) in &ordered {
+                    failed.set(Some(*p));
+                    s.set_local(function, storage, *p, t)?;
+                }
+                failed.set(None);
+                Ok(())
+            },
+            |s| {
+                let measured = s.shown_measured().map_err(crate::Refusal)?.clone();
+                code.decompile_of(s, &measured, at).map_err(crate::Refusal)
+            },
+            |s, (point, reader)| {
+                let restored = s.back_to(point).map_err(crate::Refusal);
+                code.restore_reader(reader);
+                restored
+            },
+        )
+        .map_err(|r| TrialRefused {
+            part: failed.get(),
+            why: r.0,
+        });
         self.trials.borrow_mut().insert(key, result.clone());
         result
     }

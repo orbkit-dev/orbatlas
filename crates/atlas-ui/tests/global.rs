@@ -212,6 +212,25 @@ fn an_unexported_datum_is_named_a_single_variable() {
     );
     click(&mut h, "A variable of its own");
     type_into(&mut h, "name", typed::VARIABLE);
+    assert!(
+        support::plain::drawn(&h)
+            .iter()
+            .filter(|text| text.contains(typed::VARIABLE))
+            .count()
+            >= 2,
+        "the pending global is in the field and C"
+    );
+    assert!(has(&h, atlas_ui::views::code::PREVIEW_HINT));
+    // Control: without a recorded trial the typed name stays in its field alone.
+    type_into(&mut h, "name", "atlas_untried_global");
+    assert_eq!(
+        support::input(&h, "name").value().as_deref(),
+        Some("atlas_untried_global")
+    );
+    assert!(!support::plain::drawn(&h)
+        .iter()
+        .any(|text| text.contains("atlas_untried_global") && text != "atlas_untried_global"));
+    type_into(&mut h, "name", typed::VARIABLE);
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
     assert!(!open(&h));

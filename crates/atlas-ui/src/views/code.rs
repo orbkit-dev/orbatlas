@@ -2489,44 +2489,51 @@ impl CodeView {
             return None;
         }
         let c = self.shown()?;
+        let trial = self
+            .customize
+            .as_ref()
+            .and_then(|c| c.tried().cloned())
+            .or_else(|| self.global.as_ref().and_then(|g| g.tried(atlas)))
+            .or_else(|| self.split.as_ref().and_then(|s| s.tried(atlas)))
+            .or_else(|| self.value.as_ref().and_then(|v| v.tried(atlas)));
+        if let Some(Ok(lines)) = trial {
+            let tried: Vec<CodeLine> = lines
+                .iter()
+                .cloned()
+                .map(|mut l| {
+                    plain_line(&mut l);
+                    l
+                })
+                .collect();
+            // What the trial changes of the C shown, as the last edit's marks are found
+            // (one comparison, super::code_diff), once for the two.
+            let digest = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                for (k, lines) in [&c.lines, &tried].into_iter().enumerate() {
+                    k.hash(&mut h);
+                    for t in lines.iter().flat_map(|l| &l.tokens) {
+                        (&t.text, t.kind as u8, t.said.as_ref().map(|s| &s.words)).hash(&mut h);
+                    }
+                    lines.len().hash(&mut h);
+                }
+                h.finish()
+            };
+            let mut cell = self.tried_change.borrow_mut();
+            let change = match cell.as_ref() {
+                Some((d, change)) if *d == digest => change.clone(),
+                _ => {
+                    let change = changes(&c.lines, &tried);
+                    *cell = Some((digest, change.clone()));
+                    change
+                }
+            };
+            return Some(Preview {
+                change,
+                tried: Some(tried),
+            });
+        }
         if let Some(cz) = &self.customize {
-            if let Some(Ok(lines)) = cz.tried() {
-                let tried: Vec<CodeLine> = lines
-                    .iter()
-                    .cloned()
-                    .map(|mut l| {
-                        plain_line(&mut l);
-                        l
-                    })
-                    .collect();
-                // What the trial changes of the C shown, as the last edit's marks are found
-                // (one comparison, super::code_diff), once for the two.
-                let digest = {
-                    use std::hash::{Hash, Hasher};
-                    let mut h = std::collections::hash_map::DefaultHasher::new();
-                    for (k, lines) in [&c.lines, &tried].into_iter().enumerate() {
-                        k.hash(&mut h);
-                        for t in lines.iter().flat_map(|l| &l.tokens) {
-                            (&t.text, t.kind as u8, t.said.as_ref().map(|s| &s.words)).hash(&mut h);
-                        }
-                        lines.len().hash(&mut h);
-                    }
-                    h.finish()
-                };
-                let mut cell = self.tried_change.borrow_mut();
-                let change = match cell.as_ref() {
-                    Some((d, change)) if *d == digest => change.clone(),
-                    _ => {
-                        let change = changes(&c.lines, &tried);
-                        *cell = Some((digest, change.clone()));
-                        change
-                    }
-                };
-                return Some(Preview {
-                    change,
-                    tried: Some(tried),
-                });
-            }
             let uses = cz.form.uses.clone();
             return cz.pending().then_some(Preview {
                 change: CodeChange::of_lines(uses),

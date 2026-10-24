@@ -120,9 +120,7 @@ impl CodeViews {
     }
 
     pub fn trial(&self, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
-        find(&self.trials, ask, || {
-            format!("the C with {} as {:?}", ask.name, ask.ty)
-        })
+        find(&self.trials, ask, || "the pending C".to_string())
     }
 
     pub fn type_card(&self, at: &TypeAt) -> Result<TypeCard, Refusal> {

@@ -85,10 +85,13 @@ struct Held {
 /// A names file as read, shared.
 type NamesDoc = std::sync::Arc<Map<String, Value>>;
 
+type CodeTrial = (Revision, TrialAsk, Result<Vec<CodeLine>, Refusal>);
+
 /// The application: one project's session behind the Atlas trait.
 pub struct App {
     held: RefCell<Held>,
     history: crate::history::History<Edits>,
+    code_trials: RefCell<Vec<CodeTrial>>,
     /// The library a query names none of is asked of: the one opened first; none where the
     /// project measures none yet (ATL-64: a new project, a PS5 one before it measures a library).
     library: Option<String>,
@@ -726,6 +729,7 @@ impl App {
         let app = App {
             held: RefCell::new(held),
             history: crate::history::History::new(Revision(1)),
+            code_trials: RefCell::default(),
             library: library.map(str::to_string),
             root: root.to_string(),
             firmware: None,

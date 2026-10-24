@@ -152,7 +152,7 @@ impl Customize {
         if !self.pending() {
             return;
         }
-        let ask = TrialAsk {
+        let ask = TrialAsk::Local {
             local: self.form.local.clone(),
             name: self.name.trim().to_string(),
             ty: self.ty.trim().to_string(),
@@ -440,4 +440,43 @@ impl Customize {
             }
         }
     }
+}
+
+type TrialAnswer = (Revision, TrialAsk, Result<Vec<CodeLine>, Refusal>);
+
+/// One pending answer per revision and value; `Loading` is asked again on the next frame.
+#[derive(Default)]
+pub(crate) struct PendingTrial(std::cell::RefCell<Option<TrialAnswer>>);
+
+impl PendingTrial {
+    pub(crate) fn read(&self, atlas: &dyn Atlas, ask: TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
+        let rev = atlas.revision();
+        let mut kept = self.0.borrow_mut();
+        if let Some((at, old, answer)) = kept.as_ref() {
+            if *at == rev && *old == ask && !crate::cache::loading(answer) {
+                return answer.clone();
+            }
+        }
+        let (answer, at) = crate::cache::answered(rev, || atlas.trial(rev, &ask));
+        *kept = Some((at, ask, answer.clone()));
+        answer
+    }
+}
+
+pub(crate) fn trial_refusal(ui: &mut Ui, trial: Option<Result<Vec<CodeLine>, Refusal>>) {
+    if let Some(Err(r)) = trial.filter(|a| !crate::cache::loading(a)) {
+        crate::blocks::Refused::new(&crate::words::refusal(&r)).show(ui);
+    }
+}
+
+/// A trial keeps using the offered reading while its source panel is open. Apply still needs
+/// the panel closed and its source kept; nothing of a trial's source is saved.
+pub(crate) fn trial_source(choice: &SourceChoice) -> Result<Source, Refusal> {
+    choice.source().map(|(source, _)| source).or_else(|r| {
+        choice
+            .offered
+            .as_ref()
+            .map(|line| line.pick.clone())
+            .ok_or(r)
+    })
 }

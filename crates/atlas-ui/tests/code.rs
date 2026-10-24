@@ -455,12 +455,31 @@ fn change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown(
     assert!(has(&h, atlas_ui::views::code::PREVIEW_HINT));
     // Control: a name no trial was recorded for is in its field alone, not in the code.
     type_into(&mut h, "name", "atlas_untried");
-    assert_eq!(h.query_all_by_label_contains("atlas_untried").count(), 1);
+    assert_eq!(
+        support::input(&h, "name").value().as_deref(),
+        Some("atlas_untried")
+    );
+    assert!(!support::plain::drawn(&h)
+        .iter()
+        .any(|text| text.contains("atlas_untried") && text != "atlas_untried"));
 }
 
 #[test]
 fn one_value_of_a_merged_variable_is_named_alone() {
-    let mut h = harness();
+    // Pending-value and Apply answers come from the synthetic recording.
+    let fake = atlas_fake::Fake::tiny();
+    let function = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.values.len() >= 2)
+        .expect("merged C")
+        .function
+        .clone();
+    let mut app = AtlasUi::new(Box::new(fake));
+    app.show_tab(atlas_ui::Tab::Code);
+    app.sel.function = Some(function);
+    let mut h = support::harness_of(app);
     let (value, other) = {
         let app = h.state();
         let f = app.sel.function.clone().expect("a function");
@@ -488,6 +507,25 @@ fn one_value_of_a_merged_variable_is_named_alone() {
     h.key_press(Key::Enter);
     h.run_steps(5);
     button(&mut h, "Name only the value used here…");
+    type_into(&mut h, "name", &typed::value(1));
+    assert!(
+        support::plain::drawn(&h)
+            .iter()
+            .filter(|text| text.contains(&typed::value(1)))
+            .count()
+            >= 2,
+        "the pending value is in the field and C"
+    );
+    assert!(has(&h, atlas_ui::views::code::PREVIEW_HINT));
+    // Control: an unrecorded name is kept in its field alone.
+    type_into(&mut h, "name", "atlas_untried_value");
+    assert_eq!(
+        support::input(&h, "name").value().as_deref(),
+        Some("atlas_untried_value")
+    );
+    assert!(!support::plain::drawn(&h)
+        .iter()
+        .any(|text| text.contains("atlas_untried_value") && text != "atlas_untried_value"));
     type_into(&mut h, "name", &typed::value(1));
     shot(&mut h, "value");
     // ATL-55.14: its source panel, in the evidence column's place.

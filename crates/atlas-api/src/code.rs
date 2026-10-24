@@ -184,13 +184,30 @@ pub struct SplitPart {
     pub ty: Option<String>,
 }
 
-/// The C of a function with a local's pending name and type tried and put back.
+/// The C with pending names tried and put back. The local form keeps its original wire shape.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct TrialAsk {
-    pub local: LocalId,
-    pub name: String,
-    /// As the C declares it: `uint8_t [16]` for an array.
-    pub ty: String,
+#[serde(untagged)]
+pub enum TrialAsk {
+    Local {
+        local: LocalId,
+        name: String,
+        /// As the C declares it: `uint8_t [16]` for an array.
+        ty: String,
+    },
+    Edits {
+        function: FunctionId,
+        /// The pending choices, grouped into one batch where several are tried.
+        edit: Box<crate::Edit>,
+    },
+}
+
+impl TrialAsk {
+    pub fn function(&self) -> &FunctionId {
+        match self {
+            Self::Local { local, .. } => &local.function,
+            Self::Edits { function, .. } => function,
+        }
+    }
 }
 
 /// A measured access to a range of the image's data.

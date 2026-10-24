@@ -956,3 +956,298 @@ fn grouped_structure_targets_match_sequential_edits() {
     run(&mut a, Edit::Undo).expect("undo whole group");
     assert_eq!(before, a.layout(a.revision(), &layout).expect("restored"));
 }
+
+/// Pending names use the command's own edits. Controls: without them C stays as it was;
+/// applying them makes exactly the trial's C and one Undo restores the original.
+#[test]
+fn pending_global_split_and_value_names_are_the_decompiler_s_c() {
+    use atlas_api::{LocalId, Source, Subject, TokenAt, TrialAsk};
+    let a = open();
+    let at = a.revision();
+    let mut edits = Vec::new();
+    let global = f("sceTinyStateSet");
+    let c = a.function_c(at, &global).expect("global reader");
+    let token = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(line, l)| {
+            l.tokens
+                .iter()
+                .position(|t| matches!(t.subject, Some(Subject::Global { .. })))
+                .map(|token| TokenAt {
+                    function: global.clone(),
+                    line,
+                    token,
+                })
+        })
+        .expect("a global token");
+    let proposal = a.global_proposal(at, &token).expect("global proposal");
+    let source = proposal.source.expect("a reading").pick;
+    // The guide types an unknown scalar and a pointer before making its structure.
+    // Both still preview the name; the existing Apply/Undo controls below hold their C.
+    for (address, size, ty) in [
+        (proposal.address, 4, "TinyHandle"),
+        (proposal.address + 8, 8, "TinyHandleState *"),
+    ] {
+        edits.push((
+            global.clone(),
+            Edit::Batch {
+                edits: vec![Edit::GlobalVariable {
+                    function: global.clone(),
+                    at: address,
+                    size,
+                    name: "atlas_variable".into(),
+                    ty: Some(ty.into()),
+                    structure: None,
+                    source: source.clone(),
+                }],
+            },
+            vec!["atlas_variable"],
+        ));
+    }
+    edits.push((
+        global.clone(),
+        Edit::Batch {
+            edits: vec![Edit::GlobalVariable {
+                function: global.clone(),
+                at: proposal.address,
+                size: proposal.width.unwrap_or(4),
+                name: "atlas_pending_global".into(),
+                ty: None,
+                structure: None,
+                source: source.clone(),
+            }],
+        },
+        vec!["atlas_pending_global"],
+    ));
+    edits.push((
+        global.clone(),
+        Edit::Batch {
+            edits: vec![
+                Edit::Global {
+                    function: global.clone(),
+                    at: proposal.start,
+                    size: proposal.size,
+                    name: "atlas_pending_structure".into(),
+                    source: source.clone(),
+                },
+                Edit::GlobalField {
+                    function: global,
+                    at: proposal.start,
+                    offset: proposal.offset,
+                    size: proposal.width.unwrap_or(4),
+                    part: atlas_api::Part::Name,
+                    text: "atlas_pending_field".into(),
+                    source,
+                },
+            ],
+        },
+        vec!["atlas_pending_structure", "atlas_pending_field"],
+    ));
+    let merged = f(tiny::TINY_MERGED);
+    let c = a.function_c(at, &merged).expect("merged C");
+    let value = c
+        .values
+        .iter()
+        .find(|v| v.storage.is_some())
+        .expect("a value");
+    edits.push((
+        merged.clone(),
+        Edit::Value {
+            function: merged,
+            storage: value.storage.clone().unwrap(),
+            name: "atlas_pending_value".into(),
+            source: Source::Reading {
+                corpus: None,
+                image: "libSceTiny.sprx".into(),
+                at: format!("{:#x}", c.address),
+            },
+        },
+        vec!["atlas_pending_value"],
+    ));
+    let split = f(tiny::TINY_SPLIT_REGISTER);
+    let c = a.function_c(at, &split).expect("split C");
+    let panel = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter_map(|t| match &t.subject {
+            Some(Subject::Local { storage }) => a
+                .split_panel(
+                    at,
+                    &LocalId {
+                        function: split.clone(),
+                        storage: storage.clone(),
+                    },
+                )
+                .ok(),
+            _ => None,
+        })
+        .find(|p| p.definitions.iter().filter(|d| d.key.is_some()).count() >= 2)
+        .expect("split definitions");
+    let mut parts = Vec::new();
+    for d in &panel.definitions {
+        let Some(storage) = d.key.clone() else {
+            continue;
+        };
+        if parts
+            .iter()
+            .any(|p: &atlas_api::SplitPart| p.storage == storage)
+        {
+            continue;
+        }
+        parts.push(atlas_api::SplitPart {
+            storage,
+            range: None,
+            name: format!("atlas_pending_split_{}", parts.len()),
+            ty: d.ty.clone(),
+        });
+    }
+    edits.push((
+        split.clone(),
+        Edit::SplitLocal {
+            function: split,
+            parts,
+            source: panel.source.expect("split source").pick,
+        },
+        vec!["atlas_pending_split_0", "atlas_pending_split_1"],
+    ));
+    drop(a);
+    for (function, edit, names) in edits {
+        let mut a = open();
+        let at = a.revision();
+        let before = a.function_c(at, &function).expect("before");
+        let history = a.history(at).expect("history");
+        let unsaved = a.unsaved(at).expect("unsaved");
+        let ask = TrialAsk::Edits {
+            function: function.clone(),
+            edit: Box::new(edit.clone()),
+        };
+        let tried = a.trial(at, &ask).expect("pending names tried");
+        for name in names {
+            assert!(
+                tried.iter().flat_map(|l| &l.tokens).any(|t| t.text == name),
+                "trial lacks {name}"
+            );
+            assert!(
+                !before
+                    .lines
+                    .iter()
+                    .flat_map(|l| &l.tokens)
+                    .any(|t| t.text == name),
+                "control already has {name}"
+            );
+        }
+        assert_eq!(a.trial(at, &ask).expect("cached"), tried);
+        assert_eq!(a.function_c(at, &function).expect("unchanged"), before);
+        assert_eq!(a.revision(), at);
+        assert_eq!(a.history(at).expect("history unchanged"), history);
+        assert_eq!(a.unsaved(at).expect("unsaved unchanged"), unsaved);
+        let invalid = Edit::Batch {
+            edits: vec![
+                edit.clone(),
+                Edit::GlobalVariable {
+                    function: function.clone(),
+                    at: 0,
+                    size: 4,
+                    name: "1invalid".into(),
+                    ty: None,
+                    structure: None,
+                    source: Source::Reading {
+                        corpus: None,
+                        image: "libSceTiny.sprx".into(),
+                        at: "0x0".into(),
+                    },
+                },
+            ],
+        };
+        assert!(a
+            .trial(
+                at,
+                &TrialAsk::Edits {
+                    function: function.clone(),
+                    edit: Box::new(invalid)
+                }
+            )
+            .is_err());
+        assert_eq!(
+            a.function_c(at, &function).expect("refusal restored C"),
+            before
+        );
+        assert_eq!(a.history(at).expect("refusal restored history"), history);
+        assert_eq!(a.unsaved(at).expect("refusal restored edits"), unsaved);
+        run(&mut a, edit).expect("apply");
+        assert_eq!(
+            a.function_c(a.revision(), &function)
+                .expect("applied")
+                .lines,
+            tried
+        );
+        run(&mut a, Edit::Undo).expect("one undo");
+        assert_eq!(
+            a.function_c(a.revision(), &function).expect("undone").lines,
+            before.lines
+        );
+    }
+}
+
+/// Resolution of the first value reads C; the second value refuses before any request runs.
+/// Control: leaving resolution outside the snapshot caches that C, so the later live read
+/// no longer increments the decompiler count. The previously warm function must stay cached.
+#[test]
+fn a_refusal_during_value_resolution_restores_the_live_reader() {
+    use atlas_api::{Source, Storage, TrialAsk};
+    let function = f(tiny::TINY_MERGED);
+    let probe = open();
+    let c = probe
+        .function_c(probe.revision(), &function)
+        .expect("values");
+    let storage = c
+        .values
+        .iter()
+        .find_map(|v| v.storage.clone())
+        .expect("value");
+    let source = Source::Reading {
+        corpus: None,
+        image: "libSceTiny.sprx".into(),
+        at: format!("{:#x}", c.address),
+    };
+    let value = |storage| Edit::Value {
+        function: function.clone(),
+        storage,
+        name: "atlas_pending_value".into(),
+        source: source.clone(),
+    };
+    for warm in [false, true] {
+        let a = open();
+        let at = a.revision();
+        let other = f("sceTinyStateSet");
+        let before = warm.then(|| a.function_c(at, &other).expect("warm reader"));
+        let history = a.history(at).expect("history");
+        let unsaved = a.unsaved(at).expect("unsaved");
+        let ask = TrialAsk::Edits {
+            function: function.clone(),
+            edit: Box::new(Edit::Batch {
+                edits: vec![
+                    value(storage.clone()),
+                    value(Storage::Register {
+                        register: "invented_missing_register".into(),
+                        at: "0xffffffffffffffff".into(),
+                    }),
+                ],
+            }),
+        };
+        assert!(a.trial(at, &ask).is_err());
+        let resolved = a.built().1;
+        if let Some(before) = before {
+            assert_eq!(a.function_c(at, &other).expect("still cached"), before);
+            assert_eq!(a.built().1, resolved, "the warm reader was replaced");
+        }
+        assert_eq!(a.function_c(at, &function).expect("live read"), c);
+        assert!(a.built().1 > resolved, "refused resolution kept cached C");
+        assert_eq!(a.revision(), at);
+        assert_eq!(a.history(at).expect("history unchanged"), history);
+        assert_eq!(a.unsaved(at).expect("unsaved unchanged"), unsaved);
+    }
+}

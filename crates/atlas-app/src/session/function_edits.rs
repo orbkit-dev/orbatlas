@@ -5,6 +5,12 @@
 
 use crate::*;
 
+pub(crate) struct TrialPoint {
+    edits: Edits,
+    revision: u64,
+    across: Vec<((String, String), u64)>,
+}
+
 impl Session {
     /// Name the function at `nid`. ⚠ Refused unless the name hashes to that NID: the check worth
     /// making at the moment of typing, because a misspelling is the commonest mistake and the
@@ -150,18 +156,31 @@ impl Session {
         Ok(())
     }
 
-    /// The current library's edits whole and its revision: what [`Self::back_to`] puts back after
-    /// an edit tried (ATL-55.4).
-    pub(crate) fn trial_point(&self) -> (Edits, u64) {
-        (self.edits(), self.lib.revision)
+    /// The shared trial runner's snapshot: the current library's edits whole and every open
+    /// platform copy's revision, put back by [`Self::back_to`] after an edit tried (ATL-55.4).
+    pub(crate) fn trial_point(&self) -> TrialPoint {
+        TrialPoint {
+            edits: self.edits(),
+            revision: self.lib.revision,
+            across: self
+                .across
+                .iter()
+                .map(|(key, lib)| (key.clone(), lib.revision))
+                .collect(),
+        }
     }
 
     /// The current library as [`Self::trial_point`] found it, its revision too: nothing of the
     /// trial is kept, saved or counted as unsaved, and what was read at that revision stays
     /// valid. Refused where another library is current.
-    pub(crate) fn back_to(&mut self, (edits, revision): (Edits, u64)) -> Result<(), String> {
-        self.restore_edits(edits)?;
-        self.lib.revision = revision;
+    pub(crate) fn back_to(&mut self, point: TrialPoint) -> Result<(), String> {
+        self.restore_edits(point.edits)?;
+        self.lib.revision = point.revision;
+        for (key, revision) in point.across {
+            if let Some(lib) = self.across.get_mut(&key) {
+                lib.revision = revision;
+            }
+        }
         Ok(())
     }
 
@@ -1155,5 +1174,68 @@ impl Session {
                 .map(|_| (s.to_string(), name.to_string()))
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod trials {
+    use super::*;
+    use crate::workbench::Workbench;
+    use std::sync::Arc;
+
+    /// A warmed other-platform answer survives successful and refused trials. Control: an
+    /// ordinary restore assigns a fresh revision and invalidates that same cached answer.
+    #[test]
+    fn other_platform_answers_survive_trials() {
+        let make = |platform: &str| {
+            Session::from_parts(
+                NamesPath::new(if platform == "ps4" {
+                    "/tmp/atlas-trial/names/libX.yaml"
+                } else {
+                    "/tmp/atlas-trial/names/ps5/libX.yaml"
+                })
+                .unwrap(),
+                json!({"library": "libX", "functions": {}}),
+                None,
+            )
+            .unwrap()
+        };
+        for refused in [false, true] {
+            let mut session = make("ps4");
+            let key = ("ps5".to_string(), "libX".to_string());
+            session.across.insert(key.clone(), make("ps5").lib);
+            let mut wb = Workbench::new(session);
+            let swap = |wb: &mut Workbench| {
+                let other = wb.session.across.get_mut(&key).unwrap();
+                std::mem::swap(&mut wb.session.lib, other);
+            };
+            swap(&mut wb);
+            let warm = wb.faults();
+            let revision = wb.session.revision();
+            swap(&mut wb);
+            let result = Workbench::trial(
+                &mut wb,
+                |wb| Ok(wb.session.trial_point()),
+                |_| {
+                    if refused {
+                        Err("refused".to_string())
+                    } else {
+                        Ok(())
+                    }
+                },
+                |_| Ok(()),
+                |wb, point| wb.session.back_to(point),
+            );
+            assert_eq!(result.is_err(), refused);
+            swap(&mut wb);
+            assert_eq!(wb.session.revision(), revision);
+            assert!(Arc::ptr_eq(&warm, &wb.faults()), "warm answer invalidated");
+            swap(&mut wb);
+            let edits = wb.session.edits();
+            wb.session.restore_edits(edits).unwrap();
+            swap(&mut wb);
+            assert_ne!(wb.session.revision(), revision);
+            assert!(!Arc::ptr_eq(&warm, &wb.faults()), "control stayed cached");
+        }
     }
 }

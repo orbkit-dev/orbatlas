@@ -32,6 +32,7 @@ pub struct ValueDialog {
     pub value: MergedValue,
     /// How many values the variable has.
     pub of: usize,
+    trial: super::customize::PendingTrial,
     pub form: CustomizeForm,
     pub against: Revision,
     pub name: String,
@@ -67,6 +68,7 @@ impl ValueDialog {
             index,
             name: String::new(),
             of,
+            trial: Default::default(),
             value,
             form,
             against,
@@ -85,6 +87,7 @@ impl ValueDialog {
     ) -> Outcome {
         use crate::atoms::Refusal as FieldRefusal;
         use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+        super::customize::trial_refusal(ui, self.tried(atlas));
         // ATL-55.14: the source panel in the panel's place while it is open.
         let ask = crate::components::Ask {
             subject: None,
@@ -169,6 +172,32 @@ impl ValueDialog {
             Some(PanelAction::Cancel) => Outcome::Close,
             _ => Outcome::Open,
         }
+    }
+
+    pub(crate) fn tried(
+        &self,
+        atlas: &dyn Atlas,
+    ) -> Option<Result<Vec<atlas_api::CodeLine>, Refusal>> {
+        if self.name.trim().is_empty() {
+            return None;
+        }
+        let storage = self.value.storage.clone()?;
+        let source = match super::customize::trial_source(&self.source) {
+            Ok(source) => source,
+            Err(r) => return Some(Err(r)),
+        };
+        Some(self.trial.read(
+            atlas,
+            atlas_api::TrialAsk::Edits {
+                function: self.function.clone(),
+                edit: Box::new(Edit::Value {
+                    function: self.function.clone(),
+                    storage,
+                    name: self.name.trim().into(),
+                    source,
+                }),
+            },
+        ))
     }
 
     fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {

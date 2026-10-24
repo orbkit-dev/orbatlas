@@ -243,6 +243,15 @@ fn naming_the_definitions_is_one_edit_and_one_undo_step() {
         h.state().atlas.revision(),
         "the control: typed, not applied"
     );
+    assert!(
+        support::plain::drawn(&h)
+            .iter()
+            .filter(|text| text.contains(&typed::split(0)))
+            .count()
+            >= 2,
+        "the pending split is in its field and C"
+    );
+    assert!(has(&h, atlas_ui::views::code::PREVIEW_HINT));
     button(&mut h, "Apply the split");
     let after = h.state().atlas.revision();
     assert_eq!(

@@ -185,6 +185,8 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
     }
     // The functions with a note, every library, as the palette and atlas-cli notes ask.
     q.notes = true;
+    // The pending panels use the same queries as the synthetic recording.
+    crate::record::pending_questions(&replay::ask_queries(&q, a.as_ref()), &mut q);
     let mut r = replay::ask_queries(&q, a.as_ref());
     drop(a);
     // The functions the spike lists: those it records whole, under the names their C gives.

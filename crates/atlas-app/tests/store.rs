@@ -3117,7 +3117,7 @@ fn libkernel_s_pending_local_names_are_tried_for_the_preview() {
         ) else {
             continue;
         };
-        let ask = |name: &str| TrialAsk {
+        let ask = |name: &str| TrialAsk::Local {
             local: form.local.clone(),
             name: name.into(),
             ty: form.ty.clone(),
@@ -4105,4 +4105,147 @@ fn libkernel_header_evidence_cost() {
             .any(|d| d["evidence"].as_array().is_some_and(|e| !e.is_empty())),
         "no declaration carries evidence"
     );
+}
+
+/// ATL-59.8: pending global, split and individual value names on libkernel. Timings are reported,
+/// never held to a bound; the unchanged C is the control, and Apply must produce the trial's C.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_pending_global_split_and_value_names_are_tried() {
+    use atlas_api::{Atlas, Command, Edit, FunctionId, LocalId, Source, Storage, TrialAsk};
+    let own = Scratch::new("pending-global-split-value");
+    std::fs::create_dir_all(own.0.join("annotations")).expect("annotations");
+    let inputs = Inputs::new(own.project(), modules(), support::settings());
+    let mut app = atlas_app::api::App::open(inputs, Some(modules()), "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let direct = FunctionId {
+        library: "libkernel".into(),
+        function: nid("sceKernelGetDirectMemorySize"),
+    };
+    let init = FunctionId {
+        library: "libkernel".into(),
+        function: "fn_16ff0".into(),
+    };
+    let source = Source::Reading {
+        corpus: None,
+        image: "libkernel.sprx".into(),
+        at: "0x16ff0".into(),
+    };
+    let global = Edit::Batch {
+        edits: vec![Edit::GlobalVariable {
+            function: direct.clone(),
+            at: 0x61578,
+            size: 8,
+            name: "atlas_pending_global".into(),
+            ty: None,
+            source: source.clone(),
+            structure: None,
+        }],
+    };
+    let at = app.revision();
+    let panel = app
+        .split_panel(
+            at,
+            &LocalId {
+                function: init.clone(),
+                storage: Storage::Stack {
+                    offset: "-0x48".into(),
+                },
+            },
+        )
+        .expect("slot ranges");
+    assert!(panel.ranges.len() >= 2, "the slot has several lifetimes");
+    let split = Edit::SplitLocal {
+        function: init.clone(),
+        source: source.clone(),
+        parts: panel
+            .ranges
+            .iter()
+            .enumerate()
+            .map(|(i, r)| atlas_api::SplitPart {
+                storage: panel.local.storage.clone(),
+                range: Some((r.from, r.to)),
+                name: format!("atlas_pending_slot_{i}"),
+                ty: r.inferred.as_ref().map(|(t, _)| t.clone()),
+            })
+            .collect(),
+    };
+    let c = app.function_c(at, &init).expect("init C");
+    let value = c
+        .values
+        .iter()
+        .find(|v| v.storage.is_some())
+        .expect("a merged value");
+    let value = Edit::Value {
+        function: init.clone(),
+        storage: value.storage.clone().unwrap(),
+        name: "atlas_pending_value".into(),
+        source,
+    };
+    for (kind, function, edit, name) in [
+        ("global", direct, global, "atlas_pending_global"),
+        ("split", init.clone(), split, "atlas_pending_slot_0"),
+        ("value", init, value, "atlas_pending_value"),
+    ] {
+        let at = app.revision();
+        let since = Instant::now();
+        let before = app.function_c(at, &function).expect("before");
+        let read = since.elapsed();
+        let history = app.history(at).expect("history");
+        let unsaved = app.unsaved(at).expect("unsaved");
+        let ask = TrialAsk::Edits {
+            function: function.clone(),
+            edit: Box::new(edit.clone()),
+        };
+        let since = Instant::now();
+        let tried = app.trial(at, &ask).expect("trial");
+        let first = since.elapsed();
+        let since = Instant::now();
+        assert_eq!(app.trial(at, &ask).expect("same trial"), tried);
+        let again = since.elapsed();
+        assert!(
+            tried.iter().flat_map(|l| &l.tokens).any(|t| t.text == name),
+            "{kind}: the pending name is absent"
+        );
+        assert!(
+            !before
+                .lines
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .any(|t| t.text == name),
+            "control already named"
+        );
+        assert_eq!(app.function_c(at, &function).expect("unchanged"), before);
+        assert_eq!(app.revision(), at);
+        assert_eq!(app.history(at).expect("history"), history);
+        assert_eq!(app.unsaved(at).expect("unsaved"), unsaved);
+        eprintln!(
+            "ATL-59.8 libkernel {kind}: C {read:?}, first trial {first:?}, same again {again:?}"
+        );
+        app.command(Command { against: at, edit }).expect("apply");
+        assert_eq!(
+            app.function_c(app.revision(), &function)
+                .expect("applied")
+                .lines,
+            tried
+        );
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Undo,
+        })
+        .expect("undo");
+        let undone = app.function_c(app.revision(), &function).expect("undone");
+        assert!(
+            !undone
+                .lines
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .any(|t| t.text == name),
+            "Undo kept the pending name"
+        );
+        assert_eq!(
+            app.unsaved(app.revision()).expect("undo restored edits"),
+            unsaved
+        );
+    }
 }

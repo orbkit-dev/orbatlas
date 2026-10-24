@@ -895,17 +895,38 @@ impl Atlas for App {
 
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
         self.at(at)?;
-        let c = self.c_of(&ask.local.function)?;
-        let (i, j, _) = code::token_of(&c, &ask.local).ok_or_else(|| {
+        let TrialAsk::Local { local, name, ty } = ask else {
+            let TrialAsk::Edits { function, edit } = ask else {
+                unreachable!()
+            };
+            if let Some((_, _, answer)) = self
+                .code_trials
+                .borrow()
+                .iter()
+                .find(|(r, a, _)| *r == at && a == ask)
+            {
+                return answer.clone();
+            }
+            let answer = self.pending_code(function, edit);
+            let mut trials = self.code_trials.borrow_mut();
+            trials.retain(|(r, _, _)| *r == at);
+            if trials.len() >= 64 {
+                let _ = trials.remove(0);
+            }
+            trials.push((at, ask.clone(), answer.clone()));
+            return answer;
+        };
+        let c = self.c_of(&local.function)?;
+        let (i, j, _) = code::token_of(&c, local).ok_or_else(|| {
             missing(format!(
                 "no token of the C is the local {}",
-                ask.local.storage.words()
+                local.storage.words()
             ))
         })?;
-        let f = &ask.local.function;
+        let f = &local.function;
         let parts = vec![
-            (crate::Part::Name, ask.name.clone()),
-            (crate::Part::Type, ask.ty.clone()),
+            (crate::Part::Name, name.clone()),
+            (crate::Part::Type, ty.clone()),
         ];
         let p = self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.trial_local(shown, (i, j), &parts)

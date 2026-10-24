@@ -98,12 +98,12 @@ Covered: ATL-55.11 covers the UI (firmware compare); the backend part: none.
 
 ### Code view
 
-**B8. Trial of a global, split or value.** Boards Global, Split, Menus. Board: "the code itself is
-the preview" while a name is pending. App: the lines that use it are marked, their text is not
-changed; only a local is tried. Stages ATL-55.1 #4, ATL-55.7.
-Backend: trial queries for a global, a split and a value edit (as `trial` does for a local).
-Proposed: *A pending global, split or value name is tried on the C before it is applied.*
-Covered: none.
+**B8. Trial of a global, split or value.** Boards Global, Split, Menus. Implemented in ATL-59.8:
+the code itself previews pending global, split and individual value names through `Atlas::trial`,
+as it does a local's name and type. Several pending global choices use the same batch as Apply.
+The session and live decompiler reader are restored after each trial, including a refused one;
+nothing is saved or counted as an edit. Trials may restart the decompiler; ATL-56.3 speeds that
+path up later. Stages ATL-55.1 #4, ATL-55.7.
 
 **B9. Name and type as one edit.** StepCard, edit panels (Main, Structures). Board: one answer, one
 confirmation, one Undo. Implemented in ATL-59.9: a card or panel submits its changed name and
@@ -554,7 +554,7 @@ recordings. What still differs, with its reason:
 | Project | Add a dump to another store, a set from an application, read a dump's platform (B25-B27) | backend: ATL-59.25 to 59.27 |
 | Review | several pull requests (B28) | backend: ATL-59.28 |
 | Main queue | a set across libraries (B6) | backend: ATL-59.6 |
-| Code view | the trial of a global, split or value (B8), scrollbar marks (E8) | backend: ATL-59.8; egui (E8) |
+| Code view | scrollbar marks (E8) | egui (E8) |
 | Constants | sign-off of ready, a value left a number (B22) | decision first: ATL-59.22 |
 | Global | an exported object as `extern` (B24) | decision: ATL-59.24 |
 | Structures, Module state | Move it to Structures (B20), padding names | ATL-59.20 (in progress) |

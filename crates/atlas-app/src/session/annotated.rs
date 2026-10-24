@@ -37,18 +37,18 @@ impl Session {
             .map(|f| f.path.as_path().to_path_buf())
     }
 
-    /// `edit` tried on the current library's annotations, `read` over the session as it then is,
+    /// `edit` tried on the current library's names and annotations, `read` over the session as it then is,
     /// and what `edit` changed put back (ps4-abi ABI-136.24): the files and the revision, so nothing of the
-    /// trial is kept, saved or counted as unsaved. A refused edit reads nothing.
-    pub fn trial<R>(
-        &mut self,
-        edit: impl FnOnce(&mut Session) -> Result<(), Refusal>,
-        read: impl FnOnce(&Session) -> R,
-    ) -> Result<R, Refusal> {
-        let (files, revision) = (self.lib.annotations.clone(), self.lib.revision);
-        let out = edit(self).map(|()| read(self));
-        self.lib.annotations = files;
-        self.lib.revision = revision;
+    /// trial is kept, saved or counted as unsaved. A refused edit never runs `read`;
+    /// `restore` runs after resolution, editing or reading fails, as well as after success.
+    pub(crate) fn trial<S, R, E>(
+        state: &mut S,
+        edit: impl FnOnce(&mut S) -> Result<(), E>,
+        read: impl FnOnce(&mut S) -> Result<R, E>,
+        restore: impl FnOnce(&mut S) -> Result<(), E>,
+    ) -> Result<R, E> {
+        let out = edit(state).and_then(|()| read(state));
+        restore(state)?;
         out
     }
 

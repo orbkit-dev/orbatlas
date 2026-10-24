@@ -500,6 +500,34 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     in_place_questions(a, &mut q);
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
+    // The pending names use Apply's commands, with the same sources and no history.
+    for edit in &q.commands {
+        let (function, edit) = match edit {
+            Edit::GlobalVariable { function, .. }
+            | Edit::GlobalInstance { function, .. }
+            | Edit::Object { function, .. }
+            | Edit::Global { function, .. } => (
+                function,
+                Edit::Batch {
+                    edits: vec![edit.clone()],
+                },
+            ),
+            Edit::SplitLocal { function, .. } | Edit::Value { function, .. } => {
+                (function, edit.clone())
+            }
+            _ => continue,
+        };
+        if answered.c.iter().any(|c| c.function == *function) {
+            once(
+                &mut q.trials,
+                TrialAsk::Edits {
+                    function: function.clone(),
+                    edit: Box::new(edit),
+                },
+            );
+        }
+    }
+    pending_questions(&answered, &mut q);
     // ATL-55.4: and of each command of a function's entry, as a person types it.
     for e in q.commands.iter().filter(|e| e.function().is_some()) {
         once(&mut q.edit_previews, e.clone());
@@ -516,6 +544,169 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         });
     }
     Ok(q)
+}
+
+/// The panels' pending values, including a split with only its first rows named and a global
+/// structure and its field named together. Sources are exactly the forms' offered readings.
+pub(crate) fn pending_questions(r: &Recording, q: &mut Questions) {
+    let mut add = |function: &FunctionId, edit: Edit| {
+        once(
+            &mut q.trials,
+            TrialAsk::Edits {
+                function: function.clone(),
+                edit: Box::new(edit),
+            },
+        );
+    };
+    for c in &r.c {
+        for (k, value) in c.values.iter().enumerate() {
+            let Some(storage) = &value.storage else {
+                continue;
+            };
+            let source = c
+                .lines
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .filter(|t| t.value == Some(k))
+                .find_map(|t| match &t.subject {
+                    Some(Subject::Local { storage }) => r
+                        .forms
+                        .iter()
+                        .find(|f| f.local.function == c.function && f.local.storage == *storage)
+                        .map(|f| f.source.pick.clone()),
+                    _ => None,
+                });
+            if let Some(source) = source {
+                let edit = Edit::Value {
+                    function: c.function.clone(),
+                    storage: storage.clone(),
+                    name: typed::value(k),
+                    source,
+                };
+                // Apply keeps the same offered source as the trial, not the function entry.
+                once(&mut q.commands, edit.clone());
+                add(&c.function, edit);
+            }
+        }
+    }
+    for (local, panel) in &r.code_views.split_panels {
+        let Ok(panel) = panel else { continue };
+        let Some(source) = panel.source.as_ref().map(|s| s.pick.clone()) else {
+            continue;
+        };
+        let keys: std::collections::HashSet<_> = panel
+            .definitions
+            .iter()
+            .filter_map(|d| d.key.as_ref())
+            .collect();
+        let mut parts: Vec<atlas_api::SplitPart> = Vec::new();
+        for d in panel.definitions.iter().filter(|_| keys.len() >= 2) {
+            let Some(storage) = &d.key else { continue };
+            if parts.iter().any(|p| p.storage == *storage) {
+                continue;
+            }
+            let k = parts.len();
+            parts.push(atlas_api::SplitPart {
+                storage: storage.clone(),
+                range: None,
+                name: typed::split(k),
+                ty: d.ty.clone(),
+            });
+            add(
+                &local.function,
+                Edit::SplitLocal {
+                    function: local.function.clone(),
+                    parts: parts.clone(),
+                    source: source.clone(),
+                },
+            );
+            if let Some(ty) = typed::SPLIT_TYPES.get(k) {
+                parts[k].ty = Some((*ty).to_string());
+                add(
+                    &local.function,
+                    Edit::SplitLocal {
+                        function: local.function.clone(),
+                        parts: parts.clone(),
+                        source: source.clone(),
+                    },
+                );
+            }
+        }
+        let mut parts = Vec::new();
+        for (k, range) in panel
+            .ranges
+            .iter()
+            .enumerate()
+            .filter(|_| panel.ranges.len() >= 2)
+        {
+            parts.push(atlas_api::SplitPart {
+                storage: local.storage.clone(),
+                range: Some((range.from, range.to)),
+                name: typed::split(k),
+                ty: range
+                    .ty
+                    .clone()
+                    .or_else(|| range.inferred.as_ref().map(|(t, _)| t.clone())),
+            });
+            add(
+                &local.function,
+                Edit::SplitLocal {
+                    function: local.function.clone(),
+                    parts: parts.clone(),
+                    source: source.clone(),
+                },
+            );
+        }
+    }
+    for (token, proposal) in &r.code_views.globals {
+        let Ok(g) = proposal else { continue };
+        if g.object.is_some() {
+            continue;
+        }
+        let Some(source) = g.source.as_ref().map(|s| s.pick.clone()) else {
+            continue;
+        };
+        if g.width == Some(8) {
+            // Name… before Make it: the pointer spelling typed in the guide, without a
+            // structure made yet. Apply and Make it are separate choices.
+            add(
+                &token.function,
+                Edit::Batch {
+                    edits: vec![Edit::GlobalVariable {
+                        function: token.function.clone(),
+                        at: g.address,
+                        size: 8,
+                        name: typed::VARIABLE.into(),
+                        ty: Some(format!("{} *", typed::POINTEE)),
+                        source: source.clone(),
+                        structure: None,
+                    }],
+                },
+            );
+        }
+        let global = Edit::Global {
+            function: token.function.clone(),
+            at: g.start,
+            size: g.size,
+            name: typed::GLOBAL.into(),
+            source: source.clone(),
+        };
+        for field in [None, Some(typed::GLOBAL_FIELD)] {
+            let mut edits = vec![global.clone()];
+            if let Some(field) = field {
+                edits.push(Edit::GlobalField {
+                    function: token.function.clone(),
+                    at: g.start,
+                    offset: g.offset,
+                    size: g.width.unwrap_or(8),
+                    part: Part::Name,
+                    text: field.into(),
+                    source: source.clone(),
+                });
+            }
+            add(&token.function, Edit::Batch { edits });
+        }
+    }
 }
 
 /// ATL-103: an address the palette is typed, past every function of tiny's image.
@@ -1142,7 +1333,7 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
             );
         }
         if let Ok(cf) = a.customize_form(at, &local) {
-            q.trials.push(TrialAsk {
+            q.trials.push(TrialAsk::Local {
                 local: local.clone(),
                 name: typed::local(k),
                 ty: cf.ty.clone(),
@@ -3000,5 +3191,41 @@ fn in_place_commands(a: &dyn Atlas, add: &mut dyn FnMut(Edit)) {
     }
     for to in [typed::in_place::RENAMED, typed::in_place::TAKEN_TYPE] {
         add(typed::in_place::rename(tiny::TINY, to));
+    }
+}
+
+#[cfg(test)]
+mod pending_controls {
+    use super::*;
+
+    /// A value's offered source belongs to both preview and Apply. Removing the forms
+    /// removes these queries, so a recording cannot silently substitute the entry's source.
+    #[test]
+    fn value_trials_and_commands_use_the_forms_source() {
+        let mut recording = atlas_fake::Fake::tiny().recording().clone();
+        let mut q = Questions::default();
+        pending_questions(&recording, &mut q);
+        let values: Vec<_> = q
+            .trials
+            .iter()
+            .filter_map(|ask| match ask {
+                TrialAsk::Edits { edit, .. } if matches!(edit.as_ref(), Edit::Value { .. }) => {
+                    Some(edit.as_ref())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!values.is_empty());
+        for edit in values {
+            assert!(q.commands.contains(edit));
+        }
+        recording.forms.clear();
+        let mut control = Questions::default();
+        pending_questions(&recording, &mut control);
+        assert!(!control.trials.iter().any(|ask| matches!(ask, TrialAsk::Edits { edit, .. } if matches!(edit.as_ref(), Edit::Value { .. }))));
+        assert!(!control
+            .commands
+            .iter()
+            .any(|e| matches!(e, Edit::Value { .. })));
     }
 }

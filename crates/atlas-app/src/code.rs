@@ -587,12 +587,31 @@ struct Reader {
     open: BTreeMap<String, (Key, Result<Open, String>)>,
 }
 
+/// The live decompiler and its facts, kept out of a pending-name trial. A trial's recovery must
+/// not change the guesses or the cached C of the live reader.
+pub(crate) struct TrialReader {
+    reader: Reader,
+    facts: BTreeMap<String, (Key, Arc<Facts>)>,
+}
+
 /// Why there is no C when no decompiler was given.
 pub const NO_GHIDRA: &str =
     "no decompiler was given: the C is read with Ghidra's decompiler, built \
      by `cargo xtask bootstrap` (decision-25)";
 
 impl Code {
+    pub(crate) fn trial_reader(&self) -> TrialReader {
+        TrialReader {
+            reader: std::mem::take(&mut *self.reader.borrow_mut()),
+            facts: self.facts.borrow().clone(),
+        }
+    }
+
+    pub(crate) fn restore_reader(&self, kept: TrialReader) {
+        *self.reader.borrow_mut() = kept.reader;
+        *self.facts.borrow_mut() = kept.facts;
+    }
+
     /// Ghidra's decompiler (ps4-abi decision-25), for the C `C` shows. Nothing starts until C is asked for.
     pub fn with_ghidra(mut self, ghidra: Decomp) -> Code {
         self.ghidra = Some(ghidra);

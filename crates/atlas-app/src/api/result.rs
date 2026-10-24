@@ -389,3 +389,74 @@ impl App {
         })
     }
 }
+
+impl App {
+    /// The command's own requests, tried without keeping edits, revisions or preview caches.
+    pub(crate) fn pending_code(
+        &self,
+        function: &FunctionId,
+        edit: &atlas_api::Edit,
+    ) -> Result<Vec<atlas_api::CodeLine>, Refusal> {
+        fn pending(edit: &Edit, library: &str) -> bool {
+            match edit {
+                Edit::Batch { edits } => {
+                    !edits.is_empty() && edits.iter().all(|e| pending(e, library))
+                }
+                Edit::Global { function, .. }
+                | Edit::GlobalField { function, .. }
+                | Edit::GlobalScalar { function, .. }
+                | Edit::GlobalVariable { function, .. }
+                | Edit::GlobalInstance { function, .. }
+                | Edit::Object { function, .. }
+                | Edit::SplitLocal { function, .. }
+                | Edit::Value { function, .. } => function.library == library,
+                _ => false,
+            }
+        }
+        if !pending(edit, &function.library) {
+            return Err(refused(
+                "a code trial names a global, split or value in the function's library",
+            ));
+        }
+        let library = &function.library;
+        let mut app = self;
+        crate::workbench::Workbench::trial(
+            &mut app,
+            |app| {
+                let kept = app.on(library, |wb| {
+                    Ok((
+                        wb.session.trial_point(),
+                        wb.kept(),
+                        wb.code.as_ref().map(|c| c.trial_reader()),
+                    ))
+                })?;
+                Ok((kept, app.preview.borrow_mut().kept(library)))
+            },
+            |app| {
+                let reqs = app.requests(edit)?;
+                if reqs.is_empty() || reqs.iter().any(|r| r.library() != *library) {
+                    return Err(refused("a code trial changes only the function's library"));
+                }
+                for r in &reqs {
+                    app.run(r)?;
+                }
+                Ok(())
+            },
+            |app| app.c_of(function).map(|c| c.lines),
+            |app, ((point, kept, reader), preview)| {
+                let restored = app.on(library, |wb| {
+                    let restored = wb.session.back_to(point).map_err(refused);
+                    if let (Some(code), Some(reader)) = (&wb.code, reader) {
+                        code.restore_reader(reader);
+                    } else {
+                        wb.code = None;
+                    }
+                    wb.put_back(kept);
+                    restored
+                });
+                app.preview.borrow_mut().put_back(preview);
+                restored
+            },
+        )
+    }
+}

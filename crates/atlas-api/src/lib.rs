@@ -1510,7 +1510,7 @@ pub trait Atlas: Send {
     /// function the image lists. Nothing changes.
     fn function_at(&self, at: Revision, library: &str, address: u64)
         -> Result<FunctionAt, Refusal>;
-    /// The C with a local's pending name and type tried, nothing kept.
+    /// The C with pending local, global, split or value names tried, nothing kept.
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
     /// ATL-45: a local's split panel: its definitions and uses, or its ranges, from the
     /// instructions.

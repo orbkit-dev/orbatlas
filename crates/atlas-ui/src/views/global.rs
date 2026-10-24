@@ -60,6 +60,7 @@ pub struct GlobalDialog {
     pub pointer: crate::components::pointer_type::PointerType,
     /// The structure Apply makes with the variable, while it is applied.
     making: Option<atlas_api::NewStructure>,
+    trial: super::customize::PendingTrial,
 }
 
 /// The keys of the Take links, one per name proposed.
@@ -163,6 +164,7 @@ impl GlobalDialog {
             accesses_open: false,
             pointer: Default::default(),
             making: None,
+            trial: Default::default(),
         }
     }
 
@@ -213,6 +215,7 @@ impl GlobalDialog {
     ) -> Outcome {
         use crate::atoms::Refusal as FieldRefusal;
         use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+        super::customize::trial_refusal(ui, self.tried(atlas));
         // ATL-55.14: the source panel in the panel's place while it is open.
         let ask = crate::components::Ask {
             subject: None,
@@ -777,20 +780,52 @@ impl GlobalDialog {
         }
     }
 
-    fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
-        let source = match self.source.source() {
-            Ok((s, _)) => s,
-            Err(r) => {
-                self.refusal = Some(r);
-                return Outcome::Open;
-            }
+    /// The same pending choices as Apply, read as C without keeping them.
+    pub(crate) fn tried(
+        &self,
+        atlas: &dyn Atlas,
+    ) -> Option<Result<Vec<atlas_api::CodeLine>, Refusal>> {
+        if self.name.trim().is_empty()
+            && self.field.trim().is_empty()
+            && self.variable.trim().is_empty()
+            && self.structure.trim().is_empty()
+        {
+            return None;
+        }
+        // The trial's reading is never saved or picked for Apply. A header name can be seen
+        // before its source is chosen, just as a local's trial needs no source.
+        let source = match super::customize::trial_source(&self.source).or_else(|refusal| {
+            let c = atlas.function_c(atlas.revision(), &self.function)?;
+            let image = c.image.ok_or(refusal)?;
+            Ok(atlas_api::Source::Reading {
+                corpus: None,
+                image,
+                at: format!("{:#x}", c.address),
+            })
+        }) {
+            Ok(source) => source,
+            Err(r) => return Some(Err(r)),
         };
-        // A variable covers the bytes its type's size gives, where the image can say it (as Module
-        // state's field panel sizes a field): `uint8_t` one byte, whatever range the panel offers;
-        // the panel's range is the extent only of a variable with no type, or of one whose size
-        // the image cannot say.
+        let size = self.pending_size(atlas);
+        let edits = match self.edits(source, size) {
+            Ok(edits) if edits.is_empty() => return None,
+            Ok(edits) => edits,
+            Err(r) => return Some(Err(r)),
+        };
+        Some(self.trial.read(
+            atlas,
+            atlas_api::TrialAsk::Edits {
+                function: self.function.clone(),
+                edit: Box::new(Edit::Batch {
+                    edits: edits.into_iter().map(|(_, e)| e).collect(),
+                }),
+            },
+        ))
+    }
+
+    fn pending_size(&self, atlas: &dyn Atlas) -> u64 {
         let ty = self.ty.trim();
-        let size = (!ty.is_empty())
+        (!ty.is_empty())
             .then(|| {
                 atlas.field_type_size(
                     self.against,
@@ -803,7 +838,22 @@ impl GlobalDialog {
             .and_then(|r| r.ok())
             .flatten()
             .filter(|n| *n > 0)
-            .unwrap_or_else(|| self.width());
+            .unwrap_or_else(|| self.width())
+    }
+
+    fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
+        let source = match self.source.source() {
+            Ok((s, _)) => s,
+            Err(r) => {
+                self.refusal = Some(r);
+                return Outcome::Open;
+            }
+        };
+        // A variable covers the bytes its type's size gives, where the image can say it (as Module
+        // state's field panel sizes a field): `uint8_t` one byte, whatever range the panel offers;
+        // the panel's range is the extent only of a variable with no type, or of one whose size
+        // the image cannot say.
+        let size = self.pending_size(atlas);
         let edits = match self.edits(source, size) {
             Ok(e) => e,
             Err(r) => {
@@ -811,32 +861,31 @@ impl GlobalDialog {
                 return Outcome::Open;
             }
         };
-        let mut messages = Vec::new();
-        for (field, edit) in edits {
-            match run(atlas, self.against, edit) {
-                Ok(m) => {
-                    messages.push(m);
-                    self.against = atlas.revision();
-                }
-                Err(r) => {
-                    if let Refusal::Stale { now } = r {
-                        self.against = now;
-                    }
-                    self.refusal = Some(match r {
-                        Refusal::Refused { field: f, why } => Refusal::Refused {
-                            field: Some(f.filter(|f| f == "source").unwrap_or(field.into())),
-                            why,
-                        },
-                        other => other,
-                    });
-                    return Outcome::Open;
-                }
-            }
+        if edits.is_empty() {
+            return Outcome::Close;
         }
-        if messages.is_empty() {
-            Outcome::Close
-        } else {
-            Outcome::Applied(messages.join(" · "))
+        let field = edits[0].0;
+        let edit = match edits.as_slice() {
+            [(_, edit)] => edit.clone(),
+            _ => Edit::Batch {
+                edits: edits.into_iter().map(|(_, edit)| edit).collect(),
+            },
+        };
+        match run(atlas, self.against, edit) {
+            Ok(message) => Outcome::Applied(message),
+            Err(r) => {
+                if let Refusal::Stale { now } = r {
+                    self.against = now;
+                }
+                self.refusal = Some(match r {
+                    Refusal::Refused { field: f, why } => Refusal::Refused {
+                        field: Some(f.unwrap_or(field.into())),
+                        why,
+                    },
+                    other => other,
+                });
+                Outcome::Open
+            }
         }
     }
 

@@ -103,7 +103,7 @@ fn about(q: &Questions, f: &FunctionId) -> Questions {
         trials: q
             .trials
             .iter()
-            .filter(|t| of(&t.local.function))
+            .filter(|t| of(t.function()))
             .cloned()
             .collect(),
         globals: q

@@ -34,6 +34,7 @@ pub struct SplitView {
     pub refusal: Option<Refusal>,
     /// The token 'Split here' was asked on: its row is marked.
     pub here: Option<(usize, usize)>,
+    trial: super::customize::PendingTrial,
 }
 
 /// A group of the panel as drawn: its title, a tag, what it is, its fields, and the row it names.
@@ -72,6 +73,7 @@ impl SplitView {
             source: None,
             refusal: None,
             here: None,
+            trial: Default::default(),
         }
     }
 
@@ -157,6 +159,7 @@ impl SplitView {
             }
         };
         self.fill(&p, at);
+        super::customize::trial_refusal(ui, self.tried(atlas));
         // ATL-55.14: the source panel in the panel's place while it is open.
         if let Some(s) = &mut self.source {
             let ask = crate::components::Ask::default();
@@ -410,6 +413,33 @@ impl SplitView {
             });
         }
         out
+    }
+
+    pub(crate) fn tried(
+        &self,
+        atlas: &dyn Atlas,
+    ) -> Option<Result<Vec<atlas_api::CodeLine>, Refusal>> {
+        self.filled?;
+        let p = atlas.split_panel(atlas.revision(), &self.local).ok()?;
+        let parts = self.parts(&p);
+        if parts.is_empty() {
+            return None;
+        }
+        let source = match super::customize::trial_source(self.source.as_ref()?) {
+            Ok(source) => source,
+            Err(r) => return Some(Err(r)),
+        };
+        Some(self.trial.read(
+            atlas,
+            atlas_api::TrialAsk::Edits {
+                function: self.local.function.clone(),
+                edit: Box::new(Edit::SplitLocal {
+                    function: self.local.function.clone(),
+                    parts,
+                    source,
+                }),
+            },
+        ))
     }
 
     fn apply(&mut self, atlas: &mut dyn Atlas, p: &SplitPanel, at: Revision) -> Done {
