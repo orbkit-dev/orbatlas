@@ -4249,3 +4249,54 @@ fn libkernel_s_pending_global_split_and_value_names_are_tried() {
         );
     }
 }
+
+/// Queue conflicts on libkernel's measurement, with names written here. Removing the short
+/// list removes the fault; report the cold and cached query costs without a machine bound.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_queue_conflict_facts_cost() {
+    use atlas_api::{ArgumentBound, ArgumentClass, Atlas, ListQuery};
+    let own = Scratch::new("libkernel_queue_conflict_facts_cost");
+    own.own_names("libkernel", &format!("{MUNMAP}  params: []\n"));
+    let app = kernel_app(&own);
+    let query = ListQuery::of("libkernel");
+    let start = Instant::now();
+    let list = app.function_list(app.revision(), &query).expect("queue");
+    let cold = start.elapsed();
+    let start = Instant::now();
+    let again = app
+        .function_list(app.revision(), &query)
+        .expect("cached queue");
+    let warm = start.elapsed();
+    assert_eq!(list, again);
+    let row = list
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.function.function == nid("sceKernelMunmap"))
+        .expect("munmap");
+    let conflict = row.conflict.as_ref().expect("short list conflict");
+    assert_eq!(conflict.code, "fewer-than-the-floor");
+    let facts = conflict.arguments.as_ref().expect("typed counts");
+    assert_eq!(
+        (facts.class, facts.entered, facts.bound),
+        (ArgumentClass::Integer, 0, ArgumentBound::Minimum)
+    );
+    assert!(facts.measured > 0);
+    own.own_names("libkernel", MUNMAP);
+    let control = kernel_app(&own);
+    let list = control
+        .function_list(control.revision(), &query)
+        .expect("control queue");
+    let row = list
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.function.function == nid("sceKernelMunmap"))
+        .unwrap();
+    assert!(row.conflict.is_none());
+    eprintln!(
+        "libkernel queue conflict facts: cold {cold:?}, cached {warm:?}, {} rows",
+        list.groups.iter().map(|g| g.rows.len()).sum::<usize>()
+    );
+}

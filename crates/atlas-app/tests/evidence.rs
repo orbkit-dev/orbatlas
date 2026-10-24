@@ -648,3 +648,86 @@ fn write_corpus(dir: &Path, doc: &serde_json::Value) {
     )
     .unwrap_or_else(|e| panic!("{e}"));
 }
+
+/// The queue carries the first check's facts and precise fallback, with no counts read from prose.
+#[test]
+fn queue_conflicts_carry_argument_counts_and_precise_fallbacks() {
+    use atlas_api::{ArgumentBound, ArgumentClass, Atlas, ListQuery};
+    let dir = Scratch::new("queue-conflict-facts");
+    drop(ime(&dir.0, false));
+    let path = dir.0.join("names/libSceIme.yaml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let reduced = original
+        .lines()
+        .filter(|line| !line.contains("\"name\": \"height\""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&path, &reduced).unwrap();
+    let open = || {
+        let inputs =
+            atlas_app::launch::Inputs::new(dir.0.clone(), dir.0.join("store"), support::settings());
+        atlas_app::api::App::open(inputs, None, "libSceIme", "synthetic").unwrap()
+    };
+    let list = |app: &atlas_app::api::App| {
+        app.function_list(app.revision(), &ListQuery::of("libSceIme"))
+            .unwrap()
+    };
+    let row = |list: atlas_api::FunctionList| {
+        list.groups
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .find(|r| r.function.function == PANEL_SIZE)
+            .unwrap()
+    };
+    let app = open();
+    let conflict = row(list(&app)).conflict.expect("count conflict");
+    assert_eq!(conflict.code, "fewer-than-the-floor");
+    let counts = conflict.arguments.expect("typed count");
+    assert_eq!(
+        (counts.class, counts.entered, counts.measured, counts.bound),
+        (ArgumentClass::Integer, 2, 3, ArgumentBound::Minimum)
+    );
+    let session = Session::open(
+        NamesPath::new(path.clone()).unwrap(),
+        &dir.0.join("measured/ps4/libSceIme"),
+    )
+    .unwrap()
+    .with_tools(support::tools().clone());
+    let fault = session
+        .faults()
+        .into_iter()
+        .find(|f| f.code == conflict.code)
+        .expect("same checker fault");
+    assert_eq!(conflict.precise, fault.message);
+    // Control: the complete list removes the conflict.
+    std::fs::write(&path, &original).unwrap();
+    assert!(row(list(&open())).conflict.is_none());
+    // Another checker fault keeps the exact diagnostic and its code, without fabricated counts.
+    let mut doc = atlas_choices::names::read(&original).unwrap();
+    let entry = doc["functions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["function"] == "sceImeGetPanelSize")
+        .unwrap();
+    entry["returns"] = json!("uint64_t");
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+    let fallback = row(list(&open())).conflict.expect("return-width conflict");
+    assert_eq!(fallback.code, "returns-not-the-measured-width");
+    assert!(fallback.arguments.is_none());
+    let session = Session::open(
+        NamesPath::new(path.clone()).unwrap(),
+        &dir.0.join("measured/ps4/libSceIme"),
+    )
+    .unwrap()
+    .with_tools(support::tools().clone());
+    assert_eq!(
+        fallback.precise,
+        session
+            .faults()
+            .iter()
+            .find(|f| f.code == fallback.code)
+            .unwrap()
+            .message
+    );
+}

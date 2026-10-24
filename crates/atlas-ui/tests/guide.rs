@@ -252,7 +252,16 @@ fn s_functions_conflict() -> H {
             .and_then(|g| (!g.rows.is_empty()).then(|| g.rows.remove(0)));
         if let Some(mut row) = moved {
             row.contradiction = true;
-            row.conflict = Some("1 argument entered, the code reads 2".into());
+            row.conflict = Some(atlas_api::ListConflict {
+                code: "fewer-than-the-floor".into(),
+                precise: "synthetic diagnostic".into(),
+                arguments: Some(atlas_api::ArgumentConflict {
+                    class: atlas_api::ArgumentClass::Integer,
+                    entered: 1,
+                    measured: 2,
+                    bound: atlas_api::ArgumentBound::Minimum,
+                }),
+            });
             if let Some(g) = l.groups.iter_mut().find(|g| g.group == "contradicts") {
                 g.rows.push(row);
             }

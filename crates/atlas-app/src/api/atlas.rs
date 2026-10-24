@@ -2302,12 +2302,32 @@ impl App {
             let marks = wb.marks();
             let lefts = wb.lefts();
             // ATL-55.6: what the check says each function conflicts with, its first fault.
-            let mut conflicts: std::collections::BTreeMap<String, String> = Default::default();
+            let mut conflicts: std::collections::BTreeMap<String, atlas_api::ListConflict> =
+                Default::default();
             for f in &marks.faults {
                 if let Some(crate::marks::Place::Function { nid, .. }) =
                     crate::marks::place(&wb.session, &f.at)
                 {
-                    conflicts.entry(nid).or_insert_with(|| f.message.clone());
+                    conflicts
+                        .entry(nid)
+                        .or_insert_with(|| atlas_api::ListConflict {
+                            code: f.code.into(),
+                            precise: f.message.clone(),
+                            arguments: f.arguments.as_ref().map(|a| atlas_api::ArgumentConflict {
+                                class: match a.class {
+                                    "integer" => atlas_api::ArgumentClass::Integer,
+                                    "float" => atlas_api::ArgumentClass::Float,
+                                    _ => atlas_api::ArgumentClass::Stack,
+                                },
+                                entered: a.entered,
+                                measured: a.measured,
+                                bound: if a.minimum {
+                                    atlas_api::ArgumentBound::Minimum
+                                } else {
+                                    atlas_api::ArgumentBound::Maximum
+                                },
+                            }),
+                        });
                 }
             }
             let admitted = marks.rows.iter().enumerate().filter(|(_, r)| {
@@ -2327,7 +2347,7 @@ impl App {
                 (marks.rows[i].group, marks.rows[i].permille)
             });
             // What is left of each row shown, by the one path its steps are made by (ATL-55.6).
-            let shown: Vec<(usize, Vec<atlas_api::Left>, Option<String>)> = order
+            let shown: Vec<(usize, Vec<atlas_api::Left>, Option<atlas_api::ListConflict>)> = order
                 .into_iter()
                 .map(|i| {
                     let r = &marks.rows[i];

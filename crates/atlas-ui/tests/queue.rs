@@ -86,7 +86,16 @@ fn the_groups_come_in_order_and_conflicts_first_only_when_there_are_any() {
             .and_then(|g| (!g.rows.is_empty()).then(|| g.rows.remove(0)));
         if let Some(mut row) = moved {
             row.contradiction = true;
-            row.conflict = Some(why.into());
+            row.conflict = Some(atlas_api::ListConflict {
+                code: "fewer-than-the-floor".into(),
+                precise: "synthetic diagnostic".into(),
+                arguments: Some(atlas_api::ArgumentConflict {
+                    class: atlas_api::ArgumentClass::Integer,
+                    entered: 1,
+                    measured: 2,
+                    bound: atlas_api::ArgumentBound::Minimum,
+                }),
+            });
             if let Some(g) = l.groups.iter_mut().find(|g| g.group == "contradicts") {
                 g.rows.push(row);
             }
@@ -399,4 +408,95 @@ fn a_sets_members_not_measured_are_counted_and_named() {
     h.run_steps(3);
     assert!(has(&h, "3 functions of set tiny in 2 libraries."));
     assert!(!note_hover(&list(&h), Some("tiny")).contains("not measured"));
+}
+
+/// Facts determine the sentence; removing them selects the fallback and keeps precise detail.
+#[test]
+fn conflicts_are_worded_from_counts_and_keep_the_exact_diagnostic_on_hover() {
+    use atlas_api::{ArgumentBound, ArgumentClass, ArgumentConflict, ListConflict};
+    let mut r = tiny();
+    let l = r
+        .function_views
+        .lists
+        .iter_mut()
+        .find_map(|(q, a)| {
+            (q.library == "libSceTiny")
+                .then(|| a.as_mut().ok())
+                .flatten()
+        })
+        .expect("tiny list");
+    let row = l
+        .groups
+        .iter_mut()
+        .flat_map(|g| &mut g.rows)
+        .next()
+        .expect("row");
+    row.conflict = Some(ListConflict {
+        code: "synthetic-code".into(),
+        precise: "keep `this` diagnostic exactly: 900, 800".into(),
+        arguments: Some(ArgumentConflict {
+            class: ArgumentClass::Integer,
+            entered: 1,
+            measured: 2,
+            bound: ArgumentBound::Minimum,
+        }),
+    });
+    let key = format!("{}/{}", row.function.library, row.function.function);
+    let rows = groups(l, None);
+    let shown = rows
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.key == key)
+        .unwrap();
+    assert!(shown.note.contains("1 argument entered, the code reads 2"));
+    assert!(shown
+        .hover
+        .as_ref()
+        .unwrap()
+        .contains("synthetic-code: keep `this` diagnostic exactly: 900, 800"));
+    assert!(!shown.note.contains("900"));
+    let conflict = l
+        .groups
+        .iter_mut()
+        .flat_map(|g| &mut g.rows)
+        .next()
+        .unwrap()
+        .conflict
+        .as_mut()
+        .unwrap();
+    conflict.arguments = None;
+    let fallback = groups(l, None);
+    let shown = fallback
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.key == key)
+        .unwrap();
+    assert!(shown
+        .note
+        .contains("This entry conflicts with the evidence"));
+    assert!(!shown.note.contains("the code reads"));
+    assert!(shown
+        .hover
+        .as_ref()
+        .unwrap()
+        .contains("keep `this` diagnostic exactly: 900, 800"));
+    for (class, word) in [
+        (ArgumentClass::Float, "float "),
+        (ArgumentClass::Stack, "stack "),
+    ] {
+        let conflict = ListConflict {
+            code: "ignored".into(),
+            precise: "ignored".into(),
+            arguments: Some(ArgumentConflict {
+                class,
+                entered: 3,
+                measured: 2,
+                bound: ArgumentBound::Maximum,
+            }),
+        };
+        assert_eq!(
+            atlas_ui::words::queue_conflict(&conflict),
+            format!("3 {word}arguments entered, callers pass at most 2")
+        );
+    }
 }

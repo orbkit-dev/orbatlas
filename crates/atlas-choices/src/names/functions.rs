@@ -265,6 +265,21 @@ pub(super) fn check_arity(
                 bounds_phrase(record)
             ),
         );
+        let bound = floor_of(record, "arity")
+            .filter(|floor| n < *floor)
+            .map(|floor| (floor, true))
+            .or_else(|| {
+                ceiling_of(record, "arity")
+                    .filter(|ceiling| n > *ceiling)
+                    .map(|ceiling| (ceiling, false))
+            });
+        f.0.last_mut().expect("fault just added").arguments =
+            bound.map(|(measured, minimum)| ArgumentConflict {
+                class: "integer",
+                entered: n,
+                measured,
+                minimum,
+            });
     }
 }
 
@@ -350,6 +365,12 @@ pub(super) fn check_params(
                      caller was seen passing more"
                 ),
             );
+            f.0.last_mut().expect("fault just added").arguments = Some(ArgumentConflict {
+                class: "integer",
+                entered: count,
+                measured: ceiling,
+                minimum: false,
+            });
         }
     } else {
         // ps4-abi ABI-97: a fixed list is emitted only where the measurement fixes it (ps4-abi decision-14). A type
@@ -360,11 +381,14 @@ pub(super) fn check_params(
             .get("arity")
             .and_then(model::read::<ChosenArity>)
             .map(|a| a.value);
-        for (code, why) in not_exact(params, chosen, record, sizes) {
+        for (code, why, arguments) in
+            super::types::not_exact_with_facts(params, chosen, record, sizes)
+        {
             if is_pending(code) {
                 f.wait(format!("{at}.params"), code, why);
             } else if code != "unknown-type" {
                 f.add(format!("{at}.params"), code, why);
+                f.0.last_mut().expect("fault just added").arguments = arguments;
             }
         }
     }

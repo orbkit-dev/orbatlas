@@ -452,8 +452,14 @@ fn agrees(seen: &[(bool, BTreeMap<String, String>)]) -> bool {
 /// measurement's, [`platform_of`]).
 pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -> Vec<Fault> {
     let mut out = Vec::new();
-    let mut add =
-        |at: String, code: &'static str, message: String| out.push(Fault { at, code, message });
+    let mut add = |at: String, code: &'static str, message: String| {
+        out.push(Fault {
+            arguments: None,
+            at,
+            code,
+            message,
+        })
+    };
     let measured: BTreeSet<&str> = versions.iter().map(|(f, _)| f.as_str()).collect();
     let platform = versions.last().map_or(
         atlas_format::conventions::DEFAULT_PLATFORM.to_string(),
@@ -736,12 +742,14 @@ pub fn report_versions_over(
         let message = format!("{version}: {}: {}", f.code, f.message);
         if scoped {
             faults.push(Fault {
+                arguments: f.arguments,
                 at: f.at,
                 code: f.code,
                 message,
             });
         } else if !refused.contains(&(f.at.clone(), f.code)) {
             differs.push(Fault {
+                arguments: None,
                 at: f.at,
                 code: DIFFERS,
                 message,

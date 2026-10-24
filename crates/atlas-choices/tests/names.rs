@@ -2621,3 +2621,136 @@ fn a_structure_bound_to_what_a_function_returns_is_held_to_its_layout() {
         Some("structures.SceImeState.fields"),
     );
 }
+
+/// Counts travel beside diagnostics; removing the contradictory bound removes the fault.
+#[test]
+fn argument_conflicts_carry_the_checker_inputs() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeGetPanelSize")["params"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    let mut measurement = measured();
+    let faults = check(&doc, &measurement);
+    let fault = faults
+        .iter()
+        .find(|f| f.code == "fewer-than-the-floor")
+        .expect("count fault");
+    let facts = fault.arguments.as_ref().expect("typed counts");
+    assert_eq!(
+        (facts.class, facts.entered, facts.measured, facts.minimum),
+        ("integer", 2, 3, true)
+    );
+    let nid = nid("sceImeGetPanelSize");
+    measurement["functions"][&nid]["arity"]["floor"]["value"] = json!(2);
+    assert!(!check(&doc, &measurement)
+        .iter()
+        .any(|f| f.code == "fewer-than-the-floor"));
+    function(&mut doc, "sceImeGetPanelSize")["returns"] = json!("invalid synthetic type");
+    let faults = check(&doc, &measurement);
+    assert!(
+        faults.iter().any(|f| f.arguments.is_none()),
+        "fallback faults must remain untyped"
+    );
+}
+
+/// Each calling-convention class uses its own bound; removing that bound removes its fault.
+#[test]
+fn count_facts_distinguish_integer_float_stack_and_caller_bounds() {
+    for (class, key, minimum, code) in [
+        ("integer", "arity", true, "fewer-than-the-floor"),
+        ("float", "float_arity", true, "fewer-floats-than-the-floor"),
+        ("stack", "stack_arity", true, "fewer-stack-than-the-floor"),
+        ("integer", "arity", false, "more-than-the-ceiling"),
+        (
+            "float",
+            "float_arity",
+            false,
+            "more-floats-than-the-ceiling",
+        ),
+        ("stack", "stack_arity", false, "more-stack-than-the-ceiling"),
+    ] {
+        let entered = if minimum { 1 } else { 2 };
+        let bound = if minimum { 2 } else { 1 };
+        let count = entered + if class == "stack" { 6 } else { 0 };
+        let params: Vec<Value> = (0..count).map(|i| json!({"name": format!("p{i}"), "type": if class == "float" { "double" } else { "int" }})).collect();
+        let mut doc = real_names();
+        function(&mut doc, "sceImeGetPanelSize")["params"] = json!(params);
+        let mut measurement = measured();
+        let nid = nid("sceImeGetPanelSize");
+        let side = if minimum { "floor" } else { "ceiling" };
+        measurement["functions"][&nid][key][side] = json!({"value": bound});
+        let faults = check(&doc, &measurement);
+        let fault = faults
+            .iter()
+            .find(|f| f.code == code)
+            .unwrap_or_else(|| panic!("{code}: {faults:?}"));
+        let facts = fault.arguments.as_ref().expect("typed count facts");
+        let ending = if minimum {
+            format!("the function was seen using {}", facts.measured)
+        } else {
+            "no caller was seen passing more".into()
+        };
+        assert_eq!(
+            fault.message,
+            format!(
+                "{} {} argument(s) declared where the measured {} {side} is {}: {ending}",
+                facts.entered, facts.class, facts.class, facts.measured
+            )
+        );
+        assert_eq!(
+            (facts.class, facts.entered, facts.measured, facts.minimum),
+            (class, entered, bound, minimum)
+        );
+        measurement["functions"][&nid][key][side]["value"] = json!(entered);
+        assert!(
+            !check(&doc, &measurement).iter().any(|f| f.code == code),
+            "{code} control"
+        );
+    }
+}
+
+/// A chosen count outside a measured bound carries that bound, never an invented ceiling.
+#[test]
+fn a_chosen_count_conflict_keeps_its_measured_bound() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeGetPanelSize")["arity"] = json!({"value": 1});
+    let measurement = measured();
+    let faults = check(&doc, &measurement);
+    let facts = faults
+        .iter()
+        .find(|f| f.code == "arity-outside-the-bounds")
+        .and_then(|f| f.arguments.as_ref())
+        .expect("chosen count below the floor");
+    assert_eq!((facts.entered, facts.measured, facts.minimum), (1, 3, true));
+    function(&mut doc, "sceImeGetPanelSize")["arity"]["value"] = json!(3);
+    assert!(!check(&doc, &measurement)
+        .iter()
+        .any(|f| f.code == "arity-outside-the-bounds"));
+    function(&mut doc, "sceImeGetPanelSize")["arity"]["value"] = json!(4);
+    let faults = check(&doc, &measurement);
+    let facts = faults
+        .iter()
+        .find(|f| f.code == "arity-outside-the-bounds")
+        .and_then(|f| f.arguments.as_ref())
+        .expect("chosen count above the ceiling");
+    assert_eq!(
+        (facts.entered, facts.measured, facts.minimum),
+        (4, 3, false)
+    );
+    let mut measurement = measurement;
+    measurement["functions"][nid("sceImeGetPanelSize")]["arity"]
+        .as_object_mut()
+        .unwrap()
+        .remove("ceiling");
+    function(&mut doc, "sceImeGetPanelSize")["arity"]["value"] = json!(7);
+    let faults = check(&doc, &measurement);
+    let fault = faults
+        .iter()
+        .find(|f| f.code == "arity-outside-the-bounds")
+        .expect("register limit");
+    assert!(
+        fault.arguments.is_none(),
+        "the register limit is no measured caller ceiling"
+    );
+}

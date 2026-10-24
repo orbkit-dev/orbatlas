@@ -487,11 +487,13 @@ pub fn corpus_faults(
         match verdict {
             Verdict::Holds => {}
             Verdict::Refused { code, why, .. } => faults.push(Fault {
+                arguments: None,
                 at: c.at,
                 code,
                 message: why,
             }),
             Verdict::Unverified(why) => unverified.push(Fault {
+                arguments: None,
                 at: c.at,
                 code: names::CORPUS_NOT_VERIFIED,
                 message: format!("{place}: not verified: {why}"),

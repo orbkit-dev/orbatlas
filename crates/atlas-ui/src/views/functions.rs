@@ -132,7 +132,7 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
     let row = |r: &atlas_api::ListRow| {
         let note = match (&r.conflict, r.callers) {
             (_, Some(n)) => format!("called from {n} places"),
-            (Some(c), _) => crate::words::plain(c),
+            (Some(c), _) => crate::words::queue_conflict(c),
             (None, _) => crate::words::left(&r.left),
         };
         let note = match &r.demangled {
@@ -150,6 +150,9 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
         };
         let mut hover = vec![r.function.function.clone()];
         hover.extend(r.tag.as_deref().map(crate::words::plain));
+        if let Some(c) = &r.conflict {
+            hover.push(format!("{}: {}", c.code, c.precise));
+        }
         QueueRow {
             key: format!("{}/{}", r.function.library, r.function.function),
             title: crate::words::entry(&r.name, &r.function, r.named),

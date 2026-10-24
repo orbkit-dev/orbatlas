@@ -237,6 +237,7 @@ pub fn faults(
                     Some(table) if !table.is_empty() => {
                         if let Some(sony) = table.get(e.value) {
                             faults.push(Fault {
+                                arguments: None,
                                 at: e.at.clone(),
                                 code: NOT_SONYS,
                                 message: format!(
@@ -249,6 +250,7 @@ pub fn faults(
                         }
                     }
                     _ => unverified.push(Fault {
+                        arguments: None,
                         at: e.at.clone(),
                         code: NOT_VERIFIED,
                         message:
@@ -262,6 +264,7 @@ pub fn faults(
             let code = names::error_code(e.value);
             if s.platform != platform {
                 faults.push(Fault {
+                    arguments: None,
                     at: at.clone(),
                     code: OTHER_PLATFORM,
                     message: format!(
@@ -275,6 +278,7 @@ pub fn faults(
             let table = tables.get(&s.platform, &s.firmware);
             let Some(table) = table.filter(|t| !t.is_empty()) else {
                 unverified.push(Fault {
+                    arguments: None,
                     at: at.clone(),
                     code: NOT_VERIFIED,
                     message: format!(
@@ -296,6 +300,7 @@ pub fn faults(
             };
             let Some(named) = table.get(e.value) else {
                 faults.push(Fault {
+                    arguments: None,
                     at: at.clone(),
                     code: NOT_IN_IMAGE,
                     message: format!(
@@ -307,6 +312,7 @@ pub fn faults(
             };
             if named.name != e.name || named.of != s.of || named.image != s.image {
                 faults.push(Fault {
+                    arguments: None,
                     at: at.clone(),
                     code: NOT_SONYS,
                     message: format!(

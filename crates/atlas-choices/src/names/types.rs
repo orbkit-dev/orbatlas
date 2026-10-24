@@ -330,6 +330,19 @@ pub fn not_exact(
     record: &impl FunctionRecord,
     structures: &(impl TypeSizes + ?Sized),
 ) -> Vec<(&'static str, String)> {
+    not_exact_with_facts(params, chosen, record, structures)
+        .into_iter()
+        .map(|(code, why, _)| (code, why))
+        .collect()
+}
+
+/// The diagnostic and its count facts come from the same classification and bound comparison.
+pub(super) fn not_exact_with_facts(
+    params: &[Value],
+    chosen: Option<u64>,
+    record: &impl FunctionRecord,
+    structures: &(impl TypeSizes + ?Sized),
+) -> Vec<(&'static str, String, Option<ArgumentConflict>)> {
     let record = record.function();
     let record = record.as_ref();
     let mut out = Vec::new();
@@ -347,6 +360,7 @@ pub fn not_exact(
                      no parameter after it has a known place. Pass it by pointer, or leave params \
                      out"
                 ),
+                None,
             )),
             None => out.push((
                 "unknown-type",
@@ -354,6 +368,7 @@ pub fn not_exact(
                     "parameter {i} is {spelling:?}, which this tool cannot size{}",
                     restrict_hint(spelling)
                 ),
+                None,
             )),
         }
     }
@@ -363,6 +378,7 @@ pub fn not_exact(
             "nothing measured whether this function is variadic, so a fixed parameter list is a \
              claim nothing supports (ABI-6 reads the prologue)"
                 .into(),
+            None,
         ));
     }
     if let Some(n) = chosen.filter(|n| *n != ints) {
@@ -372,6 +388,7 @@ pub fn not_exact(
                 "{ints} integer parameter(s) listed where the arity chosen is {n}: the list has as \
                  many integer parameters as the arity a person chose (decision-39)"
             ),
+            None,
         ));
     }
     let list = list_settles(params, chosen, structures);
@@ -400,6 +417,12 @@ pub fn not_exact(
                     "{count} {what} argument(s) declared where the measured {what} floor is \
                      {floor}: the function was seen using {floor}"
                 ),
+                Some(ArgumentConflict {
+                    class: what,
+                    entered: count,
+                    measured: floor,
+                    minimum: true,
+                }),
             ));
         }
         // ps4-abi decision-39: a chosen arity settles what the integer bounds leave open; with a
@@ -430,6 +453,7 @@ pub fn not_exact(
                          source, as an integer or a pointer (orbatlas decision-15)"
                     }
                 ),
+                None,
             ));
             continue;
         };
@@ -444,6 +468,12 @@ pub fn not_exact(
                     "{count} {what} argument(s) declared where the measured {what} ceiling is \
                      {ceiling}: no caller was seen passing more"
                 ),
+                Some(ArgumentConflict {
+                    class: what,
+                    entered: count,
+                    measured: ceiling,
+                    minimum: false,
+                }),
             ));
         }
         if ceiling > 0 && exact_floor != Some(ceiling) && !settled {
@@ -465,6 +495,7 @@ pub fn not_exact(
                     "{floor_text} and a ceiling of {ceiling} {what} argument(s): the number lies \
                      between them, and a fixed parameter list claims one of them"
                 ),
+                None,
             ));
         }
     }

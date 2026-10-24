@@ -9,9 +9,21 @@ use super::*;
 /// One contradiction: where in the names document, a stable code, and a sentence.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Fault {
+    /// Argument counts at the check's inputs, independent of its diagnostic.
+    #[serde(skip)]
+    pub arguments: Option<ArgumentConflict>,
     pub at: String,
     pub code: &'static str,
     pub message: String,
+}
+
+/// A parameter count outside a measured bound, in that bound's calling-convention class.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ArgumentConflict {
+    pub class: &'static str,
+    pub entered: u64,
+    pub measured: u64,
+    pub minimum: bool,
 }
 
 /// What a check found: its contradictions, and what waits for a measurement. The names check's and
@@ -28,6 +40,7 @@ impl Faults {
         message: impl Into<String>,
     ) {
         self.1.push(Fault {
+            arguments: None,
             at: at.into(),
             code,
             message: message.into(),
@@ -50,6 +63,7 @@ impl Faults {
         message: impl Into<String>,
     ) {
         self.0.push(Fault {
+            arguments: None,
             at: at.into(),
             code,
             message: message.into(),
@@ -389,6 +403,7 @@ pub(super) fn check_ready(
             let at = format!("{section}.{name}");
             if ready != &Value::Bool(true) {
                 report.faults.push(Fault {
+                    arguments: None,
                     at: format!("{at}.ready"),
                     code: "bad-ready",
                     message: format!(
@@ -415,6 +430,7 @@ pub(super) fn check_ready(
                 .collect();
             if !against.is_empty() {
                 report.faults.push(Fault {
+                    arguments: None,
                     at: format!("{at}.ready"),
                     code: "ready-with-a-contradiction",
                     message: format!(
@@ -427,6 +443,7 @@ pub(super) fn check_ready(
             }
             if let Some(why) = readiness.unspecified(&facts, section, entry) {
                 report.faults.push(Fault {
+                    arguments: None,
                     at: format!("{at}.ready"),
                     code: "ready-but-unspecified",
                     message: format!(
@@ -438,6 +455,7 @@ pub(super) fn check_ready(
             }
             for message in readiness.missing(&facts, section, entry) {
                 report.missing.push(Fault {
+                    arguments: None,
                     at: format!("{at}.ready"),
                     code: "ready-but-missing",
                     message,

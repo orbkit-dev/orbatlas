@@ -103,10 +103,42 @@ pub struct ListRow {
     /// nothing left, and for an unexported one, which has no steps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<Left>,
-    /// What the check says it conflicts with, in the check's words, where it does: the first
-    /// fault the names check finds at its entry.
+    /// The first checker fault at this entry, with facts for the UI to word and the exact
+    /// diagnostic for precise detail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conflict: Option<String>,
+    pub conflict: Option<ListConflict>,
+}
+
+/// A queue conflict. Diagnostics are precise detail; the UI owns its visible sentence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListConflict {
+    pub code: String,
+    pub precise: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<ArgumentConflict>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArgumentConflict {
+    pub class: ArgumentClass,
+    pub entered: u64,
+    pub measured: u64,
+    pub bound: ArgumentBound,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArgumentClass {
+    Integer,
+    Float,
+    Stack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArgumentBound {
+    Minimum,
+    Maximum,
 }
 
 /// A function's note, the person's own ([`crate::Edit::Note`]), with what says where it

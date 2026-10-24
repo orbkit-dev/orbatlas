@@ -1454,6 +1454,25 @@ pub fn untold_type(ty: &str, name: &str, width: u64) -> (String, String, Option<
     )
 }
 
+/// The queue's conflict sentence, independent of the checker's diagnostic.
+pub fn queue_conflict(conflict: &atlas_api::ListConflict) -> String {
+    use atlas_api::{ArgumentBound, ArgumentClass};
+    let Some(a) = &conflict.arguments else {
+        return "This entry conflicts with the evidence".into();
+    };
+    let class = match a.class {
+        ArgumentClass::Integer => "",
+        ArgumentClass::Float => "float ",
+        ArgumentClass::Stack => "stack ",
+    };
+    let ending = if a.entered == 1 { "" } else { "s" };
+    let measured = match a.bound {
+        ArgumentBound::Minimum => format!("the code reads {}", a.measured),
+        ArgumentBound::Maximum => format!("callers pass at most {}", a.measured),
+    };
+    format!("{} {class}argument{ending} entered, {measured}", a.entered)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

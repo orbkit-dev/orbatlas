@@ -43,6 +43,7 @@ pub fn see_also_faults(
                 see_also_fault(name, section, declared, &|n, s| docs.has_page(n, s))
             {
                 out.push(names::Fault {
+                    arguments: None,
                     at: format!("functions.{function}.see_also[{i}]"),
                     code: "bad-see-also",
                     message,

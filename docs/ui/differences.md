@@ -171,11 +171,14 @@ Covered: ATL-59.17, done: `SeeAlsoWhy`, the page matched or the start of the nam
 ### Wording from facts
 
 **B18. A conflict row's sentence.** Queue, Conflicts group. Board: "1 argument entered, the code
-reads 2". App: the check's own message, plain-worded. Stage ATL-55.6.
-Backend: `ListRow.conflict` as a fact (what was entered, what the code reads), as ATL-55.12 did for
-evidence.
+reads 2". App: typed entered counts and measured bounds, worded by the UI for integer, float and
+stack arguments and for a measured floor or ceiling. Other faults use a generic conflict sentence.
+The exact checker diagnostic is shown on hover in both cases. Stage ATL-55.6.
+Backend: `ListRow.conflict` carries typed count facts where available, with the fault code and
+exact diagnostic retained for every conflict.
 Proposed: *A conflict comes as facts, worded by the UI as the board does.*
-Covered: none.
+Covered: ATL-59.18, done: counts and diagnostics produced together by the checker, generic fallback
+for other faults, UI wording and exact diagnostics on hover; synthetic controls and atlas-fake.
 
 **B19. Header's evidence sentences.** Board Header ("This declaration"). Board: sentences such as
 "The name hashes to its NID". App: the entry's sources (Cited) in plain words. Stage ATL-55.10.

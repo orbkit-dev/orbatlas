@@ -50,7 +50,7 @@ pub fn faults(
         let at = format!("functions.{function}");
         if let Chosen::Page(name, section) = chosen(Some(entry)) {
             if !docs.has_page(name, section) {
-                out.push(Fault {
+                out.push(Fault { arguments: None,
                     at: format!("{at}.freebsd_page"),
                     code: "freebsd-page-not-pinned",
                     message: format!(
@@ -67,6 +67,7 @@ pub fn faults(
         let record = measured["functions"].get(&nid);
         let Some(m) = matched(docs, &nid, record, Some(entry), known) else {
             out.push(Fault {
+                arguments: None,
                 at: format!("{at}.carry"),
                 code: "carry-unmatched",
                 message: "no FreeBSD page is matched to the function, by measurement or by a \
@@ -79,6 +80,7 @@ pub fn faults(
             Ok(t) => t,
             Err(why) => {
                 out.push(Fault {
+                    arguments: None,
                     at: format!("{at}.carry"),
                     code: "carry-not-transposed",
                     message: why,
@@ -98,6 +100,7 @@ pub fn faults(
             };
             for (code, message) in faults {
                 out.push(Fault {
+                    arguments: None,
                     at: format!("{at}.carry[{i}]"),
                     code,
                     message,
