@@ -185,6 +185,7 @@ version = "0.1.0"
 dependencies = [
  "atlas-api",
  "atlas-app",
+ "atlas-fake",
  "serde_json",
  "sha2",
 ]

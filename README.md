@@ -162,6 +162,8 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
 
 `atlas-cli` with no arguments prints every command and its options.
 
+Read a project with a local model through the [read-only MCP server](docs/mcp.md).
+
 ## The front end over recorded answers
 
 The desktop front end runs without a backend over recorded answers:

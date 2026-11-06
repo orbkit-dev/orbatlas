@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod args;
+mod mcp;
 
 use std::path::PathBuf;
 
@@ -20,6 +21,8 @@ use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
+  atlas-cli mcp --project <dir>
+                 read-only MCP over stdio for a local model (docs/mcp.md)
   atlas-cli measure --image <elf> --library <name> [--out <dir> | --stdout]
                 [--module <name>] [--firmware <text>] [--source-path <path>] [--platform <p>]
                 [--import-return placeholder|zero|negative] [--budget INSNS]
@@ -252,6 +255,14 @@ const RESAVE: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const MCP: Spec = Spec {
+    name: "mcp",
+    switches: &[],
+    values: &["--project"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
 const NOTES: Spec = Spec {
     name: "notes",
     switches: &["--json"],
@@ -311,6 +322,7 @@ const SPECS: &[&Spec] = &[
     &HINTS,
     &RESAVE,
     &NOTES,
+    &MCP,
     &IDENTITY,
     &KERNEL,
     &STORE,
@@ -440,6 +452,33 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
         "resave" => {
             let s = located!();
             atlas_app::commands::resave::resave(&s, io)
+        }
+        "mcp" => {
+            let Some(project) = path(&p, "--project") else {
+                return usage(io, "mcp needs --project <dir>");
+            };
+            match atlas_app::commands::project::open_read_only(
+                &project,
+                &Locator::from_process(),
+                atlas_app::settings::Settings::located(),
+            ) {
+                Ok(opened) => {
+                    for finding in &opened.findings {
+                        io.err(finding);
+                    }
+                    match mcp::serve(&opened.app, std::io::stdin().lock(), io.out) {
+                        Ok(()) => 0,
+                        Err(e) => {
+                            io.err(&format!("FAILED  {e}"));
+                            1
+                        }
+                    }
+                }
+                Err(e) => {
+                    io.err(&format!("REFUSED  {e}"));
+                    1
+                }
+            }
         }
         "notes" => {
             let n = atlas_app::commands::notes::Notes {

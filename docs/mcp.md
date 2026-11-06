@@ -1,0 +1,91 @@
+# Reading a project with a local model
+
+`atlas-cli mcp --project /absolute/path/to/orbdata` serves a read-only MCP connection over stdio.
+It opens the project's starting platform and firmware, with the same store, pinned tools and Atlas
+queries as the desktop. Build it with `cargo build -p atlas-cli`; the executable is
+`target/debug/atlas-cli`. Set `ORBATLAS_STORE` or configure the store as described in
+[the project file guide](project-file.md). Missing project, store or pinned tools are reported on
+stderr and exit with code 1; malformed CLI arguments exit with code 2.
+
+**Use a local model only.** Results contain code from your firmware and must never go to a hosted
+model. The server has no network transport, but its client controls where tool output goes: stdio
+does not enforce local inference. A model's interpretation is a guess, not a measurement. Naming
+remains the owner's choice. There are no editing or saving tools; neither project nor store is
+written. Cross-reference and decompiled-C disk caches are disabled; C is cached in memory for the
+server's session and discarded at exit.
+
+## LM Studio
+
+Load a local model with tool support, such as your Qwen model. In the chat's Program sidebar,
+choose Install → Edit mcp.json, and merge this server into `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "orbatlas": {
+      "command": "/absolute/path/to/orbatlas/target/debug/atlas-cli",
+      "args": ["mcp", "--project", "/absolute/path/to/orbdata"],
+      "env": {"ORBATLAS_STORE": "/absolute/path/to/store"}
+    }
+  }
+}
+```
+
+Save, enable the orbatlas tools for the chat, and ask for `list_functions` in a library first.
+Use absolute paths: the client need not start the subprocess in the project directory.
+See [LM Studio's MCP setup](https://lmstudio.ai/docs/app/mcp).
+
+## Claude Code as a client for a local model
+
+Save the same JSON as `/absolute/path/to/orbatlas-mcp.json`. First start LM Studio's local server
+with a model that supports tools and its Anthropic-compatible endpoint. Then run:
+
+```sh
+ANTHROPIC_BASE_URL=http://127.0.0.1:1234 \
+ANTHROPIC_AUTH_TOKEN=lmstudio \
+claude --model '<your-local-model-id>' \
+  --strict-mcp-config --mcp-config /absolute/path/to/orbatlas-mcp.json
+```
+
+Use the model ID loaded locally. If LM Studio requires authentication, use its local token.
+Check the client is using the local endpoint before reading firmware. Do not attach this server
+to a normal hosted Claude session. `/mcp` shows the server's connection status.
+See [LM Studio's Anthropic compatibility](https://lmstudio.ai/docs/developer/anthropic-compat)
+and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
+
+## Tools and ranges
+
+| Tool | Arguments beyond `library` | Atlas query / result |
+| --- | --- | --- |
+| `list_functions` | optional `query` | `function_list`: grouped functions, names, NIDs, progress and evidence |
+| `function_c` | `function` | `function_c`: C lines made by concatenating their unchanged tokens |
+| `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
+| `xrefs` | `address` | `function_at`, then `call_sites`: incoming call sites of the containing function |
+| `types` | none | `layouts`: API structure layouts and evidence |
+| `globals` | none | `module_state`: measured candidate ranges of global data |
+
+`function` is the identity returned by the API: an export's NID or `fn_<address>`, rather than its
+display name. `address` is a string, either decimal or `0x` hexadecimal, preserving all 64 bits.
+The four non-code tools return pretty-printed API JSON, without inventing facts. The API's limits,
+unknowns and refusals remain visible; `types` lists API layouts, and `globals` lists measured ranges,
+rather than claiming a complete C type system or a complete inventory of variables.
+
+Every tool accepts `start_line` and `end_line`: 1-based, inclusive, at most 200 lines. Defaults are
+1 and `start_line + 199`. The text begins `Lines <start>-<end> of <total>`. MCP `_meta` also carries
+`total_lines`, `start_line`, `end_line` and `next_line` (null at the end). Request the next range to
+continue. A range beyond the end is empty; reversed, zero and oversized ranges are refused.
+JSON pages may split an object: concatenate their bodies before parsing JSON.
+
+For example, `function_c` arguments:
+
+```json
+{"library":"libSceTiny","function":"fn_550","start_line":1,"end_line":80}
+```
+
+The protocol supports `initialize`, `notifications/initialized`, `ping`, `tools/list` and
+`tools/call`, with MCP version negotiation (2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25).
+Unknown versions negotiate 2025-11-25; the client decides whether it can proceed.
+Frames are newline-delimited JSON-RPC 2.0, capped at 1 MiB per input message. Replies are flushed
+immediately. Notifications have no reply, EOF ends the session, protocol errors are JSON-RPC
+errors, and API refusals are tool results with `isError: true`. Calls run sequentially; cancellation
+notifications do not interrupt an in-flight decompilation.

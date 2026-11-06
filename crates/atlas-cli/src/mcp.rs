@@ -1,0 +1,320 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-79: newline-delimited JSON-RPC over a borrowed, read-only Atlas.
+//! No command, job, configuration change, or network transport is exposed.
+
+use std::collections::HashMap;
+use std::io::{self, BufRead, Write};
+
+use atlas_api::{Atlas, FunctionId, ListQuery, Revision};
+use serde_json::{json, Value};
+
+const VERSION: &str = "2025-11-25";
+const MAX_REQUEST: u64 = 1024 * 1024;
+const PAGE: usize = 200;
+
+type RpcResult = Result<Value, (i32, String)>;
+
+fn invalid(why: impl Into<String>) -> (i32, String) {
+    (-32602, why.into())
+}
+
+fn string<'a>(v: &'a Value, key: &str) -> Result<&'a str, (i32, String)> {
+    v[key]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| invalid(format!("{key} needs a nonempty string")))
+}
+
+fn error(id: Value, code: i32, message: &str) -> Value {
+    json!({"jsonrpc":"2.0", "id":id, "error":{"code":code,"message":message}})
+}
+
+/// The wire owns only in-memory C text, keyed by revision and identity.
+struct Server<'a> {
+    atlas: &'a dyn Atlas,
+    initialized: bool,
+    ready: bool,
+    c: HashMap<(Revision, FunctionId), String>,
+}
+
+impl<'a> Server<'a> {
+    fn new(atlas: &'a dyn Atlas) -> Self {
+        Self {
+            atlas,
+            initialized: false,
+            ready: false,
+            c: HashMap::new(),
+        }
+    }
+
+    fn message(&mut self, v: Value) -> Option<Value> {
+        let id = v.get("id").cloned();
+        if !v.is_object()
+            || v["jsonrpc"] != "2.0"
+            || !v["method"].is_string()
+            || id.as_ref().is_some_and(|id| {
+                !(id.is_string() || id.as_i64().is_some() || id.as_u64().is_some())
+            })
+            || v.get("params").is_some_and(|p| !p.is_object())
+        {
+            return Some(error(Value::Null, -32600, "Invalid Request"));
+        }
+        let method = v["method"].as_str().expect("validated method");
+        let Some(id) = id else {
+            if method == "notifications/initialized" && self.initialized {
+                self.ready = true;
+            }
+            // Notifications (including cancellation) never receive responses.
+            return None;
+        };
+        let result = self.request(method, &v["params"]);
+        Some(match result {
+            Ok(result) => json!({"jsonrpc":"2.0", "id":id, "result":result}),
+            Err((code, message)) => error(id, code, &message),
+        })
+    }
+
+    fn request(&mut self, method: &str, p: &Value) -> RpcResult {
+        if method == "ping" {
+            return Ok(json!({}));
+        }
+        if method == "initialize" {
+            if self.initialized {
+                return Err(invalid("Already initialized"));
+            }
+            let requested = string(p, "protocolVersion")?;
+            if !p["capabilities"].is_object()
+                || !p["clientInfo"].is_object()
+                || string(&p["clientInfo"], "name").is_err()
+                || string(&p["clientInfo"], "version").is_err()
+            {
+                return Err(invalid("initialize needs capabilities and clientInfo"));
+            }
+            let version = match requested {
+                "2024-11-05" | "2025-03-26" | "2025-06-18" => requested,
+                _ => VERSION,
+            };
+            self.initialized = true;
+            return Ok(
+                json!({"protocolVersion":version, "capabilities":{"tools":{}},
+                "serverInfo":{"name":"orbatlas","version":env!("CARGO_PKG_VERSION")},
+                "instructions":"Use only with a local model. Firmware code must stay local. Interpretations are guesses, not measurements; naming remains the owner's choice."}),
+            );
+        }
+        if !self.ready {
+            return Err((
+                -32000,
+                "Initialize and send notifications/initialized first".into(),
+            ));
+        }
+        match method {
+            "tools/list" => {
+                if p.get("cursor").is_some() {
+                    return Err(invalid("No cursor: all six tools are returned together"));
+                }
+                Ok(json!({"tools":tools()}))
+            }
+            "tools/call" => self.call(p),
+            _ => Err((-32601, format!("Unknown method: {method}"))),
+        }
+    }
+
+    fn call(&mut self, p: &Value) -> RpcResult {
+        let name = string(p, "name")?;
+        let definitions = tools();
+        let definition = definitions
+            .iter()
+            .find(|t| t["name"] == name)
+            .ok_or_else(|| invalid(format!("Unknown tool: {name}")))?;
+        let empty = json!({});
+        let args = p.get("arguments").unwrap_or(&empty);
+        let object = args
+            .as_object()
+            .ok_or_else(|| invalid("arguments needs an object"))?;
+        let properties = &definition["inputSchema"]["properties"];
+        for (key, value) in object {
+            let schema = &properties[key];
+            if schema.is_null() {
+                return Err(invalid(format!("Unknown argument: {key}")));
+            }
+            if schema["type"] == "string" {
+                string(args, key)?;
+            } else if value.as_u64().is_none() {
+                return Err(invalid(format!("{key} needs a positive integer")));
+            }
+        }
+        let library = string(args, "library")?;
+        let start = number(args, "start_line", 1)?;
+        let end = number(args, "end_line", start.saturating_add(PAGE - 1))?;
+        if end < start || end - start >= PAGE {
+            return Err(invalid("Use an inclusive range of at most 200 lines"));
+        }
+        let at = self.atlas.revision();
+        let function = || -> Result<FunctionId, (i32, String)> {
+            Ok(FunctionId {
+                library: library.into(),
+                function: string(args, "function")?.into(),
+            })
+        };
+        // Validate identities before calling the backend. Backend refusals are tool errors;
+        // malformed arguments and unknown tools are JSON-RPC errors.
+        let text: Result<String, String> = match name {
+            "list_functions" => {
+                let mut q = ListQuery::of(library);
+                q.search = args["query"].as_str().unwrap_or_default().into();
+                self.atlas
+                    .function_list(at, &q)
+                    .map(|r| pretty(json!(r)))
+                    .map_err(|e| e.to_string())
+            }
+            "function_c" => {
+                let f = function()?;
+                let key = (at, f.clone());
+                if let Some(c) = self.c.get(&key) {
+                    Ok(c.clone())
+                } else {
+                    self.atlas
+                        .function_c(at, &f)
+                        .map(|c| {
+                            let text = c
+                                .lines
+                                .iter()
+                                .map(|l| {
+                                    l.tokens.iter().map(|t| t.text.as_str()).collect::<String>()
+                                })
+                                .collect::<Vec<_>>()
+                                .join("\n");
+                            self.c.insert(key, text.clone());
+                            text
+                        })
+                        .map_err(|e| e.to_string())
+                }
+            }
+            "function_asm" => self
+                .atlas
+                .listing(at, &function()?)
+                .map(|listing| {
+                    listing
+                        .lines
+                        .iter()
+                        .map(|l| {
+                            l.line
+                                .tokens
+                                .iter()
+                                .map(|t| t.text.as_str())
+                                .collect::<String>()
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .map_err(|e| e.to_string()),
+            "xrefs" => {
+                let address = string(args, "address")?;
+                let address = match address.strip_prefix("0x") {
+                    Some(hex) => u64::from_str_radix(hex, 16),
+                    None => address.parse(),
+                }
+                .map_err(|_| invalid("address needs a decimal or 0x hexadecimal u64 string"))?;
+                self.atlas
+                    .function_at(at, library, address)
+                    .and_then(|f| self.atlas.call_sites(at, &f.function))
+                    .map(|r| pretty(json!(r)))
+                    .map_err(|e| e.to_string())
+            }
+            "types" => self
+                .atlas
+                .layouts(at, library)
+                .map(|r| pretty(json!(r)))
+                .map_err(|e| e.to_string()),
+            "globals" => self
+                .atlas
+                .module_state(at, library)
+                .map(|r| pretty(json!(r)))
+                .map_err(|e| e.to_string()),
+            _ => unreachable!("tool was validated"),
+        };
+        match text {
+            Ok(text) => {
+                let lines: Vec<_> = text.lines().collect();
+                let total = lines.len();
+                let from = (start - 1).min(total);
+                let to = end.min(total);
+                let page = lines[from..to].join("\n");
+                let shown_start = if from == to { 0 } else { from + 1 };
+                Ok(
+                    json!({"content":[{"type":"text","text":format!("Lines {shown_start}-{to} of {total}\n{page}")}],
+                    "isError":false, "_meta":{"total_lines":total,"start_line":shown_start,"end_line":to,
+                    "next_line":if to < total {Some(to+1)} else {None}}}),
+                )
+            }
+            Err(why) => Ok(json!({"content":[{"type":"text","text":why}],"isError":true})),
+        }
+    }
+}
+
+fn pretty(v: Value) -> String {
+    serde_json::to_string_pretty(&v).expect("JSON value serializes")
+}
+
+fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, String)> {
+    match args.get(name) {
+        None => Ok(default),
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .ok_or_else(|| invalid(format!("{name} needs a positive integer"))),
+    }
+}
+
+fn tools() -> Vec<Value> {
+    [
+        ("list_functions", "Atlas function list, filtered by library and optional query. Returns API JSON.", vec!["library"], vec!["query"]),
+        ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec![]),
+        ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec![]),
+        ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec![]),
+        ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
+        ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),
+    ].into_iter().map(|(name, description, required, optional)| {
+        let mut properties = serde_json::Map::new();
+        for key in required.iter().chain(optional.iter()) { properties.insert((*key).into(), json!({"type":"string","minLength":1})); }
+        properties.insert("start_line".into(), json!({"type":"integer","minimum":1,"description":"First line, 1-based; default 1."}));
+        properties.insert("end_line".into(), json!({"type":"integer","minimum":1,"description":"Last line, inclusive; default start_line + 199. At most 200 lines per call."}));
+        json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
+            "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}})
+    }).collect()
+}
+
+/// Serve until EOF, flushing every reply so an interactive client never waits for buffering.
+/// Bound incoming frames before allocating them; stdout contains protocol messages only.
+pub fn serve(atlas: &dyn Atlas, mut input: impl BufRead, out: &mut dyn Write) -> io::Result<()> {
+    let mut server = Server::new(atlas);
+    loop {
+        let mut bytes = Vec::new();
+        let read =
+            std::io::Read::take(&mut input, MAX_REQUEST + 1).read_until(b'\n', &mut bytes)?;
+        if read == 0 {
+            return Ok(());
+        }
+        if read as u64 > MAX_REQUEST {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "MCP request exceeds 1 MiB",
+            ));
+        }
+        let reply = match serde_json::from_slice(&bytes) {
+            Ok(v) => server.message(v),
+            Err(_) => Some(error(Value::Null, -32700, "Parse error")),
+        };
+        if let Some(reply) = reply {
+            serde_json::to_writer(&mut *out, &reply)?;
+            out.write_all(b"\n")?;
+            out.flush()?;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

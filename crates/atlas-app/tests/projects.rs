@@ -390,3 +390,69 @@ fn a_project_typed_below_the_home_with_a_tilde_opens() {
     assert_eq!(f.as_deref(), Some("directory"));
     assert!(why.contains("elsewhere/project is not a project"), "{why}");
 }
+
+/// ATL-79: reads through the MCP project's opening path keep no disk cache and change no input.
+/// The desktop's normal opening is the control: the same xref query does persist its index.
+#[test]
+fn read_only_project_queries_leave_the_project_store_and_home_unchanged() {
+    use std::collections::BTreeMap;
+    fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut files = BTreeMap::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    files.insert(
+                        path.strip_prefix(root).unwrap().to_path_buf(),
+                        std::fs::read(path).unwrap(),
+                    );
+                }
+            }
+        }
+        files
+    }
+    let w = World::new("read-only");
+    let root = w.s.0.join("project");
+    let before = snapshot(&w.s.0);
+    let opened =
+        atlas_app::commands::project::open_read_only(&root, &w.locator(), Ok(support::settings()))
+            .unwrap();
+    let app = &opened.app;
+    let at = app.revision();
+    let f = app
+        .functions()
+        .into_iter()
+        .find(|(f, _)| {
+            f.library == "libSceTiny" && f.function == atlas_shared::nid(atlas_app::tiny::TINY_PAGE)
+        })
+        .unwrap()
+        .0;
+    let c = app.function_c(at, &f).unwrap();
+    app.listing(at, &f).unwrap();
+    app.function_list(at, &atlas_api::ListQuery::of(&f.library))
+        .unwrap();
+    app.layouts(at, &f.library).unwrap();
+    app.module_state(at, &f.library).unwrap();
+    // This small image has no .eh_frame bounds: the address lookup is a read-only refusal.
+    assert!(app.function_at(at, &f.library, c.address).is_err());
+    app.call_sites(at, &f).unwrap();
+    assert_eq!(app.revision(), at);
+    assert!(app.unsaved(at).unwrap().files.is_empty());
+    drop(opened);
+    assert!(
+        snapshot(&w.s.0) == before,
+        "read-only queries changed files"
+    );
+    let desktop =
+        atlas_app::commands::project::open(&root, None, &w.locator(), Ok(support::settings()))
+            .unwrap();
+    desktop.app.call_sites(desktop.app.revision(), &f).unwrap();
+    drop(desktop);
+    assert!(
+        snapshot(&w.s.0) != before,
+        "control: a desktop query writes its persistent xref cache"
+    );
+}

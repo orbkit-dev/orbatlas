@@ -225,6 +225,27 @@ pub fn open_on(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
+    open_with(dir, library, platform, locator, settings, false)
+}
+
+/// A project for a read-only front end: no persistent cross-reference or decompiler caches.
+/// All project and store queries remain the same as the desktop's.
+pub fn open_read_only(
+    dir: &Path,
+    locator: &Locator,
+    settings: Result<Settings, Unlocated>,
+) -> Result<Opened, String> {
+    open_with(dir, None, None, locator, settings, true)
+}
+
+fn open_with(
+    dir: &Path,
+    library: Option<&str>,
+    platform: Option<&str>,
+    locator: &Locator,
+    settings: Result<Settings, Unlocated>,
+    read_only: bool,
+) -> Result<Opened, String> {
     let project = Project::open(dir).map_err(|e| e.to_string())?;
     // The session reads the conventional layout (measured/, names/, external/, annotations/).
     for (role, d) in project.file.data.roles() {
@@ -265,13 +286,17 @@ pub fn open_on(
     let hints = home.map(|h| h.join(super::hints::CACHE));
     let inputs = Inputs {
         corpora: Some(store.root.clone()),
-        xrefs_cache: home.map(atlas_measure::xrefs::cache_dir),
+        xrefs_cache: home
+            .filter(|_| !read_only)
+            .map(atlas_measure::xrefs::cache_dir),
         hints: hints.filter(|h| h.is_dir()),
         home: home.map(Path::to_path_buf),
         sweep_cache: Some(super::measure::sweep_cache(None, home)),
         review_cache: home.map(|h| h.join(crate::commands::review::CACHE)),
         // ATL-84: the callers' C kept across runs, in the app's cache beside the review's.
-        c_cache: home.map(|h| h.join(crate::commands::kept_c::CACHE)),
+        c_cache: home
+            .filter(|_| !read_only)
+            .map(|h| h.join(crate::commands::kept_c::CACHE)),
         ..Inputs::new(root, store.root.clone(), settings)
     };
     // ATL-66.5: the session opens the platform's measured/ and names/ directories.

@@ -10,7 +10,9 @@ publish = false
 atlas-app = { path = "../atlas-app" }
 atlas-api = { path = "../atlas-api" }
 
+serde_json.workspace = true
+
 [dev-dependencies]
+atlas-fake = { path = "../atlas-fake" }
 # The sha256 of a manifest a test writes by hand.
 sha2 = "0.10"
-serde_json.workspace = true
