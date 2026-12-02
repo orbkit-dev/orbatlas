@@ -226,11 +226,22 @@ impl JobWatch for Watch {
         lock(&self.0.progress).clone()
     }
 
+    /// Running, or ended with a result not yet taken: cancelled, and the result discarded (the
+    /// contract: what it made is never applied, even when it ended before the cancel). A result
+    /// already taken, or a failure, stays what it was.
     fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::SeqCst);
         let mut p = lock(&self.0.progress);
-        if p.state == JobState::Running {
-            p.state = JobState::Cancelled;
+        match p.state {
+            // The thread sees the state when it ends and discards what it made (Shared::end).
+            JobState::Running => p.state = JobState::Cancelled,
+            JobState::Succeeded { .. } => {
+                if lock(&self.0.staged).take().is_some() {
+                    p.state = JobState::Cancelled;
+                    self.0.discard();
+                }
+            }
+            JobState::Failed { .. } | JobState::Cancelled => {}
         }
     }
 }

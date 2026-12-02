@@ -278,6 +278,29 @@ fn find_searches_the_c_of_every_function_of_the_library(app: &mut App) {
     assert_eq!(JobState::Cancelled, started.watch.progress().state);
     assert!(app.finish_job(started.id).is_err());
     assert!(app.library_find(at, &other).is_err());
+    // A search that ended before its cancel, its result not yet taken, keeps nothing either (it
+    // raced the cancel above on a fast machine). The control: its state was Succeeded.
+    let ended = app
+        .start_job(StartJob {
+            against: at,
+            job: Job::Find {
+                library: other.library.clone(),
+                text: other.text.clone(),
+            },
+        })
+        .unwrap_or_else(|r| panic!("{r}"));
+    while !ended.watch.progress().state.ended() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        matches!(ended.watch.progress().state, JobState::Succeeded { .. }),
+        "{:?}",
+        ended.watch.progress().state
+    );
+    ended.watch.cancel();
+    assert_eq!(JobState::Cancelled, ended.watch.progress().state);
+    assert!(app.finish_job(ended.id).is_err());
+    assert!(app.library_find(at, &other).is_err());
 }
 
 /// What names/, annotations/ and measured/ of the project hold, file by file.

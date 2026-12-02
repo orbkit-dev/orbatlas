@@ -54,6 +54,8 @@ struct Replay {
     /// How many reads each line takes.
     pace: usize,
     cancelled: AtomicBool,
+    /// Finished: its result taken, so a cancel no longer changes it.
+    finished: AtomicBool,
 }
 
 impl Replay {
@@ -98,8 +100,14 @@ impl JobWatch for Watch {
         now
     }
 
+    /// As atlas-app's: running, or ended with a result not yet taken, it is cancelled.
     fn cancel(&self) {
-        if self.0.now().state == JobState::Running {
+        let pending = match self.0.now().state {
+            JobState::Running => true,
+            JobState::Succeeded { .. } => !self.0.finished.load(Ordering::SeqCst),
+            JobState::Failed { .. } | JobState::Cancelled => false,
+        };
+        if pending {
             self.0.cancelled.store(true, Ordering::SeqCst);
         }
     }
@@ -180,6 +188,7 @@ impl Fake {
             reads: Mutex::new(0),
             pace: self.jobs.pace,
             cancelled: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
         });
         self.jobs.started.insert(self.jobs.next, replay.clone());
         Ok(Started {
@@ -217,6 +226,7 @@ impl Fake {
             }
         }
         self.jobs.started.remove(&id.0);
+        replay.finished.store(true, Ordering::SeqCst);
         let message = replay.record.finished.clone()?;
         // ATL-59.12: a Find changes nothing of the project; its matches are kept, the revision
         // stays.
