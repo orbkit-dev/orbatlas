@@ -1,0 +1,63 @@
+# The full test run (atl-108.3): `cargo xtask test` on every push and on pull requests from forks
+# (a branch of this repository is already tested by its push). macos-15, because atlas-ui's snapshots
+# are drawn there exactly as on the owner's machine; Linux with lavapipe differs on about 1.6% of
+# their pixels (atl-108.2). Store tests stay local: they read the owner's firmware.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: orbdata, the reference the tests read ([reference] in pins.toml)
+        run: git clone --depth 1 https://github.com/orbkit-dev/orbdata "$HOME/src/orbkit-dev/orbdata"
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      # The pinned tools, under .tools/ (Cargo.toml's [workspace.metadata.tools]).
+      - id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'rust-toolchain.toml') }}
+      - run: cargo xtask setup
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .tools
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      # The pinned inputs, where bootstrap puts them; LLVM as its verified archive, unpacked by
+      # bootstrap on each run (unpacked it is several gigabytes).
+      - id: inputs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/ps4-abi-freebsd-*
+            ~/.cache/ps4-abi-ghidra
+            ~/.cache/ps4-abi-mandoc
+            ~/.cache/ps4-abi-ps4libdoc
+            ~/.cache/ps4-abi-sce-symbols-*
+            ~/.cache/ps4-abi-llvm/downloads
+          key: inputs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
+      - run: cargo xtask bootstrap
+      - if: steps.inputs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/ps4-abi-freebsd-*
+            ~/.cache/ps4-abi-ghidra
+            ~/.cache/ps4-abi-mandoc
+            ~/.cache/ps4-abi-ps4libdoc
+            ~/.cache/ps4-abi-sce-symbols-*
+            ~/.cache/ps4-abi-llvm/downloads
+          key: ${{ steps.inputs.outputs.cache-primary-key }}
+      - run: cargo xtask test

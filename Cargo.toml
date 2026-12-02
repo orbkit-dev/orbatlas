@@ -42,5 +42,5 @@ debug = false
 [workspace.metadata.tools]
 prek = "0.4.14"
 cargo-deny = "0.20.2"
-# ATL-26: `cargo xtask test` (the pre-push hook) runs the tests with it, the binaries side by side.
+# ATL-26: `cargo xtask test` (CI, atl-108.3) runs the tests with it, the binaries side by side.
 cargo-nextest = "0.9.146"

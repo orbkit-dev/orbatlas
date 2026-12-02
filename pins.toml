@@ -114,9 +114,7 @@ sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"
 # (`$ORBATLAS_REFERENCE` names another clone), never its working tree, and nothing of it copied into
 # this repository (atlas_testkit::reference). No commit is pinned: the tests hold the data to rules
 # (check passes, every file reads in the schemas, generation succeeds), never to a recording of it.
-# `source` is where the clone comes from: orbdata has no remote until ATL-9.8, so for now the clone at
-# `path` is the owner's local repository and nothing fetches `source`; once the remote exists, a clone
-# of it at `path` is the same.
+# `source` is where the clone comes from (CI clones it at `path`); nothing in orbatlas fetches it.
 [reference]
 repository = "orbdata"
 source = "https://github.com/orbkit-dev/orbdata"
