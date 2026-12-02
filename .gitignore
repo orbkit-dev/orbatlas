@@ -8,3 +8,6 @@ target/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Serena (an editor agent) keeps its per-project cache here.
+.serena/

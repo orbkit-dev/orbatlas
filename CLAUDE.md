@@ -75,7 +75,7 @@ depend on what, and the order of work.
 Beads (`bd`, prefix `atl`), since 2026-12-02 (owner), set up as x86jit's: embedded Dolt, no server, no
 jsonl export, no bd git hooks (prek owns the hooks). The database lives in the main checkout's
 `.beads/` and is gitignored; only `.beads/{.gitignore,README.md,config.yaml,metadata.json}` are
-tracked. With no git remote yet, it lives on the owner's machine only; once orbatlas has an `origin`,
+tracked. The database is public: it is pushed to orbatlas's `origin` (`refs/dolt/data`) with
 `bd dolt push --no-adopt` after each batch of changes. ⚠ A bd setup command may commit by itself:
 check `git log -1` after one, and never let it move `main`.
 
