@@ -60,4 +60,5 @@ jobs:
             ~/.cache/ps4-abi-sce-symbols-*
             ~/.cache/ps4-abi-llvm/downloads
           key: ${{ steps.inputs.outputs.cache-primary-key }}
-      - run: cargo xtask test
+      # Every failure in one run: a run is long.
+      - run: cargo xtask test --no-fail-fast
