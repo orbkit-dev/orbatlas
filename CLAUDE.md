@@ -33,7 +33,8 @@ depend on what, and the order of work.
   generate/manuals/libc-report/site --check` when orbabi is regenerated.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
-  `cargo xtask test -E 'binary(parity)'`) and then the doc tests; the pre-push hook runs it. About
+  `cargo xtask test -E 'binary(parity)'`) and then the doc tests; no hook runs it (owner, 2026-12-02:
+  it moves to GitHub Actions, atl-108.3). About
   two minutes warm on the owner's machine. `cargo test --workspace` runs the same tests one binary
   after another, several times slower. The tests build optimised (`[profile.dev]` in Cargo.toml),
   debug assertions on.
@@ -53,7 +54,8 @@ depend on what, and the order of work.
 - `cargo xtask setup` once per clone: it installs the pinned prek, cargo-deny and cargo-nextest
   (`[workspace.metadata.tools]` in Cargo.toml, `cargo install --locked` under the main checkout's
   `.tools/`, shared by every worktree, ATL-4) and prek's hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans and licences), `cargo fmt
-  --check` and clippy `-D warnings`; pre-push runs `cargo xtask test`. `.pre-commit-config.yaml` holds them.
+  --check` and clippy `-D warnings`; pre-push runs nothing (the full test run moves to CI,
+  atl-108.3). `.pre-commit-config.yaml` holds them.
 - ⚠ **Never commit or push with `--no-verify`**, and never edit `.git/hooks` by hand. A hook that
   refuses is right until shown otherwise; fix the code, not the hook.
 - `cargo xtask check-deps` and the tests fail when the hooks are not prek's shims of the shared pinned
