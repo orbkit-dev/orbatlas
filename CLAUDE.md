@@ -33,9 +33,10 @@ depend on what, and the order of work.
   generate/manuals/libc-report/site --check` when orbabi is regenerated.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
-  `cargo xtask test -E 'binary(parity)'`) and then the doc tests; no hook runs it (owner, 2026-12-02:
-  it moves to GitHub Actions, atl-108.3). About
-  two minutes warm on the owner's machine. `cargo test --workspace` runs the same tests one binary
+  `cargo xtask test -E 'binary(parity)'`) and then the doc tests. No hook runs it: GitHub Actions
+  (`.github/workflows/test.yml`, macos-15) runs it on every push, and its green run gates a merge to
+  `main` (owner, 2026-12-02, atl-108.4). About two minutes warm on the owner's machine, about an hour
+  on CI. `cargo test --workspace` runs the same tests one binary
   after another, several times slower. The tests build optimised (`[profile.dev]` in Cargo.toml),
   debug assertions on.
 - ⚠ The outputs generated from the whole reference (include/, man/) are made once per run for every
@@ -97,7 +98,10 @@ check `git log -1` after one, and never let it move `main`.
   and never move `main`: no push to `main`, and no change to git settings such as
   `receive.denyCurrentBranch`.
 - `main` moves only in the main checkout, by `git merge --ff-only <branch>`, when that checkout is
-  clean and the branch's tests (`cargo xtask test`) passed. The coordinator does the merge.
+  clean and the `test` workflow's run on the branch's tip commit is green (owner, 2026-12-02): push
+  the branch, then check with `gh run list -R orbkit-dev/orbatlas -b <branch>`. A run on an older
+  commit does not count. The coordinator does the merge. A local `cargo xtask test` is for working,
+  not the gate.
 - Never `--no-verify`.
 <!-- repoctx:start -->
 ## Code navigation with `repoctx`
