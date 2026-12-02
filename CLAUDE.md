@@ -70,9 +70,24 @@ depend on what, and the order of work.
 
 ## Task tracking
 
-Backlog.md in `.backlog`, prefix `ATL`, tracked. Work through the CLI. `--notes` replaces the notes
-and `--append-notes` appends; `--dep` replaces the whole list. A status change rides with the commit
-that does the work.
+Beads (`bd`, prefix `atl`), since 2026-12-02 (owner), set up as x86jit's: embedded Dolt, no server, no
+jsonl export, no bd git hooks (prek owns the hooks). The database lives in the main checkout's
+`.beads/` and is gitignored; only `.beads/{.gitignore,README.md,config.yaml,metadata.json}` are
+tracked. With no git remote yet, it lives on the owner's machine only; once orbatlas has an `origin`,
+`bd dolt push --no-adopt` after each batch of changes. ⚠ A bd setup command may commit by itself:
+check `git log -1` after one, and never let it move `main`.
+
+- The Backlog.md tasks were imported with their ids (`ATL-59.13` is `atl-59.13`) and
+  `external_ref` `backlog:ATL-59.13`. Decisions are committed markdown in `docs/decisions/`
+  (`decision-N`), not beads.
+- One epic per theme; every task under one (`bd create --parent <epic> --no-inherit-labels`).
+  Statuses open / in_progress / closed; blocked comes from deps (`bd dep add <blocked> <blocker>`);
+  work found along the way gets `--deps discovered-from:<id>`. Priorities P0-P4.
+- Pick work with `bd ready --exclude-type epic`; claim it (`bd update <id> --claim`) before code is
+  written. Only the coordinator in the main checkout touches beads; agents in worktrees report to
+  it. A commit says `Refs: atl-…`; the task is closed after the branch is merged to `main`, with
+  `--reason "<sha>: <what landed>"`.
+- `--notes` replaces the notes; use `--append-notes` on an existing task.
 
 ## Git workflow (owner, 2026-09-30)
 
