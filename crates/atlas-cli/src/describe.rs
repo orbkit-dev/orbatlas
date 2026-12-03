@@ -1,0 +1,292 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! One read-only conversation per function. All project context comes through Atlas.
+mod answer;
+mod transport;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use atlas_api::{Atlas, FunctionC, FunctionId, Listing, Subject, TypeAt};
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use atlas_app::commands::Io;
+use transport::Transport;
+
+const PREFIX: &str = include_str!("describe/prefix.txt");
+const SCHEMA: &str = include_str!("describe/answer.schema.json");
+
+#[derive(Serialize)]
+struct Context {
+    function: FunctionId,
+    nids: Vec<String>,
+    c: FunctionC,
+    assembly: Listing,
+    declaration: atlas_api::Declaration,
+    types: Vec<atlas_api::TypeCard>,
+    layouts: Vec<atlas_api::Layout>,
+    accepted_callees: Vec<Value>,
+    unavailable_callees: Vec<Value>,
+}
+
+fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> {
+    let at = atlas.revision();
+    let read = |e: atlas_api::Refusal| e.to_string();
+    let c = atlas.function_c(at, function).map_err(read)?;
+    let assembly = atlas.listing(at, function).map_err(read)?;
+    if c.image.is_none() || c.image != assembly.image {
+        return Err("C and assembly must name the same image".into());
+    }
+    let declaration = atlas.declaration(at, function).map_err(read)?;
+    let mut names = BTreeSet::new();
+    let mut calls = BTreeSet::new();
+    for line in &c.lines {
+        for token in &line.tokens {
+            match &token.subject {
+                Some(Subject::Type { name }) => {
+                    names.insert(name.clone());
+                }
+                Some(Subject::Field { structure, .. }) => {
+                    names.insert(structure.clone());
+                }
+                _ => {}
+            }
+        }
+        for call in &line.calls {
+            if !call.passed {
+                if let Some(target) = &call.target {
+                    calls.insert(target.clone());
+                }
+            }
+        }
+    }
+    let mut types = Vec::new();
+    for name in &names {
+        types.push(
+            atlas
+                .type_card(
+                    at,
+                    &TypeAt {
+                        function: function.clone(),
+                        name: name.clone(),
+                    },
+                )
+                .map_err(read)?,
+        );
+    }
+    let mut layouts = Vec::new();
+    let mut rows = atlas.layouts(at, &function.library).map_err(read)?.rows;
+    rows.sort_by(|a, b| a.key.cmp(&b.key));
+    let key_prefix = format!("{}:{}:", function.library, function.function);
+    for row in rows {
+        if row.key.starts_with(&key_prefix) || row.name.as_ref().is_some_and(|n| names.contains(n))
+        {
+            layouts.push(atlas.layout(at, &row.key).map_err(read)?);
+        }
+    }
+    for line in &assembly.lines {
+        for call in &line.line.calls {
+            if !call.passed {
+                if let Some(target) = &call.target {
+                    calls.insert(target.clone());
+                }
+            }
+        }
+    }
+    let mut lists = BTreeMap::new();
+    let mut accepted_callees = Vec::new();
+    let mut unavailable_callees = Vec::new();
+    for target in calls {
+        // Internal choices live in annotations/, and are absent from the public function list.
+        if target.function.starts_with("fn_") {
+            match atlas.internal(at, &target) {
+                Ok(internal)
+                    if internal.name.is_some()
+                        || internal.prototype.is_some()
+                        || internal.description.is_some() =>
+                {
+                    accepted_callees.push(json!({"function":target,"name":internal.name,"prototype":internal.prototype,"description":internal.description}));
+                }
+                Ok(_) => {}
+                Err(e) => unavailable_callees.push(json!({"function":target,"why":e.to_string()})),
+            }
+            continue;
+        }
+        let list = lists
+            .entry(target.library.clone())
+            .or_insert_with(|| atlas.function_list(at, &atlas_api::ListQuery::of(&target.library)));
+        let rows = match list {
+            Ok(list) => list.groups.iter().flat_map(|g| &g.rows).collect::<Vec<_>>(),
+            Err(e) => {
+                unavailable_callees.push(json!({"function":target,"why":e.to_string()}));
+                continue;
+            }
+        };
+        let Some(row) = rows
+            .iter()
+            .find(|row| row.function == target && !row.contradiction)
+        else {
+            continue;
+        };
+        let mut descriptions = Vec::new();
+        match atlas.steps(at, &target) {
+            Ok(steps) => {
+                for (step, item) in steps.steps.iter().enumerate() {
+                    if matches!(item.kind.as_str(), "doc" | "errors") {
+                        let fill = atlas
+                            .fill_in(
+                                at,
+                                &atlas_api::StepAt {
+                                    function: target.clone(),
+                                    step,
+                                },
+                            )
+                            .map_err(read)?;
+                        descriptions.extend(fill.fields.into_iter().filter(|field| {
+                            field.source.is_some()
+                                && !field.unsourced
+                                && field.value.iter().any(|text| !text.trim().is_empty())
+                        }));
+                    }
+                }
+            }
+            Err(e) => unavailable_callees.push(json!({"function":target,"why":e.to_string()})),
+        }
+        if !row.named && descriptions.is_empty() {
+            continue;
+        }
+        // Description choices can be accepted before a public name is known. Read only saved,
+        // sourced fields; prefilled proposals are held elsewhere in FillIn and stay out.
+        let result = atlas.result(at, &target).map_err(read)?;
+        accepted_callees.push(json!({"function":target,"header":result.header,"manual":result.manual,"descriptions":descriptions}));
+    }
+    let nids = if function.function.starts_with("fn_") {
+        vec![]
+    } else {
+        vec![function.function.clone()]
+    };
+    Ok(Context {
+        function: function.clone(),
+        nids,
+        c,
+        assembly,
+        declaration,
+        types,
+        layouts,
+        accepted_callees,
+        unavailable_callees,
+    })
+}
+
+struct Prompt {
+    prefix: String,
+    function: String,
+}
+
+impl Prompt {
+    fn new(context: &Context) -> Self {
+        Self {
+            prefix: format!("{PREFIX}\nOUTPUT_SCHEMA\n{SCHEMA}"),
+            function: format!(
+                "FUNCTION_CONTEXT\n{}",
+                serde_json::to_string(context).expect("API context serializes")
+            ),
+        }
+    }
+
+    fn request(&self, model: &str) -> Value {
+        json!({"model":model,"stream":false,"temperature":0,
+            "response_format":{"type":"json_object"},
+            "messages":[{"role":"system","content":self.prefix},{"role":"user","content":self.function}]})
+    }
+}
+
+pub(super) fn instructions(listing: &Listing) -> BTreeMap<u64, String> {
+    listing
+        .lines
+        .iter()
+        .filter_map(|line| {
+            let address = line.address?;
+            let end = line.note_at.unwrap_or(line.line.tokens.len());
+            let text: String = line
+                .line
+                .tokens
+                .iter()
+                .take(end)
+                .map(|t| t.text.as_str())
+                .collect();
+            Some((address, text.trim().to_string()))
+        })
+        .collect()
+}
+
+/// Tokens are printed before parsing the answer, including a refused answer. Missing provider
+/// metrics are unknown, never silently reported as zero.
+fn dry_run(
+    atlas: &dyn Atlas,
+    function: &FunctionId,
+    model: &str,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+) -> Result<answer::Answer, String> {
+    let context = context(atlas, function)?;
+    let request = Prompt::new(&context).request(model);
+    let response = match transport.complete(&request) {
+        Ok(response) => response,
+        Err(error) => {
+            io.err(&transport::usage_report(&Value::Null));
+            return Err(error.to_string());
+        }
+    };
+    let value: Value = match serde_json::from_str(&response) {
+        Ok(value) => value,
+        Err(_) => {
+            io.err(&transport::usage_report(&Value::Null));
+            return Err("OpenRouter returned malformed completion JSON".into());
+        }
+    };
+    io.err(&transport::usage_report(&value));
+    let wire: transport::Completion = serde_json::from_value(value)
+        .map_err(|_| "OpenRouter completion is missing or has invalid fields".to_string())?;
+    let text = wire.answer()?;
+    answer::parse(text, &instructions(&context.assembly))
+}
+
+pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
+    let result = (|| {
+        let model = p
+            .value("--model")
+            .filter(|s| !s.trim().is_empty())
+            .ok_or("describe needs --model <OpenRouter model id>")?;
+        let transport = transport::OpenRouter::from_env()?;
+        let root = p.value("--project").unwrap_or(".");
+        let opened = atlas_app::commands::project::open_read_only(
+            std::path::Path::new(root),
+            &atlas_app::commands::Locator::from_process(),
+            atlas_app::settings::Settings::located(),
+        )?;
+        for finding in &opened.findings {
+            io.err(finding);
+        }
+        let function = FunctionId {
+            library: p.positional[0].clone(),
+            function: p.positional[1].clone(),
+        };
+        let answer = dry_run(&opened.app, &function, model, &transport, io)?;
+        serde_json::to_writer_pretty(&mut *io.out, &answer)
+            .map_err(|_| "could not write dry-run answer")?;
+        std::io::Write::write_all(io.out, b"\n").map_err(|_| "could not write dry-run answer")?;
+        Ok::<(), String>(())
+    })();
+    match result {
+        Ok(()) => 0,
+        Err(why) => {
+            io.err(&format!("REFUSED  {why}"));
+            1
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

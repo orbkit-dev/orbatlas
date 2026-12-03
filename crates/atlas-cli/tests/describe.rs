@@ -1,0 +1,69 @@
+//! CLI controls reach only argument/key/project validation, never HTTP.
+use std::process::Command;
+
+#[test]
+fn describe_requires_dry_run_model_and_two_identities_with_startup_control() {
+    for args in [
+        vec!["describe", "libInvented", "nid"],
+        vec!["describe", "--dry-run", "libInvented", "nid"],
+        vec![
+            "describe",
+            "--model",
+            "invented/model",
+            "libInvented",
+            "nid",
+        ],
+        vec![
+            "describe",
+            "--dry-run",
+            "--model",
+            "invented/model",
+            "libInvented",
+        ],
+        vec![
+            "describe",
+            "--dry-run",
+            "--model",
+            "invented/model",
+            "libInvented",
+            "nid",
+            "--key",
+            "invented-secret",
+        ],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+            .args(args)
+            .env_remove("OPENROUTER_API_KEY")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+    }
+    for key in [None, Some("invented-test-secret")] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_atlas-cli"));
+        command.args([
+            "describe",
+            "--dry-run",
+            "--model",
+            "invented/model",
+            "--project",
+            "/nonexistent-atlas-describe-project",
+            "libInvented",
+            "nid",
+        ]);
+        if let Some(key) = key {
+            command.env("OPENROUTER_API_KEY", key);
+        } else {
+            command.env_remove("OPENROUTER_API_KEY");
+        }
+        let out = command.output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.starts_with("REFUSED"));
+        assert!(!err.contains("invented-test-secret"));
+        if key.is_none() {
+            assert!(err.contains("OPENROUTER_API_KEY"));
+        }
+    }
+}

@@ -1,0 +1,300 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "$ref": "#/$defs/text_choice"
+    },
+    "signature": {
+      "$ref": "#/$defs/signature_choice"
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "$ref": "#/$defs/text_choice"
+          },
+          "ty": {
+            "$ref": "#/$defs/text_choice"
+          },
+          "description": {
+            "$ref": "#/$defs/text_choice"
+          }
+        },
+        "required": [
+          "position",
+          "name",
+          "ty",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text_choice"
+      },
+      "minItems": 0
+    },
+    "side_effects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text_choice"
+      },
+      "minItems": 0
+    },
+    "locals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "$ref": "#/$defs/storage"
+          },
+          "name": {
+            "$ref": "#/$defs/text_choice"
+          },
+          "ty": {
+            "$ref": "#/$defs/text_choice"
+          }
+        },
+        "required": [
+          "storage",
+          "name",
+          "ty"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "internal_functions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "$ref": "#/$defs/text_choice"
+          },
+          "signature": {
+            "$ref": "#/$defs/signature_choice"
+          },
+          "description": {
+            "$ref": "#/$defs/text_choice"
+          }
+        },
+        "required": [
+          "address",
+          "name",
+          "signature",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "globals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "$ref": "#/$defs/text_choice"
+          },
+          "ty": {
+            "$ref": "#/$defs/text_choice"
+          }
+        },
+        "required": [
+          "address",
+          "name",
+          "ty"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "return": {
+      "$ref": "#/$defs/text_choice"
+    },
+    "description": {
+      "$ref": "#/$defs/text_choice"
+    }
+  },
+  "required": [
+    "name",
+    "description",
+    "signature",
+    "parameters",
+    "return",
+    "errors",
+    "side_effects",
+    "locals",
+    "internal_functions",
+    "globals"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "address",
+        "instruction"
+      ],
+      "additionalProperties": false
+    },
+    "text_choice": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "value",
+        "confidence",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "signature_choice": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "object",
+          "properties": {
+            "return_type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parameter_types": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 0
+            },
+            "variadic": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "return_type",
+            "parameter_types",
+            "variadic"
+          ],
+          "additionalProperties": false
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "value",
+        "confidence",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "storage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "register": {
+              "type": "object",
+              "properties": {
+                "register": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "register",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "register"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "stack": {
+              "type": "object",
+              "properties": {
+                "offset": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "offset"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "stack"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

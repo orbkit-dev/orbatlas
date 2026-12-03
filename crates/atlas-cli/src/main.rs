@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod args;
+mod describe;
 mod mcp;
 
 use std::path::PathBuf;
@@ -21,6 +22,9 @@ use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
+  atlas-cli describe --dry-run <library> <function> --model <OpenRouter model id> [--project <dir>]
+                 one hosted model conversation, parsed JSON on stdout; tokens and cache hits on
+                 stderr; OPENROUTER_API_KEY from the environment; no project writes (docs/describe.md)
   atlas-cli mcp --project <dir>
                  read-only MCP over stdio for a local model (docs/mcp.md)
   atlas-cli measure --image <elf> --library <name> [--out <dir> | --stdout]
@@ -255,6 +259,14 @@ const RESAVE: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const DESCRIBE: Spec = Spec {
+    name: "describe",
+    switches: &["--dry-run"],
+    values: &["--model", "--project"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (2, 2),
+};
 const MCP: Spec = Spec {
     name: "mcp",
     switches: &[],
@@ -308,6 +320,7 @@ const STORE: Spec = Spec {
 
 /// Every subcommand's spec, in the usage's order.
 const SPECS: &[&Spec] = &[
+    &DESCRIBE,
     &MEASURE,
     &VALIDATE,
     &CHECK,
@@ -380,6 +393,15 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
         };
     }
     match spec.name {
+        "describe" => {
+            if !p.has("--dry-run") || p.value("--model").is_none_or(|s| s.trim().is_empty()) {
+                return usage(
+                    io,
+                    "describe needs --dry-run and --model <OpenRouter model id>",
+                );
+            }
+            describe::run(&p, io)
+        }
         "measure" => measure(&p, io),
         "validate" => {
             atlas_app::commands::measure::validate(&p.positional, p.has("--measured"), io)
