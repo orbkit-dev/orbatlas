@@ -1383,22 +1383,8 @@ impl Atlas for App {
             let ask = self.review_ask(crate::commands::review::Of::WorkingTree { unsaved })?;
             return jobs::start_review(&mut self.jobs, &start.job, ask);
         }
-        if let atlas_api::Job::Commit {
-            per_library,
-            edited,
-        } = &start.job
-        {
-            let root = self.held.borrow().place().root;
-            let env = self.held.borrow().inputs.git_env.clone();
-            let now = crate::commands::review::git::working_changes(&root).map_err(refused)?;
-            let (on, commits) = self
-                .reviewing()?
-                .commits(&now, *per_library, edited)
-                .map_err(|(field, why)| Refusal::Refused {
-                    field: field.map(str::to_string),
-                    why,
-                })?;
-            return jobs::start_commit(&mut self.jobs, &start.job, root, env, on, commits);
+        if let atlas_api::Job::Commit { .. } = &start.job {
+            return self.start_commit_as(&start.job, None);
         }
         if let atlas_api::Job::Find { library, .. } = &start.job {
             let (apart, ids, unshown) = self.find_inputs(library)?;

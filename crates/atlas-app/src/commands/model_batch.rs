@@ -1,0 +1,497 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-107.5: one model's batch in its own orbdata worktree. The describe loop opens an App
+//! there, applies accepted edits through Atlas, and calls `accepted` before editing the next
+//! function. This coordinator saves, reviews and uses ATL-72's Commit gate; it grants no editing
+//! authority and never marks anything ready. Keep the handle for PR retries and returned work.
+
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use atlas_api::{
+    Atlas, Command as EditCommand, Committed, Edit, FunctionId, Job, StartJob, Started,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::api::App;
+
+/// The describe loop's configuration. A missing limit is 50; zero is refused on deserialisation.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Config {
+    pub model: String,
+    pub author_email: String,
+    pub branch: String,
+    pub base: String,
+    pub library: String,
+    #[serde(default = "default_limit")]
+    pub functions_per_batch: NonZeroUsize,
+}
+
+fn default_limit() -> NonZeroUsize {
+    NonZeroUsize::new(50).expect("50 is nonzero")
+}
+
+/// A PR request, always for the batch's branch in its orbdata worktree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequest {
+    pub worktree: PathBuf,
+    pub head: String,
+    pub base: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// The only external service boundary: tests record requests here and never call GitHub.
+pub trait PullRequests {
+    fn create(&mut self, request: &PullRequest) -> Result<String, String>;
+}
+
+/// Open a PR on the worktree's remote. The caller arranges remote branch availability; this
+/// adapter never pushes. `--head` explicitly selects the branch, and stdin cannot prompt.
+pub struct GhPullRequests;
+
+impl PullRequests for GhPullRequests {
+    fn create(&mut self, request: &PullRequest) -> Result<String, String> {
+        let mut command = Command::new("gh");
+        atlas_shared::git::without_git_env(&mut command, std::env::vars_os());
+        let out = command
+            .current_dir(&request.worktree)
+            .args([
+                "pr",
+                "create",
+                "--head",
+                &request.head,
+                "--base",
+                &request.base,
+                "--title",
+                &request.title,
+                "--body",
+                &request.body,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("gh pr create: {e}"))?;
+        output(out, "gh pr create")
+    }
+}
+
+/// An in-process batch handle. A failed save, review or hook does not count a function. A PR
+/// failure leaves a completed batch whose `open_pull_request` can be retried without a commit.
+/// After completion, only corrections to functions already in this batch may be submitted.
+pub struct Batch {
+    worktree: PathBuf,
+    config: Config,
+    head: String,
+    functions: Vec<FunctionId>,
+    ended: bool,
+    pull_request: Option<String>,
+}
+
+impl Batch {
+    /// Create a new branch and worktree from `config.base`. Existing branches/worktrees are
+    /// refused by git; the source checkout and its branch are never changed.
+    pub fn create(repo: &Path, worktree: &Path, config: Config) -> Result<Self, String> {
+        for (field, value) in [
+            ("model", &config.model),
+            ("author email", &config.author_email),
+            ("library", &config.library),
+        ] {
+            if value.trim().is_empty() || value.contains(['\n', '\r', '\0', '<', '>']) {
+                return Err(format!("invalid {field}"));
+            }
+        }
+        if config.branch == "main" || config.branch == config.base {
+            return Err("a model needs a new branch of its own".into());
+        }
+        for branch in [&config.branch, &config.base] {
+            if branch.starts_with('-') {
+                return Err("a branch cannot be an option".into());
+            }
+            git(repo, &["check-ref-format", &format!("refs/heads/{branch}")])?;
+        }
+        let base = git(
+            repo,
+            &[
+                "rev-parse",
+                "--verify",
+                &format!("refs/heads/{}^{{commit}}", config.base),
+            ],
+        )?;
+        // Resolve relative paths before git's -C changes their interpretation.
+        let worktree = if worktree.is_absolute() {
+            worktree.to_path_buf()
+        } else {
+            std::env::current_dir()
+                .map_err(|e| e.to_string())?
+                .join(worktree)
+        };
+        let path = worktree.to_str().ok_or("worktree path is not UTF-8")?;
+        git(
+            repo,
+            &["worktree", "add", "-b", &config.branch, "--", path, &base],
+        )?;
+        let worktree = worktree.canonicalize().map_err(|e| e.to_string())?;
+        Ok(Self {
+            worktree,
+            config,
+            head: base,
+            functions: Vec::new(),
+            ended: false,
+            pull_request: None,
+        })
+    }
+
+    pub fn worktree(&self) -> &Path {
+        &self.worktree
+    }
+    pub fn function_count(&self) -> usize {
+        self.functions.len()
+    }
+    pub fn ended(&self) -> bool {
+        self.ended
+    }
+    pub fn pull_request(&self) -> Option<&str> {
+        self.pull_request.as_deref()
+    }
+
+    fn verify(&self) -> Result<(), String> {
+        if git(&self.worktree, &["symbolic-ref", "HEAD"])?
+            != format!("refs/heads/{}", self.config.branch)
+        {
+            return Err("the model's branch changed".into());
+        }
+        if git(&self.worktree, &["rev-parse", "HEAD"])? != self.head {
+            return Err("the model's HEAD moved outside this batch".into());
+        }
+        Ok(())
+    }
+
+    /// Called once after accepted edits for one function, before the next function is edited.
+    /// `library_end` comes from the describe loop's queue (not the model's response). Corrections
+    /// use this same method and branch, add a commit, and do not count as another function.
+    pub fn accepted(
+        &mut self,
+        app: &mut App,
+        function: &FunctionId,
+        library_end: bool,
+        prs: &mut dyn PullRequests,
+    ) -> Result<Committed, String> {
+        self.verify()?;
+        if app.root_path().canonicalize().map_err(|e| e.to_string())? != self.worktree {
+            return Err("the app is not open in the model's worktree".into());
+        }
+        if function.library != self.config.library {
+            return Err("a batch holds one library".into());
+        }
+        let correction = self.functions.contains(function);
+        if self.ended && (!correction || self.pull_request.is_none()) {
+            return Err("the batch ended: open its PR before correcting returned functions".into());
+        }
+        app.command(EditCommand {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .map_err(|e| e.to_string())?;
+        if !app
+            .history(app.revision())
+            .map_err(|e| e.to_string())?
+            .undo
+            .is_empty()
+        {
+            return Err("the save left unsaved edits; no function is committed".into());
+        }
+        run(app, Job::ReviewChanges)?;
+        let review = app.review(app.revision()).map_err(|e| e.to_string())?;
+        // Catch accidentally queued edits of a second function before ATL-72 commits the files.
+        if review
+            .changes
+            .iter()
+            .any(|change| !belongs_to(change, function))
+            || review.files.iter().any(|file| {
+                !file.path.starts_with("names/")
+                    && !file.path.starts_with("annotations/")
+                    // Save also writes the FreeBSD page transposed from these choices.
+                    && !file.path.starts_with("external/freebsd-man/")
+            })
+        {
+            return Err(
+                "the review contains edits outside this function's choices, or changes ready"
+                    .into(),
+            );
+        }
+        self.verify()?;
+        let job = Job::Commit {
+            per_library: false,
+            edited: vec![(
+                0,
+                format!(
+                    "data: {} {}\n\nModel: {}\n",
+                    function.library, function.function, self.config.model
+                ),
+            )],
+        };
+        let started = app
+            .start_commit_as(&job, Some((&self.config.model, &self.config.author_email)))
+            .map_err(|e| e.to_string())?;
+        finish(app, started)?;
+        let made = app
+            .review(app.revision())
+            .map_err(|e| e.to_string())?
+            .mine
+            .ok_or("no working review")?
+            .committed;
+        let [commit] = made.as_slice() else {
+            return Err("expected one commit per function".into());
+        };
+        self.head.clone_from(&commit.commit);
+        if !correction {
+            self.functions.push(function.clone());
+        }
+        self.ended |= library_end || self.functions.len() >= self.config.functions_per_batch.get();
+        if self.ended && self.pull_request.is_none() {
+            // Commit/count are already kept: on a PR error the caller retries only the PR.
+            self.open_pull_request(prs)?;
+        }
+        Ok(commit.clone())
+    }
+
+    /// Retry PR creation after an external failure. Once successful, repeated calls return the
+    /// same URL and never open a second PR. A correction belongs to that PR automatically.
+    pub fn open_pull_request(&mut self, prs: &mut dyn PullRequests) -> Result<String, String> {
+        self.verify()?;
+        if !self.ended {
+            return Err("the batch has not ended".into());
+        }
+        if let Some(url) = &self.pull_request {
+            return Ok(url.clone());
+        }
+        let request = PullRequest {
+            worktree: self.worktree.clone(),
+            head: self.config.branch.clone(),
+            base: self.config.base.clone(),
+            title: format!(
+                "data: {} described by {}",
+                self.config.library, self.config.model
+            ),
+            body: format!(
+                "Model: {}\nLibrary: {}\nFunctions: {}\n\n{}\n",
+                self.config.model,
+                self.config.library,
+                self.functions.len(),
+                self.functions
+                    .iter()
+                    .map(|f| f.function.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ),
+        };
+        let url = prs.create(&request)?;
+        self.pull_request = Some(url.clone());
+        Ok(url)
+    }
+}
+
+fn belongs_to(change: &atlas_api::ReviewChange, function: &FunctionId) -> bool {
+    // Review labels other platforms' names as ps5/libX. Those entries have no jump-to-C id,
+    // but their subject still names the export, followed by any version scope in parentheses.
+    let same_function = match &change.function {
+        Some(id) => id == function,
+        None if change.kind == atlas_api::ChangeKind::Function => {
+            let name = change.subject.split(" (").next().unwrap_or_default();
+            atlas_shared::nid(name) == function.function
+        }
+        None => true,
+    };
+    change.library.rsplit('/').next() == Some(function.library.as_str())
+        && same_function
+        && !change.fields.iter().any(|field| field.field == "ready")
+}
+
+fn run(app: &mut App, job: Job) -> Result<(), String> {
+    let started = app
+        .start_job(StartJob {
+            against: app.revision(),
+            job,
+        })
+        .map_err(|e| e.to_string())?;
+    finish(app, started)
+}
+
+fn finish(app: &mut App, started: Started) -> Result<(), String> {
+    while !started.watch.progress().state.ended() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.finish_job(started.id).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+    let out = atlas_shared::git::git()
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    output(out, "git")
+}
+
+fn output(out: std::process::Output, command: &str) -> Result<String, String> {
+    if !out.status.success() {
+        return Err(format!(
+            "{command}: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_creation_clears_git_environment_in_a_temporary_repository() {
+        const CHILD: &str = "ATLAS_MODEL_BATCH_ENV_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let dir = std::env::temp_dir().join(format!("atlas-model-env-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("test directory");
+            let out = Command::new(std::env::current_exe().expect("test executable"))
+                .args(["--exact", "commands::model_batch::tests::batch_creation_clears_git_environment_in_a_temporary_repository", "--nocapture"])
+                .env(CHILD, "1")
+                .env("HOME", &dir).env("XDG_CONFIG_HOME", &dir)
+                .env("GIT_DIR", dir.join("not-a-repository"))
+                .env("GIT_WORK_TREE", dir.join("not-a-worktree"))
+                .env("GIT_INDEX_FILE", dir.join("not-an-index"))
+                .output().expect("isolated child");
+            assert!(
+                out.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            std::fs::remove_dir_all(dir).expect("remove test directory");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("atlas-model-branches-{}", std::process::id()));
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).expect("test repository");
+        // Control: plain git inherits the planted environment and cannot read this repository.
+        assert!(!Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["rev-parse", "--git-dir"])
+            .output()
+            .expect("plain git")
+            .status
+            .success());
+        git(&repo, &["init", "--quiet", "-b", "base"]).expect("init with GIT_* cleared");
+        for (key, value) in [
+            ("user.name", "Synthetic Owner"),
+            ("user.email", "owner@example.invalid"),
+            ("commit.gpgsign", "false"),
+            ("core.hooksPath", "/dev/null"),
+        ] {
+            git(&repo, &["config", key, value]).expect("test configuration");
+        }
+        git(
+            &repo,
+            &["commit", "--quiet", "--allow-empty", "-m", "start"],
+        )
+        .expect("initial commit");
+        let initial = git(&repo, &["rev-parse", "HEAD"]).expect("head");
+        let config = |branch: &str| Config {
+            model: "Synthetic Model".into(),
+            author_email: "model@example.invalid".into(),
+            branch: branch.into(),
+            base: "base".into(),
+            library: "libSceTiny".into(),
+            functions_per_batch: default_limit(),
+        };
+        let a = Batch::create(&repo, &dir.join("a"), config("models/a")).expect("first worktree");
+        // Control for path resolution: the second destination is relative to the caller,
+        // while git is run with -C repo. This process is the isolated child of the test.
+        std::env::set_current_dir(&dir).expect("test directory");
+        let b = Batch::create(&repo, Path::new("b"), config("models/b")).expect("second worktree");
+        assert_ne!(a.worktree(), b.worktree());
+        assert_eq!(
+            git(a.worktree(), &["branch", "--show-current"]).expect("branch"),
+            "models/a"
+        );
+        assert_eq!(
+            git(b.worktree(), &["branch", "--show-current"]).expect("branch"),
+            "models/b"
+        );
+        assert_eq!(
+            git(&repo, &["branch", "--show-current"]).expect("source branch"),
+            "base"
+        );
+        assert_eq!(
+            git(&repo, &["rev-parse", "HEAD"]).expect("source head"),
+            initial
+        );
+        // Controls: existing branches, main, option-like names and malformed authors are refused.
+        for branch in ["models/a", "main", "--bad", "@{-1}"] {
+            assert!(
+                Batch::create(&repo, &dir.join("bad"), config(branch)).is_err(),
+                "{branch}"
+            );
+        }
+        let mut bad = config("models/bad-author");
+        bad.model = "two\nlines".into();
+        assert!(Batch::create(&repo, &dir.join("bad"), bad).is_err());
+        std::env::set_current_dir(std::env::temp_dir()).expect("leave temporary repository");
+        std::fs::remove_dir_all(dir).expect("remove temporary repository");
+    }
+
+    #[test]
+    fn a_review_on_another_platform_still_belongs_to_one_function_and_never_changes_ready() {
+        let function = FunctionId {
+            library: "libSceTiny".into(),
+            function: atlas_shared::nid("sceTiny"),
+        };
+        let mut change = atlas_api::ReviewChange {
+            id: 0,
+            library: "ps5/libSceTiny".into(),
+            file: "names/ps5/libSceTiny.yaml".into(),
+            kind: atlas_api::ChangeKind::Function,
+            subject: "sceTiny (when 1.00)".into(),
+            state: atlas_api::ChangeState::Changed,
+            function: None,
+            fields: vec![],
+            sources: vec![],
+        };
+        assert!(belongs_to(&change, &function));
+        // Controls: a second function, a different library, or changing ready is outside it.
+        change.subject = "sceOther".into();
+        assert!(!belongs_to(&change, &function));
+        change.subject = "sceTiny".into();
+        change.library = "libOther".into();
+        assert!(!belongs_to(&change, &function));
+        change.library = "libSceTiny".into();
+        change.fields.push(atlas_api::FieldChange {
+            field: "ready".into(),
+            before: None,
+            after: Some("true".into()),
+        });
+        assert!(!belongs_to(&change, &function));
+    }
+
+    #[test]
+    fn batch_configuration_defaults_to_fifty_and_refuses_zero() {
+        let mut value = serde_json::json!({
+            "model": "Synthetic Model", "author_email": "model@example.invalid",
+            "branch": "models/synthetic", "base": "main", "library": "libSceTiny"
+        });
+        let config: Config = serde_json::from_value(value.clone()).expect("default configuration");
+        assert_eq!(config.functions_per_batch.get(), 50);
+        // Control: explicit configuration changes the boundary, zero cannot disable it.
+        value["functions_per_batch"] = serde_json::json!(2);
+        let config: Config = serde_json::from_value(value.clone()).expect("configured limit");
+        assert_eq!(config.functions_per_batch.get(), 2);
+        value["functions_per_batch"] = serde_json::json!(0);
+        assert!(serde_json::from_value::<Config>(value).is_err());
+    }
+}

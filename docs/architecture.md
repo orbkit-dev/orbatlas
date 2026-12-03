@@ -455,3 +455,24 @@ The order the work was done in; every step is done.
    atlas-app. The recordings are then regenerated from atlas-app: `cargo xtask record` asks
    atlas-app over the synthetic project of `atlas_app::tiny` (ATL-5.10b, decision-6).
 4. orbdata and orbabi are split out of ps4-abi (git filter-repo). ps4-abi is archived.
+
+## Model batches (ATL-107.5)
+
+`atlas_app::model_batch::Batch` is the coordinator the later describe loop calls after accepted
+edits for one function, before editing the next. `Batch::create` makes a new orbdata branch and
+worktree from the configured base branch, without switching or committing in the source checkout.
+The caller opens an `App` in `Batch::worktree()` with its usual store and tools. `accepted` saves
+through `Edit::Save`, runs `ReviewChanges`, and commits through the same ATL-72 gate as `Job::Commit`,
+with the configured model name and email as author for that job only. The repository's committer,
+configuration and hooks still apply. The coordinator grants no edit authority and refuses changes
+to ready; submit_function's editing and provenance gate belongs to ATL-107.4.
+
+The queue tells `accepted` when the library ends. That or `functions_per_batch` (default 50,
+nonzero) ends the batch and calls `PullRequests::create`. `GhPullRequests` runs `gh pr create` in
+the orbdata worktree with explicit head and base branches; it never pushes. The caller must arrange
+remote branch availability before using this adapter. Tests use a recording fake, never GitHub.
+A failed PR request leaves the commit and count kept: call `open_pull_request` to retry, without
+resubmitting the function. A successful request is kept so retries do not open another PR.
+Corrections to functions already submitted use the same handle, worktree and branch, adding commits
+to the existing PR without counting a function twice. After a batch ends, new functions require a
+new batch. Handles live for the describe-loop process; restarting/resuming a run is outside this API.

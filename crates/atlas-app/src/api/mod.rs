@@ -944,7 +944,7 @@ impl App {
         on
     }
 
-    fn root_path(&self) -> PathBuf {
+    pub(crate) fn root_path(&self) -> PathBuf {
         self.held.borrow().inputs.root.clone()
     }
 
@@ -1485,6 +1485,38 @@ impl App {
         self.review.as_deref().ok_or_else(|| {
             missing("no pull request is under review: Review a pull request… starts one")
         })
+    }
+
+    /// ATL-107.5: the same Commit gate as a person's, with an explicit author for this job only.
+    pub(crate) fn start_commit_as(
+        &mut self,
+        job: &atlas_api::Job,
+        author: Option<(&str, &str)>,
+    ) -> Result<atlas_api::Started, Refusal> {
+        let atlas_api::Job::Commit {
+            per_library,
+            edited,
+        } = job
+        else {
+            return Err(refused("expected Commit"));
+        };
+        let root = self.held.borrow().place().root;
+        let mut env = self.held.borrow().inputs.git_env.clone();
+        if let Some((name, email)) = author {
+            env.extend([
+                ("GIT_AUTHOR_NAME".into(), name.into()),
+                ("GIT_AUTHOR_EMAIL".into(), email.into()),
+            ]);
+        }
+        let now = crate::commands::review::git::working_changes(&root).map_err(refused)?;
+        let (on, commits) = self
+            .reviewing()?
+            .commits(&now, *per_library, edited)
+            .map_err(|(field, why)| Refusal::Refused {
+                field: field.map(str::to_string),
+                why,
+            })?;
+        jobs::start_commit(&mut self.jobs, job, root, env, on, commits)
     }
 
     /// A review job's end kept (ATL-51).

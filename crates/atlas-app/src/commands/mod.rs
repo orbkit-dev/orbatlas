@@ -19,6 +19,7 @@ pub mod kept_c;
 pub mod kernel;
 pub mod klog;
 pub mod measure;
+pub mod model_batch;
 pub mod names_report;
 pub mod notes;
 pub mod project;

@@ -22,6 +22,7 @@ pub mod carry;
 pub mod cite;
 pub mod code;
 pub mod commands;
+pub use commands::model_batch;
 pub mod compare;
 pub mod constants;
 pub mod corpus_source;

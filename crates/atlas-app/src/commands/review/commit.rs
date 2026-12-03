@@ -9,7 +9,9 @@
 //! refused before git is asked.
 //!
 //! git runs without the GIT_* variables of this process (atlas_shared::git); `env` is what a test
-//! gives it beside (its own HOME, fixed dates), nothing for the person.
+//! gives it beside (its own HOME, fixed dates), nothing for the person. ATL-107.5 supplies an
+//! explicit model author for one job through this same path, retaining the person's committer
+//! and hooks.
 
 use std::io::Write;
 use std::path::Path;
