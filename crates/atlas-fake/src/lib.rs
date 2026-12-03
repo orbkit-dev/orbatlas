@@ -1179,8 +1179,28 @@ impl Fake {
             })
             .collect();
         let keep: Vec<bool> = self.done.iter().map(|(_, e, _)| kept(e)).collect();
+        let written: Vec<Edit> = self
+            .done
+            .iter()
+            .zip(&keep)
+            .filter(|(_, keep)| !**keep)
+            .map(|((_, edit, _), _)| edit.clone())
+            .collect();
         let mut at = keep.iter();
         self.done.retain(|_| *at.next().unwrap_or(&false));
+        // Files written by a partial save are the baseline for Discard and for every retained
+        // Undo snapshot, including snapshots from before those files were edited.
+        let rebase = |recording: &mut Recording| {
+            let mut saved = Fake::new(recording.clone());
+            for edit in &written {
+                saved.apply(edit);
+            }
+            *recording = saved.recording;
+        };
+        rebase(&mut self.base);
+        for (before, _, _) in &mut self.done {
+            rebase(before);
+        }
         self.last_save = Some(atlas_api::SaveReport { edits, refused });
     }
 

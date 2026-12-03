@@ -7,7 +7,7 @@
 //! Undo and Redo go through the history. Every check with its control.
 //!
 //! ⚠ The project is the working directory while it is open (its paths are relative to it): every
-//! test of this binary opens the same one.
+//! test of this binary opens the same one, except saving tests, which use private copies.
 
 mod support;
 
@@ -68,6 +68,54 @@ fn open() -> atlas_app::api::App {
     tiny::open(scratch(), &support::settings()).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// A writable copy of the project; the shared fixture's modules and pages stay read-only.
+struct PrivateProject(PathBuf);
+
+impl PrivateProject {
+    fn new(name: &str) -> Self {
+        let from = scratch().join("repo");
+        let dir = std::env::temp_dir().join(format!("atlas-app-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let mut pending = vec![(from, dir.clone())];
+        while let Some((from, to)) = pending.pop() {
+            std::fs::create_dir_all(&to).expect("private fixture directory");
+            for entry in std::fs::read_dir(from).expect("synthetic fixture") {
+                let entry = entry.expect("fixture entry");
+                let dest = to.join(entry.file_name());
+                if entry.file_type().expect("fixture file type").is_dir() {
+                    pending.push((entry.path(), dest));
+                } else {
+                    std::fs::copy(entry.path(), dest).expect("copy synthetic fixture");
+                }
+            }
+        }
+        Self(dir)
+    }
+
+    fn open(&self) -> atlas_app::api::App {
+        let mut inputs = tiny::inputs(&support::settings());
+        let shared = scratch().join("repo");
+        inputs.root = self.0.clone();
+        inputs.modules = shared.join(&inputs.modules);
+        inputs.corpora = inputs.corpora.map(|p| shared.join(p));
+        inputs.xrefs_cache = Some(self.0.join("cache/xrefs"));
+        inputs.review_cache = Some(self.0.join("cache/review"));
+        for (path, _) in &mut inputs.freebsd_pages {
+            *path = shared.join(&*path);
+        }
+        inputs.settings.sce_symbols.dir = scratch().join("sce-symbols");
+        let store = Some(inputs.modules.clone());
+        atlas_app::api::App::open(inputs, store, tiny::TINY, "tiny")
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+}
+
+impl Drop for PrivateProject {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).expect("remove private fixture");
+    }
+}
+
 #[test]
 fn atlas_fake_answers_the_committed_questions_as_atlas_app_does() {
     let committed = Fake::tiny().recording().clone();
@@ -117,7 +165,8 @@ fn atlas_fake_answers_the_committed_questions_as_atlas_app_does() {
 fn sequence_unsaved_answers_match_atlas_app_across_save() {
     let r = Fake::tiny().recording().clone();
     assert_eq!(r.setups.len(), 2, "SEE ALSO and make/retype are covered");
-    let root = scratch().join("repo");
+    let project = PrivateProject::new("sequence-save");
+    let root = &project.0;
     let files: Vec<_> = [
         root.join(format!("names/{}.yaml", tiny::TINY)),
         root.join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY)),
@@ -142,7 +191,7 @@ fn sequence_unsaved_answers_match_atlas_app_across_save() {
             for (path, bytes) in &files {
                 std::fs::write(path, bytes).expect("restore synthetic baseline");
             }
-            let mut app = open();
+            let mut app = project.open();
             let mut fake = Fake::new(r.clone());
             for first in setup {
                 apply(&mut app, first);
@@ -186,6 +235,109 @@ fn sequence_unsaved_answers_match_atlas_app_across_save() {
     }
     for (path, bytes) in files {
         std::fs::write(path, bytes).expect("restore synthetic baseline");
+    }
+}
+
+#[test]
+fn sequence_unsaved_answers_match_atlas_app_across_partial_save() {
+    let recording = Fake::tiny().recording().clone();
+    let (retype, setup) = recording
+        .setups
+        .iter()
+        .find(|(edit, _)| matches!(edit, Edit::Local(_)))
+        .expect("make a structure, then retype a local");
+    let name = Edit::FunctionName {
+        function: atlas_api::FunctionId {
+            library: tiny::TINY.into(),
+            function: atlas_shared::nid(tiny::TINY_FUNCTION),
+        },
+        name: tiny::TINY_FUNCTION.into(),
+    };
+    let apply = |atlas: &mut dyn Atlas, edit: &Edit| {
+        atlas
+            .command(Command {
+                against: atlas.revision(),
+                edit: edit.clone(),
+            })
+            .unwrap_or_else(|e| panic!("{edit:?}: {e}"));
+    };
+    let left = |atlas: &dyn Atlas| {
+        let mut left = atlas.unsaved(atlas.revision()).expect("unsaved answered");
+        left.files.sort_by(|a, b| a.file.cmp(&b.file));
+        left
+    };
+    // Both orders exercise the retained Undo snapshot, including one made before the structure.
+    for name_first in [false, true] {
+        for save in [false, true] {
+            let project = PrivateProject::new("partial-sequence-save");
+            let mut app = project.open();
+            let mut edits = setup.clone();
+            edits.insert(if name_first { 0 } else { edits.len() }, name.clone());
+            for edit in &edits {
+                apply(&mut app, edit);
+            }
+            let before = left(&app);
+            let mut r = recording.clone();
+            let save_edit = Edit::Save { confirmed: vec![] };
+            if save {
+                apply(&mut app, &save_edit);
+                let report = app.history(app.revision()).unwrap().last_save.unwrap();
+                assert_eq!(report.refused.len(), 1);
+                assert_eq!(report.refused[0].file, "names");
+                assert!(report.edits.iter().any(|e| e.saved));
+                r.save_refused = report.refused;
+            }
+            let mut fake = Fake::new(r);
+            for edit in &edits {
+                apply(&mut fake, edit);
+            }
+            assert_eq!(left(&fake), before);
+            if save {
+                apply(&mut fake, &save_edit);
+                assert_eq!(fake.history(fake.revision()), app.history(app.revision()));
+            }
+            assert_eq!(left(&fake), left(&app));
+            if save {
+                // Undo the refused names edit: the saved structure must survive its snapshot.
+                for next in [Edit::Undo, Edit::Redo] {
+                    apply(&mut app, &next);
+                    apply(&mut fake, &next);
+                    assert_eq!(left(&fake), left(&app));
+                    assert!(fake.answer(retype).unwrap().is_ok());
+                }
+            }
+            apply(&mut app, retype);
+            apply(&mut fake, retype);
+            let expected = left(&app);
+            assert_eq!(left(&fake), expected);
+            // Control: without Save the structure's three parts are still unsaved.
+            let annotations = expected
+                .files
+                .iter()
+                .find(|f| f.file == "annotations")
+                .unwrap();
+            assert_eq!(annotations.parts.len(), if save { 6 } else { 9 });
+            for next in [Edit::Undo, Edit::Redo, Edit::Discard] {
+                apply(&mut app, &next);
+                apply(&mut fake, &next);
+                assert_eq!(left(&fake), left(&app));
+            }
+            // Discard retains only a saved structure; the unsaved control loses the prerequisite.
+            assert_eq!(fake.answer(retype).unwrap().is_ok(), save);
+            if save {
+                apply(&mut app, retype);
+                apply(&mut fake, retype);
+                assert_eq!(left(&fake), left(&app));
+                assert_eq!(left(&fake).edits(), 6);
+            } else {
+                assert!(app
+                    .command(Command {
+                        against: app.revision(),
+                        edit: retype.clone(),
+                    })
+                    .is_err());
+            }
+        }
     }
 }
 
