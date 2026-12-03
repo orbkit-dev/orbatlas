@@ -867,6 +867,17 @@ impl Source {
             p.insert(k.into(), v.into());
         };
         match self {
+            Source::ModelReading {
+                model,
+                image,
+                at,
+                insn,
+            } => {
+                set("model", model);
+                set("image", image);
+                set("at", at);
+                set("insn", insn);
+            }
             Source::Reading { corpus, image, at } | Source::CallSite { corpus, image, at } => {
                 if let Some(c) = corpus {
                     set("corpus", c);
@@ -902,6 +913,7 @@ impl Source {
             }
         }
         let kind = match self {
+            Source::ModelReading { .. } => "model-reading",
             Source::Reading { .. } => "reading",
             Source::CallSite { .. } => "call-site",
             Source::Freebsd { .. } => "freebsd",
@@ -927,6 +939,12 @@ impl Source {
         // A corpus is named only where the line was read in one (a title's or Sony's application).
         let corpus = pick.get("corpus").filter(|c| !c.is_empty()).cloned();
         Ok(match kind.as_str() {
+            "model-reading" => Source::ModelReading {
+                model: get("model")?,
+                image: get("image")?,
+                at: get("at")?,
+                insn: get("insn")?,
+            },
             "reading" => Source::Reading {
                 corpus,
                 image: get("image")?,

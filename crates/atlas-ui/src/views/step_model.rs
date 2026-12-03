@@ -151,6 +151,7 @@ pub fn kind_of(o: Origin) -> SourceKind {
         Origin::Measured => SourceKind::Measured,
         Origin::Freebsd => SourceKind::Freebsd,
         Origin::Person => SourceKind::You,
+        Origin::Model => SourceKind::Model,
     }
 }
 

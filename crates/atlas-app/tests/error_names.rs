@@ -686,3 +686,53 @@ fn schema_diagnostic_accepts_reading_provenance() {
         "no `sony-name` source"
     )));
 }
+
+#[test]
+fn a_models_error_name_is_reused_with_the_model_provenance() {
+    let dir = project("model-error-reading", true);
+    let mode = f("sceTinyTakesMode");
+    let other = f(tiny::TINY_PAGE);
+    let code = 0x80ff002au32;
+    let file = dir
+        .join(tiny::REPO)
+        .join(format!("measured/ps4/{}", tiny::TINY));
+    let mut measured = support::ime::read_doc(&file);
+    for function in [&mode, &other] {
+        measured["functions"][&function.function]["returned_values"] = serde_json::json!({
+            "exits": [{"at": "0x2650", "in": "0x2370", "value": format!("{code:#x}"),
+                "signed": i64::from(code as i32), "bits": 32, "set_at": "0x2646"}],
+            "method": "written for the tests", "assumes": "written for the tests", "task": "atl-107.1",
+        });
+    }
+    support::ime::write_doc(&file, &measured);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let source = atlas_api::Source::ModelReading {
+        model: "example/model".into(),
+        image: "libSceTiny.sprx".into(),
+        at: "0x2646".into(),
+        insn: "mov eax, 0x80ff002a".into(),
+    };
+    // Control: without the model's choice there is no name to reuse or show in C.
+    assert!(proposed(&app, &other, "errors").is_empty());
+    apply(
+        &mut app,
+        Edit::ErrorName {
+            function: mode.clone(),
+            code: format!("{code:#x}"),
+            name: "ORBIS_MODEL_ERROR_BUSY".into(),
+            source: source.clone(),
+            returned: Some(source.clone()),
+        },
+    )
+    .unwrap();
+    let proposals = proposed(&app, &other, "errors");
+    assert_eq!(proposals.len(), 1);
+    assert!(matches!(&proposals[0].edit, Edit::ErrorName { source: kept, .. } if kept == &source));
+    let (header, _) = generated(&app, &mode);
+    assert!(
+        header.contains("model-reading example/model libSceTiny.sprx 0x2646 mov eax, 0x80ff002a"),
+        "{header}"
+    );
+    app.function_c(app.revision(), &mode)
+        .expect("C reads with the model's named code");
+}

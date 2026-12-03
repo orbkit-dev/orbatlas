@@ -327,7 +327,7 @@ nothing is written for them.
 | `code` | required | as before; a named error's is its value, `0x` and at most 8 hex digits |
 | `text` | required, optional where `name` is given | the person's line of what it means |
 | `name` | optional | a C identifier: Sony's name, or a reading-backed name for a code absent from Sony's table |
-| `sources` | required with `name` | the error's own sources: `for: ["name"]` a `sony-name` source or, for a code absent from the table, a `reading`, and `for: ["code"]` one that ties the code to the function where the list's own source does not (a code taken from the measurement: a `reading` of the instruction that sets it) |
+| `sources` | required with `name` | the error's own sources: `for: ["name"]` a `sony-name` source or, for a code absent from the table, a `reading` or `model-reading`, and `for: ["code"]` one that ties the code to the function where the list's own source does not (a code taken from the measurement: a `reading` of the instruction that sets it) |
 
 A new source kind, `sony-name`: a name in Sony's image. Anyone with their own dump reads the same.
 
@@ -340,8 +340,9 @@ A new source kind, `sony-name`: a name in Sony's image. Anyone with their own du
 | `enum` | required | the enum the name is a member of, `Sce.Vsh.Common.ErrorCode` |
 
 It backs an error's `name` alone. Under decision-25's ATL-58 amendment, a code absent from
-Sony's table may instead have a person's name backed by a `reading` source, with its image and
-the instruction address of the C line read. Where Sony's table holds the code, only its Sony
+Sony's table may instead have a name backed by a `reading` or `model-reading` source, with
+its image and the instruction address of the C line read (and the model and instruction for a
+model's source). Where Sony's table holds the code, only its Sony
 name and `sony-name` provenance are allowed; another name is refused with Sony's name in the
 message. The header carries the reading provenance. With no table available, check reports
 the absence as unverified. An error's `code` is
@@ -362,8 +363,8 @@ What `check` refuses, the file alone:
 | code | when |
 |---|---|
 | `bad-doc` | a `name` that is no C identifier, a named error whose code is no value, an error with neither `name` nor `text` |
-| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by a kind other than sony-name or reading, its `value` not the error's code, its `platform` none of ps4, ps5 |
-| `missing-source` | a name with neither a complete `sony-name` nor a complete `reading` source, a list no source backs and an error with no tie of its own |
+| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by a kind other than sony-name, reading or model-reading, its `value` not the error's code, its `platform` none of ps4, ps5 |
+| `missing-source` | a name with no complete `sony-name`, `reading` or `model-reading` source, a list no source backs and an error with no tie of its own |
 | `error-name-conflict` | a name another function of the library gives another value, a value it names otherwise, or a name the header writes already (a set, a set's value, a function, a structure) |
 | `freebsd-name` | a name a pinned FreeBSD header `#define`s |
 
@@ -382,3 +383,27 @@ An automatically accepted `argument-flow` source also carries optional `flow` pr
 callee and the attribution (`names`, `FreeBSD page`, or `FreeBSD syscall table`) beside
 `chain`. Header reads these structured fields; an older source with only prose makes no
 structured claim about its callees or attribution.
+
+## A model's reading (atl-107.1)
+
+The owner allowed hosted models on 2026-12-02. A model's choice uses `model-reading`,
+kept apart from a person's `reading`, with four required, nonempty string fields:
+
+| key | meaning |
+|---|---|
+| `model` | the model identifier supplied by its provider |
+| `image` | the image the model read |
+| `at` | an address, `0x` followed by hexadecimal digits, as for `reading` |
+| `insn` | the instruction at that address as the model read it: mnemonic and operands |
+
+```yaml
+{"for": ["returns"], "kind": "model-reading", "model": "example/model", "image": "synthetic.sprx", "at": "0x10", "insn": "mov eax, 1"}
+```
+
+It backs the same parts as `reading`, including prose, chosen arity and an error name where
+Sony's table has no code. Missing or empty fields and malformed addresses are `bad-source`.
+The instruction is preserved verbatim; atl-107.7 holds it to the listing. This kind names no
+caller `corpus`. The typed form is `model-reading <model> <image> <at> <insn>`; the last field
+keeps the rest of the line. The reader and writer keep every field through saving and copying.
+Evidence identifies the model and instruction, and review lists them with the choice's source.
+A merged batch is accepted; a model never sets `ready`.

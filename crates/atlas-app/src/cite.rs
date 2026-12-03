@@ -37,6 +37,13 @@ pub fn cite(source: &Value, trees: &[Tree]) -> Cited {
         "sony-string" => format!("Sony string \"{}\"", clip(field("text"), PROSE)),
         "call-site" => format!("call site {} {}", image_of(source), field("at")),
         "reading" => format!("reading {} {}", image_of(source), field("at")),
+        "model-reading" => format!(
+            "model {} read {} {}: {}",
+            field("model"),
+            field("image"),
+            field("at"),
+            field("insn")
+        ),
         "argument-flow" => flow(field("chain"), trees),
         other => other.to_string(),
     };
@@ -60,6 +67,12 @@ pub fn by(source: &Value, trees: &[Tree]) -> atlas_api::By {
     use atlas_api::By;
     let field = |k: &str| source[k].as_str().unwrap_or("").to_string();
     match source["kind"].as_str().unwrap_or("") {
+        "model-reading" => By::ModelReading {
+            model: field("model"),
+            image: field("image"),
+            at: field("at"),
+            insn: field("insn"),
+        },
         "freebsd" => By::Page {
             page: place(&field("at")),
             tree: tree(&field("commit"), trees),

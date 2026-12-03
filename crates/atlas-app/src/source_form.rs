@@ -22,6 +22,11 @@ use crate::{Session, Sourced};
 const KINDS: &[(&str, &str, &str)] = &[
     ("freebsd", "FreeBSD", "a manual page or syscalls.master"),
     ("reading", "Code I read", "an address in Sony's image"),
+    (
+        "model-reading",
+        "A model's reading",
+        "an instruction read by a named model",
+    ),
     ("call-site", "A call site", "a caller serve lists"),
     ("console-run", "A console run", "what the console printed"),
     (
@@ -372,6 +377,9 @@ impl Session {
                 level: match *kind {
                     "freebsd" => self.freebsd_level(nid, part, page),
                     "reading" => self.reading_level(nid),
+                    "model-reading" => Level::of("model", Vec::new()).none(
+                        "A model records its source with its choice; reuse one already given.",
+                    ),
                     "call-site" => callers_level(&callers),
                     "console-run" => self.runs_level(nid),
                     "sony-string" => self.strings_level(nid, &name),
@@ -705,7 +713,14 @@ impl Session {
                     };
                     return Err(FieldRefusal::on(key, format!("pick {what}")));
                 };
-                source.insert((*key).into(), json!(v));
+                source.insert(
+                    (*key).into(),
+                    if *key == "insn" {
+                        pick[*key].clone()
+                    } else {
+                        json!(v)
+                    },
+                );
             }
             // ATL-84: a reading or a call site in a caller corpus names it.
             if let Some(c) = field(pick, "corpus").filter(|_| names::CORPUS_KINDS.contains(kind)) {

@@ -1326,7 +1326,12 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                         precise: String::new(),
                     });
                     if let Ok(steps) = &r.steps {
-                        for origin in [Origin::Freebsd, Origin::Measured, Origin::Person] {
+                        for origin in [
+                            Origin::Freebsd,
+                            Origin::Measured,
+                            Origin::Person,
+                            Origin::Model,
+                        ] {
                             let of: Vec<atlas_api::StepRef> = steps
                                 .steps
                                 .iter()

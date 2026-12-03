@@ -1534,6 +1534,39 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     };
     let first = r.c.first().ok_or("the recording holds no C")?;
     let read = reading_of(first);
+    // atl-107.1: both writing paths, plus a refusal for each missing model field.
+    let named =
+        r.c.iter()
+            .find(|c| c.function.function == atlas_testkit::nid(tiny::TINY_PAGE))
+            .ok_or("the recording holds no named function for the model's choice")?;
+    let model = Source::ModelReading {
+        model: "example/model".into(),
+        image: format!("{}.sprx", named.function.library),
+        at: format!("{:#x}", named.address),
+        insn: "mov eax, 1".into(),
+    };
+    for key in [None, Some("at"), Some("insn")] {
+        let mut pick = model.pick();
+        if let Some(key) = key {
+            pick.insert(key.into(), String::new());
+        }
+        add(Edit::Doc {
+            function: named.function.clone(),
+            param: None,
+            text: typed::DOC.into(),
+            source: Source::from_pick(&pick).expect("all fields present"),
+            also: vec![],
+        });
+    }
+    if let Some(form) = r.forms.first() {
+        add(Edit::Local(atlas_api::CustomizeLocal {
+            local: form.local.clone(),
+            name: "model_local".into(),
+            ty: form.ty.clone(),
+            array: form.array,
+            source: model,
+        }));
+    }
 
     // ATL-58: a returned number named from the C line, as its menu sends it.
     for c in &r.c {

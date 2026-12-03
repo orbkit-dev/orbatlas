@@ -163,6 +163,13 @@ pub enum Reason {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "by", rename_all = "snake_case")]
 pub enum By {
+    /// A model's interpretation, with the instruction it read kept verbatim.
+    ModelReading {
+        model: String,
+        image: String,
+        at: String,
+        insn: String,
+    },
     /// A FreeBSD page (`rename(2)`, or a file and its line) of a pinned tree (`FreeBSD 11`).
     Page { page: String, tree: String },
     /// The code hands the argument on through `callees`, the last of which names its own argument;

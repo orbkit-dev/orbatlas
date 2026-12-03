@@ -185,6 +185,7 @@ impl Code {
                 .or_insert_with(|| atlas_choices::error_codes::Named {
                     name,
                     from: match source {
+                        atlas_api::Source::ModelReading { .. } => source.words(),
                         atlas_api::Source::Reading { image, at, .. } => {
                             format!("reading {image} at {at}")
                         }

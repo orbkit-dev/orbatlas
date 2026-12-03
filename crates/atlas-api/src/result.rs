@@ -1,20 +1,21 @@
 //! ATL-55.4, what the redesign's result panel and step card show (docs/ui/redesign.md 2, 5.4): a
 //! function's part of what the generator writes now, unsaved edits included, and the same with an
 //! edit tried and not applied (the after-preview), each by the generator's own code; and who says
-//! so, as one of the three kinds of source.
+//! so, as one of the kinds of source.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{DiffLine, Edit, FunctionId, InHeader, Source};
 
 /// Who says so (the redesign's rule 8): the tool read it from the code, it is taken from
-/// FreeBSD's page or header, or it is the person's own reading. A front end words it.
+/// FreeBSD's page or header, or it is a person's or a model's reading. A front end words it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
     Measured,
     Freebsd,
     Person,
+    Model,
 }
 
 /// What an origin is where none is recorded: measured.
@@ -23,14 +24,20 @@ pub(crate) fn measured() -> Origin {
 }
 
 impl Origin {
-    pub const ALL: [Origin; 3] = [Origin::Measured, Origin::Freebsd, Origin::Person];
+    pub const ALL: [Origin; 4] = [
+        Origin::Measured,
+        Origin::Freebsd,
+        Origin::Person,
+        Origin::Model,
+    ];
 
     /// The origin of a source by its kind, as a pick and a chip name it (`reading`, `freebsd`,
-    /// `console-run`, …): code a person read is theirs, FreeBSD's is FreeBSD's, and every other
-    /// kind is something the tool or a console measured.
+    /// `console-run`, …): a reading belongs to its person or model, FreeBSD's is FreeBSD's,
+    /// and the remaining kinds are something the tool or a console measured.
     pub fn of_kind(kind: &str) -> Origin {
         match kind {
             "reading" => Origin::Person,
+            "model-reading" => Origin::Model,
             "freebsd" => Origin::Freebsd,
             _ => Origin::Measured,
         }
@@ -40,6 +47,7 @@ impl Origin {
     pub fn of(source: &Source) -> Origin {
         match source {
             Source::Reading { .. } => Origin::Person,
+            Source::ModelReading { .. } => Origin::Model,
             Source::Freebsd { .. } => Origin::Freebsd,
             Source::ConsoleRun { .. }
             | Source::SonyString { .. }

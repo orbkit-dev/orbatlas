@@ -1,5 +1,5 @@
 //! The redesign's tokens (docs/ui/redesign.md, ATL-55.2): the colours, the spacing and the text
-//! styles of the boards, the two destinations a name has and the three kinds of source, as words.
+//! styles of the boards, the two destinations a name has and the kinds of source, as words.
 //! The atoms and the blocks take every colour and size from here; none of them writes one of its own.
 //! It names no type of atlas-api: a view turns what atlas-api answers into these words.
 
@@ -294,16 +294,24 @@ pub enum SourceKind {
     Freebsd,
     /// The person's own reading.
     You,
+    /// A named model's reading.
+    Model,
 }
 
 impl SourceKind {
-    pub const ALL: [SourceKind; 3] = [SourceKind::Measured, SourceKind::Freebsd, SourceKind::You];
+    pub const ALL: [SourceKind; 4] = [
+        SourceKind::Measured,
+        SourceKind::Freebsd,
+        SourceKind::You,
+        SourceKind::Model,
+    ];
 
     pub fn words(self) -> &'static str {
         match self {
             SourceKind::Measured => "measured",
             SourceKind::Freebsd => "FreeBSD",
             SourceKind::You => "you",
+            SourceKind::Model => "model",
         }
     }
 }
@@ -453,7 +461,7 @@ impl Tokens {
         }
     }
 
-    /// The three source kinds (rule 8): measured amber, FreeBSD green, the person's own dashed.
+    /// Source kinds: measured amber, FreeBSD green, a person's dashed, a model's blue dashed.
     pub fn source(&self, k: SourceKind) -> Look {
         match k {
             SourceKind::Measured => Look {
@@ -463,6 +471,10 @@ impl Tokens {
             SourceKind::Freebsd => Look {
                 tone: Tone::Green,
                 line: Line::Solid,
+            },
+            SourceKind::Model => Look {
+                tone: Tone::Blue,
+                line: Line::Dashed,
             },
             SourceKind::You => Look {
                 tone: Tone::Bright,
@@ -485,7 +497,7 @@ mod tests {
         let words: Vec<&str> = Destination::ALL.iter().map(|d| d.words()).collect();
         assert_eq!(words, ["goes to the header", "for reading only"]);
         let words: Vec<&str> = SourceKind::ALL.iter().map(|k| k.words()).collect();
-        assert_eq!(words, ["measured", "FreeBSD", "you"]);
+        assert_eq!(words, ["measured", "FreeBSD", "you", "model"]);
         let mut looks: Vec<Look> = Destination::ALL.iter().map(|d| t.destination(*d)).collect();
         looks.extend(SourceKind::ALL.iter().map(|k| t.source(*k)));
         let distinct = |looks: &[Look]| {

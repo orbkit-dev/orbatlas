@@ -796,6 +796,7 @@ fn declaration_evidence(d: &HeaderDeclaration) -> Vec<EvidenceItem> {
                 Origin::Measured => SourceKind::Measured,
                 Origin::Freebsd => SourceKind::Freebsd,
                 Origin::Person => SourceKind::You,
+                Origin::Model => SourceKind::Model,
             }),
             text: words::header_fact(&e.fact),
             place: words::header_place(e),
@@ -805,9 +806,9 @@ fn declaration_evidence(d: &HeaderDeclaration) -> Vec<EvidenceItem> {
         .collect()
 }
 
-/// What the three source kinds mean, under the evidence (board `Header`).
+/// What the source kinds mean, under the evidence (board `Header`).
 fn evidence_legend() -> String {
-    "measured the tool read it from the code · FreeBSD taken from its page · you your own reading"
+    "measured the tool read it from the code · FreeBSD taken from its page · you your own reading · model a model's reading"
         .into()
 }
 

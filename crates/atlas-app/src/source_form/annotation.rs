@@ -40,6 +40,9 @@ impl Session {
                 level: match *kind {
                     "freebsd" => self.freebsd_level(nid.unwrap_or(""), part, None),
                     "reading" => self.annotation_reading_level(what.at),
+                    "model-reading" => Level::of("model", Vec::new()).none(
+                        "A model records its source with its choice; reuse one already given.",
+                    ),
                     "call-site" => callers_level(&callers),
                     "console-run" => match nid {
                         Some(n) if !self.runs_calling(n).is_empty() => self.runs_level(n),

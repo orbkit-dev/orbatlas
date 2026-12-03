@@ -735,3 +735,117 @@ fn a_local_decomp_keeps_in_a_temporary_is_said_to_be_one_and_is_not_named() {
         assert!(m.items.iter().any(|i| i.action == Action::Uses));
     }
 }
+
+/// atl-107.1: the person's command gate writes model sources to both files and reads them back.
+#[test]
+fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
+    use atlas_api::{By, FormFor, FunctionId, Origin, Source};
+    let project = PrivateProject::new("model-reading");
+    let mut app = project.open();
+    let function = FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_PAGE),
+    };
+    let source = Source::ModelReading {
+        model: "example/model".into(),
+        image: "libSceTiny.sprx".into(),
+        at: "0x10".into(),
+        insn: "mov eax, 1".into(),
+    };
+    let doc = |source| Edit::Doc {
+        function: function.clone(),
+        param: None,
+        text: "A model's description.".into(),
+        source,
+        also: vec![],
+    };
+    let local = customize(&app, "model_local");
+    // Controls: each incomplete source is refused atomically in names/ and annotations/.
+    for key in ["model", "image", "at", "insn"] {
+        for value in ["", "  "] {
+            let mut pick = source.pick();
+            pick.insert(key.into(), value.into());
+            let broken = Source::from_pick(&pick).unwrap();
+            let mut broken_local = local.clone();
+            broken_local.source = broken.clone();
+            for edit in [doc(broken), Edit::Local(broken_local)] {
+                let before = app.revision();
+                assert!(
+                    app.command(Command {
+                        against: before,
+                        edit
+                    })
+                    .is_err(),
+                    "{key}"
+                );
+                assert_eq!(app.revision(), before);
+                assert!(app.unsaved(before).unwrap().is_empty());
+            }
+        }
+    }
+    app.command(Command {
+        against: app.revision(),
+        edit: doc(source.clone()),
+    })
+    .unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Returns {
+            function: function.clone(),
+            ty: "int32_t".into(),
+            source: source.clone(),
+            also: vec![],
+        },
+    })
+    .unwrap();
+    let mut named = local.clone();
+    named.source = source.clone();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Local(named),
+    })
+    .unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .unwrap();
+    assert!(app.unsaved(app.revision()).unwrap().is_empty());
+    drop(app);
+    let app = project.open();
+    for of in [
+        FormFor::Part {
+            function: function.clone(),
+            part: "doc".into(),
+        },
+        FormFor::Local {
+            local: local.local.clone(),
+            part: atlas_api::Part::Name,
+        },
+    ] {
+        let form = app.source_form(app.revision(), &of).unwrap();
+        let stored = form
+            .reuse
+            .iter()
+            .find(|r| r.pick.get("model") == Some(&"example/model".to_string()))
+            .expect("model source reloaded");
+        assert_eq!(Source::from_pick(&stored.pick).unwrap(), source);
+        assert!(stored.cited.text.contains("mov eax, 1"));
+    }
+    let header = app.header(app.revision(), tiny::TINY).unwrap();
+    let evidence: Vec<_> = header
+        .declarations
+        .iter()
+        .flat_map(|d| d.evidence.iter())
+        .collect();
+    assert!(evidence.iter().any(|e| e.origin == Origin::Model && matches!(&e.source, Some(By::ModelReading { model, insn, .. }) if model == "example/model" && insn == "mov eax, 1")));
+    // Control: the same query before the edit has no model evidence.
+    let untouched = open();
+    assert!(!untouched
+        .header(untouched.revision(), tiny::TINY)
+        .unwrap()
+        .declarations
+        .iter()
+        .flat_map(|d| d.evidence.iter())
+        .any(|e| e.origin == Origin::Model));
+}

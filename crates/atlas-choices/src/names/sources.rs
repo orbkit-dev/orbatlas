@@ -16,6 +16,8 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ("call-site", &["image", "at"]),
     ("argument-flow", &["chain"]),
     ("reading", &["image", "at"]),
+    // Owner, 2026-12-02 (atl-107): hosted models may read code; keep their provenance.
+    ("model-reading", &["model", "image", "at", "insn"]),
     // decision-25: a name in Sony's image, an error code's, read from an enum named ErrorCode of
     // the shell's assemblies in the person's store (atlas_choices::error_codes): the assembly as the
     // store files it below the firmware's directory, its platform and firmware, the value and the
@@ -30,14 +32,20 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
 pub const SONY_NAME: &str = "sony-name";
 /// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
-pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-string"];
+pub const DOC_KINDS: &[&str] = &[
+    "console-run",
+    "reading",
+    "model-reading",
+    "freebsd",
+    "sony-string",
+];
 /// The parts of an entry that are a person's prose, each backed by a source of [`DOC_KINDS`]: the
 /// `doc` (ps4-abi decision-24), the manual page's `returns_doc` and `errors` (ps4-abi decision-33), and a person's
 /// match of a FreeBSD page, `freebsd_page` (ps4-abi decision-40).
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
     "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain",
-    "note", "platform", "firmware", "value", "enum", "flow",
+    "note", "platform", "firmware", "value", "enum", "flow", "model", "insn",
 ];
 /// ATL-84: the kinds of source that may name a caller corpus, `corpus`, beside their image: a line
 /// read, or a call site, in a title's or Sony's application. Its id is the store's
@@ -421,7 +429,7 @@ pub(super) fn check_entry_sources(
                 _ if kind == SONY_NAME && (what, part) != ("error", "name") => Some(
                     "a sony-name source backs an error code's name alone (decision-25)".to_string(),
                 ),
-                ("error", "name") if kind != SONY_NAME && kind != "reading" => Some(format!(
+                ("error", "name") if ![SONY_NAME, "reading", "model-reading"].contains(&kind) => Some(format!(
                     "a {kind} source backs no error code's name: it is backed by a name in Sony's \
                      image, {SONY_NAME}, or a reading where its table has no code (decision-25 amended)"
                 )),

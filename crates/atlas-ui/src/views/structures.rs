@@ -1628,6 +1628,7 @@ pub fn kinds_legend(ui: &mut Ui) {
         (SourceKind::Measured, "the tool read it from the code"),
         (SourceKind::Freebsd, "taken from its headers"),
         (SourceKind::You, "your own reading"),
+        (SourceKind::Model, "a model's reading"),
     ];
     for (k, (kind, words)) in parts.iter().enumerate() {
         if k > 0 {

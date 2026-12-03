@@ -402,3 +402,22 @@ fn new_files_are_a_row_each_with_no_id_clash_and_a_long_name_clear_of_its_librar
         "function sceTinyTakesPath (changed) in names/libSceTiny.yaml"
     ));
 }
+
+#[test]
+fn review_shows_a_models_instruction_apart_from_a_persons_source() {
+    let mut h = over();
+    // Control: the person's batch says nothing about a model.
+    assert!(matches!(
+        review(&mut h, "pr/name"),
+        JobState::Succeeded { .. }
+    ));
+    assert!(!any_contains(&h, "model-reading example/model"));
+    assert!(matches!(
+        review(&mut h, "pr/model-reading"),
+        JobState::Succeeded { .. }
+    ));
+    assert!(any_contains(
+        &h,
+        "model-reading example/model libSceTiny.sprx 0x0 mov eax, 1"
+    ));
+}

@@ -1159,3 +1159,45 @@ fn global_union_accesses_are_held_to_the_whole_union() {
         .iter()
         .any(|(_, c)| *c == "access-across-the-range"));
 }
+
+#[test]
+fn model_readings_in_annotations_round_trip_and_require_address_and_instruction() {
+    let mut doc = good();
+    for section in ["functions", "locals"] {
+        for entry in doc[section].as_array_mut().unwrap() {
+            for source in entry["sources"].as_array_mut().unwrap() {
+                source["kind"] = json!("model-reading");
+                source["model"] = json!("example/model");
+                source["insn"] = json!("mov eax, 1");
+            }
+        }
+    }
+    assert!(codes(&doc).is_empty(), "{:?}", codes(&doc));
+    let written = write(&doc, "");
+    let reloaded = read(&written).unwrap();
+    assert_eq!(write(&reloaded, ""), written);
+    // The writer sorts locals by storage; compare entries by identity, not their position.
+    for section in ["functions", "locals"] {
+        let before = doc[section].as_array().unwrap();
+        let after = reloaded[section].as_array().unwrap();
+        assert_eq!(before.len(), after.len());
+        assert!(before.iter().all(|entry| after.contains(entry)));
+    }
+    for section in ["functions", "locals"] {
+        for key in ["model", "image", "at", "insn"] {
+            for value in [None, Some(json!("")), Some(json!("  ")), Some(json!(42))] {
+                let mut broken = doc.clone();
+                let source = &mut broken[section][0]["sources"][0];
+                match value {
+                    None => {
+                        source.as_object_mut().unwrap().remove(key);
+                    }
+                    Some(v) => {
+                        source[key] = v;
+                    }
+                }
+                reject(&broken, "bad-source", &format!("{section}[0].sources[0]"));
+            }
+        }
+    }
+}

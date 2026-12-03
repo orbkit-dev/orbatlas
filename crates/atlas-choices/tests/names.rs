@@ -2754,3 +2754,79 @@ fn a_chosen_count_conflict_keeps_its_measured_bound() {
         "the register limit is no measured caller ceiling"
     );
 }
+
+/// atl-107.1: both writing paths keep model provenance; each missing field is a control.
+#[test]
+fn model_reading_is_written_read_and_requires_address_and_instruction() {
+    let text = "model-reading example/model libSceIme.sprx 0x10 mov eax, 1";
+    let source = atlas_choices::names::parse_source(&["returns", "function"], text).unwrap();
+    let doc = with_sources(json!([source.clone()]));
+    accept(&doc, &measured());
+    let written = atlas_choices::names::write(&doc, "");
+    assert_eq!(read(&written).unwrap(), doc);
+    assert_eq!(
+        atlas_choices::names::describe_source(&source),
+        format!("returns and function: {text}")
+    );
+    for key in ["model", "image", "at", "insn"] {
+        for replacement in [None, Some(json!("")), Some(json!("  ")), Some(json!(42))] {
+            let mut broken = source.clone();
+            match replacement {
+                Some(value) => {
+                    broken[key] = value;
+                }
+                None => {
+                    broken.as_object_mut().unwrap().remove(key);
+                }
+            }
+            reject(
+                &with_sources(json!([broken])),
+                "bad-source",
+                &measured(),
+                None,
+            );
+        }
+    }
+    let mut broken = source;
+    broken["at"] = json!("somewhere");
+    reject(
+        &with_sources(json!([broken])),
+        "bad-source",
+        &measured(),
+        None,
+    );
+    for incomplete in [
+        "model-reading example/model libSceIme.sprx",
+        "model-reading example/model libSceIme.sprx 0x10",
+    ] {
+        assert!(atlas_choices::names::parse_source(&["returns"], incomplete).is_err());
+    }
+}
+
+#[test]
+fn a_models_reading_can_back_prose_and_chosen_arity() {
+    for (what, part, entry) in [
+        (
+            "function",
+            "doc",
+            json!({"doc": "A synthetic description."}),
+        ),
+        ("arity", "arity", json!({"value": 0})),
+    ] {
+        let source = atlas_choices::names::parse_source(
+            &[part],
+            "model-reading example/model synthetic.sprx 0x10 mov eax, 1",
+        )
+        .unwrap();
+        let mut entry = entry.as_object().unwrap().clone();
+        entry.insert("sources".into(), json!([source]));
+        let faults = atlas_choices::names::source_faults("entry", what, &entry);
+        assert!(faults.is_empty(), "{faults:?}");
+        // Control: a measurement cannot supply prose or a chosen count.
+        entry["sources"][0] =
+            json!({"for": [part], "kind": "measurement", "fact": "an invented fact"});
+        assert!(atlas_choices::names::source_faults("entry", what, &entry)
+            .iter()
+            .any(|f| f.code == "bad-source"));
+    }
+}

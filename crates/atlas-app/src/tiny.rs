@@ -1172,6 +1172,8 @@ pub const REVIEW_ROOT: &str = "tiny-review";
 ///   same own keys (`schema`, `library`), the annotations holding a structure of the image named
 ///   [`REVIEW_LONG`].
 pub const PR_NAME: &str = "pr/name";
+/// atl-107.1: a model's source replaces a person's source, with the choice unchanged.
+pub const PR_MODEL: &str = "pr/model-reading";
 pub const PR_CONTRADICTION: &str = "pr/contradiction";
 pub const PR_MEASURED: &str = "pr/measured";
 pub const PR_REGENERATED: &str = "pr/regenerated";
@@ -1358,6 +1360,16 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
             )
         })
     })?;
+    branch(PR_MODEL, &|r| {
+        let path = r.join(&names);
+        let text = std::fs::read_to_string(&path).map_err(io(path.display()))?;
+        let mut doc = atlas_choices::names::read(&text).map_err(|e| e.to_string())?;
+        let source = &mut doc["functions"][0]["params"][0]["sources"][0];
+        source["kind"] = serde_json::json!("model-reading");
+        source["model"] = serde_json::json!("example/model");
+        source["insn"] = serde_json::json!("mov eax, 1");
+        std::fs::write(&path, atlas_choices::names::write(&doc, "")).map_err(io(path.display()))
+    })?;
     branch(PR_CONTRADICTION, &|r| {
         edit_text(r, &names, |t| {
             t.replacen(
@@ -1538,6 +1550,9 @@ pub fn review_jobs() -> Vec<atlas_api::Job> {
             pr: "--upload-pack=x".into(),
         },
         Job::Review { pr: PR_NAME.into() },
+        Job::Review {
+            pr: PR_MODEL.into(),
+        },
         Job::Review {
             pr: PR_CONTRADICTION.into(),
         },

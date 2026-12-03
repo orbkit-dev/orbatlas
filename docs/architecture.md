@@ -96,6 +96,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   checked as it is typed.
 - Every choice carries its source in the same command. A command that would leave a name
   unsourced does not exist.
+  A model's reading is `Source::ModelReading { model, image, at, insn }` (owner, 2026-12-02,
+  atl-107): names/ and annotations/ keep the model and the instruction it read, with its image
+  and address. Evidence and review distinguish it from the person's reading (`Origin::Model`).
+  Merging the batch accepts its choices; a model never sets ready.
 
 ## The front end (atlas-ui, egui)
 
@@ -125,7 +129,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   canvas designs' tokens. The code's tokens, menus and cards are blocks since ATL-55.7 (below).
 - **The redesign's atoms** (docs/ui/redesign.md, ATL-55.2) replace them stage by stage: modules
   of atlas-ui, `theme::tokens` (the boards' colours, spacing and text, the two destinations, the
-  three source kinds) and `atoms` (Tag, Badge, KeyHint and HintRow, DiffLine, Button, Field with
+  source kinds) and `atoms` (Tag, Badge, KeyHint and HintRow, DiffLine, Button, Field with
   its inline refusal). They take plain data and return what the person did; they name no atlas-api
   type and write no colour of their own (tests/gallery.rs holds both). `gallery` draws each in
   every state from hand-written view models (`cargo run -p atlas-ui --example gallery`), and its

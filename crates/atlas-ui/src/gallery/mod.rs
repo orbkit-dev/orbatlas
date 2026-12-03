@@ -383,7 +383,7 @@ pub(crate) fn caption(ui: &mut Ui, text: &str) {
 }
 
 fn tags(ui: &mut Ui) -> Option<String> {
-    caption(ui, "the three source kinds, in a border and bare");
+    caption(ui, "the source kinds, in a border and bare");
     ui.horizontal(|ui| {
         for k in SourceKind::ALL {
             ui.add(Tag::source(k));

@@ -760,6 +760,12 @@ pub fn target_said(t: &BindTarget, backend: &str) -> String {
 pub fn source_said(s: &atlas_api::Source) -> String {
     use atlas_api::Source;
     match s {
+        Source::ModelReading {
+            model,
+            image,
+            at,
+            insn,
+        } => format!("model {model} read {image}, {at}: {insn}"),
         Source::Freebsd { file, line, .. } => format!("FreeBSD, {file}:{line}"),
         Source::Reading { corpus, image, at } => {
             format!("{}, {at}", image_in(corpus.as_deref(), image))

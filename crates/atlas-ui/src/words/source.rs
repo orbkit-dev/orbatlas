@@ -118,6 +118,13 @@ pub fn pick_words(pick: &Pick) -> String {
     let at = |k: &str| pick.get(k).cloned().unwrap_or_default();
     match kind {
         "reading" => format!("code you read: {} {}", pick_image(pick), at("at")),
+        "model-reading" => format!(
+            "model {} read {} at {}: {}",
+            at("model"),
+            at("image"),
+            at("at"),
+            at("insn")
+        ),
         "freebsd" => format!("FreeBSD's {}:{}", at("file"), at("line")),
         "console-run" => format!("a console run: {}", at("run")),
         "sony-string" => format!("a string in {}: {}", at("image"), at("text")),

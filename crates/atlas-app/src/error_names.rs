@@ -338,25 +338,14 @@ pub fn chosen(session: &Session) -> BTreeMap<u32, (String, atlas_api::Source)> {
                 continue;
             };
             for source in e["sources"].as_array().into_iter().flatten() {
-                if source["kind"] == "reading"
+                if matches!(source["kind"].as_str(), Some("reading" | "model-reading"))
                     && source["for"]
                         .as_array()
                         .is_some_and(|p| p.iter().any(|p| p == "name"))
                 {
-                    if let (Some(image), Some(at)) =
-                        (source["image"].as_str(), source["at"].as_str())
+                    if let Ok(reading) = serde_json::from_value::<atlas_api::Source>(source.clone())
                     {
-                        out.insert(
-                            value,
-                            (
-                                name.to_string(),
-                                atlas_api::Source::Reading {
-                                    corpus: source["corpus"].as_str().map(str::to_string),
-                                    image: image.to_string(),
-                                    at: at.to_string(),
-                                },
-                            ),
-                        );
+                        out.insert(value, (name.to_string(), reading));
                     }
                 }
             }

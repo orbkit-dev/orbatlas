@@ -10,7 +10,7 @@ has changed since.
 A `functions` entry may carry `doc`, a person's description of what the function does,
 beside its `address`, `name` and optional prototype. It is a nonempty line of text, checked
 as names/'s `doc` is. Its `sources` must back `doc` explicitly (`"for": ["doc"]`), with
-one of `reading`, `console-run`, `freebsd` or `sony-string` (`DOC_KINDS`). A source backing
+one of `reading`, `model-reading`, `console-run`, `freebsd` or `sony-string` (`DOC_KINDS`). A source backing
 only the name does not back the description. A measurement, call site or argument flow
 cannot back it. The reader and writer preserve the description and its sources.
 
@@ -169,3 +169,11 @@ for this image, saved in annotations/, and generate no header.
 Union member edits and removals use the member's name; a rename carries both its old and new
 name. Offset-only field, split and merge commands refuse on unions. Changing a union's size
 separately also refuses: adding, retyping or removing a member determines the maximum.
+
+## A model's reading (atl-107.1)
+
+Annotations accept the same [`model-reading` source](names-schema.md#a-models-reading-atl-1071)
+as names/: `model`, `image`, `at` and `insn` are required nonempty strings, and `at` is a
+hexadecimal address. Internal functions, locals, globals and structures keep that source when
+read and written. Missing address or instruction is `bad-source`, as for names/. These remain
+GUI-only reading aids. The app's source gate checks the same fields before an edit is applied.

@@ -193,6 +193,18 @@ fn pick_map(source: &Source) -> Map<String, Value> {
         m.insert(k.into(), v);
     };
     match source {
+        Source::ModelReading {
+            model,
+            image,
+            at,
+            insn,
+        } => {
+            put("kind", "model-reading".into());
+            put("model", model.clone().into());
+            put("image", image.clone().into());
+            put("at", at.clone().into());
+            put("insn", insn.clone().into());
+        }
         Source::Reading { corpus, image, at } => {
             put("kind", "reading".into());
             if let Some(c) = corpus {

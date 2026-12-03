@@ -217,6 +217,12 @@ pub fn by(b: &By) -> String {
                 image_in(corpus.as_deref(), image)
             )
         }
+        By::ModelReading {
+            model,
+            image,
+            at,
+            insn,
+        } => format!("model {model} read {image} at {at}: {insn}"),
         By::Measured => "what the code shows".into(),
         By::KnownName { firmware } => match firmware {
             Some(f) => {
@@ -796,6 +802,10 @@ pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
                     "{values} {} from FreeBSD pages.",
                     if *n == 1 { "comes" } else { "come" }
                 ),
+                Some(Origin::Model) => format!(
+                    "{values} {} a model's reading.",
+                    if *n == 1 { "is" } else { "are" }
+                ),
                 Some(Origin::Person) => format!(
                     "{values} {} your own reading.",
                     if *n == 1 { "is" } else { "are" }
@@ -1202,6 +1212,7 @@ fn proposed(s: &Step, t: &StepTake) -> String {
         Some(By::Run { .. }) => "A console run shows it".into(),
         Some(By::CallSite { .. }) => "A call site shows it".into(),
         Some(By::Reading { .. }) => "You read it so in the code".into(),
+        Some(By::ModelReading { model, .. }) => format!("Model {model} read it so in the code"),
         Some(By::Measured) | None => "What the code shows proposes it".into(),
     }
 }

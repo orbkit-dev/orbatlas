@@ -1,4 +1,4 @@
-# Reading a project with a local model
+# Reading a project with a model
 
 `atlas-cli mcp --project /absolute/path/to/orbdata` serves a read-only MCP connection over stdio.
 It opens the project's starting platform and firmware, with the same store, pinned tools and Atlas
@@ -7,11 +7,20 @@ queries as the desktop. Build it with `cargo build -p atlas-cli`; the executable
 [the project file guide](project-file.md). Missing project, store or pinned tools are reported on
 stderr and exit with code 1; malformed CLI arguments exit with code 2.
 
-**Use a local model only.** Results contain code from your firmware and must never go to a hosted
-model. The server has no network transport, but its client controls where tool output goes: stdio
-does not enforce local inference. A model's interpretation is a guess, not a measurement. Naming
-remains the owner's choice. There are no editing or saving tools; neither project nor store is
-written. Cross-reference and decompiled-C disk caches are disabled; C is cached in memory for the
+**Hosted models are allowed (owner, 2026-12-02, atl-107),** superseding ATL-79's local-only
+restriction. Results contain code from your firmware; the MCP client chooses the model that
+receives them. Local models remain supported. The owner selected OpenRouter for hosted models
+and `ureq` for the HTTP client on 2026-12-03; no benchmark is planned.
+
+A model's interpretation is a choice, not a measurement. Each model choice carries
+`Source::ModelReading { model, image, at, insn }`: the model's identifier, the image, its address,
+and the instruction (mnemonic and operands) as the model read it. This provenance is written
+in names/ and annotations/ so it survives a merge or squash and remains distinct from a person's
+reading in evidence and review. Merging a model's batch is acceptance; a model never sets ready.
+Names/ describes public API; annotations/ holds GUI-only locals, internal functions and globals.
+
+This MCP server is currently read-only. There are no editing or saving tools; neither project
+nor store is written. Cross-reference and decompiled-C disk caches are disabled; C is cached in memory for the
 server's session and discarded at exit.
 
 ## LM Studio
@@ -48,8 +57,7 @@ claude --model '<your-local-model-id>' \
 ```
 
 Use the model ID loaded locally. If LM Studio requires authentication, use its local token.
-Check the client is using the local endpoint before reading firmware. Do not attach this server
-to a normal hosted Claude session. `/mcp` shows the server's connection status.
+This example uses the local endpoint; a hosted client is also allowed by the decision above. `/mcp` shows the server's connection status.
 See [LM Studio's Anthropic compatibility](https://lmstudio.ai/docs/developer/anthropic-compat)
 and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 

@@ -1070,6 +1070,347 @@
     [
       {
         "job": "review",
+        "pr": "pr/model-reading"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "review",
+              "pr": "pr/model-reading"
+            },
+            "lines": [
+              "fetching pr/model-reading of the project",
+              "base 977bd85d74c5 (the merge base), head 45e96e84f1c7",
+              "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
+              "opening each side as a project, read only",
+              "checking each side",
+              "generating include/ and man/ from each side",
+              "measured/ and the console's runs",
+              "accept: every check passes"
+            ],
+            "done": 6,
+            "total": 6,
+            "state": {
+              "state": "succeeded",
+              "message": "the pull request pr/model-reading reviewed: accept: every check passes"
+            }
+          },
+          "finished": {
+            "Ok": "the pull request pr/model-reading reviewed: accept: every check passes"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85832
+                },
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 6,
+                  "bytes": 444968
+                },
+                {
+                  "group": "ps5/firmware/7.00",
+                  "files": 2,
+                  "bytes": 102892
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "platforms": [
+              {
+                "platform": "ps4",
+                "firmware": "11.00"
+              },
+              {
+                "platform": "ps5",
+                "firmware": "7.00"
+              }
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 90,
+                "mean_percent": 23.347141,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      4
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      57
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      2
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 66,
+                  "permille": 247
+                }
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 6,
+                "mean_percent": 17.195452,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      5
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 5,
+                  "permille": 206
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [],
+                  "queued": 0,
+                  "permille": 0
+                },
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "pr/model-reading",
+              "head": "45e96e84f1c77713b086e760731bac20ee36f357",
+              "base": "977bd85d74c59606977bb88ce9fe37d77ed0fd75",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "1 file(s) changed, each a plain file",
+                  "lines": [
+                    "M names/libSceTiny.yaml"
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 1,
+                    "not_plain": 0
+                  }
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (0 before, 0 after)",
+                  "lines": [
+                    "checked: libSceTiny, the libraries it changes"
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
+                  "lines": [
+                    "man/orbis/man3/sceTinyTakesPath.3: 2 line(s) added, 1 removed"
+                  ],
+                  "found": {
+                    "found": "generated",
+                    "changed": 1,
+                    "added": 0,
+                    "gone": [],
+                    "refused": []
+                  }
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "names/libSceTiny.yaml",
+                  "kind": "function",
+                  "subject": "sceTinyTakesPath",
+                  "state": "changed",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  "fields": [
+                    {
+                      "field": "sources",
+                      "before": "params.0: name and type: reading libSceTiny.sprx 0x0; returns: measurement the synthetic module's own source",
+                      "after": "params.0: name and type: model-reading example/model libSceTiny.sprx 0x0 mov eax, 1; returns: measurement the synthetic module's own source"
+                    }
+                  ],
+                  "sources": [
+                    "params.0: name and type: model-reading example/model libSceTiny.sprx 0x0 mov eax, 1",
+                    "returns: measurement the synthetic module's own source"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "names/libSceTiny.yaml"
+                }
+              ],
+              "summary": "Review of pr/model-reading: base 977bd85d74c5 (the merge base), head 45e96e84f1c7\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x0; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x0 mov eax, 1; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x0 mov eax, 1\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "81 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (path): source of the name and type: model-reading example/model"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "libSceTiny.sprx 0x0 mov eax, 1"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c": [],
+                    "notes": [
+                      "libSceTiny's headers are the same on both sides",
+                      "its C is the same on both sides"
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "review",
         "pr": "pr/contradiction"
       },
       {

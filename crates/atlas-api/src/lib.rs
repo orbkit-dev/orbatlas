@@ -407,6 +407,14 @@ pub struct SourceLine {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Source {
+    /// A model's reading of an instruction (mnemonic and operands) at an image's address.
+    /// Kept with the choice through a merge or squash; acceptance does not make it measured.
+    ModelReading {
+        model: String,
+        image: String,
+        at: String,
+        insn: String,
+    },
     /// Code I read: an address of Sony's image, or of an image of a caller corpus (`corpus`, its
     /// id: `cusa-05952`), where the line was read in a title's or Sony's application.
     Reading {
@@ -470,6 +478,14 @@ impl Source {
     /// In words, as serve cites it.
     pub fn words(&self) -> String {
         match self {
+            Source::ModelReading {
+                model,
+                image,
+                at,
+                insn,
+            } => {
+                format!("model-reading {model} {image} {at} {insn}")
+            }
             Source::Reading { corpus, image, at } => {
                 format!("reading {} {at}", in_corpus(corpus.as_deref(), image))
             }

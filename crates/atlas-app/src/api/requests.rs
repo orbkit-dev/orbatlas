@@ -636,7 +636,10 @@ impl App {
                         "{code} is no error code: 0x followed by 8 hex digits at most"
                     )));
                 };
-                if !matches!(source, Source::SonyName { .. } | Source::Reading { .. }) {
+                if !matches!(
+                    source,
+                    Source::SonyName { .. } | Source::Reading { .. } | Source::ModelReading { .. }
+                ) {
                     return Err(refused(
                         "an error code's name needs Sony's image or a reading of the C (decision-25 amended)"
                             .to_string(),

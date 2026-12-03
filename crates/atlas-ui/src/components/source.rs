@@ -439,6 +439,7 @@ impl SourceFormState {
 pub fn kind_of(kind: &str) -> SourceKind {
     match Origin::of_kind(kind) {
         Origin::Person => SourceKind::You,
+        Origin::Model => SourceKind::Model,
         Origin::Freebsd => SourceKind::Freebsd,
         Origin::Measured => SourceKind::Measured,
     }
@@ -1217,6 +1218,7 @@ pub fn source_kind_of(s: &Source) -> SourceKind {
 pub fn source_kind(s: &Source) -> &'static str {
     match s {
         Source::Reading { .. } => "reading",
+        Source::ModelReading { .. } => "model-reading",
         Source::Freebsd { .. } => "freebsd",
         Source::ConsoleRun { .. } => "console-run",
         Source::SonyString { .. } => "sony-string",

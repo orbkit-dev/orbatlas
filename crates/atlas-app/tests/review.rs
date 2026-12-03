@@ -860,3 +860,33 @@ fn a_ps5_file_changed_is_checked_on_ps5() {
         m.message
     );
 }
+
+#[test]
+fn review_keeps_a_models_reading_distinct_from_a_persons() {
+    let _l = lock();
+    let (review, _) = reviewed(tiny::PR_MODEL);
+    assert_eq!(review.verdict, Verdict::Accept, "{}", review.summary);
+    assert_eq!(review.changes.len(), 1);
+    let change = &review.changes[0];
+    let source_change = change
+        .fields
+        .iter()
+        .find(|f| f.field == "sources")
+        .expect("source changed");
+    let model = "model-reading example/model libSceTiny.sprx 0x0 mov eax, 1";
+    assert!(source_change.after.as_deref().unwrap().contains(model));
+    assert!(!source_change
+        .before
+        .as_deref()
+        .unwrap()
+        .contains("model-reading"));
+    assert!(change.sources.iter().any(|s| s.contains(model)));
+    assert!(review.summary.contains(model));
+    // Control: a person's renamed parameter has no model attribution.
+    let (person, _) = reviewed(tiny::PR_NAME);
+    assert!(!person
+        .changes
+        .iter()
+        .flat_map(|c| &c.sources)
+        .any(|s| s.contains("model-reading")));
+}
