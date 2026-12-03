@@ -297,6 +297,12 @@ pub struct Recording {
     /// save leave, merged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsaved: Vec<(Edit, atlas_api::Unsaved)>,
+    /// atl-108.8: the commands recorded as answered once others are applied, each with those
+    /// others, in order (a SEE ALSO page removed once it is added, a local typed as a structure
+    /// once the structure is made): what a person does one after the other. Each is asked of a
+    /// fresh Atlas its setup is applied to first; the fake answers it as any command.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub setups: Vec<(Edit, Vec<Edit>)>,
     /// ATL-62: the files the recorded save refused, each with why and where it is fixed: the
     /// fake's save keeps the edits that changed them, in their order, and writes the rest. Empty
     /// where it wrote everything, as atlas-app's save over tiny does.
@@ -731,9 +737,11 @@ impl Fake {
                 gaps.push(format!("no answer to a {family} command"));
             }
         }
-        // ATL-20: what each edit applied leaves unsaved, which the fake merges for the edits made.
+        // ATL-20: what each edit applied leaves unsaved, which the fake merges for the edits made;
+        // none for one with a setup (atl-108.8, replay's ask_commands).
         for (e, answer) in &r.commands {
-            let kept = !matches!(e, Edit::Save { .. } | Edit::Discard);
+            let kept = !matches!(e, Edit::Save { .. } | Edit::Discard)
+                && !r.setups.iter().any(|(s, _)| s == e);
             if kept && answer.is_ok() && !r.unsaved.iter().any(|(u, _)| u == e) {
                 gaps.push(format!("no unsaved answer to a {} command", e.family()));
             }

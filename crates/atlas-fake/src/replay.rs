@@ -23,6 +23,8 @@ pub struct Questions {
     pub pages: Vec<PageId>,
     pub versions: Vec<String>,
     pub commands: Vec<Edit>,
+    /// atl-108.8: the commands of `commands` asked once others are applied, with those others.
+    pub setups: Vec<(Edit, Vec<Edit>)>,
     pub layouts: Vec<String>,
     pub layout: Vec<String>,
     pub layout_steps: Vec<String>,
@@ -134,6 +136,7 @@ impl Questions {
             pages: r.pages.iter().map(|p| p.page.clone()).collect(),
             versions: r.versions.iter().map(|v| v.library.clone()).collect(),
             commands: keys(&r.commands),
+            setups: r.setups.clone(),
             layouts: r.layouts.iter().map(|l| l.library.clone()).collect(),
             layout: r.layout.iter().map(|l| l.key.clone()).collect(),
             layout_steps: keys(&r.layout_steps),
@@ -231,6 +234,7 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     let mut r = ask_queries(q, a.as_ref());
     drop(a);
     (r.commands, r.unsaved) = ask_commands(q, open)?;
+    r.setups = q.setups.clone();
     r.jobs = ask_jobs(q, open)?;
     // ATL-66.5: the project on each other platform, selected on a fresh Atlas of `open`'s.
     for (platform, sub) in &q.platforms {
@@ -378,13 +382,25 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
     Ok(out)
 }
 
-/// Each command of `q`, asked of a fresh Atlas of `open`'s: its message, or its refusal; and,
-/// for each applied but a save or a discard, what it leaves unsaved (ATL-20).
+/// Each command of `q`, asked of a fresh Atlas of `open`'s, its setup applied first where it has
+/// one (atl-108.8): its message, or its refusal; and, for each applied but a save, a discard or one
+/// with a setup, what it leaves unsaved (ATL-20). A setup refused is the error. What a command
+/// with a setup leaves is not its own (a page removed once added leaves nothing), and the fake
+/// merges each edit's own, so none is recorded: the fake says so where it is asked.
 pub fn ask_commands(q: &Questions, open: Open) -> Result<(Vec<Answered>, Vec<Unsaved>), String> {
     let mut out = Vec::new();
     let mut unsaved = Vec::new();
     for edit in &q.commands {
         let mut b = open()?;
+        let setup = q.setups.iter().filter(|(e, _)| e == edit);
+        for first in setup.flat_map(|(_, s)| s) {
+            let against = b.revision();
+            b.command(Command {
+                against,
+                edit: first.clone(),
+            })
+            .map_err(|r| format!("{edit:?}'s setup {first:?} refused: {r}"))?;
+        }
         let against = b.revision();
         let answer = b
             .command(Command {
@@ -392,7 +408,8 @@ pub fn ask_commands(q: &Questions, open: Open) -> Result<(Vec<Answered>, Vec<Uns
                 edit: edit.clone(),
             })
             .map(|applied| applied.message);
-        let kept = !matches!(edit, Edit::Save { .. } | Edit::Discard);
+        let kept = !matches!(edit, Edit::Save { .. } | Edit::Discard)
+            && !q.setups.iter().any(|(e, _)| e == edit);
         if kept && answer.is_ok() {
             if let Ok(left) = b.unsaved(b.revision()) {
                 unsaved.push((edit.clone(), left));
@@ -727,5 +744,39 @@ mod tests {
         let d = differences(&other, &asked);
         assert_eq!(d.len(), 1, "{d:?}");
         assert!(d[0].starts_with("versions[0]"), "{d:?}");
+    }
+
+    /// atl-108.8: a command with a setup is asked once its setup is applied, so a setup the Atlas
+    /// refuses is the error. The control: the same command without the setup is answered.
+    #[test]
+    fn a_command_is_asked_once_its_setup_is_applied() {
+        let r = Fake::tiny().recording().clone();
+        let (edit, answer) = r
+            .commands
+            .iter()
+            .find(|(_, a)| a.is_ok())
+            .cloned()
+            .expect("an applied command");
+        let unrecorded = Edit::Note {
+            function: FunctionId {
+                library: "libSceTiny".into(),
+                function: "no such function".into(),
+            },
+            text: "never recorded".into(),
+        };
+        let q = Questions {
+            commands: vec![edit.clone()],
+            setups: vec![(edit.clone(), vec![unrecorded])],
+            ..Questions::default()
+        };
+        let mut open = || -> Result<Box<dyn Atlas>, String> { Ok(Box::new(Fake::new(r.clone()))) };
+        let e = ask_commands(&q, &mut open).expect_err("its setup is refused");
+        assert!(e.contains("setup"), "{e}");
+        let alone = Questions {
+            setups: Vec::new(),
+            ..q
+        };
+        let (answers, _) = ask_commands(&alone, &mut open).expect("asked");
+        assert_eq!(answers, vec![(edit, answer)]);
     }
 }
