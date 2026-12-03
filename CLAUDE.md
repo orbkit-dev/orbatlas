@@ -36,7 +36,9 @@ depend on what, and the order of work.
   `cargo xtask test -E 'binary(parity)'`) and then the doc tests. No hook runs it: GitHub Actions
   (`.github/workflows/test.yml`, macos-15) runs it on every push, and its green run gates a merge to
   `main` (owner, 2026-12-02, atl-108.4). About two minutes warm on the owner's machine, about an hour
-  on CI. `cargo test --workspace` runs the same tests one binary
+  on CI. ⚠ CI's profile (`.config/nextest.toml`, `ci`) leaves out the tests that read the spike
+  recording (`~/.cache/orbatlas-spike`, Sony's code, never on CI) until atl-108.8 moves them onto
+  `Fake::tiny()`: a branch that touches atlas-ui or atlas-fake also passes a local `cargo xtask test`. `cargo test --workspace` runs the same tests one binary
   after another, several times slower. The tests build optimised (`[profile.dev]` in Cargo.toml),
   debug assertions on.
 - ⚠ The outputs generated from the whole reference (include/, man/) are made once per run for every
