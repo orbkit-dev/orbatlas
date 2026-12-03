@@ -480,7 +480,10 @@ pub fn tiny_errno_page_older() -> String {
 }
 
 /// The FreeBSD page written for [`TINY_PAGE`]: ours, in mdoc, so no answer carries text of
-/// FreeBSD's. Its prototype agrees with what tiny.c's function is measured to be.
+/// FreeBSD's. Its prototype agrees with what tiny.c's function is measured to be. Its DESCRIPTION
+/// has three paragraphs (atl-108.8): the second links another page inside its prose, which SEE
+/// ALSO links too, and the third names a parameter the function lacks, so it is left out of what
+/// is carried by default.
 pub const TINY_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-136.14); no text of FreeBSD's. Permission to redistribute this synthetic page is granted.
 .Dd September 28, 2026
 .Dt SCETINYTAKESPATH 2
@@ -498,8 +501,18 @@ The
 .Fn sceTinyTakesPath
 function of the synthetic test module reads the first byte of
 .Fa path .
+.Pp
+The byte is read once, as
+.Xr sceTinyErrnoWrapper 2
+reads its argument, and never written.
+.Pp
+The
+.Fa mode
+argument chose the byte read in an older module.
 .Sh RETURN VALUES
 It returns that byte plus five.
+.Sh SEE ALSO
+.Xr sceTinyErrnoWrapper 2
 "#;
 
 /// The page written for [`TINY_LIBC`], ours as [`TINY_PAGE_TEXT`] is.

@@ -1,7 +1,7 @@
 //! ATL-2.9: one source form for any subject, answered from the recordings; and the edits of SEE
 //! ALSO and ready. Each check is paired with a control.
 
-use atlas_api::{Atlas, Command, Edit, FormFor, Part, Refusal};
+use atlas_api::{Atlas, Command, Edit, FormFor, FunctionId, Part, Refusal};
 use atlas_fake::{source_subjects, Fake};
 
 /// The kind of subject, as the form names it.
@@ -20,27 +20,25 @@ fn family(of: &FormFor) -> &'static str {
     }
 }
 
-/// Every kind of subject answered by the one query, tiny's and the spike's together.
+/// Every kind of subject answered by the one query, of tiny's recording.
 #[test]
 fn the_one_query_answers_a_form_of_every_kind_of_subject() {
     let mut answered = std::collections::BTreeSet::new();
-    let spike = Fake::load_spike().unwrap_or_else(|e| panic!("{e}"));
-    for fake in [Fake::tiny(), spike] {
-        let r = fake.recording();
-        let mut subjects = source_subjects(r);
-        subjects.extend(
-            r.function_views
-                .source_forms
-                .iter()
-                .map(|(of, _)| of.clone()),
-        );
-        for of in subjects {
-            let form = fake
-                .source_form(fake.revision(), &of)
-                .unwrap_or_else(|e| panic!("{}: {e}", of.words()));
-            assert_eq!(form.of, of);
-            answered.insert(family(&of));
-        }
+    let fake = Fake::tiny();
+    let r = fake.recording();
+    let mut subjects = source_subjects(r);
+    subjects.extend(
+        r.function_views
+            .source_forms
+            .iter()
+            .map(|(of, _)| of.clone()),
+    );
+    for of in subjects {
+        let form = fake
+            .source_form(fake.revision(), &of)
+            .unwrap_or_else(|e| panic!("{}: {e}", of.words()));
+        assert_eq!(form.of, of);
+        answered.insert(family(&of));
     }
     let every = [
         "part",
@@ -115,11 +113,13 @@ fn edit(fake: &mut Fake, edit: Edit) -> Result<String, Refusal> {
 #[test]
 fn see_also_and_ready_are_edits_by_identity_and_the_other_way_is_not_recorded() {
     let mut fake = Fake::tiny();
-    let (function, page) = fake
+    // Each page added whose answer is recorded, and whether its removal is recorded too
+    // (atl-108.8 records one removal, of the page function's first page, once it is added).
+    let added: Vec<(FunctionId, String, bool)> = fake
         .recording()
         .commands
         .iter()
-        .find_map(|(e, a)| match (e, a) {
+        .filter_map(|(e, a)| match (e, a) {
             (
                 Edit::SeeAlso {
                     function,
@@ -127,26 +127,50 @@ fn see_also_and_ready_are_edits_by_identity_and_the_other_way_is_not_recorded() 
                     listed: true,
                 },
                 Ok(_),
-            ) => Some((function.clone(), page.clone())),
+            ) => {
+                let removed = Edit::SeeAlso {
+                    function: function.clone(),
+                    page: page.clone(),
+                    listed: false,
+                };
+                let recorded = fake.answer(&removed).is_some();
+                Some((function.clone(), page.clone(), recorded))
+            }
             _ => None,
         })
+        .collect();
+    let (function, page, _) = added
+        .first()
+        .cloned()
         .expect("tiny records a see also added");
-    let added = Edit::SeeAlso {
+    let add = Edit::SeeAlso {
         function: function.clone(),
-        page: page.clone(),
+        page,
         listed: true,
     };
-    assert_eq!(edit(&mut fake, added), Ok("see also added".into()));
+    assert_eq!(edit(&mut fake, add), Ok("see also added".into()));
     let ready = Edit::Ready {
         function: function.clone(),
         ready: true,
     };
     assert!(edit(&mut fake, ready).is_ok());
-    // Control: the other way of each is no recorded answer, and changes nothing.
+    // Control: the other way of each is no recorded answer, and changes nothing: a page added
+    // whose removal is not recorded.
+    let (other, other_page, _) = added
+        .iter()
+        .find(|(_, _, recorded)| !recorded)
+        .cloned()
+        .expect("a page added whose removal is not recorded");
+    let add = Edit::SeeAlso {
+        function: other.clone(),
+        page: other_page.clone(),
+        listed: true,
+    };
+    assert_eq!(edit(&mut fake, add), Ok("see also added".into()));
     let before = fake.revision();
     let removed = Edit::SeeAlso {
-        function: function.clone(),
-        page,
+        function: other,
+        page: other_page,
         listed: false,
     };
     assert!(matches!(

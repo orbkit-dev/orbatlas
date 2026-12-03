@@ -543,7 +543,51 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             text: text.to_string(),
         });
     }
+    setup_commands(&answered, &mut q);
     Ok(q)
+}
+
+/// atl-108.8: the commands a person makes one after another, each asked once the ones before it
+/// are applied (replay's setups): the page function's first page proposed under SEE ALSO removed
+/// once it is added, and the first local typed as a structure of the image once Customize
+/// variable's Make it has made the structure (what its Apply then sends).
+fn setup_commands(r: &Recording, q: &mut Questions) {
+    let mut add = |edit: Edit, setup: Vec<Edit>| {
+        once(&mut q.commands, edit.clone());
+        once(&mut q.setups, (edit, setup));
+    };
+    let page_function = f(tiny::TINY_PAGE);
+    let proposed = r
+        .function_views
+        .fill_ins
+        .iter()
+        .filter(|(at, _)| at.function == page_function)
+        .find_map(|(_, fill)| fill.as_ref().ok()?.see_also.as_ref()?.proposed.first());
+    if let Some(page) = proposed {
+        let see = |listed: bool| Edit::SeeAlso {
+            function: page_function.clone(),
+            page: page.clone(),
+            listed,
+        };
+        add(see(false), vec![see(true)]);
+    }
+    if let Some(form) = r.forms.first() {
+        let source = form.source.pick.clone();
+        let structure = Edit::ImageStructure {
+            function: form.local.function.clone(),
+            name: typed::IMAGE_STRUCTURE.into(),
+            size: typed::IMAGE_STRUCTURE_SIZE,
+            source: source.clone(),
+        };
+        let retyped = Edit::Local(atlas_api::CustomizeLocal {
+            local: form.local.clone(),
+            name: typed::local(0),
+            ty: format!("struct {}", typed::IMAGE_STRUCTURE),
+            array: None,
+            source,
+        });
+        add(retyped, vec![structure]);
+    }
 }
 
 /// The panels' pending values, including a split with only its first rows named and a global

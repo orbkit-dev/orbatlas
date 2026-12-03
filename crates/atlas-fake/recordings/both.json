@@ -21034,13 +21034,13 @@
         "section": "2"
       },
       "from": "synthetic @ 000000000000 lib/libc/sys/sceTinyTakesPath.2, mandoc 1.14.6 -T markdown",
-      "markdown": "SCETINYTAKESPATH(2) - System Calls Manual\n\n# NAME\n\n**sceTinyTakesPath** - a synthetic function of the fixtures' test module\n\n# LIBRARY\n\nStandard C&#160;Library (libc, &#45;lc)\n\n# SYNOPSIS\n\n*int*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nThe\n**sceTinyTakesPath**()\nfunction of the synthetic test module reads the first byte of\n*path*.\n\n# RETURN VALUES\n\nIt returns that byte plus five.\n\nFreeBSD - September 28, 2026\n",
+      "markdown": "SCETINYTAKESPATH(2) - System Calls Manual\n\n# NAME\n\n**sceTinyTakesPath** - a synthetic function of the fixtures' test module\n\n# LIBRARY\n\nStandard C&#160;Library (libc, &#45;lc)\n\n# SYNOPSIS\n\n*int*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nThe\n**sceTinyTakesPath**()\nfunction of the synthetic test module reads the first byte of\n*path*.\n\nThe byte is read once, as\n[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)\nreads its argument, and never written.\n\nThe\n*mode*\nargument chose the byte read in an older module.\n\n# RETURN VALUES\n\nIt returns that byte plus five.\n\n# SEE ALSO\n\n[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)\n\nFreeBSD - September 28, 2026\n",
       "trees": [
         {
           "tree": "synthetic",
           "commit": "000000000000",
           "from": "synthetic @ 000000000000 lib/libc/sys/sceTinyTakesPath.2, mandoc 1.14.6 -T markdown",
-          "markdown": "SCETINYTAKESPATH(2) - System Calls Manual\n\n# NAME\n\n**sceTinyTakesPath** - a synthetic function of the fixtures' test module\n\n# LIBRARY\n\nStandard C&#160;Library (libc, &#45;lc)\n\n# SYNOPSIS\n\n*int*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nThe\n**sceTinyTakesPath**()\nfunction of the synthetic test module reads the first byte of\n*path*.\n\n# RETURN VALUES\n\nIt returns that byte plus five.\n\nFreeBSD - September 28, 2026\n"
+          "markdown": "SCETINYTAKESPATH(2) - System Calls Manual\n\n# NAME\n\n**sceTinyTakesPath** - a synthetic function of the fixtures' test module\n\n# LIBRARY\n\nStandard C&#160;Library (libc, &#45;lc)\n\n# SYNOPSIS\n\n*int*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nThe\n**sceTinyTakesPath**()\nfunction of the synthetic test module reads the first byte of\n*path*.\n\nThe byte is read once, as\n[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)\nreads its argument, and never written.\n\nThe\n*mode*\nargument chose the byte read in an older module.\n\n# RETURN VALUES\n\nIt returns that byte plus five.\n\n# SEE ALSO\n\n[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)\n\nFreeBSD - September 28, 2026\n"
         }
       ]
     },
@@ -41940,6 +41940,39 @@
                     "default": true,
                     "lacking": [],
                     "refused": null
+                  },
+                  {
+                    "id": "7e3782d9",
+                    "rendered": [
+                      "     The byte is read once, as sceTinyErrnoWrapper(2) reads its argument, and",
+                      "     never written."
+                    ],
+                    "markdown": [
+                      "The byte is read once, as",
+                      "[sceTinyErrnoWrapper(2)](man:sceTinyErrnoWrapper.2)",
+                      "reads its argument, and never written."
+                    ],
+                    "ticked": true,
+                    "default": true,
+                    "lacking": [],
+                    "refused": null
+                  },
+                  {
+                    "id": "0daecf65",
+                    "rendered": [
+                      "     The mode argument chose the byte read in an older module."
+                    ],
+                    "markdown": [
+                      "The",
+                      "*mode*",
+                      "argument chose the byte read in an older module."
+                    ],
+                    "ticked": false,
+                    "default": false,
+                    "lacking": [
+                      "mode"
+                    ],
+                    "refused": null
                   }
                 ],
                 "preview": [
@@ -41947,9 +41980,12 @@
                   "     The sceTinyTakesPath() function of the synthetic test module reads the",
                   "     first byte of path.",
                   "",
-                  "     The paragraph above is FreeBSD's, from its page sceTinyTakesPath(2)",
+                  "     The byte is read once, as sceTinyErrnoWrapper(2) reads its argument, and",
+                  "     never written.",
+                  "",
+                  "     The two paragraphs above are FreeBSD's, from its page sceTinyTakesPath(2)",
                   "     (lib/libc/sys/sceTinyTakesPath.2) at 000000000000, matched to the",
-                  "     function by measurement (its name). It describes FreeBSD's function;",
+                  "     function by measurement (its name). They describe FreeBSD's function;",
                   "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
                 ],
                 "refused": []
@@ -47665,7 +47701,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -47673,9 +47709,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -47683,7 +47727,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -47967,7 +48011,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -47975,9 +48019,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -47985,7 +48037,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -48222,7 +48274,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -48230,9 +48282,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -48240,7 +48300,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -48551,7 +48611,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -48559,9 +48619,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -48569,7 +48637,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -48879,7 +48947,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -48887,9 +48955,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -48897,7 +48973,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -49211,7 +49287,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -49219,9 +49295,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -49229,7 +49313,7 @@
                               "picked": 3,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -49455,7 +49539,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -49463,9 +49547,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -49473,7 +49565,7 @@
                               "picked": 4,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -49702,7 +49794,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -49710,9 +49802,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -49720,7 +49820,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -60622,7 +60722,7 @@
                                 },
                                 {
                                   "label": "DESCRIPTION",
-                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+                                  "detail": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
                                   "set": {
                                     "line": "13"
                                   },
@@ -60630,9 +60730,17 @@
                                 },
                                 {
                                   "label": "RETURN VALUES",
-                                  "detail": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+                                  "detail": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
                                   "set": {
-                                    "line": "18"
+                                    "line": "26"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SEE ALSO",
+                                  "detail": "sceTinyTakesPath.2:28  .Sh SEE ALSO — sceTinyErrnoWrapper 2",
+                                  "set": {
+                                    "line": "28"
                                   },
                                   "next": null
                                 }
@@ -60640,7 +60748,7 @@
                               "picked": 0,
                               "typed": {
                                 "key": "line",
-                                "label": "or a line of sceTinyTakesPath.2 (1–19)",
+                                "label": "or a line of sceTinyTakesPath.2 (1–29)",
                                 "cursor": false
                               },
                               "none": null
@@ -77304,7 +77412,7 @@
               "text": "doc: freebsd 000000000000 lib/libc/sys/sceTinyTakesPath.2:13"
             },
             "line": "{\"for\": [\"doc\"], \"kind\": \"freebsd\", \"commit\": \"000000000000\", \"at\": \"lib/libc/sys/sceTinyTakesPath.2:13\"}",
-            "quote": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path .",
+            "quote": "sceTinyTakesPath.2:13  .Sh DESCRIPTION — The sceTinyTakesPath function of the synthetic test module reads the first byte of path . The byte i…",
             "refused": null
           }
         }
@@ -77498,7 +77606,7 @@
             "commit": "000000000000",
             "file": "lib/libc/sys/sceTinyTakesPath.2",
             "kind": "freebsd",
-            "line": "18"
+            "line": "26"
           },
           "also": []
         },
@@ -77507,10 +77615,10 @@
             "cited": {
               "kind": "freebsd",
               "label": "FreeBSD 000000000000 sceTinyTakesPath(2)",
-              "text": "returns_doc: freebsd 000000000000 lib/libc/sys/sceTinyTakesPath.2:18"
+              "text": "returns_doc: freebsd 000000000000 lib/libc/sys/sceTinyTakesPath.2:26"
             },
-            "line": "{\"for\": [\"returns_doc\"], \"kind\": \"freebsd\", \"commit\": \"000000000000\", \"at\": \"lib/libc/sys/sceTinyTakesPath.2:18\"}",
-            "quote": "sceTinyTakesPath.2:18  .Sh RETURN VALUES — It returns that byte plus five.",
+            "line": "{\"for\": [\"returns_doc\"], \"kind\": \"freebsd\", \"commit\": \"000000000000\", \"at\": \"lib/libc/sys/sceTinyTakesPath.2:26\"}",
+            "quote": "sceTinyTakesPath.2:26  .Sh RETURN VALUES — It returns that byte plus five.",
             "refused": null
           }
         }
