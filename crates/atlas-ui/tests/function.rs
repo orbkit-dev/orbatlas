@@ -32,21 +32,40 @@ fn listed(h: &Harness<'_, AtlasUi>, name: &str) -> bool {
         .is_some()
 }
 
-fn rename() -> FunctionId {
-    FunctionId {
-        library: "libkernel".into(),
-        function: "52NcYU9+lEo".into(),
-    }
+/// The function of tiny's recording named `name`.
+fn named(name: &str) -> FunctionId {
+    fake()
+        .recording()
+        .functions
+        .iter()
+        .find(|(_, n)| n == name)
+        .map(|(f, _)| f.clone())
+        .unwrap_or_else(|| panic!("tiny has no {name}"))
 }
 
-/// The function view and the evidence side by side (the queue folded to its rail), sceKernelRename
-/// chosen.
-fn app() -> AtlasUi {
+/// tiny's sceTinyTakesPath: named, its FreeBSD page matched, a reading already on it, its
+/// description the step to do.
+fn takes_path() -> FunctionId {
+    named("sceTinyTakesPath")
+}
+
+/// The function view and the evidence side by side (the queue folded to its rail), `f` chosen.
+fn app_on(f: FunctionId) -> AtlasUi {
     let mut app = AtlasUi::new(Box::new(fake()));
     app.show_tab(Tab::Evidence);
     app.show_tab(Tab::Steps);
-    app.sel.function = Some(rename());
+    app.sel.function = Some(f);
     app
+}
+
+/// tiny's sceTinyDeviceSize: named, its argument count still open, measured at most 0.
+fn device_size() -> FunctionId {
+    named("sceTinyDeviceSize")
+}
+
+/// [`app_on`] sceTinyTakesPath.
+fn app() -> AtlasUi {
+    app_on(takes_path())
 }
 
 fn harness() -> Harness<'static, AtlasUi> {
@@ -108,8 +127,8 @@ fn step(h: &mut Harness<'_, AtlasUi>, label: &str) {
 fn the_queue_shows_the_library_in_its_groups_and_a_group_folds() {
     let mut h = listing();
     assert!(
-        listed(&h, "sceKernelRename"),
-        "the queue lacks sceKernelRename"
+        listed(&h, "sceTinyTakesPath"),
+        "the queue lacks sceTinyTakesPath"
     );
     let heads: Vec<f32> = ["Your move", "Later", "Ready"]
         .iter()
@@ -122,11 +141,11 @@ fn the_queue_shows_the_library_in_its_groups_and_a_group_folds() {
     shot(&mut h, "functions-list");
     click(&mut h, "Your move");
     assert!(
-        !listed(&h, "sceKernelRename"),
+        !listed(&h, "sceTinyTakesPath"),
         "a folded group shows its rows"
     );
     click(&mut h, "Your move");
-    assert!(listed(&h, "sceKernelRename"));
+    assert!(listed(&h, "sceTinyTakesPath"));
 }
 
 #[test]
@@ -138,23 +157,23 @@ fn a_set_narrows_the_queue_and_a_search_finds_by_name() {
         let app = h.state();
         let l = app
             .atlas
-            .function_list(app.atlas.revision(), &app.functions.query("libkernel"))
+            .function_list(app.atlas.revision(), &app.functions.query("libSceTiny"))
             .expect("the list");
         l.sets.first().cloned().expect("a set")
     };
     let several = {
         let app = h.state();
         app.atlas
-            .function_list(app.atlas.revision(), &app.functions.query("libkernel"))
+            .function_list(app.atlas.revision(), &app.functions.query("libSceTiny"))
             .map(|l| l.sets.len() > 1)
             .unwrap_or(false)
     };
     button(&mut h, &set_choice(&first));
     if several {
         // Several sets: the set's menu picks one.
-        click(&mut h, "orbsdk");
+        click(&mut h, "tiny");
     }
-    assert_eq!(h.state().functions.set.as_deref(), Some("orbsdk"));
+    assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
     let set = rows(&h);
     assert!(
         set > 0 && set < all,
@@ -164,28 +183,28 @@ fn a_set_narrows_the_queue_and_a_search_finds_by_name() {
     let l = {
         let app = h.state();
         app.atlas
-            .function_list(app.atlas.revision(), &app.functions.query("libkernel"))
+            .function_list(app.atlas.revision(), &app.functions.query("libSceTiny"))
             .expect("the set's list")
     };
     let listing = atlas_ui::views::functions::listing(&l);
     assert!(!listing.is_empty(), "no library lists the set");
     assert!(has(
         &h,
-        &atlas_ui::words::set_note(set, "orbsdk", &listing, l.unmeasured.len())
+        &atlas_ui::words::set_note(set, "tiny", &listing, l.unmeasured.len())
     ));
     // Control: the library chosen again shows every function.
-    button(&mut h, &library_choice("libkernel"));
+    button(&mut h, &library_choice("libSceTiny"));
     assert_eq!(rows(&h), all);
-    assert!(has(&h, &format!("{all} exported functions of libkernel.")));
+    assert!(has(&h, &format!("{all} exported functions of libSceTiny.")));
 
-    type_into(&mut h, SEARCH, "Rename");
+    type_into(&mut h, SEARCH, "Takes");
     let found = rows(&h);
     assert!(found > 0 && found < all, "the search found {found}");
-    assert!(listed(&h, "sceKernelRename"));
+    assert!(listed(&h, "sceTinyTakesPath"));
     // Control: a function the search does not name is not drawn.
     assert!(
-        !listed(&h, "sceKernelMunmap"),
-        "the search left sceKernelMunmap"
+        !listed(&h, "sceTinyPassesSecond"),
+        "the search left sceTinyPassesSecond"
     );
 }
 
@@ -240,13 +259,13 @@ fn the_result_is_the_generator_s_and_says_whether_it_matches() {
     let r = {
         let app = h.state();
         app.atlas
-            .result(app.atlas.revision(), &rename())
+            .result(app.atlas.revision(), &takes_path())
             .expect("a result")
     };
     let line = r
         .header
         .iter()
-        .find(|l| l.contains("sceKernelRename("))
+        .find(|l| l.contains("sceTinyTakesPath("))
         .expect("the declaration's line")
         .clone();
     assert!(has(&h, &line), "{line:?} is not drawn");
@@ -255,7 +274,7 @@ fn the_result_is_the_generator_s_and_says_whether_it_matches() {
         None => format!("✓ {}", atlas_ui::blocks::result_panel::MATCHES),
     };
     assert!(has(&h, &status), "{status:?}");
-    assert!(!has(&h, "int sceKernelRename(void);"));
+    assert!(!has(&h, "int sceTinyTakesPath(void);"));
     shot(&mut h, "result");
 }
 
@@ -279,7 +298,7 @@ fn each_step_is_its_card_and_its_evidence_is_its_own() {
         &h,
         &atlas_ui::blocks::step_card::label("What is this function called?")
     ));
-    assert!(said(&h, "rename(") || said(&h, "No FreeBSD page"));
+    assert!(said(&h, "sceTinyTakesPath(") || said(&h, "No FreeBSD page"));
     assert!(!sites(&h), "the name step shows the call sites");
 }
 
@@ -310,7 +329,21 @@ fn new_reading(h: &mut Harness<'_, AtlasUi>) {
     h.run_steps(3);
 }
 
-/// What the panel says will be recorded, for the doc of sceKernelRename.
+/// The source already on sceTinyTakesPath (its parameter's reading), which its doc's panel
+/// picks first.
+const REUSED: &str = "reading libSceTiny.sprx 0x0";
+
+/// Where the selected function starts: the address a new reading of it is offered at.
+fn entry(h: &Harness<'_, AtlasUi>) -> u64 {
+    let app = h.state();
+    let f = app.sel.function.clone().expect("a function");
+    app.atlas
+        .function_c(app.atlas.revision(), &f)
+        .expect("its C")
+        .address
+}
+
+/// What the panel says will be recorded, for the doc of sceTinyTakesPath.
 fn recorded(label: &str, backs: &str) -> String {
     atlas_ui::words::recorded(label, &[backs.to_string()])
 }
@@ -341,19 +374,20 @@ fn the_source_panel_offers_what_it_knows_and_says_what_it_records() {
     }
     // The source already on the function is picked first, and what it records is checked.
     assert!(
-        has(&h, &recorded("FreeBSD 11 syscalls.master:270", "doc")),
+        has(&h, &recorded(REUSED, "doc")),
         "the reused source is not checked"
     );
     new_reading(&mut h);
-    assert!(has(&h, "libkernel.sprx · 11.00 (this function's)"));
-    assert!(has(&h, &recorded("reading libkernel.sprx 0x162e0", "doc")));
+    assert!(has(&h, "libSceTiny.sprx · 11.00 (this function's)"));
+    let entry = format!("reading libSceTiny.sprx {:#x}", entry(&h));
+    assert!(has(&h, &recorded(&entry, "doc")), "{entry}");
     // Control: an address that is none is refused beside the field, in words.
     type_into(&mut h, "address", "zz");
     assert!(
         has(&h, "× \"zz\" is not an address: 0x followed by hex digits"),
         "the refusal is not beside the address"
     );
-    assert!(!has(&h, &recorded("reading libkernel.sprx 0x162e0", "doc")));
+    assert!(!has(&h, &recorded(&entry, "doc")));
     assert!(h
         .get_by_role_and_label(Role::Button, atlas_ui::blocks::source_panel::USE)
         .accesskit_node()
@@ -368,15 +402,12 @@ fn it_also_backs_another_part_and_the_check_says_so() {
     step(&mut h, "description");
     type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
-    let before = recorded("FreeBSD 11 syscalls.master:270", "doc");
+    let before = recorded(REUSED, "doc");
     assert!(has(&h, &before));
     h.get_by_role_and_label(Role::CheckBox, "returns").click();
     h.run_steps(3);
     assert!(
-        has(
-            &h,
-            &recorded("FreeBSD 11 syscalls.master:270", "doc and returns")
-        ),
+        has(&h, &recorded(REUSED, "doc and returns")),
         "the check does not cite returns too"
     );
     // Control: unticked, it backs the doc alone again.
@@ -432,13 +463,13 @@ fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
 /// the card says all three.
 #[test]
 fn the_argument_count_is_settled_within_the_bounds_and_refused_outside_them() {
-    let mut h = harness();
+    let mut h = harness_of(app_on(device_size()));
     step(&mut h, "argument count");
     type_into(&mut h, "count", "4");
     let rev = h.state().atlas.revision();
     let before = {
         let app = h.state();
-        app.atlas.result(app.atlas.revision(), &rename()).ok()
+        app.atlas.result(app.atlas.revision(), &device_size()).ok()
     };
     button(&mut h, "Settle as 4 arguments");
     assert_eq!(
@@ -456,13 +487,13 @@ fn the_argument_count_is_settled_within_the_bounds_and_refused_outside_them() {
     assert_eq!(support::value_of(&h, "count").as_deref(), Some("4"));
     let after = {
         let app = h.state();
-        app.atlas.result(app.atlas.revision(), &rename()).ok()
+        app.atlas.result(app.atlas.revision(), &device_size()).ok()
     };
     assert_eq!(before, after, "the result changed");
     shot(&mut h, "refused");
     // Control: within the bounds it is settled.
-    type_into(&mut h, "count", "3");
-    button(&mut h, "Settle as 3 arguments");
+    type_into(&mut h, "count", "0");
+    button(&mut h, "Settle as 0 arguments");
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
 }
 
@@ -483,19 +514,20 @@ fn freebsd_s_paragraphs_are_ticked_on_the_page_and_carried_by_the_card() {
             .toggled()
             == Some(egui::accesskit::Toggled::True)
     };
-    assert!(ticked(&h, 1) && ticked(&h, 4));
+    // tiny's page: three paragraphs, the third naming `mode`, which sceTinyTakesPath lacks.
+    assert!(ticked(&h, 1) && ticked(&h, 2));
     assert!(
-        !ticked(&h, 5),
-        "a paragraph naming fromfd is ticked by default"
+        !ticked(&h, 3),
+        "a paragraph naming mode is ticked by default"
     );
     assert!(h
-        .query_all_by_label_contains("Left out: it names fromfd, tofd, which this function lacks.")
+        .query_all_by_label_contains("Left out: it names mode, which this function lacks.")
         .next()
         .is_some());
-    assert!(says(&h, "Paragraphs 1 to 4 of FreeBSD's DESCRIPTION"));
+    assert!(says(&h, "Paragraphs 1 to 2 of FreeBSD's DESCRIPTION"));
     // A tick before the card accepts changes nothing of the project: the proposal follows it.
     let rev = h.state().atlas.revision();
-    h.get_by_role_and_label(Role::CheckBox, "pull DESCRIPTION 4.")
+    h.get_by_role_and_label(Role::CheckBox, "pull DESCRIPTION 2.")
         .click();
     h.run_steps(3);
     assert_eq!(
@@ -503,18 +535,18 @@ fn freebsd_s_paragraphs_are_ticked_on_the_page_and_carried_by_the_card() {
         rev,
         "a tick before accepting is an edit"
     );
-    assert!(says(&h, "Paragraphs 1 to 3 of FreeBSD's DESCRIPTION"));
+    assert!(says(&h, "Paragraph 1 of FreeBSD's DESCRIPTION"));
     shot(&mut h, "carry");
     button(&mut h, "Accept the ticked paragraphs");
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
     // Control: once carried, a tick is an edit of its own, and a refusal sits beside the section.
     step(&mut h, "description");
     let before = h.state().atlas.revision();
-    h.get_by_role_and_label(Role::CheckBox, "pull DESCRIPTION 5.")
+    h.get_by_role_and_label(Role::CheckBox, "pull DESCRIPTION 3.")
         .click();
     h.run_steps(3);
     let refused = h.state().atlas.revision() == before;
-    assert!(refused, "the paragraph naming fromfd was carried");
+    assert!(refused, "the paragraph naming mode was carried");
     let why = h
         .state()
         .function
@@ -552,7 +584,7 @@ fn every_part_asks_its_source_through_the_one_panel() {
     }
     // Control: the name takes no source, so it opens no panel.
     step(&mut h, "name");
-    type_into(&mut h, "name", "sceKernelRename");
+    type_into(&mut h, "name", "sceTinyTakesPath");
     assert!(h
         .state()
         .function
@@ -569,8 +601,8 @@ fn the_step_commands_are_in_the_menus_and_move_the_step() {
     // after it.
     let shown = {
         let a = &h.state().atlas;
-        let steps = a.steps(a.revision(), &rename()).expect("the steps");
-        let shown = steps.current.expect("sceKernelRename has a step to do");
+        let steps = a.steps(a.revision(), &takes_path()).expect("the steps");
+        let shown = steps.current.expect("sceTinyTakesPath has a step to do");
         assert!(shown + 1 < steps.steps.len(), "no step after {shown}");
         shown
     };

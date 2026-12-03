@@ -299,10 +299,18 @@ fn arrows_move_the_selection_and_enter_opens_its_menu() {
         "← did not move back"
     );
     press(&mut h, Key::ArrowDown);
-    assert_eq!(
-        h.state().sel.token.as_ref().map(|t| t.line),
-        Some(at.line + 1)
-    );
+    // The next line with a token: a blank line has none to select.
+    let below = {
+        let app = h.state();
+        let c = app
+            .atlas
+            .function_c(app.atlas.revision(), &at.function)
+            .expect("the C");
+        (at.line + 1..c.lines.len())
+            .find(|&i| c.lines[i].tokens.iter().any(|t| !t.text.trim().is_empty()))
+            .expect("a line below")
+    };
+    assert_eq!(h.state().sel.token.as_ref().map(|t| t.line), Some(below));
     press(&mut h, Key::ArrowUp);
     press(&mut h, Key::Enter);
     assert!(
@@ -406,7 +414,7 @@ fn tab(h: &Harness<'_, AtlasUi>, t: Tab) -> egui::Rect {
 
 #[test]
 fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() {
-    // The spike's function is ready, so its queue opens by itself: folded here by a person.
+    // The function worked on is not ready, so its queue is folded to its rail.
     let mut app = support::app();
     app.show_tab(Tab::Evidence);
     let h = harness_of(app);
@@ -440,8 +448,11 @@ fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() 
 
 #[test]
 fn the_palette_shows_every_view_in_its_workspace() {
-    // Every view has a command (ATL-55.11: found in the palette, no View menu).
-    let mut h = harness();
+    // Every view has a command (ATL-55.11: found in the palette, no View menu). The queue opened
+    // by a person first: Functions goes to its workspace, the queue as it was.
+    let mut app = support::app();
+    app.show_tab(Tab::Functions);
+    let mut h = harness_of(app);
     for tab in Tab::ALL {
         let c = atlas_ui::shell::command(tab.command()).expect("a command");
         support::command(&mut h, c.title);
@@ -542,8 +553,7 @@ fn the_context_line_picks_the_firmware_and_project_the_platform() {
     assert_eq!(h.state().workspace, Workspace::Project);
     // ATL-55.13 (docs/ui/redesign.md 12.6), board Project: picked there in selects, the firmware
     // the names are for fixed; the platform a select only where the project holds two (ATL-66.5,
-    // tests/platforms.rs, whose tiny holds two), a line where it holds one. The spike's project
-    // holds what the owner's does, so the select is held to its count, either way.
+    // tests/platforms.rs), a line where it holds one: held to the project's count, either way.
     let platforms = {
         let a = &h.state().atlas;
         a.project(a.revision()).expect("a project").platforms.len()

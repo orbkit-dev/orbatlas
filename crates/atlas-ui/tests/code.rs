@@ -16,30 +16,35 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{harness, has, into_view, press_at, right_click, shot};
 
-fn memcpy() -> FunctionId {
+/// The export of tiny's library nothing measures (libSceTinyUnmeasured), its code read only.
+fn unmeasured() -> FunctionId {
+    support::fake()
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.banner.is_some() && atlas_api::CorpusImage::of(&c.function.library).is_none())
+        .map(|c| c.function.clone())
+        .expect("a library nothing measures recorded")
+}
+
+/// sceTinyTakesPath, which the selected function (sceTinyPassesSecond) calls.
+fn takes_path() -> FunctionId {
     FunctionId {
-        library: "libSceLibcInternal".into(),
-        function: "Q3VBxCXhUHs".into(),
+        library: "libSceTiny".into(),
+        function: "MJ0kZzetO8g".into(),
     }
 }
 
-fn sdk_version() -> FunctionId {
-    FunctionId {
-        library: "libkernel".into(),
-        function: "WB66evu8bsU".into(),
-    }
-}
-
-/// The call of [`sdk_version`] in the selected function's C, by its name, scrolled into view as a
+/// The call of [`takes_path`] in the selected function's C, by its name, scrolled into view as a
 /// person scrolls to it: where it lies in the C (below a summary card or not) is the recording's.
-const SDK_VERSION_CALL: &str = "sceKernelGetCompiledSdkVersion";
+const TAKES_PATH_CALL: &str = "sceTinyTakesPath";
 
-fn open_sdk_version_menu(h: &mut Harness<'_, AtlasUi>) {
+fn open_takes_path_menu(h: &mut Harness<'_, AtlasUi>) {
     assert!(
-        into_view(h, SDK_VERSION_CALL),
-        "the call of {SDK_VERSION_CALL} is never drawn whole"
+        into_view(h, TAKES_PATH_CALL),
+        "the call of {TAKES_PATH_CALL} is never drawn whole"
     );
-    right_click(h, SDK_VERSION_CALL);
+    right_click(h, TAKES_PATH_CALL);
 }
 
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
@@ -181,16 +186,16 @@ fn the_c_and_the_listing_are_two_tabs() {
 fn a_call_followed_leads_to_its_function_and_back_returns() {
     let mut h = harness();
     let from = h.state().sel.function.clone();
-    // The callee's C by its own signature line: its parameter, which the caller's C does not
-    // have (its canary, compiler-inserted, folds away, ATL-24).
-    const CALLEE_PARAMETER: &str = "param_1";
+    // The callee's C by its own signature line: its parameter, named in names/, which the
+    // caller's C does not have.
+    const CALLEE_PARAMETER: &str = "path";
     // Control: there is nowhere to go back to yet, and the caller's C draws no such parameter.
     assert!(h.state().code.back.is_empty());
     assert!(!has(&h, CALLEE_PARAMETER));
-    open_sdk_version_menu(&mut h);
+    open_takes_path_menu(&mut h);
     button(&mut h, "Follow it");
     // ATL-55.7: the code shows the callee; the step stays on the function worked on.
-    assert_eq!(h.state().code.followed, Some(sdk_version()));
+    assert_eq!(h.state().code.followed, Some(takes_path()));
     assert_eq!(h.state().sel.function, from);
     assert!(has(&h, CALLEE_PARAMETER), "the callee's C is not drawn");
     assert!(has(&h, atlas_ui::views::code::BACK_TO_STEP));
@@ -215,9 +220,9 @@ fn back_is_both_cmd_bracket_and_alt_left() {
         (Modifiers::ALT, Key::ArrowLeft),
     ] {
         let mut h = harness();
-        open_sdk_version_menu(&mut h);
+        open_takes_path_menu(&mut h);
         button(&mut h, "Follow it");
-        assert_eq!(h.state().code.followed, Some(sdk_version()));
+        assert_eq!(h.state().code.followed, Some(takes_path()));
         h.key_press_modifiers(modifiers, key);
         h.run_steps(3);
         assert_eq!(h.state().code.followed, None, "{modifiers:?} {key:?}");
@@ -229,8 +234,13 @@ fn back_is_both_cmd_bracket_and_alt_left() {
         .words(&h.ctx, "go.back")
         .expect("Back has keys");
     assert!(words.contains(" or "), "{words}");
-    open_sdk_version_menu(&mut h);
+    open_takes_path_menu(&mut h);
     button(&mut h, "Follow it");
+    // The queue opened by its button, as a person opens it to search.
+    button(
+        &mut h,
+        &atlas_ui::blocks::shell::show_label("function list"),
+    );
     support::input(&h, atlas_ui::views::functions::SEARCH).click();
     h.run_steps(1);
     support::input(&h, atlas_ui::views::functions::SEARCH).type_text("sce");
@@ -239,64 +249,42 @@ fn back_is_both_cmd_bracket_and_alt_left() {
     h.run_steps(3);
     assert_eq!(
         h.state().code.followed,
-        Some(sdk_version()),
+        Some(takes_path()),
         "Back from a field"
     );
 }
 
+/// No function of tiny's measured library calls into the one nothing measures, so its export is
+/// followed as a function a fact names is (`sel.follow`): as a call followed, with the way back.
 #[test]
 fn a_library_nothing_measures_is_read_only_under_its_banner() {
     let mut h = harness();
-    let call = {
-        let app = h.state();
-        let f = app.sel.function.clone().expect("f");
-        let c = app
-            .atlas
-            .function_c(app.atlas.revision(), &f)
-            .expect("the C");
-        c.lines
-            .iter()
-            .enumerate()
-            .find_map(|(i, l)| {
-                l.tokens
-                    .iter()
-                    .position(|t| t.text == "memcpy")
-                    .map(|j| TokenAt {
-                        function: f.clone(),
-                        line: i,
-                        token: j,
-                    })
-            })
-            .expect("a call of memcpy")
-    };
-    h.state_mut().sel.token = Some(call);
-    h.run_steps(2);
-    h.key_press(Key::Enter);
-    h.run_steps(5);
-    button(&mut h, "Follow it");
-    assert_eq!(h.state().code.followed, Some(memcpy()));
+    let unmeasured = unmeasured();
+    h.state_mut().sel.follow = Some(unmeasured.clone());
+    h.run_steps(6);
+    assert_eq!(h.state().code.followed, Some(unmeasured.clone()));
     let banner = h
         .state()
         .atlas
-        .function_c(h.state().atlas.revision(), &memcpy())
-        .expect("memcpy's C")
+        .function_c(h.state().atlas.revision(), &unmeasured)
+        .expect("its C")
         .banner
         .expect("a banner");
-    assert!(has(&h, "Read only · libSceLibcInternal"));
+    assert!(has(&h, "Read only · libSceTinyUnmeasured"));
     assert!(has(&h, &atlas_ui::words::plain(&banner)));
     // Nothing of it is named: a local the application offers Customize variable for is drawn
     // with no such item in its menu.
     let local = {
         let app = h.state();
         let rev = app.atlas.revision();
-        let c = app.atlas.function_c(rev, &memcpy()).expect("the C");
+        let c = app.atlas.function_c(rev, &unmeasured).expect("the C");
         c.lines
             .iter()
             .enumerate()
             .find_map(|(i, l)| {
                 l.tokens.iter().enumerate().find_map(|(j, _)| {
                     let at = TokenAt {
-                        function: memcpy(),
+                        function: unmeasured.clone(),
                         line: i,
                         token: j,
                     };
@@ -310,7 +298,7 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
                         .then_some(at)
                 })
             })
-            .expect("a local of memcpy")
+            .expect("a local of the export")
     };
     h.state_mut().sel.token = Some(local);
     h.run_steps(2);
@@ -327,13 +315,13 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
     h.key_press(Key::Escape);
     h.run_steps(2);
     button(&mut h, atlas_ui::views::code::BACK);
-    assert!(!has(&h, "Read only · libSceLibcInternal"));
+    assert!(!has(&h, "Read only · libSceTinyUnmeasured"));
 }
 
 fn menu_after_scroll(closing: MenuClosing) -> bool {
     let mut h = harness();
     h.state_mut().code.closing = closing;
-    open_sdk_version_menu(&mut h);
+    open_takes_path_menu(&mut h);
     assert!(h.state().code.menu_open());
     h.event(Event::MouseWheel {
         unit: egui::MouseWheelUnit::Line,
@@ -434,7 +422,7 @@ fn change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown(
     );
     support::fits(&mut h, "the code's source panel");
     assert!(
-        h.query_all_by_label_contains("reading libSceRandom.sprx")
+        h.query_all_by_label_contains("reading libSceTiny.sprx")
             .next()
             .is_some(),
         "the reading the line offered is not what the panel picks first"

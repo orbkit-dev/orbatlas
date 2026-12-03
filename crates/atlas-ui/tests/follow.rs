@@ -192,18 +192,10 @@ fn the_constants_view_s_draft_is_made_from_the_set_picked_once_it_answers() {
 
 const ADD_OWN: &str = "Add a value of my own…";
 
-fn rename() -> FunctionId {
-    FunctionId {
-        library: "libkernel".into(),
-        function: "52NcYU9+lEo".into(),
-    }
-}
-
 #[test]
 fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project() {
     let dock = vec![Tab::Steps, Tab::Functions];
-    let fake = Fake::load_spike().unwrap_or_else(|e| panic!("{e}"));
-    let mut s = slow(fake, dock, rename(), false);
+    let mut s = slow(Fake::tiny(), dock, takes_path(), false);
     s.h.query_all_by_label("step description")
         .next()
         .expect("the doc step")
@@ -225,7 +217,7 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
     assert!(
         has(
             &s.h,
-            &atlas_ui::words::recorded("FreeBSD 11 syscalls.master:270", &["doc".into()])
+            &atlas_ui::words::recorded("reading libSceTiny.sprx 0x0", &["doc".into()])
         ),
         "the source reused is not chosen once the form answers"
     );

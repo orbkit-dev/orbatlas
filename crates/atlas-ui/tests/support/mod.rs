@@ -1,6 +1,5 @@
-//! What the UI tests share: atlas-ui over atlas-fake's recording in a kittest harness, and the
-//! pointer and key helpers. The recording holds Sony's code as decompiled C and lives under
-//! ~/.cache/orbatlas-spike; a test that finds it missing fails and says how to make it.
+//! What the UI tests share: atlas-ui over atlas-fake's recording of tiny.c (synthetic, committed:
+//! no code of Sony's, atl-108.8) in a kittest harness, and the pointer and key helpers.
 #![allow(dead_code)]
 
 pub mod clash;
@@ -11,6 +10,7 @@ pub mod plain;
 pub mod pointer;
 pub mod probe;
 
+use atlas_api::FunctionId;
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::{Event, Modifiers, PointerButton, Pos2};
@@ -24,14 +24,25 @@ pub const SIZE: (f32, f32) = (1440.0, 900.0);
 pub const OUTSIDE: Pos2 = Pos2::new(26.0, 820.0);
 
 pub fn fake() -> Fake {
-    Fake::load_spike().unwrap_or_else(|e| panic!("{e}"))
+    Fake::tiny()
 }
 
-/// The app over the spike's recording, the code as its material whatever the step shown first
-/// (ATL-55.8: a documentation step would show the manual page): what the code's tests read.
+/// The function the views are asked about, the first tiny records whole (sceTinyPassesSecond,
+/// `atlas_app::tiny::TINY_FUNCTION`).
+pub fn function() -> FunctionId {
+    let fake = fake();
+    let c = fake.recording().c.first().expect("tiny records a C");
+    assert_eq!(c.name, "sceTinyPassesSecond", "tiny's first C");
+    c.function.clone()
+}
+
+/// The app over tiny's recording on [`function`], the code as its material whatever the step
+/// shown first (ATL-55.8: a documentation step would show the manual page): what the code's tests
+/// read.
 pub fn app() -> AtlasUi {
     let mut app = AtlasUi::new(Box::new(fake()));
     app.show_tab(Tab::Code);
+    app.sel.function = Some(function());
     app
 }
 
@@ -161,8 +172,10 @@ pub fn press_at(h: &mut Harness<'_, AtlasUi>, pos: Pos2) {
     h.run_steps(2);
 }
 
+/// The page drawn, written under the target's temporary directory (`target/tmp/shots`) for a
+/// person to look at; nothing reads it back.
 pub fn shot(h: &mut Harness<'_, AtlasUi>, name: &str) {
-    let dir = atlas_fake::spike_dir().join("shots");
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("shots");
     std::fs::create_dir_all(&dir).expect("the shots directory");
     let image = h.render().expect("wgpu renders the page");
     let path = dir.join(format!("{name}.png"));

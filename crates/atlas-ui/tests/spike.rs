@@ -1,14 +1,14 @@
 //! ATL-1: atlas-ui driven over atlas-fake's recording by accessibility labels. Every check is paired
 //! with a control that shows it failing when what it tests is taken away.
 //!
-//! The recording holds Sony's code as decompiled C and lives under ~/.cache/orbatlas-spike; a test
-//! that finds it missing fails and says how to make it. So do the screenshots, in its shots/.
+//! The recording is tiny.c's (atlas_fake::Fake::tiny(), atl-108.8): no code of Sony's. The
+//! screenshots are written under the target's tmp/shots.
 
 mod support;
 
 use std::collections::HashMap;
 
-use atlas_api::{CallAt, CallCard, LocalId, PageId, Subject, TokenAt};
+use atlas_api::{Atlas, CallAt, CallCard, FunctionId, LocalId, PageId, Subject, TokenAt};
 use atlas_ui::views::code::MenuClosing;
 use atlas_ui::AtlasUi;
 use egui::accesskit::Role;
@@ -16,90 +16,102 @@ use egui::{Key, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{
-    app, harness, has, into_view, into_view_of, press_at, right_click, shot, visible, OUTSIDE,
+    app, harness, harness_of, has, into_view, into_view_of, press_at, right_click, shot, visible,
+    OUTSIDE,
 };
 
-/// What the tests act on, picked from the recording rather than written here: the recording's
-/// C is Sony's, and no fact of it enters this repository.
+/// What the tests act on, picked from the recording rather than written here: the C is the
+/// decompiler's of tiny.c, and what it calls a local or a call is its own.
 struct Picks {
-    /// The first local declared as an array, as Customize variable is drawn on (LineMenu).
+    /// The first local declared as an array, as Customize variable is drawn on (LineMenu), and
+    /// the function whose C draws it.
+    local_in: FunctionId,
     local: String,
     local_at: TokenAt,
     /// What its menu's head says on its right (ATL-55.7: where a name given there goes).
     head: String,
-    /// The first call drawn whole whose card has a one-line doc, and that doc.
+    /// The first call whose card has a one-line doc, that doc, and the function whose C draws it.
+    call_in: FunctionId,
     call: String,
     doc: String,
 }
 
-fn picks(h: &Harness<'_, AtlasUi>) -> Picks {
-    let app = h.state();
-    let a = &app.atlas;
+fn picks() -> Picks {
+    let a = support::fake();
     let rev = a.revision();
-    let f = app.sel.function.clone().expect("a function is selected");
-
-    let c = a.function_c(rev, &f).expect("the C is recorded");
-    let at = |line, token| TokenAt {
-        function: f.clone(),
-        line,
-        token,
-    };
-    let first_of = |text: &str| {
-        c.lines
-            .iter()
-            .enumerate()
-            .find_map(|(i, l)| l.tokens.iter().position(|t| t.text == text).map(|j| (i, j)))
-    };
     let mut local = None;
     let mut call = None;
-    for (i, l) in c.lines.iter().enumerate() {
-        for (j, t) in l.tokens.iter().enumerate() {
-            let first = first_of(&t.text) == Some((i, j));
-            match &t.subject {
-                Some(Subject::Local { storage }) if local.is_none() && first => {
-                    let id = LocalId {
-                        function: f.clone(),
-                        storage: storage.clone(),
-                    };
-                    let form = a.customize_form(rev, &id).expect("a local's form");
-                    if form.array.is_some() {
-                        a.token_menu(rev, &at(i, j)).expect("a local's menu");
-                        let head = "a name here is for reading only".to_string();
-                        local = Some((t.text.clone(), at(i, j), head));
-                    }
-                }
-                Some(Subject::Call { call: k }) if call.is_none() && first => {
-                    let card = a.call_card(
-                        rev,
-                        &CallAt {
+    for c in &a.recording().c {
+        let f = c.function.clone();
+        let at = |line, token| TokenAt {
+            function: f.clone(),
+            line,
+            token,
+        };
+        let first_of = |text: &str| {
+            c.lines
+                .iter()
+                .enumerate()
+                .find_map(|(i, l)| l.tokens.iter().position(|t| t.text == text).map(|j| (i, j)))
+        };
+        for (i, l) in c.lines.iter().enumerate() {
+            for (j, t) in l.tokens.iter().enumerate() {
+                let first = first_of(&t.text) == Some((i, j));
+                match &t.subject {
+                    Some(Subject::Local { storage }) if local.is_none() && first => {
+                        let id = LocalId {
                             function: f.clone(),
-                            line: i,
-                            call: *k,
-                        },
-                    );
-                    if let Ok(CallCard { doc: Some(doc), .. }) = card {
-                        call = Some((t.text.clone(), doc));
+                            storage: storage.clone(),
+                        };
+                        let array = a.customize_form(rev, &id).is_ok_and(|x| x.array.is_some());
+                        if array && a.token_menu(rev, &at(i, j)).is_ok() {
+                            let head = "a name here is for reading only".to_string();
+                            local = Some((f.clone(), t.text.clone(), at(i, j), head));
+                        }
                     }
+                    Some(Subject::Call { call: k }) if call.is_none() && first => {
+                        let card = a.call_card(
+                            rev,
+                            &CallAt {
+                                function: f.clone(),
+                                line: i,
+                                call: *k,
+                            },
+                        );
+                        if let Ok(CallCard { doc: Some(doc), .. }) = card {
+                            call = Some((f.clone(), t.text.clone(), doc));
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }
-    let (local, local_at, head) = local.expect("the recording has a local declared as an array");
-    let (call, doc) = call.expect("the recording has a call with a card and a doc");
+    let (local_in, local, local_at, head) =
+        local.expect("the recording has a local declared as an array");
+    let (call_in, call, doc) = call.expect("the recording has a call with a card and a doc");
     Picks {
+        local_in,
         local,
         local_at,
         head,
+        call_in,
         call,
         doc,
     }
 }
 
+/// The app over the recording, `f` selected, its code shown.
+fn on(f: &FunctionId) -> Harness<'static, AtlasUi> {
+    let mut app = app();
+    app.sel.function = Some(f.clone());
+    harness_of(app)
+}
+
 /// The menu is open after a right click, and after Esc it is `still open`.
 fn menu_after_escape(closing: MenuClosing) -> (bool, bool) {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.local_in);
     h.state_mut().code.closing = closing;
     right_click(&mut h, &p.local);
     let opened = has(&h, &p.head) && h.state().code.menu_open();
@@ -109,8 +121,8 @@ fn menu_after_escape(closing: MenuClosing) -> (bool, bool) {
 }
 
 fn menu_after_press_outside(closing: MenuClosing) -> (bool, bool) {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.local_in);
     h.state_mut().code.closing = closing;
     right_click(&mut h, &p.local);
     let opened = has(&h, &p.head);
@@ -152,8 +164,8 @@ fn control_the_menu_stays_after_a_press_outside_when_that_does_not_close_it() {
 #[test]
 fn a_press_inside_the_menu_does_not_close_it() {
     // The control of the one above from the other side: the press must be outside.
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.local_in);
     right_click(&mut h, &p.local);
     let head = h.get_by_label(&p.head).rect().center();
     press_at(&mut h, head);
@@ -162,8 +174,8 @@ fn a_press_inside_the_menu_does_not_close_it() {
 
 #[test]
 fn a_click_selects_the_token_and_a_click_on_the_gutter_does_not() {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.local_in);
     h.query_all_by_label(&p.local)
         .next()
         .expect("drawn")
@@ -172,7 +184,7 @@ fn a_click_selects_the_token_and_a_click_on_the_gutter_does_not() {
     assert_eq!(h.state().sel.token.as_ref(), Some(&p.local_at));
     // Control: a press on the same line's number, in the gutter, selects nothing. The gutter
     // starts where the view's header does.
-    let mut h = harness();
+    let mut h = on(&p.local_in);
     let token = h.query_all_by_label(&p.local).next().expect("drawn").rect();
     // The C's column: its gutter starts at its left edge.
     let view = h.state().tab_rect(atlas_ui::Tab::Code).expect("the C");
@@ -182,8 +194,8 @@ fn a_click_selects_the_token_and_a_click_on_the_gutter_does_not() {
 
 #[test]
 fn the_card_opens_after_a_rest_on_a_call_and_closes_on_leave() {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.call_in);
     shot(&mut h, "main");
     assert!(into_view(&mut h, &p.call), "the call is never drawn whole");
     h.query_all_by_label(&p.call).next().expect("drawn").hover();
@@ -214,6 +226,7 @@ fn the_card_opens_after_a_rest_on_a_call_and_closes_on_leave() {
 /// the views take room from the C, and the call is still scrolled into view whole.
 #[test]
 fn control_the_view_a_call_is_drawn_in_follows_the_layout() {
+    let p = picks();
     let with_notes = |notes: Vec<String>| {
         let mut r = support::fake().recording().clone();
         if let Some(project) = r.project.as_mut() {
@@ -221,6 +234,7 @@ fn control_the_view_a_call_is_drawn_in_follows_the_layout() {
         }
         let mut app = AtlasUi::new(Box::new(atlas_fake::Fake::new(r)));
         app.show_tab(atlas_ui::Tab::Code);
+        app.sel.function = Some(p.call_in.clone());
         let mut h = support::harness_of(app);
         h.run_steps(3);
         h
@@ -238,14 +252,13 @@ fn control_the_view_a_call_is_drawn_in_follows_the_layout() {
         visible(&plain).height(),
         "the note took room from the C"
     );
-    let p = picks(&noted);
     assert!(into_view(&mut noted, &p.call));
 }
 
 #[test]
 fn control_resting_on_a_token_that_is_no_call_opens_no_card() {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.local_in);
     h.query_all_by_label(&p.local)
         .next()
         .expect("drawn")
@@ -256,8 +269,8 @@ fn control_resting_on_a_token_that_is_no_call_opens_no_card() {
 
 #[test]
 fn customize_variable_is_a_modal_with_the_form() {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.local_in);
     right_click(&mut h, &p.local);
     shot(&mut h, "menu");
     h.get_by_role_and_label(Role::Button, "Rename or retype…")
@@ -282,8 +295,8 @@ fn customize_variable_is_a_modal_with_the_form() {
 
 #[test]
 fn control_a_menu_with_no_customize_opens_no_dialog() {
-    let mut h = harness();
-    let p = picks(&h);
+    let p = picks();
+    let mut h = on(&p.call_in);
     assert!(into_view(&mut h, &p.call), "the call is never drawn whole");
     right_click(&mut h, &p.call);
     assert!(h
@@ -292,44 +305,54 @@ fn control_a_menu_with_no_customize_opens_no_dialog() {
     assert!(!h.state().code.customize_open());
 }
 
-/// The page reader on unlink(2), a FreeBSD page with links in its paragraphs and quotes, read in
-/// the evidence column's place as an evidence entry leads to it (ATL-2.7, ATL-55.8).
-fn unlink() -> Harness<'static, AtlasUi> {
+/// The page reader on tiny's sceTinyTakesPath(2), a FreeBSD page with a link inside a paragraph
+/// of its DESCRIPTION and in its SEE ALSO, read in the evidence column's place as an evidence entry
+/// leads to it (ATL-2.7, ATL-55.8).
+fn takes_path_page() -> Harness<'static, AtlasUi> {
     let mut h = harness();
     h.run_steps(3);
     h.state_mut().sel.page = Some(PageId {
-        name: "unlink".into(),
+        name: "sceTinyTakesPath".into(),
         section: "2".into(),
     });
     h.run_steps(3);
     h
 }
 
+/// The page the link leads to.
+const LINK: &str = "sceTinyErrnoWrapper(2)";
+
 #[test]
 fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
-    let mut h = unlink();
-    // chflags(2) is a link in the ERRORS paragraph and in SEE ALSO.
-    let links: Vec<_> = h.query_all_by_label("chflags(2)").collect();
-    assert_eq!(links.len(), 2, "chflags(2) is not drawn as two links");
-    drop(links);
-    // Scrolled to the ERRORS paragraph by the wheel, as a person would, until the link is drawn
-    // whole in the manual's view, wherever the layout puts its bottom edge.
+    let mut h = takes_path_page();
+    // sceTinyErrnoWrapper(2) is a link in a DESCRIPTION paragraph and in SEE ALSO of FreeBSD's
+    // page (the manual page beside it, the result, carries the paragraph's too; SEE ALSO's
+    // paragraph is its link alone, so its text is a label of the same words).
+    let column = support::visible_of(&h, atlas_ui::Tab::Freebsd);
+    let links = h
+        .query_all_by_role_and_label(Role::Link, LINK)
+        .filter(|n| column.x_range().contains(n.rect().center().x))
+        .count();
+    assert_eq!(links, 2, "{LINK} is not drawn as two links");
+    // Scrolled to the paragraph by the wheel, as a person would, until the link is drawn whole in
+    // the manual's view, wherever the layout puts its bottom edge.
     assert!(
-        into_view_of(&mut h, atlas_ui::Tab::Freebsd, "chflags(2)"),
+        into_view_of(&mut h, atlas_ui::Tab::Freebsd, LINK),
         "the link is never drawn whole"
     );
     h.run_steps(8);
     shot(&mut h, "manual");
 
-    h.query_all_by_label("chflags(2)")
-        .next()
+    let column = support::visible_of(&h, atlas_ui::Tab::Freebsd);
+    h.query_all_by_role_and_label(Role::Link, LINK)
+        .find(|n| column.contains_rect(n.rect()))
         .expect("drawn")
         .click();
     h.run_steps(2);
     assert_eq!(
         h.state().freebsd.page,
         PageId {
-            name: "chflags".into(),
+            name: "sceTinyErrnoWrapper".into(),
             section: "2".into()
         }
     );
@@ -337,10 +360,10 @@ fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
 
 #[test]
 fn control_a_click_on_prose_that_is_no_link_goes_nowhere() {
-    let mut h = unlink();
-    h.get_by_label_contains("remove directory entry").click();
+    let mut h = takes_path_page();
+    h.get_by_label_contains("reads the first byte").click();
     h.run_steps(2);
-    assert_eq!(h.state().freebsd.page.name, "unlink");
+    assert_eq!(h.state().freebsd.page.name, "sceTinyTakesPath");
 }
 
 #[derive(Default)]

@@ -1,4 +1,4 @@
-//! ATL-2.9 over atlas-fake's spike recording, by accessibility label: Code I read takes its
+//! ATL-2.9 over atlas-fake's recording of tiny.c, by accessibility label: Code I read takes its
 //! address from the line selected in the code view (the shared selection), and SEE ALSO and
 //! ready are edited from their step cards (ATL-55.4). Every check is paired with a control.
 
@@ -16,19 +16,33 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{fake, harness_sized, shot};
 
-fn rename() -> FunctionId {
-    FunctionId {
-        library: "libkernel".into(),
-        function: "52NcYU9+lEo".into(),
-    }
+/// tiny's sceTinyTakesPath: named, its FreeBSD page matched, its description to do.
+fn takes_path() -> FunctionId {
+    named("sceTinyTakesPath")
 }
 
-/// The steps beside the code view, sceKernelRename chosen.
+/// The function of tiny's recording named `name`.
+fn named(name: &str) -> FunctionId {
+    fake()
+        .recording()
+        .functions
+        .iter()
+        .find(|(_, n)| n == name)
+        .map(|(f, _)| f.clone())
+        .unwrap_or_else(|| panic!("tiny has no {name}"))
+}
+
+/// The steps beside the code view, sceTinyTakesPath chosen.
 fn harness() -> Harness<'static, AtlasUi> {
+    harness_on(takes_path())
+}
+
+/// The steps beside the code view, `f` chosen.
+fn harness_on(f: FunctionId) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(fake()));
     app.show_tab(Tab::Code);
     app.show_tab(Tab::Steps);
-    app.sel.function = Some(rename());
+    app.sel.function = Some(f);
     harness_sized(app, (1600.0, 2000.0))
 }
 
@@ -101,7 +115,7 @@ fn listed_line(h: &Harness<'_, AtlasUi>) -> (u64, String) {
     let app = h.state();
     let l = app
         .atlas
-        .listing(app.atlas.revision(), &rename())
+        .listing(app.atlas.revision(), &takes_path())
         .expect("the listing");
     l.lines
         .iter()
@@ -138,11 +152,13 @@ fn code_i_read_takes_the_address_of_the_line_selected_in_the_listing() {
 /// reading's card says so, its address left as it was.
 #[test]
 fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
+    // tiny's sceTinyErrnoWrapper: a reading already on it, and both kinds of line in its C.
+    let errno = named("sceTinyErrnoWrapper");
     let c = {
-        let h = harness();
+        let h = harness_on(errno.clone());
         let app = h.state();
         app.atlas
-            .function_c(app.atlas.revision(), &rename())
+            .function_c(app.atlas.revision(), &errno)
             .expect("the C")
     };
     // A token about something on a line of the kind asked, where its text is first drawn.
@@ -167,7 +183,7 @@ fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     };
     let (first, token) = pick(true);
     let first = first.expect("an address");
-    let mut h = harness();
+    let mut h = harness_on(errno.clone());
     doc_reading(&mut h);
     h.query_all_by_label(token.trim())
         .next()
@@ -181,7 +197,7 @@ fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     // The control: a declaration prints no instruction.
     let (none, token) = pick(false);
     assert_eq!(none, None);
-    let mut h = harness();
+    let mut h = harness_on(errno.clone());
     doc_reading(&mut h);
     let before = address(&h);
     h.query_all_by_label(token.trim())
@@ -201,9 +217,17 @@ fn see_also_is_added_and_removed_in_its_step() {
     click(&mut h, "step see also");
     let page = {
         let app = h.state();
+        let step = app
+            .atlas
+            .steps(app.atlas.revision(), &takes_path())
+            .expect("the steps")
+            .steps
+            .iter()
+            .position(|s| s.kind == "see_also")
+            .expect("a see also step");
         let at = atlas_api::StepAt {
-            function: rename(),
-            step: 7,
+            function: takes_path(),
+            step,
         };
         let fill = app
             .atlas
@@ -277,10 +301,8 @@ fn ready_is_a_judgement_marked_from_its_step() {
 #[test]
 fn a_page_pointed_at_asks_its_source_in_the_source_panel() {
     let mut app = AtlasUi::new(Box::new(fake()));
-    app.sel.function = Some(FunctionId {
-        library: "libSceRandom".into(),
-        function: "PI7jIZj4pcE".into(),
-    });
+    // tiny's sceTinyTakesMode: no FreeBSD page is matched to it, and a source is already on it.
+    app.sel.function = Some(named("sceTinyTakesMode"));
     app.show_tab(Tab::Freebsd);
     let mut h = harness_sized(app, (1600.0, 2000.0));
     h.run_steps(3);

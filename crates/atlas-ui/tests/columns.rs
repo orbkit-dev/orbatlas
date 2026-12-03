@@ -43,6 +43,22 @@ fn window() -> H {
     h
 }
 
+/// The text of the first local the selected function's C draws.
+fn first_local(h: &H) -> String {
+    let app = h.state();
+    let f = app.sel.function.clone().expect("a function");
+    let c = app
+        .atlas
+        .function_c(app.atlas.revision(), &f)
+        .expect("the C");
+    c.lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(|t| matches!(t.subject, Some(atlas_api::Subject::Local { .. })))
+        .map(|t| t.text.clone())
+        .expect("a local")
+}
+
 fn button(h: &mut H, label: &str) {
     h.query_all_by_role_and_label(Role::Button, label)
         .next()
@@ -148,20 +164,23 @@ fn the_queue_opens_by_itself_when_the_function_becomes_ready() {
 
 #[test]
 fn a_panel_that_edits_floats_over_the_columns() {
-    let mut h = support::harness();
-    // The spike's function is ready: its queue is open, the evidence not drawn.
+    // The queue opened, as its button opens it: the evidence not drawn.
+    let mut app = support::app();
+    app.show_tab(Tab::Functions);
+    let mut h = harness_of(app);
     assert!(h.state().queue.open);
+    let local = first_local(&h);
     let before = h.state().tab_rect(Tab::Steps).expect("the steps");
     assert!(h.state().panel_rect().is_none());
     assert!(support::floating(&h).is_none(), "control: no window yet");
-    support::right_click(&mut h, "iVar2");
+    support::right_click(&mut h, &local);
     button(&mut h, "Rename or retype…");
     h.run_steps(3);
     assert!(h.state().code.editing(), "no panel opened");
     // Owner, 2026-10-15: the panel floats in its window over the columns, which stay as they
     // were: the queue open, the steps where they were.
     assert!(
-        support::in_panel(&h, "Rename or retype iVar2"),
+        support::in_panel(&h, &format!("Rename or retype {local}")),
         "the panel's title is not in the floating window"
     );
     assert!(h.state().queue.open, "the queue folded for the panel");
@@ -191,7 +210,8 @@ fn a_panel_that_edits_floats_over_the_columns() {
 #[test]
 fn the_floating_window_s_close_closes_the_panel() {
     let mut h = support::harness();
-    support::right_click(&mut h, "iVar2");
+    let local = first_local(&h);
+    support::right_click(&mut h, &local);
     button(&mut h, "Rename or retype…");
     h.run_steps(3);
     assert!(h.state().code.editing(), "control: the panel is open");
