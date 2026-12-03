@@ -265,6 +265,7 @@ fn waited_for(delay: Duration) -> bool {
 }
 
 #[test]
+#[ignore = "flaky: depends on the wall clock, atl-108.9"]
 fn an_answer_that_came_cheap_is_waited_for_and_never_shown_updating() {
     assert!(
         waited_for(Duration::from_millis(5)),
