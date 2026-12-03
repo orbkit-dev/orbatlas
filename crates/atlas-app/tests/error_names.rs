@@ -678,11 +678,11 @@ fn schema_diagnostic_accepts_reading_provenance() {
         text.lines()
             .find(|l| l.starts_with("| `missing-source` | a name"))
             .unwrap()
-            .contains("neither a complete `sony-name` nor a complete `reading` source")
+            .contains("no complete `sony-name`, `reading` or `model-reading` source")
     };
     assert!(diagnostic(doc));
     assert!(!diagnostic(&doc.replace(
-        "neither a complete `sony-name` nor a complete `reading` source",
+        "no complete `sony-name`, `reading` or `model-reading` source",
         "no `sony-name` source"
     )));
 }

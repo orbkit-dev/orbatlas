@@ -1458,8 +1458,13 @@ impl FunctionView {
         // decision-25: Sony's name of each error code it returns or lists, taken one by one.
         for p in error_ways(s, fill) {
             let (title, text, button, enabled) = crate::words::error_name_way(p);
-            card.ways
-                .push((title, Some(SourceKind::Measured), text, button, enabled));
+            let kind = match &p.edit {
+                Edit::ErrorName { source, .. } => {
+                    Some(crate::components::source::source_kind_of(source))
+                }
+                _ => None,
+            };
+            card.ways.push((title, kind, text, button, enabled));
         }
         // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
         if s.state == StepState::Waiting {
@@ -2547,6 +2552,90 @@ pub fn in_header_text(h: &InHeader) -> String {
 mod tests {
     use super::*;
     use atlas_fake::Fake;
+
+    /// Reused names keep their source badge on both cards. Controls: Sony's name is
+    /// measured, and a person's reading says "you".
+    #[test]
+    fn error_name_cards_badge_the_proposals_source() {
+        let atlas = Fake::tiny();
+        let (at, fill) = atlas
+            .recording()
+            .function_views
+            .fill_ins
+            .iter()
+            .find_map(|(at, fill)| {
+                fill.as_ref()
+                    .ok()
+                    .filter(|f| !f.error_names.is_empty())
+                    .map(|f| (at, f))
+            })
+            .expect("an error-name proposal");
+        let steps = atlas.steps(atlas.revision(), &at.function).unwrap();
+        let sony = match &fill.error_names[0].edit {
+            Edit::ErrorName { source, .. } => source.clone(),
+            _ => panic!("an error-name edit"),
+        };
+        for (source, badge, words) in [
+            (
+                atlas_api::Source::ModelReading {
+                    model: "example/model".into(),
+                    image: "synthetic.sprx".into(),
+                    at: "0x10".into(),
+                    insn: "mov eax, 1".into(),
+                },
+                SourceKind::Model,
+                "model",
+            ),
+            (
+                atlas_api::Source::Reading {
+                    corpus: None,
+                    image: "synthetic.sprx".into(),
+                    at: "0x10".into(),
+                },
+                SourceKind::You,
+                "you",
+            ),
+            (sony, SourceKind::Measured, "measured"),
+        ] {
+            let mut fill = fill.clone();
+            fill.error_names.truncate(1);
+            let Edit::ErrorName {
+                source: proposal_source,
+                ..
+            } = &mut fill.error_names[0].edit
+            else {
+                panic!("an error-name edit");
+            };
+            *proposal_source = source;
+            let title = crate::words::error_name_way(&fill.error_names[0]).0;
+            for kind in ["returns", "errors"] {
+                let (i, step) = steps
+                    .steps
+                    .iter()
+                    .enumerate()
+                    .find(|(_, s)| s.kind == kind)
+                    .expect("both steps exist");
+                let card = FunctionView::default().card(
+                    &steps,
+                    i,
+                    step,
+                    &fill,
+                    &Ok(None),
+                    None,
+                    None,
+                    &[],
+                    None,
+                );
+                let way = card
+                    .ways
+                    .iter()
+                    .find(|w| w.0 == title)
+                    .expect("the proposal's card");
+                assert_eq!(way.1, Some(badge), "{kind}: {}", way.2);
+                assert_eq!(way.1.unwrap().words(), words);
+            }
+        }
+    }
 
     /// ATL-59.9: the StepCard sends its whole answer once. Control: removing the second
     /// recorded answer leaves the first field unchanged and keeps the refusal in this card.

@@ -214516,6 +214516,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -214681,6 +214693,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -214880,6 +214904,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -215019,6 +215055,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -215155,6 +215203,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -215316,6 +215376,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -215452,6 +215524,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -215594,6 +215678,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -215730,6 +215826,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -215872,6 +215980,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -216008,6 +216128,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -216150,6 +216282,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -216286,6 +216430,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -216428,6 +216584,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -216567,6 +216735,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -216703,6 +216883,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -216884,6 +217076,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -217020,6 +217224,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -217182,6 +217398,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -217340,6 +217568,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -217476,6 +217716,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -217618,6 +217870,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -217757,6 +218021,18 @@
                 }
               },
               {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
+                }
+              },
+              {
                 "kind": "call-site",
                 "label": "A call site",
                 "says": "a caller serve lists",
@@ -217893,6 +218169,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -218187,6 +218475,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -218499,6 +218799,18 @@
                   "picked": 0,
                   "typed": null,
                   "none": null
+                }
+              },
+              {
+                "kind": "model-reading",
+                "label": "A model's reading",
+                "says": "an instruction read by a named model",
+                "level": {
+                  "label": "model",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "A model records its source with its choice; reuse one already given."
                 }
               },
               {
@@ -311567,6 +311879,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "1ZoQ5gVVHjk"
+            }
+          },
+          "pick": {
             "at": "0x6ee",
             "image": "libSceTiny.sprx",
             "kind": "call-site"
@@ -311692,6 +312030,32 @@
             "refused": {
               "field": "at",
               "message": "pick the address"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            }
+          },
+          "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
             }
           }
         }
@@ -311845,6 +312209,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "pl1SObUN+Jg"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -311981,6 +312371,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "VBbg0Nvry6I"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -312103,6 +312519,32 @@
             "refused": {
               "field": "at",
               "message": "pick the address"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            }
+          },
+          "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
             }
           }
         }
@@ -312256,6 +312698,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "-rgrC7sMLYM"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -312392,6 +312860,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "PrU+N+Xx37k"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -312528,6 +313022,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "0s75ZeJXMU0"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -312664,6 +313184,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "efz4QBEyqHc"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -312800,6 +313346,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "QL1emo7cbhc"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -312936,6 +313508,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -313072,6 +313670,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "usD2xTR+XWw"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -313208,6 +313832,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "a3MmBF4kTMI"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -313344,6 +313994,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Fy0Ob1yWhY8"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -313480,6 +314156,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "InSuHaB0TEk"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -313602,6 +314304,32 @@
             "refused": {
               "field": "at",
               "message": "pick the address"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "8IQEsfSk1oo"
+            }
+          },
+          "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
             }
           }
         }
@@ -313755,6 +314483,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "QHb0dComj3M"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -313877,6 +314631,32 @@
             "refused": {
               "field": "at",
               "message": "pick the address"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "kAasipRXjIc"
+            }
+          },
+          "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
             }
           }
         }
@@ -314030,6 +314810,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "y8KQ-PJxzxI"
+            }
+          },
+          "pick": {
             "at": "0x66e",
             "image": "libSceTiny.sprx",
             "kind": "call-site"
@@ -314169,6 +314975,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -314305,6 +315137,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "ojRZtAEqu7w"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -314441,6 +315299,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "B93woHfYt+A"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -314577,6 +315461,32 @@
             }
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fRXxGGDh09A"
+            }
+          },
+          "pick": {
             "kind": "call-site"
           },
           "also": []
@@ -314699,6 +315609,32 @@
             "refused": {
               "field": "at",
               "message": "pick the address"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "own_value",
+            "function": {
+              "library": "libSceTiny",
+              "function": "uMei1W9uyNo"
+            }
+          },
+          "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
             }
           }
         }
@@ -314876,6 +315812,30 @@
             "set": "clockid"
           },
           "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "constant_value",
+            "library": "libSceTiny",
+            "set": "clockid"
+          },
+          "pick": {
             "at": "0x10",
             "image": "libSceTiny.sprx",
             "kind": "call-site"
@@ -315023,6 +315983,30 @@
             "refused": {
               "field": "at",
               "message": "pick the address"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "binding",
+            "library": "libSceTiny",
+            "set": "clockid"
+          },
+          "pick": {
+            "kind": "model-reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "model",
+              "message": "pick model"
             }
           }
         }

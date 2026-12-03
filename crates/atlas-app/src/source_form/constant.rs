@@ -11,7 +11,13 @@ pub const CONSTANT_PARTS: &[&str] = &["value", "binding"];
 /// The kinds a constant set's value or binding may cite: every clean kind but a measurement, which
 /// names nothing (`constant_sets::check`); an argument's path and Sony's string ask what this
 /// screen does not know, so they are left to the function view.
-pub(crate) const CONSTANT_KINDS: &[&str] = &["freebsd", "reading", "call-site", "console-run"];
+pub(crate) const CONSTANT_KINDS: &[&str] = &[
+    "freebsd",
+    "reading",
+    "model-reading",
+    "call-site",
+    "console-run",
+];
 
 impl Session {
     /// The form asking the source of `part` (`value` or `binding`) of the constant set `set`: the
@@ -42,6 +48,9 @@ impl Session {
                 level: match *kind {
                     "freebsd" => constant_freebsd_level(self.tools(), entry),
                     "reading" => self.image_level(),
+                    "model-reading" => Level::of("model", Vec::new()).none(
+                        "A model records its source with its choice; reuse one already given.",
+                    ),
                     "call-site" => callers_level(&Ok(self.constant_sites(set))),
                     _ => self.all_runs_level(),
                 },

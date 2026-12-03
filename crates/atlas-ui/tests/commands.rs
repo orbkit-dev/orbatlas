@@ -14,14 +14,13 @@ use egui_kittest::Harness;
 use support::{harness, has, right_click, shot};
 
 /// A local of the recording with a recorded answer to Customize variable: the first drawn with
-/// `pick(answer)`, its token's text and the edit recorded.
+/// `pick(answer)` and the source its form offers, its token's text and the edit recorded.
 fn recorded_local(
-    h: &Harness<'_, AtlasUi>,
+    app: &AtlasUi,
     pick: impl Fn(&Result<String, Refusal>) -> bool,
     rename_only: bool,
 ) -> (String, CustomizeLocal, Result<String, Refusal>) {
     let fake = support::fake();
-    let app = h.state();
     let rev = app.atlas.revision();
     let f = app.sel.function.clone().expect("a function is selected");
     let c = app.atlas.function_c(rev, &f).expect("the C is recorded");
@@ -40,13 +39,57 @@ fn recorded_local(
                     .customize_form(rev, &e.local)
                     .expect("a local's form");
                 let unchanged = form.ty == e.ty && form.array == e.array;
-                if rename_only == unchanged {
+                if rename_only == unchanged && e.source == form.source.pick {
                     return (t.text.clone(), e.clone(), answer.clone());
                 }
             }
         }
     }
     panic!("the recording answers no Customize variable of a local drawn as asked")
+}
+
+/// A model's successful rename is not the rename a person submits with the offered source.
+/// This selection check runs without a GPU; the harness tests below exercise the dialog.
+#[test]
+fn recorded_local_matches_the_forms_source_with_model_commands_present() {
+    let mut app = support::app();
+    let (_, edit, answer) = recorded_local(&app, Result::is_ok, true);
+    let form = app
+        .atlas
+        .customize_form(app.atlas.revision(), &edit.local)
+        .unwrap();
+    assert_eq!(edit.source, form.source.pick);
+
+    // Control: the same local also has a successful command with model provenance.
+    let fake = support::fake();
+    let model = fake
+        .recording()
+        .commands
+        .iter()
+        .find_map(|(e, a)| match e {
+            Edit::Local(e)
+                if e.local == edit.local
+                    && a.is_ok()
+                    && matches!(e.source, atlas_api::Source::ModelReading { .. }) =>
+            {
+                Some(e)
+            }
+            _ => None,
+        })
+        .expect("a successful model-sourced rename of the same local");
+    assert_ne!(edit.source, model.source);
+    let mut with_offered_source = model.clone();
+    with_offered_source.source = form.source.pick;
+    assert!(fake.answer(&Edit::Local(with_offered_source)).is_none());
+
+    let applied = app
+        .atlas
+        .command(Command {
+            against: app.atlas.revision(),
+            edit: Edit::Local(edit),
+        })
+        .expect("the selected rename is recorded with the source the form submits");
+    assert_eq!(applied.message, answer.unwrap());
 }
 
 /// Customize variable opened on the first token drawn as `local`.
@@ -76,7 +119,7 @@ fn apply(h: &mut Harness<'_, AtlasUi>) {
 #[test]
 fn apply_in_customize_variable_writes_and_closes() {
     let mut h = harness();
-    let (local, edit, answer) = recorded_local(&h, Result::is_ok, true);
+    let (local, edit, answer) = recorded_local(h.state(), Result::is_ok, true);
     let before = h.state().atlas.revision();
     open_customize(&mut h, &local);
     type_name(&mut h, &edit.name);
@@ -100,7 +143,7 @@ fn apply_in_customize_variable_writes_and_closes() {
 fn control_a_refused_apply_stays_open_with_the_refusal_under_its_field() {
     let mut h = harness();
     let (local, edit, answer) = recorded_local(
-        &h,
+        h.state(),
         |a| matches!(a, Err(Refusal::Refused { field: Some(f), .. }) if f == "name"),
         true,
     );
@@ -132,7 +175,7 @@ fn control_a_refused_apply_stays_open_with_the_refusal_under_its_field() {
 #[test]
 fn an_apply_against_a_revision_gone_is_stale_and_the_form_is_read_again() {
     let mut h = harness();
-    let (local, edit, _) = recorded_local(&h, Result::is_ok, true);
+    let (local, edit, _) = recorded_local(h.state(), Result::is_ok, true);
     open_customize(&mut h, &local);
     type_name(&mut h, &edit.name);
     // Another edit lands while the dialog is open: the arity, as recorded.
@@ -173,7 +216,7 @@ fn an_apply_against_a_revision_gone_is_stale_and_the_form_is_read_again() {
 #[test]
 fn control_escape_in_customize_variable_writes_nothing() {
     let mut h = harness();
-    let (local, edit, _) = recorded_local(&h, Result::is_ok, true);
+    let (local, edit, _) = recorded_local(h.state(), Result::is_ok, true);
     let before = h.state().atlas.revision();
     open_customize(&mut h, &local);
     type_name(&mut h, &edit.name);
@@ -200,7 +243,7 @@ fn an_applied_rename_names_every_token_of_the_local_and_no_other() {
     let mut app = support::app();
     app.sel.function = Some(function.clone());
     let mut h = support::harness_of(app);
-    let (local, edit, _) = recorded_local(&h, Result::is_ok, true);
+    let (local, edit, _) = recorded_local(h.state(), Result::is_ok, true);
     let before = h
         .state()
         .atlas
