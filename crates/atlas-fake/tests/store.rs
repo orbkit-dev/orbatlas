@@ -1,10 +1,16 @@
 //! ATL-1's recording held to the trait: every query the front end makes of it has an answer. It
-//! lives under ~/.cache/orbatlas-spike (it holds Sony's code), and a missing one fails, never skips.
+//! is made from the owner's store by `cargo xtask record-spike` and lives under
+//! ~/.cache/orbatlas-spike (it holds Sony's code as decompiled C), so it never goes to CI
+//! (atl-108.8).
+//!
+//! ⚠ Ignored by `cargo test`: it reads what the store made. `cargo xtask store-tests` runs it; a
+//! missing recording fails, never skips. Its control reads nothing and runs everywhere.
 
 use atlas_api::{Atlas, PageId};
 use atlas_fake::Fake;
 
 #[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
 fn the_spike_recording_answers_every_query_of_its_function() {
     let fake = Fake::load_spike().unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(fake.gaps(), Vec::<String>::new());

@@ -1,11 +1,14 @@
 //! `cargo xtask store-tests`: the tests that read the owner's store (`$ORBATLAS_STORE`, required),
-//! each a crate's `tests/store.rs`, ignored by `cargo test` and run here with `--ignored`.
+//! or what is made from it and never leaves the owner's machine (atlas-fake's: ATL-1's spike
+//! recording, atl-108.8), each a crate's `tests/store.rs`, ignored by `cargo test` and run here
+//! with `--ignored`.
 
 use std::process::Command;
 
 /// The crates whose tests/store.rs read the store, in the order they are run (a test holds it to
 /// the workspace).
 pub const STORE_TESTS: &[&str] = &[
+    "atlas-fake",
     "atlas-image",
     "atlas-external",
     "atlas-measure",
