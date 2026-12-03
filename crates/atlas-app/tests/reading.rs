@@ -1,0 +1,330 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Evidence addresses and quoted instructions over the testkit's own module. Every refusal
+//! has the same reading with its broken part repaired as its control.
+
+use atlas_app::{
+    code::Code,
+    reading,
+    workbench::{Target, Workbench},
+    NamesPath, Session,
+};
+use atlas_decomp::listing;
+use atlas_image::image::Image;
+use atlas_shared::nid;
+use serde_json::{json, Value};
+
+struct Fixture {
+    root: std::path::PathBuf,
+    measured: Value,
+    image: Image,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let root = std::env::temp_dir().join(format!("atlas-evidence-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = atlas_testkit::sce::build(
+            &root.join("build"),
+            &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        )
+        .unwrap();
+        let raw = std::fs::read(path).unwrap();
+        let image = Image::read(raw.clone()).unwrap();
+        let functions: serde_json::Map<String, Value> = image
+            .exports()
+            .iter()
+            .flat_map(|(at, nids)| {
+                nids.iter()
+                    .map(move |nid| (nid.clone(), json!({"address": format!("{at:#x}")})))
+            })
+            .collect();
+        let measured = json!({"library": "libSceTiny", "image": {"name": "libSceTiny.sprx", "source_path": "/libSceTiny.sprx", "platform": "ps4", "firmware": "test", "sha256": atlas_shared::sha256(&raw)}, "functions": functions});
+        let store = root.join("ps4/firmware/test");
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::write(store.join("libSceTiny.sprx"), raw).unwrap();
+        Self {
+            root,
+            measured,
+            image,
+        }
+    }
+
+    fn workbench(&self) -> Workbench {
+        let path = NamesPath::new(self.root.join("names/libSceTiny.yaml")).unwrap();
+        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion"].map(|name| json!({"function": name})))});
+        let text = atlas_choices::names::write(names.as_object().unwrap(), "");
+        let session = Session::from_parts(path, self.measured.clone(), Some(&text)).unwrap();
+        Workbench::new(session).with_code(Code::open(&self.root, &self.measured))
+    }
+
+    fn lines(&self, name: &str) -> Vec<listing::Line> {
+        listing::list_export(&self.image, &nid(name), &Default::default()).unwrap()
+    }
+
+    fn source(&self, name: &str, model: bool) -> Value {
+        let lines = self.lines(name);
+        let line = lines.iter().find(|l| l.address.is_some()).unwrap();
+        let mut source = json!({"kind": "reading", "image": "libSceTiny.sprx", "at": format!("{:#x}", line.address.unwrap())});
+        if model {
+            source["kind"] = json!("model-reading");
+            source["model"] = json!("example/model");
+            source["insn"] = json!(reading::instruction(line));
+        }
+        source
+    }
+
+    fn check(&self, function: &str, source: &Value, accepted: bool, field: &str) {
+        let mut wb = self.workbench();
+        let checked = wb
+            .check_source(&nid(function), "doc", &[], source.as_object().unwrap())
+            .unwrap();
+        assert_eq!(checked.refused.is_none(), accepted, "{source}: {checked:?}");
+        if !accepted {
+            assert_eq!(checked.refused.unwrap().field.as_deref(), Some(field));
+        }
+        let address = self.image.export_address(&nid(function)).unwrap();
+        let local = Target::LocalSource {
+            function: address,
+            storage: atlas_choices::annotations::Storage::Stack { offset: -8 },
+            part: atlas_app::Part::Name,
+        };
+        let checked = wb.check_annotation_source(
+            &atlas_app::workbench::Shown::Export(nid("fnNoArgs")),
+            &local,
+            source.as_object().unwrap(),
+        );
+        assert_eq!(checked.refused.is_none(), accepted, "local: {checked:?}");
+        let before = wb.session.names().clone();
+        let result = wb.sourced(
+            &nid(function),
+            Target::Doc { param: None },
+            "A synthetic description.",
+            source.as_object().unwrap(),
+            &[],
+        );
+        assert_eq!(result.is_ok(), accepted, "{source}: {result:?}");
+        if !accepted {
+            assert_eq!(wb.session.names(), &before);
+        }
+        let mut source = source.clone();
+        source["for"] = json!(["doc", "returns"]);
+        let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": [{"function": function, "doc": "A synthetic description.", "returns": "int32_t", "sources": [source]}]});
+        let (faults, pending) = reading::faults(
+            doc.as_object().unwrap(),
+            &[&self.measured],
+            Some(&self.root),
+        );
+        assert!(pending.is_empty(), "{pending:?}");
+        assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+        let names = self.root.join("check.yaml");
+        let measured = self.root.join("measured.json");
+        std::fs::write(
+            &names,
+            atlas_choices::names::write(doc.as_object().unwrap(), ""),
+        )
+        .unwrap();
+        std::fs::write(&measured, self.measured.to_string()).unwrap();
+        let check = atlas_app::commands::check::Check {
+            positional: vec![names.display().to_string(), measured.display().to_string()],
+            no_corpora: true,
+            no_hardware: true,
+            store: Some(self.root.clone()),
+            ..Default::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = atlas_app::commands::check::check(
+            &check,
+            &atlas_app::settings::Settings::located().unwrap(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        assert_eq!(
+            status == 0,
+            accepted,
+            "{}\n{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err)
+        );
+    }
+}
+
+#[test]
+fn person_and_model_readings_require_instruction_starts() {
+    let f = Fixture::new();
+    for model in [false, true] {
+        let good = f.source("sceTinyTakesPath", model);
+        f.check("sceTinyTakesPath", &good, true, "");
+        let lines = f.lines("sceTinyTakesPath");
+        let addresses: Vec<_> = lines.iter().filter_map(|l| l.address).collect();
+        let pair = addresses.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+        let mut broken = good.clone();
+        broken["at"] = json!(format!("{:#x}", pair[0] + 1));
+        f.check("sceTinyTakesPath", &broken, false, "at");
+        // Control: repair that address and its quote using the listing's instruction.
+        broken["at"] = json!(format!("{:#x}", pair[0]));
+        if model {
+            broken["insn"] = json!(reading::instruction(
+                lines.iter().find(|l| l.address == Some(pair[0])).unwrap()
+            ));
+        }
+        f.check("sceTinyTakesPath", &broken, true, "");
+        broken["at"] = json!("0xffffffffffffffff");
+        f.check("sceTinyTakesPath", &broken, false, "at");
+        f.check("sceTinyTakesPath", &good, true, "");
+    }
+}
+
+#[test]
+fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transitive_ones() {
+    let f = Fixture::new();
+    for name in ["sceTinySdkViaCallee", "sceTinySdkGatedCallee"] {
+        f.check("sceTinySdkViaCallee", &f.source(name, true), true, "");
+    }
+    for name in ["sceTinyTakesPath", "sceKernelGetCompiledSdkVersion"] {
+        f.check("sceTinySdkViaCallee", &f.source(name, true), false, "at");
+        // Same address and instruction, now describing the function containing it.
+        f.check(name, &f.source(name, true), true, "");
+        f.check("sceTinySdkViaCallee", &f.source(name, false), true, "");
+    }
+}
+
+#[test]
+fn model_instruction_is_exactly_the_listing_mnemonic_and_operands() {
+    let f = Fixture::new();
+    let mut source = f.source("sceTinyTakesPath", true);
+    // Pick an instruction with operands, so both operand and whitespace controls matter.
+    let lines = f.lines("sceTinyTakesPath");
+    let line = lines
+        .iter()
+        .find(|l| l.address.is_some() && reading::instruction(l).contains(','))
+        .unwrap();
+    source["at"] = json!(format!("{:#x}", line.address.unwrap()));
+    source["insn"] = json!(reading::instruction(line));
+    f.check("sceTinyTakesPath", &source, true, "");
+    let printed = source["insn"].as_str().unwrap().to_string();
+    let registers = line.of(listing::SpanKind::Register);
+    let operand = registers.first().expect("an operand register");
+    assert_ne!(*operand, "r15");
+    for changed in [
+        printed.to_uppercase(),
+        printed.replace(", ", ","),
+        format!("{printed} "),
+        "nop".into(),
+        printed.replacen(operand, "r15", 1),
+    ] {
+        assert_ne!(changed, printed);
+        let mut broken = source.clone();
+        broken["insn"] = json!(changed);
+        f.check("sceTinyTakesPath", &broken, false, "insn");
+        f.check("sceTinyTakesPath", &source, true, "");
+    }
+}
+
+#[test]
+fn corpus_readings_share_the_instruction_start_rule() {
+    let f = Fixture::new();
+    let dir = f.root.join("ps4/callers/invented-corpus");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        f.root.join("ps4/firmware/test/libSceTiny.sprx"),
+        dir.join("eboot.bin"),
+    )
+    .unwrap();
+    let good = f.source("sceTinyTakesPath", false);
+    let addresses: Vec<_> = f
+        .lines("sceTinyTakesPath")
+        .iter()
+        .filter_map(|l| l.address)
+        .collect();
+    let pair = addresses.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    let check = |address: u64, accepted: bool| {
+        let mut source = good.clone();
+        source["corpus"] = json!("invented-corpus");
+        source["image"] = json!("eboot.bin");
+        source["at"] = json!(format!("{address:#x}"));
+        let doc = json!({"functions": [{"function": "sceTinyTakesPath", "sources": [source]}]});
+        let (faults, pending) = atlas_app::commands::check::corpus_faults(
+            doc.as_object().unwrap(),
+            Some(&f.root),
+            "ps4",
+        );
+        assert!(pending.is_empty(), "{pending:?}");
+        assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+    };
+    check(pair[0] + 1, false);
+    check(pair[0], true);
+    check(u64::MAX, false);
+    check(pair[0], true);
+}
+
+#[test]
+fn a_model_reading_needs_the_described_functions_address() {
+    let mut f = Fixture::new();
+    let name = "sceTinyTakesPath";
+    let mut source = f.source(name, true);
+    source["for"] = json!(["doc"]);
+    let address = f.measured["functions"][nid(name)]["address"].take();
+    let checked = f
+        .workbench()
+        .check_source(&nid(name), "doc", &[], source.as_object().unwrap())
+        .unwrap();
+    assert_eq!(checked.refused.unwrap().field.as_deref(), Some("at"));
+    let doc = json!({"functions": [{"function": name, "sources": [source.clone()]}]});
+    let (faults, pending) =
+        reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+    assert!(pending.is_empty());
+    assert!(faults.iter().any(|f| f.code == "reading-outside-function"));
+    // Control: keep the exact image, address and quotation, and restore the function's location.
+    f.measured["functions"][nid(name)]["address"] = address;
+    f.check(name, &source, true, "");
+}
+
+#[test]
+fn a_models_quote_uses_the_annotations_callee_label_without_normalizing_it() {
+    let f = Fixture::new();
+    let name = "sceTinyErrnoWrapper";
+    let lines = f.lines(name);
+    let (at, target) = lines
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some((line.address.unwrap(), address)),
+            _ => None,
+        })
+        .expect("a call to an internal function");
+    let naming = listing::Naming {
+        image: atlas_image::image::Naming {
+            labels: [(target, "leaf".to_string())].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let named = listing::list_export(&f.image, &nid(name), &naming).unwrap();
+    let line = named.iter().find(|line| line.address == Some(at)).unwrap();
+    let mut doc = atlas_choices::annotations::empty(
+        "libSceTiny",
+        "/libSceTiny.sprx",
+        f.measured["image"]["sha256"].as_str().unwrap(),
+    );
+    doc.insert(
+        "functions".into(),
+        json!([{"address": format!("{target:#x}"), "name": "leaf"}]),
+    );
+    doc.insert("locals".into(), json!([{"function": format!("{:#x}", f.image.export_address(&nid(name)).unwrap()), "stack": "-0x8", "name": "slot", "sources": [{"for": ["name"], "kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx", "at": format!("{at:#x}"), "insn": reading::instruction(line)}]}]));
+    let (faults, pending) = reading::faults(&doc, &[&f.measured], Some(&f.root));
+    assert!(pending.is_empty(), "{pending:?}");
+    assert!(faults.is_empty(), "{faults:?}");
+    // Control: keep the exact quote, and take away the label the listing printed.
+    doc["functions"][0]["name"] = json!("renamed");
+    let (faults, pending) = reading::faults(&doc, &[&f.measured], Some(&f.root));
+    assert!(pending.is_empty(), "{pending:?}");
+    assert!(
+        faults
+            .iter()
+            .any(|f| f.code == "reading-instruction-mismatch"),
+        "{faults:?}"
+    );
+}

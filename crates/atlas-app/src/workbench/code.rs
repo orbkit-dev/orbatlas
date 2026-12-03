@@ -364,7 +364,8 @@ impl Workbench {
             .map(str::trim)
             .filter(|t| !t.is_empty());
         let (nid, library) = object;
-        let (source, _) = self.held_source_of("name", &[], pick, &self.quote_address(shown))?;
+        let (source, _) =
+            self.held_source_of(Some(shown), "name", &[], pick, &self.quote_address(shown))?;
         if structure.is_some() {
             if library.is_some() || name.trim().is_empty() {
                 return Err(FieldRefusal::on("type", "name an exported object first"));
@@ -414,8 +415,13 @@ impl Workbench {
                 "a library nothing measures is read-only: its annotations/ is not this session's",
             ));
         }
-        let (source, _) =
-            self.held_source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
+        let (source, _) = self.held_source_of(
+            Some(shown),
+            "name",
+            &["type".into()],
+            pick,
+            &self.quote_address(shown),
+        )?;
         let stands = self
             .session
             .set_global_instance(at, structure, name, count)
@@ -480,7 +486,8 @@ impl Workbench {
         let pointer = structure.map(|s| format!("struct {} *", s.name.trim()));
         let ty = pointer.as_deref().or(ty);
         let also: Vec<String> = ty.map(|_| vec!["type".to_string()]).unwrap_or_default();
-        let (source, _) = self.held_source_of("name", &also, pick, &self.quote_address(shown))?;
+        let (source, _) =
+            self.held_source_of(Some(shown), "name", &also, pick, &self.quote_address(shown))?;
         let fields = self.make_pointer_structure(at, structure, &source)?;
         self.session
             .set_global_scalar(at, size, name, ty)

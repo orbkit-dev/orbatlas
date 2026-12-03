@@ -1,0 +1,364 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Evidence held to the image by the listing's decoder and formatter. The workbench and
+//! `check` share this rule, including readings in caller corpora.
+
+use std::collections::BTreeSet;
+
+use atlas_decomp::listing::{self, Line, Naming};
+use atlas_image::{callsites, image::Image};
+use serde_json::Value;
+
+use crate::corpus_source::Verdict;
+
+/// No function for a set or global; an error when a described function cannot be located.
+pub(crate) type Subject = Result<Option<u64>, String>;
+
+pub(crate) struct Evidence {
+    functions: Vec<(u64, u64)>,
+    calls: Vec<callsites::Direct>,
+}
+
+impl Evidence {
+    pub(crate) fn read(elf: &[u8], image: &Image) -> Result<Self, String> {
+        let parsed = callsites::Image::parse(elf)?;
+        let functions = parsed.functions();
+        let starts = functions
+            .iter()
+            .map(|f| f.0)
+            .chain(image.exports().keys().copied())
+            .collect();
+        let (_, calls) = parsed.sites_and_direct(&BTreeSet::new(), &starts);
+        Ok(Self { functions, calls })
+    }
+
+    fn lines(
+        &self,
+        image: &Image,
+        naming: &Naming,
+        address: u64,
+    ) -> Result<Option<(u64, Vec<Line>)>, String> {
+        if let Some(&(start, end)) = self
+            .functions
+            .iter()
+            .rev()
+            .find(|&&(s, e)| s <= address && address < e)
+        {
+            return listing::list_range(image, start, end, naming)
+                .map(|lines| Some((start, lines)));
+        }
+        // Images without unwind bounds still have the listing of each export. Decode from
+        // its established start, never from the address supplied by the reading.
+        for (&start, nids) in image.exports().range(..=address).rev() {
+            let lines = listing::list_export(image, &nids[0], naming)?;
+            if lines.iter().any(|l| l.address == Some(address)) {
+                return Ok(Some((start, lines)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn verify(
+        &self,
+        image: &Image,
+        naming: &Naming,
+        source: &Value,
+        described: Subject,
+    ) -> Verdict {
+        let Some(address) = source["at"].as_str().and_then(at) else {
+            // The source form and the schema own malformed addresses.
+            return Verdict::Holds;
+        };
+        if !image
+            .module()
+            .segment_at(address)
+            .is_ok_and(|s| s.executable)
+        {
+            return refused(
+                "address-not-instruction",
+                "at",
+                format!("{address:#x} lies outside executable code"),
+            );
+        }
+        let found = match self.lines(image, naming, address) {
+            Ok(found) => found,
+            Err(why) => return refused("address-not-instruction", "at", why),
+        };
+        let Some((start, lines)) = found else {
+            return refused(
+                "address-not-instruction",
+                "at",
+                format!("{address:#x} starts no instruction in the image's listing"),
+            );
+        };
+        let Some(line) = lines.iter().find(|l| l.address == Some(address)) else {
+            return refused(
+                "address-not-instruction",
+                "at",
+                format!("{address:#x} starts no instruction in the image's listing"),
+            );
+        };
+        if source["kind"] == "model-reading" {
+            let described = match described {
+                Ok(address) => address,
+                Err(why) => return refused("reading-outside-function", "at", why),
+            };
+            if let Some(own) = described {
+                let own_lines = self
+                    .lines(image, naming, own)
+                    .ok()
+                    .flatten()
+                    .map(|(_, l)| l)
+                    .unwrap_or_default();
+                let starts: BTreeSet<_> = self
+                    .functions
+                    .iter()
+                    .map(|f| f.0)
+                    .chain(image.exports().keys().copied())
+                    .collect();
+                let direct = self.calls.iter().any(|c| {
+                    let caller = c
+                        .function
+                        .map(|f| f.0)
+                        .or_else(|| starts.range(..=c.at).next_back().copied());
+                    c.class != callsites::Class::Ref
+                        && c.target == start
+                        && caller == Some(own)
+                        && own_lines.iter().any(|line| line.address == Some(c.at))
+                });
+                if start != own && !direct {
+                    return refused(
+                        "reading-outside-function",
+                        "at",
+                        format!("{address:#x} is outside function {own:#x} and its direct callees"),
+                    );
+                }
+            }
+            let printed = instruction(line);
+            if source["insn"].as_str() != Some(&printed) {
+                return refused(
+                    "reading-instruction-mismatch",
+                    "insn",
+                    format!("{address:#x}: the listing prints {printed:?}"),
+                );
+            }
+        }
+        Verdict::Holds
+    }
+}
+
+fn refused(code: &'static str, field: &'static str, why: String) -> Verdict {
+    Verdict::Refused { code, field, why }
+}
+
+pub(crate) fn at(text: &str) -> Option<u64> {
+    u64::from_str_radix(text.strip_prefix("0x")?, 16).ok()
+}
+
+/// Exactly the formatter's mnemonic and operands, excluding only the address prefix and notes.
+pub fn instruction(line: &Line) -> String {
+    line.spans[usize::from(line.address.is_some())..line.note_at.unwrap_or(line.spans.len())]
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect()
+}
+
+/// One source in names/ or annotations/, with its enclosing function where there is one.
+pub(crate) struct Cited<'a> {
+    pub place: String,
+    pub function: Option<String>,
+    pub source: &'a Value,
+}
+
+pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
+    fn walk<'a>(value: &'a Value, place: &str, function: Option<&str>, out: &mut Vec<Cited<'a>>) {
+        match value {
+            Value::Object(map) => {
+                let function = map.get("function").and_then(Value::as_str).or(function);
+                for (key, value) in map {
+                    if key == "sources" {
+                        for (i, source) in value.as_array().into_iter().flatten().enumerate() {
+                            out.push(Cited {
+                                place: format!("{place}.sources[{i}]"),
+                                function: function.map(str::to_string),
+                                source,
+                            });
+                        }
+                    } else {
+                        walk(value, &format!("{place}.{key}"), function, out);
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for (i, value) in values.iter().enumerate() {
+                    let function = value["function"].as_str().or(function);
+                    let identity = function.or_else(|| value["address"].as_str());
+                    let here = if place == "functions" {
+                        identity.map(|s| format!("{place}.{s}"))
+                    } else {
+                        None
+                    }
+                    .unwrap_or_else(|| format!("{place}[{i}]"));
+                    // Annotations key an internal function by address and a local by function.
+                    let function = function.or_else(|| {
+                        (place == "functions")
+                            .then(|| value["address"].as_str())
+                            .flatten()
+                    });
+                    walk(value, &here, function, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for (key, value) in doc {
+        walk(value, key, None, &mut out);
+    }
+    out
+}
+
+/// The library image readings of a file held to the images its measurements identify. Missing
+/// images are reported separately, as ATL-84 reports corpus sources without a store.
+pub fn faults(
+    doc: &serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+) -> (
+    Vec<atlas_choices::names::Fault>,
+    Vec<atlas_choices::names::Fault>,
+) {
+    faults_at(doc, measurements, store, None)
+}
+
+/// The same rule with the project's symbol context, as the code view loads it.
+pub(crate) fn faults_at(
+    doc: &serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+    root: Option<&std::path::Path>,
+) -> (
+    Vec<atlas_choices::names::Fault>,
+    Vec<atlas_choices::names::Fault>,
+) {
+    use atlas_choices::names::Fault;
+    let (mut faults, mut pending) = (Vec::new(), Vec::new());
+    let mut images = std::collections::BTreeMap::new();
+    let annotations = doc
+        .get("schema")
+        .and_then(Value::as_str)
+        .is_some_and(|s| atlas_format::schema::accepts(s, atlas_choices::annotations::SCHEMA));
+    for c in cited(doc).into_iter().filter(|c| {
+        matches!(c.source["kind"].as_str(), Some("reading" | "model-reading"))
+            && c.source.get("corpus").is_none()
+    }) {
+        let mut verdict = Verdict::Unverified(format!(
+            "no measurement in this check identifies image {:?}",
+            c.source["image"].as_str().unwrap_or("?")
+        ));
+        for (i, measured) in measurements
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m["image"]["name"] == c.source["image"])
+        {
+            let read = images.entry(i).or_insert_with(|| {
+                let store = store.ok_or(
+                    "no store is read (--store, ORBATLAS_STORE or the configuration's store)",
+                )?;
+                let library = measured["library"].as_str().unwrap_or("unknown");
+                let mut names =
+                    serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": library});
+                if annotations {
+                    if let Some(root) = root {
+                        let platform = measured["image"]["platform"].as_str().unwrap_or("ps4");
+                        let file = atlas_format::layout::root(&root.join("names"), platform)
+                            .join(format!("{library}.yaml"));
+                        if file.is_file() {
+                            names = Value::Object(
+                                atlas_choices::names::read(
+                                    &std::fs::read_to_string(&file).map_err(|e| e.to_string())?,
+                                )
+                                .map_err(|e| e.to_string())?,
+                            );
+                        }
+                    }
+                } else {
+                    names["functions"] = Value::Array(
+                        atlas_choices::entries::Names::functions_of(doc)
+                            .into_iter()
+                            .map(|e| serde_json::json!({"function": e.function}))
+                            .collect(),
+                    );
+                }
+                // Only naming facts are needed to reproduce the listing, not the choices' types.
+                let text = atlas_choices::names::write(names.as_object().unwrap(), "");
+                let path = crate::NamesPath::new(
+                    std::path::Path::new("names").join(format!("{library}.yaml")),
+                )?;
+                let mut session =
+                    crate::Session::from_parts(path, (*measured).clone(), Some(&text))?
+                        .with_images(store.to_path_buf(), None);
+                let mut code = crate::code::Code::open(store, measured);
+                if let Some(root) = root {
+                    session =
+                        session.with_annotations(&root.join(atlas_choices::annotations::DIR))?;
+                    let external = root.join("external/ps4libdoc");
+                    if external.is_dir() {
+                        session = session.with_external(&external)?;
+                        let known = atlas_external::ps4libdoc::known_names("", "", &external)?;
+                        code = code
+                            .with_names(known.into_iter().map(|(nid, k)| (nid, k.name)).collect());
+                    }
+                }
+                Ok::<_, String>((code, session))
+            });
+            verdict = match read {
+                Ok((code, session)) => {
+                    let described = c.function.as_deref().and_then(|f| {
+                        at(f).or_else(|| {
+                            measured["functions"][atlas_shared::nid(f)]["address"]
+                                .as_str()
+                                .and_then(at)
+                        })
+                    });
+                    let described = match (c.function.as_deref(), described) {
+                        (Some(function), None) => Err(format!(
+                            "no measured address identifies the described function {function}"
+                        )),
+                        (_, address) => Ok(address),
+                    };
+                    let labels = annotations.then(|| {
+                        atlas_choices::annotations::for_image(
+                            doc,
+                            measured["image"]["sha256"].as_str().unwrap_or(""),
+                        )
+                        .map(|a| a.labels)
+                        .unwrap_or_default()
+                    });
+                    code.reading_verdict_with_labels(session, c.source, described, labels.as_ref())
+                }
+                Err(why) => Verdict::Unverified(why.clone()),
+            };
+            if verdict == Verdict::Holds {
+                break;
+            }
+        }
+        match verdict {
+            Verdict::Holds => {}
+            Verdict::Refused { code, why, .. } => faults.push(Fault {
+                arguments: None,
+                at: c.place,
+                code,
+                message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+            }),
+            Verdict::Unverified(why) => pending.push(Fault {
+                arguments: None,
+                at: c.place,
+                code: "reading-not-verified",
+                message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+            }),
+        }
+    }
+    (faults, pending)
+}

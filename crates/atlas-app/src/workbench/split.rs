@@ -86,8 +86,13 @@ impl Workbench {
             return Err(FieldRefusal::whole("a split of nothing: no part is named"));
         }
         let function = self.shown_address(shown).map_err(FieldRefusal::whole)?;
-        let (source, _) =
-            self.held_source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
+        let (source, _) = self.held_source_of(
+            Some(shown),
+            "name",
+            &["type".into()],
+            pick,
+            &self.quote_address(shown),
+        )?;
         let (named, taken) = self
             .session
             .shown_annotations()

@@ -6,16 +6,32 @@
 use super::*;
 
 impl Workbench {
-    /// ATL-84: why the source a pick makes is refused where it names a caller corpus the store
-    /// does not hold, an image not in it, or an address in no code of it ([`crate::corpus_source`],
-    /// as `check` holds it); `None` for a source in no corpus, or one the store holds.
-    pub(crate) fn corpus_refusal(
+    /// A source held to its image, as `check` holds it: ATL-84's corpus lookup and the
+    /// shared instruction-start rule for people and models, with model scope and quotation.
+    /// `None` when it holds or when its kind needs no image check.
+    pub(crate) fn source_refusal(
         &self,
         source: &Value,
+        shown: Option<&Shown>,
     ) -> Option<crate::source_form::FieldRefusal> {
         use crate::corpus_source::{Corpora, Verdict};
         use crate::source_form::FieldRefusal;
-        let corpus = source["corpus"].as_str()?;
+        let kind = source["kind"].as_str().unwrap_or("");
+        let Some(corpus) = source["corpus"].as_str() else {
+            if !matches!(kind, "reading" | "model-reading") {
+                return None;
+            }
+            let described = shown.map(|s| self.shown_address(s)).transpose();
+            let verdict = self.code.as_ref().map_or_else(
+                || Verdict::Unverified(Self::NO_CODE.into()),
+                |code| code.reading_verdict(&self.session, source, described),
+            );
+            return match verdict {
+                Verdict::Holds => None,
+                Verdict::Refused { field, why, .. } => Some(FieldRefusal::on(field, why)),
+                Verdict::Unverified(why) => Some(FieldRefusal::on("image", why)),
+            };
+        };
         let Some(store) = self.xrefs.as_ref().and_then(Xrefs::store) else {
             return Some(FieldRefusal::on(
                 "corpus",
@@ -38,7 +54,12 @@ impl Workbench {
         let read = corpora
             .entry((store.to_path_buf(), platform.clone()))
             .or_insert_with(|| Corpora::of(store, &platform));
-        match read.verify(corpus, image, at) {
+        let verdict = if kind == "reading" {
+            read.reading(corpus, image, source)
+        } else {
+            read.verify(corpus, image, at)
+        };
+        match verdict {
             Verdict::Holds => None,
             Verdict::Refused { field, why, .. } => Some(FieldRefusal::on(field, why)),
             Verdict::Unverified(why) => Some(FieldRefusal::on("image", why)),
@@ -46,16 +67,17 @@ impl Workbench {
     }
 
     /// [`Session::source_of`], a source in a caller corpus held to the store (ATL-84,
-    /// [`Self::corpus_refusal`]): every source a pick of the workbench writes is made here.
+    /// [`Self::source_refusal`]): every source a pick of the workbench writes is made here.
     pub(crate) fn held_source_of(
         &self,
+        shown: Option<&Shown>,
         part: &str,
         also: &[String],
         pick: &serde_json::Map<String, Value>,
         quote: &dyn Fn(u64) -> Option<String>,
     ) -> Result<(Value, Option<String>), crate::source_form::FieldRefusal> {
         let (source, quoted) = self.session.source_of(part, also, pick, quote)?;
-        match self.corpus_refusal(&source) {
+        match self.source_refusal(&source, shown) {
             Some(r) => Err(r),
             None => Ok((source, quoted)),
         }
@@ -69,8 +91,23 @@ impl Workbench {
         pick: &serde_json::Map<String, Value>,
         quote: &dyn Fn(u64) -> Option<String>,
     ) -> crate::source_form::Checked {
+        self.check_pick_on(None, part, also, pick, quote)
+    }
+
+    fn check_pick_on(
+        &self,
+        shown: Option<&Shown>,
+        part: &str,
+        also: &[String],
+        pick: &serde_json::Map<String, Value>,
+        quote: &dyn Fn(u64) -> Option<String>,
+    ) -> crate::source_form::Checked {
         let checked = self.session.check_pick(part, also, pick, quote);
-        match checked.source.as_ref().and_then(|s| self.corpus_refusal(s)) {
+        match checked
+            .source
+            .as_ref()
+            .and_then(|s| self.source_refusal(s, shown))
+        {
             Some(r) => crate::source_form::Checked {
                 source: None,
                 cited: None,
@@ -190,9 +227,12 @@ impl Workbench {
         shown: &Shown,
         target: Target,
     ) -> Result<crate::source_form::Form, String> {
-        let what = self
+        let mut what = self
             .annotation_part(shown, &target)
             .ok_or("that is no source line of annotations/")?;
+        what.at = self
+            .reading_pick(shown, &target)
+            .and_then(|p| p["at"].as_str().and_then(crate::reading::at));
         let nid = shown.nid().map(str::to_string);
         let callers = match &nid {
             Some(n) => self.sites(n),
@@ -202,6 +242,20 @@ impl Workbench {
         Ok(self
             .session
             .annotation_source_form(&what, nid.as_deref(), callers))
+    }
+
+    pub(crate) fn evidence_subject(shown: &Shown, target: &Target) -> Shown {
+        let address = match target {
+            Target::Label { address } | Target::LabelSource { address } => Some(*address),
+            Target::Local { function, .. } | Target::LocalSource { function, .. } => {
+                Some(*function)
+            }
+            _ => None,
+        };
+        address.map_or_else(
+            || shown.clone(),
+            |start| Shown::Unexported { start, end: start },
+        )
     }
 
     /// The source `pick` writes for the line `target` of annotations/, its `for` the line's own.
@@ -214,8 +268,14 @@ impl Workbench {
         let what = self.annotation_part(shown, target).ok_or_else(|| {
             crate::source_form::FieldRefusal::whole("that is no source line of annotations/")
         })?;
-        let (mut source, quote) =
-            self.held_source_of(what.part, &[], pick, &self.quote_address(shown))?;
+        let subject = Self::evidence_subject(shown, target);
+        let (mut source, quote) = self.held_source_of(
+            Some(&subject),
+            what.part,
+            &[],
+            pick,
+            &self.quote_address(shown),
+        )?;
         source["for"] = serde_json::json!([what.for_word]);
         Ok((source, quote))
     }
@@ -274,6 +334,19 @@ impl Workbench {
         pick.insert("kind".into(), "reading".into());
         pick.insert("image".into(), image.into());
         pick.insert("at".into(), format!("{at:#x}").into());
+        if self
+            .source_refusal(&Value::Object(pick.clone()), None)
+            .is_some()
+        {
+            // A global's address names data. Offer the function being read, at its first
+            // instruction, rather than suggesting a reading that the gate must refuse.
+            let at = self
+                .code_lines(shown)
+                .ok()?
+                .iter()
+                .find_map(|line| line.address)?;
+            pick.insert("at".into(), format!("{at:#x}").into());
+        }
         Some(pick)
     }
 
@@ -301,7 +374,8 @@ impl Workbench {
                 }
                 _ => "name",
             };
-            self.held_source_of(part, &[], pick, &self.quote_address(shown))?;
+            let subject = Self::evidence_subject(shown, &target);
+            self.held_source_of(Some(&subject), part, &[], pick, &self.quote_address(shown))?;
         }
         let done = self
             .commit(On::Code(shown), target, text)
@@ -444,7 +518,7 @@ impl Workbench {
         let (_, part) = crate::source_form::parse_part(part)
             .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
         let shown = Shown::Export(nid.to_string());
-        Ok(self.check_pick(part, also, pick, &self.quote_address(&shown)))
+        Ok(self.check_pick_on(Some(&shown), part, also, pick, &self.quote_address(&shown)))
     }
 
     /// `text` for `target` of function `nid` set with the source `pick` makes, in one edit
@@ -489,13 +563,14 @@ impl Workbench {
             .filter(|a| parse_part(a).map(|(w, _)| w) == Some(what))
             .cloned()
             .collect();
-        let (source, _) = self.held_source_of(part, &mine, pick, &self.quote_address(&shown))?;
+        let (source, _) =
+            self.held_source_of(Some(&shown), part, &mine, pick, &self.quote_address(&shown))?;
         let mut others: Vec<(Sourced, Value)> = Vec::new();
         for a in also.iter().filter(|a| !mine.contains(a)) {
             let (w, p) = parse_part(a).ok_or_else(|| {
                 FieldRefusal::on("also", format!("{a:?} is no part of the entry"))
             })?;
-            let (s, _) = self.held_source_of(p, &[], pick, &|_| None)?;
+            let (s, _) = self.held_source_of(Some(&shown), p, &[], pick, &|_| None)?;
             others.push((w, s));
         }
         let before = self.session.snapshot();

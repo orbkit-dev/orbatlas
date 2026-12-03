@@ -121,6 +121,13 @@ impl World {
             crate::support::ime::read_doc(&self.project.join("measured/ps4/libSceTiny"));
         doc["image"]["firmware"] = "7.00".into();
         doc["image"]["platform"] = "ps5".into();
+        let image = self
+            .store
+            .join("ps5/firmware/7.00")
+            .join(SYSTEM_LIB)
+            .join("libSceTiny.sprx");
+        doc["image"]["sha256"] =
+            atlas_shared::sha256(&std::fs::read(image).expect("synthetic PS5 image")).into();
         change(&mut doc);
         let dir = self.project.join("measured/ps5");
         std::fs::create_dir_all(&dir).expect("mkdir");
@@ -769,16 +776,13 @@ fn an_edit_of_a_taken_part_makes_the_entry_this_platform_s_own() {
         a.command(Command { against, edit })
             .unwrap_or_else(|r| panic!("{r}"));
     };
+    let source = support::reading(&a, &three());
     let param = |function: FunctionId, to: &str| Edit::Param {
         function,
         index: 0,
         part: atlas_api::Part::Name,
         text: to.into(),
-        source: atlas_api::Source::Reading {
-            corpus: None,
-            image: "libSceTiny.sprx".into(),
-            at: "0x0".into(),
-        },
+        source: source.clone(),
         also: vec![],
     };
     let buffer = FunctionId {

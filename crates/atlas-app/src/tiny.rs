@@ -630,6 +630,19 @@ pub fn open(scratch: &Path, settings: &Settings) -> Result<App, String> {
     App::open(inputs(settings), Some(PathBuf::from(STORE)), TINY, "tiny")
 }
 
+/// Seeded readings cite an actual function start in this build's measured image. The raw
+/// documents remain usable by tests that have no image; a built project has no placeholder at.
+fn seed_readings(
+    text: &str,
+    measured: &serde_json::Value,
+    function: &str,
+) -> Result<String, String> {
+    let address = measured["functions"][nid(function)]["address"]
+        .as_str()
+        .ok_or_else(|| format!("tiny's {function} has no measured address"))?;
+    Ok(text.replace("\"at\": \"0x0\"", &format!("\"at\": \"{address}\"")))
+}
+
 /// The synthetic project in `scratch`, which must not exist or be empty, from `modules`; the working
 /// directory is `scratch/repo` when it returns.
 pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(), String> {
@@ -840,10 +853,13 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     if modules.copy.is_some() {
         identity()?;
     }
-    write(&format!("names/{TINY}.yaml"), &tiny_names())?;
+    write(
+        &format!("names/{TINY}.yaml"),
+        &seed_readings(&tiny_names(), &measured, TINY_PAGE)?,
+    )?;
     write(
         &format!("annotations/ps4/11.00/{TINY}.yaml"),
-        &tiny_annotations(&measured)?,
+        &seed_readings(&tiny_annotations(&measured)?, &measured, TINY_PAGE)?,
     )?;
     write(&format!("sets/{SET}.list"), &set_list(true))?;
     let (record, log) = run();
@@ -1097,10 +1113,22 @@ pub fn stale_jobs() -> Vec<atlas_api::Job> {
 /// an argument no set names yet (ATL-15).
 fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
     let mut app = open(scratch, settings)?;
+    let mode = atlas_api::FunctionId {
+        library: TINY.into(),
+        function: atlas_shared::nid(TINY_NAMED_LISTED),
+    };
+    let listing = app
+        .listing(app.revision(), &mode)
+        .map_err(|e| e.to_string())?;
+    let address = listing
+        .lines
+        .iter()
+        .find_map(|line| line.address)
+        .ok_or("tiny's mode has no instruction")?;
     let reading = Source::Reading {
         corpus: None,
         image: "libSceTiny.sprx".into(),
-        at: "0x0".into(),
+        at: format!("{address:#x}"),
     };
     let (library, name) = (TINY.to_string(), CONSTANTS.to_string());
     let edits = vec![
@@ -1367,7 +1395,20 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
         let source = &mut doc["functions"][0]["params"][0]["sources"][0];
         source["kind"] = serde_json::json!("model-reading");
         source["model"] = serde_json::json!("example/model");
-        source["insn"] = serde_json::json!("mov eax, 1");
+        let measured = atlas_format::layout::read_library(&r.join(format!("measured/ps4/{TINY}")))?;
+        let session = crate::Session::from_parts(
+            crate::NamesPath::new(path.clone())?,
+            measured.clone(),
+            Some(&text),
+        )?;
+        let code = crate::code::Code::open(&r.join(STORE), &measured);
+        let lines = code.lines(&session, &nid(TINY_PAGE))?;
+        let line = lines
+            .iter()
+            .find(|line| line.address.is_some())
+            .ok_or("tiny's model source has no instruction")?;
+        source["at"] = serde_json::json!(format!("{:#x}", line.address.unwrap()));
+        source["insn"] = serde_json::json!(crate::reading::instruction(line));
         std::fs::write(&path, atlas_choices::names::write(&doc, "")).map_err(io(path.display()))
     })?;
     branch(PR_CONTRADICTION, &|r| {
@@ -1463,10 +1504,14 @@ fn new_files(repo: &Path) -> Result<(), String> {
             .join(format!("annotations/ps4/11.00/{TINY_CALLER}.yaml"))
             .display()
             .to_string(),
-        &atlas_choices::annotations::write(
-            &doc,
-            &atlas_choices::annotations::default_preamble(TINY_CALLER),
-        ),
+        &seed_readings(
+            &atlas_choices::annotations::write(
+                &doc,
+                &atlas_choices::annotations::default_preamble(TINY_CALLER),
+            ),
+            &measured,
+            SET_CALLER,
+        )?,
     )
 }
 
@@ -1670,7 +1715,11 @@ pub fn both(scratch: &Path) -> Result<PathBuf, String> {
     )?;
     let file = repo.join(format!("names/ps5/{TINY}.yaml"));
     std::fs::create_dir_all(repo.join("names/ps5")).map_err(io("names/ps5"))?;
-    std::fs::write(&file, tiny_ps5_names()).map_err(io(file.display()))?;
+    std::fs::write(
+        &file,
+        seed_readings(&tiny_ps5_names(), &measured, TINY_PAGE)?,
+    )
+    .map_err(io(file.display()))?;
     Ok(to)
 }
 

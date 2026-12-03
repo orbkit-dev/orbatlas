@@ -297,8 +297,17 @@ impl Workbench {
         let source = match &prototype {
             None => None,
             Some(_) => {
-                let (mut source, _) =
-                    self.held_source_of("type", &[], pick, &self.quote_address(shown))?;
+                let subject = Shown::Unexported {
+                    start: address,
+                    end: address,
+                };
+                let (mut source, _) = self.held_source_of(
+                    Some(&subject),
+                    "type",
+                    &[],
+                    pick,
+                    &self.quote_address(shown),
+                )?;
                 source["for"] = serde_json::json!(["prototype"]);
                 Some(source)
             }

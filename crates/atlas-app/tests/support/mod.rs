@@ -86,3 +86,20 @@ pub fn shells(out: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
         })
         .collect()
 }
+
+/// Evidence for an edit, taken from this synthetic function's listing.
+pub fn reading(app: &dyn atlas_api::Atlas, function: &atlas_api::FunctionId) -> atlas_api::Source {
+    let listing = app
+        .listing(app.revision(), function)
+        .expect("synthetic listing");
+    let at = listing
+        .lines
+        .iter()
+        .find_map(|line| line.address)
+        .expect("synthetic instruction");
+    atlas_api::Source::Reading {
+        corpus: None,
+        image: listing.image.expect("synthetic image"),
+        at: format!("{at:#x}"),
+    }
+}

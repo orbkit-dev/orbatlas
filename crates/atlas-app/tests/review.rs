@@ -569,11 +569,13 @@ fn what_i_changed_is_reviewed_against_head_its_unsaved_edits_named_and_left_out(
             },
             param: None,
             text: doc.into(),
-            source: atlas_api::Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(
+                &app,
+                &atlas_api::FunctionId {
+                    library: tiny::TINY.into(),
+                    function: atlas_shared::nid(tiny::TINY_PAGE),
+                },
+            ),
             also: vec![],
         },
     })
@@ -864,7 +866,7 @@ fn a_ps5_file_changed_is_checked_on_ps5() {
 #[test]
 fn review_keeps_a_models_reading_distinct_from_a_persons() {
     let _l = lock();
-    let (review, _) = reviewed(tiny::PR_MODEL);
+    let (review, app) = reviewed(tiny::PR_MODEL);
     assert_eq!(review.verdict, Verdict::Accept, "{}", review.summary);
     assert_eq!(review.changes.len(), 1);
     let change = &review.changes[0];
@@ -873,15 +875,32 @@ fn review_keeps_a_models_reading_distinct_from_a_persons() {
         .iter()
         .find(|f| f.field == "sources")
         .expect("source changed");
-    let model = "model-reading example/model libSceTiny.sprx 0x0 mov eax, 1";
-    assert!(source_change.after.as_deref().unwrap().contains(model));
+    let function = atlas_api::FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_PAGE),
+    };
+    let listing = app.listing(app.revision(), &function).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .unwrap();
+    let insn: String = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+        .iter()
+        .map(|t| t.text.as_str())
+        .collect();
+    let model = format!(
+        "model-reading example/model libSceTiny.sprx {:#x} {insn}",
+        line.address.unwrap()
+    );
+    assert!(source_change.after.as_deref().unwrap().contains(&model));
     assert!(!source_change
         .before
         .as_deref()
         .unwrap()
         .contains("model-reading"));
-    assert!(change.sources.iter().any(|s| s.contains(model)));
-    assert!(review.summary.contains(model));
+    assert!(change.sources.iter().any(|s| s.contains(&model)));
+    assert!(review.summary.contains(&model));
     // Control: a person's renamed parameter has no model attribution.
     let (person, _) = reviewed(tiny::PR_NAME);
     assert!(!person

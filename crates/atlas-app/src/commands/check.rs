@@ -97,6 +97,19 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         let (held, unverified) = corpus_faults(&inputs.names, store_of(c), &platform);
         unverified_said(&inputs.names_path, &unverified, io);
         faults.extend(held);
+        let measurements: Vec<_> = inputs
+            .measured
+            .iter()
+            .chain(inputs.older.iter().map(|(_, m)| m))
+            .collect();
+        let (held, unverified) = crate::reading::faults_at(
+            &inputs.names,
+            &measurements,
+            store_of(c),
+            std::env::current_dir().ok().as_deref(),
+        );
+        unverified_said(&inputs.names_path, &unverified, io);
+        faults.extend(held);
         // decision-25: an error code's name in Sony's image held to the store's table.
         let tables = crate::error_names::Tables::of(store_of(c));
         let (held, unverified) = crate::error_names::faults(
@@ -308,6 +321,14 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
     let (held, unverified) = corpus_faults(&doc, store_of(c), &platform_of(Some(&measured)));
     report.faults.extend(held);
     unverified_said(path, &unverified, io);
+    let (held, unverified) = crate::reading::faults_at(
+        &doc,
+        &[&measured],
+        store_of(c),
+        std::env::current_dir().ok().as_deref(),
+    );
+    report.faults.extend(held);
+    unverified_said(path, &unverified, io);
     for w in &report.pending {
         io.out(&format!(
             "{path}:{}: pending: {}: {}",
@@ -471,13 +492,23 @@ pub fn corpus_faults(
     platform: &str,
 ) -> (Vec<Fault>, Vec<Fault>) {
     use crate::corpus_source::{Corpora, Verdict};
-    let cited = names::corpus_sources(doc);
+    let cited = crate::reading::cited(doc);
     let (mut faults, mut unverified) = (Vec::new(), Vec::new());
     let mut corpora = store.map(|s| Corpora::of(s, platform));
     for c in cited {
-        let place = format!("{} {} {}", c.corpus, c.image, address_words(c.address));
+        let Some(corpus) = c.source["corpus"].as_str() else {
+            continue;
+        };
+        let kind = c.source["kind"].as_str().unwrap_or("");
+        if !names::CORPUS_KINDS.contains(&kind) {
+            continue;
+        }
+        let image = c.source["image"].as_str().unwrap_or("");
+        let address = c.source["at"].as_str().and_then(crate::reading::at);
+        let place = format!("{} {} {}", corpus, image, address_words(address));
         let verdict = match corpora.as_mut() {
-            Some(read) => read.verify(&c.corpus, &c.image, c.address),
+            Some(read) if kind == "reading" => read.reading(corpus, image, c.source),
+            Some(read) => read.verify(corpus, image, address),
             None => Verdict::Unverified(
                 "no store is read (--store, ORBATLAS_STORE or the configuration's store), and a \
                  source in a caller corpus is held to the store's corpora"
@@ -488,13 +519,13 @@ pub fn corpus_faults(
             Verdict::Holds => {}
             Verdict::Refused { code, why, .. } => faults.push(Fault {
                 arguments: None,
-                at: c.at,
+                at: c.place,
                 code,
                 message: why,
             }),
             Verdict::Unverified(why) => unverified.push(Fault {
                 arguments: None,
-                at: c.at,
+                at: c.place,
                 code: names::CORPUS_NOT_VERIFIED,
                 message: format!("{place}: not verified: {why}"),
             }),

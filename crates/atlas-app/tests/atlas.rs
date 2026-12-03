@@ -746,12 +746,24 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
         library: tiny::TINY.into(),
         function: atlas_shared::nid(tiny::TINY_PAGE),
     };
-    let source = Source::ModelReading {
-        model: "example/model".into(),
-        image: "libSceTiny.sprx".into(),
-        at: "0x10".into(),
-        insn: "mov eax, 1".into(),
+    let model_reading = |function: &FunctionId| {
+        let listing = app.listing(app.revision(), function).unwrap();
+        let line = listing
+            .lines
+            .iter()
+            .find(|line| line.address.is_some())
+            .unwrap();
+        Source::ModelReading {
+            model: "example/model".into(),
+            image: listing.image.unwrap(),
+            at: format!("{:#x}", line.address.unwrap()),
+            insn: line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+                .iter()
+                .map(|t| t.text.as_str())
+                .collect(),
+        }
     };
+    let source = model_reading(&function);
     let doc = |source| Edit::Doc {
         function: function.clone(),
         param: None,
@@ -760,6 +772,7 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
         also: vec![],
     };
     let local = customize(&app, "model_local");
+    let local_source = model_reading(&local.local.function);
     // Controls: each incomplete source is refused atomically in names/ and annotations/.
     for key in ["model", "image", "at", "insn"] {
         for value in ["", "  "] {
@@ -799,7 +812,7 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
     })
     .unwrap();
     let mut named = local.clone();
-    named.source = source.clone();
+    named.source = local_source.clone();
     app.command(Command {
         against: app.revision(),
         edit: Edit::Local(named),
@@ -829,8 +842,12 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
             .iter()
             .find(|r| r.pick.get("model") == Some(&"example/model".to_string()))
             .expect("model source reloaded");
-        assert_eq!(Source::from_pick(&stored.pick).unwrap(), source);
-        assert!(stored.cited.text.contains("mov eax, 1"));
+        let expected = if matches!(of, FormFor::Local { .. }) {
+            &local_source
+        } else {
+            &source
+        };
+        assert_eq!(&Source::from_pick(&stored.pick).unwrap(), expected);
     }
     let header = app.header(app.revision(), tiny::TINY).unwrap();
     let evidence: Vec<_> = header
@@ -838,7 +855,7 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
         .iter()
         .flat_map(|d| d.evidence.iter())
         .collect();
-    assert!(evidence.iter().any(|e| e.origin == Origin::Model && matches!(&e.source, Some(By::ModelReading { model, insn, .. }) if model == "example/model" && insn == "mov eax, 1")));
+    assert!(evidence.iter().any(|e| e.origin == Origin::Model && matches!(&e.source, Some(By::ModelReading { model, insn, .. }) if model == "example/model" && !insn.is_empty())));
     // Control: the same query before the edit has no model evidence.
     let untouched = open();
     assert!(!untouched
@@ -848,4 +865,45 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
         .iter()
         .flat_map(|d| d.evidence.iter())
         .any(|e| e.origin == Origin::Model));
+}
+
+#[test]
+fn seeded_tiny_readings_hold_to_the_built_image() {
+    let root = scratch();
+    let repo = root.join(tiny::REPO);
+    let measured =
+        atlas_format::layout::read_library(&repo.join(format!("measured/ps4/{}", tiny::TINY)))
+            .unwrap();
+    for (path, annotations) in [
+        (format!("names/{}.yaml", tiny::TINY), false),
+        (format!("annotations/ps4/11.00/{}.yaml", tiny::TINY), true),
+    ] {
+        let text = std::fs::read_to_string(repo.join(path)).unwrap();
+        let doc = if annotations {
+            atlas_choices::annotations::read(&text).unwrap()
+        } else {
+            atlas_choices::names::read(&text).unwrap()
+        };
+        let check = |doc: &serde_json::Map<String, serde_json::Value>| {
+            atlas_app::reading::faults(doc, &[&measured], Some(&root.join("store")))
+        };
+        let (faults, pending) = check(&doc);
+        assert!(pending.is_empty(), "{pending:?}");
+        assert!(faults.is_empty(), "{faults:?}");
+        // Control: move one seeded reading outside the image, retaining its kind and image.
+        let mut broken = serde_json::Value::Object(doc);
+        let source = if annotations {
+            &mut broken["locals"][0]["sources"][0]
+        } else {
+            &mut broken["functions"][0]["params"][0]["sources"][0]
+        };
+        assert_eq!(source["kind"], "reading");
+        source["at"] = serde_json::json!("0xffffffffffffffff");
+        let (faults, pending) = check(broken.as_object().unwrap());
+        assert!(pending.is_empty(), "{pending:?}");
+        assert!(
+            faults.iter().any(|f| f.code == "address-not-instruction"),
+            "{faults:?}: {broken}"
+        );
+    }
 }

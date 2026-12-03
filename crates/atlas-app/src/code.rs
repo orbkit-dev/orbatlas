@@ -58,6 +58,7 @@ pub struct Code {
 /// An image read for its code, and the data objects it exports (ATL-16), which the image's own
 /// reading leaves out and the measuring digest does not hash.
 struct Opened {
+    evidence: crate::reading::Evidence,
     image: Image,
     objects: Vec<atlas_decomp::objects::Exported>,
     /// ATL-59.11: how many direct calls and jumps of the image reach each export, counted as the
@@ -86,7 +87,9 @@ fn open_from(
     let functions = atlas_image::callsites::Image::parse(&elf)
         .map(|parsed| parsed.functions())
         .unwrap_or_default();
+    let evidence = crate::reading::Evidence::read(&elf, &image)?;
     Ok(Opened {
+        evidence,
         image,
         objects,
         exported_callers,
@@ -396,6 +399,49 @@ impl Code {
         self.with_image_of(session, measured, Vec::new(), |image, naming| {
             listing::list(image, nid, measured, naming)
         })
+    }
+
+    /// A reading checked with the same listing and naming as the code view.
+    pub(crate) fn reading_verdict(
+        &self,
+        session: &Session,
+        source: &serde_json::Value,
+        described: crate::reading::Subject,
+    ) -> crate::corpus_source::Verdict {
+        self.reading_verdict_with_labels(session, source, described, None)
+    }
+
+    pub(crate) fn reading_verdict_with_labels(
+        &self,
+        session: &Session,
+        source: &serde_json::Value,
+        described: crate::reading::Subject,
+        labels: Option<&BTreeMap<u64, String>>,
+    ) -> crate::corpus_source::Verdict {
+        use crate::corpus_source::Verdict;
+        let measured = match session.shown_measured() {
+            Ok(m) => m,
+            Err(e) => return Verdict::Unverified(e),
+        };
+        if source["image"] != measured["image"]["name"] {
+            return Verdict::Unverified(format!(
+                "the image {:?} is not the measured image {:?}",
+                source["image"].as_str().unwrap_or("?"),
+                measured["image"]["name"].as_str().unwrap_or("?")
+            ));
+        }
+        self.with_opened_of(session, measured, Vec::new(), |o, naming| {
+            let mut quoted;
+            let naming = if let Some(labels) = labels {
+                quoted = naming.clone();
+                quoted.image.labels = labels.clone();
+                &quoted
+            } else {
+                naming
+            };
+            Ok(o.evidence.verify(&o.image, naming, source, described))
+        })
+        .unwrap_or_else(Verdict::Unverified)
     }
 
     /// Whether `address` is a function start of the current library's image that it does not

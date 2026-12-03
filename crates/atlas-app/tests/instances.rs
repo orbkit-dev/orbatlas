@@ -110,7 +110,13 @@ fn named(wb: &mut Workbench, shown: &Shown, target: Target, text: &str) {
     wb.commit(on, then, &offered).expect("sourced");
 }
 
-fn reading(at: u64) -> serde_json::Map<String, serde_json::Value> {
+fn reading(wb: &Workbench, shown: &Shown) -> serde_json::Map<String, serde_json::Value> {
+    let at = wb
+        .code_lines(shown)
+        .unwrap()
+        .iter()
+        .find_map(|line| line.address)
+        .unwrap();
     json!({"kind": "reading", "image": IMAGE, "at": format!("{at:#x}")})
         .as_object()
         .expect("an object")
@@ -176,7 +182,7 @@ fn two_globals_are_instances_of_one_structure_each_with_its_own_name() {
             "MibCache",
             "budget_total",
             1,
-            &reading(total),
+            &reading(&wb, &shown),
         )
         .expect("renamed");
     assert!(message.contains("an instance of MibCache"), "{message}");
@@ -221,7 +227,7 @@ fn two_globals_are_instances_of_one_structure_each_with_its_own_name() {
             "MibCache",
             "budget_off",
             1,
-            &reading(avail),
+            &reading(&wb, &shown),
         )
         .expect_err("does not fit");
     assert!(
@@ -237,7 +243,7 @@ fn two_globals_are_instances_of_one_structure_each_with_its_own_name() {
         "MibCache",
         "budget_avail",
         1,
-        &reading(avail),
+        &reading(&wb, &shown),
     )
     .expect("placed");
     let placed_in = started.elapsed();
@@ -371,7 +377,7 @@ fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
         "MibCache",
         "budget_avail",
         1,
-        &reading(avail),
+        &reading(&wb, &shown),
     )
     .expect("placed");
     let view = wb.image_structure(&shown, "MibCache").expect("its table");
@@ -415,7 +421,7 @@ fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
             at(
                 "spare",
                 "int32_t",
-                json!({"kind": "reading", "image": IMAGE, "at": format!("{:#x}", total + 0x34)}),
+                serde_json::Value::Object(reading(&wb, &shown)),
             ),
         )
         .expect_err("no access began there");
