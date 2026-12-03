@@ -468,11 +468,15 @@ configuration and hooks still apply. The coordinator grants no edit authority an
 to ready; submit_function's editing and provenance gate belongs to ATL-107.4.
 
 The queue tells `accepted` when the library ends. That or `functions_per_batch` (default 50,
-nonzero) ends the batch and calls `PullRequests::create`. `GhPullRequests` runs `gh pr create` in
-the orbdata worktree with explicit head and base branches; it never pushes. The caller must arrange
-remote branch availability before using this adapter. Tests use a recording fake, never GitHub.
-A failed PR request leaves the commit and count kept: call `open_pull_request` to retry, without
-resubmitting the function. A successful request is kept so retries do not open another PR.
-Corrections to functions already submitted use the same handle, worktree and branch, adding commits
-to the existing PR without counting a function twice. After a batch ends, new functions require a
-new batch. Handles live for the describe-loop process; restarting/resuming a run is outside this API.
+nonzero) ends the batch, publishes its current commit through the injectable `Publisher`, then
+calls `PullRequests::create`. `GitPublisher` publishes to an explicitly configured remote without
+forcing. `GhPullRequests` runs `gh pr create` in the orbdata worktree with explicit head and base
+branches. Tests publish only to temporary local bare repositories and use a recording PR fake,
+never GitHub; the fake verifies that the remote already holds the batch's current commit.
+A failed publication or PR request leaves the commit and count kept: call `open_pull_request` to
+retry, without resubmitting the function. A successful request is kept so retries do not open
+another PR. Corrections to functions already submitted use the same handle, worktree and branch,
+adding and publishing commits to the existing PR without counting a function twice. Publication
+of a correction can be retried through `open_pull_request` too.
+
+After a batch ends, new functions require a new batch. Handles live for the describe-loop process; restarting/resuming a run is outside this API.

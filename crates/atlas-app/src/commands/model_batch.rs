@@ -43,13 +43,38 @@ pub struct PullRequest {
     pub body: String,
 }
 
-/// The only external service boundary: tests record requests here and never call GitHub.
+/// Publication is separate from PR creation so callers can inject their remote transport.
+pub trait Publisher {
+    fn publish(&mut self, worktree: &Path, branch: &str) -> Result<(), String>;
+}
+
+/// Publish the batch's current commit to an explicitly configured remote, without forcing.
+pub struct GitPublisher {
+    pub remote: String,
+}
+
+impl Publisher for GitPublisher {
+    fn publish(&mut self, worktree: &Path, branch: &str) -> Result<(), String> {
+        git(
+            worktree,
+            &[
+                "push",
+                "--",
+                &self.remote,
+                &format!("HEAD:refs/heads/{branch}"),
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+/// The PR service boundary: tests record requests here and never call GitHub.
 pub trait PullRequests {
     fn create(&mut self, request: &PullRequest) -> Result<String, String>;
 }
 
-/// Open a PR on the worktree's remote. The caller arranges remote branch availability; this
-/// adapter never pushes. `--head` explicitly selects the branch, and stdin cannot prompt.
+/// Open a PR after the batch publishes its branch. `--head` explicitly selects the branch,
+/// and stdin cannot prompt.
 pub struct GhPullRequests;
 
 impl PullRequests for GhPullRequests {
@@ -77,8 +102,8 @@ impl PullRequests for GhPullRequests {
     }
 }
 
-/// An in-process batch handle. A failed save, review or hook does not count a function. A PR
-/// failure leaves a completed batch whose `open_pull_request` can be retried without a commit.
+/// An in-process batch handle. A failed save, review or hook does not count a function. A
+/// publication or PR failure keeps the commit; `open_pull_request` retries without a commit.
 /// After completion, only corrections to functions already in this batch may be submitted.
 pub struct Batch {
     worktree: PathBuf,
@@ -87,6 +112,7 @@ pub struct Batch {
     functions: Vec<FunctionId>,
     ended: bool,
     pull_request: Option<String>,
+    published: Option<String>,
 }
 
 impl Batch {
@@ -140,6 +166,7 @@ impl Batch {
             functions: Vec::new(),
             ended: false,
             pull_request: None,
+            published: None,
         })
     }
 
@@ -176,6 +203,7 @@ impl Batch {
         app: &mut App,
         function: &FunctionId,
         library_end: bool,
+        publisher: &mut dyn Publisher,
         prs: &mut dyn PullRequests,
     ) -> Result<Committed, String> {
         self.verify()?;
@@ -250,19 +278,28 @@ impl Batch {
             self.functions.push(function.clone());
         }
         self.ended |= library_end || self.functions.len() >= self.config.functions_per_batch.get();
-        if self.ended && self.pull_request.is_none() {
-            // Commit/count are already kept: on a PR error the caller retries only the PR.
-            self.open_pull_request(prs)?;
+        if self.ended {
+            // Commit/count are kept on publication or PR failure. This also publishes a
+            // correction to an existing PR; retry with open_pull_request, not accepted.
+            self.open_pull_request(publisher, prs)?;
         }
         Ok(commit.clone())
     }
 
     /// Retry PR creation after an external failure. Once successful, repeated calls return the
-    /// same URL and never open a second PR. A correction belongs to that PR automatically.
-    pub fn open_pull_request(&mut self, prs: &mut dyn PullRequests) -> Result<String, String> {
+    /// same URL and never open a second PR. Also retries publication of a committed correction.
+    pub fn open_pull_request(
+        &mut self,
+        publisher: &mut dyn Publisher,
+        prs: &mut dyn PullRequests,
+    ) -> Result<String, String> {
         self.verify()?;
         if !self.ended {
             return Err("the batch has not ended".into());
+        }
+        if self.published.as_ref() != Some(&self.head) {
+            publisher.publish(&self.worktree, &self.config.branch)?;
+            self.published = Some(self.head.clone());
         }
         if let Some(url) = &self.pull_request {
             return Ok(url.clone());
@@ -430,6 +467,26 @@ mod tests {
         );
         assert_eq!(
             git(&repo, &["rev-parse", "HEAD"]).expect("source head"),
+            initial
+        );
+        // Publication also clears the planted GIT_* and only writes this temporary remote.
+        let remote = dir.join("remote.git");
+        git(
+            &repo,
+            &["init", "--quiet", "--bare", remote.to_str().expect("path")],
+        )
+        .expect("bare remote");
+        let mut publisher = GitPublisher {
+            remote: remote.to_str().expect("path").into(),
+        };
+        assert!(git(&remote, &["for-each-ref"])
+            .expect("unpublished control")
+            .is_empty());
+        publisher
+            .publish(a.worktree(), "models/a")
+            .expect("publish with GIT_* cleared");
+        assert_eq!(
+            git(&remote, &["rev-parse", "refs/heads/models/a"]).expect("remote head"),
             initial
         );
         // Controls: existing branches, main, option-like names and malformed authors are refused.

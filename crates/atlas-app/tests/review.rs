@@ -897,10 +897,21 @@ fn review_keeps_a_models_reading_distinct_from_a_persons() {
 struct BatchPrs {
     calls: Vec<atlas_app::model_batch::PullRequest>,
     fail: bool,
+    remote: Option<String>,
 }
 
 impl atlas_app::model_batch::PullRequests for BatchPrs {
     fn create(&mut self, request: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
+        if let Some(remote) = &self.remote {
+            assert_eq!(
+                remote_git(
+                    remote,
+                    &["rev-parse", &format!("refs/heads/{}", request.head)]
+                ),
+                repo_git(&request.worktree, &["rev-parse", "HEAD"]),
+                "the remote must have the current commit before PR creation"
+            );
+        }
         self.calls.push(request.clone());
         if self.fail {
             Err("synthetic PR failure".into())
@@ -913,6 +924,14 @@ impl atlas_app::model_batch::PullRequests for BatchPrs {
 fn model_batch(name: &str, limit: usize) -> (atlas_app::model_batch::Batch, atlas_app::api::App) {
     // Reset the synthetic source only. The batch creates and writes its own new branch.
     let _ = open();
+    model_batch_at(name, limit, &repo())
+}
+
+fn model_batch_at(
+    name: &str,
+    limit: usize,
+    source: &Path,
+) -> (atlas_app::model_batch::Batch, atlas_app::api::App) {
     let config = atlas_app::model_batch::Config {
         model: "Synthetic Model".into(),
         author_email: "model@example.invalid".into(),
@@ -921,12 +940,11 @@ fn model_batch(name: &str, limit: usize) -> (atlas_app::model_batch::Batch, atla
         library: tiny::TINY.into(),
         functions_per_batch: std::num::NonZeroUsize::new(limit).expect("nonzero"),
     };
-    let batch =
-        atlas_app::model_batch::Batch::create(&repo(), &repo().with_file_name(name), config)
-            .expect("a model worktree");
+    let batch = atlas_app::model_batch::Batch::create(source, &source.with_file_name(name), config)
+        .expect("a model worktree");
     let mut inputs = tiny::inputs(&support::settings());
     inputs.root = batch.worktree().to_path_buf();
-    let parent = repo().parent().expect("review").to_path_buf();
+    let parent = source.parent().expect("review").to_path_buf();
     inputs.modules = parent.join("store");
     inputs.corpora = Some(parent.join("store"));
     inputs.freebsd_pages = vec![
@@ -936,7 +954,11 @@ fn model_batch(name: &str, limit: usize) -> (atlas_app::model_batch::Batch, atla
     inputs.review_cache = Some(parent.join(format!("cache-{name}")));
     inputs.xrefs_cache = None;
     inputs.c_cache = None;
-    let home = parent.join(tiny::MINE_HOME).display().to_string();
+    let home = scratch()
+        .join(tiny::REVIEW)
+        .join(tiny::MINE_HOME)
+        .display()
+        .to_string();
     inputs.git_env = vec![
         ("HOME".into(), home.clone()),
         ("XDG_CONFIG_HOME".into(), home),
@@ -971,9 +993,17 @@ fn model_doc(app: &mut atlas_app::api::App, name: &str, text: &str) -> atlas_api
 }
 
 fn batch_git(batch: &atlas_app::model_batch::Batch, args: &[&str]) -> String {
+    repo_git(batch.worktree(), args)
+}
+
+fn remote_git(remote: &str, args: &[&str]) -> String {
+    repo_git(Path::new(remote), args)
+}
+
+fn repo_git(root: &Path, args: &[&str]) -> String {
     let out = atlas_testkit::git::git()
         .arg("-C")
-        .arg(batch.worktree())
+        .arg(root)
         .args(args)
         .output()
         .expect("git");
@@ -985,18 +1015,36 @@ fn batch_git(batch: &atlas_app::model_batch::Batch, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// A fresh local bare remote, never GitHub or the source checkout's remote.
+fn local_publisher(batch: &atlas_app::model_batch::Batch) -> atlas_app::model_batch::GitPublisher {
+    let remote = batch.worktree().with_extension("git");
+    batch_git(
+        batch,
+        &["init", "--quiet", "--bare", remote.to_str().expect("path")],
+    );
+    atlas_app::model_batch::GitPublisher {
+        remote: remote.to_str().expect("path").into(),
+    }
+}
+
 #[test]
 fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-limit", 2);
     let source_head = git(&["rev-parse", "HEAD"]);
-    let mut prs = BatchPrs::default();
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs {
+        remote: Some(publisher.remote.clone()),
+        ..Default::default()
+    };
     // Control: nothing submitted means no commit and no PR; a batch before its limit stays open.
     let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
-    assert!(batch.open_pull_request(&mut prs).is_err());
+    // Control: creating a local batch has not published any branch.
+    assert!(remote_git(&publisher.remote, &["for-each-ref"]).is_empty());
+    assert!(batch.open_pull_request(&mut publisher, &mut prs).is_err());
     let f = model_doc(&mut app, tiny::TINY_PAGE, "First accepted description.");
     let first = batch
-        .accepted(&mut app, &f, false, &mut prs)
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect("first commit");
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD^"]), initial);
     assert_eq!(
@@ -1015,7 +1063,7 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     );
     let g = model_doc(&mut app, "sceTinyTakesMode", "Second accepted description.");
     let second = batch
-        .accepted(&mut app, &g, false, &mut prs)
+        .accepted(&mut app, &g, false, &mut publisher, &mut prs)
         .expect("second commit");
     assert_ne!(first.commit, second.commit);
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD^"]), first.commit);
@@ -1030,12 +1078,14 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     assert_eq!(prs.calls[0].worktree, batch.worktree());
     assert!(prs.calls[0].body.contains(&f.function));
     assert!(prs.calls[0].body.contains(&g.function));
-    batch.open_pull_request(&mut prs).expect("already open");
+    batch
+        .open_pull_request(&mut publisher, &mut prs)
+        .expect("already open");
     assert_eq!(prs.calls.len(), 1);
     // A returned function adds a commit on the same branch and belongs to the same PR.
     model_doc(&mut app, tiny::TINY_PAGE, "Corrected description.");
     batch
-        .accepted(&mut app, &f, false, &mut prs)
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect("correction");
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD^"]), second.commit);
     assert_eq!(
@@ -1044,6 +1094,21 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     );
     assert_eq!(batch.function_count(), 2);
     assert_eq!(prs.calls.len(), 1);
+    let remote_head = remote_git(
+        &publisher.remote,
+        &["rev-parse", "refs/heads/models/model-limit"],
+    );
+    assert_eq!(remote_head, batch_git(&batch, &["rev-parse", "HEAD"]));
+    assert_ne!(
+        remote_head, second.commit,
+        "the existing PR receives the correction"
+    );
+    let contents = remote_git(
+        &publisher.remote,
+        &["show", &format!("{remote_head}:names/{}.yaml", tiny::TINY)],
+    );
+    assert!(contents.contains("Corrected description."));
+    assert!(!contents.contains("First accepted description."));
     assert_eq!(
         git(&["rev-parse", "HEAD"]),
         source_head,
@@ -1068,13 +1133,15 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
 fn library_end_closes_before_the_default_limit_and_a_failed_pr_retries_without_a_commit() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-library", 50);
+    let mut publisher = local_publisher(&batch);
     let mut prs = BatchPrs {
+        remote: Some(publisher.remote.clone()),
         fail: true,
         ..Default::default()
     };
     let f = model_doc(&mut app, tiny::TINY_PAGE, "End of this library.");
     let why = batch
-        .accepted(&mut app, &f, true, &mut prs)
+        .accepted(&mut app, &f, true, &mut publisher, &mut prs)
         .expect_err("PR failure");
     assert!(why.contains("synthetic PR failure"), "{why}");
     assert!(batch.ended());
@@ -1083,7 +1150,9 @@ fn library_end_closes_before_the_default_limit_and_a_failed_pr_retries_without_a
     // Control: no second commit on retry, and a failed PR has no accepted URL.
     assert!(batch.pull_request().is_none());
     prs.fail = false;
-    batch.open_pull_request(&mut prs).expect("retry PR");
+    batch
+        .open_pull_request(&mut publisher, &mut prs)
+        .expect("retry PR");
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), head);
     assert_eq!(prs.calls.len(), 2);
     assert_eq!(prs.calls[0], prs.calls[1]);
@@ -1092,7 +1161,9 @@ fn library_end_closes_before_the_default_limit_and_a_failed_pr_retries_without_a
         Some("https://example.invalid/orbdata/pull/1")
     );
     let other = model_doc(&mut app, "sceTinyTakesMode", "Another function.");
-    assert!(batch.accepted(&mut app, &other, false, &mut prs).is_err());
+    assert!(batch
+        .accepted(&mut app, &other, false, &mut publisher, &mut prs)
+        .is_err());
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), head);
 }
 
@@ -1100,7 +1171,11 @@ fn library_end_closes_before_the_default_limit_and_a_failed_pr_retries_without_a
 fn the_model_batch_keeps_the_commit_gate_and_a_refusing_hook_does_not_count() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-hook", 1);
-    let mut prs = BatchPrs::default();
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs {
+        remote: Some(publisher.remote.clone()),
+        ..Default::default()
+    };
     let f = model_doc(&mut app, tiny::TINY_PAGE, "A checked description.");
     let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
     // The test's hooks live outside .git/hooks and apply only in this temporary repository.
@@ -1121,7 +1196,7 @@ fn the_model_batch_keeps_the_commit_gate_and_a_refusing_hook_does_not_count() {
         &batch,
         &["config", "core.hooksPath", hooks.to_str().expect("path")],
     );
-    let refused = batch.accepted(&mut app, &f, false, &mut prs);
+    let refused = batch.accepted(&mut app, &f, false, &mut publisher, &mut prs);
     batch_git(&batch, &["config", "--unset", "core.hooksPath"]);
     assert!(refused
         .expect_err("hook refusal")
@@ -1131,7 +1206,7 @@ fn the_model_batch_keeps_the_commit_gate_and_a_refusing_hook_does_not_count() {
     assert!(prs.calls.is_empty());
     // Control: the same saved edit with the passing hook commits, counts once and opens a PR.
     batch
-        .accepted(&mut app, &f, false, &mut prs)
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect("retry accepted function");
     assert_eq!(batch.function_count(), 1);
     assert_eq!(prs.calls.len(), 1);
@@ -1141,12 +1216,16 @@ fn the_model_batch_keeps_the_commit_gate_and_a_refusing_hook_does_not_count() {
 fn two_functions_queued_together_cannot_be_committed_as_one_function() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-mixed", 50);
-    let mut prs = BatchPrs::default();
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs {
+        remote: Some(publisher.remote.clone()),
+        ..Default::default()
+    };
     let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
     let f = model_doc(&mut app, tiny::TINY_PAGE, "First queued function.");
     model_doc(&mut app, "sceTinyTakesMode", "Second queued function.");
     let why = batch
-        .accepted(&mut app, &f, false, &mut prs)
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect_err("mixed functions");
     assert!(why.contains("outside this function"), "{why}");
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
@@ -1159,7 +1238,11 @@ fn two_functions_queued_together_cannot_be_committed_as_one_function() {
 fn a_batch_refuses_another_project_library_branch_or_head_before_saving() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-isolation", 50);
-    let mut prs = BatchPrs::default();
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs {
+        remote: Some(publisher.remote.clone()),
+        ..Default::default()
+    };
     let f = atlas_api::FunctionId {
         library: tiny::TINY.into(),
         function: atlas_shared::nid(tiny::TINY_PAGE),
@@ -1169,17 +1252,19 @@ fn a_batch_refuses_another_project_library_branch_or_head_before_saving() {
         ..f.clone()
     };
     let why = batch
-        .accepted(&mut app, &wrong, false, &mut prs)
+        .accepted(&mut app, &wrong, false, &mut publisher, &mut prs)
         .expect_err("other library");
     assert!(why.contains("one library"), "{why}");
     let mut other = open();
     let why = batch
-        .accepted(&mut other, &f, false, &mut prs)
+        .accepted(&mut other, &f, false, &mut publisher, &mut prs)
         .expect_err("other project");
     assert!(why.contains("not open in the model's worktree"), "{why}");
     let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
     batch_git(&batch, &["checkout", "--quiet", "--detach", &initial]);
-    assert!(batch.accepted(&mut app, &f, false, &mut prs).is_err());
+    assert!(batch
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+        .is_err());
     batch_git(&batch, &["checkout", "--quiet", "models/model-isolation"]);
     batch_git(
         &batch,
@@ -1194,7 +1279,7 @@ fn a_batch_refuses_another_project_library_branch_or_head_before_saving() {
         ],
     );
     let why = batch
-        .accepted(&mut app, &f, false, &mut prs)
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect_err("HEAD moved");
     assert!(why.contains("HEAD moved"), "{why}");
     assert_eq!(batch.function_count(), 0);
@@ -1207,7 +1292,109 @@ fn a_batch_refuses_another_project_library_branch_or_head_before_saving() {
         "On the correct branch and project.",
     );
     batch
-        .accepted(&mut app, &f, false, &mut prs)
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect("isolated function");
     assert_eq!(batch.function_count(), 1);
+}
+
+#[test]
+fn failed_publication_retries_completed_batches_and_corrections_without_duplicate_commits() {
+    use atlas_app::model_batch::{GitPublisher, Publisher};
+
+    struct Publication {
+        git: GitPublisher,
+        fail: bool,
+        calls: usize,
+    }
+    impl Publisher for Publication {
+        fn publish(&mut self, worktree: &Path, branch: &str) -> Result<(), String> {
+            self.calls += 1;
+            if self.fail {
+                return Err("synthetic publication failure".into());
+            }
+            self.git.publish(worktree, branch)
+        }
+    }
+    let _l = lock();
+    let (mut batch, mut app) = model_batch("model-publish-retry", 1);
+    let mut publisher = Publication {
+        git: local_publisher(&batch),
+        fail: true,
+        calls: 0,
+    };
+    let mut prs = BatchPrs {
+        remote: Some(publisher.git.remote.clone()),
+        ..Default::default()
+    };
+    let f = model_doc(
+        &mut app,
+        tiny::TINY_PAGE,
+        "A description waiting for publication.",
+    );
+    let why = batch
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+        .expect_err("publication failure");
+    assert!(why.contains("synthetic publication failure"), "{why}");
+    let head = batch_git(&batch, &["rev-parse", "HEAD"]);
+    assert!(batch.ended());
+    assert_eq!(batch.function_count(), 1);
+    assert!(batch.pull_request().is_none());
+    assert!(prs.calls.is_empty(), "a PR cannot precede publication");
+    assert!(remote_git(&publisher.git.remote, &["for-each-ref"]).is_empty());
+    // Control: restoring publication sends the already committed content before opening the PR.
+    publisher.fail = false;
+    batch
+        .open_pull_request(&mut publisher, &mut prs)
+        .expect("retry publication");
+    assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), head);
+    assert_eq!(prs.calls.len(), 1);
+    let branch = "refs/heads/models/model-publish-retry";
+    assert_eq!(
+        remote_git(&publisher.git.remote, &["rev-parse", branch]),
+        head
+    );
+    let initial_content = remote_git(
+        &publisher.git.remote,
+        &["show", &format!("{branch}:names/{}.yaml", tiny::TINY)],
+    );
+    assert!(initial_content.contains("A description waiting for publication."));
+    model_doc(
+        &mut app,
+        tiny::TINY_PAGE,
+        "A correction waiting for publication.",
+    );
+    publisher.fail = true;
+    let why = batch
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+        .expect_err("correction publication failure");
+    assert!(why.contains("synthetic publication failure"), "{why}");
+    let corrected = batch_git(&batch, &["rev-parse", "HEAD"]);
+    assert_ne!(corrected, head);
+    assert_eq!(
+        remote_git(&publisher.git.remote, &["rev-parse", branch]),
+        head,
+        "control: an unpublished correction leaves a stale remote"
+    );
+    publisher.fail = false;
+    batch
+        .open_pull_request(&mut publisher, &mut prs)
+        .expect("retry correction publication");
+    assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), corrected);
+    assert_eq!(
+        remote_git(&publisher.git.remote, &["rev-parse", branch]),
+        corrected
+    );
+    let content = remote_git(
+        &publisher.git.remote,
+        &["show", &format!("{branch}:names/{}.yaml", tiny::TINY)],
+    );
+    assert!(content.contains("A correction waiting for publication."));
+    assert!(!content.contains("A description waiting for publication."));
+    assert_eq!(batch.function_count(), 1);
+    assert_eq!(prs.calls.len(), 1);
+    assert_eq!(publisher.calls, 4);
+    batch
+        .open_pull_request(&mut publisher, &mut prs)
+        .expect("already published and open");
+    assert_eq!(publisher.calls, 4);
 }
