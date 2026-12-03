@@ -63,6 +63,5 @@ jobs:
             ~/.cache/ps4-abi-sce-symbols-*
             ~/.cache/ps4-abi-llvm/downloads
           key: ${{ steps.inputs.outputs.cache-primary-key }}
-      # The ci profile (.config/nextest.toml): every failure in one run, as a run is long, and
-      # none of the tests that read the spike recording (atl-108.8).
+      # The ci profile (.config/nextest.toml): every failure in one run, as a run is long.
       - run: cargo xtask test --profile ci

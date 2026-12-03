@@ -1,78 +1,8 @@
 # cargo-nextest's configuration (cargo xtask test passes its arguments to `nextest run`).
 
-# CI (.github/workflows/test.yml, atl-108.3): every test except those that read ATL-1's spike
-# recording (~/.cache/orbatlas-spike/recording.json). It is made from the owner's store and holds
-# Sony's code as decompiled C, so it never goes to CI. atl-108.8 moves these tests onto the
-# synthetic Fake::tiny() and empties this list; until then the owner runs them locally.
+# CI (.github/workflows/test.yml, atl-108.3): every test. None reads ATL-1's spike recording
+# (~/.cache/orbatlas-spike/recording.json, made from the owner's store, Sony's code as decompiled
+# C): the UI's tests run over the synthetic Fake::tiny() (atl-108.8), and the one test of the
+# recording itself is a store test (atlas-fake's tests/store.rs, `cargo xtask store-tests`).
 [profile.ci]
 fail-fast = false
-default-filter = """not (
-  (binary_id(atlas-fake::source_forms) & test(=the_one_query_answers_a_form_of_every_kind_of_subject)) |
-  (binary_id(atlas-fake::spike_recording) & test(=the_spike_recording_answers_every_query_of_its_function)) |
-  (binary_id(atlas-ui::code) & test(=a_call_followed_leads_to_its_function_and_back_returns)) |
-  (binary_id(atlas-ui::code) & test(=a_drag_over_two_lines_copies_both)) |
-  (binary_id(atlas-ui::code) & test(=a_library_nothing_measures_is_read_only_under_its_banner)) |
-  (binary_id(atlas-ui::code) & test(=a_scroll_closes_the_token_menu)) |
-  (binary_id(atlas-ui::code) & test(=back_is_both_cmd_bracket_and_alt_left)) |
-  (binary_id(atlas-ui::code) & test(=change_opens_the_source_panel_in_the_dialog_s_place_and_the_c_after_is_shown)) |
-  (binary_id(atlas-ui::code) & test(=copy_line_and_copy_function_are_in_the_token_menu_and_the_view_s_menu)) |
-  (binary_id(atlas-ui::code) & test(=customize_variable_types_a_local_as_a_new_structure_of_the_image)) |
-  (binary_id(atlas-ui::code) & test(=select_all_selects_the_whole_view)) |
-  (binary_id(atlas-ui::code) & test(=the_c_and_the_listing_are_two_tabs)) |
-  (binary_id(atlas-ui::columns) & test(=a_panel_that_edits_floats_over_the_columns)) |
-  (binary_id(atlas-ui::columns) & test(=the_floating_window_s_close_closes_the_panel)) |
-  (binary_id(atlas-ui::commands) & test(=an_applied_rename_names_every_token_of_the_local_and_no_other)) |
-  (binary_id(atlas-ui::commands) & test(=an_apply_against_a_revision_gone_is_stale_and_the_form_is_read_again)) |
-  (binary_id(atlas-ui::commands) & test(=apply_in_customize_variable_writes_and_closes)) |
-  (binary_id(atlas-ui::commands) & test(=control_a_refused_apply_stays_open_with_the_refusal_under_its_field)) |
-  (binary_id(atlas-ui::commands) & test(=control_escape_in_customize_variable_writes_nothing)) |
-  (binary_id(atlas-ui::follow) & test(=the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project)) |
-  (binary_id(atlas-ui::function) & test(=a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside)) |
-  (binary_id(atlas-ui::function) & test(=a_set_narrows_the_queue_and_a_search_finds_by_name)) |
-  (binary_id(atlas-ui::function) & test(=each_step_is_its_card_and_its_evidence_is_its_own)) |
-  (binary_id(atlas-ui::function) & test(=every_part_asks_its_source_through_the_one_panel)) |
-  (binary_id(atlas-ui::function) & test(=freebsd_s_paragraphs_are_ticked_on_the_page_and_carried_by_the_card)) |
-  (binary_id(atlas-ui::function) & test(=it_also_backs_another_part_and_the_check_says_so)) |
-  (binary_id(atlas-ui::function) & test(=the_argument_count_is_settled_within_the_bounds_and_refused_outside_them)) |
-  (binary_id(atlas-ui::function) & test(=the_queue_shows_the_library_in_its_groups_and_a_group_folds)) |
-  (binary_id(atlas-ui::function) & test(=the_result_is_the_generator_s_and_says_whether_it_matches)) |
-  (binary_id(atlas-ui::function) & test(=the_source_panel_offers_what_it_knows_and_says_what_it_records)) |
-  (binary_id(atlas-ui::function) & test(=the_step_commands_are_in_the_menus_and_move_the_step)) |
-  (binary_id(atlas-ui::loading) & test(=a_queued_action_is_dropped_when_the_selection_moves)) |
-  (binary_id(atlas-ui::loading) & test(=customize_variable_clicked_while_its_form_is_loading_opens_once_it_answers)) |
-  (binary_id(atlas-ui::shell) & test(=arrows_move_the_selection_and_enter_opens_its_menu)) |
-  (binary_id(atlas-ui::shell) & test(=cmd_f_finds_in_the_c)) |
-  (binary_id(atlas-ui::shell) & test(=cmd_k_opens_the_palette_on_what_is_useful_here_and_esc_closes_it)) |
-  (binary_id(atlas-ui::shell) & test(=functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right)) |
-  (binary_id(atlas-ui::shell) & test(=no_single_letter_reaches_a_command)) |
-  (binary_id(atlas-ui::shell) & test(=save_from_the_palette_and_by_cmd_s)) |
-  (binary_id(atlas-ui::shell) & test(=the_context_line_picks_the_firmware_and_project_the_platform)) |
-  (binary_id(atlas-ui::shell) & test(=the_key_map_is_read_from_a_file_and_changes_the_keys)) |
-  (binary_id(atlas-ui::shell) & test(=the_palette_finds_a_command_and_enter_runs_it)) |
-  (binary_id(atlas-ui::shell) & test(=the_palette_shows_a_key_only_where_the_key_map_gives_one)) |
-  (binary_id(atlas-ui::shell) & test(=the_palette_shows_every_view_in_its_workspace)) |
-  (binary_id(atlas-ui::shell) & test(=the_token_menu_shows_the_standard_copy_key_and_no_letter)) |
-  (binary_id(atlas-ui::shell) & test(=there_is_no_menu_bar_and_the_palette_finds_every_command)) |
-  (binary_id(atlas-ui::source) & test(=a_line_of_the_c_carries_its_first_address_and_a_declaration_none)) |
-  (binary_id(atlas-ui::source) & test(=a_page_pointed_at_asks_its_source_in_the_source_panel)) |
-  (binary_id(atlas-ui::source) & test(=code_i_read_takes_the_address_of_the_line_selected_in_the_listing)) |
-  (binary_id(atlas-ui::source) & test(=ready_is_a_judgement_marked_from_its_step)) |
-  (binary_id(atlas-ui::source) & test(=see_also_is_added_and_removed_in_its_step)) |
-  (binary_id(atlas-ui::spike) & test(=a_click_selects_the_token_and_a_click_on_the_gutter_does_not)) |
-  (binary_id(atlas-ui::spike) & test(=a_press_inside_the_menu_does_not_close_it)) |
-  (binary_id(atlas-ui::spike) & test(=a_press_outside_closes_the_menu)) |
-  (binary_id(atlas-ui::spike) & test(=a_right_click_opens_the_menu_and_esc_closes_it)) |
-  (binary_id(atlas-ui::spike) & test(=control_a_click_on_prose_that_is_no_link_goes_nowhere)) |
-  (binary_id(atlas-ui::spike) & test(=control_a_menu_with_no_customize_opens_no_dialog)) |
-  (binary_id(atlas-ui::spike) & test(=control_resting_on_a_token_that_is_no_call_opens_no_card)) |
-  (binary_id(atlas-ui::spike) & test(=control_the_menu_stays_after_a_press_outside_when_that_does_not_close_it)) |
-  (binary_id(atlas-ui::spike) & test(=control_the_menu_stays_after_esc_when_esc_does_not_close_it)) |
-  (binary_id(atlas-ui::spike) & test(=control_the_view_a_call_is_drawn_in_follows_the_layout)) |
-  (binary_id(atlas-ui::spike) & test(=customize_variable_is_a_modal_with_the_form)) |
-  (binary_id(atlas-ui::spike) & test(=no_layout_is_saved_and_an_old_one_is_ignored)) |
-  (binary_id(atlas-ui::spike) & test(=the_card_opens_after_a_rest_on_a_call_and_closes_on_leave)) |
-  (binary_id(atlas-ui::spike) & test(=the_manual_links_inside_a_paragraph_lead_to_the_page)) |
-  (binary_id(atlas-ui::undo) & test(=an_edit_is_undone_and_redone_by_its_keys)) |
-  (binary_id(atlas-ui::undo) & test(=an_undo_after_a_save_is_refused_saying_the_file_is_written)) |
-  (binary_id(atlas-ui::undo) & test(=undo_and_redo_are_in_the_palette_disabled_with_nothing_to_do))
-)"""
