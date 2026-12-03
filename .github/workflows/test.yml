@@ -22,7 +22,10 @@ jobs:
       - name: orbdata, the reference the tests read ([reference] in pins.toml)
         run: git clone --depth 1 https://github.com/orbkit-dev/orbdata "$HOME/src/orbkit-dev/orbdata"
       - run: rustup show
+      # Saved after a red run too: the next one does not build everything again.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       # The pinned tools, under .tools/ (Cargo.toml's [workspace.metadata.tools]).
       - id: tools
         uses: actions/cache/restore@v4
@@ -60,5 +63,6 @@ jobs:
             ~/.cache/ps4-abi-sce-symbols-*
             ~/.cache/ps4-abi-llvm/downloads
           key: ${{ steps.inputs.outputs.cache-primary-key }}
-      # Every failure in one run: a run is long.
-      - run: cargo xtask test --no-fail-fast
+      # The ci profile (.config/nextest.toml): every failure in one run, as a run is long, and
+      # none of the tests that read the spike recording (atl-108.8).
+      - run: cargo xtask test --profile ci
