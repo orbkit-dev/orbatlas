@@ -29,6 +29,8 @@ const ABOVE_DOMAIN: &[&str] = &[
 /// Who may depend directly on each fenced crate: deny.toml's `[bans] deny` wrappers, the same
 /// lists. They change only with a decision (CLAUDE.md).
 pub const FENCES: &[(&str, &[&str])] = &[
+    // decision-33: only the CLI sends model prompts.
+    ("ureq", &["atlas-cli"]),
     // decision-32: the app alone demangles names for display.
     ("cpp_demangle", &["atlas-app"]),
     // decision-6: and xtask, whose `record` asks it over tiny.c; amended (ATL-7.1): and itself, a
@@ -392,6 +394,31 @@ mod tests {
             .expect("dependencies")
             .push(json!({"name": to, "kind": kind}));
         metadata
+    }
+
+    /// decision-33: the blocking HTTP client belongs to the CLI alone, including tests.
+    #[test]
+    fn ureq_is_allowed_only_in_atlas_cli_with_controls() {
+        assert_eq!(
+            violations(&with_edge(workspace(), "atlas-cli", "ureq", Value::Null)),
+            Vec::<String>::new()
+        );
+        for from in DOMAIN
+            .iter()
+            .chain(ABOVE_DOMAIN)
+            .chain(["xtask"].iter())
+            .filter(|from| **from != "atlas-cli")
+        {
+            for kind in [Value::Null, json!("dev")] {
+                let broken = violations(&with_edge(workspace(), from, "ureq", kind));
+                assert!(
+                    broken
+                        .iter()
+                        .any(|b| b.ends_with("only atlas-cli may depend on ureq")),
+                    "{from}: {broken:?}"
+                );
+            }
+        }
     }
 
     #[test]

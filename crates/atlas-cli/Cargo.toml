@@ -10,7 +10,9 @@ publish = false
 atlas-app = { path = "../atlas-app" }
 atlas-api = { path = "../atlas-api" }
 
+serde.workspace = true
 serde_json.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 atlas-fake = { path = "../atlas-fake" }

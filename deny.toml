@@ -10,6 +10,8 @@ all-features = true
 multiple-versions = "allow"
 wildcards = "allow"
 deny = [
+    # decision-33: only the CLI sends model prompts.
+    { crate = "ureq", wrappers = ["atlas-cli"] },
     # decision-32: the app alone demangles names for display.
     { crate = "cpp_demangle", wrappers = ["atlas-app"] },
     # atlas-app joins the domain; only the front ends' binaries hold it, and (decision-6) xtask's
@@ -59,6 +61,8 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
+    # decision-33: webpki-roots, ureq/rustls's Mozilla CA data.
+    "CDLA-Permissive-2.0",
     "ISC",
     "MIT",
     "MPL-2.0",
