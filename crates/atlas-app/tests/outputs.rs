@@ -8,8 +8,7 @@
 //! the sha256 recorded in tests/recorded/tiny-outputs.sha256. Nothing of orbdata's is recorded: what
 //! orbdata's HEAD generates is held to rules (atlas-generate's tests/parity.rs). The recording
 //! changes only with the code; an output changed on purpose is recorded again with
-//! `ORBATLAS_RECORD=tiny-outputs cargo test -p atlas-app --test outputs`, which writes it and fails;
-//! run again without it.
+//! `cargo xtask record`; the ordinary test only compares it.
 //!
 //! ⚠ tiny's build makes its repository the working directory: this binary builds it once.
 
@@ -206,15 +205,6 @@ fn differing(ours: &BTreeMap<String, String>, theirs: &BTreeMap<String, String>)
 fn tinys_outputs_are_the_recorded_ones() {
     let copy = Copy::new("recorded");
     let ours = outputs(&copy.0);
-    if std::env::var("ORBATLAS_RECORD").as_deref() == Ok("tiny-outputs") {
-        let text: String = ours.iter().map(|(p, s)| format!("{s}  {p}\n")).collect();
-        let at = Path::new(env!("CARGO_MANIFEST_DIR")).join(RECORDING);
-        std::fs::write(&at, text).expect("the recording written");
-        panic!(
-            "{} recorded: run again without ORBATLAS_RECORD",
-            at.display()
-        );
-    }
     let theirs = recorded();
     let count = |prefix: &str| theirs.keys().filter(|p| p.starts_with(prefix)).count();
     assert!(count("include/orbis/") > 0, "{theirs:?}");
@@ -222,6 +212,22 @@ fn tinys_outputs_are_the_recorded_ones() {
     assert!(count("site/") > 0, "{theirs:?}");
     assert!(theirs.contains_key(&format!("include/orbis/{}.h", tiny::TINY)));
     assert_eq!(differing(&ours, &theirs), Vec::<String>::new());
+}
+
+/// The writer called by xtask, over the same synthetic outputs as the comparison above.
+#[test]
+#[ignore = "writes the synthetic recording: cargo xtask record"]
+fn record_tiny_outputs() {
+    assert_eq!(
+        std::env::var("ORBATLAS_RECORD").as_deref(),
+        Ok("tiny-outputs"),
+        "run cargo xtask record"
+    );
+    let copy = Copy::new("record");
+    let ours = outputs(&copy.0);
+    let text: String = ours.iter().map(|(p, s)| format!("{s}  {p}\n")).collect();
+    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join(RECORDING);
+    std::fs::write(&at, text).expect("the recording written");
 }
 
 /// The control: a parameter renamed in tiny's names file (a choice, which reaches the header and

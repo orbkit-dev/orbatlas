@@ -68,7 +68,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             println!("record: {} is what atlas-app answers", path.display());
         }
-        return Ok(());
+        return record_outputs(true);
     }
     for (path, text) in &files {
         std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -78,7 +78,42 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for g in gaps {
         println!("  {g}");
     }
-    Ok(())
+    record_outputs(false)
+}
+
+/// The outputs recording shares the same entry point as the API recordings. Its writer is
+/// selected explicitly; a normal test run only reads the snapshot.
+fn record_outputs(check: bool) -> Result<(), String> {
+    let mut command = std::process::Command::new(crate::tools::require("cargo-nextest")?);
+    command.current_dir(crate::tools::root()).args([
+        "nextest",
+        "run",
+        "--package",
+        "atlas-app",
+        "--test",
+        "outputs",
+        "-E",
+        if check {
+            "test(=tinys_outputs_are_the_recorded_ones)"
+        } else {
+            "test(=record_tiny_outputs)"
+        },
+    ]);
+    if check {
+        command.env_remove("ORBATLAS_RECORD");
+    } else {
+        command
+            .args(["--run-ignored", "ignored-only"])
+            .env("ORBATLAS_RECORD", "tiny-outputs");
+    }
+    let status = command
+        .status()
+        .map_err(|e| format!("record outputs: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("record outputs: the synthetic outputs refused".into())
+    }
 }
 
 /// The pinned tools, located as the application locates them, from the workspace's pins.toml.
@@ -1539,12 +1574,25 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
         r.c.iter()
             .find(|c| c.function.function == atlas_testkit::nid(tiny::TINY_PAGE))
             .ok_or("the recording holds no named function for the model's choice")?;
-    let model = Source::ModelReading {
-        model: "example/model".into(),
-        image: format!("{}.sprx", named.function.library),
-        at: format!("{:#x}", named.address),
-        insn: "mov eax, 1".into(),
+    let model_reading = |function: &FunctionId| -> Result<Source, String> {
+        let listing = a.listing(at, function).map_err(|e| e.to_string())?;
+        let line = listing
+            .lines
+            .iter()
+            .find(|line| line.address.is_some())
+            .ok_or("the model's function has no instruction")?;
+        let insn = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+            .iter()
+            .map(|t| t.text.as_str())
+            .collect();
+        Ok(Source::ModelReading {
+            model: "example/model".into(),
+            image: listing.image.ok_or("the model's image has no name")?,
+            at: format!("{:#x}", line.address.unwrap()),
+            insn,
+        })
     };
+    let model = model_reading(&named.function)?;
     for key in [None, Some("at"), Some("insn")] {
         let mut pick = model.pick();
         if let Some(key) = key {
@@ -1564,7 +1612,7 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
             name: "model_local".into(),
             ty: form.ty.clone(),
             array: form.array,
-            source: model,
+            source: model_reading(&form.local.function)?,
         }));
     }
 
@@ -1753,7 +1801,7 @@ fn constant_step_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
 
 /// ATL-55.9: each range's one question answered as Module state sends it: one structure laid over
 /// it and its variable, two stretches cut where the second access begins, one value over its first
-/// bytes; each with the reading of the image at the range, names the tests type.
+/// bytes; each with a reading of an instruction accessing the range, names the tests type.
 fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
     for ((library, start, end), d) in &r.range_details {
         // decision-18: what a function hands out, moved to Structures (refused in tiny, where
@@ -1768,10 +1816,17 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
         };
         let (start, end) = (*start, *end);
         let size = end - start;
+        let Some(at) = d.accesses.first().map(|a| a.at).or_else(|| {
+            r.c.iter()
+                .find(|c| c.function.library == *library)
+                .map(|c| c.address)
+        }) else {
+            continue;
+        };
         let source = Source::Reading {
             corpus: None,
             image: d.image.clone(),
-            at: format!("{start:#x}"),
+            at: format!("{at:#x}"),
         };
         add(Edit::ImageStructure {
             function: image.clone(),
