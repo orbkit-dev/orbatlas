@@ -175,9 +175,9 @@ pub struct ConstantValue {
     /// The value as the C writes it.
     pub words: String,
     pub name: String,
-    /// `freebsd` or `yours`.
+    /// `freebsd`, `yours` or `model`.
     pub origin: String,
-    /// The chip: the header's line, or the person's source.
+    /// The chip: the header's line, or the person's or model's source.
     pub from: String,
     /// How many call sites pass it, and to which functions.
     pub sites: u32,

@@ -319,7 +319,7 @@ impl FamilyPanel {
     /// its one row filled with the value, its name, the person's note and the source it records.
     /// A value a FreeBSD header defines is that header's: no panel (`None`).
     pub fn edit_value(s: &atlas_api::ConstantSet, v: &atlas_api::ConstantValue) -> Option<Self> {
-        if v.origin != "yours" {
+        if !matches!(v.origin.as_str(), "yours" | "model") {
             return None;
         }
         let mut p = FamilyPanel::blank(&s.library);

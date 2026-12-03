@@ -25,7 +25,7 @@ pub struct Row {
     pub name: String,
     /// What it is bound to, or what callers pass, in a few words.
     pub sub: String,
-    /// `FreeBSD`, `FreeBSD + yours`, `yours`, or `no set`.
+    /// The sources of the names: `FreeBSD`, `yours`, `model`, or a combination; or `no set`.
     pub badge: String,
     /// How many values it names; for a proposal, how many distinct values callers pass.
     pub values: usize,
@@ -80,13 +80,17 @@ fn badge(set: &sets::Set) -> String {
     let own = set
         .members
         .iter()
-        .any(|m| matches!(m.origin, sets::Origin::Person { .. }));
-    match (freebsd, own) {
-        (true, true) => "FreeBSD + yours",
-        (true, false) => "FreeBSD",
-        _ => "yours",
+        .any(|m| matches!(m.origin, sets::Origin::Person { .. }) && !m.origin.is_model());
+    let model = set.members.iter().any(|m| m.origin.is_model());
+    let parts: Vec<_> = [(freebsd, "FreeBSD"), (own, "yours"), (model, "model")]
+        .into_iter()
+        .filter_map(|(shown, word)| shown.then_some(word))
+        .collect();
+    if parts.is_empty() {
+        "yours".into()
+    } else {
+        parts.join(" + ")
     }
-    .to_string()
 }
 
 /// The integer parameter at `position` of the names entry of `nid`, where it has one.
@@ -651,7 +655,7 @@ pub struct ValueRow {
     /// As a person reads it: `15`, `0x80000000`.
     pub words: String,
     pub name: String,
-    /// `freebsd` or `yours`, and the chip's text: `FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:401`.
+    /// `freebsd`, `yours` or `model`, and the chip's text: `FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:401`.
     pub origin: String,
     pub from: String,
     /// How many call sites pass it, and the functions that are passed it.
@@ -859,7 +863,14 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
         .map(|m| {
             let (origin, from) = match &m.origin {
                 sets::Origin::Freebsd { .. } => ("freebsd", m.origin.words()),
-                sets::Origin::Person { .. } => ("yours", m.origin.words()),
+                sets::Origin::Person { .. } => (
+                    if m.origin.is_model() {
+                        "model"
+                    } else {
+                        "yours"
+                    },
+                    m.origin.words(),
+                ),
             };
             let (sites, to) = passed.get(&m.value).cloned().unwrap_or_default();
             let recorded = entry["values"]
@@ -867,7 +878,7 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 .into_iter()
                 .flatten()
                 .find(|v| v["value"].as_i64() == Some(m.value))
-                .filter(|_| origin == "yours")
+                .filter(|_| origin != "freebsd")
                 .unwrap_or(&Value::Null);
             ValueRow {
                 value: m.value,

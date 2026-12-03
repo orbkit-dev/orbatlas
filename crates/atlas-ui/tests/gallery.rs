@@ -99,7 +99,7 @@ fn has<S>(h: &Harness<'_, S>, label: &str) -> bool {
 #[test]
 fn every_atom_is_found_by_its_words() {
     let found = [
-        ("tag", &["measured", "FreeBSD", "you", "amber"][..]),
+        ("tag", &["measured", "FreeBSD", "you", "model", "amber"][..]),
         (
             "badge",
             &[

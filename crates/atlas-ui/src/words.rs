@@ -1387,7 +1387,8 @@ pub fn error_name_way(p: &atlas_api::ErrorNameProposal) -> (String, String, Stri
         p.name
     );
     if let Edit::ErrorName {
-        source: source @ atlas_api::Source::Reading { .. },
+        source:
+            source @ (atlas_api::Source::Reading { .. } | atlas_api::Source::ModelReading { .. }),
         ..
     } = &p.edit
     {

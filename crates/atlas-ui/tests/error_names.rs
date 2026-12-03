@@ -137,6 +137,29 @@ fn a_reading_proposal_says_whose_name_it_is() {
         "{chosen}"
     );
     assert!(!chosen.contains("Sony's image names it"), "{chosen}");
+
+    if let Edit::ErrorName { source, .. } = &mut proposal.edit {
+        *source = atlas_api::Source::ModelReading {
+            model: "example/model".into(),
+            image: "libSceTiny.sprx".into(),
+            at: "0x1234".into(),
+            insn: "mov eax, 1".into(),
+        };
+    }
+    let model = atlas_ui::words::error_name_way(&proposal).1;
+    for detail in [
+        "model example/model",
+        "libSceTiny.sprx",
+        "0x1234",
+        "mov eax, 1",
+    ] {
+        assert!(model.contains(detail), "{model}");
+    }
+    assert!(!model.contains("Sony's image names it"), "{model}");
+    assert!(
+        !chosen.contains("model example/model"),
+        "person control: {chosen}"
+    );
 }
 
 #[test]

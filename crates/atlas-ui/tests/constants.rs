@@ -570,3 +570,62 @@ fn where_a_family_applies_lists_what_is_typed_as_it() {
         &format!("what {} returns", atlas_fake::typed::own::FUNCTION)
     ));
 }
+
+/// The evidence badge uses the query's model attribution; authored values remain editable.
+#[test]
+fn model_constants_show_model_evidence_with_a_person_control() {
+    for model in [true, false] {
+        let mut r = tiny();
+        let set = r
+            .constant_sets
+            .iter_mut()
+            .find(|s| s.name == "clockid")
+            .unwrap();
+        // Isolate this value so the evidence contains exactly one source badge.
+        let mut value = set
+            .values
+            .iter()
+            .find(|v| v.origin == "yours")
+            .unwrap()
+            .clone();
+        if model {
+            value.origin = "model".into();
+            value.from =
+                "a model's: name: model-reading example/model synthetic.sprx 0x10 mov eax, 1"
+                    .into();
+            value.sources = vec![atlas_api::Source::ModelReading {
+                model: "example/model".into(),
+                image: "synthetic.sprx".into(),
+                at: "0x10".into(),
+                insn: "mov eax, 1".into(),
+            }];
+        }
+        assert!(atlas_ui::views::family_panel::FamilyPanel::edit_value(set, &value).is_some());
+        let person_attribution = value.from.clone();
+        set.values = vec![value];
+        // These assertions inspect accessibility labels and need no GPU renderer.
+        let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+        app.show_tab(Tab::Constants);
+        let mut h = Harness::builder()
+            .with_size(SIZE)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(4);
+        at(&mut h, "clockid");
+        assert_eq!(has(&h, "model"), model);
+        assert_eq!(has(&h, "you"), !model);
+        if model {
+            for detail in [
+                "a model's",
+                "example/model",
+                "synthetic.sprx",
+                "0x10",
+                "mov eax, 1",
+            ] {
+                assert!(contains(&h, detail), "missing {detail}");
+            }
+            assert!(!contains(&h, "a person's"));
+        } else {
+            assert!(contains(&h, &person_attribution), "person control");
+        }
+    }
+}

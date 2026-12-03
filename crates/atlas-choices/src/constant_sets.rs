@@ -59,12 +59,19 @@ pub enum Origin {
         header: String,
         line: usize,
     },
-    /// A person's, with the sources as names/ writes them.
+    /// An authored value, with the person's or model's sources as names/ writes them.
     Person { sources: Value },
 }
 
 impl Origin {
-    /// `FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:401`, or `yours: <source>`.
+    /// Whether a model reading backs this value's name.
+    pub fn is_model(&self) -> bool {
+        matches!(self, Self::Person { sources } if sources.as_array().is_some_and(|sources| {
+            sources.iter().any(|s| s["kind"] == "model-reading")
+        }))
+    }
+
+    /// The header's line, or the sources with their person or model attribution.
     pub fn words(&self) -> String {
         match self {
             Origin::Freebsd {
@@ -77,7 +84,12 @@ impl Origin {
                     .flatten()
                     .map(crate::names::describe_source)
                     .collect();
-                format!("a person's: {}", said.join("; "))
+                let who = if self.is_model() {
+                    "a model's"
+                } else {
+                    "a person's"
+                };
+                format!("{who}: {}", said.join("; "))
             }
         }
     }
@@ -106,7 +118,7 @@ impl Set {
             .map(|m| m.name.as_str())
     }
 
-    /// Where the set's values come from, in words: the FreeBSD family and whether a person added.
+    /// Where the set's values come from: the FreeBSD family, a person's or a model's names.
     pub fn source_words(&self) -> String {
         let mut parts = Vec::new();
         if let Some((tree, header, prefix)) = &self.from {
@@ -123,10 +135,14 @@ impl Set {
         let own = self
             .members
             .iter()
-            .filter(|m| matches!(m.origin, Origin::Person { .. }))
+            .filter(|m| matches!(m.origin, Origin::Person { .. }) && !m.origin.is_model())
             .count();
         if own > 0 {
             parts.push(format!("{own} value(s) a person named"));
+        }
+        let model = self.members.iter().filter(|m| m.origin.is_model()).count();
+        if model > 0 {
+            parts.push(format!("{model} value(s) a model named"));
         }
         parts.join(", and ")
     }
@@ -1160,16 +1176,13 @@ fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, Str
             ));
             continue;
         }
-        let Some((_, keys)) = crate::names::SOURCE_KINDS.iter().find(|(k, _)| *k == kind) else {
-            out.push((
-                "bad-source",
-                format!("{kind:?} is not a kind of source (decision-18)"),
-            ));
-            continue;
-        };
-        if let Some(k) = keys.iter().find(|k| s.get(**k).is_none()) {
-            out.push(("bad-source", format!("a {kind} source needs {k}")));
+        let mut faults = crate::names::Faults::default();
+        if let Some(source) = s.as_object() {
+            crate::names::check_source_fields(&mut faults, "", source);
+        } else {
+            faults.add("", "bad-source", "a source is a JSON object");
         }
+        out.extend(faults.0.into_iter().map(|f| (f.code, f.message)));
     }
     out
 }

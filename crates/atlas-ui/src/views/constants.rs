@@ -1452,10 +1452,10 @@ impl ConstantsView {
                 .values
                 .iter()
                 .map(|v| EvidenceItem {
-                    kind: Some(if v.origin == "freebsd" {
-                        SourceKind::Freebsd
-                    } else {
-                        SourceKind::You
+                    kind: Some(match v.origin.as_str() {
+                        "freebsd" => SourceKind::Freebsd,
+                        "model" => SourceKind::Model,
+                        _ => SourceKind::You,
                     }),
                     text: format!("{} is {}.", v.words, v.name),
                     place: crate::words::plain(&v.from),
@@ -1753,7 +1753,7 @@ fn result(
     if let Some(s) = set {
         for l in s.header.iter().filter(|l| !comment_line(l) && !typedef(l)) {
             let just = s.values.iter().any(|v| {
-                v.origin == "yours"
+                v.origin != "freebsd"
                     && changed.contains(&v.words)
                     && l.starts_with(&format!("#define {} ", v.name))
             });
@@ -1767,7 +1767,7 @@ fn result(
     let file = format!("{}.h, exactly what orbsdk gets", a.0.library);
     let drawn: Vec<(Mark, &str)> = lines.iter().map(|(m, s)| (*m, s.as_str())).collect();
     ResultPanel::new(&file, &drawn, Status::Silent).show(ui);
-    let own = set.is_some_and(|s| s.values.iter().any(|v| v.origin == "yours"));
+    let own = set.is_some_and(|s| s.values.iter().any(|v| v.origin != "freebsd"));
     let note = match (set.and_then(|s| s.include.as_ref()), own) {
         (Some(h), true) => format!(
             "The #define is yours. FreeBSD's names come with {h}, which the header includes; \
@@ -2055,7 +2055,7 @@ fn family_material(ui: &mut Ui, s: &ConstantSet, editing: Option<i64>) -> Option
         }
         None => None,
     };
-    let yours = s.values.iter().any(|v| v.origin == "yours");
+    let yours = s.values.iter().any(|v| v.origin != "freebsd");
     let freebsd = s.values.iter().any(|v| v.origin == "freebsd");
     for (shown, words) in [(yours, EDIT_A_VALUE), (freebsd, FREEBSD_VALUES)] {
         if shown {

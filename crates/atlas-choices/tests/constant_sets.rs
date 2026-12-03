@@ -494,3 +494,90 @@ fn a_set_renamed_is_renamed_wherever_it_is_spelled() {
     assert!(!constant_sets::rename(&mut doc, "SceNoSuchSet", "X"));
     assert_eq!(before, doc);
 }
+
+/// Model sources obey the same field rules on constants and bindings as on other entries.
+#[test]
+fn model_reading_fields_are_validated_on_values_and_bindings() {
+    struct NoFamilies;
+    impl atlas_external::constants::Families for NoFamilies {
+        fn family(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<atlas_external::constants::Family, String> {
+            panic!("this synthetic set has no FreeBSD family")
+        }
+    }
+    let source = json!({"kind": "model-reading", "model": "example/model",
+        "image": "tiny.oelf", "at": "0x10", "insn": "mov eax, 1"});
+    let mut value_source = source.clone();
+    value_source["for"] = json!(["name"]);
+    let mut binding_source = source;
+    binding_source["for"] = json!(["binding"]);
+    let sound = names_with(
+        json!({"set": "TinyMode", "kind": "enum", "base": "int32_t",
+            "values": [{"value": 0, "name": "TINY_NONE", "sources": [value_source]}]}),
+        json!({"set": "TinyMode", "function": "sceTinyClockGet", "param": 0,
+            "sources": [binding_source]}),
+    );
+    let check = |doc: &Map<String, Value>| {
+        constant_sets::check(
+            doc,
+            Some(&measured()),
+            &NoFamilies,
+            &|_| false,
+            &|_| None,
+            &|_| None,
+        )
+    };
+    assert!(
+        check(&sound).is_empty(),
+        "sound control: {:?}",
+        check(&sound)
+    );
+    for section in ["constants", "bindings"] {
+        for key in ["model", "image", "at", "insn"] {
+            for bad in [
+                None,
+                Some(Value::Null),
+                Some(json!("")),
+                Some(json!("  ")),
+                Some(json!(7)),
+                Some(json!([])),
+            ] {
+                let mut broken = sound.clone();
+                let entry = if section == "constants" {
+                    &mut broken.get_mut(section).unwrap()[0]["values"][0]
+                } else {
+                    &mut broken.get_mut(section).unwrap()[0]
+                };
+                let source = entry["sources"][0].as_object_mut().unwrap();
+                if let Some(bad) = bad {
+                    source.insert(key.into(), bad);
+                } else {
+                    source.remove(key);
+                }
+                assert!(
+                    check(&broken)
+                        .iter()
+                        .any(|(at, code, _)| at.starts_with(section) && *code == "bad-source"),
+                    "{section}.{key}: {broken:?}"
+                );
+            }
+        }
+        let mut broken = sound.clone();
+        let entry = if section == "constants" {
+            &mut broken.get_mut(section).unwrap()[0]["values"][0]
+        } else {
+            &mut broken.get_mut(section).unwrap()[0]
+        };
+        entry["sources"][0]["at"] = json!("0xzz");
+        assert!(
+            check(&broken)
+                .iter()
+                .any(|(at, code, _)| at.starts_with(section) && *code == "bad-source"),
+            "{section}: address control"
+        );
+    }
+}

@@ -259,6 +259,89 @@ pub fn backed_parts(what: &str, entry: &Value) -> BTreeSet<String> {
     }
 }
 
+/// The fields common to every source, independent of the entry or part it backs.
+pub(crate) fn check_source_fields(
+    f: &mut Faults,
+    at: &str,
+    source: &Map<String, Value>,
+) -> Option<&'static str> {
+    f.unknown_keys(at, source, SOURCE_KEYS, "a source");
+    let kind = source.get("kind").and_then(Value::as_str).unwrap_or("");
+    let Some((source_kind, required)) = SOURCE_KINDS.iter().find(|(k, _)| *k == kind) else {
+        let kinds: Vec<&str> = SOURCE_KINDS.iter().map(|(k, _)| *k).collect();
+        f.add(
+            at,
+            "bad-source",
+            format!(
+                "{kind:?} is not a kind of clean source; decision-18 lists {}",
+                kinds.join(", ")
+            ),
+        );
+        return None;
+    };
+    for key in *required {
+        if source
+            .get(*key)
+            .and_then(Value::as_str)
+            .is_none_or(|v| v.trim().is_empty())
+        {
+            f.add(at, "bad-source", format!("a {kind} source names its {key}"));
+        }
+    }
+    if let Some(address) = source.get("at").and_then(Value::as_str) {
+        let hex = address.strip_prefix("0x").unwrap_or("");
+        if kind != "freebsd" && (hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit())) {
+            f.add(
+                at,
+                "bad-source",
+                format!("{address:?} is not an address: 0x followed by hex digits"),
+            );
+        }
+    }
+    // ATL-84: a reading or a call site in a caller corpus names the corpus, by the store's id.
+    // Whether the store holds it, its image and the address is `check`'s, which reads the
+    // store (atlas-app's `corpus_source`).
+    if let Some(corpus) = source.get("corpus") {
+        if !CORPUS_KINDS.contains(&kind) {
+            f.add(
+                at,
+                "bad-source",
+                format!(
+                    "a {kind} source names no corpus: only {} is read in a caller corpus",
+                    CORPUS_KINDS.join(" or ")
+                ),
+            );
+        } else if !corpus.as_str().is_some_and(is_corpus_id) {
+            f.add(
+                at,
+                "bad-source",
+                format!("{corpus} is no corpus: the store's id of one, cusa-05952 or npxs"),
+            );
+        } else if source
+            .get("image")
+            .and_then(Value::as_str)
+            .is_some_and(|i| !is_image_below_corpus(i))
+        {
+            f.add(
+                at,
+                "bad-source",
+                "a corpus's image is its path below the corpus's root: eboot.bin, \
+                 sce_module/libc.prx",
+            );
+        }
+    }
+    if let Some(commit) = source.get("commit").and_then(Value::as_str) {
+        if commit.len() < 12 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
+            f.add(
+                at,
+                "bad-source",
+                format!("{commit:?} is not a commit: at least 12 hex digits"),
+            );
+        }
+    }
+    Some(*source_kind)
+}
+
 /// Every source on one entry checked against [`SOURCE_KINDS`], and every name and type in the entry
 /// backed by one (ps4-abi decision-18). Returns the parts its sources back.
 pub(super) fn check_entry_sources(
@@ -286,85 +369,9 @@ pub(super) fn check_entry_sources(
             f.add(&here, "bad-source", "a source is a JSON object");
             continue;
         };
-        f.unknown_keys(&here, source, SOURCE_KEYS, "a source");
-        let kind = source.get("kind").and_then(Value::as_str).unwrap_or("");
-        let Some((_, required)) = SOURCE_KINDS.iter().find(|(k, _)| *k == kind) else {
-            let kinds: Vec<&str> = SOURCE_KINDS.iter().map(|(k, _)| *k).collect();
-            f.add(
-                &here,
-                "bad-source",
-                format!(
-                    "{kind:?} is not a kind of clean source; decision-18 lists {}",
-                    kinds.join(", ")
-                ),
-            );
+        let Some(kind) = check_source_fields(f, &here, source) else {
             continue;
         };
-        for key in *required {
-            if source
-                .get(*key)
-                .and_then(Value::as_str)
-                .is_none_or(|v| v.trim().is_empty())
-            {
-                f.add(
-                    &here,
-                    "bad-source",
-                    format!("a {kind} source names its {key}"),
-                );
-            }
-        }
-        if let Some(address) = source.get("at").and_then(Value::as_str) {
-            let hex = address.strip_prefix("0x").unwrap_or("");
-            if kind != "freebsd" && (hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()))
-            {
-                f.add(
-                    &here,
-                    "bad-source",
-                    format!("{address:?} is not an address: 0x followed by hex digits"),
-                );
-            }
-        }
-        // ATL-84: a reading or a call site in a caller corpus names the corpus, by the store's id.
-        // Whether the store holds it, its image and the address is `check`'s, which reads the
-        // store (atlas-app's `corpus_source`).
-        if let Some(corpus) = source.get("corpus") {
-            if !CORPUS_KINDS.contains(&kind) {
-                f.add(
-                    &here,
-                    "bad-source",
-                    format!(
-                        "a {kind} source names no corpus: only {} is read in a caller corpus",
-                        CORPUS_KINDS.join(" or ")
-                    ),
-                );
-            } else if !corpus.as_str().is_some_and(is_corpus_id) {
-                f.add(
-                    &here,
-                    "bad-source",
-                    format!("{corpus} is no corpus: the store's id of one, cusa-05952 or npxs"),
-                );
-            } else if source
-                .get("image")
-                .and_then(Value::as_str)
-                .is_some_and(|i| !is_image_below_corpus(i))
-            {
-                f.add(
-                    &here,
-                    "bad-source",
-                    "a corpus's image is its path below the corpus's root: eboot.bin, \
-                     sce_module/libc.prx",
-                );
-            }
-        }
-        if let Some(commit) = source.get("commit").and_then(Value::as_str) {
-            if commit.len() < 12 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
-                f.add(
-                    &here,
-                    "bad-source",
-                    format!("{commit:?} is not a commit: at least 12 hex digits"),
-                );
-            }
-        }
         let parts: Vec<&str> = match source.get("for") {
             Some(Value::Array(list)) => list.iter().filter_map(Value::as_str).collect(),
             _ => Vec::new(),
