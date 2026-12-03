@@ -468,7 +468,7 @@ pub const STALE: &str = include_str!("../recordings/stale.json");
 pub const BOTH: &str = include_str!("../recordings/both.json");
 
 pub struct Fake {
-    /// The recording as it was read: what Discard goes back to.
+    /// The saved baseline: what Discard goes back to.
     base: Recording,
     /// The in-memory copy the commands change.
     recording: Recording,
@@ -771,25 +771,60 @@ impl Fake {
             }
             return Ok(());
         }
-        let left = self
+        let mut left = self
             .recording
             .unsaved
             .iter()
             .find(|(e, _)| e == edit)
-            .map(|(_, u)| u)
+            .map(|(_, u)| u.clone())
             .ok_or_else(|| not_recorded(format!("what a {} edit leaves unsaved", edit.family())))?;
-        out.merge(left);
+        // Sequence answers are relative to the original recording. A prerequisite already on
+        // disk contributes in reverse: removing its page changes the saved names, while keeping
+        // its structure leaves those recorded structure parts unchanged.
+        if let Some((_, setup)) = self.recording.setups.iter().find(|(e, _)| e == edit) {
+            for first in setup
+                .iter()
+                .filter(|first| Self::setup_applied(&self.base, first))
+            {
+                let before = self
+                    .recording
+                    .unsaved
+                    .iter()
+                    .find(|(e, _)| e == first)
+                    .map(|(_, u)| u)
+                    .ok_or_else(|| not_recorded("what the saved prerequisite changed".into()))?;
+                for file in &before.files {
+                    if let Some(current) = left.files.iter_mut().find(|f| {
+                        f.library == file.library
+                            && f.file == file.file
+                            && f.platform == file.platform
+                    }) {
+                        for part in &file.parts {
+                            if current.parts.contains(part) {
+                                current.parts.retain(|p| p != part);
+                            } else {
+                                current.parts.push(part.clone());
+                            }
+                        }
+                    } else {
+                        left.files.push(file.clone());
+                    }
+                }
+                left.files.retain(|f| !f.parts.is_empty());
+            }
+        }
+        out.merge(&left);
         Ok(())
     }
 
     /// serve's recorded answer to `edit`, or its recorded refusal where a prerequisite is absent.
     pub fn answer(&self, edit: &Edit) -> Option<&Result<String, Refusal>> {
-        if self
-            .recording
-            .setups
-            .iter()
-            .any(|(e, setup)| e == edit && !setup.iter().all(|first| self.setup_applied(first)))
-        {
+        if self.recording.setups.iter().any(|(e, setup)| {
+            e == edit
+                && !setup
+                    .iter()
+                    .all(|first| Self::setup_applied(&self.recording, first))
+        }) {
             return self
                 .recording
                 .setup_refusals
@@ -806,26 +841,21 @@ impl Fake {
 
     /// Read the prerequisite's effect from this fake's current copy, so Undo, Discard and Save
     /// have the same effect on availability as on the views they restore or retain.
-    fn setup_applied(&self, edit: &Edit) -> bool {
+    fn setup_applied(recording: &Recording, edit: &Edit) -> bool {
         match edit {
             Edit::SeeAlso {
                 function,
                 page,
                 listed,
-            } => self
-                .recording
-                .function_views
-                .fill_ins
-                .iter()
-                .any(|(at, fill)| {
-                    at.function == *function
-                        && fill
-                            .as_ref()
-                            .ok()
-                            .and_then(|f| f.see_also.as_ref())
-                            .is_some_and(|s| s.listed.contains(page) == *listed)
-                }),
-            Edit::ImageStructure { function, name, .. } => self.recording.forms.iter().any(|f| {
+            } => recording.function_views.fill_ins.iter().any(|(at, fill)| {
+                at.function == *function
+                    && fill
+                        .as_ref()
+                        .ok()
+                        .and_then(|f| f.see_also.as_ref())
+                        .is_some_and(|s| s.listed.contains(page) == *listed)
+            }),
+            Edit::ImageStructure { function, name, .. } => recording.forms.iter().any(|f| {
                 f.local.function == *function && f.types.contains(&format!("struct {name}"))
             }),
             _ => false,
@@ -1104,6 +1134,7 @@ impl Fake {
             .cloned()
             .collect();
         if refused.is_empty() {
+            self.base = self.recording.clone();
             self.done.clear();
             self.last_save = None;
             return;

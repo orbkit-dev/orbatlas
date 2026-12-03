@@ -113,6 +113,82 @@ fn atlas_fake_answers_the_committed_questions_as_atlas_app_does() {
     }
 }
 
+#[test]
+fn sequence_unsaved_answers_match_atlas_app_across_save() {
+    let r = Fake::tiny().recording().clone();
+    assert_eq!(r.setups.len(), 2, "SEE ALSO and make/retype are covered");
+    let root = scratch().join("repo");
+    let files: Vec<_> = [
+        root.join(format!("names/{}.yaml", tiny::TINY)),
+        root.join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY)),
+    ]
+    .into_iter()
+    .map(|path| {
+        let bytes = std::fs::read(&path).expect("synthetic baseline");
+        (path, bytes)
+    })
+    .collect();
+    let apply = |atlas: &mut dyn Atlas, edit: &Edit| {
+        atlas
+            .command(Command {
+                against: atlas.revision(),
+                edit: edit.clone(),
+            })
+            .unwrap_or_else(|e| panic!("{edit:?}: {e}"));
+    };
+    let left = |atlas: &dyn Atlas| atlas.unsaved(atlas.revision()).expect("unsaved answered");
+    for (edit, setup) in &r.setups {
+        for save in [false, true] {
+            for (path, bytes) in &files {
+                std::fs::write(path, bytes).expect("restore synthetic baseline");
+            }
+            let mut app = open();
+            let mut fake = Fake::new(r.clone());
+            for first in setup {
+                apply(&mut app, first);
+                apply(&mut fake, first);
+            }
+            assert_eq!(left(&fake), left(&app));
+            if save {
+                let save = Edit::Save { confirmed: vec![] };
+                apply(&mut app, &save);
+                apply(&mut fake, &save);
+                assert!(left(&app).is_empty());
+                assert_eq!(left(&fake), left(&app));
+            }
+            apply(&mut app, edit);
+            apply(&mut fake, edit);
+            let expected = left(&app);
+            assert_eq!(left(&fake), expected, "{edit:?}, save={save}");
+            // Controls: without Save the removed page cancels its addition and the structure
+            // is unsaved; with Save the removal is unsaved and only the local's six parts differ.
+            let count = match (edit, save) {
+                (Edit::SeeAlso { .. }, false) => 0,
+                (Edit::SeeAlso { .. }, true) => 1,
+                (Edit::Local(_), false) => 9,
+                (Edit::Local(_), true) => 6,
+                _ => panic!("unexpected sequence"),
+            };
+            assert_eq!(expected.edits(), count);
+            for next in [Edit::Undo, Edit::Redo, Edit::Discard] {
+                apply(&mut app, &next);
+                apply(&mut fake, &next);
+                assert_eq!(left(&fake), left(&app), "{edit:?}, save={save}, {next:?}");
+            }
+            if save {
+                // Discard retains the saved prerequisite and the next edit uses it again.
+                apply(&mut app, edit);
+                apply(&mut fake, edit);
+                assert_eq!(left(&fake), expected);
+                assert_eq!(left(&fake), left(&app));
+            }
+        }
+    }
+    for (path, bytes) in files {
+        std::fs::write(path, bytes).expect("restore synthetic baseline");
+    }
+}
+
 /// The first local of the C of `sceTinyTakesPath`'s caller, and a Customize edit of it.
 fn customize(app: &atlas_app::api::App, name: &str) -> CustomizeLocal {
     let at = app.revision();
