@@ -100237,6 +100237,64 @@
           }
         ]
       }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "page": "sceTinyTakesPath(2)",
+        "listed": false
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x55b"
+            }
+          }
+        },
+        "name": "atlas_local_0",
+        "ty": "struct atlas_image_struct",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x55b"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x550 RAX from 0x55b at",
+              "annotations.locals 0x550 RAX from 0x55b function",
+              "annotations.locals 0x550 RAX from 0x55b name",
+              "annotations.locals 0x550 RAX from 0x55b register",
+              "annotations.locals 0x550 RAX from 0x55b sources",
+              "annotations.locals 0x550 RAX from 0x55b type",
+              "annotations.structures atlas_image_struct name",
+              "annotations.structures atlas_image_struct size",
+              "annotations.structures atlas_image_struct sources"
+            ]
+          }
+        ]
+      }
     ]
   ],
   "setups": [
@@ -100302,6 +100360,60 @@
           }
         }
       ]
+    ]
+  ],
+  "setup_refusals": [
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "page": "sceTinyTakesPath(2)",
+        "listed": false
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "page",
+            "why": "sceTinyTakesPath(2) is not listed under SEE ALSO already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x55b"
+            }
+          }
+        },
+        "name": "atlas_local_0",
+        "ty": "struct atlas_image_struct",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x55b"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "type",
+            "why": "unknown-structure: no structure of this file is named atlas_image_struct"
+          }
+        }
+      }
     ]
   ],
   "layouts": [

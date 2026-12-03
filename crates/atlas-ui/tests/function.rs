@@ -287,8 +287,14 @@ fn each_step_is_its_card_and_its_evidence_is_its_own() {
         &atlas_ui::blocks::step_card::label("How many arguments does it take?")
     ));
     // ATL-55.12: each entry one sentence: how many arguments the code shows, the call sites.
-    let said =
-        |h: &Harness<'_, AtlasUi>, part: &str| h.query_all_by_label_contains(part).next().is_some();
+    let said = |h: &Harness<'_, AtlasUi>, part: &str| {
+        let evidence = h
+            .state()
+            .tab_rect(Tab::Evidence)
+            .expect("the evidence column");
+        h.query_all_by_label_contains(part)
+            .any(|n| evidence.contains(n.rect().center()))
+    };
     let sites = |h: &Harness<'_, AtlasUi>| said(h, "Call sites in") || said(h, "One call site");
     assert!(said(&h, "argument") && sites(&h));
     shot(&mut h, "step-evidence");
@@ -298,8 +304,39 @@ fn each_step_is_its_card_and_its_evidence_is_its_own() {
         &h,
         &atlas_ui::blocks::step_card::label("What is this function called?")
     ));
-    assert!(said(&h, "sceTinyTakesPath(") || said(&h, "No FreeBSD page"));
+    assert!(said(&h, "sceTinyTakesPath("));
     assert!(!sites(&h), "the name step shows the call sites");
+    // Control: removing just this step's evidence leaves the result header intact, but the
+    // evidence-column check fails.
+    let mut r = fake().recording().clone();
+    let name_step = r
+        .steps
+        .iter()
+        .find(|s| s.function == takes_path())
+        .expect("steps")
+        .steps
+        .iter()
+        .position(|s| s.kind == "name")
+        .expect("the name step");
+    let entries = r
+        .function_views
+        .evidence
+        .iter_mut()
+        .find(|(at, _)| at.function == takes_path() && at.step == name_step)
+        .expect("the name step's evidence");
+    *entries.1.as_mut().expect("answered") = Vec::new();
+    let mut app = app();
+    app.atlas = Box::new(atlas_fake::Fake::new(r));
+    let mut without = harness_of(app);
+    step(&mut without, "name");
+    assert!(
+        without
+            .query_all_by_label_contains("sceTinyTakesPath(")
+            .next()
+            .is_some(),
+        "the header remains drawn"
+    );
+    assert!(!said(&without, "sceTinyTakesPath("));
 }
 
 /// Whether the source panel (ATL-55.14) is drawn in the evidence column's place, as "change"

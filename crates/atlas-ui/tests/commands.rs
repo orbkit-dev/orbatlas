@@ -32,7 +32,7 @@ fn recorded_local(
             };
             for (edit, answer) in &fake.recording().commands {
                 let Edit::Local(e) = edit else { continue };
-                if e.local.storage != *storage || !pick(answer) {
+                if e.local.function != f || e.local.storage != *storage || !pick(answer) {
                     continue;
                 }
                 let form = app
@@ -188,8 +188,34 @@ fn control_escape_in_customize_variable_writes_nothing() {
 fn an_applied_rename_names_every_token_of_the_local_and_no_other() {
     // The selection's tokens stay addressed by identity after an edit: a token of the local keeps
     // its storage, whatever its text becomes.
-    let mut h = harness();
+    let fake = support::fake();
+    let function = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.name == "sceTinyErrnoWrapper")
+        .expect("tiny records a function with several locals")
+        .function
+        .clone();
+    let mut app = support::app();
+    app.sel.function = Some(function.clone());
+    let mut h = support::harness_of(app);
     let (local, edit, _) = recorded_local(&h, Result::is_ok, true);
+    let before = h
+        .state()
+        .atlas
+        .function_c(h.state().atlas.revision(), &function)
+        .expect("the C");
+    let mut untouched = Vec::new();
+    for (i, line) in before.lines.iter().enumerate() {
+        for (j, token) in line.tokens.iter().enumerate() {
+            if matches!(&token.subject, Some(Subject::Local { storage }) if *storage != edit.local.storage)
+            {
+                untouched.push((i, j, token.text.clone()));
+            }
+        }
+    }
+    assert!(!untouched.is_empty(), "the control needs another local");
     open_customize(&mut h, &local);
     type_name(&mut h, &edit.name);
     apply(&mut h);
@@ -222,4 +248,15 @@ fn an_applied_rename_names_every_token_of_the_local_and_no_other() {
         .filter(|t| t.text == edit.name)
         .count();
     assert_eq!(others, renamed.len());
+    let unchanged = |c: &atlas_api::FunctionC| {
+        untouched.iter().all(|(i, j, text)| {
+            c.lines[*i].tokens[*j].text == *text && c.lines[*i].tokens[*j].text != edit.name
+        })
+    };
+    assert!(unchanged(&c), "another local was renamed");
+    // Control: the same check catches a rename leaking into an untouched local.
+    let mut leaked = c.clone();
+    let (i, j, _) = &untouched[0];
+    leaked.lines[*i].tokens[*j].text.clone_from(&edit.name);
+    assert!(!unchanged(&leaked));
 }

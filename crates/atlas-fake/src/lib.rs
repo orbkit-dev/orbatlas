@@ -288,21 +288,24 @@ pub struct Recording {
     /// The version bar of each library recorded.
     #[serde(default)]
     pub versions: Vec<Versions>,
-    /// serve's answer to each command recorded, each asked of the recording's state: its message,
-    /// or its refusal.
+    /// serve's answer to each command recorded, asked of the recording's state with its setup
+    /// applied first where it has one: its message, or its refusal.
     #[serde(default)]
     pub commands: Vec<(Edit, Result<String, Refusal>)>,
     /// ATL-20: what each command recorded that was applied leaves unsaved, asked of the Atlas it
     /// was applied to. The fake answers [`Atlas::unsaved`] with what the edits since the last
-    /// save leave, merged.
+    /// save leave, merged. An edit with a setup holds the whole sequence's answer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsaved: Vec<(Edit, atlas_api::Unsaved)>,
     /// atl-108.8: the commands recorded as answered once others are applied, each with those
     /// others, in order (a SEE ALSO page removed once it is added, a local typed as a structure
     /// once the structure is made): what a person does one after the other. Each is asked of a
-    /// fresh Atlas its setup is applied to first; the fake answers it as any command.
+    /// fresh Atlas its setup is applied to first; the fake checks the prerequisite state too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub setups: Vec<(Edit, Vec<Edit>)>,
+    /// The recorded refusals to setup-dependent commands asked of a pristine Atlas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub setup_refusals: Vec<replay::Answered>,
     /// ATL-62: the files the recorded save refused, each with why and where it is fixed: the
     /// fake's save keeps the edits that changed them, in their order, and writes the rest. Empty
     /// where it wrote everything, as atlas-app's save over tiny does.
@@ -737,11 +740,21 @@ impl Fake {
                 gaps.push(format!("no answer to a {family} command"));
             }
         }
-        // ATL-20: what each edit applied leaves unsaved, which the fake merges for the edits made;
-        // none for one with a setup (atl-108.8, replay's ask_commands).
+        for (edit, _) in &r.setups {
+            if !r
+                .setup_refusals
+                .iter()
+                .any(|(e, a)| e == edit && a.is_err())
+            {
+                gaps.push(format!(
+                    "no refusal without setup for a {} command",
+                    edit.family()
+                ));
+            }
+        }
+        // ATL-20: each applied edit, including a setup sequence, needs its unsaved answer.
         for (e, answer) in &r.commands {
-            let kept = !matches!(e, Edit::Save { .. } | Edit::Discard)
-                && !r.setups.iter().any(|(s, _)| s == e);
+            let kept = !matches!(e, Edit::Save { .. } | Edit::Discard);
             if kept && answer.is_ok() && !r.unsaved.iter().any(|(u, _)| u == e) {
                 gaps.push(format!("no unsaved answer to a {} command", e.family()));
             }
@@ -769,13 +782,54 @@ impl Fake {
         Ok(())
     }
 
-    /// serve's recorded answer to `edit`, where one is recorded.
+    /// serve's recorded answer to `edit`, or its recorded refusal where a prerequisite is absent.
     pub fn answer(&self, edit: &Edit) -> Option<&Result<String, Refusal>> {
+        if self
+            .recording
+            .setups
+            .iter()
+            .any(|(e, setup)| e == edit && !setup.iter().all(|first| self.setup_applied(first)))
+        {
+            return self
+                .recording
+                .setup_refusals
+                .iter()
+                .find(|(e, _)| e == edit)
+                .map(|(_, a)| a);
+        }
         self.recording
             .commands
             .iter()
             .find(|(e, _)| e == edit)
             .map(|(_, a)| a)
+    }
+
+    /// Read the prerequisite's effect from this fake's current copy, so Undo, Discard and Save
+    /// have the same effect on availability as on the views they restore or retain.
+    fn setup_applied(&self, edit: &Edit) -> bool {
+        match edit {
+            Edit::SeeAlso {
+                function,
+                page,
+                listed,
+            } => self
+                .recording
+                .function_views
+                .fill_ins
+                .iter()
+                .any(|(at, fill)| {
+                    at.function == *function
+                        && fill
+                            .as_ref()
+                            .ok()
+                            .and_then(|f| f.see_also.as_ref())
+                            .is_some_and(|s| s.listed.contains(page) == *listed)
+                }),
+            Edit::ImageStructure { function, name, .. } => self.recording.forms.iter().any(|f| {
+                f.local.function == *function && f.types.contains(&format!("struct {name}"))
+            }),
+            _ => false,
+        }
     }
 
     /// An applied edit's effect on the in-memory copy. The C is changed as far as a name and a
@@ -1936,8 +1990,28 @@ impl Atlas for Fake {
 
     fn unsaved(&self, at: Revision) -> Result<atlas_api::Unsaved, Refusal> {
         self.at(at)?;
-        let mut out = atlas_api::Unsaved::default();
+        fn include<'a>(r: &Recording, edit: &'a Edit, edits: &mut Vec<&'a Edit>) {
+            if let Edit::Batch { edits: batch } = edit {
+                for edit in batch {
+                    include(r, edit, edits);
+                }
+                return;
+            }
+            // A sequence's answer replaces its prerequisites' contributions, including when
+            // the sequence cancels them entirely (add a SEE ALSO page, then remove it).
+            if let Some((_, setup)) = r.setups.iter().find(|(e, _)| e == edit) {
+                for first in setup {
+                    edits.retain(|e| *e != first);
+                }
+            }
+            edits.push(edit);
+        }
+        let mut edits = Vec::new();
         for (_, edit, _) in &self.done {
+            include(&self.recording, edit, &mut edits);
+        }
+        let mut out = atlas_api::Unsaved::default();
+        for edit in edits {
             self.unsaved_edit(edit, &mut out)?;
         }
         Ok(out)

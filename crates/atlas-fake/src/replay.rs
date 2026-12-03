@@ -1,7 +1,7 @@
 //! A recording's questions, and the recording an [`Atlas`] answers them with (ATL-5.10b): what
 //! `cargo xtask record` asks atlas-app over tiny.c, and what atlas-app's test holds the committed
 //! recording to. Every query is asked of one Atlas at its revision; every command of a fresh one,
-//! so no answer rests on another's edit.
+//! with its recorded prerequisite sequence applied first where it has one.
 
 use atlas_api::{
     Atlas, CallAt, CheckAsk, Command, Edit, FormFor, FunctionId, Job, ListQuery, LocalId, PageId,
@@ -235,6 +235,17 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     drop(a);
     (r.commands, r.unsaved) = ask_commands(q, open)?;
     r.setups = q.setups.clone();
+    for (edit, _) in &q.setups {
+        let mut b = open()?;
+        let answer = b.command(Command {
+            against: b.revision(),
+            edit: edit.clone(),
+        });
+        let refusal = answer
+            .err()
+            .ok_or_else(|| format!("{edit:?} needs no setup"))?;
+        r.setup_refusals.push((edit.clone(), Err(refusal)));
+    }
     r.jobs = ask_jobs(q, open)?;
     // ATL-66.5: the project on each other platform, selected on a fresh Atlas of `open`'s.
     for (platform, sub) in &q.platforms {
@@ -383,10 +394,8 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
 }
 
 /// Each command of `q`, asked of a fresh Atlas of `open`'s, its setup applied first where it has
-/// one (atl-108.8): its message, or its refusal; and, for each applied but a save, a discard or one
-/// with a setup, what it leaves unsaved (ATL-20). A setup refused is the error. What a command
-/// with a setup leaves is not its own (a page removed once added leaves nothing), and the fake
-/// merges each edit's own, so none is recorded: the fake says so where it is asked.
+/// one (atl-108.8): its message, or its refusal; and, for each applied but a save or a discard,
+/// what the whole sequence leaves unsaved (ATL-20). A setup refused is the error.
 pub fn ask_commands(q: &Questions, open: Open) -> Result<(Vec<Answered>, Vec<Unsaved>), String> {
     let mut out = Vec::new();
     let mut unsaved = Vec::new();
@@ -408,8 +417,7 @@ pub fn ask_commands(q: &Questions, open: Open) -> Result<(Vec<Answered>, Vec<Uns
                 edit: edit.clone(),
             })
             .map(|applied| applied.message);
-        let kept = !matches!(edit, Edit::Save { .. } | Edit::Discard)
-            && !q.setups.iter().any(|(e, _)| e == edit);
+        let kept = !matches!(edit, Edit::Save { .. } | Edit::Discard);
         if kept && answer.is_ok() {
             if let Ok(left) = b.unsaved(b.revision()) {
                 unsaved.push((edit.clone(), left));
@@ -721,6 +729,13 @@ pub fn differences(a: &Recording, b: &Recording) -> Vec<String> {
             _ => out.push(format!("{key}: {x} ≠ {y}")),
         }
     }
+    // Optional answer collections disappear from JSON when empty. Losing the entire
+    // collection must be caught just as losing one answer from a nonempty collection is.
+    for (key, y) in &b {
+        if !a.contains_key(key) {
+            out.push(format!("{key}: null ≠ {y}"));
+        }
+    }
     out
 }
 
@@ -744,6 +759,11 @@ mod tests {
         let d = differences(&other, &asked);
         assert_eq!(d.len(), 1, "{d:?}");
         assert!(d[0].starts_with("versions[0]"), "{d:?}");
+        let mut other = r.clone();
+        other.setup_refusals.clear();
+        assert!(differences(&other, &asked)
+            .iter()
+            .any(|d| d.starts_with("setup_refusals")));
     }
 
     /// atl-108.8: a command with a setup is asked once its setup is applied, so a setup the Atlas
@@ -778,5 +798,100 @@ mod tests {
         };
         let (answers, _) = ask_commands(&alone, &mut open).expect("asked");
         assert_eq!(answers, vec![(edit, answer)]);
+    }
+
+    #[test]
+    fn setup_sequences_replace_their_prerequisites_unsaved_state() {
+        let r = Fake::tiny().recording().clone();
+        assert_eq!(r.setups.len(), 2, "SEE ALSO and make/retype are recorded");
+        let apply = |fake: &mut Fake, edit: &Edit| {
+            fake.command(Command {
+                against: fake.revision(),
+                edit: edit.clone(),
+            })
+        };
+        for (edit, setup) in &r.setups {
+            let mut fake = Fake::new(r.clone());
+            let pristine = fake.revision();
+            let refusal = apply(&mut fake, edit).expect_err("a missing prerequisite is refused");
+            assert!(matches!(refusal, atlas_api::Refusal::Refused { .. }));
+            assert_eq!(fake.revision(), pristine);
+            assert!(fake.unsaved(pristine).expect("answered").is_empty());
+            for first in setup {
+                apply(&mut fake, first).expect("setup applied");
+            }
+            let before = fake.unsaved(fake.revision()).expect("setup unsaved");
+            apply(&mut fake, edit).expect("the prerequisite enables the command");
+            let expected = &r
+                .unsaved
+                .iter()
+                .find(|(e, _)| e == edit)
+                .expect("the sequence's unsaved answer")
+                .1;
+            assert_eq!(
+                &fake.unsaved(fake.revision()).expect("sequence unsaved"),
+                expected
+            );
+            if matches!(edit, Edit::SeeAlso { .. }) {
+                assert!(!before.is_empty());
+                assert!(
+                    expected.is_empty(),
+                    "removing the added page cancels the edit"
+                );
+                assert_eq!(fake.unsaved(fake.revision()).expect("answered").edits(), 0);
+            }
+            apply(&mut fake, &Edit::Undo).expect("undo the command");
+            assert_eq!(fake.unsaved(fake.revision()).expect("answered"), before);
+            apply(&mut fake, &Edit::Redo).expect("redo the command");
+            assert_eq!(&fake.unsaved(fake.revision()).expect("answered"), expected);
+            if matches!(edit, Edit::SeeAlso { .. }) {
+                let at = fake.revision();
+                assert_eq!(apply(&mut fake, edit), Err(refusal.clone()));
+                assert_eq!(fake.revision(), at, "the page is no longer listed");
+            }
+            apply(&mut fake, &Edit::Discard).expect("discard the sequence");
+            let at = fake.revision();
+            assert_eq!(apply(&mut fake, edit), Err(refusal.clone()));
+            assert_eq!(fake.revision(), at);
+
+            // An unrelated change survives replacement of the setup's contribution.
+            let (note, left) = r
+                .unsaved
+                .iter()
+                .find(|(e, u)| matches!(e, Edit::Note { .. }) && !u.is_empty())
+                .expect("a note with an unsaved answer");
+            let mut fake = Fake::new(r.clone());
+            apply(&mut fake, note).expect("note applied");
+            for first in setup {
+                apply(&mut fake, first).expect("setup applied");
+            }
+            apply(&mut fake, edit).expect("sequence applied");
+            let mut combined = left.clone();
+            combined.merge(expected);
+            assert_eq!(fake.unsaved(fake.revision()).expect("answered"), combined);
+
+            // Controls: every sequence must have both answers; a missing unsaved answer also
+            // makes the query fail instead of silently keeping the prerequisite's count.
+            let mut missing = r.clone();
+            missing.unsaved.retain(|(e, _)| e != edit);
+            let mut fake = Fake::new(missing);
+            assert!(fake
+                .gaps()
+                .contains(&format!("no unsaved answer to a {} command", edit.family())));
+            for first in setup {
+                apply(&mut fake, first).expect("setup applied");
+            }
+            apply(&mut fake, edit).expect("applied");
+            assert!(matches!(
+                fake.unsaved(fake.revision()),
+                Err(atlas_api::Refusal::NotFound { .. })
+            ));
+            let mut missing = r.clone();
+            missing.setup_refusals.retain(|(e, _)| e != edit);
+            assert!(Fake::new(missing).gaps().contains(&format!(
+                "no refusal without setup for a {} command",
+                edit.family()
+            )));
+        }
     }
 }

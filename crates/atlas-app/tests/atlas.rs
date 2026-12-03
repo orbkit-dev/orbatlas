@@ -74,6 +74,14 @@ fn atlas_fake_answers_the_committed_questions_as_atlas_app_does() {
     let q = Questions::of(&committed);
     let mut again = || -> Result<Box<dyn Atlas>, String> { Ok(Box::new(open())) };
     let asked = ask(&q, &mut again).unwrap_or_else(|e| panic!("{e}"));
+    let mut fake =
+        || -> Result<Box<dyn Atlas>, String> { Ok(Box::new(Fake::new(committed.clone()))) };
+    let replayed = ask(&q, &mut fake).expect("the fake answers the same questions");
+    assert!(
+        differences(&asked, &replayed).is_empty(),
+        "the fake differs from atlas-app: {:?}",
+        differences(&asked, &replayed)
+    );
     let d = differences(&committed, &asked);
     assert!(
         d.is_empty(),
@@ -84,11 +92,25 @@ fn atlas_fake_answers_the_committed_questions_as_atlas_app_does() {
     let mut perturbed = committed.clone();
     perturbed.c[0].name.push_str("Perturbed");
     assert!(!differences(&perturbed, &asked).is_empty());
-    let mut perturbed = committed;
+    let mut perturbed = committed.clone();
     perturbed.commands[0].1 = Ok("perturbed".into());
     let d = differences(&perturbed, &asked);
     assert_eq!(d.len(), 1, "{d:?}");
     assert!(d[0].starts_with("commands[0]"), "{d:?}");
+    // Controls: each sequence's unsaved state and its refusal without the prerequisite are
+    // held to atlas-app too, including the empty answer after adding and removing a page.
+    for (edit, _) in &committed.setups {
+        let mut perturbed = committed.clone();
+        perturbed.unsaved.retain(|(e, _)| e != edit);
+        assert!(differences(&perturbed, &asked)
+            .iter()
+            .any(|d| d.starts_with("unsaved")));
+        let mut perturbed = committed.clone();
+        perturbed.setup_refusals.retain(|(e, _)| e != edit);
+        assert!(differences(&perturbed, &asked)
+            .iter()
+            .any(|d| d.starts_with("setup_refusals")));
+    }
 }
 
 /// The first local of the C of `sceTinyTakesPath`'s caller, and a Customize edit of it.
