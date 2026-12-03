@@ -479,4 +479,9 @@ another PR. Corrections to functions already submitted use the same handle, work
 adding and publishing commits to the existing PR without counting a function twice. Publication
 of a correction can be retried through `open_pull_request` too.
 
+The per-function guard resolves changed locals and internal functions from the structured
+annotation entries on both sides of the diff, using the file's platform and firmware and the
+function address. It refuses another function's edits and unresolved ownership, even where the
+review has no reference-image jump-to-C identity.
+
 After a batch ends, new functions require a new batch. Handles live for the describe-loop process; restarting/resuming a run is outside this API.

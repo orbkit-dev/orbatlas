@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::App;
 
+mod annotations;
+
 /// The describe loop's configuration. A missing limit is 50; zero is refused on deserialisation.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Config {
@@ -236,7 +238,7 @@ impl Batch {
         if review
             .changes
             .iter()
-            .any(|change| !belongs_to(change, function))
+            .any(|change| !belongs_to(&self.worktree, change, function))
             || review.files.iter().any(|file| {
                 !file.path.starts_with("names/")
                     && !file.path.starts_with("annotations/")
@@ -330,16 +332,25 @@ impl Batch {
     }
 }
 
-fn belongs_to(change: &atlas_api::ReviewChange, function: &FunctionId) -> bool {
+fn belongs_to(root: &Path, change: &atlas_api::ReviewChange, function: &FunctionId) -> bool {
+    let scoped = matches!(
+        change.kind,
+        atlas_api::ChangeKind::Local | atlas_api::ChangeKind::InternalFunction
+    );
     // Review labels other platforms' names as ps5/libX. Those entries have no jump-to-C id,
     // but their subject still names the export, followed by any version scope in parentheses.
     let same_function = match &change.function {
+        // Review's jump-to-C identity is absent outside the reference image. Resolve the
+        // structured diff against this annotation file's own platform and firmware instead.
+        _ if scoped && change.file.starts_with("annotations/") => {
+            annotations::belongs_to(root, &change.file, function).unwrap_or(false)
+        }
         Some(id) => id == function,
         None if change.kind == atlas_api::ChangeKind::Function => {
             let name = change.subject.split(" (").next().unwrap_or_default();
             atlas_shared::nid(name) == function.function
         }
-        None => true,
+        None => !scoped,
     };
     change.library.rsplit('/').next() == Some(function.library.as_str())
         && same_function
@@ -520,20 +531,20 @@ mod tests {
             fields: vec![],
             sources: vec![],
         };
-        assert!(belongs_to(&change, &function));
+        assert!(belongs_to(Path::new("."), &change, &function));
         // Controls: a second function, a different library, or changing ready is outside it.
         change.subject = "sceOther".into();
-        assert!(!belongs_to(&change, &function));
+        assert!(!belongs_to(Path::new("."), &change, &function));
         change.subject = "sceTiny".into();
         change.library = "libOther".into();
-        assert!(!belongs_to(&change, &function));
+        assert!(!belongs_to(Path::new("."), &change, &function));
         change.library = "libSceTiny".into();
         change.fields.push(atlas_api::FieldChange {
             field: "ready".into(),
             before: None,
             after: Some("true".into()),
         });
-        assert!(!belongs_to(&change, &function));
+        assert!(!belongs_to(Path::new("."), &change, &function));
     }
 
     #[test]

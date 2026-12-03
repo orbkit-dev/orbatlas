@@ -1297,6 +1297,112 @@ fn a_batch_refuses_another_project_library_branch_or_head_before_saving() {
     assert_eq!(batch.function_count(), 1);
 }
 
+/// Valid image annotations queued in the working tree, as the ordinary review gate reads them.
+fn queued_annotations(
+    batch: &atlas_app::model_batch::Batch,
+    measured: &serde_json::Value,
+    section: &str,
+    entries: &[serde_json::Value],
+) {
+    let mut doc = atlas_choices::annotations::empty(
+        tiny::TINY,
+        measured["image"]["source_path"]
+            .as_str()
+            .expect("image path"),
+        measured["image"]["sha256"].as_str().expect("image digest"),
+    );
+    doc.insert(section.into(), entries.into());
+    let report = atlas_choices::annotations::check(&doc, Some(measured));
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+    let file = batch
+        .worktree()
+        .join(format!("annotations/ps5/7.00/{}.yaml", tiny::TINY));
+    std::fs::create_dir_all(file.parent().expect("annotations directory")).expect("mkdir");
+    std::fs::write(file, atlas_choices::annotations::write(&doc, "")).expect("queue annotations");
+}
+
+#[test]
+fn two_ps5_functions_annotations_cannot_be_committed_as_one_function() {
+    let _l = lock();
+    let source = both().join(tiny::REPO);
+    let measured = atlas_format::layout::read(&source.join("measured/ps5"), tiny::TINY)
+        .expect("PS5 measurement");
+    // Locals of two exports and names of two internal functions exercise both scoped kinds.
+    for (section, name) in [
+        ("locals", "model-ps5-locals"),
+        ("functions", "model-ps5-internals"),
+    ] {
+        let (mut batch, mut app) = model_batch_at(name, 50, &source);
+        let mut publisher = local_publisher(&batch);
+        let mut prs = BatchPrs::default();
+        let f = atlas_api::FunctionId {
+            library: tiny::TINY.into(),
+            function: if section == "locals" {
+                atlas_shared::nid(tiny::TINY_PAGE)
+            } else {
+                "fn_cafe".into()
+            },
+        };
+        let at = |name: &str| measured["functions"][atlas_shared::nid(name)]["address"].clone();
+        let sources = serde_json::json!([{"for": ["name"], "kind": "model-reading", "model": "Synthetic Model", "image": "libSceTiny.sprx", "at": "0x0", "insn": "mov rax, rdi"}]);
+        let entries = if section == "locals" {
+            vec![
+                serde_json::json!({"function": at(tiny::TINY_PAGE), "stack": "-0x8", "name": "first_local", "sources": sources}),
+                serde_json::json!({"function": at("sceTinyTakesMode"), "stack": "-0x8", "name": "second_local", "sources": sources}),
+            ]
+        } else {
+            vec![
+                serde_json::json!({"address": "0xcafe", "name": "first_internal", "sources": sources}),
+                serde_json::json!({"address": "0xbeef", "name": "second_internal", "sources": sources}),
+            ]
+        };
+        let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
+        queued_annotations(&batch, &measured, section, &entries);
+        let review = mine_reviewed(&mut app);
+        assert_eq!(
+            outcome(&review, "check"),
+            Outcome::Pass,
+            "{}",
+            said(&review, "check")
+        );
+        assert_eq!(
+            review
+                .changes
+                .iter()
+                .filter(
+                    |c| matches!(c.kind, ChangeKind::Local | ChangeKind::InternalFunction)
+                        && c.function.is_none()
+                )
+                .count(),
+            2
+        );
+        let why = batch
+            .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+            .expect_err("two functions must be refused");
+        assert!(why.contains("outside this function"), "{why}");
+        assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
+        assert_eq!(batch.function_count(), 0);
+        assert!(prs.calls.is_empty());
+        // Control: keep only the first function's valid annotation; it commits and counts once.
+        queued_annotations(&batch, &measured, section, &entries[..1]);
+        batch
+            .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+            .expect("one function's annotations");
+        assert_eq!(batch.function_count(), 1);
+        let diff = batch_git(&batch, &["show", "--format=", "HEAD"]);
+        assert!(diff.contains(if section == "locals" {
+            "first_local"
+        } else {
+            "first_internal"
+        }));
+        assert!(!diff.contains(if section == "locals" {
+            "second_local"
+        } else {
+            "second_internal"
+        }));
+    }
+}
+
 #[test]
 fn failed_publication_retries_completed_batches_and_corrections_without_duplicate_commits() {
     use atlas_app::model_batch::{GitPublisher, Publisher};
