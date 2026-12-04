@@ -180,9 +180,24 @@ pub(crate) fn at(text: &str) -> Option<u64> {
 
 /// Exactly the formatter's mnemonic and operands, excluding only the address prefix and notes.
 pub fn instruction(line: &Line) -> String {
-    line.spans[usize::from(line.address.is_some())..line.note_at.unwrap_or(line.spans.len())]
-        .iter()
-        .map(|s| s.text.as_str())
+    instruction_text(
+        line.address,
+        line.note_at,
+        line.spans.iter().map(|s| s.text.as_str()),
+    )
+}
+
+/// The listing's exact instruction text, shared by evidence verification and API consumers.
+/// API tokens preserve the decoder's spans one for one, including the leading address span
+/// and the index where notes begin. No whitespace is trimmed or normalised.
+pub fn instruction_text<'a>(
+    address: Option<u64>,
+    note_at: Option<usize>,
+    spans: impl Iterator<Item = &'a str>,
+) -> String {
+    spans
+        .take(note_at.unwrap_or(usize::MAX))
+        .skip(usize::from(address.is_some()))
         .collect()
 }
 
