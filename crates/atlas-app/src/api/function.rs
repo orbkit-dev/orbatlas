@@ -16,6 +16,30 @@ use serde_json::{Map, Value};
 use crate::steps::{Evidence, Kind};
 use crate::workbench::{Head, Target};
 
+/// The integer arity of a signature containing built-in scalar types and pointers, using the
+/// same ABI classification as the names check. By-value aggregates and types needing project
+/// definitions are refused rather than assigned an argument count without that context.
+pub fn integer_arity(types: &[String]) -> Result<u32, String> {
+    use atlas_choices::names::{passing, Passing};
+
+    let sizes = std::collections::BTreeMap::<String, u64>::new();
+    let mut count = 0usize;
+    for (index, ty) in types.iter().enumerate() {
+        match passing(ty, &sizes) {
+            Some(Passing::Integer) => count += 1,
+            Some(Passing::Vector) => {}
+            Some(Passing::Aggregate) | None => {
+                return Err(format!(
+                    "cannot determine integer arity: parameter {index} ({ty:?}) needs ABI classification with project type definitions"
+                ));
+            }
+        }
+    }
+    count
+        .try_into()
+        .map_err(|_| "too many integer parameters".into())
+}
+
 /// A source as the session labels it.
 pub fn cited(c: &crate::cite::Cited) -> Cited {
     Cited {

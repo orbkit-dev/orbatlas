@@ -160,6 +160,22 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
     for (model, image) in [("", "invented.sprx"), ("invented/model", "")] {
         assert!(convert(&value, &function, model, image).is_err());
     }
+    for (ty, why) in [
+        ("double", "zero integer arity for a nonempty parameter list"),
+        ("struct Invented", "parameter 0"),
+        ("InventedType", "parameter 0"),
+        ("int [2]", "parameter 0"),
+    ] {
+        let mut unsupported = value.clone();
+        unsupported["signature"]["value"]["parameter_types"] = json!([ty]);
+        unsupported["parameters"][0]["ty"]["value"] = json!(ty);
+        assert!(
+            convert(&unsupported, &function, "invented/model", "invented.sprx")
+                .unwrap_err()
+                .contains(why),
+            "{ty} must be refused explicitly; the original integer signature is the control"
+        );
+    }
     let mut no_args = value.clone();
     no_args["parameters"] = json!([]);
     no_args["signature"]["value"]["parameter_types"] = json!([]);
@@ -168,6 +184,9 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
         panic!("expected batch")
     };
     assert!(edits
+        .iter()
+        .any(|edit| matches!(edit, atlas_api::Edit::Arity { arity: 0, .. })));
+    assert!(!edits
         .iter()
         .any(|edit| matches!(edit, atlas_api::Edit::NoArguments { .. })));
     let internal = FunctionId {

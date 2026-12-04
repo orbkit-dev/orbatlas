@@ -391,3 +391,198 @@ fn export_aliases_come_from_the_real_image_with_removal_control() {
         "control: omitting the alias fails the complete-set check"
     );
 }
+
+/// A synthetic measured signature with exact bounds, laid over this test's byte-built image.
+/// The real application supplies the invented name's NID; no reference data is read or copied.
+fn signature_fixture(
+    name: &str,
+    integers: u64,
+    vectors: u64,
+) -> (Scratch, atlas_app::api::App, FunctionId) {
+    let (scratch, locator, settings) = fixture(name);
+    let root = scratch.0.join("project");
+    let open = || {
+        atlas_app::commands::project::open_read_only(&root, &locator, Ok(settings.clone()))
+            .unwrap()
+            .app
+    };
+    let app = open();
+    let function = FunctionId {
+        library: LIBRARY.into(),
+        function: app.nid_of(app.revision(), "sceInventedFunction").unwrap(),
+    };
+    drop(app);
+    let measured = root.join("measured/ps4/libInvented");
+    for kind in ["core", "gates", "globals", "kernel", "structures", "values"] {
+        let path = measured.join(format!("{kind}.json"));
+        let mut doc: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        if let Some(functions) = doc.get_mut("functions").and_then(Value::as_object_mut) {
+            if let Some(mut record) = functions.remove(NIDS[0]) {
+                if kind == "core" {
+                    // Bound text uses the file's existing method ids. Only the counts change.
+                    for (key, count) in [
+                        ("arity", integers),
+                        ("float_arity", vectors),
+                        ("stack_arity", 0),
+                    ] {
+                        let mut bound = record["arity"]["floor"].clone();
+                        bound["value"] = json!(count);
+                        record[key] = json!({"floor": bound, "ceiling": bound});
+                    }
+                    record["nid"] = json!(function.function);
+                }
+                functions.insert(function.function.clone(), record);
+            }
+        }
+        std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    }
+    if integers + vectors != 0 {
+        // Edit::Param edits an existing slot. This fixture supplies the list as a person's
+        // project does, with unsourced types for the converted batch to source and describe.
+        let params: Vec<_> = (0..vectors)
+            .map(|_| json!({"type": "double"}))
+            .chain((0..integers).map(|_| json!({"type": "int"})))
+            .collect();
+        let names = format!(
+            "schema: \"orbatlas-names/1\"\nlibrary: \"{LIBRARY}\"\nfunctions:\n\
+             - function: \"sceInventedFunction\"\n  params: {}\n",
+            json!(params)
+        );
+        std::fs::create_dir_all(root.join("names")).unwrap();
+        std::fs::write(root.join("names/libInvented.yaml"), names).unwrap();
+    }
+    let app = open();
+    (scratch, app, function)
+}
+
+fn signature_proposal(function: &FunctionId, params: &[(&str, &str)]) -> batch::Proposal {
+    let insns = BTreeMap::from([(0x1000, "mov eax, edi".into())]);
+    let mut value = sample(&insns);
+    value["signature"]["value"]["parameter_types"] =
+        json!(params.iter().map(|(_, ty)| ty).collect::<Vec<_>>());
+    let template = value["parameters"][0].clone();
+    value["parameters"] = json!(params
+        .iter()
+        .enumerate()
+        .map(|(position, (name, ty))| {
+            let mut param = template.clone();
+            param["position"] = json!(position);
+            param["name"]["value"] = json!(name);
+            param["ty"]["value"] = json!(ty);
+            param
+        })
+        .collect::<Vec<_>>());
+    for key in [
+        "locals",
+        "internal_functions",
+        "globals",
+        "errors",
+        "side_effects",
+    ] {
+        value[key] = json!([]);
+    }
+    batch::convert(
+        answer::parse(&value.to_string(), &insns).unwrap(),
+        function,
+        "invented/model",
+        "libInvented.sprx",
+    )
+    .unwrap()
+}
+
+fn apply(
+    app: &mut atlas_app::api::App,
+    edit: atlas_api::Edit,
+) -> Result<atlas_api::Applied, atlas_api::Refusal> {
+    app.command(atlas_api::Command {
+        against: app.revision(),
+        edit,
+    })
+}
+
+fn declared(app: &atlas_app::api::App, function: &FunctionId) -> atlas_api::Declaration {
+    app.declaration(app.revision(), function).unwrap()
+}
+
+#[test]
+fn converted_zero_parameter_batch_passes_the_real_gate_with_redundant_edit_control() {
+    let (_scratch, mut app, function) = signature_fixture("zero-batch", 0, 0);
+    let proposal = signature_proposal(&function, &[]);
+    let mut broken = proposal.batch.clone();
+    let atlas_api::Edit::Batch { edits } = &mut broken else {
+        panic!("a batch")
+    };
+    let arity = edits
+        .iter()
+        .position(|edit| matches!(edit, atlas_api::Edit::Arity { .. }))
+        .unwrap();
+    edits.insert(
+        arity + 1,
+        atlas_api::Edit::NoArguments {
+            function: function.clone(),
+        },
+    );
+    let before = declared(&app, &function);
+    let revision = app.revision();
+    let refused = apply(&mut app, broken).unwrap_err();
+    assert!(
+        refused.to_string().contains("declared (void) already"),
+        "{refused}"
+    );
+    assert_eq!(
+        app.revision(),
+        revision,
+        "control: refused batch rolls back"
+    );
+    assert_eq!(declared(&app, &function), before);
+
+    apply(&mut app, proposal.batch).expect("zero arguments converted through the real gate");
+    assert_eq!(
+        declared(&app, &function).in_header.unwrap().c,
+        "int sceInventedFunction(void);"
+    );
+    let saved = apply(&mut app, atlas_api::Edit::Save { confirmed: vec![] }).unwrap();
+    assert!(saved.message.starts_with("saved"), "{}", saved.message);
+}
+
+#[test]
+fn converted_mixed_parameter_batch_counts_integer_arguments_with_all_integer_control() {
+    for (name, first_type, integers, vectors) in [
+        ("mixed-batch", "double", 1, 1),
+        ("qualified-mixed-batch", "const double", 1, 1),
+        ("integer-batch", "int", 2, 0),
+    ] {
+        let (_scratch, mut app, function) = signature_fixture(name, integers, vectors);
+        let proposal = signature_proposal(&function, &[("scale", first_type), ("value", "int")]);
+        if vectors != 0 {
+            let mut broken = proposal.batch.clone();
+            let atlas_api::Edit::Batch { edits } = &mut broken else {
+                panic!("a batch")
+            };
+            let arity = edits
+                .iter_mut()
+                .find_map(|edit| match edit {
+                    atlas_api::Edit::Arity { arity, .. } => Some(arity),
+                    _ => None,
+                })
+                .unwrap();
+            *arity = 2;
+            let before = declared(&app, &function);
+            let revision = app.revision();
+            let refused = apply(&mut app, broken).unwrap_err();
+            assert!(
+                refused.to_string().contains("outside what is measured"),
+                "{refused}"
+            );
+            assert_eq!(app.revision(), revision);
+            assert_eq!(declared(&app, &function), before);
+        }
+        apply(&mut app, proposal.batch).expect("ABI-classified signature passes the real gate");
+        assert_eq!(
+            declared(&app, &function).in_header.unwrap().c,
+            format!("int sceInventedFunction({first_type} scale, int value);")
+        );
+        let saved = apply(&mut app, atlas_api::Edit::Save { confirmed: vec![] }).unwrap();
+        assert!(saved.message.starts_with("saved"), "{}", saved.message);
+    }
+}

@@ -126,21 +126,19 @@ pub(super) fn convert(
             name: answer.name.value.clone(),
         });
         let signature_source = reading.source(&answer.signature)?;
+        let arity =
+            atlas_app::api::function::integer_arity(&answer.signature.value.parameter_types)?;
+        if arity == 0 && !answer.parameters.is_empty() {
+            // The application's Arity(0) means no arguments of any ABI class.
+            return Err("batch conversion cannot choose zero integer arity for a nonempty parameter list: the edit API declares no arguments".into());
+        }
+        // Arity(0) writes params: [] itself; a following NoArguments would refuse it as redundant.
         edits.push(Edit::Arity {
             function: function.clone(),
-            arity: answer
-                .parameters
-                .len()
-                .try_into()
-                .map_err(|_| "too many parameters")?,
+            arity,
             source: signature_source.clone(),
             also: vec![],
         });
-        if answer.parameters.is_empty() {
-            edits.push(Edit::NoArguments {
-                function: function.clone(),
-            });
-        }
         edits.push(Edit::Returns {
             function: function.clone(),
             ty: answer.signature.value.return_type.clone(),
