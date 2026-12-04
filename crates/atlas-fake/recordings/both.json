@@ -21029,14 +21029,6 @@
       "address": 1568,
       "items": [
         {
-          "key": "variable:NULL",
-          "label": "NULL",
-          "needs": [
-            "name"
-          ],
-          "left_open": null
-        },
-        {
           "key": "variable:buffer",
           "label": "buffer",
           "needs": [],
@@ -21327,7 +21319,7 @@
       ]
     }
   ],
-  "readings_after": [
+  "readings_before": [
     [
       {
         "edit": "take",
@@ -21347,13 +21339,147 @@
           "address": 1568,
           "items": [
             {
-              "key": "variable:NULL",
-              "label": "NULL",
+              "key": "variable:buffer",
+              "label": "buffer",
+              "needs": [],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "take",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "from": "ps5"
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "daSK3+x2RDQ"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2256,
+          "items": [
+            {
+              "key": "global:0x10030",
+              "label": "iRam0000000000010030",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10038",
+              "label": "iRam0000000000010038",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "take",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "from": "ps5"
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 16,
+          "items": [
+            {
+              "key": "function:0x5f0",
+              "label": "fn_5f0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x14",
+              "label": "iVar1",
               "needs": [
                 "name"
               ],
               "left_open": null
             },
+            {
+              "key": "local:register:RAX:0x1f",
+              "label": "piVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:x",
+              "label": "x",
+              "needs": [],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ]
+  ],
+  "readings_after": [
+    [
+      {
+        "edit": "take",
+        "function": {
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI"
+        },
+        "from": "ps5"
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "y8KQ-PJxzxI"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1568,
+          "items": [
             {
               "key": "variable:data",
               "label": "data",
@@ -159608,14 +159734,6 @@
             "address": 1568,
             "items": [
               {
-                "key": "variable:NULL",
-                "label": "NULL",
-                "needs": [
-                  "name"
-                ],
-                "left_open": null
-              },
-              {
                 "key": "variable:data",
                 "label": "data",
                 "needs": [],
@@ -159908,7 +160026,7 @@
             ]
           }
         ],
-        "readings_after": [
+        "readings_before": [
           [
             {
               "edit": "take",
@@ -159928,13 +160046,129 @@
                 "address": 1568,
                 "items": [
                   {
-                    "key": "variable:NULL",
-                    "label": "NULL",
+                    "key": "variable:data",
+                    "label": "data",
+                    "needs": [],
+                    "left_open": null
+                  }
+                ]
+              }
+            ]
+          ],
+          [
+            {
+              "edit": "take",
+              "function": {
+                "library": "libSceTiny",
+                "function": "MJ0kZzetO8g"
+              },
+              "from": "ps4"
+            },
+            [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "MJ0kZzetO8g"
+                },
+                "image": "libSceTiny.sprx",
+                "address": 1344,
+                "items": [
+                  {
+                    "key": "variable:param_1",
+                    "label": "param_1",
+                    "needs": [
+                      "name"
+                    ],
+                    "left_open": null
+                  }
+                ]
+              }
+            ]
+          ],
+          [
+            {
+              "edit": "take",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "from": "ps4"
+            },
+            [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "Fy0Ob1yWhY8"
+                },
+                "image": "libSceTiny.sprx",
+                "address": 16,
+                "items": [
+                  {
+                    "key": "function:0x5f0",
+                    "label": "fn_5f0",
+                    "needs": [
+                      "name",
+                      "prototype",
+                      "description"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "function:0x600",
+                    "label": "fn_600",
+                    "needs": [
+                      "name",
+                      "prototype",
+                      "description"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "local:register:RAX:0x14",
+                    "label": "iVar1",
                     "needs": [
                       "name"
                     ],
                     "left_open": null
                   },
+                  {
+                    "key": "local:register:RAX:0x1f",
+                    "label": "piVar2",
+                    "needs": [
+                      "name"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "variable:y",
+                    "label": "y",
+                    "needs": [],
+                    "left_open": null
+                  }
+                ]
+              }
+            ]
+          ]
+        ],
+        "readings_after": [
+          [
+            {
+              "edit": "take",
+              "function": {
+                "library": "libSceTiny",
+                "function": "y8KQ-PJxzxI"
+              },
+              "from": "ps4"
+            },
+            [
+              {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "y8KQ-PJxzxI"
+                },
+                "image": "libSceTiny.sprx",
+                "address": 1568,
+                "items": [
                   {
                     "key": "variable:buffer",
                     "label": "buffer",
