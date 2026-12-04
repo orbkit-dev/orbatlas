@@ -57,6 +57,7 @@ pub enum Shows {
 
 #[derive(Default)]
 pub struct FunctionView {
+    reading: super::reading::ReadingView,
     pub editing: Option<FieldEdit>,
     /// What the result shows, where the person overrode the switch by step.
     pub shows: Shows,
@@ -309,6 +310,7 @@ impl FunctionView {
             self.point_at.clear();
             self.point_refused = None;
             self.point_form = None;
+            self.reading = super::reading::ReadingView::default();
             self.note = None;
             self.note_refused = None;
         }
@@ -331,7 +333,10 @@ impl FunctionView {
                     Err(r) => {
                         // The strip still says what was done, or noticed, above the state.
                         strip(ui);
-                        self.cannot_show(ui, &f, &r);
+                        if !f.function.starts_with("fn_") {
+                            self.cannot_show(ui, &f, &r);
+                        }
+                        self.reading.show(ui, atlas, &f);
                         return;
                     }
                 };
@@ -585,6 +590,7 @@ impl FunctionView {
                     self.editing = None;
                     self.refused = None;
                 }
+                self.reading.show(ui, atlas, &f);
                 if let (Some(s), Some(fill)) = (step, &fill) {
                     self.material(ui, t, atlas, s, fill, status, values, line.as_ref());
                 }

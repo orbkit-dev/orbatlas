@@ -1,0 +1,469 @@
+//! Reading completeness over atlas_app::tiny. Every rule is exercised both with and without
+//! the choice it requires; all inputs are synthetic.
+mod support;
+use atlas_api::{
+    Atlas, Command, CustomizeLocal, Edit, FunctionId, InternalPrototype, LocalId, Part, Reading,
+    ReadingNeed as Need, Source, Subject,
+};
+use atlas_app::{api::App, tiny};
+use std::path::PathBuf;
+
+fn project() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("atlas-app-reading-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let out = dir.join("build");
+    let (flags, also) = tiny::flags();
+    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+    let apart = out.join("unmeasured");
+    let modules = tiny::Modules {
+        copy: None,
+        shells: Vec::new(),
+        ps5: None,
+        tiny: support::sce_module::build_exporting(&out, &flags, &also).unwrap(),
+        caller: support::sce_module::build_caller(&out).unwrap(),
+        unmeasured: support::sce_module::build_exporting_as(
+            &apart,
+            &[],
+            &[],
+            tiny::TINY_UNMEASURED,
+        )
+        .unwrap(),
+        outer: support::sce_module::build_caller_as(
+            &apart,
+            tiny::TINY_OUTER,
+            tiny::TINY_UNMEASURED,
+        )
+        .unwrap(),
+    };
+    tiny::build(&dir, &modules, &support::settings()).unwrap();
+    dir
+}
+fn f(name: &str) -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(name),
+    }
+}
+fn reading(app: &App, f: &FunctionId) -> Reading {
+    app.reading(app.revision(), f).unwrap()
+}
+fn run(app: &mut App, edit: Edit) {
+    app.command(Command {
+        against: app.revision(),
+        edit,
+    })
+    .unwrap();
+}
+fn source(r: &Reading, model: bool) -> Source {
+    if model {
+        Source::ModelReading {
+            model: "synthetic/model".into(),
+            image: r.image.clone(),
+            at: format!("{:#x}", r.address),
+            insn: "ret".into(),
+        }
+    } else {
+        Source::Reading {
+            corpus: None,
+            image: r.image.clone(),
+            at: format!("{:#x}", r.address),
+        }
+    }
+}
+fn has(r: &Reading, key: &str, need: Need) -> bool {
+    r.items
+        .iter()
+        .find(|i| i.key == key)
+        .unwrap()
+        .needs
+        .contains(&need)
+}
+
+#[test]
+fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_MERGED);
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let storage = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| match &t.subject {
+            Some(Subject::Local { storage }) => Some(storage.clone()),
+            _ => None,
+        })
+        .expect("tiny has a local");
+    let local = LocalId {
+        function: function.clone(),
+        storage,
+    };
+    let form = app.customize_form(app.revision(), &local).unwrap();
+    let before = reading(&app, &function);
+    let missing = FunctionId {
+        function: "fn_ffffffff".into(),
+        ..function.clone()
+    };
+    assert!(
+        app.reading(app.revision(), &missing).is_err(),
+        "missing C is never a complete reading"
+    );
+    let edit = |name: &str, model| {
+        Edit::Local(CustomizeLocal {
+            local: local.clone(),
+            name: name.into(),
+            ty: form.ty.clone(),
+            array: form.array,
+            source: source(&before, model),
+        })
+    };
+    for (name, model, settled) in [
+        ("named_value", false, true),
+        ("uVar3", false, false),
+        ("named_value", true, true),
+    ] {
+        run(&mut app, edit(name, model));
+        let now = reading(&app, &function);
+        assert_eq!(
+            now.items
+                .iter()
+                .find(|i| i.label == name)
+                .unwrap()
+                .settled(),
+            settled,
+            "{now:?}"
+        );
+    }
+    // Parameters use the same local gate, including decompiler param_N spellings.
+    let function = f(tiny::TINY_PAGE);
+    let before = reading(&app, &function);
+    run(
+        &mut app,
+        Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part: Part::Name,
+            text: "param_2".into(),
+            source: source(&before, false),
+            also: vec![],
+        },
+    );
+    assert!(reading(&app, &function)
+        .items
+        .iter()
+        .any(|i| i.label == "param_2" && !i.settled()));
+    run(
+        &mut app,
+        Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part: Part::Name,
+            text: "path".into(),
+            source: source(&before, true),
+            also: vec![],
+        },
+    );
+    let now = reading(&app, &function);
+    assert!(
+        now.items.iter().any(|i| i.label == "path" && i.settled()),
+        "{now:?}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn called_and_passed_internal_functions_and_their_own_reading_need_all_three_choices() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    for function in [f(tiny::TINY_PASSES), f(tiny::TINY_ERRNO)] {
+        let before = reading(&app, &function);
+        let item = before
+            .items
+            .iter()
+            .find(|i| i.key.starts_with("function:"))
+            .expect("internal used by tiny");
+        assert_eq!(
+            item.needs,
+            vec![Need::Name, Need::Prototype, Need::Description]
+        );
+        let address = u64::from_str_radix(item.key.trim_start_matches("function:0x"), 16).unwrap();
+        let own = FunctionId {
+            library: function.library.clone(),
+            function: format!("fn_{address:x}"),
+        };
+        let label = |name: &str, prototype, description, model| Edit::Label {
+            function: function.clone(),
+            address,
+            name: name.into(),
+            prototype,
+            description,
+            source: source(&before, model),
+        };
+        let proto = || {
+            Some(InternalPrototype {
+                returns: "void".into(),
+                params: vec![],
+            })
+        };
+        // Each missing part stays open independently; a model takes the same path.
+        run(
+            &mut app,
+            label(
+                "tiny_reader",
+                proto(),
+                Some("Initializes the synthetic state.".into()),
+                true,
+            ),
+        );
+        assert!(!has(&reading(&app, &function), &item.key, Need::Name));
+        assert!(!has(&reading(&app, &function), &item.key, Need::Prototype));
+        assert!(!has(
+            &reading(&app, &function),
+            &item.key,
+            Need::Description
+        ));
+        assert!(reading(&app, &own)
+            .items
+            .iter()
+            .find(|i| i.key == item.key)
+            .unwrap()
+            .settled());
+        run(
+            &mut app,
+            label(
+                "tiny_reader",
+                Some(InternalPrototype {
+                    returns: String::new(),
+                    params: vec![],
+                }),
+                None,
+                false,
+            ),
+        );
+        assert!(has(&reading(&app, &function), &item.key, Need::Prototype));
+        run(
+            &mut app,
+            label("tiny_reader", proto(), Some(String::new()), false),
+        );
+        assert!(has(&reading(&app, &own), &item.key, Need::Description));
+        run(
+            &mut app,
+            label(
+                "",
+                None,
+                Some("Initializes the synthetic state.".into()),
+                false,
+            ),
+        );
+        assert!(has(&reading(&app, &own), &item.key, Need::Name));
+        run(&mut app, Edit::Undo);
+        run(&mut app, Edit::Undo);
+        run(&mut app, Edit::Undo);
+        run(&mut app, Edit::Undo);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn globals_need_a_name_and_type_and_reasons_remain_open_saved_reviewed_and_undoable() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_DEVICE);
+    let before = reading(&app, &function);
+    let item = before
+        .items
+        .iter()
+        .find(|i| i.key.starts_with("global:"))
+        .expect("tiny touches globals");
+    let address = u64::from_str_radix(item.key.trim_start_matches("global:0x"), 16).unwrap();
+    assert!(has(&before, &item.key, Need::Name));
+    assert!(has(&before, &item.key, Need::Type));
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let (line, token) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.subject == Some(Subject::Global { address }))
+                .map(|j| (i, j))
+        })
+        .unwrap();
+    let proposal = app
+        .global_proposal(
+            app.revision(),
+            &atlas_api::TokenAt {
+                function: function.clone(),
+                line,
+                token,
+            },
+        )
+        .unwrap();
+    let size = proposal
+        .here
+        .iter()
+        .filter(|a| a.address == proposal.address)
+        .filter_map(|a| a.width)
+        .max()
+        .unwrap_or(8);
+    let edit = |ty| Edit::GlobalVariable {
+        function: function.clone(),
+        at: proposal.address,
+        size,
+        name: "synthetic_state".into(),
+        ty,
+        source: source(&before, true),
+        structure: None,
+    };
+    run(
+        &mut app,
+        edit(Some(if size == 8 { "uint64_t" } else { "uint32_t" }.into())),
+    );
+    let now = reading(&app, &function);
+    assert!(now
+        .items
+        .iter()
+        .find(|i| i.key == item.key)
+        .unwrap()
+        .settled());
+    run(&mut app, edit(None));
+    assert!(has(&reading(&app, &function), &item.key, Need::Type));
+    run(&mut app, Edit::Undo);
+    run(&mut app, Edit::Undo);
+    let stale = app.revision();
+    let open = reading(&app, &function);
+    assert!(!open.complete());
+    assert!(!open.may_submit());
+    let edits = open
+        .items
+        .iter()
+        .filter(|i| !i.settled())
+        .map(|i| Edit::ReadingOpen {
+            function: function.clone(),
+            item: i.key.clone(),
+            reason: Some("Needs a caller that shows the meaning".into()),
+            source: source(&open, true),
+        })
+        .collect();
+    run(&mut app, Edit::Batch { edits });
+    let reasoned = reading(&app, &function);
+    assert_eq!(reasoned.open(), open.open());
+    assert!(!reasoned.complete());
+    assert!(reasoned.may_submit());
+    assert!(
+        app.reading(stale, &function).is_err(),
+        "stale query refused"
+    );
+    let blank = Edit::ReadingOpen {
+        function: function.clone(),
+        item: item.key.clone(),
+        reason: Some("  ".into()),
+        source: source(&open, false),
+    };
+    assert!(app
+        .command(Command {
+            against: app.revision(),
+            edit: blank
+        })
+        .is_err());
+    run(&mut app, Edit::Undo);
+    assert!(
+        !reading(&app, &function).may_submit(),
+        "control: reasons taken away"
+    );
+    run(&mut app, Edit::Redo);
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let reopened = tiny::open(&dir, &support::settings()).unwrap();
+    assert_eq!(reading(&reopened, &function), reasoned);
+    let yaml = std::fs::read_to_string(
+        dir.join(tiny::REPO)
+            .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY)),
+    )
+    .unwrap();
+    assert!(yaml.contains("synthetic/model") && yaml.contains("model-reading"));
+    let mut unsourced = atlas_choices::annotations::read(&yaml).unwrap();
+    unsourced.get_mut("reading_open").unwrap()[0]["sources"] = serde_json::json!([]);
+    std::fs::write(
+        dir.join(tiny::REPO)
+            .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY)),
+        atlas_choices::annotations::write(&unsourced, ""),
+    )
+    .unwrap();
+    let unsourced = tiny::open(&dir, &support::settings()).unwrap();
+    assert!(
+        !reading(&unsourced, &function).may_submit(),
+        "control: an unsourced reason grants no submission"
+    );
+
+    // The review parser must expose the reason and preserve its function ownership.
+    // Its focused synthetic diff control lives in the review module tests.
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_stack_range_named_by_the_display_is_a_separate_settled_item() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let wrapper = f(tiny::TINY_SPLIT_SLOT);
+    let wrapper = app.function_c(app.revision(), &wrapper).unwrap();
+    let function = wrapper
+        .lines
+        .iter()
+        .flat_map(|l| &l.calls)
+        .filter_map(|c| c.target.clone())
+        .find(|f| f.function.starts_with("fn_"))
+        .expect("the wrapper calls the stack-slot function");
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let panel = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter_map(|t| match &t.subject {
+            Some(Subject::Local { storage }) => app
+                .split_panel(
+                    app.revision(),
+                    &LocalId {
+                        function: function.clone(),
+                        storage: storage.clone(),
+                    },
+                )
+                .ok(),
+            _ => None,
+        })
+        .find(|p| p.ranges.iter().any(|r| !r.tokens.is_empty()))
+        .expect("tiny has a stack range");
+    let range = panel.ranges.iter().find(|r| !r.tokens.is_empty()).unwrap();
+    let before = reading(&app, &function);
+    let name = "display_chosen_value";
+    run(
+        &mut app,
+        Edit::SplitLocal {
+            function: function.clone(),
+            parts: vec![atlas_api::SplitPart {
+                storage: panel.local.storage.clone(),
+                range: Some((range.from, range.to)),
+                name: name.into(),
+                ty: None,
+            }],
+            source: source(&before, true),
+        },
+    );
+    let after = reading(&app, &function);
+    assert!(
+        after
+            .items
+            .iter()
+            .any(|i| i.label == name && i.settled() && i.key.contains(":from:")),
+        "{after:?}"
+    );
+    run(&mut app, Edit::Undo);
+    assert!(
+        !reading(&app, &function)
+            .items
+            .iter()
+            .any(|i| i.label == name && i.settled()),
+        "control: the name is taken away"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

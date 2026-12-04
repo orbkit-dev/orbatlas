@@ -485,3 +485,17 @@ function address. It refuses another function's edits and unresolved ownership, 
 review has no reference-image jump-to-C identity.
 
 After a batch ends, new functions require a new batch. Handles live for the describe-loop process; restarting/resuming a run is outside this API.
+
+## Reading completeness (ATL-107.2)
+
+`Atlas::reading` computes the reading of a function's current C in atlas-app, including internal
+functions. It lists locals and parameters, internal callees (including function addresses passed
+as values), globals, and an internal function's own name, prototype and description. Each item
+keeps its missing choices and the explicit reason, if any, from annotations/ `reading_open`.
+Decompiler spellings use the same recognizer as the site's leak check, rather than a second
+regular expression. Missing C is a refusal, never an empty complete reading.
+
+`Reading::complete` requires every item to be settled. `Reading::may_submit` is the common gate
+for a person or a model: every remaining open item must carry a nonempty explicit reason. A
+reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,
+through the revision cache, and uses `Edit::ReadingOpen` through the same command path as models.

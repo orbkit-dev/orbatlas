@@ -135,6 +135,7 @@ impl Atlas for Timed {
         call_card(c: &CallAt) -> Result<CallCard, Refusal>;
         token_menu(t: &TokenAt) -> Result<TokenMenu, Refusal>;
         customize_form(l: &LocalId) -> Result<CustomizeForm, Refusal>;
+        reading(f: &FunctionId) -> Result<atlas_api::Reading, Refusal>;
         steps(f: &FunctionId) -> Result<Steps, Refusal>;
         manual(p: &PageId) -> Result<ManualPage, Refusal>;
         header(l: &str) -> Result<HeaderPreview, Refusal>;

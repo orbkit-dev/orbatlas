@@ -44,6 +44,16 @@ pub struct Review {
     pub mine: Option<Mine>,
 }
 
+impl Review {
+    /// Reasons introduced or changed by this review stay open, even when all validation passes.
+    pub fn open_reading_items(&self) -> usize {
+        self.changes
+            .iter()
+            .filter(|c| c.kind == ChangeKind::ReadingOpen && c.state != ChangeState::Removed)
+            .count()
+    }
+}
+
 /// ATL-72, Review what I changed: the working tree against HEAD.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mine {
@@ -246,6 +256,8 @@ pub enum ChangeKind {
     Global,
     /// annotations/: a local of a function.
     Local,
+    /// A reading need explicitly left open, with its reason.
+    ReadingOpen,
     /// sets/: a set of functions.
     Set,
     /// A file of names/ or annotations/ added or removed whole, or its own keys (`schema`,
@@ -265,6 +277,7 @@ impl ChangeKind {
             ChangeKind::InternalFunction => "internal function",
             ChangeKind::ImageStructure => "image structure",
             ChangeKind::Global => "global",
+            ChangeKind::ReadingOpen => "open reading item",
             ChangeKind::Local => "local",
             ChangeKind::Set => "set of functions",
             ChangeKind::File => "file",

@@ -72,6 +72,11 @@ impl Atlas for App {
         Ok(form)
     }
 
+    fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
+        self.at(at)?;
+        self.reading_of(function)
+    }
+
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
         self.at(at)?;
         let reads = self.reads(function);

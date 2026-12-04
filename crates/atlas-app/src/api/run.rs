@@ -28,6 +28,27 @@ impl App {
 
     fn run_one(&self, req: &Req) -> Result<String, Refusal> {
         let answer = match req {
+            Req::ReadingOpen {
+                lib,
+                nid,
+                item,
+                reason,
+                source,
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let SourceWith::Pick(pick) = with else {
+                    return Err(refused("a reading reason needs its source"));
+                };
+                let (source, _) = wb
+                    .held_source_of("reason", &[], pick, &wb.quote_address(shown))
+                    .map_err(field_refused)?;
+                let address = wb.shown_address(shown).map_err(unread)?;
+                wb.session
+                    .shown_annotations()
+                    .map_err(|r| refused(r.0))?
+                    .set_reading_open(address, item, reason.as_deref(), source)
+                    .map_err(|r| refused(r.0))?;
+                Ok("Reading reason saved".into())
+            }),
             Req::Commit {
                 lib,
                 nid,

@@ -20,6 +20,7 @@ pub struct Questions {
     pub menus: Vec<TokenAt>,
     pub forms: Vec<LocalId>,
     pub steps: Vec<FunctionId>,
+    pub readings: Vec<FunctionId>,
     pub pages: Vec<PageId>,
     pub versions: Vec<String>,
     pub commands: Vec<Edit>,
@@ -133,6 +134,7 @@ impl Questions {
             menus: keys(&r.menus),
             forms: r.forms.iter().map(|f| f.local.clone()).collect(),
             steps: r.steps.iter().map(|s| s.function.clone()).collect(),
+            readings: r.readings.iter().map(|s| s.function.clone()).collect(),
             pages: r.pages.iter().map(|p| p.page.clone()).collect(),
             versions: r.versions.iter().map(|v| v.library.clone()).collect(),
             commands: keys(&r.commands),
@@ -234,6 +236,37 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     let mut r = ask_queries(q, a.as_ref());
     drop(a);
     (r.commands, r.unsaved) = ask_commands(q, open)?;
+    // Reading is a domain computation: record its answer after edits instead of reconstructing it.
+    for (edit, answer) in &r.commands {
+        if answer.is_err() {
+            continue;
+        }
+        let Some(affected) = reading_targets(edit, &r.readings) else {
+            continue;
+        };
+        if affected.is_empty() {
+            continue;
+        }
+        let mut b = open()?;
+        for first in q
+            .setups
+            .iter()
+            .filter(|(e, _)| e == edit)
+            .flat_map(|(_, s)| s)
+            .chain(std::iter::once(edit))
+        {
+            b.command(Command {
+                against: b.revision(),
+                edit: first.clone(),
+            })
+            .map_err(|r| format!("reading after {edit:?}: {r}"))?;
+        }
+        let readings = affected
+            .iter()
+            .filter_map(|f| b.reading(b.revision(), f).ok())
+            .collect();
+        r.readings_after.push((edit.clone(), readings));
+    }
     r.setups = q.setups.clone();
     for (edit, _) in &q.setups {
         let mut b = open()?;
@@ -264,6 +297,45 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
         r.platforms.push((platform.clone(), ask(sub, &mut on)?));
     }
     Ok(r)
+}
+
+/// Which recorded answers an edit can invalidate; this computes no reading rules.
+pub(crate) fn reading_targets(
+    edit: &Edit,
+    readings: &[atlas_api::Reading],
+) -> Option<Vec<FunctionId>> {
+    let (function, referenced) = match edit {
+        Edit::Local(l) => (&l.local.function, None),
+        Edit::Param { function, .. }
+        | Edit::ReadingOpen { function, .. }
+        | Edit::SplitLocal { function, .. }
+        | Edit::Value { function, .. }
+        | Edit::Returns { function, .. }
+        | Edit::Arity { function, .. }
+        | Edit::NoArguments { function, .. }
+        | Edit::FunctionName { function, .. }
+        | Edit::Take { function, .. } => (function, None),
+        Edit::Label {
+            function, address, ..
+        } => (function, Some(format!("function:{address:#x}"))),
+        Edit::GlobalVariable { function, at, .. }
+        | Edit::GlobalScalar { function, at, .. }
+        | Edit::GlobalInstance { function, at, .. }
+        | Edit::Global { function, at, .. } => (function, Some(format!("global:{at:#x}"))),
+        _ => return None,
+    };
+    let affected: Vec<_> = readings
+        .iter()
+        .filter(|reading| {
+            reading.function == *function
+                || (reading.function.library == function.library
+                    && referenced
+                        .as_ref()
+                        .is_some_and(|key| reading.items.iter().any(|i| i.key == *key)))
+        })
+        .map(|r| r.function.clone())
+        .collect();
+    Some(affected)
 }
 
 /// How long the project's progress may take to be computed for a recording.
@@ -453,6 +525,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     for k in &q.forms {
         if let Ok(f) = a.customize_form(at, k) {
             r.forms.push(f);
+        }
+    }
+    for k in &q.readings {
+        if let Ok(reading) = a.reading(at, k) {
+            r.readings.push(reading);
         }
     }
     for k in &q.steps {

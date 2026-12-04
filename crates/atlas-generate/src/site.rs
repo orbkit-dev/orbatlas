@@ -1800,7 +1800,7 @@ fn disassembly(tokens: &[&str]) -> Option<String> {
 
 /// Ghidra's names for what it could not name: `FUN_00101a20`, `uVar1`, `param_2`, `local_18`,
 /// `undefined8`, `CONCAT44`, `unaff_RBX`, `in_RAX`.
-fn ghidra(text: &str) -> Option<String> {
+pub fn ghidra(text: &str) -> Option<String> {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     for word in text.split(|c: char| !ident(c)).filter(|w| !w.is_empty()) {
         let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
@@ -1809,7 +1809,15 @@ fn ghidra(text: &str) -> Option<String> {
             .iter()
             .any(|p| word.strip_prefix(p).is_some_and(hex))
             || word.strip_prefix("param_").is_some_and(digits)
-            || word.strip_prefix("local_").is_some_and(hex)
+            || word
+                .strip_prefix("local_")
+                .is_some_and(|s| !s.is_empty() && is_hex(s))
+            || word.find("Stack_").is_some_and(|at| {
+                !word[..at].is_empty()
+                    && word[..at].chars().all(|c| c.is_ascii_lowercase())
+                    && !word[at + 6..].is_empty()
+                    && is_hex(&word[at + 6..])
+            })
             || word
                 .strip_prefix("undefined")
                 .is_some_and(|n| matches!(n, "1" | "2" | "4" | "8"))
@@ -1825,24 +1833,14 @@ fn ghidra(text: &str) -> Option<String> {
                         .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
             })
             || word.find("Var").is_some_and(|at| {
-                let (kind, n) = (&word[..at], &word[at + 3..]);
-                matches!(
-                    kind,
-                    "u" | "i"
-                        | "l"
-                        | "b"
-                        | "c"
-                        | "s"
-                        | "f"
-                        | "d"
-                        | "pu"
-                        | "pi"
-                        | "pl"
-                        | "pc"
-                        | "pv"
-                        | "pp"
-                        | "ppu"
-                ) && digits(n)
+                let (head, n) = (&word[..at], &word[at + 3..]);
+                let head_ok = head.char_indices().last().is_some_and(|(k, last)| {
+                    let lower = &head[..k];
+                    lower.chars().all(|c| c.is_ascii_lowercase())
+                        && (last.is_ascii_lowercase()
+                            || (last.is_ascii_uppercase() && !lower.is_empty()))
+                });
+                head_ok && digits(n)
             });
         if hit {
             return Some(word.to_string());
@@ -2055,6 +2053,36 @@ fn leaks_of(shown: &str, path: &str, bytes: &[u8], forbidden: &Forbidden, out: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shared_decompiler_name_recognizer_covers_variables_parameters_and_stack_slots() {
+        for name in [
+            "uVar3",
+            "iVar1",
+            "pSVar2",
+            "param_2",
+            "local_28",
+            "local_8",
+            "paxStack_100",
+            "unaff_RBX",
+            "in_R8",
+            "extraout_RAX",
+        ] {
+            assert_eq!(ghidra(name).as_deref(), Some(name));
+        }
+        // Controls: chosen names and strings resembling a pattern without its numbered tail.
+        for name in [
+            "result",
+            "path",
+            "state",
+            "param_count",
+            "local_state",
+            "iVar",
+            "my_Var1",
+        ] {
+            assert_eq!(ghidra(name), None, "{name}");
+        }
+    }
 
     #[test]
     fn a_template_is_filled_once_and_a_hole_is_an_error() {

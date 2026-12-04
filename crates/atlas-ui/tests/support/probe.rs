@@ -99,6 +99,7 @@ impl Atlas for Probe {
         call_card(at: Revision, c: &CallAt) -> Result<CallCard, Refusal>;
         token_menu(at: Revision, t: &TokenAt) -> Result<TokenMenu, Refusal>;
         customize_form(at: Revision, l: &LocalId) -> Result<CustomizeForm, Refusal>;
+        reading(at: Revision, f: &FunctionId) -> Result<atlas_api::Reading, Refusal>;
         steps(at: Revision, f: &FunctionId) -> Result<Steps, Refusal>;
         manual(at: Revision, p: &PageId) -> Result<ManualPage, Refusal>;
         header(at: Revision, l: &str) -> Result<HeaderPreview, Refusal>;

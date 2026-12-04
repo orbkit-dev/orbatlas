@@ -1,0 +1,114 @@
+//! The same reading answer a model's submission gate uses, drawn beside the steps.
+use crate::atoms::{Button, ButtonKind};
+use crate::blocks::reading_list::{ReadingList, ReadingRow};
+use atlas_api::{Atlas, Command, Edit, FunctionId, Refusal, Source};
+use egui::Ui;
+
+#[derive(Default)]
+pub struct ReadingView {
+    editing: Option<(String, String)>,
+    refused: Option<String>,
+}
+impl ReadingView {
+    pub fn show(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, function: &FunctionId) {
+        let rev = atlas.revision();
+        let (answer, at) = crate::cache::answered(rev, || atlas.reading(rev, function));
+        let reading = match answer {
+            Ok(r) => r,
+            Err(Refusal::Loading) => {
+                crate::views::quiet(ui, "Reading: loading…");
+                return;
+            }
+            Err(r) => {
+                crate::views::quiet(
+                    ui,
+                    &format!("Reading unavailable: {}", crate::words::refusal(&r)),
+                );
+                return;
+            }
+        };
+        if at != rev {
+            crate::views::quiet(ui, "Reading: updating…");
+        }
+        let needs: Vec<String> = reading
+            .items
+            .iter()
+            .map(|i| {
+                i.needs
+                    .iter()
+                    .map(|n| n.words())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .collect();
+        let rows: Vec<_> = reading
+            .items
+            .iter()
+            .zip(&needs)
+            .map(|(i, n)| ReadingRow {
+                key: &i.key,
+                label: &i.label,
+                needs: n,
+                reason: i.left_open.as_deref(),
+            })
+            .collect();
+        if let Some(i) = (ReadingList {
+            open: reading.open(),
+            rows: &rows,
+        })
+        .show(ui)
+        {
+            let item = &reading.items[i];
+            self.editing = Some((item.key.clone(), item.left_open.clone().unwrap_or_default()));
+            self.refused = None;
+        }
+        let mut action = None;
+        if let Some((key, text)) = &mut self.editing {
+            crate::blocks::TextArea::new(
+                egui::Id::new(("reading-reason", function, &*key)),
+                "Why this remains open",
+                2,
+            )
+            .show(ui, text);
+            ui.horizontal(|ui| {
+                if ui
+                    .add(Button::new("Keep reason", ButtonKind::Primary).small())
+                    .clicked()
+                {
+                    action = Some((key.clone(), Some(text.clone())));
+                }
+                if ui
+                    .add(Button::new("Remove reason", ButtonKind::Secondary).small())
+                    .clicked()
+                {
+                    action = Some((key.clone(), None));
+                }
+            });
+        }
+        if let Some((item, reason)) = action {
+            let source = Source::Reading {
+                corpus: None,
+                image: reading.image,
+                at: format!("{:#x}", reading.address),
+            };
+            match atlas.command(Command {
+                against: at,
+                edit: Edit::ReadingOpen {
+                    function: function.clone(),
+                    item,
+                    reason,
+                    source,
+                },
+            }) {
+                Ok(_) => {
+                    self.editing = None;
+                    self.refused = None;
+                }
+                Err(r) => self.refused = Some(crate::words::refusal(&r)),
+            }
+        }
+        if let Some(why) = &self.refused {
+            crate::views::quiet(ui, why);
+        }
+    }
+}

@@ -24,6 +24,7 @@ pub mod own;
 pub mod palette;
 pub mod platforms;
 pub mod project;
+pub mod reading;
 pub mod review;
 pub mod sites;
 pub mod split;

@@ -45,6 +45,7 @@ pub mod manual_page;
 pub mod palette;
 pub mod prose;
 pub mod queue;
+pub mod reading_list;
 pub mod refused;
 pub mod result_panel;
 pub mod saving;

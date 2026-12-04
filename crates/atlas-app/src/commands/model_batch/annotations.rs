@@ -41,7 +41,11 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
     .into_iter()
     .filter_map(|dir| layout::read(&dir, library).ok())
     .find(|doc| doc["image"]["firmware"].as_str() == Some(*firmware));
-    for (section, key) in [("functions", "address"), ("locals", "function")] {
+    for (section, key) in [
+        ("functions", "address"),
+        ("locals", "function"),
+        ("reading_open", "function"),
+    ] {
         let entries = |doc: &Map<String, Value>| {
             doc.get(section)
                 .and_then(Value::as_array)
@@ -161,6 +165,24 @@ mod tests {
         // Control: unchanged foreign entries are allowed; only this function's removal differs.
         write(vec![second]);
         assert!(belongs_to(&root, file, &f).expect("removed owned annotation"));
+        // A reason is owned by its function too, including outside the reference firmware.
+        for (address, allowed) in [("0x10", true), ("0x20", false)] {
+            let doc = Map::from_iter([
+                (
+                    "locals".into(),
+                    json!([first.clone(), {"function": "0x20", "stack": "-0x8", "name": "second"}]),
+                ),
+                (
+                    "reading_open".into(),
+                    json!([{"function": address, "item": "variable:param_2", "reason": "Needs a caller"}]),
+                ),
+            ]);
+            std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
+            assert_eq!(belongs_to(&root, file, &f).unwrap(), allowed);
+        }
+        write(vec![
+            json!({"function": "0x20", "stack": "-0x8", "name": "second"}),
+        ]);
         // The same address at PS4 or the declared PS5 firmware must not supply ownership.
         let older = root.join("measured/ps5/firmware/6.00");
         std::fs::rename(&older, root.join("held-aside")).expect("remove exact measurement");

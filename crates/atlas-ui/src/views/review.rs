@@ -581,6 +581,17 @@ impl ReviewView {
         let t = Tokens::of(ui.ctx());
         ui.spacing_mut().item_spacing.y = t.space.section;
         let accept = matches!(r.verdict, Verdict::Accept);
+        let open = r.open_reading_items();
+        if open > 0 {
+            InfoCard::new(CardLook::Partial)
+                .title(&format!("{open} reading items remain open"), false)
+                .part(CardPart::Text(
+                    "Their reasons are listed in the changes. Acceptance keeps them open.",
+                    Ink::Muted,
+                ))
+                .label("Open reading items")
+                .show(ui);
+        }
         if let Some(m) = &r.mine {
             self.mine(ui, r, m, atlas, jobs, status);
             if accept {
@@ -590,6 +601,9 @@ impl ReviewView {
             self.pull_verdict(ui, r, status);
         }
         if accept {
+            if open > 0 {
+                return;
+            }
             let sources: Vec<String> = r.changes.iter().flat_map(|c| c.sources.clone()).collect();
             InfoCard::new(CardLook::Plain)
                 .title(words::NOTHING_TO_FIX, false)

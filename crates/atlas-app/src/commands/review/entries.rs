@@ -578,7 +578,18 @@ fn annotations(
     };
     let local_function = |e: &Value| addresses.function(str_of(e, "function")?);
     let none = |_: &Value| None;
+    let reading_key = |e: &Value| {
+        let f = str_of(e, "function")?;
+        let item = str_of(e, "item")?;
+        Some((format!("{f} {item}"), format!("{item} in {f}")))
+    };
     let lists = [
+        List {
+            key: "reading_open",
+            kind: ChangeKind::ReadingOpen,
+            keyed: &reading_key,
+            function: &local_function,
+        },
         List {
             key: "structures",
             kind: ChangeKind::ImageStructure,
@@ -716,6 +727,78 @@ mod tests {
         );
         // Control: no source is a part of the entry.
         assert!(!parts.keys().any(|k| k.contains("sources")), "{parts:?}");
+    }
+
+    #[test]
+    fn a_reason_is_reviewed_as_open_with_its_function_and_source_and_removal() {
+        let before = Map::new();
+        let after = serde_json::json!({"reading_open": [{"function": "0x10", "item": "variable:param_2", "reason": "Needs a caller", "sources": [{"for": ["reason"], "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx", "at": "0x10", "insn": "ret"}]}]}).as_object().unwrap().clone();
+        let addresses = Addresses {
+            library: "libX".into(),
+            nids: BTreeMap::new(),
+        };
+        let mut out = Vec::new();
+        annotations(
+            "libX",
+            &addresses,
+            (
+                "annotations/ps4/1.00/libX.yaml",
+                Some(&before),
+                Some(&after),
+            ),
+            &mut out,
+        );
+        assert_eq!(out.len(), 1);
+        let change = &out[0];
+        assert_eq!(change.kind, ChangeKind::ReadingOpen);
+        assert_eq!(change.function.as_ref().unwrap().function, "fn_10");
+        assert!(change
+            .fields
+            .iter()
+            .any(|f| f.field == "reason" && f.after.as_deref() == Some("Needs a caller")));
+        assert!(format!("{:?}", change).contains("synthetic/model"));
+        let mut removed = Vec::new();
+        annotations(
+            "libX",
+            &addresses,
+            (
+                "annotations/ps4/1.00/libX.yaml",
+                Some(&after),
+                Some(&before),
+            ),
+            &mut removed,
+        );
+        assert_eq!(removed[0].state, ChangeState::Removed);
+        let mut review = atlas_api::Review {
+            pr: "synthetic".into(),
+            head: "head".into(),
+            base: "base".into(),
+            verdict: atlas_api::Verdict::Accept,
+            checks: vec![],
+            changes: out,
+            files: vec![],
+            summary: String::new(),
+            mine: None,
+        };
+        assert_eq!(
+            review.open_reading_items(),
+            1,
+            "acceptance does not settle a reason"
+        );
+        review.changes = removed;
+        assert_eq!(review.open_reading_items(), 0, "control: removed reason");
+        let mut control = Vec::new();
+        annotations(
+            "libX",
+            &addresses,
+            (
+                "annotations/ps4/1.00/libX.yaml",
+                Some(&before),
+                Some(&before),
+            ),
+            &mut control,
+        );
+        assert!(control.is_empty());
     }
 
     #[test]

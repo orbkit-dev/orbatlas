@@ -335,7 +335,9 @@ impl Batch {
 fn belongs_to(root: &Path, change: &atlas_api::ReviewChange, function: &FunctionId) -> bool {
     let scoped = matches!(
         change.kind,
-        atlas_api::ChangeKind::Local | atlas_api::ChangeKind::InternalFunction
+        atlas_api::ChangeKind::Local
+            | atlas_api::ChangeKind::InternalFunction
+            | atlas_api::ChangeKind::ReadingOpen
     );
     // Review labels other platforms' names as ps5/libX. Those entries have no jump-to-C id,
     // but their subject still names the export, followed by any version scope in parentheses.

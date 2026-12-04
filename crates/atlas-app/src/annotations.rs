@@ -316,6 +316,23 @@ impl File {
         Ok(out)
     }
 
+    pub fn set_reading_open(
+        &mut self,
+        function: u64,
+        item: &str,
+        reason: Option<&str>,
+        source: Value,
+    ) -> Result<(), Refusal> {
+        self.checked(|f| {
+            let list = f.list_mut("reading_open")?;
+            list.retain(|e| !(e["function"].as_str().and_then(parse_address) == Some(function) && e["item"].as_str() == Some(item)));
+            if let Some(reason) = reason {
+                list.push(json!({"function": format!("{function:#x}"), "item": item, "reason": reason.trim(), "sources": [source]}));
+            }
+            Ok(())
+        })
+    }
+
     // --- unexported functions --------------------------------------------------------------------
 
     fn label_index(&self, address: u64) -> Option<usize> {
@@ -1723,6 +1740,13 @@ impl File {
             }),
             ("globals", &|v: &Value| {
                 v["at"].as_str().unwrap_or("").to_string()
+            }),
+            ("reading_open", &|v: &Value| {
+                format!(
+                    "{} {}",
+                    v["function"].as_str().unwrap_or(""),
+                    v["item"].as_str().unwrap_or("")
+                )
             }),
             // ATL-20: the image's structures, by their name.
             ("structures", &|v: &Value| {

@@ -9,6 +9,13 @@ use super::*;
 /// One edit of the workbench's: what it changes, and the field of the command a refusal with no
 /// field of its own is about.
 pub(crate) enum Req {
+    ReadingOpen {
+        lib: String,
+        nid: String,
+        item: String,
+        reason: Option<String>,
+        source: Source,
+    },
     Commit {
         lib: String,
         nid: String,
@@ -298,7 +305,8 @@ impl Req {
 
     pub(crate) fn library(&self) -> &str {
         match self {
-            Req::Commit { lib, .. }
+            Req::ReadingOpen { lib, .. }
+            | Req::Commit { lib, .. }
             | Req::LayoutCommit { lib, .. }
             | Req::Sourced { lib, .. }
             | Req::Annotate { lib, .. }
@@ -406,6 +414,37 @@ impl App {
             Edit::MoveToStructures { layout } => self.move_requests(layout),
             Edit::Take { function, from } => self.take_requests(function, from),
             Edit::TakeThere { function, to } => self.take_there_requests(function, to),
+            Edit::ReadingOpen {
+                function,
+                item,
+                reason,
+                source,
+            } => {
+                let reading = self.reading_of(function)?;
+                if !reading
+                    .items
+                    .iter()
+                    .any(|i| i.key == *item && (!i.settled() || reason.is_none()))
+                {
+                    return Err(refused("this is not an open reading item of this function"));
+                }
+                if reason
+                    .as_ref()
+                    .is_some_and(|r| r.trim().is_empty() || r.contains(['\n', '\r']))
+                {
+                    return Err(Refusal::Refused {
+                        field: Some("reason".into()),
+                        why: "give a nonempty reason on one line".into(),
+                    });
+                }
+                Ok(vec![Req::ReadingOpen {
+                    lib: function.library.clone(),
+                    nid: function.function.clone(),
+                    item: item.clone(),
+                    reason: reason.clone(),
+                    source: source.clone(),
+                }])
+            }
             Edit::Local(_)
             | Edit::Value { .. }
             | Edit::SplitLocal { .. }

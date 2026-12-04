@@ -39,6 +39,8 @@ mod platform;
 pub use platform::*;
 mod sites;
 pub use sites::*;
+mod reading;
+pub use reading::*;
 mod same;
 pub use same::*;
 
@@ -753,6 +755,13 @@ pub enum Edit {
     /// Several choices applied atomically, with one confirmation and one Undo.
     /// Every choice must change the same library. History commands and empty groups are refused.
     Batch { edits: Vec<Edit> },
+    /// Leave a reading item open explicitly, or remove its reason. Saved in annotations/.
+    ReadingOpen {
+        function: FunctionId,
+        item: String,
+        reason: Option<String>,
+        source: Source,
+    },
     // names/
     /// The function's name. Its evidence is its NID: a name that does not hash to it is refused,
     /// so it takes no other source.
@@ -1204,7 +1213,8 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 61] = [
+    pub const FAMILIES: [&'static str; 62] = [
+        "reading_open",
         "batch",
         "function_name",
         "param",
@@ -1280,6 +1290,7 @@ impl Edit {
     /// The kind of edit this is.
     pub fn family(&self) -> &'static str {
         match self {
+            Edit::ReadingOpen { .. } => "reading_open",
             Edit::Batch { .. } => "batch",
             Edit::FunctionName { .. } => "function_name",
             Edit::Param { .. } => "param",
@@ -1405,6 +1416,9 @@ pub trait Atlas: Send {
     fn token_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal>;
     fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal>;
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal>;
+    /// The reading gate for people and models. Failure to read C is a refusal, never completeness.
+    fn reading(&self, at: Revision, function: &FunctionId) -> Result<Reading, Refusal>;
+
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
     fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal>;
     /// A library's API structures (ATL-2.5).

@@ -465,6 +465,7 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         }
     };
     match edit {
+        Edit::ReadingOpen { .. } => "reading reason".into(),
         Edit::Batch { edits } => edits
             .iter()
             .map(|e| applied(e, message))

@@ -246,6 +246,15 @@ impl Atlas for Closed {
         none()
     }
 
+    fn reading(
+        &self,
+        at: atlas_api::Revision,
+        function: &atlas_api::FunctionId,
+    ) -> Result<atlas_api::Reading, atlas_api::Refusal> {
+        let _ = (at, function);
+        none()
+    }
+
     fn steps(&self, _at: Revision, _function: &FunctionId) -> Result<Steps, Refusal> {
         none()
     }

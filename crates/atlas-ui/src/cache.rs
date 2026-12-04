@@ -820,6 +820,11 @@ impl Atlas for Cached {
         })
     }
 
+    fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
+        let f = function.clone();
+        self.ask(key!("reading", function), at, move |a| a.reading(at, &f))
+    }
+
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
         let f = function.clone();
         self.ask(key!("steps", function), at, move |a| a.steps(at, &f))

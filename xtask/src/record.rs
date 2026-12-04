@@ -498,6 +498,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     own_questions(a, &mut q);
     values_questions(a, &mut q);
     in_place_questions(a, &mut q);
+    type_links(a, &mut q, None);
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
     // The pending names use Apply's commands, with the same sources and no history.
@@ -1213,6 +1214,31 @@ pub fn found(
     Ok(q)
 }
 
+/// Include links of late-added type cards as well as types discovered in a function's C.
+fn type_links(a: &dyn Atlas, q: &mut Questions, function: Option<&FunctionId>) {
+    let at = a.revision();
+    // ATL-23: and of each type those cards link to, followed to the end.
+    let mut k = 0;
+    while k < q.types.len() {
+        let ty = q.types[k].clone();
+        k += 1;
+        if function.is_some_and(|f| *f != ty.function) {
+            continue;
+        }
+        if let Ok(card) = a.type_card(at, &ty) {
+            for name in card.links() {
+                once(
+                    &mut q.types,
+                    atlas_api::TypeAt {
+                        function: ty.function.clone(),
+                        name,
+                    },
+                );
+            }
+        }
+    }
+}
+
 /// Every question of function `g` found by asking `a`: its C, its tokens' menus, calls, locals,
 /// globals and label, its listing, and (an export's) steps, forms and pages.
 fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), String> {
@@ -1221,6 +1247,7 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
         return Err(format!("no C of {}", g.function));
     };
     q.c.push(g.clone());
+    q.readings.push(g.clone());
     // ATL-30: its summary card.
     q.summaries.push(g.clone());
     for (i, line) in c.lines.iter().enumerate() {
@@ -1319,26 +1346,7 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
             }
         }
     }
-    // ATL-23: and of each type those cards link to, followed to the end.
-    let mut k = 0;
-    while k < q.types.len() {
-        let ty = q.types[k].clone();
-        k += 1;
-        if ty.function != *g {
-            continue;
-        }
-        if let Ok(card) = a.type_card(at, &ty) {
-            for name in card.links() {
-                once(
-                    &mut q.types,
-                    atlas_api::TypeAt {
-                        function: g.clone(),
-                        name,
-                    },
-                );
-            }
-        }
-    }
+    type_links(a, q, Some(g));
     // Each value of a merged variable: a local of its own register and usepoint.
     if c.banner.is_none() {
         for v in &c.values {
@@ -1606,6 +1614,26 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
                     name: "ORBIS_TINY_ERROR_CHOSEN".into(),
                     source: source.clone(),
                     returned: Some(source),
+                });
+            }
+        }
+    }
+    for reading in &r.readings {
+        if let Some(item) = reading.items.iter().find(|i| !i.settled()) {
+            for reason in [
+                Some("Needs another reading of the caller".into()),
+                None,
+                Some("  ".into()),
+            ] {
+                add(Edit::ReadingOpen {
+                    function: reading.function.clone(),
+                    item: item.key.clone(),
+                    reason,
+                    source: Source::Reading {
+                        corpus: None,
+                        image: reading.image.clone(),
+                        at: format!("{:#x}", reading.address),
+                    },
                 });
             }
         }
@@ -3304,5 +3332,35 @@ mod pending_controls {
             .commands
             .iter()
             .any(|e| matches!(e, Edit::Value { .. })));
+    }
+}
+
+#[cfg(test)]
+mod reading_record_tests {
+    use super::*;
+    #[test]
+    fn late_type_cards_also_record_their_link_targets() {
+        let fake = atlas_fake::Fake::tiny();
+        let (at, card) = fake
+            .recording()
+            .code_views
+            .types
+            .iter()
+            .find(|(_, c)| c.as_ref().is_ok_and(|c| !c.links().is_empty()))
+            .unwrap();
+        let target = atlas_api::TypeAt {
+            function: at.function.clone(),
+            name: card.as_ref().unwrap().links()[0].clone(),
+        };
+        let mut q = Questions {
+            types: vec![at.clone()],
+            ..Questions::default()
+        };
+        assert!(
+            !q.types.contains(&target),
+            "control: late card without link discovery"
+        );
+        type_links(&fake, &mut q, None);
+        assert!(q.types.contains(&target));
     }
 }
