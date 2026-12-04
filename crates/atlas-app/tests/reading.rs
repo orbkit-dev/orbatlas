@@ -718,6 +718,170 @@ fn one_save_accepts_a_model_quote_of_a_newly_named_callee() {
     }
 }
 
+/// Each refusal is paired with repairing only the annotation save: the quote is unchanged.
+fn save_quote_with_refused_annotation(concurrent: bool, dependent: bool) {
+    let f = Fixture::new();
+    let function = "sceTinyErrnoWrapper";
+    let (mut at, target) = f
+        .lines(function)
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some((line.address.unwrap(), address)),
+            _ => None,
+        })
+        .unwrap();
+    if !dependent {
+        at = f
+            .lines(function)
+            .iter()
+            .filter_map(|line| line.address)
+            .find(|other| *other != at)
+            .unwrap();
+    }
+    let path = f.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let initial = atlas_choices::names::write(
+        json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny"})
+            .as_object()
+            .unwrap(),
+        "",
+    );
+    std::fs::write(&path, &initial).unwrap();
+    let session = Session::from_parts(
+        NamesPath::new(&path).unwrap(),
+        f.measured.clone(),
+        Some(&initial),
+    )
+    .unwrap()
+    .with_images(f.root.clone(), None)
+    .with_annotations(&f.root.join("annotations"))
+    .unwrap();
+    let annotation_path = session.annotations_path(&f.measured).unwrap();
+    let mut wb = Workbench::new(session).with_code(Code::open(&f.root, &f.measured));
+    wb.session.name_function(&nid(function), function).unwrap();
+    wb.session.set_label(target, "worker").unwrap();
+    let source_label = |wb: &mut Workbench| {
+        wb.session
+            .type_label_source(target, &format!("reading libSceTiny.sprx {target:#x}"))
+            .unwrap();
+    };
+    if concurrent {
+        source_label(&mut wb);
+    }
+    wb.session.set_returns(&nid(function), "int32_t").unwrap();
+    let code = Code::open(&f.root, &f.measured);
+    let lines = code.lines(&wb.session, &nid(function)).unwrap();
+    let quote = reading::instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+    assert_eq!(quote.contains("worker"), dependent, "{quote}");
+    let source = json!({"kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+        "at": format!("{at:#x}"), "insn": quote});
+    wb.sourced(
+        &nid(function),
+        Target::Doc { param: None },
+        "Calls the worker.",
+        source.as_object().unwrap(),
+        &["returns".into()],
+    )
+    .unwrap();
+    let planted = concurrent.then(|| {
+        let doc = atlas_choices::annotations::empty(
+            "libSceTiny",
+            "/libSceTiny.sprx",
+            f.measured["image"]["sha256"].as_str().unwrap(),
+        );
+        let text = atlas_choices::annotations::write(&doc, "# concurrent edit\n");
+        std::fs::create_dir_all(annotation_path.parent().unwrap()).unwrap();
+        std::fs::write(&annotation_path, &text).unwrap();
+        text
+    });
+    let saved = wb.session.save_all();
+    assert_eq!(saved.len(), 2, "{saved:?}");
+    let result = |file: &std::path::Path| &saved.iter().find(|(p, _)| p == file).unwrap().1;
+    let annotation_refusal = result(&annotation_path).as_ref().unwrap_err();
+    if concurrent {
+        assert!(
+            matches!(
+                annotation_refusal,
+                atlas_app::SaveRefusal::ChangedOnDisk { .. }
+            ),
+            "{saved:?}"
+        );
+    } else {
+        assert!(
+            annotation_refusal.to_string().contains("missing-source"),
+            "{saved:?}"
+        );
+    }
+    if dependent {
+        assert!(
+            result(&path)
+                .as_ref()
+                .unwrap_err()
+                .to_string()
+                .contains("reading-instruction-mismatch"),
+            "names must not persist a quote of a refused label: {saved:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), initial);
+    } else {
+        assert!(
+            result(&path).is_ok(),
+            "unrelated names still save: {saved:?}"
+        );
+        assert!(std::fs::read_to_string(&path).unwrap().contains(&quote));
+    }
+    assert_eq!(std::fs::read_to_string(&annotation_path).ok(), planted);
+    assert!(wb.session.any_dirty(), "refused edits remain pending");
+
+    // Passing control: repair the missing source or confirm the disk change, keeping the quote.
+    source_label(&mut wb);
+    let confirmed = if concurrent {
+        vec![annotation_path.clone()]
+    } else {
+        Vec::new()
+    };
+    let saved = wb.session.save_all_overwriting(&confirmed);
+    assert!(saved.iter().all(|(_, result)| result.is_ok()), "{saved:?}");
+    assert!(!wb.session.any_dirty());
+    assert!(std::fs::read_to_string(&path).unwrap().contains(&quote));
+    assert!(std::fs::read_to_string(&annotation_path)
+        .unwrap()
+        .contains("worker"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let reopened = Session::from_parts(
+        NamesPath::new(&path).unwrap(),
+        f.measured.clone(),
+        Some(&text),
+    )
+    .unwrap()
+    .with_images(f.root.clone(), None)
+    .with_annotations(&f.root.join("annotations"))
+    .unwrap();
+    assert!(
+        reopened.check_faults().unwrap().is_empty(),
+        "the saved quote still holds after reopening"
+    );
+}
+
+#[test]
+fn save_withholds_names_when_a_quoted_annotation_has_no_source() {
+    save_quote_with_refused_annotation(false, true);
+}
+
+#[test]
+fn save_withholds_names_when_a_quoted_annotation_changed_on_disk() {
+    save_quote_with_refused_annotation(true, true);
+}
+
+#[test]
+fn save_keeps_unrelated_names_when_an_annotation_has_no_source() {
+    save_quote_with_refused_annotation(false, false);
+}
+
+#[test]
+fn save_keeps_unrelated_names_when_an_annotation_changed_on_disk() {
+    save_quote_with_refused_annotation(true, false);
+}
+
 #[test]
 fn a_type_without_an_instance_offers_its_existing_evidence_to_the_field_editor() {
     use atlas_app::workbench::{structures::Change, Shown, SourceWith};

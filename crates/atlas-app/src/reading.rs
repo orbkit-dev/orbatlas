@@ -304,13 +304,14 @@ pub(crate) fn faults_at(
     faults_in(doc, measurements, store, root, None)
 }
 
-/// A session's pending names and annotations supply the same symbols its listing shows.
+/// The names and the supplied annotations reproduce the listing that a save will persist.
+/// Refused annotations can be replaced with their disk contents without changing the session.
 pub(crate) fn faults_in(
     doc: &serde_json::Map<String, Value>,
     measurements: &[&Value],
     store: Option<&std::path::Path>,
     root: Option<&std::path::Path>,
-    context: Option<&crate::Library>,
+    context: Option<(&crate::Library, &[crate::annotations::File])>,
 ) -> (
     Vec<atlas_choices::names::Fault>,
     Vec<atlas_choices::names::Fault>,
@@ -346,7 +347,7 @@ pub(crate) fn faults_in(
                 let library = measured["library"].as_str().unwrap_or("unknown");
                 let mut names =
                     serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": library});
-                if let Some(lib) = context {
+                if let Some((lib, _)) = context {
                     names = Value::Object(lib.names.clone());
                 } else if annotations {
                     if let Some(root) = root {
@@ -383,8 +384,8 @@ pub(crate) fn faults_in(
                     .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
                     .to_string();
                 let mut code = crate::code::Code::open(store, measured);
-                if let Some(lib) = context {
-                    session.lib.annotations = lib.annotations.clone();
+                if let Some((_, files)) = context {
+                    session.lib.annotations = files.to_vec();
                 }
                 if let Some(root) = root {
                     if context.is_none() {

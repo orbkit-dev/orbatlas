@@ -700,13 +700,9 @@ impl Library {
         names::write_commented(&self.names, &self.preamble, &self.comments)
     }
 
-    /// Write the names file, and only when it contradicts nothing measured: a file `ps4-abi check`
-    /// refuses would break the build of every header generated from it. ⚠ And only over the file
-    /// this library read, unless `overwrite` says the person confirmed overwriting a change made
-    /// since (ps4-abi ABI-98), and then only the change the refusal reported (ps4-abi ABI-111). The one filesystem
-    /// write in this crate, and atomic: see [`write_atomically`]. `faults` is what `check` says of
-    /// the names, as [`Session::check_faults`] has it, or why it could not say.
-    fn save_checked(
+    /// Preflight the names file without writing it, including disk changes and confirmations.
+    /// `faults` is the session's check against the declared measurements and evidence.
+    fn check_save(
         &mut self,
         overwrite: bool,
         faults: Result<Vec<Fault>, String>,
@@ -734,16 +730,31 @@ impl Library {
             ))
             .into());
         }
-        let text = self.render();
-        // The disk is read once, after the check and the render and right before the write, so
-        // what is written replaces exactly what was compared (ps4-abi ABI-111). A change since this library
-        // read the file is overwritten only when it is the change a refusal reported and the person
-        // confirmed: a later change is refused again.
+        self.check_save_disk(overwrite)
+    }
+
+    fn check_save_disk(&mut self, overwrite: bool) -> Result<(), SaveRefusal> {
+        let shown = self.path.as_path().display().to_string();
         let now = on_disk(&self.path).map_err(Refusal)?;
         if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
             self.reported = Some(now);
             return Err(SaveRefusal::ChangedOnDisk { shown });
         }
+        Ok(())
+    }
+
+    /// Write only where check accepts the file and only over the disk contents checked.
+    /// The replacement is atomic: see [`write_atomically`].
+    fn save_checked(
+        &mut self,
+        overwrite: bool,
+        faults: Result<Vec<Fault>, String>,
+    ) -> Result<(), SaveRefusal> {
+        self.check_save(overwrite, faults)?;
+        let shown = self.path.as_path().display().to_string();
+        let text = self.render();
+        // Recheck immediately before the write, including after the save's preflight.
+        self.check_save_disk(overwrite)?;
         // ATL-66.7: a platform's first names file (names/ps5/, a take's first entry there) is
         // written into its directory, made where there is none yet, as annotations/ makes its own.
         if let Some(dir) = self.path.as_path().parent() {
