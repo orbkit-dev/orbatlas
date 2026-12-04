@@ -205,6 +205,119 @@ fn overflowing_addresses_are_refused_by_direct_edits_and_file_check() {
 }
 
 #[test]
+fn save_and_take_verify_hand_edited_sources_and_leave_refused_changes_unwritten() {
+    let f = Fixture::new();
+    let function = "sceTinyTakesPath";
+    let good = f.source(function, true);
+    let lines = f.lines(function);
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let interior = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1;
+    let mut interior_source = good.clone();
+    interior_source["at"] = json!(format!("{interior:#x}"));
+    let mut invented = good.clone();
+    invented["insn"] = json!("invented instruction");
+    for (source, code) in [
+        (interior_source, "address-not-instruction"),
+        (f.source("fnNoArgs", true), "reading-outside-function"),
+        (invented, "reading-instruction-mismatch"),
+    ] {
+        // A hand-edited file and its repaired control, through both save and take.
+        for (mut source, accepted) in [(source, false), (good.clone(), true)] {
+            source["for"] = json!(["doc", "returns"]);
+            let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny",
+                "functions": [{"function": function, "returns": "int32_t", "doc": "Synthetic words.", "sources": [source]}]});
+            let path = f.root.join("names/libSceTiny.yaml");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
+            std::fs::write(&path, &text).unwrap();
+            let mut session = Session::from_parts(
+                NamesPath::new(&path).unwrap(),
+                f.measured.clone(),
+                Some(&text),
+            )
+            .unwrap()
+            .with_images(f.root.clone(), None);
+            session
+                .set_note(&nid(function), "Make the loaded file dirty.")
+                .unwrap();
+            let saved = session.save();
+            assert_eq!(saved.is_ok(), accepted, "{saved:?}");
+            if !accepted {
+                let why = saved.unwrap_err().0;
+                assert!(why.contains(code), "{why}");
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+                assert!(session.any_dirty());
+            }
+            let mut session = f.workbench().session.with_images(f.root.clone(), None);
+            let offer = atlas_app::take::offer(
+                &nid(function),
+                "ps5",
+                doc.as_object().unwrap(),
+                &f.measured,
+                None,
+                &[],
+            )
+            .unwrap();
+            let before = session.names().clone();
+            let taken = session.take_entry(&nid(function), &offer);
+            assert_eq!(taken.is_ok(), accepted, "{taken:?}");
+            if !accepted {
+                assert!(taken.unwrap_err().0.contains(code));
+                assert_eq!(session.names(), &before);
+            }
+        }
+    }
+}
+
+#[test]
+fn annotation_save_verifies_sources_before_writing() {
+    let f = Fixture::new();
+    let name = "sceTinyErrnoWrapper";
+    let target = f
+        .lines(name)
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some(address),
+            _ => None,
+        })
+        .unwrap();
+    let (end, _) = f.image.unexported(target).unwrap();
+    let lines = listing::list_range(&f.image, target, end, &Default::default()).unwrap();
+    let line = lines.iter().find(|line| line.address.is_some()).unwrap();
+    let mut good = f.source(name, true);
+    good["at"] = json!(format!("{:#x}", line.address.unwrap()));
+    good["insn"] = json!(reading::instruction(line));
+    good["for"] = json!(["doc"]);
+    let mut invented = good.clone();
+    invented["insn"] = json!("invented instruction");
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let mut interior = good.clone();
+    interior["at"] = json!(format!(
+        "{:#x}",
+        starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1
+    ));
+    let mut unrelated = f.source("fnNoArgs", true);
+    unrelated["for"] = json!(["doc"]);
+    for bad in [invented, interior, unrelated] {
+        for (source, accepted) in [(bad, false), (good.clone(), true)] {
+            let mut session = f.workbench().session.with_images(f.root.clone(), None);
+            let path = session.annotations_path(&f.measured).unwrap();
+            let before = std::fs::read(&path).ok();
+            session
+                .set_description(target, "A synthetic worker.", Some(source))
+                .unwrap();
+            let result = session.save_all_overwriting(&[]);
+            assert_eq!(result.len(), 1, "{result:?}");
+            assert_eq!(result[0].1.is_ok(), accepted, "{result:?}");
+            if !accepted {
+                assert_eq!(std::fs::read(path).ok(), before);
+                assert!(session.any_dirty());
+            }
+        }
+    }
+}
+
+#[test]
 fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transitive_ones() {
     let f = Fixture::new();
     for name in ["sceTinySdkViaCallee", "sceTinySdkGatedCallee"] {

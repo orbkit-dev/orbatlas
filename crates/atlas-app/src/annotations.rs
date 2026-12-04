@@ -1643,12 +1643,19 @@ impl File {
 
     /// Written where check accepts it and over the file this session read, unless `overwrite`
     /// confirms the change a refusal reported (as names/ is, ps4-abi ABI-98, ABI-111).
-    pub fn save_checked(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
+    pub fn save_checked(
+        &mut self,
+        overwrite: bool,
+        store: Option<&Path>,
+        root: Option<&Path>,
+    ) -> Result<(), crate::SaveRefusal> {
         let shown = self.shown();
-        if let Some(first) = self.faults().first() {
+        let mut faults = self.faults();
+        faults.extend(crate::reading::faults_at(&self.doc, &[&self.image], store, root).0);
+        if let Some(first) = faults.first() {
             return Err(Refusal(format!(
                 "not saved {shown}: {} contradiction(s), first {}: {}: {}",
-                self.faults().len(),
+                faults.len(),
                 first.at,
                 first.code,
                 first.message

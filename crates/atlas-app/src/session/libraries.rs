@@ -243,7 +243,14 @@ impl Session {
             for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
                 let path = file.path.as_path().to_path_buf();
                 let overwrite = confirmed.contains(&path);
-                out.push((path, file.save_checked(overwrite)));
+                out.push((
+                    path,
+                    file.save_checked(
+                        overwrite,
+                        self.images.as_ref().map(|(store, _)| store.as_path()),
+                        self.annotations_root.as_deref().and_then(Path::parent),
+                    ),
+                ));
             }
         }
         out
@@ -326,6 +333,24 @@ impl Session {
 
     pub(crate) fn faults_of(&self, lib: &Library) -> Result<Vec<Fault>, String> {
         let mut faults = lib.faults(&self.tools);
+        let measurements: Vec<_> = std::iter::once(&lib.image)
+            .chain(lib.older.iter().map(|(_, m)| m))
+            .collect();
+        let root = lib
+            .path
+            .as_path()
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|n| n == "names"))
+            .and_then(Path::parent);
+        faults.extend(
+            crate::reading::faults_at(
+                &lib.names,
+                &measurements,
+                self.images.as_ref().map(|(store, _)| store.as_path()),
+                root,
+            )
+            .0,
+        );
         let firmwares: Vec<_> = std::iter::once(&lib.image)
             .chain(lib.older.iter().map(|(_, m)| m))
             .filter_map(|m| m["image"]["firmware"].as_str())

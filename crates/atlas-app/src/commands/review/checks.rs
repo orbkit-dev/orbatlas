@@ -181,7 +181,11 @@ fn faults(
                 .and_then(|m| atlas_format::layout::read_library(&m));
             match measured {
                 Ok(m) => {
-                    for x in atlas_choices::annotations::check(&doc, Some(&m)).faults {
+                    for x in atlas_choices::annotations::check(&doc, Some(&m))
+                        .faults
+                        .into_iter()
+                        .chain(side.reading_faults(&doc, &m))
+                    {
                         put(&f.path, &x.at, x.code, &x.message);
                     }
                 }
