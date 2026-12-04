@@ -19,7 +19,7 @@ pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
     /// Reading identities, independent of the reference-image jump-to-C identities: each
     /// function with its annotation's platform and firmware (or its names' measured image).
-    pub reading_functions: BTreeSet<(String, String, FunctionId)>,
+    pub reading_functions: BTreeSet<ReadingIdentity>,
     /// The files of the head that do not read, each with why.
     pub unreadable: Vec<String>,
     /// The libraries whose names/, annotations/ or measured/ the pull request changes.
@@ -141,22 +141,22 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     None => library.clone(),
                 };
                 let ids = platform.is_none().then_some(library.as_str());
-                let addresses = Addresses::of(head, library);
+                let addresses = Addresses::on(
+                    head,
+                    platform
+                        .as_deref()
+                        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM),
+                    None,
+                    library,
+                );
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
-                let start = out.changes.len();
-                names(&label, ids, &addresses, files, &mut out.changes);
-                for change in &out.changes[start..] {
-                    if let Some(function) = &change.function {
-                        out.reading_functions.insert((
-                            platform
-                                .as_deref()
-                                .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
-                                .to_string(),
-                            addresses.firmware.clone(),
-                            function.clone(),
-                        ));
-                    }
-                }
+                out.reading_functions.extend(names(
+                    &label,
+                    ids,
+                    &addresses,
+                    files,
+                    &mut out.changes,
+                ));
             }
             Of::Annotations {
                 platform,
@@ -178,15 +178,13 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                 let addresses = Addresses::on(head, platform, Some(firmware), library);
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
                 let start = out.changes.len();
-                annotations(library, &addresses, files, &mut out.changes);
+                out.reading_functions.extend(annotations(
+                    library,
+                    &addresses,
+                    files,
+                    &mut out.changes,
+                ));
                 for change in &mut out.changes[start..] {
-                    if let Some(function) = &change.function {
-                        out.reading_functions.insert((
-                            platform.clone(),
-                            firmware.clone(),
-                            function.clone(),
-                        ));
-                    }
                     if !at_reference {
                         change.function = None;
                     }
@@ -223,15 +221,6 @@ fn address(s: &str) -> Option<u64> {
 }
 
 impl Addresses {
-    fn of(side: &Path, library: &str) -> Addresses {
-        Self::on(
-            side,
-            atlas_format::conventions::DEFAULT_PLATFORM,
-            None,
-            library,
-        )
-    }
-
     fn on(side: &Path, platform: &str, firmware: Option<&str>, library: &str) -> Addresses {
         let root = atlas_format::layout::root(&side.join("measured"), platform);
         let roots =
@@ -270,6 +259,48 @@ impl Addresses {
                 .unwrap_or_else(|| format!("fn_{a:x}")),
         })
     }
+}
+
+/// A reading's platform, measured firmware, and function; unrelated to jump-to-C support.
+type ReadingIdentity = (String, String, FunctionId);
+
+/// Resolve an entry on its own file's platform and measurement, before navigation identities
+/// are filtered. Both names and annotations use this path for every changed reading item.
+fn reading_identity(
+    file: &str,
+    addresses: &Addresses,
+    kind: ChangeKind,
+    entry: &Value,
+) -> Option<ReadingIdentity> {
+    if addresses.library.is_empty() || addresses.firmware.is_empty() {
+        return None;
+    }
+    let (platform, function) = match of(file)? {
+        Of::Names { platform, library } => {
+            let function = match kind {
+                ChangeKind::Function => FunctionId {
+                    library,
+                    function: atlas_shared::nid(str_of(entry, "function")?),
+                },
+                ChangeKind::InternalFunction => addresses.function(str_of(entry, "address")?)?,
+                _ => return None,
+            };
+            (
+                platform.unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.into()),
+                function,
+            )
+        }
+        Of::Annotations { platform, .. } => {
+            let at = match kind {
+                ChangeKind::InternalFunction => str_of(entry, "address")?,
+                ChangeKind::Local | ChangeKind::ReadingOpen => str_of(entry, "function")?,
+                _ => return None,
+            };
+            (platform, addresses.function(at)?)
+        }
+        Of::Set { .. } => return None,
+    };
+    Some((platform, addresses.firmware.clone(), function))
 }
 
 /// A value as one line: a string as it is, anything else as JSON.
@@ -373,7 +404,14 @@ struct List<'a> {
 /// One file's lists compared, entry by entry, after the file itself where it is added or removed
 /// whole or its own keys (every top-level key but its lists: `schema`, `library`, `image`)
 /// change: one change of the file, those keys its fields, never a change of each.
-fn compare(library: &str, lists: &[List<'_>], sides: Sides<'_>, out: &mut Vec<ReviewChange>) {
+fn compare(
+    library: &str,
+    lists: &[List<'_>],
+    addresses: &Addresses,
+    sides: Sides<'_>,
+    out: &mut Vec<ReviewChange>,
+) -> BTreeSet<ReadingIdentity> {
+    let mut readings = BTreeSet::new();
     let (file, before, after) = sides;
     let listed: Vec<&str> = lists.iter().map(|l| l.key).collect();
     let mut tops: BTreeSet<&String> = BTreeSet::new();
@@ -414,10 +452,18 @@ fn compare(library: &str, lists: &[List<'_>], sides: Sides<'_>, out: &mut Vec<Re
         for k in keys {
             let was = b.iter().find(|(x, _)| x == k).map(|(_, e)| e);
             let now = a.iter().find(|(x, _)| x == k).map(|(_, e)| e);
-            let change = entry_change(library, file, l, was, now);
-            out.extend(change);
+            if let Some(change) = entry_change(library, file, l, was, now) {
+                if let Some(identity) = now
+                    .or(was)
+                    .and_then(|e| reading_identity(file, addresses, l.kind, e.entry))
+                {
+                    readings.insert(identity);
+                }
+                out.push(change);
+            }
         }
     }
+    readings
 }
 
 fn state(before: bool, after: bool) -> ChangeState {
@@ -496,7 +542,7 @@ fn names(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
-) {
+) -> BTreeSet<ReadingIdentity> {
     let function_key = |e: &Value| {
         let name = str_of(e, "function")?;
         let scope: Vec<String> = ["when", "from"]
@@ -583,7 +629,7 @@ fn names(
             function: &none,
         },
     ];
-    compare(library, &lists, sides, out);
+    compare(library, &lists, addresses, sides, out)
 }
 
 /// annotations/<platform>/<firmware>/<library>.yaml compared: its structures, globals, functions
@@ -593,7 +639,7 @@ fn annotations(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
-) {
+) -> BTreeSet<ReadingIdentity> {
     let name_key = |e: &Value| str_of(e, "name").map(|s| (s.to_string(), s.to_string()));
     let function_key = |e: &Value| {
         let at = str_of(e, "address")?;
@@ -652,7 +698,7 @@ fn annotations(
             function: &local_function,
         },
     ];
-    compare(library, &lists, sides, out);
+    compare(library, &lists, addresses, sides, out)
 }
 
 /// sets/<name>.list compared: each entry added or removed, with its source.
@@ -743,6 +789,82 @@ mod tests {
             .function("0x10")
             .is_none());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn names_and_annotations_share_reading_identities_without_navigation() {
+        let library = "libSynthetic";
+        let function = FunctionId {
+            library: library.into(),
+            function: atlas_shared::nid("syntheticExport"),
+        };
+        let addresses = Addresses {
+            library: library.into(),
+            firmware: "6.00".into(),
+            nids: BTreeMap::from([(0x10, function.function.clone())]),
+        };
+        let before =
+            serde_json::json!({"functions": [{"function": "syntheticExport", "doc": "before"}]})
+                .as_object()
+                .unwrap()
+                .clone();
+        let after =
+            serde_json::json!({"functions": [{"function": "syntheticExport", "doc": "after"}]})
+                .as_object()
+                .unwrap()
+                .clone();
+        let file = "names/ps5/libSynthetic.yaml";
+        let mut changes = Vec::new();
+        let readings = names(
+            "ps5/libSynthetic",
+            None,
+            &addresses,
+            (file, Some(&before), Some(&after)),
+            &mut changes,
+        );
+        assert_eq!(
+            readings,
+            BTreeSet::from([("ps5".into(), "6.00".into(), function.clone())])
+        );
+        assert!(changes[0].function.is_none());
+        for (kind, entry) in [
+            (
+                ChangeKind::ReadingOpen,
+                serde_json::json!({"function": "0x10"}),
+            ),
+            (ChangeKind::Local, serde_json::json!({"function": "0x10"})),
+            (
+                ChangeKind::InternalFunction,
+                serde_json::json!({"address": "0x10"}),
+            ),
+        ] {
+            assert_eq!(
+                reading_identity(
+                    "annotations/ps5/6.00/libSynthetic.yaml",
+                    &addresses,
+                    kind,
+                    &entry
+                ),
+                Some(("ps5".into(), "6.00".into(), function.clone()))
+            );
+        }
+        // Controls: an unchanged entry and an unavailable measurement supply no reading.
+        assert!(names(
+            "ps5/libSynthetic",
+            None,
+            &addresses,
+            (file, Some(&after), Some(&after)),
+            &mut Vec::new()
+        )
+        .is_empty());
+        assert!(names(
+            "ps5/libSynthetic",
+            None,
+            &Addresses::default(),
+            (file, Some(&before), Some(&after)),
+            &mut Vec::new()
+        )
+        .is_empty());
     }
 
     #[test]

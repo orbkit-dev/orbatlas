@@ -1507,15 +1507,25 @@ fn failed_publication_retries_completed_batches_and_corrections_without_duplicat
 
 #[test]
 fn a_retained_reason_counts_only_while_the_reviewed_heads_local_is_unresolved() {
-    retained_reason_counts_only_while_unresolved("ps4");
+    retained_reason_counts_only_while_unresolved("ps4", false);
 }
 
 #[test]
 fn a_ps5_retained_reason_counts_without_a_review_jump_to_c_identity() {
-    retained_reason_counts_only_while_unresolved("ps5");
+    retained_reason_counts_only_while_unresolved("ps5", false);
 }
 
-fn retained_reason_counts_only_while_unresolved(platform: &str) {
+#[test]
+fn a_ps5_names_only_change_counts_a_retained_reason_only_while_unresolved() {
+    retained_reason_counts_only_while_unresolved("ps5", true);
+}
+
+#[test]
+fn a_ps4_names_only_change_counts_a_retained_reason_only_while_unresolved() {
+    retained_reason_counts_only_while_unresolved("ps4", true);
+}
+
+fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool) {
     let _l = lock();
     let mut app = if platform == "ps4" {
         open()
@@ -1581,16 +1591,109 @@ fn retained_reason_counts_only_while_unresolved(platform: &str) {
             source: source.clone(),
         },
     );
+    if names_only {
+        run(
+            &mut app,
+            atlas_api::Edit::FunctionName {
+                function: function.clone(),
+                name: if platform == "ps4" {
+                    tiny::TINY_MERGED
+                } else {
+                    tiny::TINY_FUNCTION
+                }
+                .into(),
+            },
+        );
+        run(
+            &mut app,
+            atlas_api::Edit::Returns {
+                function: function.clone(),
+                ty: "int32_t".into(),
+                source: source.clone(),
+                also: vec![],
+            },
+        );
+    }
     run(&mut app, atlas_api::Edit::Save { confirmed: vec![] });
+    let commit_saved = || {
+        let root = std::env::current_dir().unwrap();
+        let home = root.parent().unwrap();
+        for args in [
+            &["add", "--all"][..],
+            &[
+                "commit",
+                "--quiet",
+                "-m",
+                "Retain the synthetic reading choices",
+            ],
+        ] {
+            let out = atlas_testkit::git::git()
+                .env("HOME", home)
+                .env("XDG_CONFIG_HOME", home)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .arg("-C")
+                .arg(&root)
+                .args([
+                    "-c",
+                    "user.name=Synthetic Reviewer",
+                    "-c",
+                    "user.email=reviewer@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .output()
+                .expect("git runs");
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    };
+    let document = |app: &mut atlas_app::api::App, text: &str| {
+        run(
+            app,
+            atlas_api::Edit::Doc {
+                function: function.clone(),
+                param: None,
+                text: text.into(),
+                source: source.clone(),
+                also: vec![],
+            },
+        );
+        run(app, atlas_api::Edit::Save { confirmed: vec![] });
+        let unsaved = app.unsaved(app.revision()).unwrap();
+        assert!(
+            unsaved.files.is_empty(),
+            "{unsaved:?} {:?}",
+            app.history(app.revision()).unwrap()
+        );
+    };
+    if names_only {
+        commit_saved();
+        document(&mut app, "Synthetic documentation of an unresolved reading");
+    }
     // Control: a reason without the choice still counts, even when review accepts the files.
     let open = mine_reviewed(&mut app);
     assert_eq!(open.open_reading_items(), 1, "{open:?}");
-    let reason = open
-        .changes
-        .iter()
-        .find(|c| c.kind == ChangeKind::ReadingOpen)
-        .expect("the reason is reviewed");
-    assert_eq!(reason.function.is_some(), platform == "ps4");
+    if names_only {
+        assert_eq!(open.files.len(), 1, "{open:?}");
+        assert!(open.files[0].path.starts_with("names/"));
+        let export = open
+            .changes
+            .iter()
+            .find(|c| c.kind == ChangeKind::Function)
+            .unwrap();
+        assert_eq!(export.function.is_some(), platform == "ps4");
+    } else {
+        let reason = open
+            .changes
+            .iter()
+            .find(|c| c.kind == ChangeKind::ReadingOpen)
+            .expect("the reason is reviewed");
+        assert_eq!(reason.function.is_some(), platform == "ps4");
+    }
     run(
         &mut app,
         atlas_api::Edit::Local(atlas_api::CustomizeLocal {
@@ -1598,17 +1701,36 @@ fn retained_reason_counts_only_while_unresolved(platform: &str) {
             name: "reviewed_local".into(),
             ty: form.ty,
             array: form.array,
-            source,
+            source: source.clone(),
         }),
     );
     run(&mut app, atlas_api::Edit::Save { confirmed: vec![] });
     let reading = app.reading(app.revision(), &function).unwrap();
     let item = reading.items.iter().find(|i| i.key == key).unwrap();
     assert!(item.settled() && item.left_open.is_some());
+    if names_only {
+        commit_saved();
+        document(&mut app, "Synthetic documentation of a settled reading");
+    }
     let settled = mine_reviewed(&mut app);
-    assert!(settled
-        .changes
+    if names_only {
+        assert_eq!(settled.files.len(), 1, "{settled:?}");
+        assert!(settled.files[0].path.starts_with("names/"));
+    } else {
+        assert!(
+            settled
+                .changes
+                .iter()
+                .any(|c| c.kind == ChangeKind::ReadingOpen
+                    && c.state == atlas_api::ChangeState::Added)
+        );
+    }
+    let retained = settled
+        .readings
         .iter()
-        .any(|c| c.kind == ChangeKind::ReadingOpen && c.state == atlas_api::ChangeState::Added));
+        .find(|r| r.function == function)
+        .and_then(|r| r.items.iter().find(|i| i.key == key))
+        .expect("the settled reason remains listed in the review");
+    assert!(retained.settled() && retained.left_open.is_some());
     assert_eq!(settled.open_reading_items(), 0, "{settled:?}");
 }
