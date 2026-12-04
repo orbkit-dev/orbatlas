@@ -509,14 +509,17 @@ reader reads each commit as well as the batch diff, so another function's commit
 does not reset an OK. Model batch commit subjects identify the submitted function, including its
 changes to globals and internal callees; their `Platform` and `Firmware` fields record the
 submitted image. Review consumes that image instead of the reference identity of a names entry.
-That entry ownership carries into ordinary correction commits too: changing an owned global
-or internal callee advances the submitting function's head. Ownership retains the format key
+That entry ownership carries into ordinary correction commits too. Ownership is a set: a commit
+that changes or removes an owned entry advances every previous owner's head, whoever the commit
+submits; the submitted function advances too. Model commits and ordinary corrections use the same
+head-advance function. Earlier decisions remain only in history at the new head. Ownership retains the format key
 used to compare each entry, separately from its displayed subject: annotations use the image
 and address, locals their function and storage (including stack ranges), reading-open reasons
 their function and item, names labels their address, and objects their NID and library.
 Renaming any of these preserves the submitting function's ownership. Structures are types at
 no address and the current format identifies them only by name; their field edits retain the
-type's ownership, but renaming the type requires a format decision about persistent identity.
+type's ownership. Renaming a type counts as a removal plus an addition, so its removal advances
+the previous owners without transferring their ownership to the new name.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

@@ -818,66 +818,40 @@ fn functions(
     sides: &git::Sides,
     changes: &entries::Changes,
 ) -> Result<Vec<atlas_api::ReviewFunction>, String> {
-    use atlas_api::{ReviewFunction, ReviewFunctionId, ReviewMark};
+    use atlas_api::{ReviewFunction, ReviewFunctionId};
     let mut functions: BTreeMap<ReviewFunctionId, ReviewFunction> = BTreeMap::new();
-    let mut owners = BTreeMap::new();
+    let mut owners: BTreeMap<_, BTreeSet<ReviewFunctionId>> = BTreeMap::new();
     let mut model_ids = BTreeSet::new();
     for (commit, message, changed) in git::history(root, cache, sides)? {
         let model = model_function(&message, &changed, &sides.head_dir);
         if let Some(id) = &model {
             model_ids.insert(id.clone());
-            functions.insert(
-                id.clone(),
-                ReviewFunction {
-                    name: id.function.function.clone(),
-                    id: id.clone(),
-                    head: commit.clone(),
-                    changes: vec![],
-                    mark: ReviewMark::Unread,
-                    history: vec![],
-                },
-            );
         }
+        let mut affected: BTreeSet<_> = model.iter().cloned().collect();
         for change in &changed.changes {
-            let owner = owner(change);
             // A correction need not be a model commit. Globals have no direct owner, and
             // internal callees may belong to the submitted caller rather than themselves.
-            let id = model
-                .as_ref()
-                .or(owners.get(&changed.key(change)))
-                .or(owner.as_ref())
-                .cloned();
-            if let Some(id) = id {
-                functions
-                    .entry(id.clone())
-                    .and_modify(|f| f.head.clone_from(&commit))
-                    .or_insert_with(|| ReviewFunction {
-                        name: id.function.function.clone(),
-                        id: id.clone(),
-                        head: commit.clone(),
-                        changes: vec![],
-                        mark: ReviewMark::Unread,
-                        history: vec![],
-                    });
-                owners.insert(changed.key(change), id);
+            let entry_owners = owners.entry(changed.key(change)).or_default();
+            if entry_owners.is_empty() && model.is_none() {
+                entry_owners.extend(owner(change));
             }
+            // A new submission shares ownership; it cannot replace previous owners, even
+            // when removing their entry. Keep removed keys for the batch's removal diff too.
+            entry_owners.extend(model.iter().cloned());
+            affected.extend(entry_owners.iter().cloned());
         }
+        advance_heads(&mut functions, affected, &commit);
     }
     for change in &changes.changes {
-        let owner = owner(change);
-        if let Some(id) = owners.get(&changes.key(change)).or(owner.as_ref()) {
-            functions
-                .entry(id.clone())
-                .or_insert_with(|| ReviewFunction {
-                    name: id.function.function.clone(),
-                    id: id.clone(),
-                    head: sides.head.clone(),
-                    changes: vec![],
-                    mark: ReviewMark::Unread,
-                    history: vec![],
-                })
-                .changes
-                .push(change.id);
+        let ids = owners
+            .get(&changes.key(change))
+            .cloned()
+            .unwrap_or_else(|| owner(change).into_iter().collect());
+        for id in ids {
+            if !functions.contains_key(&id) {
+                advance_heads(&mut functions, [id.clone()], &sides.head);
+            }
+            functions.get_mut(&id).unwrap().changes.push(change.id);
         }
     }
     functions.retain(|id, f| !f.changes.is_empty() || model_ids.contains(id));
@@ -889,6 +863,28 @@ fn functions(
         }
     }
     Ok(functions.into_values().collect())
+}
+
+/// Both model submissions and ordinary corrections invalidate every affected function.
+/// Decisions are reapplied only at the resulting head by marks::get; older ones stay history.
+fn advance_heads(
+    functions: &mut BTreeMap<atlas_api::ReviewFunctionId, atlas_api::ReviewFunction>,
+    ids: impl IntoIterator<Item = atlas_api::ReviewFunctionId>,
+    commit: &str,
+) {
+    for id in ids {
+        functions
+            .entry(id.clone())
+            .and_modify(|f| f.head = commit.into())
+            .or_insert_with(|| atlas_api::ReviewFunction {
+                name: id.function.function.clone(),
+                id,
+                head: commit.into(),
+                changes: vec![],
+                mark: atlas_api::ReviewMark::Unread,
+                history: vec![],
+            });
+    }
 }
 
 /// An unmeasured names entry still names a changed function. Its image is unknown, explicitly.

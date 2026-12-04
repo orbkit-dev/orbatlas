@@ -73,7 +73,7 @@ impl Entry {
                 "to": format!("{:#x}", 0x38 + index * 0x10), "name": name}),
             Self::Reading => json!({"function": function, "item": "global:0x50", "reason": name}),
             // Structures have no address or immutable ID in the format. A field rename
-            // preserves the enclosing type identity; renaming the type awaits a schema decision.
+            // preserves the enclosing type identity; a type rename is removal plus addition.
             Self::Structure => json!({"name": format!("SyntheticType{index}"), "size": 4,
                 "fields": [{"offset": 0, "size": 4, "name": name, "type": "int32_t"}]}),
             Self::Object => json!({"nid": atlas_shared::nid(&format!("synthetic_object_{index}")),
@@ -304,5 +304,278 @@ fn correction(entry: Entry) {
             .count(),
         1
     );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Correction {
+    Rename,
+    Remove,
+    Global,
+    Structure,
+}
+
+#[test]
+fn a_models_structure_rename_invalidates_the_previous_owners_approval() {
+    shared_correction(Correction::Rename, true);
+}
+
+#[test]
+fn a_models_structure_removal_invalidates_the_previous_owners_approval() {
+    shared_correction(Correction::Remove, true);
+}
+
+#[test]
+fn a_models_shared_global_correction_invalidates_every_owners_approval() {
+    shared_correction(Correction::Global, true);
+}
+
+#[test]
+fn an_ordinary_shared_global_correction_invalidates_every_owners_approval() {
+    shared_correction(Correction::Global, false);
+}
+
+#[test]
+fn a_models_shared_structure_correction_invalidates_every_owners_approval() {
+    shared_correction(Correction::Structure, true);
+}
+
+#[test]
+fn an_ordinary_shared_structure_correction_invalidates_every_owners_approval() {
+    shared_correction(Correction::Structure, false);
+}
+
+fn shared_correction(correction: Correction, model: bool) {
+    let dir = std::env::temp_dir().join(format!(
+        "atlas-review-shared-{correction:?}-{model}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("repo");
+    let cache = dir.join("review");
+    let file = "annotations/ps4/11.00/libSynthetic.yaml";
+    std::fs::create_dir_all(root.join("annotations/ps4/11.00")).unwrap();
+    let run = |args: &[&str]| {
+        let output = atlas_shared::git::git()
+            .current_dir(&root)
+            .args([
+                "-c",
+                "user.name=Synthetic Reviewer",
+                "-c",
+                "user.email=reviewer@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let write = |doc: &Value| {
+        std::fs::write(
+            root.join(file),
+            atlas_choices::annotations::write(doc.as_object().unwrap(), ""),
+        )
+        .unwrap();
+    };
+    let commit = |submitted: Option<&str>| {
+        run(&["add", "."]);
+        let message = match submitted {
+            Some(name) => format!(
+                "data: libSynthetic {}\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 11.00",
+                atlas_shared::nid(name)
+            ),
+            None => "Correct shared annotation".into(),
+        };
+        run(&["commit", "--quiet", "-m", &message]);
+        run(&["rev-parse", "HEAD"])
+    };
+    run(&["init", "--quiet", "-b", "base"]);
+    let mut doc = json!({"schema": atlas_choices::annotations::SCHEMA,
+        "library": "libSynthetic", "structures": [], "globals": []});
+    write(&doc);
+    commit(None);
+    run(&["checkout", "--quiet", "-b", "batch"]);
+    doc["structures"] = json!([{"name": "SyntheticS", "size": 4,
+        "fields": [{"offset": 0, "size": 4, "type": "int32_t", "name": "value"}]}]);
+    doc["globals"] = json!([{"at": "0x30", "name": "shared_state", "size": 4,
+        "type": "SyntheticS", "note": "alpha"}]);
+    write(&doc);
+    let first = commit(Some("alpha"));
+    // For rename/removal, beta uses alpha's global without changing its entry. The
+    // other cases have both functions submit the same global (and optionally structure).
+    if matches!(correction, Correction::Rename | Correction::Remove) {
+        doc["reading_open"] = json!([{"function": "0x20", "item": "global:0x30",
+            "reason": "Beta uses the shared state; its role needs another reading."}]);
+    } else {
+        doc["globals"][0]["note"] = json!("alpha and beta");
+    }
+    if matches!(correction, Correction::Structure) {
+        doc["structures"][0]["note"] = json!("alpha and beta");
+    }
+    write(&doc);
+    let second = commit(Some("beta"));
+    doc["globals"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"at": "0x50",
+        "name": "unrelated_state", "size": 4, "type": "int32_t"}));
+    write(&doc);
+    let unrelated = commit(Some("gamma"));
+    run(&["checkout", "--quiet", "base"]);
+    let read = || {
+        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
+        (functions(&root, &cache, &sides, &changes).unwrap(), changes)
+    };
+    let find = |functions: &[ReviewFunction], name| {
+        functions
+            .iter()
+            .find(|f| f.id.function.function == atlas_shared::nid(name))
+            .unwrap()
+            .clone()
+    };
+    let path = marks::path(&cache, &root);
+    let before = read().0;
+    assert_eq!(before.len(), 3);
+    // A changed shared global already advances alpha when beta first submits it;
+    // beta merely using it leaves alpha's original head unchanged.
+    assert_ne!(first, second);
+    let approved = if matches!(correction, Correction::Rename | Correction::Remove) {
+        first
+    } else {
+        second.clone()
+    };
+    assert_eq!(find(&before, "alpha").head, approved);
+    assert_eq!(find(&before, "beta").head, second);
+    for f in &before {
+        marks::set(
+            &path,
+            &MarkReview {
+                against: Revision(0),
+                pr: "batch".into(),
+                function: f.id.clone(),
+                head: f.head.clone(),
+                mark: ReviewMark::Ok,
+            },
+            before.clone(),
+        )
+        .unwrap();
+    }
+    let pull = |functions| atlas_api::PullRequestReview {
+        pull_request: atlas_api::PullRequestHead {
+            pr: "batch".into(),
+            title: "Synthetic shared entries".into(),
+            head: unrelated.clone(),
+        },
+        functions,
+    };
+    // Control: reopening unchanged submissions preserves all three approvals and permits merge.
+    assert!(pull(marks::get(&path, "batch", read().0).unwrap()).all_ok());
+    run(&["checkout", "--quiet", "batch"]);
+    match correction {
+        Correction::Rename => {
+            doc["structures"][0]["name"] = json!("SyntheticT");
+            doc["globals"][0]["type"] = json!("SyntheticT");
+        }
+        // Isolate removal of alpha's type from changes to the shared global.
+        Correction::Remove => doc["structures"] = json!([]),
+        Correction::Global => doc["globals"][0]["name"] = json!("corrected_state"),
+        Correction::Structure => {
+            doc["structures"][0]["fields"][0]["name"] = json!("corrected_value")
+        }
+    }
+    write(&doc);
+    let corrected = commit(model.then_some("beta"));
+    run(&["checkout", "--quiet", "base"]);
+    let (after, changes) = read();
+    let after = marks::get(&path, "batch", after).unwrap();
+    assert_eq!(after.len(), 3);
+    let alpha = find(&after, "alpha");
+    assert_eq!(alpha.head, corrected);
+    assert_eq!(alpha.mark, ReviewMark::Unread);
+    assert_eq!(alpha.history.len(), 1);
+    assert_eq!(alpha.history[0].head, approved);
+    assert_eq!(alpha.history[0].mark, ReviewMark::Ok);
+    let beta = find(&after, "beta");
+    assert_eq!(beta.head, corrected);
+    assert_eq!(beta.mark, ReviewMark::Unread);
+    assert_eq!(beta.history[0].head, second);
+    assert_eq!(beta.history[0].mark, ReviewMark::Ok);
+    // Control: touching the same file leaves an unrelated function's approval current.
+    let gamma = find(&after, "gamma");
+    assert_eq!(gamma.head, unrelated);
+    assert_eq!(gamma.mark, ReviewMark::Ok);
+    if matches!(correction, Correction::Global | Correction::Structure) {
+        let kind = if matches!(correction, Correction::Global) {
+            ChangeKind::Global
+        } else {
+            ChangeKind::ImageStructure
+        };
+        let shared = |f: &ReviewFunction| {
+            f.changes
+                .iter()
+                .copied()
+                .filter(|id| changes.changes[*id].kind == kind)
+                .collect::<Vec<_>>()
+        };
+        assert!(!shared(&alpha).is_empty());
+        assert_eq!(
+            shared(&alpha),
+            shared(&beta),
+            "both owners review the shared entry"
+        );
+    }
+    // Approving beta cannot make alpha's stale approval current or enable merge.
+    marks::set(
+        &path,
+        &MarkReview {
+            against: Revision(0),
+            pr: "batch".into(),
+            function: beta.id,
+            head: beta.head,
+            mark: ReviewMark::Ok,
+        },
+        after.clone(),
+    )
+    .unwrap();
+    let after = marks::get(&path, "batch", read().0).unwrap();
+    assert!(!pull(after.clone()).all_ok());
+    assert_eq!(find(&after, "alpha").mark, ReviewMark::Unread);
+    marks::set(
+        &path,
+        &MarkReview {
+            against: Revision(0),
+            pr: "batch".into(),
+            function: alpha.id,
+            head: alpha.head,
+            mark: ReviewMark::Ok,
+        },
+        after,
+    )
+    .unwrap();
+    // Control: accepting alpha's new head restores the merge offer.
+    assert!(pull(marks::get(&path, "batch", read().0).unwrap()).all_ok());
+    if matches!(correction, Correction::Rename) {
+        // A rename is removal plus addition: alpha owned S, not the new T. An
+        // ordinary correction to T alone must now invalidate only beta.
+        run(&["checkout", "--quiet", "batch"]);
+        doc["structures"][0]["fields"][0]["name"] = json!("renamed_type_field");
+        write(&doc);
+        let type_correction = commit(None);
+        run(&["checkout", "--quiet", "base"]);
+        let after = marks::get(&path, "batch", read().0).unwrap();
+        let alpha = find(&after, "alpha");
+        assert_eq!(alpha.head, corrected);
+        assert_eq!(alpha.mark, ReviewMark::Ok);
+        assert_eq!(find(&after, "beta").head, type_correction);
+        assert_eq!(find(&after, "beta").mark, ReviewMark::Unread);
+        assert_eq!(find(&after, "gamma").mark, ReviewMark::Ok);
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }
