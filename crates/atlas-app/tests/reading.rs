@@ -1039,6 +1039,202 @@ fn save_keeps_unrelated_annotations_when_a_names_file_changed_on_disk() {
     save_quote_with_refused_names(false);
 }
 
+/// A clean file supplies a saved export name or internal label, but is edited externally
+/// before its dependent quote is saved. Restoring only that disk file repairs the refusal.
+fn save_quote_with_clean_dependency(names: bool) {
+    let f = Fixture::new();
+    let (function, callee) = if names {
+        ("sceTinySdkViaCallee", "sceTinySdkGatedCallee")
+    } else {
+        ("sceTinyErrnoWrapper", "worker")
+    };
+    let (at, target) = f
+        .lines(function)
+        .iter()
+        .find_map(|line| match &line.jump {
+            Some(listing::Jump::Export { address, .. })
+                if names && Some(*address) == f.image.export_address(&nid(callee)) =>
+            {
+                Some((line.address.unwrap(), *address))
+            }
+            Some(listing::Jump::Function { address, .. }) if !names => {
+                Some((line.address.unwrap(), *address))
+            }
+            _ => None,
+        })
+        .unwrap();
+    let path = f.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let empty_names = atlas_choices::names::write(
+        json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny"})
+            .as_object()
+            .unwrap(),
+        "",
+    );
+    std::fs::write(&path, &empty_names).unwrap();
+    let open = || {
+        Session::from_parts(
+            NamesPath::new(&path).unwrap(),
+            f.measured.clone(),
+            Some(&std::fs::read_to_string(&path).unwrap()),
+        )
+        .unwrap()
+        .with_images(f.root.clone(), None)
+        .with_annotations(&f.root.join("annotations"))
+        .unwrap()
+    };
+    let mut session = open();
+    let annotation_path = session.annotations_path(&f.measured).unwrap();
+    if names {
+        session.name_function(&nid(callee), callee).unwrap();
+        session.set_returns(&nid(callee), "int32_t").unwrap();
+        let mut source = f.source(callee, false);
+        source["for"] = json!(["returns"]);
+        session
+            .set_source(&nid(callee), atlas_app::Sourced::Function, source)
+            .unwrap();
+    } else {
+        session.set_label(target, callee).unwrap();
+        session
+            .type_label_source(target, &format!("reading libSceTiny.sprx {target:#x}"))
+            .unwrap();
+    }
+    let saved = session.save_all();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert!(saved[0].1.is_ok(), "{saved:?}");
+    assert!(!session.any_dirty());
+    let dependency = if names { &path } else { &annotation_path };
+    let original = std::fs::read_to_string(dependency).unwrap();
+    let empty_annotations = atlas_choices::annotations::write(
+        &atlas_choices::annotations::empty(
+            "libSceTiny",
+            "/libSceTiny.sprx",
+            f.measured["image"]["sha256"].as_str().unwrap(),
+        ),
+        "",
+    );
+    let removed = if names {
+        &empty_names
+    } else {
+        &empty_annotations
+    };
+
+    // Both removing the naming entry and deleting the whole file must drop its cached naming.
+    for delete in [false, true] {
+        std::fs::write(dependency, &original).unwrap();
+        if names {
+            std::fs::remove_file(&annotation_path).ok();
+        } else {
+            std::fs::write(&path, &empty_names).unwrap();
+        }
+        let session = open();
+        assert!(!session.any_dirty());
+        let mut wb = Workbench::new(session).with_code(Code::open(&f.root, &f.measured));
+        let lines = Code::open(&f.root, &f.measured)
+            .lines(&wb.session, &nid(function))
+            .unwrap();
+        let quote =
+            reading::instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+        assert!(quote.contains(callee), "{quote}");
+        let source = json!({"kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+            "at": format!("{at:#x}"), "insn": quote});
+        if names {
+            let address = f.image.export_address(&nid(function)).unwrap();
+            let storage = atlas_choices::annotations::Storage::Stack { offset: -8 };
+            wb.session
+                .set_local(address, storage, atlas_app::Part::Name, "result")
+                .unwrap();
+            wb.annotation_sourced(
+                &atlas_app::workbench::Shown::Export(nid(function)),
+                Target::LocalSource {
+                    function: address,
+                    storage,
+                    part: atlas_app::Part::Name,
+                },
+                source.as_object().unwrap(),
+            )
+            .unwrap();
+        } else {
+            wb.session.name_function(&nid(function), function).unwrap();
+            wb.session.set_returns(&nid(function), "int32_t").unwrap();
+            wb.sourced(
+                &nid(function),
+                Target::Doc { param: None },
+                "Calls the worker.",
+                source.as_object().unwrap(),
+                &["returns".into()],
+            )
+            .unwrap();
+        }
+        let candidate = if names { &annotation_path } else { &path };
+        let before = std::fs::read(candidate).ok();
+        if delete {
+            std::fs::remove_file(dependency).unwrap();
+        } else {
+            std::fs::write(dependency, removed).unwrap();
+        }
+        let saved = wb.session.save_all();
+        assert_eq!(saved.len(), 1, "the dependency is clean: {saved:?}");
+        assert_eq!(&saved[0].0, candidate);
+        assert!(
+            saved[0]
+                .1
+                .as_ref()
+                .unwrap_err()
+                .to_string()
+                .contains("reading-instruction-mismatch"),
+            "{saved:?}"
+        );
+        assert_eq!(std::fs::read(candidate).ok(), before);
+        assert_eq!(
+            std::fs::read_to_string(dependency).ok(),
+            (!delete).then(|| removed.clone()),
+            "save must leave the external change alone"
+        );
+        assert!(
+            wb.session.any_dirty(),
+            "the quote remains available to repair"
+        );
+
+        // Passing control: repair only disk, leaving the quote and session's cached data alone.
+        std::fs::write(dependency, &original).unwrap();
+        let saved = wb.session.save_all();
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert!(saved[0].1.is_ok(), "{saved:?}");
+        assert!(!wb.session.any_dirty());
+        assert!(std::fs::read_to_string(candidate).unwrap().contains(&quote));
+        assert_eq!(std::fs::read_to_string(dependency).unwrap(), original);
+        let mut reopened = open();
+        assert!(reopened.check_faults().unwrap().is_empty());
+        // Force annotation validation after reopening without changing the saved source.
+        let address = f.image.export_address(&nid(function)).unwrap();
+        let storage = atlas_choices::annotations::Storage::Stack { offset: -16 };
+        reopened
+            .set_local(address, storage, atlas_app::Part::Name, "reopened_result")
+            .unwrap();
+        reopened
+            .type_local_source(
+                address,
+                storage,
+                atlas_app::Part::Name,
+                &format!("reading libSceTiny.sprx {address:#x}"),
+            )
+            .unwrap();
+        let saved = reopened.save_all();
+        assert!(saved.iter().all(|(_, result)| result.is_ok()), "{saved:?}");
+    }
+}
+
+#[test]
+fn save_withholds_annotations_when_a_clean_names_file_loses_the_quoted_name() {
+    save_quote_with_clean_dependency(true);
+}
+
+#[test]
+fn save_withholds_names_when_a_clean_annotation_file_loses_the_quoted_label() {
+    save_quote_with_clean_dependency(false);
+}
+
 #[test]
 fn save_refusals_cascade_from_annotations_through_names_to_another_annotation() {
     let f = Fixture::new();

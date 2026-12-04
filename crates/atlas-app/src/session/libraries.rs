@@ -271,7 +271,8 @@ impl Session {
     }
 
     /// Check pending files against the contents this save still proposes to persist.
-    /// A refused file is read from disk on a copy: its unsaved edits stay available to repair.
+    /// Only write candidates supply pending contents; every clean or refused dependency is
+    /// read from disk on a copy, keeping the session's views and unsaved edits intact.
     fn save_faults_of(
         &self,
         lib: &Library,
@@ -282,11 +283,11 @@ impl Session {
         }
         let context = (|| {
             let mut context = lib.clone();
-            if refused.contains_key(lib.path.as_path()) {
+            if !lib.dirty || refused.contains_key(lib.path.as_path()) {
                 context.discard()?;
             }
             for file in &mut context.annotations {
-                if refused.contains_key(file.path.as_path()) {
+                if !file.dirty || refused.contains_key(file.path.as_path()) {
                     file.discard()?;
                 }
             }
