@@ -9,7 +9,7 @@ use atlas_app::{api::App, tiny};
 use std::path::PathBuf;
 
 fn project() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-reading-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("atlas-app-completeness-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
