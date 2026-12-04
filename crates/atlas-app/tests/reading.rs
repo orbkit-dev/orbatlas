@@ -630,6 +630,95 @@ fn a_models_quote_uses_the_annotations_callee_label_without_normalizing_it() {
 }
 
 #[test]
+fn one_save_accepts_a_model_quote_of_a_newly_named_callee() {
+    let f = Fixture::new();
+    let function = "sceTinyErrnoWrapper";
+    let (at, target) = f
+        .lines(function)
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some((line.address.unwrap(), address)),
+            _ => None,
+        })
+        .unwrap();
+    let path = f.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let initial = atlas_choices::names::write(
+        json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny"})
+            .as_object()
+            .unwrap(),
+        "",
+    );
+    for accepted in [false, true] {
+        std::fs::remove_file(f.root.join("annotations/ps4/test/libSceTiny.yaml")).ok();
+        std::fs::write(&path, &initial).unwrap();
+        let session = Session::from_parts(
+            NamesPath::new(&path).unwrap(),
+            f.measured.clone(),
+            Some(&initial),
+        )
+        .unwrap()
+        .with_images(f.root.clone(), None)
+        .with_annotations(&f.root.join("annotations"))
+        .unwrap();
+        let annotation_path = session.annotations_path(&f.measured).unwrap();
+        assert!(!annotation_path.exists(), "the callee has never been saved");
+        let mut wb = Workbench::new(session).with_code(Code::open(&f.root, &f.measured));
+        wb.session.name_function(&nid(function), function).unwrap();
+        wb.session.set_label(target, "worker").unwrap();
+        wb.session
+            .type_label_source(target, &format!("reading libSceTiny.sprx {target:#x}"))
+            .unwrap();
+        wb.session.set_returns(&nid(function), "int32_t").unwrap();
+        let code = Code::open(&f.root, &f.measured);
+        let lines = code.lines(&wb.session, &nid(function)).unwrap();
+        let quote =
+            reading::instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+        assert!(quote.contains("worker"), "{quote}");
+        let source = json!({"kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+            "at": format!("{at:#x}"), "insn": quote});
+        wb.sourced(
+            &nid(function),
+            Target::Doc { param: None },
+            "Calls the worker.",
+            source.as_object().unwrap(),
+            &["returns".into()],
+        )
+        .unwrap();
+        if !accepted {
+            // Control: keep the citation and take away the pending label it quotes.
+            wb.session.set_label(target, "renamed").unwrap();
+            wb.session
+                .type_label_source(target, &format!("reading libSceTiny.sprx {target:#x}"))
+                .unwrap();
+        }
+        let saved = wb.session.save_all();
+        assert_eq!(saved.len(), 2, "{saved:?}");
+        let names_result = &saved.iter().find(|(file, _)| file == &path).unwrap().1;
+        assert_eq!(names_result.is_ok(), accepted, "{saved:?}");
+        if accepted {
+            assert!(saved.iter().all(|(_, result)| result.is_ok()), "{saved:?}");
+            assert!(!wb.session.any_dirty());
+            let saved_names = std::fs::read_to_string(&path).unwrap();
+            assert!(saved_names.contains(&quote));
+            let saved_annotations = std::fs::read_to_string(annotation_path).unwrap();
+            assert!(saved_annotations.contains("worker"));
+        } else {
+            assert!(
+                names_result
+                    .as_ref()
+                    .unwrap_err()
+                    .to_string()
+                    .contains("reading-instruction-mismatch"),
+                "{saved:?}"
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), initial);
+            assert!(wb.session.any_dirty());
+        }
+    }
+}
+
+#[test]
 fn a_type_without_an_instance_offers_its_existing_evidence_to_the_field_editor() {
     use atlas_app::workbench::{structures::Change, Shown, SourceWith};
     let f = Fixture::new();

@@ -1641,17 +1641,26 @@ impl File {
         core::write(&self.doc, &self.preamble)
     }
 
+    /// Evidence checked against the session's pending names and annotations together.
+    pub fn reading_faults(
+        &self,
+        store: Option<&Path>,
+        root: Option<&Path>,
+        context: &crate::Library,
+    ) -> Vec<Fault> {
+        crate::reading::faults_in(&self.doc, &[&self.image], store, root, Some(context)).0
+    }
+
     /// Written where check accepts it and over the file this session read, unless `overwrite`
     /// confirms the change a refusal reported (as names/ is, ps4-abi ABI-98, ABI-111).
     pub fn save_checked(
         &mut self,
         overwrite: bool,
-        store: Option<&Path>,
-        root: Option<&Path>,
+        evidence: Vec<Fault>,
     ) -> Result<(), crate::SaveRefusal> {
         let shown = self.shown();
         let mut faults = self.faults();
-        faults.extend(crate::reading::faults_at(&self.doc, &[&self.image], store, root).0);
+        faults.extend(evidence);
         if let Some(first) = faults.first() {
             return Err(Refusal(format!(
                 "not saved {shown}: {} contradiction(s), first {}: {}: {}",

@@ -240,17 +240,22 @@ impl Session {
         let libs =
             std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten());
         for lib in libs {
-            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
-                let path = file.path.as_path().to_path_buf();
-                let overwrite = confirmed.contains(&path);
-                out.push((
-                    path,
-                    file.save_checked(
-                        overwrite,
+            let evidence: Vec<_> = lib
+                .annotations
+                .iter()
+                .filter(|a| a.dirty)
+                .map(|file| {
+                    file.reading_faults(
                         self.images.as_ref().map(|(store, _)| store.as_path()),
                         self.annotations_root.as_deref().and_then(Path::parent),
-                    ),
-                ));
+                        lib,
+                    )
+                })
+                .collect();
+            for (file, evidence) in lib.annotations.iter_mut().filter(|a| a.dirty).zip(evidence) {
+                let path = file.path.as_path().to_path_buf();
+                let overwrite = confirmed.contains(&path);
+                out.push((path, file.save_checked(overwrite, evidence)));
             }
         }
         out
@@ -343,11 +348,12 @@ impl Session {
             .find(|p| p.file_name().is_some_and(|n| n == "names"))
             .and_then(Path::parent);
         faults.extend(
-            crate::reading::faults_at(
+            crate::reading::faults_in(
                 &lib.names,
                 &measurements,
                 self.images.as_ref().map(|(store, _)| store.as_path()),
                 root,
+                Some(lib),
             )
             .0,
         );

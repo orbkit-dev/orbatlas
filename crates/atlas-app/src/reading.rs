@@ -301,6 +301,20 @@ pub(crate) fn faults_at(
     Vec<atlas_choices::names::Fault>,
     Vec<atlas_choices::names::Fault>,
 ) {
+    faults_in(doc, measurements, store, root, None)
+}
+
+/// A session's pending names and annotations supply the same symbols its listing shows.
+pub(crate) fn faults_in(
+    doc: &serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+    root: Option<&std::path::Path>,
+    context: Option<&crate::Library>,
+) -> (
+    Vec<atlas_choices::names::Fault>,
+    Vec<atlas_choices::names::Fault>,
+) {
     use atlas_choices::names::Fault;
     let platform = measurements
         .first()
@@ -332,7 +346,9 @@ pub(crate) fn faults_at(
                 let library = measured["library"].as_str().unwrap_or("unknown");
                 let mut names =
                     serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": library});
-                if annotations {
+                if let Some(lib) = context {
+                    names = Value::Object(lib.names.clone());
+                } else if annotations {
                     if let Some(root) = root {
                         let platform = measured["image"]["platform"].as_str().unwrap_or("ps4");
                         let file = atlas_format::layout::root(&root.join("names"), platform)
@@ -367,9 +383,14 @@ pub(crate) fn faults_at(
                     .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
                     .to_string();
                 let mut code = crate::code::Code::open(store, measured);
+                if let Some(lib) = context {
+                    session.lib.annotations = lib.annotations.clone();
+                }
                 if let Some(root) = root {
-                    session =
-                        session.with_annotations(&root.join(atlas_choices::annotations::DIR))?;
+                    if context.is_none() {
+                        session = session
+                            .with_annotations(&root.join(atlas_choices::annotations::DIR))?;
+                    }
                     let external = root.join("external/ps4libdoc");
                     if external.is_dir() {
                         session = session.with_external(&external)?;
