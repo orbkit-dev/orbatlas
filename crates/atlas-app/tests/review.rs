@@ -1507,11 +1507,35 @@ fn failed_publication_retries_completed_batches_and_corrections_without_duplicat
 
 #[test]
 fn a_retained_reason_counts_only_while_the_reviewed_heads_local_is_unresolved() {
+    retained_reason_counts_only_while_unresolved("ps4");
+}
+
+#[test]
+fn a_ps5_retained_reason_counts_without_a_review_jump_to_c_identity() {
+    retained_reason_counts_only_while_unresolved("ps5");
+}
+
+fn retained_reason_counts_only_while_unresolved(platform: &str) {
     let _l = lock();
-    let mut app = open();
+    let mut app = if platform == "ps4" {
+        open()
+    } else {
+        tiny::open_both(both(), &support::settings()).unwrap()
+    };
+    app.select(atlas_api::Select {
+        against: app.revision(),
+        selection: atlas_api::Selection {
+            platform: platform.into(),
+        },
+    })
+    .unwrap();
     let function = atlas_api::FunctionId {
         library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_MERGED),
+        function: atlas_shared::nid(if platform == "ps4" {
+            tiny::TINY_MERGED
+        } else {
+            tiny::TINY_FUNCTION
+        }),
     };
     let c = app.function_c(app.revision(), &function).unwrap();
     let (text, storage) = c
@@ -1561,6 +1585,12 @@ fn a_retained_reason_counts_only_while_the_reviewed_heads_local_is_unresolved() 
     // Control: a reason without the choice still counts, even when review accepts the files.
     let open = mine_reviewed(&mut app);
     assert_eq!(open.open_reading_items(), 1, "{open:?}");
+    let reason = open
+        .changes
+        .iter()
+        .find(|c| c.kind == ChangeKind::ReadingOpen)
+        .expect("the reason is reviewed");
+    assert_eq!(reason.function.is_some(), platform == "ps4");
     run(
         &mut app,
         atlas_api::Edit::Local(atlas_api::CustomizeLocal {

@@ -17,6 +17,9 @@ use serde_json::{Map, Value};
 #[derive(Debug, Default)]
 pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
+    /// Reading identities, independent of the reference-image jump-to-C identities: each
+    /// function with its annotation's platform and firmware (or its names' measured image).
+    pub reading_functions: BTreeSet<(String, String, FunctionId)>,
     /// The files of the head that do not read, each with why.
     pub unreadable: Vec<String>,
     /// The libraries whose names/, annotations/ or measured/ the pull request changes.
@@ -140,7 +143,20 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                 let ids = platform.is_none().then_some(library.as_str());
                 let addresses = Addresses::of(head, library);
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                let start = out.changes.len();
                 names(&label, ids, &addresses, files, &mut out.changes);
+                for change in &out.changes[start..] {
+                    if let Some(function) = &change.function {
+                        out.reading_functions.insert((
+                            platform
+                                .as_deref()
+                                .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+                                .to_string(),
+                            addresses.firmware.clone(),
+                            function.clone(),
+                        ));
+                    }
+                }
             }
             Of::Annotations {
                 platform,
@@ -159,13 +175,22 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                 // The C is the reference firmware's, so only its annotations are shown in it.
                 let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
                     && firmware == atlas_format::conventions::REFERENCE;
-                let addresses = if at_reference {
-                    Addresses::of(head, library)
-                } else {
-                    Addresses::default()
-                };
+                let addresses = Addresses::on(head, platform, Some(firmware), library);
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                let start = out.changes.len();
                 annotations(library, &addresses, files, &mut out.changes);
+                for change in &mut out.changes[start..] {
+                    if let Some(function) = &change.function {
+                        out.reading_functions.insert((
+                            platform.clone(),
+                            firmware.clone(),
+                            function.clone(),
+                        ));
+                    }
+                    if !at_reference {
+                        change.function = None;
+                    }
+                }
             }
             Of::Set { name } => {
                 let what = "does not read as a set";
@@ -189,6 +214,7 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
 #[derive(Debug, Default)]
 struct Addresses {
     library: String,
+    firmware: String,
     nids: BTreeMap<u64, String>,
 }
 
@@ -198,14 +224,24 @@ fn address(s: &str) -> Option<u64> {
 
 impl Addresses {
     fn of(side: &Path, library: &str) -> Addresses {
-        let doc: Value = atlas_format::layout::read(
-            &atlas_format::layout::root(
-                &side.join("measured"),
-                atlas_format::conventions::DEFAULT_PLATFORM,
-            ),
+        Self::on(
+            side,
+            atlas_format::conventions::DEFAULT_PLATFORM,
+            None,
             library,
         )
-        .unwrap_or_default();
+    }
+
+    fn on(side: &Path, platform: &str, firmware: Option<&str>, library: &str) -> Addresses {
+        let root = atlas_format::layout::root(&side.join("measured"), platform);
+        let roots =
+            std::iter::once(root.clone()).chain(firmware.map(|fw| root.join("firmware").join(fw)));
+        let Some(doc) = roots
+            .filter_map(|root| atlas_format::layout::read(&root, library).ok())
+            .find(|doc| firmware.is_none_or(|fw| doc["image"]["firmware"].as_str() == Some(fw)))
+        else {
+            return Addresses::default();
+        };
         let nids = doc["functions"]
             .as_object()
             .into_iter()
@@ -214,6 +250,7 @@ impl Addresses {
             .collect();
         Addresses {
             library: library.to_string(),
+            firmware: doc["image"]["firmware"].as_str().unwrap_or_default().into(),
             nids,
         }
     }
@@ -668,6 +705,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn annotation_reading_identities_use_the_exact_platform_firmware_library_and_address() {
+        let root =
+            std::env::temp_dir().join(format!("atlas-review-reading-{}", std::process::id()));
+        let library = "libSynthetic";
+        let measured = |firmware: &str, nid: &str| {
+            serde_json::json!({
+                "schema": atlas_format::schema::MEASURED, "library": library,
+                "image": {"firmware": firmware}, "functions": {(nid): {"address": "0x10"}}
+            })
+        };
+        for (dir, doc) in [
+            ("ps4", measured("11.00", "wrong-platform")),
+            ("ps5", measured("7.00", "wrong-firmware")),
+            ("ps5/firmware/6.00", measured("6.00", "synthetic-nid")),
+        ] {
+            atlas_format::layout::write(
+                &root.join("measured").join(dir).join(library),
+                &doc,
+                atlas_format::layout::Family::Library,
+                &atlas_format::layout::unmeasured,
+                None,
+            )
+            .unwrap();
+        }
+        let addresses = Addresses::on(&root, "ps5", Some("6.00"), library);
+        assert_eq!(
+            addresses.function("0x10").unwrap().function,
+            "synthetic-nid"
+        );
+        assert_eq!(addresses.function("0x20").unwrap().function, "fn_20");
+        // Controls: neither another firmware nor another library supplies an identity.
+        assert!(Addresses::on(&root, "ps5", Some("5.00"), library)
+            .function("0x10")
+            .is_none());
+        assert!(Addresses::on(&root, "ps5", Some("6.00"), "libOther")
+            .function("0x10")
+            .is_none());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn a_file_is_read_by_where_it_lies() {
         assert_eq!(
             of("names/libSceTiny.yaml"),
@@ -735,7 +813,7 @@ mod tests {
         let after = serde_json::json!({"reading_open": [{"function": "0x10", "item": "variable:param_2", "reason": "Needs a caller", "sources": [{"for": ["reason"], "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx", "at": "0x10", "insn": "ret"}]}]}).as_object().unwrap().clone();
         let addresses = Addresses {
             library: "libX".into(),
-            nids: BTreeMap::new(),
+            ..Default::default()
         };
         let mut out = Vec::new();
         annotations(

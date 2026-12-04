@@ -392,21 +392,22 @@ pub(crate) fn run(
     // Resolve each changed function once from the reviewed head. Reason diffs alone cannot
     // tell whether a later choice settled an item, or whether an unchanged reason stays open.
     let mut readings = Vec::new();
-    let mut seen = BTreeSet::new();
-    for change in &changed.changes {
-        let Some(function) = &change.function else {
-            continue;
-        };
-        let platform = mine::of_file(&change.file).map(|(p, _)| p);
-        if !seen.insert((platform.clone(), function.clone())) {
-            continue;
-        }
-        let side = if platform.as_deref() == Some(OTHER) {
-            ps5.as_ref().map(|(_, head, _)| head)
-        } else {
-            Some(&head)
-        };
-        if let Some(reading) = side.and_then(|head| head.reading(head.revision(), function).ok()) {
+    let mut reading_heads = BTreeMap::new();
+    for (platform, firmware, function) in &changed.reading_functions {
+        let side = reading_heads
+            .entry((platform.clone(), firmware.clone()))
+            .or_insert_with(|| {
+                let on = Inputs {
+                    platform: Some(platform.clone()),
+                    firmware: Some(firmware.clone()),
+                    ..inputs.clone()
+                };
+                open_side(&on, &sides.head_dir, &function.library, "head").ok()
+            });
+        if let Some(reading) = side
+            .as_ref()
+            .and_then(|head| head.reading(head.revision(), function).ok())
+        {
             if reading.items.iter().any(|i| i.left_open.is_some()) {
                 readings.push(reading);
             }
