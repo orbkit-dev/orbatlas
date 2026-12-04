@@ -118,6 +118,7 @@ impl App {
                     (Some(text), SourceWith::Pick(pick)) if !text.trim().is_empty() => Some(
                         wb.held_source_of(
                             Some(&subject),
+                            crate::reading::ReadingAbout::Code,
                             "doc",
                             &[],
                             pick,
@@ -308,7 +309,9 @@ impl App {
             } => self.on_function(lib, nid, |wb| {
                 let shown = Shown::Export(nid.clone());
                 for source in std::iter::once(source).chain(returned.iter()) {
-                    if let Some(refusal) = wb.source_refusal(source, Some(&shown)) {
+                    if let Some(refusal) =
+                        wb.source_refusal(source, Some(&shown), crate::reading::ReadingAbout::Code)
+                    {
                         return Err(field_refused(refusal));
                     }
                 }
@@ -431,6 +434,15 @@ impl App {
         source: Option<&Source>,
     ) -> Result<String, Refusal> {
         self.on_layout(lib, key, |wb| {
+            if let Some(refusal) = source.and_then(|source| {
+                wb.source_refusal(
+                    &Value::Object(pick_map(source)),
+                    None,
+                    crate::reading::ReadingAbout::Data,
+                )
+            }) {
+                return Err(field_refused(refusal));
+            }
             let on = On::Layout(key);
             let first = wb.commit(on, target, text).map_err(refused)?;
             match (first.then, source) {

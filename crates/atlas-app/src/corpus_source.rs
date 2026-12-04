@@ -137,8 +137,17 @@ impl Corpora {
 
     /// A reading, after ATL-84's corpus and image checks, held to instruction starts too.
     pub fn reading(&mut self, corpus: &str, image: &str, source: &serde_json::Value) -> Verdict {
-        let at = source["at"].as_str().and_then(crate::reading::at);
-        let verdict = self.verify(corpus, image, at);
+        self.reading_about(corpus, image, source, crate::reading::ReadingAbout::Code)
+    }
+
+    pub(crate) fn reading_about(
+        &mut self,
+        corpus: &str,
+        image: &str,
+        source: &serde_json::Value,
+        about: crate::reading::ReadingAbout,
+    ) -> Verdict {
+        let verdict = self.verify(corpus, image, None);
         if verdict != Verdict::Holds {
             return verdict;
         }
@@ -156,7 +165,9 @@ impl Corpora {
                 Ok((image, evidence))
             });
         match read {
-            Ok((image, evidence)) => evidence.verify(image, &Default::default(), source, Ok(None)),
+            Ok((image, evidence)) => {
+                evidence.verify(image, &Default::default(), source, Ok(None), about)
+            }
             Err(why) => Verdict::Unverified(why.clone()),
         }
     }

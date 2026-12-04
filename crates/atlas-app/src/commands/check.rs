@@ -507,7 +507,7 @@ pub fn corpus_faults(
         let address = c.source["at"].as_str().and_then(crate::reading::at);
         let place = format!("{} {} {}", corpus, image, address_words(address));
         let verdict = match corpora.as_mut() {
-            Some(read) if kind == "reading" => read.reading(corpus, image, c.source),
+            Some(read) if kind == "reading" => read.reading_about(corpus, image, c.source, c.about),
             Some(read) => read.verify(corpus, image, address),
             None => Verdict::Unverified(
                 "no store is read (--store, ORBATLAS_STORE or the configuration's store), and a \

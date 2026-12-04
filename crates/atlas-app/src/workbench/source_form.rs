@@ -4,6 +4,7 @@
 //! The workbench: the source form (ps4-abi ABI-136.19).
 
 use super::*;
+use crate::reading::ReadingAbout;
 
 impl Workbench {
     /// A source held to its image, as `check` holds it: ATL-84's corpus lookup and the
@@ -13,6 +14,7 @@ impl Workbench {
         &self,
         source: &Value,
         shown: Option<&Shown>,
+        about: ReadingAbout,
     ) -> Option<crate::source_form::FieldRefusal> {
         use crate::corpus_source::{Corpora, Verdict};
         use crate::source_form::FieldRefusal;
@@ -24,7 +26,7 @@ impl Workbench {
             let described = shown.map(|s| self.shown_address(s)).transpose();
             let verdict = self.code.as_ref().map_or_else(
                 || Verdict::Unverified(Self::NO_CODE.into()),
-                |code| code.reading_verdict(&self.session, source, described),
+                |code| code.reading_verdict(&self.session, source, described, about),
             );
             return match verdict {
                 Verdict::Holds => None,
@@ -55,7 +57,7 @@ impl Workbench {
             .entry((store.to_path_buf(), platform.clone()))
             .or_insert_with(|| Corpora::of(store, &platform));
         let verdict = if kind == "reading" {
-            read.reading(corpus, image, source)
+            read.reading_about(corpus, image, source, about)
         } else {
             read.verify(corpus, image, at)
         };
@@ -71,13 +73,14 @@ impl Workbench {
     pub(crate) fn held_source_of(
         &self,
         shown: Option<&Shown>,
+        about: ReadingAbout,
         part: &str,
         also: &[String],
         pick: &serde_json::Map<String, Value>,
         quote: &dyn Fn(u64) -> Option<String>,
     ) -> Result<(Value, Option<String>), crate::source_form::FieldRefusal> {
         let (source, quoted) = self.session.source_of(part, also, pick, quote)?;
-        match self.source_refusal(&source, shown) {
+        match self.source_refusal(&source, shown, about) {
             Some(r) => Err(r),
             None => Ok((source, quoted)),
         }
@@ -103,11 +106,17 @@ impl Workbench {
         quote: &dyn Fn(u64) -> Option<String>,
     ) -> crate::source_form::Checked {
         let checked = self.session.check_pick(part, also, pick, quote);
-        match checked
-            .source
-            .as_ref()
-            .and_then(|s| self.source_refusal(s, shown))
-        {
+        match checked.source.as_ref().and_then(|s| {
+            self.source_refusal(
+                s,
+                shown,
+                if shown.is_some() || part == "binding" {
+                    ReadingAbout::Code
+                } else {
+                    ReadingAbout::Data
+                },
+            )
+        }) {
             Some(r) => crate::source_form::Checked {
                 source: None,
                 cited: None,
@@ -244,6 +253,22 @@ impl Workbench {
             .annotation_source_form(&what, nid.as_deref(), callers))
     }
 
+    pub(crate) fn evidence_about(target: &Target) -> ReadingAbout {
+        match target {
+            Target::Global { .. }
+            | Target::GlobalSource { .. }
+            | Target::GlobalField { .. }
+            | Target::GlobalFieldSource { .. }
+            | Target::GlobalScalar { .. }
+            | Target::GlobalScalarSource { .. }
+            | Target::Structure { .. }
+            | Target::StructureSource
+            | Target::StructureName
+            | Target::Field { .. } => ReadingAbout::Data,
+            _ => ReadingAbout::Code,
+        }
+    }
+
     pub(crate) fn evidence_subject(shown: &Shown, target: &Target) -> Shown {
         let address = match target {
             Target::Label { address } | Target::LabelSource { address } => Some(*address),
@@ -271,6 +296,7 @@ impl Workbench {
         let subject = Self::evidence_subject(shown, target);
         let (mut source, quote) = self.held_source_of(
             Some(&subject),
+            Self::evidence_about(target),
             what.part,
             &[],
             pick,
@@ -335,11 +361,15 @@ impl Workbench {
         pick.insert("image".into(), image.into());
         pick.insert("at".into(), format!("{at:#x}").into());
         if self
-            .source_refusal(&Value::Object(pick.clone()), None)
+            .source_refusal(
+                &Value::Object(pick.clone()),
+                Some(shown),
+                Self::evidence_about(target),
+            )
             .is_some()
         {
-            // A global's address names data. Offer the function being read, at its first
-            // instruction, rather than suggesting a reading that the gate must refuse.
+            // If the suggested address is not readable evidence, offer the first
+            // instruction of the function being read.
             let at = self
                 .code_lines(shown)
                 .ok()?
@@ -375,7 +405,14 @@ impl Workbench {
                 _ => "name",
             };
             let subject = Self::evidence_subject(shown, &target);
-            self.held_source_of(Some(&subject), part, &[], pick, &self.quote_address(shown))?;
+            self.held_source_of(
+                Some(&subject),
+                Self::evidence_about(&target),
+                part,
+                &[],
+                pick,
+                &self.quote_address(shown),
+            )?;
         }
         let done = self
             .commit(On::Code(shown), target, text)
@@ -563,14 +600,21 @@ impl Workbench {
             .filter(|a| parse_part(a).map(|(w, _)| w) == Some(what))
             .cloned()
             .collect();
-        let (source, _) =
-            self.held_source_of(Some(&shown), part, &mine, pick, &self.quote_address(&shown))?;
+        let (source, _) = self.held_source_of(
+            Some(&shown),
+            ReadingAbout::Code,
+            part,
+            &mine,
+            pick,
+            &self.quote_address(&shown),
+        )?;
         let mut others: Vec<(Sourced, Value)> = Vec::new();
         for a in also.iter().filter(|a| !mine.contains(a)) {
             let (w, p) = parse_part(a).ok_or_else(|| {
                 FieldRefusal::on("also", format!("{a:?} is no part of the entry"))
             })?;
-            let (s, _) = self.held_source_of(Some(&shown), p, &[], pick, &|_| None)?;
+            let (s, _) =
+                self.held_source_of(Some(&shown), ReadingAbout::Code, p, &[], pick, &|_| None)?;
             others.push((w, s));
         }
         let before = self.session.snapshot();

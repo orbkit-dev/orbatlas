@@ -407,8 +407,9 @@ impl Code {
         session: &Session,
         source: &serde_json::Value,
         described: crate::reading::Subject,
+        about: crate::reading::ReadingAbout,
     ) -> crate::corpus_source::Verdict {
-        self.reading_verdict_with_labels(session, source, described, None)
+        self.reading_verdict_with_labels(session, source, described, about, None)
     }
 
     pub(crate) fn reading_verdict_with_labels(
@@ -416,6 +417,7 @@ impl Code {
         session: &Session,
         source: &serde_json::Value,
         described: crate::reading::Subject,
+        about: crate::reading::ReadingAbout,
         labels: Option<&BTreeMap<u64, String>>,
     ) -> crate::corpus_source::Verdict {
         use crate::corpus_source::Verdict;
@@ -439,7 +441,8 @@ impl Code {
             } else {
                 naming
             };
-            Ok(o.evidence.verify(&o.image, naming, source, described))
+            Ok(o.evidence
+                .verify(&o.image, naming, source, described, about))
         })
         .unwrap_or_else(Verdict::Unverified)
     }

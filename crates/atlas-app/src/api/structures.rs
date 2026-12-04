@@ -43,6 +43,7 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
         name: v.name.clone(),
     };
     ImageStructure {
+        reading_at: v.reading_at,
         union: v.union,
         rows: v
             .rows

@@ -163,6 +163,7 @@ fn laid() -> Recording {
         0x8dd,
     );
     let table = ImageStructure {
+        reading_at: None,
         union: false,
         at: StructureAt {
             function: img.clone(),
@@ -742,6 +743,7 @@ fn padded() -> Recording {
             proposals: vec![],
         };
     let table = ImageStructure {
+        reading_at: None,
         union: false,
         at: StructureAt {
             function: img.clone(),

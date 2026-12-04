@@ -177,3 +177,9 @@ as names/: `model`, `image`, `at` and `insn` are required nonempty strings, and 
 hexadecimal address. Internal functions, locals, globals and structures keep that source when
 read and written. Missing address or instruction is `bad-source`, as for names/. These remain
 GUI-only reading aids. The app's source gate checks the same fields before an edit is applied.
+
+The same [image address rules](names-schema.md#reading-addresses-held-to-the-image-atl-1077)
+apply here: internal functions and locals require instruction starts. Globals,
+structures and their fields may cite instruction starts or mapped non-executable
+data bytes. Model instruction citations retain their exact quotation and scope
+checks. The source schema is unchanged.

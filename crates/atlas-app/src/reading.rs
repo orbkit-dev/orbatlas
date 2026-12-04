@@ -15,6 +15,14 @@ use crate::corpus_source::Verdict;
 /// No function for a set or global; an error when a described function cannot be located.
 pub(crate) type Subject = Result<Option<u64>, String>;
 
+/// The subject the source backs. Data may be read at its bytes or at an instruction
+/// accessing it; code must always be read at an instruction (owner, 2026-12-04).
+#[derive(Clone, Copy)]
+pub(crate) enum ReadingAbout {
+    Code,
+    Data,
+}
+
 pub(crate) struct Evidence {
     functions: Vec<(u64, u64)>,
     calls: Vec<callsites::Direct>,
@@ -65,21 +73,32 @@ impl Evidence {
         naming: &Naming,
         source: &Value,
         described: Subject,
+        about: ReadingAbout,
     ) -> Verdict {
         let Some(address) = source["at"].as_str().and_then(at) else {
             // The source form and the schema own malformed addresses.
             return Verdict::Holds;
         };
-        if !image
-            .module()
-            .segment_at(address)
-            .is_ok_and(|s| s.executable)
-        {
-            return refused(
-                "address-not-instruction",
-                "at",
-                format!("{address:#x} lies outside executable code"),
-            );
+        match image.module().segment_at(address) {
+            Ok(segment) if segment.executable => {}
+            Ok(_) if matches!(about, ReadingAbout::Data) => return Verdict::Holds,
+            Ok(_) => {
+                return refused(
+                    "address-not-instruction",
+                    "at",
+                    format!("{address:#x} lies outside executable code"),
+                )
+            }
+            Err(_) => {
+                return refused(
+                    match about {
+                        ReadingAbout::Code => "address-not-instruction",
+                        ReadingAbout::Data => "address-not-mapped",
+                    },
+                    "at",
+                    format!("{address:#x} lies outside every mapped segment"),
+                )
+            }
         }
         let found = match self.lines(image, naming, address) {
             Ok(found) => found,
@@ -169,10 +188,17 @@ pub(crate) struct Cited<'a> {
     pub place: String,
     pub function: Option<String>,
     pub source: &'a Value,
+    pub about: ReadingAbout,
 }
 
 pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
-    fn walk<'a>(value: &'a Value, place: &str, function: Option<&str>, out: &mut Vec<Cited<'a>>) {
+    fn walk<'a>(
+        value: &'a Value,
+        place: &str,
+        function: Option<&str>,
+        about: ReadingAbout,
+        out: &mut Vec<Cited<'a>>,
+    ) {
         match value {
             Value::Object(map) => {
                 let function = map.get("function").and_then(Value::as_str).or(function);
@@ -183,10 +209,11 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                                 place: format!("{place}.sources[{i}]"),
                                 function: function.map(str::to_string),
                                 source,
+                                about,
                             });
                         }
                     } else {
-                        walk(value, &format!("{place}.{key}"), function, out);
+                        walk(value, &format!("{place}.{key}"), function, about, out);
                     }
                 }
             }
@@ -206,7 +233,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                             .then(|| value["address"].as_str())
                             .flatten()
                     });
-                    walk(value, &here, function, out);
+                    walk(value, &here, function, about, out);
                 }
             }
             _ => {}
@@ -214,7 +241,11 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
     }
     let mut out = Vec::new();
     for (key, value) in doc {
-        walk(value, key, None, &mut out);
+        let about = match key.as_str() {
+            "globals" | "structures" | "objects" | "constants" => ReadingAbout::Data,
+            _ => ReadingAbout::Code,
+        };
+        walk(value, key, None, about, &mut out);
     }
     out
 }
@@ -336,7 +367,13 @@ pub(crate) fn faults_at(
                         .map(|a| a.labels)
                         .unwrap_or_default()
                     });
-                    code.reading_verdict_with_labels(session, c.source, described, labels.as_ref())
+                    code.reading_verdict_with_labels(
+                        session,
+                        c.source,
+                        described,
+                        c.about,
+                        labels.as_ref(),
+                    )
                 }
                 Err(why) => Verdict::Unverified(why.clone()),
             };

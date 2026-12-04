@@ -407,3 +407,25 @@ caller `corpus`. The typed form is `model-reading <model> <image> <at> <insn>`; 
 keeps the rest of the line. The reader and writer keep every field through saving and copying.
 Evidence identifies the model and instruction, and review lists them with the choice's source.
 A merged batch is accepted; a model never sets `ready`.
+
+## Reading addresses held to the image (atl-107.7)
+
+The edit gate and `check` use the same verifier for a person's `reading` and a
+`model-reading`. A reading about a function (including arity, returns, params,
+and behaviour) must start an instruction in atlas-decomp's listing of the image.
+An instruction interior, a data address, or an address outside the mapped image
+is refused.
+
+A reading about data (a global, a structure or any of its fields, a scalar or
+object, or a constant's value) may cite either an instruction accessing it or
+the data's own bytes. An address in an executable segment must start an
+instruction; an address in a mapped non-executable segment reads data bytes and
+passes. An address outside all mapped segments is refused. The attached subject
+and the address select the rule; no provenance field is added (owner, 2026-12-04).
+
+For a model reading at an instruction, `insn` must equal the listing's mnemonic
+and operands exactly, without changing case or whitespace. Where the source has
+a described function, the instruction must belong to it or one of its direct
+callees, including tail calls. Transitive callees do not qualify. A source at
+data bytes still requires the model source's nonempty fields; it has no
+instruction to compare against the listing.

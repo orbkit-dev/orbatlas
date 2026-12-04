@@ -1703,7 +1703,18 @@ pub(crate) fn constant_edit(
     let name = name.to_string();
     let source = |part: &str, s: &Source| {
         workbench
-            .held_source_of(None, part, &[], &pick_map(s), &|_| None)
+            .held_source_of(
+                None,
+                if part == "binding" {
+                    crate::reading::ReadingAbout::Code
+                } else {
+                    crate::reading::ReadingAbout::Data
+                },
+                part,
+                &[],
+                &pick_map(s),
+                &|_| None,
+            )
             .map(|(s, _)| s)
             .map_err(|r| refused(r.message))
     };

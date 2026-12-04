@@ -109,6 +109,9 @@ pub struct ImageStructure {
     pub path: String,
     /// The image it is of, as a reading of it names it: `libkernel.sprx`.
     pub image: String,
+    /// Evidence already cited for this type, used when no access, instance or pointer is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_at: Option<u64>,
     pub rows: Vec<FieldRow>,
     pub instances: Vec<Instance>,
     /// The check's contradictions of the structure, each with the field it is about (`+0xc`) or
@@ -129,7 +132,8 @@ pub struct ImageStructure {
 impl ImageStructure {
     /// The source a field typed at `[offset, offset + size)` is written with where nothing better
     /// is offered: a reading of the image at the first measured access there, else at its first
-    /// instance's address there, else at the global that points to it, else at the offset.
+    /// instance's address there, else at the global that points to it, else at the type's
+    /// existing evidence in this image. With none of those it retains the offset fallback.
     pub fn reading(&self, offset: u64, size: u64) -> Source {
         let first = self
             .rows
@@ -142,7 +146,7 @@ impl ImageStructure {
         let at = first.unwrap_or_else(|| match (self.instances.first(), self.pointed_by.first()) {
             (Some(i), _) => i.at + offset,
             (None, Some(g)) => g.at,
-            (None, None) => offset,
+            (None, None) => self.reading_at.unwrap_or(offset),
         });
         Source::Reading {
             corpus: None,

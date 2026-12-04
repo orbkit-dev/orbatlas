@@ -907,3 +907,95 @@ fn seeded_tiny_readings_hold_to_the_built_image() {
         );
     }
 }
+
+#[test]
+fn public_structure_readings_accept_data_bytes_and_refuse_instruction_interiors() {
+    let root = scratch();
+    let measured = atlas_format::layout::read_library(
+        &root
+            .join(tiny::REPO)
+            .join(format!("measured/ps4/{}", tiny::TINY)),
+    )
+    .unwrap();
+    let image = root.join("store/ps4/firmware/11.00").join(
+        measured["image"]["source_path"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches('/'),
+    );
+    let image = atlas_image::image::Image::read(std::fs::read(image).unwrap()).unwrap();
+    let data = image
+        .module()
+        .segments
+        .iter()
+        .find(|s| !s.executable && s.memsz > 0)
+        .unwrap()
+        .vaddr;
+    let lines = atlas_decomp::listing::list_export(
+        &image,
+        &atlas_shared::nid("sceTinyTakesPath"),
+        &Default::default(),
+    )
+    .unwrap();
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    for (address, accepted) in [
+        (data, true),
+        (pair[0] + 1, false),
+        (pair[0], true),
+        (u64::MAX, false),
+        (data, true),
+    ] {
+        let mut app = open();
+        let before = app.revision();
+        let layout = app.layouts(before, tiny::TINY).unwrap().rows[0].key.clone();
+        let source = atlas_api::Source::Reading {
+            corpus: None,
+            image: "libSceTiny.sprx".into(),
+            at: format!("{address:#x}"),
+        };
+        for of in [
+            atlas_api::FormFor::Structure {
+                layout: layout.clone(),
+            },
+            atlas_api::FormFor::Field {
+                layout: layout.clone(),
+                index: 0,
+                part: atlas_api::Part::Name,
+            },
+        ] {
+            let checked = app
+                .check_source(
+                    before,
+                    &atlas_api::CheckAsk {
+                        of,
+                        pick: source.pick(),
+                        also: vec![],
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                checked.refused.is_none(),
+                accepted,
+                "{address:#x}: {checked:?}"
+            );
+        }
+        let result = app.command(Command {
+            against: before,
+            edit: Edit::Structure {
+                layout,
+                name: "SyntheticShape".into(),
+                source,
+            },
+        });
+        assert_eq!(result.is_ok(), accepted, "{address:#x}: {result:?}");
+        if !accepted {
+            assert_eq!(
+                app.revision(),
+                before,
+                "a refused source leaves nothing edited"
+            );
+            assert!(app.unsaved(before).unwrap().is_empty());
+        }
+    }
+}

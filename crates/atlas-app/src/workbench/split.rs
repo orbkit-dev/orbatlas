@@ -88,6 +88,7 @@ impl Workbench {
         let function = self.shown_address(shown).map_err(FieldRefusal::whole)?;
         let (source, _) = self.held_source_of(
             Some(shown),
+            crate::reading::ReadingAbout::Code,
             "name",
             &["type".into()],
             pick,

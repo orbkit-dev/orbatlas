@@ -303,6 +303,7 @@ impl Workbench {
                 };
                 let (mut source, _) = self.held_source_of(
                     Some(&subject),
+                    crate::reading::ReadingAbout::Code,
                     "type",
                     &[],
                     pick,

@@ -364,8 +364,14 @@ impl Workbench {
             .map(str::trim)
             .filter(|t| !t.is_empty());
         let (nid, library) = object;
-        let (source, _) =
-            self.held_source_of(Some(shown), "name", &[], pick, &self.quote_address(shown))?;
+        let (source, _) = self.held_source_of(
+            Some(shown),
+            crate::reading::ReadingAbout::Data,
+            "name",
+            &[],
+            pick,
+            &self.quote_address(shown),
+        )?;
         if structure.is_some() {
             if library.is_some() || name.trim().is_empty() {
                 return Err(FieldRefusal::on("type", "name an exported object first"));
@@ -417,6 +423,7 @@ impl Workbench {
         }
         let (source, _) = self.held_source_of(
             Some(shown),
+            crate::reading::ReadingAbout::Data,
             "name",
             &["type".into()],
             pick,
@@ -486,8 +493,14 @@ impl Workbench {
         let pointer = structure.map(|s| format!("struct {} *", s.name.trim()));
         let ty = pointer.as_deref().or(ty);
         let also: Vec<String> = ty.map(|_| vec!["type".to_string()]).unwrap_or_default();
-        let (source, _) =
-            self.held_source_of(Some(shown), "name", &also, pick, &self.quote_address(shown))?;
+        let (source, _) = self.held_source_of(
+            Some(shown),
+            crate::reading::ReadingAbout::Data,
+            "name",
+            &also,
+            pick,
+            &self.quote_address(shown),
+        )?;
         let fields = self.make_pointer_structure(at, structure, &source)?;
         self.session
             .set_global_scalar(at, size, name, ty)

@@ -375,6 +375,12 @@ impl Atlas for App {
             self.on_shown(&f.library, &f.function, |wb, shown| {
                 Ok(wb.check_annotation_source(shown, &t, &pick))
             })?
+        } else if matches!(of, FormFor::Structure { .. } | FormFor::Field { .. }) {
+            let (f, part) = Self::part_of(of)?;
+            self.on_function(&f.library, &f.function, |wb| {
+                let shown = Shown::Export(f.function.clone());
+                Ok(wb.check_pick(&part, &ask.also, &pick, &wb.quote_address(&shown)))
+            })?
         } else if let Some((library, _, part)) = Self::constant_part(of) {
             self.on(library, |wb| {
                 if !crate::source_form::CONSTANT_PARTS.contains(&part) {

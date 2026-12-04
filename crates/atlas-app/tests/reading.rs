@@ -55,7 +55,10 @@ impl Fixture {
         let path = NamesPath::new(self.root.join("names/libSceTiny.yaml")).unwrap();
         let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion"].map(|name| json!({"function": name})))});
         let text = atlas_choices::names::write(names.as_object().unwrap(), "");
-        let session = Session::from_parts(path, self.measured.clone(), Some(&text)).unwrap();
+        let session = Session::from_parts(path, self.measured.clone(), Some(&text))
+            .unwrap()
+            .with_annotations(&self.root.join("annotations"))
+            .unwrap();
         Workbench::new(session).with_code(Code::open(&self.root, &self.measured))
     }
 
@@ -327,4 +330,297 @@ fn a_models_quote_uses_the_annotations_callee_label_without_normalizing_it() {
             .any(|f| f.code == "reading-instruction-mismatch"),
         "{faults:?}"
     );
+}
+
+#[test]
+fn a_type_without_an_instance_offers_its_existing_evidence_to_the_field_editor() {
+    use atlas_app::workbench::{structures::Change, Shown, SourceWith};
+    let f = Fixture::new();
+    let lines = f.lines("fnTwoArgs");
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let interior = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1;
+    let shown = Shown::Export(nid("fnNoArgs"));
+    let mut wb = f.workbench();
+    let source = f.source("fnNoArgs", false);
+    wb.commit_annotation(
+        &shown,
+        Target::Structure { size: interior + 8 },
+        "Shape",
+        &SourceWith::Pick(source.as_object().unwrap().clone()),
+    )
+    .unwrap();
+    let view = wb.image_structure(&shown, "Shape").unwrap();
+    let function = atlas_api::FunctionId {
+        library: "libSceTiny".into(),
+        function: nid("fnNoArgs"),
+    };
+    let mut table = atlas_app::api::structures::view(&function, view);
+    assert!(table.instances.is_empty());
+    let reading_at = table
+        .reading_at
+        .take()
+        .expect("the type's existing evidence");
+    for (basis, accepted) in [
+        (Some(reading_at), true),
+        (None, false),
+        (Some(reading_at), true),
+    ] {
+        table.reading_at = basis;
+        let source = serde_json::to_value(table.reading(interior, 4)).unwrap();
+        let before = wb.session.edits();
+        let result = wb.restructure(
+            &shown,
+            "Shape",
+            Change::Field {
+                offset: interior,
+                size: 4,
+                name: "word".into(),
+                ty: Some("uint32_t".into()),
+                pick: source.as_object().unwrap().clone(),
+            },
+        );
+        assert_eq!(result.is_ok(), accepted, "{result:?}");
+        let file =
+            atlas_app::FileOf::Annotations(wb.session.annotations_path(&f.measured).unwrap());
+        if !accepted {
+            assert!(!before.changed(&wb.session.edits(), &file, None));
+        }
+        wb.session.restore_edits(before).unwrap();
+    }
+}
+
+#[test]
+fn a_types_fallback_does_not_relabel_evidence_from_another_image() {
+    let f = Fixture::new();
+    let wb = f.workbench();
+    let path = wb.session.annotations_path(&f.measured).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for model in [false, true] {
+        let source = f.source("fnNoArgs", model);
+        for (image, expected) in [
+            ("libSceTiny.sprx", true),
+            ("other.sprx", false),
+            ("libSceTiny.sprx", true),
+        ] {
+            let mut cited = source.clone();
+            cited["for"] = json!(["structure"]);
+            cited["image"] = json!(image);
+            let mut doc = atlas_choices::annotations::empty(
+                "libSceTiny",
+                "/libSceTiny.sprx",
+                f.measured["image"]["sha256"].as_str().unwrap(),
+            );
+            doc.insert(
+                "structures".into(),
+                json!([{"name": "Shape", "size": 16, "fields": [], "sources": [cited]}]),
+            );
+            std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
+            let wb = f.workbench();
+            let view = wb
+                .image_structure(
+                    &atlas_app::workbench::Shown::Export(nid("fnNoArgs")),
+                    "Shape",
+                )
+                .unwrap();
+            assert_eq!(view.reading_at.is_some(), expected, "{image}");
+        }
+    }
+}
+
+#[test]
+fn data_readings_accept_bytes_or_instruction_starts_and_refuse_interiors_or_unmapped_addresses() {
+    use atlas_app::workbench::{Shown, SourceWith};
+    let f = Fixture::new();
+    let shown = Shown::Export(nid("sceTinyTakesPath"));
+    let data = f
+        .image
+        .module()
+        .segments
+        .iter()
+        .find(|s| !s.executable && s.memsz > 0)
+        .unwrap()
+        .vaddr;
+    let lines = f.lines("sceTinyTakesPath");
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    for model in [false, true] {
+        let mut source = f.source("sceTinyTakesPath", model);
+        if model {
+            source["insn"] = json!(reading::instruction(
+                lines
+                    .iter()
+                    .find(|line| line.address == Some(pair[0]))
+                    .unwrap()
+            ));
+        }
+        // Each broken address is repaired without changing the subject or source kind.
+        for (address, accepted) in [
+            (data, true),
+            (pair[0] + 1, false),
+            (pair[0], true),
+            (u64::MAX, false),
+            (data, true),
+        ] {
+            source["at"] = json!(format!("{address:#x}"));
+            let mut wb = f.workbench();
+            for target in [
+                Target::GlobalSource { at: data },
+                Target::GlobalScalarSource {
+                    at: data,
+                    part: atlas_app::Part::Name,
+                },
+                Target::GlobalFieldSource {
+                    at: data,
+                    offset: 0,
+                    part: atlas_app::Part::Name,
+                },
+                Target::StructureSource,
+            ] {
+                let checked =
+                    wb.check_annotation_source(&shown, &target, source.as_object().unwrap());
+                assert_eq!(checked.refused.is_none(), accepted, "{source}: {checked:?}");
+                if !accepted {
+                    assert_eq!(checked.refused.unwrap().field.as_deref(), Some("at"));
+                }
+            }
+            let before = wb.session.edits();
+            let result = wb.commit_annotation(
+                &shown,
+                Target::Structure { size: 16 },
+                "Shape",
+                &SourceWith::Pick(source.as_object().unwrap().clone()),
+            );
+            assert_eq!(result.is_ok(), accepted, "{source}: {result:?}");
+            if !accepted {
+                let file = atlas_app::FileOf::Annotations(
+                    wb.session.annotations_path(&f.measured).unwrap(),
+                );
+                assert!(!before.changed(&wb.session.edits(), &file, None));
+            }
+            // File validation selects the same rule for every data subject, including fields.
+            let mut cited = source.clone();
+            cited["for"] = json!(["name"]);
+            for section in ["globals", "structures", "objects", "constants"] {
+                for nested in [false, true] {
+                    let mut entry = json!({"sources": [cited.clone()]});
+                    if nested {
+                        entry = json!({"fields": [entry]});
+                    }
+                    let doc = json!({section: [entry]});
+                    let (faults, pending) =
+                        reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+                    assert!(pending.is_empty(), "{pending:?}");
+                    assert_eq!(
+                        faults.is_empty(),
+                        accepted,
+                        "{section}: {source}: {faults:?}"
+                    );
+                }
+            }
+        }
+        // The same mapped data address cannot back a function's behaviour.
+        source["at"] = json!(format!("{data:#x}"));
+        f.check("sceTinyTakesPath", &source, false, "at");
+        f.check(
+            "sceTinyTakesPath",
+            &f.source("sceTinyTakesPath", model),
+            true,
+            "",
+        );
+    }
+}
+
+#[test]
+fn a_models_code_reading_of_data_keeps_instruction_and_scope_checks() {
+    use atlas_app::workbench::Shown;
+    let f = Fixture::new();
+    let shown = Shown::Export(nid("sceTinySdkViaCallee"));
+    let target = Target::GlobalSource { at: 0x10000 };
+    let wb = f.workbench();
+    let check = |source: &Value, accepted| {
+        let checked = wb.check_annotation_source(&shown, &target, source.as_object().unwrap());
+        assert_eq!(checked.refused.is_none(), accepted, "{source}: {checked:?}");
+    };
+    let good = f.source("sceTinySdkGatedCallee", true);
+    check(&good, true);
+    let mut broken = good.clone();
+    broken["insn"] = json!("nop");
+    check(&broken, false);
+    check(&good, true);
+    check(&f.source("sceTinyTakesPath", true), false);
+    check(&good, true);
+}
+
+#[test]
+fn corpus_data_readings_use_the_same_subject_and_address_rule() {
+    let f = Fixture::new();
+    let dir = f.root.join("ps4/callers/invented-corpus");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        f.root.join("ps4/firmware/test/libSceTiny.sprx"),
+        dir.join("eboot.bin"),
+    )
+    .unwrap();
+    let data = f
+        .image
+        .module()
+        .segments
+        .iter()
+        .find(|s| !s.executable && s.memsz > 0)
+        .unwrap()
+        .vaddr;
+    let lines = f.lines("sceTinyTakesPath");
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    for (section, address, accepted) in [
+        ("globals", data, true),
+        ("globals", pair[0] + 1, false),
+        ("globals", pair[0], true),
+        ("globals", u64::MAX, false),
+        ("globals", data, true),
+        ("functions", data, false),
+        ("functions", pair[0], true),
+    ] {
+        let source = json!({"kind": "reading", "corpus": "invented-corpus", "image": "eboot.bin", "at": format!("{address:#x}")});
+        let doc = json!({section: [{"sources": [source]}]});
+        let (faults, pending) = atlas_app::commands::check::corpus_faults(
+            doc.as_object().unwrap(),
+            Some(&f.root),
+            "ps4",
+        );
+        assert!(pending.is_empty(), "{pending:?}");
+        assert_eq!(
+            faults.is_empty(),
+            accepted,
+            "{section}: {address:#x}: {faults:?}"
+        );
+    }
+}
+
+#[test]
+fn a_constant_binding_to_function_parameters_keeps_the_instruction_rule() {
+    let f = Fixture::new();
+    let data = f
+        .image
+        .module()
+        .segments
+        .iter()
+        .find(|s| !s.executable && s.memsz > 0)
+        .unwrap()
+        .vaddr;
+    for model in [false, true] {
+        let good = f.source("sceTinyTakesPath", model);
+        let mut broken = good.clone();
+        broken["at"] = json!(format!("{data:#x}"));
+        for (source, accepted) in [(&good, true), (&broken, false), (&good, true)] {
+            let wb = f.workbench();
+            let checked = wb.check_pick("binding", &[], source.as_object().unwrap(), &|_| None);
+            assert_eq!(checked.refused.is_none(), accepted, "{checked:?}");
+            let doc = json!({"bindings": [{"function": "sceTinyTakesPath", "param": 0, "sources": [source]}]});
+            let (faults, pending) =
+                reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+            assert!(pending.is_empty(), "{pending:?}");
+            assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+        }
+    }
 }

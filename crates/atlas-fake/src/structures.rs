@@ -200,6 +200,7 @@ impl StructureViews {
             self.tables.push((
                 at.clone(),
                 Ok(ImageStructure {
+                    reading_at: None,
                     union: false,
                     at,
                     size: bytes,
@@ -277,6 +278,7 @@ impl StructureViews {
                 self.tables.push((
                     key.clone(),
                     Ok(ImageStructure {
+                        reading_at: None,
                         union: false,
                         at: key,
                         size: *size,
