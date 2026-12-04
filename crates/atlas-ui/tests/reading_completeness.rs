@@ -3,6 +3,7 @@ mod support;
 use atlas_api::{Atlas, ReadingNeed};
 use atlas_fake::Fake;
 use atlas_ui::{cache::Cached, views::reading::ReadingView};
+use egui::accesskit::Role;
 use egui_kittest::{kittest::Queryable, Harness};
 
 fn panel(fake: Fake) -> Harness<'static, (ReadingView, Cached, atlas_api::FunctionId)> {
@@ -138,7 +139,10 @@ fn keeping_a_reason_uses_the_recorded_edit_and_undo_restores_the_open_item() {
     let mut h = panel(Fake::new(recording));
     h.get_by_label("Leave open with a reason").click();
     h.run_steps(2);
-    h.get_by_label("Why this remains open")
+    h.get_by_role_and_label(Role::TextInput, "Why this remains open")
+        .click();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, "Why this remains open")
         .type_text(reason.as_deref().unwrap());
     h.run_steps(2);
     h.get_by_label("Keep reason").click();
