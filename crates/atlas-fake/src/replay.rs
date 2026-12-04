@@ -48,6 +48,7 @@ pub struct Questions {
     pub arg_values: Vec<FunctionId>,
     pub constant_arguments: Vec<crate::Argument>,
     pub project: bool,
+    pub pull_requests: bool,
     /// ATL-31: the project's progress.
     pub progress: bool,
     /// The functions with a note, in every library.
@@ -168,6 +169,7 @@ impl Questions {
                 .map(|d| d.row.argument.clone())
                 .collect(),
             project: r.project.is_some(),
+            pull_requests: r.pull_requests.is_some(),
             progress: r.progress.is_some(),
             notes: r.notes.is_some(),
             dumps: r.dumps.iter().map(|d| d.dump.clone()).collect(),
@@ -731,6 +733,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
         if let Ok(d) = a.constant_argument(at, k) {
             r.constant_arguments.push(d);
         }
+    }
+    if q.pull_requests {
+        r.pull_requests = Some(a.pull_requests(at));
     }
     if q.project {
         r.project = a.project(at).ok();

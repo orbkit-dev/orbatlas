@@ -155,6 +155,7 @@ mod tests {
 
     fn functions(head: &str) -> Vec<ReviewFunction> {
         vec![ReviewFunction {
+            name: "syntheticNid".into(),
             id: ReviewFunctionId {
                 platform: "ps4".into(),
                 firmware: "1.00".into(),

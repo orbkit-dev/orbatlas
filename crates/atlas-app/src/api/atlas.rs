@@ -1387,6 +1387,17 @@ impl Atlas for App {
         self.reviewing()?.detail(change).map_err(missing)
     }
 
+    fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
+        self.at(at)?;
+        let ask = self.review_ask(crate::review::Of::Pull(String::new()))?;
+        crate::review::pulls::list(
+            &ask.place.root,
+            &ask.cache,
+            self.pull_requests.borrow_mut().as_mut(),
+        )
+        .map_err(refused)
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.at(at)?;
         let review = self.reviewing()?;

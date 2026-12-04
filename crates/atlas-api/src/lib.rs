@@ -1622,6 +1622,13 @@ pub trait Atlas: Send {
     /// One change of the review opened: its function's header, manual page and C before and
     /// after.
     fn review_detail(&self, at: Revision, change: usize) -> Result<ReviewDetail, Refusal>;
+    /// Every open pull request of the project's orbdata origin and its current function marks.
+    fn pull_requests(&self, _at: Revision) -> Result<Vec<PullRequestReview>, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "pull request listing unavailable".into(),
+        })
+    }
     /// Current decisions and retained history for every function of the opened pull request.
     fn review_functions(&self, _at: Revision) -> Result<Vec<ReviewFunction>, Refusal> {
         Err(Refusal::Refused {

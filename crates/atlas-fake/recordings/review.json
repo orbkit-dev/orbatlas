@@ -563,6 +563,102 @@
       }
     ]
   },
+  "pull_requests": {
+    "Ok": [
+      {
+        "pull_request": {
+          "pr": "pr/name",
+          "title": "name",
+          "head": "db6f67f0ab61177781a8083a39fff6da1133950e"
+        },
+        "functions": [
+          {
+            "id": {
+              "platform": "ps4",
+              "firmware": "11.00",
+              "function": {
+                "library": "libSceTiny",
+                "function": "MJ0kZzetO8g"
+              }
+            },
+            "name": "sceTinyTakesPath",
+            "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
+            "changes": [
+              0
+            ],
+            "mark": {
+              "mark": "unread"
+            },
+            "history": []
+          }
+        ]
+      },
+      {
+        "pull_request": {
+          "pr": "pr/model-reading",
+          "title": "model reading",
+          "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787"
+        },
+        "functions": [
+          {
+            "id": {
+              "platform": "ps4",
+              "firmware": "11.00",
+              "function": {
+                "library": "libSceTiny",
+                "function": "MJ0kZzetO8g"
+              }
+            },
+            "name": "sceTinyTakesPath",
+            "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+            "changes": [
+              0
+            ],
+            "mark": {
+              "mark": "unread"
+            },
+            "history": []
+          }
+        ]
+      },
+      {
+        "pull_request": {
+          "pr": "pr/contradiction",
+          "title": "contradiction",
+          "head": "7722457f6fdcd27cc8c71a31513f4af15521315f"
+        },
+        "functions": [
+          {
+            "id": {
+              "platform": "ps4",
+              "firmware": "11.00",
+              "function": {
+                "library": "libSceTiny",
+                "function": "RJ49XndouCY"
+              }
+            },
+            "name": "sceTinyNoSuchFunction",
+            "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
+            "changes": [
+              0
+            ],
+            "mark": {
+              "mark": "unread"
+            },
+            "history": []
+          }
+        ]
+      },
+      {
+        "pull_request": {
+          "pr": "pr/new-files",
+          "title": "new files",
+          "head": "458ad3ec6e31d784076c1f2cefd43833542960c5"
+        },
+        "functions": []
+      }
+    ]
+  },
   "progress": null,
   "stores": [
     {
@@ -1082,6 +1178,7 @@
                     "function": "MJ0kZzetO8g"
                   }
                 },
+                "name": "sceTinyTakesPath",
                 "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
                 "changes": [
                   0
@@ -1544,6 +1641,7 @@
                     "function": "MJ0kZzetO8g"
                   }
                 },
+                "name": "sceTinyTakesPath",
                 "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
                 "changes": [
                   0
@@ -2013,6 +2111,7 @@
                     "function": "RJ49XndouCY"
                   }
                 },
+                "name": "sceTinyNoSuchFunction",
                 "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
                 "changes": [
                   0

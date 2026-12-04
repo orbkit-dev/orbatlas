@@ -1481,6 +1481,24 @@ pub fn queue_conflict(conflict: &atlas_api::ListConflict) -> String {
     format!("{} {class}argument{ending} entered, {measured}", a.entered)
 }
 
+/// Review decisions are the person's; they do not set an entry ready.
+pub fn review_mark(mark: &atlas_api::ReviewMark) -> &'static str {
+    match mark {
+        atlas_api::ReviewMark::Unread => "unread",
+        atlas_api::ReviewMark::Ok => "ok",
+        atlas_api::ReviewMark::Returned { .. } => "returned",
+    }
+}
+
+pub const OPEN_PULL_REQUESTS: &str = "Open pull requests";
+pub const NO_OPEN_PULL_REQUESTS: &str = "There are no open pull requests.";
+pub fn pull_request_title(pr: &str, title: &str) -> String {
+    format!("Pull request {pr} · {title}")
+}
+pub fn review_function_row(function: &atlas_api::ReviewFunction) -> String {
+    format!("{} · {}", function.name, review_mark(&function.mark))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -22,6 +22,7 @@ fn over() -> Harness<'static, AtlasUi> {
     let v = Fake::review().recording().clone();
     r.project = v.project;
     r.jobs = v.jobs;
+    r.pull_requests = v.pull_requests;
     let mut app = AtlasUi::new(Box::new(Fake::new(r).paced(4)));
     app.show_tab(Tab::Review);
     // Tall enough that the result column's cards are in view whole: what is clicked is seen.
@@ -420,4 +421,41 @@ fn review_shows_a_models_instruction_apart_from_a_persons_source() {
         &h,
         &support::model_reading_label("sceTinyTakesPath")
     ));
+}
+
+#[test]
+fn every_open_pull_request_and_its_function_decision_are_in_the_queue() {
+    let mut recording = Fake::review().recording().clone();
+    let pulls = recording.pull_requests.as_mut().unwrap().as_mut().unwrap();
+    pulls[0].functions[0].mark = atlas_api::ReviewMark::Ok;
+    let returned = &mut pulls[1].functions[0];
+    returned.mark = atlas_api::ReviewMark::Returned {
+        comment: "Please clarify this choice.".into(),
+    };
+    let titles: Vec<_> = pulls
+        .iter()
+        .map(|p| words::pull_request_title(&p.pull_request.pr, &p.pull_request.title))
+        .collect();
+    let labels: Vec<_> = pulls
+        .iter()
+        .flat_map(|p| p.functions.iter().map(words::review_function_row))
+        .collect();
+    let mut app = AtlasUi::new(Box::new(Fake::new(recording.clone())));
+    app.show_tab(Tab::Review);
+    let h = harness_sized(app, (1440.0, 1800.0));
+    for title in &titles {
+        assert!(has(&h, title), "{title}");
+    }
+    for label in &labels {
+        assert!(has(&h, label), "{label}");
+    }
+    // Control: an empty service answer removes the requests and shows the way on.
+    recording.pull_requests = Some(Ok(vec![]));
+    let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+    app.show_tab(Tab::Review);
+    let h = harness_sized(app, (1440.0, 1800.0));
+    assert!(has(&h, words::NO_OPEN_PULL_REQUESTS));
+    for title in &titles {
+        assert!(!has(&h, title));
+    }
 }

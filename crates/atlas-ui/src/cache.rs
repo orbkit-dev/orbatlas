@@ -1301,6 +1301,10 @@ impl Atlas for Cached {
         self.ask(key!("review"), at, move |a| a.review(at))
     }
 
+    fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
+        self.ask(key!("pull_requests"), at, move |a| a.pull_requests(at))
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.ask(key!("review_functions"), at, move |a| {
             a.review_functions(at)

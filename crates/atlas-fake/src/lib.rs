@@ -359,6 +359,8 @@ pub struct Recording {
     /// function's pages.
     #[serde(default)]
     pub project: Option<atlas_api::Project>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_requests: Option<Result<Vec<atlas_api::PullRequestReview>, Refusal>>,
     /// ATL-31: the project's progress, every library computed.
     #[serde(default)]
     pub progress: Option<atlas_api::ProjectProgress>,
@@ -475,6 +477,12 @@ pub const STALE: &str = include_str!("../recordings/stale.json");
 /// both, and the entries taken across.
 pub const BOTH: &str = include_str!("../recordings/both.json");
 
+struct KeptReviewDecision {
+    pr: String,
+    function: atlas_api::ReviewFunctionId,
+    decision: atlas_api::ReviewMarkAt,
+}
+
 pub struct Fake {
     /// The saved baseline: what Discard goes back to.
     base: Recording,
@@ -489,6 +497,7 @@ pub struct Fake {
     /// ATL-62: what the last save did, until the next change.
     last_save: Option<atlas_api::SaveReport>,
     jobs: jobs::Jobs,
+    review_decisions: Vec<KeptReviewDecision>,
 }
 
 impl Fake {
@@ -503,7 +512,32 @@ impl Fake {
             saved: false,
             last_save: None,
             jobs: jobs::Jobs::default(),
+            review_decisions: Vec::new(),
         }
+    }
+
+    fn marked_functions(
+        &self,
+        pr: &str,
+        mut functions: Vec<atlas_api::ReviewFunction>,
+    ) -> Vec<atlas_api::ReviewFunction> {
+        for function in &mut functions {
+            let records: Vec<_> = self
+                .review_decisions
+                .iter()
+                .filter(|r| r.pr == pr && r.function == function.id)
+                .collect();
+            if !records.is_empty() {
+                function.mark = atlas_api::ReviewMark::Unread;
+            }
+            for record in records {
+                function.history.push(record.decision.clone());
+                if record.decision.head == function.head {
+                    function.mark = record.decision.mark.clone();
+                }
+            }
+        }
+        functions
     }
 
     /// The recording at `path`, or why it cannot be read, with how to make it.
@@ -2117,12 +2151,28 @@ impl Atlas for Fake {
             })
     }
 
+    fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
+        self.at(at)?;
+        let mut pulls =
+            self.recording
+                .pull_requests
+                .clone()
+                .ok_or_else(|| Refusal::NotFound {
+                    why: "not recorded: open pull requests".into(),
+                })??;
+        for pull in &mut pulls {
+            pull.functions =
+                self.marked_functions(&pull.pull_request.pr, std::mem::take(&mut pull.functions));
+        }
+        Ok(pulls)
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.at(at)?;
         self.recording
             .review
             .as_ref()
-            .map(|r| r.functions.clone())
+            .map(|r| self.marked_functions(&r.review.pr, r.functions.clone()))
             .ok_or_else(|| Refusal::NotFound {
                 why: jobs::NO_REVIEW.into(),
             })
@@ -2150,17 +2200,20 @@ impl Atlas for Fake {
             })?
             .1
             .clone()?;
-        let function = review
+        review
             .functions
-            .iter_mut()
+            .iter()
             .find(|f| f.id == mark.function && f.head == mark.head)
             .ok_or_else(|| Refusal::NotFound {
                 why: "not recorded: this function head".into(),
             })?;
-        function.mark = mark.mark.clone();
-        function.history.push(atlas_api::ReviewMarkAt {
-            head: mark.head,
-            mark: mark.mark,
+        self.review_decisions.push(KeptReviewDecision {
+            pr: mark.pr,
+            function: mark.function,
+            decision: atlas_api::ReviewMarkAt {
+                head: mark.head,
+                mark: mark.mark,
+            },
         });
         self.revision = Revision(self.revision.0 + 1);
         Ok(atlas_api::Applied {

@@ -243,6 +243,7 @@ pub fn review_questions() -> Questions {
                         xtask record`)"
             .into(),
         project: true,
+        pull_requests: true,
         jobs: tiny::review_jobs(),
         ..Questions::default()
     }

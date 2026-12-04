@@ -1133,6 +1133,33 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
         source_head,
         "the source branch never moves"
     );
+    // The list reads the model's one-commit-per-function identities, including the correction.
+    let listed_app = open().with_pull_requests(ListedPulls(vec![atlas_api::PullRequestHead {
+        pr: batch.worktree().display().to_string(),
+        title: "Synthetic model batch".into(),
+        head: remote_head.clone(),
+    }]));
+    let listed = listed_app.pull_requests(listed_app.revision()).unwrap();
+    assert_eq!(listed[0].functions.len(), 2);
+    assert_eq!(
+        listed[0]
+            .functions
+            .iter()
+            .find(|r| r.id.function == f)
+            .unwrap()
+            .head,
+        remote_head
+    );
+    // Control: the second function's last changing commit remains its own.
+    assert_eq!(
+        listed[0]
+            .functions
+            .iter()
+            .find(|r| r.id.function == g)
+            .unwrap()
+            .head,
+        second.commit
+    );
     // Control for author scoping: a later person's Commit on the same App uses the owner.
     model_doc(&mut app, tiny::TINY_PAGE, "A person's later description.");
     app.command(atlas_api::Command {
@@ -1985,4 +2012,69 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     request.mark = ReviewMark::Unread;
     app.mark_review(request).unwrap();
     assert!(atlas_app::review::returned(&app).unwrap().is_empty());
+}
+
+#[derive(Clone)]
+struct ListedPulls(Vec<atlas_api::PullRequestHead>);
+
+impl atlas_app::model_batch::PullRequests for ListedPulls {
+    fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
+        Err("this test only lists pull requests".into())
+    }
+    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn every_open_pull_request_lists_its_functions_and_marks_without_a_service_page_limit() {
+    use atlas_api::{MarkReview, ReviewMark};
+    let _l = lock();
+    let mut pulls = Vec::new();
+    for i in 0..35 {
+        let pr = format!("listing-{i}");
+        git(&["branch", &pr, tiny::PR_NAME]);
+        pulls.push(atlas_api::PullRequestHead {
+            pr,
+            title: format!("Synthetic request {i}"),
+            head: git(&["rev-parse", tiny::PR_NAME]).trim().into(),
+        });
+    }
+    let (_, mut app) = reviewed(&pulls[0].pr);
+    app = app.with_pull_requests(ListedPulls(pulls.clone()));
+    let listed = app.pull_requests(app.revision()).unwrap();
+    assert_eq!(listed.len(), 35);
+    assert!(listed
+        .iter()
+        .all(|p| p.functions.len() == 1 && p.functions[0].mark == ReviewMark::Unread));
+    assert_eq!(listed[0].functions[0].name, tiny::TINY_PAGE);
+    let function = &listed[0].functions[0];
+    app.mark_review(MarkReview {
+        against: app.revision(),
+        pr: pulls[0].pr.clone(),
+        function: function.id.clone(),
+        head: function.head.clone(),
+        mark: ReviewMark::Returned {
+            comment: "Explain this parameter".into(),
+        },
+    })
+    .unwrap();
+    let listed = app.pull_requests(app.revision()).unwrap();
+    assert!(matches!(
+        listed[0].functions[0].mark,
+        ReviewMark::Returned { .. }
+    ));
+    assert!(listed[1..]
+        .iter()
+        .all(|p| p.functions[0].mark == ReviewMark::Unread));
+    // Controls: the service's complete empty list is empty; a moved head is refused, not stale approval.
+    let app = app.with_pull_requests(ListedPulls(vec![]));
+    assert!(app.pull_requests(app.revision()).unwrap().is_empty());
+    pulls[0].head = "moved-head".into();
+    let app = app.with_pull_requests(ListedPulls(pulls[..1].to_vec()));
+    assert!(app
+        .pull_requests(app.revision())
+        .unwrap_err()
+        .to_string()
+        .contains("changed while listing"));
 }

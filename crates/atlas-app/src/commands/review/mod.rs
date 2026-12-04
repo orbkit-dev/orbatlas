@@ -15,6 +15,7 @@ mod checks;
 pub(crate) mod commit;
 mod entries;
 pub(crate) mod marks;
+pub(crate) mod pulls;
 pub use marks::{returned, Returned};
 pub(crate) mod git;
 pub(crate) mod lines;
@@ -713,6 +714,7 @@ fn functions(
     use atlas_api::{ReviewFunction, ReviewFunctionId, ReviewMark};
     let mut functions: BTreeMap<ReviewFunctionId, ReviewFunction> = BTreeMap::new();
     let mut owners = BTreeMap::new();
+    let mut model_ids = BTreeSet::new();
     let key = |c: &ReviewChange| {
         (
             c.file.clone(),
@@ -723,9 +725,11 @@ fn functions(
     for (commit, message, changed) in git::history(root, cache, sides)? {
         let model = model_function(&message, &changed, &sides.head_dir);
         if let Some(id) = &model {
+            model_ids.insert(id.clone());
             functions.insert(
                 id.clone(),
                 ReviewFunction {
+                    name: id.function.function.clone(),
                     id: id.clone(),
                     head: commit.clone(),
                     changes: vec![],
@@ -735,11 +739,13 @@ fn functions(
             );
         }
         for change in &changed.changes {
-            if let Some(id) = model.as_ref().or(change.owner.as_ref()) {
+            let owner = owner(change);
+            if let Some(id) = model.as_ref().or(owner.as_ref()) {
                 functions
                     .entry(id.clone())
                     .and_modify(|f| f.head.clone_from(&commit))
                     .or_insert_with(|| ReviewFunction {
+                        name: id.function.function.clone(),
                         id: id.clone(),
                         head: commit.clone(),
                         changes: vec![],
@@ -751,10 +757,12 @@ fn functions(
         }
     }
     for change in changes {
-        if let Some(id) = owners.get(&key(change)).or(change.owner.as_ref()) {
+        let owner = owner(change);
+        if let Some(id) = owners.get(&key(change)).or(owner.as_ref()) {
             functions
                 .entry(id.clone())
                 .or_insert_with(|| ReviewFunction {
+                    name: id.function.function.clone(),
                     id: id.clone(),
                     head: sides.head.clone(),
                     changes: vec![],
@@ -765,7 +773,33 @@ fn functions(
                 .push(change.id);
         }
     }
+    functions.retain(|id, f| !f.changes.is_empty() || model_ids.contains(id));
+    for function in functions.values_mut() {
+        if let Some(change) = changes.iter().find(|c| {
+            owner(c).as_ref() == Some(&function.id) && c.kind == atlas_api::ChangeKind::Function
+        }) {
+            function.name.clone_from(&change.subject);
+        }
+    }
     Ok(functions.into_values().collect())
+}
+
+/// An unmeasured names entry still names a changed function. Its image is unknown, explicitly.
+fn owner(change: &ReviewChange) -> Option<atlas_api::ReviewFunctionId> {
+    change.owner.clone().or_else(|| {
+        let function = change.function.clone()?;
+        let parts: Vec<_> = change.file.split('/').collect();
+        let platform = match parts.as_slice() {
+            ["names", p, _] => *p,
+            ["names", _] => "ps4",
+            _ => return None,
+        };
+        Some(atlas_api::ReviewFunctionId {
+            platform: platform.into(),
+            firmware: String::new(),
+            function,
+        })
+    })
 }
 
 fn model_function(

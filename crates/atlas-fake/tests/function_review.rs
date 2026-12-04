@@ -34,6 +34,19 @@ fn function_decisions_require_a_recorded_answer_and_keep_their_history() {
     let functions = fake.review_functions(fake.revision()).unwrap();
     let function = functions.iter().find(|f| f.id == request.function).unwrap();
     assert_eq!(function.mark, request.mark);
+    let listed = fake.pull_requests(fake.revision()).unwrap();
+    let pull = listed
+        .iter()
+        .find(|p| p.pull_request.pr == request.pr)
+        .unwrap();
+    assert_eq!(
+        pull.functions
+            .iter()
+            .find(|f| f.id == request.function)
+            .unwrap()
+            .mark,
+        request.mark
+    );
     assert_eq!(function.history.last().unwrap().mark, request.mark);
     assert!(matches!(
         fake.review_functions(before),

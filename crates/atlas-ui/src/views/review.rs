@@ -39,6 +39,7 @@ pub enum Tab {
 pub struct ReviewView {
     /// The change open, by its number in the review.
     pub open: Option<usize>,
+    pub function: Option<atlas_api::ReviewFunctionId>,
     /// The review the change open is of, by its head: another review opens its first.
     of: Option<String>,
     pub tab: Tab,
@@ -214,6 +215,7 @@ impl ReviewView {
     ) {
         let t = Tokens::of(ui.ctx());
         ui.spacing_mut().item_spacing.y = t.space.section;
+        self.pull_requests(ui, atlas, jobs, review, status);
         let reviewing = |j: &Job| matches!(j, Job::Review { .. } | Job::ReviewChanges);
         let failing = review.map_or(0, |r| {
             r.checks
@@ -371,6 +373,95 @@ impl ReviewView {
             self.open = Some(id);
         }
         small(ui, words::BY_WHAT_IT_DOES, Ink::Muted);
+    }
+
+    fn pull_requests(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        jobs: &mut JobsView,
+        review: Option<&Review>,
+        status: &mut Option<String>,
+    ) {
+        small(ui, words::OPEN_PULL_REQUESTS, Ink::Soft);
+        let pulls = match atlas.pull_requests(atlas.revision()) {
+            Ok(pulls) => pulls,
+            Err(e) => {
+                small(ui, &words::refusal(&e), Ink::Muted);
+                return;
+            }
+        };
+        if pulls.is_empty() {
+            small(ui, words::NO_OPEN_PULL_REQUESTS, Ink::Muted);
+        }
+        for pull in &pulls {
+            let title = words::pull_request_title(&pull.pull_request.pr, &pull.pull_request.title);
+            let mut selected = None;
+            if ui
+                .add(Button::new(&title, ButtonKind::Secondary).small())
+                .clicked()
+            {
+                selected = pull.functions.first();
+                if selected.is_none() {
+                    jobs.start(
+                        atlas,
+                        Job::Review {
+                            pr: pull.pull_request.pr.clone(),
+                        },
+                        status,
+                    );
+                }
+            }
+            let labels: Vec<_> = pull
+                .functions
+                .iter()
+                .map(words::review_function_row)
+                .collect();
+            let items = pull
+                .functions
+                .iter()
+                .zip(&labels)
+                .map(|(f, label)| ListItem {
+                    title: &f.name,
+                    note: words::review_mark(&f.mark).into(),
+                    ink: match f.mark {
+                        atlas_api::ReviewMark::Ok => Ink::Green,
+                        atlas_api::ReviewMark::Returned { .. } => Ink::RedSoft,
+                        _ => Ink::Soft,
+                    },
+                    aside: Some(&f.id.function.library),
+                    selected: self.function.as_ref() == Some(&f.id)
+                        && review.is_some_and(|r| r.pr == pull.pull_request.pr),
+                    label: label.clone(),
+                })
+                .collect();
+            let sections = [ListSection {
+                title: "",
+                count: None,
+                note: None,
+                items,
+                more: None,
+            }];
+            if let Some((_, index)) = ItemList::new(&sections).show(ui) {
+                selected = pull.functions.get(index);
+            }
+            if let Some(function) = selected {
+                self.function = Some(function.id.clone());
+                if review.is_some_and(|r| {
+                    r.pr == pull.pull_request.pr && r.head == pull.pull_request.head
+                }) {
+                    self.open = function.changes.first().copied();
+                } else {
+                    jobs.start(
+                        atlas,
+                        Job::Review {
+                            pr: pull.pull_request.pr.clone(),
+                        },
+                        status,
+                    );
+                }
+            }
+        }
     }
 
     /// A pull request asked for in place: its field, and Review it.

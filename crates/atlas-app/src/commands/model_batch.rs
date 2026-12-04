@@ -73,6 +73,13 @@ impl Publisher for GitPublisher {
 /// The PR service boundary: tests record requests here and never call GitHub.
 pub trait PullRequests {
     fn create(&mut self, request: &PullRequest) -> Result<String, String>;
+    fn list(&mut self, _project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        Err("pull request listing unavailable".into())
+    }
+    /// Merge exactly this head; the service must refuse a head that moved.
+    fn merge(&mut self, _project: &Path, _pr: &str, _head: &str) -> Result<String, String> {
+        Err("pull request merging unavailable".into())
+    }
 }
 
 /// Open a PR after the batch publishes its branch. `--head` explicitly selects the branch,
@@ -102,6 +109,93 @@ impl PullRequests for GhPullRequests {
             .map_err(|e| format!("gh pr create: {e}"))?;
         output(out, "gh pr create")
     }
+    fn list(&mut self, project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Repository {
+            name_with_owner: String,
+            url: String,
+        }
+        #[derive(Deserialize)]
+        struct Head {
+            sha: String,
+        }
+        #[derive(Deserialize)]
+        struct Listed {
+            number: u64,
+            title: String,
+            head: Head,
+        }
+        let origin = git(project, &["remote", "get-url", "origin"])?;
+        let repository = gh(
+            project,
+            &["repo", "view", &origin, "--json", "nameWithOwner,url"],
+        )?;
+        let repository: Repository =
+            serde_json::from_str(&repository).map_err(|e| format!("gh repo view: {e}"))?;
+        let host = repository
+            .url
+            .strip_prefix("https://")
+            .or_else(|| repository.url.strip_prefix("http://"))
+            .and_then(|u| u.split('/').next())
+            .ok_or("gh repo view returned no host")?;
+        let endpoint = format!(
+            "repos/{}/pulls?state=open&per_page=100",
+            repository.name_with_owner
+        );
+        let listed = gh(
+            project,
+            &[
+                "api",
+                "--hostname",
+                host,
+                "--paginate",
+                "--slurp",
+                &endpoint,
+            ],
+        )?;
+        let pages: Vec<Vec<Listed>> =
+            serde_json::from_str(&listed).map_err(|e| format!("gh pull requests: {e}"))?;
+        Ok(pages
+            .into_iter()
+            .flatten()
+            .map(|p| atlas_api::PullRequestHead {
+                pr: p.number.to_string(),
+                title: p.title,
+                head: p.head.sha,
+            })
+            .collect())
+    }
+
+    fn merge(&mut self, project: &Path, pr: &str, head: &str) -> Result<String, String> {
+        let origin = git(project, &["remote", "get-url", "origin"])?;
+        gh(
+            project,
+            &[
+                "pr",
+                "merge",
+                "--repo",
+                &origin,
+                "--merge",
+                "--match-head-commit",
+                head,
+                "--",
+                pr,
+            ],
+        )
+    }
+}
+
+fn gh(project: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new("gh");
+    atlas_shared::git::without_git_env(&mut command, std::env::vars_os());
+    let out = command
+        .current_dir(project)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("gh: {e}"))?;
+    output(out, "gh")
 }
 
 /// An in-process batch handle. A failed save, review or hook does not count a function. A

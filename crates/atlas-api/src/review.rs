@@ -90,11 +90,28 @@ pub struct ReviewMarkAt {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewFunction {
     pub id: ReviewFunctionId,
+    #[serde(default)]
+    pub name: String,
     pub head: String,
     /// Entry numbers in Review::changes, including annotations owned by this batch function.
     pub changes: Vec<usize>,
     pub mark: ReviewMark,
     pub history: Vec<ReviewMarkAt>,
+}
+
+/// An open pull request of this project's origin, as the service names its current head.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PullRequestHead {
+    pub pr: String,
+    pub title: String,
+    pub head: String,
+}
+
+/// One row of Review's open pull requests, with all of its functions and their decisions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PullRequestReview {
+    pub pull_request: PullRequestHead,
+    pub functions: Vec<ReviewFunction>,
 }
 
 /// Set one function's mark at the head that was read. A moved head is refused.

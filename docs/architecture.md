@@ -515,3 +515,10 @@ is unread while earlier decisions and return comments remain in its history. Ret
 a nonempty comment. `atlas_app::review::returned(project)` is the describe queue's one reader of
 returned functions and their comments. Reopening a review refreshes its current function heads;
 a mark refuses if the pull request changed since the reviewer read it.
+
+`Atlas::pull_requests` lists every open request of the project's orbdata origin and reads its
+functions through that same fetched-tree and entry path. `PullRequests` is the single replaceable
+service boundary for creation, listing and merging; the gh adapter names origin explicitly and
+requests all pages. `App::with_pull_requests` supplies the synthetic service in tests and in the
+review recording, where local branches stand in for hosted requests. The Review queue opens a
+listed request through the existing Review job.

@@ -1582,6 +1582,29 @@ pub fn open_review(review: &Path, settings: &Settings) -> Result<App, String> {
         ("GIT_COMMITTER_DATE".into(), MINE_DATE.into()),
     ];
     App::open(inputs, Some(PathBuf::from(STORE)), TINY, REVIEW_ROOT)
+        .map(|app| app.with_pull_requests(ReviewPullRequests))
+}
+
+/// The review fixture's PR service: local branches stand in for GitHub's open requests.
+pub struct ReviewPullRequests;
+
+impl crate::model_batch::PullRequests for ReviewPullRequests {
+    fn create(&mut self, _: &crate::model_batch::PullRequest) -> Result<String, String> {
+        Err("the review fixture opens no new pull request".into())
+    }
+
+    fn list(&mut self, project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        [PR_NAME, PR_MODEL, PR_CONTRADICTION, PR_NEW_FILES]
+            .into_iter()
+            .map(|pr| {
+                Ok(atlas_api::PullRequestHead {
+                    pr: pr.into(),
+                    title: pr.trim_start_matches("pr/").replace('-', " "),
+                    head: review_git(project, &["rev-parse", pr])?.trim().to_string(),
+                })
+            })
+            .collect()
+    }
 }
 
 /// The jobs recorded of tiny's review project: a pull request every check passes, one that adds
