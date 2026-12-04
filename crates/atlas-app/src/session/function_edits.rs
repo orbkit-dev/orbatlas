@@ -931,6 +931,12 @@ impl Session {
     /// ([`names::arity_choices`]), or past the arity a person chose. What a Take is offered on, and
     /// what [`Self::params_up_to`] adds.
     pub fn params_missing(&self, nid: &str, i: usize) -> Result<usize, Refusal> {
+        self.params_missing_as(nid, i, None)
+    }
+
+    /// With a type, `i` is a list index rather than a Take's integer argument position.
+    /// Gaps still start as unnamed pointers; the final slot is bounded in its own ABI class.
+    fn params_missing_as(&self, nid: &str, i: usize, ty: Option<&str>) -> Result<usize, Refusal> {
         let Some(at) = self.function_entry(nid) else {
             return refuse("name the function first: every other choice hangs on its name");
         };
@@ -941,7 +947,8 @@ impl Session {
         }
         let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
         let positions = names::integer_positions(params, &sizes);
-        if let Some(k) = (0..params.len()).find(|&k| positions[k] != Some(k as u64)) {
+        if let Some(k) = (0..params.len()).find(|&k| ty.is_none() && positions[k] != Some(k as u64))
+        {
             return refuse(format!(
                 "parameter {k} is not passed in integer register {k}, so arg {i} has no place \
                  in the list to add up to: add it by hand"
@@ -952,6 +959,49 @@ impl Session {
             return refuse(format!(
                 "nothing measured this function, so nothing bounds an arg {i} (decision-39)"
             ));
+        }
+        // A typed edit can append after floats, which take no integer position. Use check's
+        // classification and upper-bound diagnostics on the proposed list, allowing a partial
+        // list below the floors while the remaining edits are assembled.
+        if let Some(ty) = ty {
+            let missing = i - params.len();
+            let mut integers = missing as u64;
+            for spelling in params
+                .iter()
+                .map(|p| p["type"].as_str().unwrap_or(""))
+                .chain(std::iter::once(ty))
+            {
+                match names::passing(spelling, &sizes) {
+                    Some(names::Passing::Integer) => integers = integers.saturating_add(1),
+                    Some(names::Passing::Vector) => {}
+                    _ => return refuse(format!("cannot place parameter type {spelling:?}")),
+                }
+            }
+            if integers > *names::arity_choices(record).end() {
+                return refuse("parameters lie past what is measured: no parameter to add there");
+            }
+            if let Some(n) = names::chosen_arity(entry).filter(|n| *n == 0 || integers > *n) {
+                return refuse(format!("the arity chosen is {n}: change the arity first"));
+            }
+            // Bound the allocation before building the trial list, including a malicious index.
+            // Existing floats cannot exceed the list already held; gaps are integer pointers.
+            let mut proposed = params.to_vec();
+            proposed.extend((0..missing).map(|_| json!({"type": "void *"})));
+            proposed.push(json!({"type": ty}));
+            if let Some((code, why)) = names::not_exact(&proposed, None, record, &sizes)
+                .into_iter()
+                .find(|(code, _)| {
+                    matches!(
+                        *code,
+                        "more-than-the-ceiling"
+                            | "more-floats-than-the-ceiling"
+                            | "more-stack-than-the-ceiling"
+                    )
+                })
+            {
+                return refuse(format!("{code}: {why}"));
+            }
+            return Ok(missing + 1);
         }
         let ceiling = *names::arity_choices(record).end();
         if i as u64 >= ceiling {
@@ -969,9 +1019,15 @@ impl Session {
     }
 
     /// Unnamed parameters added to the names entry of `nid` until it holds parameter `i`, as
-    /// [`Self::params_missing`] allows: each one as [`Self::add_param`] adds it (ATL-37).
-    pub(crate) fn params_up_to(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
-        for _ in 0..self.params_missing(nid, i)? {
+    /// [`Self::params_missing`] allows for a Take, or in `ty`'s ABI class for a typed list edit:
+    /// each one as [`Self::add_param`] adds it (ATL-37).
+    pub(crate) fn params_up_to(
+        &mut self,
+        nid: &str,
+        i: usize,
+        ty: Option<&str>,
+    ) -> Result<(), Refusal> {
+        for _ in 0..self.params_missing_as(nid, i, ty)? {
             self.add_param(nid)?;
         }
         Ok(())
@@ -1014,6 +1070,7 @@ impl Session {
             Part::Type => "type",
             Part::Offset => return refuse("a parameter has no offset"),
         };
+        self.params_up_to(nid, i, (part == Part::Type).then_some(text.trim()))?;
         let param = self
             .function_mut(nid)?
             .get_mut("params")

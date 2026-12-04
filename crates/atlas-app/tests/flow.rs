@@ -472,3 +472,59 @@ fn a_suggestion_is_taken_into_a_parameter_the_entry_lacks_within_the_ceiling() {
     assert_eq!(before, *s.names());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn parameter_edits_add_missing_slots_with_the_same_bounds_as_a_take() {
+    use atlas_app::Part;
+
+    let dir = std::env::temp_dir().join(format!("atlas-param-missing-{}", std::process::id()));
+    let passes = nid("sceTinyPassesSecond");
+    let mut s = session_measured(&dir, |m| {
+        m["functions"][&passes]["arity"]["floor"]["value"] = json!(1);
+        m["functions"][&passes]["arity"]["ceiling"]["value"] = json!(2);
+    });
+    let before = s.names().clone();
+    let why = s.set_param(&passes, 1, Part::Name, "path").unwrap_err();
+    assert!(why.0.contains("name the function first"), "{}", why.0);
+    assert_eq!(s.names(), &before);
+
+    s.name_function(&passes, "sceTinyPassesSecond").unwrap();
+    let before = s.names().clone();
+    for (part, text) in [(Part::Name, "path"), (Part::Type, "int")] {
+        let why = s.set_param(&passes, 2, part, text).unwrap_err();
+        assert!(why.0.contains("past what is measured"), "{}", why.0);
+        assert_eq!(s.names(), &before);
+    }
+    s.set_arity(&passes, "1").unwrap();
+    let before = s.names().clone();
+    for (part, text) in [(Part::Name, "path"), (Part::Type, "int")] {
+        let why = s.set_param(&passes, 1, part, text).unwrap_err();
+        assert!(why.0.contains("arity chosen is 1"), "{}", why.0);
+        assert_eq!(s.names(), &before);
+    }
+    // Unknown types and huge indices cannot allocate unbounded unnamed slots.
+    for (index, ty) in [(0, "InventedType"), (usize::MAX, "int")] {
+        assert!(s.set_param(&passes, index, Part::Type, ty).is_err());
+        assert_eq!(s.names(), &before);
+    }
+
+    s.set_arity(&passes, "2").unwrap();
+    s.set_param(&passes, 1, Part::Name, "path").unwrap();
+    let at = s.function_entry(&passes).unwrap();
+    let params = &s.names()["functions"][at]["params"];
+    assert_eq!(params.as_array().unwrap().len(), 2);
+    assert!(params[0]["name"].is_null());
+    assert_eq!(params[1]["name"], "path");
+
+    // The integer-position Take stays conservative after a float is introduced.
+    s.set_param(&passes, 0, Part::Type, "double").unwrap();
+    let before = s.names().clone();
+    let why = s.params_missing(&passes, 2).unwrap_err();
+    assert!(
+        why.0.contains("not passed in integer register"),
+        "{}",
+        why.0
+    );
+    assert_eq!(s.names(), &before);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

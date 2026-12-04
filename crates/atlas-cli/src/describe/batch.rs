@@ -152,8 +152,11 @@ pub(super) fn convert(
             source: doc_source,
             also: vec![],
         });
-        for parameter in &answer.parameters {
-            for (part, choice) in [(Part::Name, &parameter.name), (Part::Type, &parameter.ty)] {
+        let mut parameters: Vec<_> = answer.parameters.iter().collect();
+        parameters.sort_by_key(|parameter| parameter.position);
+        for parameter in parameters {
+            // A missing slot is added in its type's ABI class before its name is set.
+            for (part, choice) in [(Part::Type, &parameter.ty), (Part::Name, &parameter.name)] {
                 edits.push(Edit::Param {
                     function: function.clone(),
                     index: parameter.position,

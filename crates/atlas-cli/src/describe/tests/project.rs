@@ -399,6 +399,15 @@ fn signature_fixture(
     integers: u64,
     vectors: u64,
 ) -> (Scratch, atlas_app::api::App, FunctionId) {
+    signature_fixture_with_params(name, integers, vectors, true)
+}
+
+fn signature_fixture_with_params(
+    name: &str,
+    integers: u64,
+    vectors: u64,
+    prepopulate: bool,
+) -> (Scratch, atlas_app::api::App, FunctionId) {
     let (scratch, locator, settings) = fixture(name);
     let root = scratch.0.join("project");
     let open = || {
@@ -436,9 +445,8 @@ fn signature_fixture(
         }
         std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
     }
-    if integers + vectors != 0 {
-        // Edit::Param edits an existing slot. This fixture supplies the list as a person's
-        // project does, with unsourced types for the converted batch to source and describe.
+    if prepopulate && integers + vectors != 0 {
+        // Keep the review-2 coverage of an existing list alongside unnamed-export coverage.
         let params: Vec<_> = (0..vectors)
             .map(|_| json!({"type": "double"}))
             .chain((0..integers).map(|_| json!({"type": "int"})))
@@ -472,6 +480,8 @@ fn signature_proposal(function: &FunctionId, params: &[(&str, &str)]) -> batch::
             param
         })
         .collect::<Vec<_>>());
+    // Positions, not the model's array order, define the signature.
+    value["parameters"].as_array_mut().unwrap().reverse();
     for key in [
         "locals",
         "internal_functions",
@@ -584,5 +594,89 @@ fn converted_mixed_parameter_batch_counts_integer_arguments_with_all_integer_con
         );
         let saved = apply(&mut app, atlas_api::Edit::Save { confirmed: vec![] }).unwrap();
         assert!(saved.message.starts_with("saved"), "{}", saved.message);
+    }
+}
+
+#[test]
+fn converted_batch_creates_parameters_on_an_unnamed_export_and_saves_them() {
+    for (name, params, vectors) in [
+        ("unnamed-integer", vec![("value", "int")], 0),
+        (
+            "unnamed-mixed",
+            vec![("scale", "double"), ("value", "int")],
+            1,
+        ),
+    ] {
+        let (scratch, mut app, function) = signature_fixture_with_params(name, 1, vectors, false);
+        let before = declared(&app, &function);
+        assert!(before.in_header.is_none(), "the export starts unnamed");
+        assert!(!scratch.0.join("project/names/libInvented.yaml").exists());
+        let proposal = signature_proposal(&function, &params);
+        // This exact converted batch must fail with "no such parameter" if slot creation
+        // is removed from Session::set_param (the mutation control run for this regression).
+        apply(&mut app, proposal.batch.clone())
+            .expect("newly named export gains its typed parameters");
+        let expected = format!(
+            "int sceInventedFunction({});",
+            params
+                .iter()
+                .map(|(name, ty)| format!("{ty} {name}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert_eq!(declared(&app, &function).in_header.unwrap().c, expected);
+        apply(&mut app, atlas_api::Edit::Undo).unwrap();
+        assert_eq!(declared(&app, &function), before);
+
+        // Control: a typed slot beyond the measured/chosen integer count is still refused,
+        // including the name and all slots the batch added before reaching that edit.
+        for (ty, message) in [
+            ("int", "past what is measured"),
+            ("double", "more-floats-than-the-ceiling"),
+        ] {
+            let mut broken = proposal.batch.clone();
+            let atlas_api::Edit::Batch { edits } = &mut broken else {
+                panic!("a batch")
+            };
+            edits.push(atlas_api::Edit::Param {
+                function: function.clone(),
+                index: params.len(),
+                part: atlas_api::Part::Type,
+                text: ty.into(),
+                source: atlas_api::Source::ModelReading {
+                    model: "invented/model".into(),
+                    image: "libInvented.sprx".into(),
+                    at: "0x1000".into(),
+                    insn: "mov eax, edi".into(),
+                },
+                also: vec![],
+            });
+            let revision = app.revision();
+            let refused = apply(&mut app, broken).unwrap_err();
+            assert!(refused.to_string().contains(message), "{refused}");
+            assert_eq!(app.revision(), revision);
+            assert_eq!(declared(&app, &function), before);
+        }
+
+        apply(&mut app, proposal.batch).expect("newly named export gains its typed parameters");
+        let saved = apply(&mut app, atlas_api::Edit::Save { confirmed: vec![] }).unwrap();
+        assert!(saved.message.starts_with("saved"), "{}", saved.message);
+
+        // Read a fresh application from the saved project, without keeping the edited session.
+        drop(app);
+        let locator = atlas_app::commands::Locator {
+            home: Some(scratch.0.join("home")),
+            store_var: Some(scratch.0.join("store").into_os_string()),
+        };
+        let mut settings = atlas_app::settings::Settings::located().unwrap();
+        settings.sce_symbols.dir = scratch.0.join("no-symbol-hints");
+        let app = atlas_app::commands::project::open_read_only(
+            &scratch.0.join("project"),
+            &locator,
+            Ok(settings),
+        )
+        .unwrap()
+        .app;
+        assert_eq!(declared(&app, &function).in_header.unwrap().c, expected);
     }
 }

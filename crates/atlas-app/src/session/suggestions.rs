@@ -173,7 +173,7 @@ impl Session {
     pub(crate) fn take(&mut self, nid: &str, i: usize, s: &Suggestion) -> Result<(), Refusal> {
         let before = self.snapshot();
         let out = self
-            .params_up_to(nid, i)
+            .params_up_to(nid, i, None)
             .and_then(|()| self.take_into(nid, i, s));
         if out.is_err() {
             self.restore(before);
