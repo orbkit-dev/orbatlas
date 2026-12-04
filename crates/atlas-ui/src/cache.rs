@@ -1339,9 +1339,16 @@ impl Atlas for Cached {
     }
 
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
-        self.ask(key!("review_functions"), at, move |a| {
-            a.review_functions(at)
-        })
+        // Keep answers across edits of this review, never across reviews or corrected heads.
+        // A kept review must use its own revision too, so it cannot ask the new review's list
+        // under the previous review's key while the review query itself is still updating.
+        let (review, at) = answered(at, || self.review(at));
+        let review = review?;
+        self.ask(
+            key!("review_functions", &review.pr, &review.head),
+            at,
+            move |a| a.review_functions(at),
+        )
     }
 
     fn mark_review(&mut self, mut mark: atlas_api::MarkReview) -> Result<Applied, Refusal> {

@@ -2,7 +2,7 @@
 //! after `delay`, as a slow backend answers.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atlas_api::*;
@@ -11,6 +11,8 @@ use atlas_ui::AtlasUi;
 use egui_kittest::Harness;
 
 pub struct Probe {
+    /// Release a named query's replies one at a time, independently of frame timing.
+    pub reply: Option<(&'static str, Mutex<mpsc::Receiver<()>>)>,
     /// External pull request state can change without a local edit.
     pub pulls: Option<Arc<Mutex<Vec<atlas_api::PullRequestReview>>>>,
     pub inner: Fake,
@@ -29,6 +31,7 @@ impl Probe {
     pub fn new(inner: Fake, delay: Duration) -> (Probe, Arc<AtomicUsize>) {
         let asked = Arc::new(AtomicUsize::new(0));
         let p = Probe {
+            reply: None,
             pulls: None,
             inner,
             asked: asked.clone(),
@@ -51,6 +54,15 @@ impl Probe {
         }
         if let Some((_, d)) = self.slow.iter().find(|(n, _)| *n == name) {
             std::thread::sleep(*d);
+        }
+        if let Some((query, reply)) = &self.reply {
+            if *query == name {
+                reply
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10))
+                    .expect("the test releases the query's reply");
+            }
         }
     }
 }
@@ -174,6 +186,8 @@ impl Atlas for Probe {
         image_structure(at: Revision, s: &atlas_api::StructureAt) -> Result<atlas_api::ImageStructure, Refusal>;
         field_type_size(at: Revision, s: &atlas_api::TypeSizeAt) -> Result<Option<u64>, Refusal>;
         review(at: Revision) -> Result<atlas_api::Review, Refusal>;
+        review_functions(at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal>;
+        review_function_detail(at: Revision, f: &atlas_api::ReviewFunctionId) -> Result<atlas_api::ReviewDetail, Refusal>;
         review_detail(at: Revision, c: usize) -> Result<atlas_api::ReviewDetail, Refusal>;
         result(at: Revision, f: &FunctionId) -> Result<atlas_api::FunctionResult, Refusal>;
         preview_edit(at: Revision, e: &atlas_api::Edit) -> Result<atlas_api::EditPreview, Refusal>;
