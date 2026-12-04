@@ -825,14 +825,19 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
-        let (lines, passed, image) =
+        let (lines, passed, image, exports) =
             self.on_shown(&function.library, &function.function, |wb, shown| {
                 let lines = wb.code_lines(shown).map_err(refused)?;
                 let passed = wb.passed_along(shown).map_err(refused)?;
-                Ok((lines, passed, wb.image_read(shown)))
+                let exports = match lines.iter().find_map(|line| line.address) {
+                    Some(address) => wb.exports_at(shown, address).map_err(refused)?,
+                    None => Vec::new(),
+                };
+                Ok((lines, passed, wb.image_read(shown), exports))
             })?;
         let mut l = code::listing(function, &lines, self.banner(function), &passed);
         l.image = image;
+        l.exports = exports;
         Ok(l)
     }
 

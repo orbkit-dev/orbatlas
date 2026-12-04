@@ -33,6 +33,10 @@ pub struct ListingLine {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
     pub function: FunctionId,
+    /// Every function NID exported at this start, including aliases, sorted. Empty for an
+    /// unexported start. Read from the image, independently of names/ and measured exports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exports: Vec<String>,
     pub lines: Vec<ListingLine>,
     /// Why its code is read-only, for a library nothing measures.
     pub banner: Option<String>,

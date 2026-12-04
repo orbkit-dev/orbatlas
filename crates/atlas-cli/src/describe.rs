@@ -3,6 +3,7 @@
 
 //! One read-only conversation per function. All project context comes through Atlas.
 mod answer;
+mod batch;
 mod transport;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,11 +24,18 @@ struct Context {
     nids: Vec<String>,
     c: FunctionC,
     assembly: Listing,
-    declaration: atlas_api::Declaration,
+    declaration: Declaration,
     types: Vec<atlas_api::TypeCard>,
     layouts: Vec<atlas_api::Layout>,
     accepted_callees: Vec<Value>,
     unavailable_callees: Vec<Value>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+enum Declaration {
+    Public(atlas_api::Declaration),
+    Internal(atlas_api::Internal),
 }
 
 fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> {
@@ -38,7 +46,11 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
     if c.image.is_none() || c.image != assembly.image {
         return Err("C and assembly must name the same image".into());
     }
-    let declaration = atlas.declaration(at, function).map_err(read)?;
+    let declaration = if function.function.starts_with("fn_") {
+        Declaration::Internal(atlas.internal(at, function).map_err(read)?)
+    } else {
+        Declaration::Public(atlas.declaration(at, function).map_err(read)?)
+    };
     let mut names = BTreeSet::new();
     let mut calls = BTreeSet::new();
     for line in &c.lines {
@@ -161,11 +173,7 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
         let result = atlas.result(at, &target).map_err(read)?;
         accepted_callees.push(json!({"function":target,"header":result.header,"manual":result.manual,"descriptions":descriptions}));
     }
-    let nids = if function.function.starts_with("fn_") {
-        vec![]
-    } else {
-        vec![function.function.clone()]
-    };
+    let nids = assembly.exports.clone();
     Ok(Context {
         function: function.clone(),
         nids,
@@ -209,11 +217,20 @@ pub(super) fn instructions(listing: &Listing) -> BTreeMap<u64, String> {
         .filter_map(|line| {
             let address = line.address?;
             let end = line.note_at.unwrap_or(line.line.tokens.len());
+            // The listing renders its address as a leading comment token. ModelReading's
+            // insn is the mnemonic and operands, not that display column or any notes.
+            let start = line
+                .line
+                .tokens
+                .iter()
+                .take(end)
+                .position(|token| token.kind == atlas_api::TokenKind::Keyword)?;
             let text: String = line
                 .line
                 .tokens
                 .iter()
                 .take(end)
+                .skip(start)
                 .map(|t| t.text.as_str())
                 .collect();
             Some((address, text.trim().to_string()))
@@ -229,7 +246,7 @@ fn dry_run(
     model: &str,
     transport: &dyn Transport,
     io: &mut Io<'_>,
-) -> Result<answer::Answer, String> {
+) -> Result<batch::Proposal, String> {
     let context = context(atlas, function)?;
     let request = Prompt::new(&context).request(model);
     let response = match transport.complete(&request) {
@@ -250,7 +267,30 @@ fn dry_run(
     let wire: transport::Completion = serde_json::from_value(value)
         .map_err(|_| "OpenRouter completion is missing or has invalid fields".to_string())?;
     let text = wire.answer()?;
-    answer::parse(text, &instructions(&context.assembly))
+    let answer = answer::parse(text, &instructions(&context.assembly))?;
+    batch::convert(
+        answer,
+        function,
+        model,
+        context.c.image.as_deref().expect("context checks image"),
+    )
+}
+
+/// The command's project boundary, shared by production and filesystem tests.
+fn project_dry_run(
+    root: &std::path::Path,
+    locator: &atlas_app::commands::Locator,
+    settings: Result<atlas_app::settings::Settings, atlas_app::settings::Unlocated>,
+    function: &FunctionId,
+    model: &str,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+) -> Result<batch::Proposal, String> {
+    let opened = atlas_app::commands::project::open_read_only(root, locator, settings)?;
+    for finding in &opened.findings {
+        io.err(finding);
+    }
+    dry_run(&opened.app, function, model, transport, io)
 }
 
 pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
@@ -261,19 +301,19 @@ pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
             .ok_or("describe needs --model <OpenRouter model id>")?;
         let transport = transport::OpenRouter::from_env()?;
         let root = p.value("--project").unwrap_or(".");
-        let opened = atlas_app::commands::project::open_read_only(
-            std::path::Path::new(root),
-            &atlas_app::commands::Locator::from_process(),
-            atlas_app::settings::Settings::located(),
-        )?;
-        for finding in &opened.findings {
-            io.err(finding);
-        }
         let function = FunctionId {
             library: p.positional[0].clone(),
             function: p.positional[1].clone(),
         };
-        let answer = dry_run(&opened.app, &function, model, &transport, io)?;
+        let answer = project_dry_run(
+            std::path::Path::new(root),
+            &atlas_app::commands::Locator::from_process(),
+            atlas_app::settings::Settings::located(),
+            &function,
+            model,
+            &transport,
+            io,
+        )?;
         serde_json::to_writer_pretty(&mut *io.out, &answer)
             .map_err(|_| "could not write dry-run answer")?;
         std::io::Write::write_all(io.out, b"\n").map_err(|_| "could not write dry-run answer")?;

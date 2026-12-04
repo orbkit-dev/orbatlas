@@ -285,6 +285,7 @@ pub fn listing(
         .collect();
     Listing {
         function: f.clone(),
+        exports: Vec::new(),
         lines,
         banner,
         image: None,

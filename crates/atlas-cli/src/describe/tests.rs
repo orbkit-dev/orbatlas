@@ -4,6 +4,191 @@ use atlas_fake::Fake;
 
 use super::*;
 
+mod project;
+
+#[test]
+fn internal_context_uses_annotations_and_missing_address_is_refused() {
+    let fake = Fake::tiny();
+    let f = FunctionId {
+        library: "libSceTiny".into(),
+        function: "fn_600".into(),
+    };
+    assert!(
+        fake.declaration(fake.revision(), &f).is_err(),
+        "control: public declaration cannot read an internal function"
+    );
+    let ctx = context(&fake, &f).unwrap();
+    assert!(ctx.nids.is_empty());
+    assert!(
+        matches!(ctx.declaration, Declaration::Internal(ref internal) if *internal == fake.internal(fake.revision(), &f).unwrap())
+    );
+    let mut r = fake.recording().clone();
+    r.code_views.internals.retain(|(id, _)| id != &f);
+    assert!(
+        context(&Fake::new(r), &f).is_err(),
+        "control: internal declaration is required even with C and assembly present"
+    );
+    let absent = FunctionId {
+        function: "fn_ffffffff".into(),
+        ..f
+    };
+    assert!(context(&fake, &absent).is_err());
+}
+
+#[test]
+fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices() {
+    let insns = BTreeMap::from([(256, "mov eax, edi".into()), (258, "ret".into())]);
+    let value = sample(&insns);
+    let function = FunctionId {
+        library: "libInvented".into(),
+        function: "AAAAAAAAAAA".into(),
+    };
+    let convert = |value: &Value, function: &FunctionId, model: &str, image: &str| {
+        batch::convert(
+            answer::parse(&value.to_string(), &insns)?,
+            function,
+            model,
+            image,
+        )
+    };
+    let proposal = convert(&value, &function, "invented/model", "invented.sprx").unwrap();
+    let atlas_api::Edit::Batch { edits } = &proposal.batch else {
+        panic!("expected a batch")
+    };
+    assert_eq!(edits.len(), 12);
+    let expected = json!({"kind":"model-reading","model":"invented/model","image":"invented.sprx","at":"0x100","insn":"mov eax, edi"});
+    let correct = |batch: &Value| {
+        batch["edits"].as_array().is_some_and(|edits| {
+            edits.len() == 12
+                && edits
+                    .iter()
+                    .all(|edit| edit["edit"] == "function_name" || edit["source"] == expected)
+        })
+    };
+    let serialized = serde_json::to_value(&proposal.batch).unwrap();
+    assert!(correct(&serialized));
+    for key in ["model", "image", "at", "insn"] {
+        let mut broken = serialized.clone();
+        broken["edits"][1]["source"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(!correct(&broken), "control: missing {key} provenance");
+    }
+    let mut empty = serialized.clone();
+    empty["edits"] = json!([]);
+    assert!(!correct(&empty), "control: an answer without conversion");
+    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Doc { param: None, text, .. } if text.contains("Side effect:"))));
+    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Error { code, text, .. } if code == "0x80000001" && text == "invented failure")));
+    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Local(_))));
+    assert!(edits
+        .iter()
+        .any(|e| matches!(e, atlas_api::Edit::Returns { ty, .. } if ty == "int")));
+    assert!(edits
+        .iter()
+        .any(|e| matches!(e, atlas_api::Edit::Arity { arity: 1, .. })));
+    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Param { index: 0, part: atlas_api::Part::Name, text, .. } if text == "value")));
+    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Param { index: 0, part: atlas_api::Part::Type, text, .. } if text == "int")));
+    assert!(edits
+        .iter()
+        .any(|e| matches!(e, atlas_api::Edit::ReturnsDoc { .. })));
+    for index in 0..edits.len() {
+        let mut missing = serialized.clone();
+        missing["edits"].as_array_mut().unwrap().remove(index);
+        assert!(
+            !correct(&missing),
+            "control: a dropped choice fails conversion check"
+        );
+    }
+    assert!(edits
+        .iter()
+        .any(|e| matches!(e, atlas_api::Edit::Label { address: 512, .. })));
+    assert!(edits.iter().any(|e| matches!(
+        e,
+        atlas_api::Edit::GlobalVariable {
+            at: 768,
+            size: 4,
+            ..
+        }
+    )));
+    assert!(!serialized.to_string().contains("ready"));
+    assert_eq!(
+        serde_json::to_value(&proposal.answer).unwrap(),
+        value,
+        "confidence is retained beside the batch"
+    );
+    for (pointer, replacement, why) in [
+        ("/signature/value/variadic", json!(true), "variadic"),
+        (
+            "/internal_functions/0/signature/value/variadic",
+            json!(true),
+            "variadic",
+        ),
+        (
+            "/internal_functions/0/parameter_names",
+            json!([]),
+            "parameter names",
+        ),
+        ("/globals/0/size", json!(0), "minimum"),
+        ("/name/evidence/0/address", json!(999), "does not match"),
+        (
+            "/locals/0/ty/evidence/0",
+            json!({"address":258,"instruction":"ret"}),
+            "same instruction",
+        ),
+        ("/name", Value::Null, "expected object"),
+    ] {
+        let mut broken = value.clone();
+        *broken.pointer_mut(pointer).unwrap() = replacement;
+        assert!(
+            convert(&broken, &function, "invented/model", "invented.sprx")
+                .unwrap_err()
+                .contains(why),
+            "{pointer}"
+        );
+    }
+    let mut extra = value.clone();
+    extra["signature"]["evidence"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"address":258,"instruction":"ret"}));
+    assert!(
+        convert(&extra, &function, "invented/model", "invented.sprx")
+            .unwrap_err()
+            .contains("exactly one")
+    );
+    for (model, image) in [("", "invented.sprx"), ("invented/model", "")] {
+        assert!(convert(&value, &function, model, image).is_err());
+    }
+    let mut no_args = value.clone();
+    no_args["parameters"] = json!([]);
+    no_args["signature"]["value"]["parameter_types"] = json!([]);
+    let no_args = convert(&no_args, &function, "invented/model", "invented.sprx").unwrap();
+    let atlas_api::Edit::Batch { edits } = no_args.batch else {
+        panic!("expected batch")
+    };
+    assert!(edits
+        .iter()
+        .any(|edit| matches!(edit, atlas_api::Edit::NoArguments { .. })));
+    let internal = FunctionId {
+        function: "fn_100".into(),
+        ..function
+    };
+    let proposal = convert(&value, &internal, "invented/model", "invented.sprx").unwrap();
+    let atlas_api::Edit::Batch { edits } = proposal.batch else {
+        panic!("expected batch")
+    };
+    assert!(
+        edits.iter().all(|edit| matches!(
+            edit,
+            atlas_api::Edit::Label { .. }
+                | atlas_api::Edit::Local(_)
+                | atlas_api::Edit::GlobalVariable { .. }
+        )),
+        "an internal function writes only annotations"
+    );
+}
+
 fn function(fake: &Fake, name: &str) -> FunctionId {
     fake.recording()
         .c
@@ -21,10 +206,10 @@ fn sample(instructions: &BTreeMap<u64, String>) -> Value {
     let signature = choice(json!({"return_type":"int","parameter_types":["int"],"variadic":false}));
     json!({"name":choice(json!("sceInventedFunction")),"description":text,"signature":signature,
         "parameters":[{"position":0,"name":choice(json!("value")),"ty":choice(json!("int")),"description":text}],
-        "return":text,"errors":[text],"side_effects":[text],
-        "locals":[{"storage":{"register":{"register":"rax","at":"0x100"}},"name":text,"ty":text}],
-        "internal_functions":[{"address":512,"name":text,"signature":signature,"description":text}],
-        "globals":[{"address":768,"name":text,"ty":text}]})
+        "return":text,"errors":[choice(json!({"code":"0x80000001","description":"invented failure"}))],"side_effects":[text],
+        "locals":[{"storage":{"register":{"register":"rax","at":"0x100"}},"name":choice(json!("invented_value")),"ty":choice(json!("int"))}],
+        "internal_functions":[{"address":512,"parameter_names":[choice(json!("value"))],"name":choice(json!("invented_helper")),"signature":signature,"description":text}],
+        "globals":[{"address":768,"size":4,"name":choice(json!("invented_value")),"ty":choice(json!("int"))}]})
 }
 
 fn completion(answer: &Value) -> Value {
@@ -468,6 +653,17 @@ fn assembly_only_calls_are_included_and_notes_are_not_instruction_evidence_with_
     line.line.calls = vec![call];
     let address = line.address.unwrap();
     let original = instructions(listing)[&address].clone();
+    assert_eq!(original.split_whitespace().next(), Some("push"));
+    let rendered = listing
+        .lines
+        .iter()
+        .find(|line| line.address == Some(address))
+        .unwrap();
+    assert_ne!(
+        original,
+        line_text_for_test(&rendered.line).trim(),
+        "control: the rendered address column is not instruction evidence"
+    );
     let line = listing
         .lines
         .iter_mut()

@@ -39,7 +39,7 @@
     "errors": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/text_choice"
+        "$ref": "#/$defs/error_choice"
       },
       "minItems": 0
     },
@@ -91,13 +91,21 @@
           },
           "description": {
             "$ref": "#/$defs/text_choice"
+          },
+          "parameter_names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text_choice"
+            },
+            "minItems": 0
           }
         },
         "required": [
           "address",
           "name",
           "signature",
-          "description"
+          "description",
+          "parameter_names"
         ],
         "additionalProperties": false
       },
@@ -117,12 +125,17 @@
           },
           "ty": {
             "$ref": "#/$defs/text_choice"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
           "address",
           "name",
-          "ty"
+          "ty",
+          "size"
         ],
         "additionalProperties": false
       },
@@ -295,6 +308,47 @@
           "additionalProperties": false
         }
       ]
+    },
+    "error_choice": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "code",
+            "description"
+          ],
+          "additionalProperties": false
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "value",
+        "confidence",
+        "evidence"
+      ],
+      "additionalProperties": false
     }
   }
 }

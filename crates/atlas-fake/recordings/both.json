@@ -107511,6 +107511,9 @@
               "library": "libSceTiny",
               "function": "Zvyo9tPRsR8"
             },
+            "exports": [
+              "Zvyo9tPRsR8"
+            ],
             "lines": [
               {
                 "address": null,
@@ -107801,6 +107804,9 @@
               "library": "libSceTiny",
               "function": "y8KQ-PJxzxI"
             },
+            "exports": [
+              "y8KQ-PJxzxI"
+            ],
             "lines": [
               {
                 "address": null,
@@ -108231,6 +108237,9 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
+            "exports": [
+              "daSK3+x2RDQ"
+            ],
             "lines": [
               {
                 "address": null,
@@ -108567,6 +108576,9 @@
               "library": "libSceTiny",
               "function": "MJ0kZzetO8g"
             },
+            "exports": [
+              "MJ0kZzetO8g"
+            ],
             "lines": [
               {
                 "address": null,
@@ -108845,6 +108857,9 @@
               "library": "libSceTiny",
               "function": "Fy0Ob1yWhY8"
             },
+            "exports": [
+              "Fy0Ob1yWhY8"
+            ],
             "lines": [
               {
                 "address": null,
@@ -109917,6 +109932,9 @@
               "library": "libSceTiny",
               "function": "pl1SObUN+Jg"
             },
+            "exports": [
+              "pl1SObUN+Jg"
+            ],
             "lines": [
               {
                 "address": null,
@@ -110915,6 +110933,9 @@
               "library": "libSceTiny",
               "function": "fRXxGGDh09A"
             },
+            "exports": [
+              "fRXxGGDh09A"
+            ],
             "lines": [
               {
                 "address": null,
@@ -111773,6 +111794,9 @@
               "library": "libSceTiny",
               "function": "uMei1W9uyNo"
             },
+            "exports": [
+              "uMei1W9uyNo"
+            ],
             "lines": [
               {
                 "address": null,
@@ -231778,6 +231802,9 @@
                     "library": "libSceTiny",
                     "function": "Zvyo9tPRsR8"
                   },
+                  "exports": [
+                    "Zvyo9tPRsR8"
+                  ],
                   "lines": [
                     {
                       "address": null,
@@ -232068,6 +232095,9 @@
                     "library": "libSceTiny",
                     "function": "y8KQ-PJxzxI"
                   },
+                  "exports": [
+                    "y8KQ-PJxzxI"
+                  ],
                   "lines": [
                     {
                       "address": null,
@@ -232498,6 +232528,9 @@
                     "library": "libSceTiny",
                     "function": "daSK3+x2RDQ"
                   },
+                  "exports": [
+                    "daSK3+x2RDQ"
+                  ],
                   "lines": [
                     {
                       "address": null,
@@ -232858,6 +232891,9 @@
                     "library": "libSceTiny",
                     "function": "MJ0kZzetO8g"
                   },
+                  "exports": [
+                    "MJ0kZzetO8g"
+                  ],
                   "lines": [
                     {
                       "address": null,
@@ -233136,6 +233172,9 @@
                     "library": "libSceTiny",
                     "function": "Fy0Ob1yWhY8"
                   },
+                  "exports": [
+                    "Fy0Ob1yWhY8"
+                  ],
                   "lines": [
                     {
                       "address": null,
@@ -234208,6 +234247,9 @@
                     "library": "libSceTiny",
                     "function": "pl1SObUN+Jg"
                   },
+                  "exports": [
+                    "pl1SObUN+Jg"
+                  ],
                   "lines": [
                     {
                       "address": null,
@@ -235206,6 +235248,9 @@
                     "library": "libSceTiny",
                     "function": "fRXxGGDh09A"
                   },
+                  "exports": [
+                    "fRXxGGDh09A"
+                  ],
                   "lines": [
                     {
                       "address": null,

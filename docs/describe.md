@@ -15,8 +15,9 @@ explicitly; there is no benchmark or automatic model selection.
 
 This is one blocking request per function. The command opens the project through
 the read-only application path, with persistent decompiler and cross-reference
-caches disabled. It reads through `Atlas`: the C, addressed assembly, NID identity,
-current declaration, type cards of types and fields used in the C, relevant
+caches disabled. It reads through `Atlas`: the C, addressed assembly, every NID exported at its
+start (including aliases), current public declaration or internal annotations,
+type cards of types and fields used in the C, relevant
 argument/return layouts, and saved descriptions of known call targets. Calls used
 only as function pointers are excluded. Callees with no accepted choices are not
 promoted from guesses; unavailable libraries are identified as unavailable.
@@ -33,16 +34,19 @@ function context. Nothing dependent on the function, model, clock or project
 enters the prefix. This allows provider prefix caching; it does not guarantee a
 cache hit or pad a request to a provider's cache threshold.
 
-Stdout is the typed JSON answer. Every choice contains `value`, `confidence`
+Stdout contains `answer` (the typed JSON answer) and `batch` (the pure
+`Edit::Batch` conversion). Every choice contains `value`, `confidence`
 (from zero to one), and nonempty `evidence` with an integer `address` and exact
-`instruction` from the supplied assembly (trimmed, excluding notes). The required
+`instruction` from the supplied assembly (trimmed, excluding the address column and notes). The required
 categories are `name`, `description`, `signature`, `parameters`, `return`, `errors`, `side_effects`,
 `locals`, `internal_functions`, and `globals`. Empty arrays propose nothing in a
 category. `signature.value` contains `return_type`, `parameter_types`, and
 `variadic`. Each parameter has a zero-based `position` and choices for `name`,
 `ty`, and `description`. Locals use the API's register/stack storage identity;
-internal functions and globals use addresses. These last three categories are
-annotations/ only. Unknown fields (including `ready`), missing fields, duplicate
+internal functions and globals use addresses. Globals require an explicit positive byte
+`size`; internal functions require `parameter_names` choices in signature order. Error choices
+have a value containing `code` and `description`. Locals, internal functions and
+globals are annotations/ only. Unknown fields (including `ready`), missing fields, duplicate
 fields, malformed JSON, invalid confidence, empty evidence, mismatched
 instructions, and inconsistent signature parameters are refused with a reason.
 A truncated, filtered or refused provider answer is also refused.
@@ -52,10 +56,22 @@ Stderr reports prompt, completion and total tokens and the provider's cache-read
 distinct from a reported zero. Counts are provider reports, not local estimates.
 See [OpenRouter's cache metrics](https://openrouter.ai/docs/guides/best-practices/prompt-caching).
 Usage is printed even when the answer itself fails validation. Exit status is
-zero for a parsed answer, one for a startup/provider/answer refusal, and two for
+zero for an answer converted to a batch, one for a startup/provider/answer refusal, and two for
 invalid arguments. No edit, save, job or readiness command is issued.
 
-The answer deliberately remains a typed CLI struct until atl-107.1's
-`Source::ModelReading` and atl-107.4's `submit_function` are available. No temporary
-source or write gate is substituted. Mapping to `Edit::Batch` is deferred and
-recorded in the task's questions file.
+The conversion uses the ordinary public edits for a public function and annotation
+edits for locals, internal functions and globals. An internal input's own proposal
+becomes an annotation label and prototype; return, parameter and error prose stays
+in its reading-only description. Side effects join the description. Every sourced
+edit cites `Source::ModelReading` with the requested model, the image read, and the
+validated address and exact instruction. Public function names use `FunctionName`,
+whose ordinary gate checks the NID and deliberately takes no source.
+
+The API takes one source per edit. Conversion refuses multiple evidence instructions
+per choice or differing evidence for choices combined in one edit, rather than losing
+evidence. Such combined choices are description plus side effects, a local's name
+and type, a helper's name/prototype/parameter names/description, and a global's name/type. All choices
+for an internal input's own label share one source. Variadic signatures cannot be
+set by the current edit API and are refused. Confidence remains in `answer`; it is
+not a readiness judgement. The batch is constructed without applying it. Submission,
+ordinary gate validation and acceptance await atl-107.4's `submit_function`.

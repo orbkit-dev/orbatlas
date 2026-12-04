@@ -6,6 +6,19 @@
 use super::*;
 
 impl Workbench {
+    /// All NIDs the displayed image exports at this function start, including aliases that
+    /// have no measured entry of their own.
+    pub fn exports_at(&self, shown: &Shown, address: u64) -> Result<Vec<String>, String> {
+        let measured = match shown {
+            Shown::Unmeasured(u) => &u.image,
+            _ => self.session.shown_measured()?,
+        };
+        self.code
+            .as_ref()
+            .ok_or(Self::NO_CODE)?
+            .exports_at(&self.session, measured, address)
+    }
+
     pub(crate) const NO_CODE: &'static str =
         "no module cache was looked in: the code is shown where the store's modules are";
 

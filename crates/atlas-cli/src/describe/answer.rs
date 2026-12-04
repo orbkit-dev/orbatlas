@@ -6,8 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The dry-run result, deliberately not an Edit. Each proposed value retains its evidence
-/// and confidence for the later ModelReading/submit_function integration.
+/// The provider answer. Confidence and evidence remain available beside the converted batch.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Answer {
@@ -17,7 +16,7 @@ pub(super) struct Answer {
     pub parameters: Vec<Parameter>,
     #[serde(rename = "return")]
     pub returns: Choice<String>,
-    pub errors: Vec<Choice<String>>,
+    pub errors: Vec<Choice<Error>>,
     pub side_effects: Vec<Choice<String>>,
     pub locals: Vec<Local>,
     pub internal_functions: Vec<Internal>,
@@ -63,6 +62,7 @@ pub(super) struct Local {
 #[serde(deny_unknown_fields)]
 pub(super) struct Internal {
     pub address: u64,
+    pub parameter_names: Vec<Choice<String>>,
     pub name: Choice<String>,
     pub signature: Choice<Signature>,
     pub description: Choice<String>,
@@ -71,8 +71,16 @@ pub(super) struct Internal {
 #[serde(deny_unknown_fields)]
 pub(super) struct Global {
     pub address: u64,
+    pub size: u64,
     pub name: Choice<String>,
     pub ty: Choice<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Error {
+    pub code: String,
+    pub description: String,
 }
 
 pub(super) fn parse(text: &str, instructions: &BTreeMap<u64, String>) -> Result<Answer, String> {
@@ -176,8 +184,11 @@ fn validate(value: &Value, schema: &Value, root: &Value, path: &str) -> Result<(
             }
         }
         "integer" => {
-            if value.as_u64().is_none() {
-                return Err(format!("{path}: expected nonnegative integer"));
+            if value
+                .as_u64()
+                .is_none_or(|n| n < schema["minimum"].as_u64().unwrap_or(0))
+            {
+                return Err(format!("{path}: integer is missing or below its minimum"));
             }
         }
         "number" => {
