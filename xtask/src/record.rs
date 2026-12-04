@@ -1823,11 +1823,17 @@ fn module_state_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
         }) else {
             continue;
         };
-        let source = Source::Reading {
-            corpus: None,
-            image: d.image.clone(),
-            at: format!("{at:#x}"),
-        };
+        let source = r
+            .range_steps
+            .iter()
+            .find(|((lib, s, e), _)| lib == library && *s == start && *e == end)
+            .and_then(|(_, steps)| steps.sources.first())
+            .map(|s| s.pick.clone())
+            .unwrap_or_else(|| Source::Reading {
+                corpus: None,
+                image: d.image.clone(),
+                at: format!("{at:#x}"),
+            });
         add(Edit::ImageStructure {
             function: image.clone(),
             name: typed::GLOBAL.into(),

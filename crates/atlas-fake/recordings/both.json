@@ -28532,11 +28532,11 @@
         ],
         "sources": [
           {
-            "label": "reading libSceTiny.sprx 0x0",
+            "label": "reading libSceTiny.sprx 0x10024",
             "pick": {
               "kind": "reading",
               "image": "libSceTiny.sprx",
-              "at": "0x0"
+              "at": "0x10024"
             }
           }
         ]
@@ -28692,11 +28692,11 @@
         ],
         "sources": [
           {
-            "label": "reading libSceTiny.sprx 0x0",
+            "label": "reading libSceTiny.sprx 0x10030",
             "pick": {
               "kind": "reading",
               "image": "libSceTiny.sprx",
-              "at": "0x0"
+              "at": "0x10030"
             }
           }
         ]
@@ -28862,11 +28862,11 @@
         ],
         "sources": [
           {
-            "label": "reading libSceTiny.sprx 0x0",
+            "label": "reading libSceTiny.sprx 0x10048",
             "pick": {
               "kind": "reading",
               "image": "libSceTiny.sprx",
-              "at": "0x0"
+              "at": "0x10048"
             }
           }
         ]
@@ -29174,11 +29174,11 @@
         ],
         "sources": [
           {
-            "label": "reading libSceTiny.sprx 0x0",
+            "label": "reading libSceTiny.sprx 0x10050",
             "pick": {
               "kind": "reading",
               "image": "libSceTiny.sprx",
-              "at": "0x0"
+              "at": "0x10050"
             }
           }
         ]
@@ -46439,9 +46439,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x8d0, where this line is read",
+                      "detail": "0x10030, where this line is read",
                       "set": {
-                        "at": "0x8d0",
+                        "at": "0x10030",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -46636,9 +46636,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x8d0, where this line is read",
+                      "detail": "0x10030, where this line is read",
                       "set": {
-                        "at": "0x8d0",
+                        "at": "0x10030",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -46833,9 +46833,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x8d0, where this line is read",
+                      "detail": "0x10038, where this line is read",
                       "set": {
-                        "at": "0x8d0",
+                        "at": "0x10038",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -57344,9 +57344,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x710, where this line is read",
+                      "detail": "0x10024, where this line is read",
                       "set": {
-                        "at": "0x710",
+                        "at": "0x10024",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -57541,9 +57541,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x710, where this line is read",
+                      "detail": "0x10024, where this line is read",
                       "set": {
-                        "at": "0x710",
+                        "at": "0x10024",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -57738,9 +57738,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x710, where this line is read",
+                      "detail": "0x10028, where this line is read",
                       "set": {
-                        "at": "0x710",
+                        "at": "0x10028",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -59338,9 +59338,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x930, where this line is read",
+                      "detail": "0x10048, where this line is read",
                       "set": {
-                        "at": "0x930",
+                        "at": "0x10048",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -59535,9 +59535,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x930, where this line is read",
+                      "detail": "0x10048, where this line is read",
                       "set": {
-                        "at": "0x930",
+                        "at": "0x10048",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -59923,9 +59923,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0xb60, where this line is read",
+                      "detail": "0x10050, where this line is read",
                       "set": {
-                        "at": "0xb60",
+                        "at": "0x10050",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -60130,9 +60130,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0xb60, where this line is read",
+                      "detail": "0x10050, where this line is read",
                       "set": {
-                        "at": "0xb60",
+                        "at": "0x10050",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -66196,9 +66196,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10024, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10024",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -66403,9 +66403,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10024, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10024",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -66610,9 +66610,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10028, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10028",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -66815,9 +66815,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10030, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10030",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -67022,9 +67022,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10030, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10030",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -67229,9 +67229,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10034, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10034",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -67436,9 +67436,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10038, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10038",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -67641,9 +67641,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10048, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10048",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -67848,9 +67848,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10048, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10048",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -68055,9 +68055,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x1004c, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x1004c",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -68260,9 +68260,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10050, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10050",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -68467,9 +68467,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10050, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10050",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -68674,9 +68674,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10054, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10054",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -68881,9 +68881,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10058, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10058",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -69088,9 +69088,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x1005c, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x1005c",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -69295,9 +69295,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10060, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10060",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -69502,9 +69502,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10068, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10068",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -69709,9 +69709,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x0, where this line is read",
+                      "detail": "0x10070, where this line is read",
                       "set": {
-                        "at": "0x0",
+                        "at": "0x10070",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -76557,7 +76557,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x8d0",
+            "at": "0x10030",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -76567,11 +76567,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8d0",
-              "text": "structure: reading libSceTiny.sprx 0x8d0"
+              "label": "reading libSceTiny.sprx 0x10030",
+              "text": "structure: reading libSceTiny.sprx 0x10030"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8d0\"}",
-            "quote": "0x8d0  8d0  push   rbp",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -76823,7 +76823,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x8d0",
+            "at": "0x10030",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -76833,11 +76833,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8d0",
-              "text": "name: reading libSceTiny.sprx 0x8d0"
+              "label": "reading libSceTiny.sprx 0x10030",
+              "text": "name: reading libSceTiny.sprx 0x10030"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8d0\"}",
-            "quote": "0x8d0  8d0  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -77095,7 +77095,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x8d0",
+            "at": "0x10038",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -77105,11 +77105,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8d0",
-              "text": "name: reading libSceTiny.sprx 0x8d0"
+              "label": "reading libSceTiny.sprx 0x10038",
+              "text": "name: reading libSceTiny.sprx 0x10038"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8d0\"}",
-            "quote": "0x8d0  8d0  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10038\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -88823,7 +88823,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x710",
+            "at": "0x10024",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -88833,11 +88833,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x710",
-              "text": "structure: reading libSceTiny.sprx 0x710"
+              "label": "reading libSceTiny.sprx 0x10024",
+              "text": "structure: reading libSceTiny.sprx 0x10024"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x710\"}",
-            "quote": "0x710  710  push   rbp",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -89089,7 +89089,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x710",
+            "at": "0x10024",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -89099,11 +89099,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x710",
-              "text": "name: reading libSceTiny.sprx 0x710"
+              "label": "reading libSceTiny.sprx 0x10024",
+              "text": "name: reading libSceTiny.sprx 0x10024"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x710\"}",
-            "quote": "0x710  710  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -89361,7 +89361,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x710",
+            "at": "0x10028",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -89371,11 +89371,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x710",
-              "text": "name: reading libSceTiny.sprx 0x710"
+              "label": "reading libSceTiny.sprx 0x10028",
+              "text": "name: reading libSceTiny.sprx 0x10028"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x710\"}",
-            "quote": "0x710  710  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10028\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -91417,7 +91417,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x930",
+            "at": "0x10048",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -91427,11 +91427,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x930",
-              "text": "structure: reading libSceTiny.sprx 0x930"
+              "label": "reading libSceTiny.sprx 0x10048",
+              "text": "structure: reading libSceTiny.sprx 0x10048"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x930\"}",
-            "quote": "0x930  930  push   rbp",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -91683,7 +91683,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0x930",
+            "at": "0x10048",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -91693,11 +91693,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x930",
-              "text": "name: reading libSceTiny.sprx 0x930"
+              "label": "reading libSceTiny.sprx 0x10048",
+              "text": "name: reading libSceTiny.sprx 0x10048"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x930\"}",
-            "quote": "0x930  930  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -92206,7 +92206,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0xb60",
+            "at": "0x10050",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -92216,11 +92216,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0xb60",
-              "text": "structure: reading libSceTiny.sprx 0xb60"
+              "label": "reading libSceTiny.sprx 0x10050",
+              "text": "structure: reading libSceTiny.sprx 0x10050"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0xb60\"}",
-            "quote": "0xb60  b60  push   rbp",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -92475,7 +92475,7 @@
             "part": "name"
           },
           "pick": {
-            "at": "0xb60",
+            "at": "0x10050",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -92485,11 +92485,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0xb60",
-              "text": "name: reading libSceTiny.sprx 0xb60"
+              "label": "reading libSceTiny.sprx 0x10050",
+              "text": "name: reading libSceTiny.sprx 0x10050"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0xb60\"}",
-            "quote": "0xb60  b60  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+            "quote": null,
             "refused": null
           }
         }
@@ -99385,6 +99385,37 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10024",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10024",
+              "text": "structure: reading libSceTiny.sprx 0x10024"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65572,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -99607,6 +99638,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65572,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10024",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10024",
+              "text": "name: reading libSceTiny.sprx 0x10024"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -99850,6 +99913,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65572,
+            "offset": 4,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10028",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10028",
+              "text": "name: reading libSceTiny.sprx 0x10028"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10028\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -100106,6 +100201,37 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10030",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10030",
+              "text": "structure: reading libSceTiny.sprx 0x10030"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65584,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -100344,6 +100470,38 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10030",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10030",
+              "text": "name: reading libSceTiny.sprx 0x10030"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65584,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -100587,6 +100745,38 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10034",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10034",
+              "text": "name: reading libSceTiny.sprx 0x10034"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10034\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65584,
+            "offset": 4,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -100814,6 +101004,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65584,
+            "offset": 8,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10038",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10038",
+              "text": "name: reading libSceTiny.sprx 0x10038"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10038\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -101070,6 +101292,37 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10048",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10048",
+              "text": "structure: reading libSceTiny.sprx 0x10048"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65608,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -101292,6 +101545,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65608,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10048",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10048",
+              "text": "name: reading libSceTiny.sprx 0x10048"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -101535,6 +101820,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65608,
+            "offset": 4,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x1004c",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x1004c",
+              "text": "name: reading libSceTiny.sprx 0x1004c"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x1004c\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -101791,6 +102108,37 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10050",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10050",
+              "text": "structure: reading libSceTiny.sprx 0x10050"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -102029,6 +102377,38 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10050",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10050",
+              "text": "name: reading libSceTiny.sprx 0x10050"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 0,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -102272,6 +102652,38 @@
             "part": "name"
           },
           "pick": {
+            "at": "0x10054",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10054",
+              "text": "name: reading libSceTiny.sprx 0x10054"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10054\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 4,
+            "part": "name"
+          },
+          "pick": {
             "kind": "model-reading"
           },
           "also": []
@@ -102499,6 +102911,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 8,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10058",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10058",
+              "text": "name: reading libSceTiny.sprx 0x10058"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10058\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -102742,6 +103186,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 12,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x1005c",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x1005c",
+              "text": "name: reading libSceTiny.sprx 0x1005c"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x1005c\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -102985,6 +103461,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 16,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10060",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10060",
+              "text": "name: reading libSceTiny.sprx 0x10060"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10060\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -103228,6 +103736,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 24,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10068",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10068",
+              "text": "name: reading libSceTiny.sprx 0x10068"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10068\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -103471,6 +104011,38 @@
               "field": "file",
               "message": "pick a page"
             }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Ou3iL1abvng"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10070",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10070",
+              "text": "name: reading libSceTiny.sprx 0x10070"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10070\"}",
+            "quote": null,
+            "refused": null
           }
         }
       ],
@@ -126017,11 +126589,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0x8d0",
+              "label": "reading libSceTiny.sprx 0x10030",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0x8d0"
+                "at": "0x10030"
               }
             },
             "candidate": [
@@ -126106,11 +126678,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0x8d0",
+              "label": "reading libSceTiny.sprx 0x10030",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0x8d0"
+                "at": "0x10030"
               }
             },
             "candidate": [
@@ -126235,11 +126807,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0x710",
+              "label": "reading libSceTiny.sprx 0x10024",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0x710"
+                "at": "0x10024"
               }
             },
             "candidate": [
@@ -126348,11 +126920,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0x710",
+              "label": "reading libSceTiny.sprx 0x10024",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0x710"
+                "at": "0x10024"
               }
             },
             "candidate": [
@@ -126477,11 +127049,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0x930",
+              "label": "reading libSceTiny.sprx 0x10048",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0x930"
+                "at": "0x10048"
               }
             },
             "candidate": [
@@ -126606,11 +127178,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0x930",
+              "label": "reading libSceTiny.sprx 0x10048",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0x930"
+                "at": "0x10048"
               }
             },
             "candidate": [
@@ -126767,11 +127339,11 @@
               }
             ],
             "source": {
-              "label": "reading libSceTiny.sprx 0xb60",
+              "label": "reading libSceTiny.sprx 0x10050",
               "pick": {
                 "kind": "reading",
                 "image": "libSceTiny.sprx",
-                "at": "0xb60"
+                "at": "0x10050"
               }
             },
             "candidate": [
@@ -163998,11 +164570,11 @@
               ],
               "sources": [
                 {
-                  "label": "reading libSceTiny.sprx 0x10",
+                  "label": "reading libSceTiny.sprx 0x10024",
                   "pick": {
                     "kind": "reading",
                     "image": "libSceTiny.sprx",
-                    "at": "0x10"
+                    "at": "0x10024"
                   }
                 }
               ]
@@ -164158,11 +164730,11 @@
               ],
               "sources": [
                 {
-                  "label": "reading libSceTiny.sprx 0x10",
+                  "label": "reading libSceTiny.sprx 0x10030",
                   "pick": {
                     "kind": "reading",
                     "image": "libSceTiny.sprx",
-                    "at": "0x10"
+                    "at": "0x10030"
                   }
                 }
               ]
@@ -164328,11 +164900,11 @@
               ],
               "sources": [
                 {
-                  "label": "reading libSceTiny.sprx 0x10",
+                  "label": "reading libSceTiny.sprx 0x10048",
                   "pick": {
                     "kind": "reading",
                     "image": "libSceTiny.sprx",
-                    "at": "0x10"
+                    "at": "0x10048"
                   }
                 }
               ]
@@ -164640,11 +165212,11 @@
               ],
               "sources": [
                 {
-                  "label": "reading libSceTiny.sprx 0x10",
+                  "label": "reading libSceTiny.sprx 0x10050",
                   "pick": {
                     "kind": "reading",
                     "image": "libSceTiny.sprx",
-                    "at": "0x10"
+                    "at": "0x10050"
                   }
                 }
               ]
@@ -179819,9 +180391,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x8d0, where this line is read",
+                            "detail": "0x10030, where this line is read",
                             "set": {
-                              "at": "0x8d0",
+                              "at": "0x10030",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -179988,9 +180560,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x8d0, where this line is read",
+                            "detail": "0x10030, where this line is read",
                             "set": {
-                              "at": "0x8d0",
+                              "at": "0x10030",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -180157,9 +180729,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x8d0, where this line is read",
+                            "detail": "0x10038, where this line is read",
                             "set": {
-                              "at": "0x8d0",
+                              "at": "0x10038",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -190000,9 +190572,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x710, where this line is read",
+                            "detail": "0x10024, where this line is read",
                             "set": {
-                              "at": "0x710",
+                              "at": "0x10024",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -190169,9 +190741,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x710, where this line is read",
+                            "detail": "0x10024, where this line is read",
                             "set": {
-                              "at": "0x710",
+                              "at": "0x10024",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -190338,9 +190910,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x710, where this line is read",
+                            "detail": "0x10028, where this line is read",
                             "set": {
-                              "at": "0x710",
+                              "at": "0x10028",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -191882,9 +192454,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x930, where this line is read",
+                            "detail": "0x10048, where this line is read",
                             "set": {
-                              "at": "0x930",
+                              "at": "0x10048",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -192051,9 +192623,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x930, where this line is read",
+                            "detail": "0x10048, where this line is read",
                             "set": {
-                              "at": "0x930",
+                              "at": "0x10048",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -192383,9 +192955,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0xb60, where this line is read",
+                            "detail": "0x10050, where this line is read",
                             "set": {
-                              "at": "0xb60",
+                              "at": "0x10050",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -192552,9 +193124,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0xb60, where this line is read",
+                            "detail": "0x10050, where this line is read",
                             "set": {
-                              "at": "0xb60",
+                              "at": "0x10050",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -195938,9 +196510,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10024, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10024",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -196175,9 +196747,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10024, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10024",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -196412,9 +196984,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10028, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10028",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -196647,9 +197219,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10030, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10030",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -196884,9 +197456,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10030, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10030",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -197121,9 +197693,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10034, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10034",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -197358,9 +197930,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10038, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10038",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -197593,9 +198165,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10048, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10048",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -197830,9 +198402,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10048, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10048",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -198067,9 +198639,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x1004c, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x1004c",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -198302,9 +198874,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10050, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10050",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -198539,9 +199111,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10050, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10050",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -198776,9 +199348,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10054, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10054",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -199013,9 +199585,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10058, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10058",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -199250,9 +199822,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x1005c, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x1005c",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -199487,9 +200059,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10060, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10060",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -199724,9 +200296,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10068, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10068",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -199961,9 +200533,9 @@
                         "choices": [
                           {
                             "label": "libSceTiny.sprx · 7.00 (the image these names are for)",
-                            "detail": "0x10, where this line is read",
+                            "detail": "0x10070, where this line is read",
                             "set": {
-                              "at": "0x10",
+                              "at": "0x10070",
                               "image": "libSceTiny.sprx"
                             },
                             "next": {
@@ -205654,7 +206226,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x8d0",
+                  "at": "0x10030",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -205664,11 +206236,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x8d0",
-                    "text": "structure: reading libSceTiny.sprx 0x8d0"
+                    "label": "reading libSceTiny.sprx 0x10030",
+                    "text": "structure: reading libSceTiny.sprx 0x10030"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8d0\"}",
-                  "quote": "0x8d0  8d0  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -205886,7 +206458,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x8d0",
+                  "at": "0x10030",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -205896,11 +206468,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x8d0",
-                    "text": "name: reading libSceTiny.sprx 0x8d0"
+                    "label": "reading libSceTiny.sprx 0x10030",
+                    "text": "name: reading libSceTiny.sprx 0x10030"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8d0\"}",
-                  "quote": "0x8d0  8d0  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -206124,7 +206696,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x8d0",
+                  "at": "0x10038",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -206134,11 +206706,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x8d0",
-                    "text": "name: reading libSceTiny.sprx 0x8d0"
+                    "label": "reading libSceTiny.sprx 0x10038",
+                    "text": "name: reading libSceTiny.sprx 0x10038"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8d0\"}",
-                  "quote": "0x8d0  8d0  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10038\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -218024,7 +218596,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x710",
+                  "at": "0x10024",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -218034,11 +218606,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x710",
-                    "text": "structure: reading libSceTiny.sprx 0x710"
+                    "label": "reading libSceTiny.sprx 0x10024",
+                    "text": "structure: reading libSceTiny.sprx 0x10024"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x710\"}",
-                  "quote": "0x710  710  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -218256,7 +218828,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x710",
+                  "at": "0x10024",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -218266,11 +218838,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x710",
-                    "text": "name: reading libSceTiny.sprx 0x710"
+                    "label": "reading libSceTiny.sprx 0x10024",
+                    "text": "name: reading libSceTiny.sprx 0x10024"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x710\"}",
-                  "quote": "0x710  710  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -218494,7 +219066,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x710",
+                  "at": "0x10028",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -218504,11 +219076,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x710",
-                    "text": "name: reading libSceTiny.sprx 0x710"
+                    "label": "reading libSceTiny.sprx 0x10028",
+                    "text": "name: reading libSceTiny.sprx 0x10028"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x710\"}",
-                  "quote": "0x710  710  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10028\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -220485,7 +221057,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x930",
+                  "at": "0x10048",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -220495,11 +221067,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x930",
-                    "text": "structure: reading libSceTiny.sprx 0x930"
+                    "label": "reading libSceTiny.sprx 0x10048",
+                    "text": "structure: reading libSceTiny.sprx 0x10048"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x930\"}",
-                  "quote": "0x930  930  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -220715,6 +221287,240 @@
                   "at": 65608,
                   "offset": 0,
                   "part": "name"
+                },
+                "pick": {
+                  "at": "0x10048",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": {
+                    "kind": "reading",
+                    "label": "reading libSceTiny.sprx 0x10048",
+                    "text": "name: reading libSceTiny.sprx 0x10048"
+                  },
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+                  "quote": null,
+                  "refused": null
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "global_field",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "at": 65608,
+                  "offset": 0,
+                  "part": "name"
+                },
+                "pick": {
+                  "kind": "model-reading"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "model",
+                    "message": "pick model"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "global_field",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "at": 65608,
+                  "offset": 0,
+                  "part": "name"
+                },
+                "pick": {
+                  "kind": "call-site"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "image",
+                    "message": "pick the image"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "global_field",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "at": 65608,
+                  "offset": 0,
+                  "part": "name"
+                },
+                "pick": {
+                  "kind": "console-run"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "run",
+                    "message": "pick a run"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "global_field",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "at": 65608,
+                  "offset": 0,
+                  "part": "name"
+                },
+                "pick": {
+                  "kind": "sony-string"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "image",
+                    "message": "pick the image"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "global_field",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "at": 65608,
+                  "offset": 0,
+                  "part": "name"
+                },
+                "pick": {
+                  "kind": "argument-flow"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "chain",
+                    "message": "pick chain"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "global_field",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "at": 65608,
+                  "offset": 0,
+                  "part": "name"
+                },
+                "pick": {
+                  "at": "zz",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "at",
+                    "message": "\"zz\" is not an address: 0x followed by hex digits"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "label",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "address": 2352
+                },
+                "pick": {
+                  "commit": "000000000000",
+                  "kind": "freebsd"
+                },
+                "also": []
+              },
+              {
+                "Ok": {
+                  "cited": null,
+                  "line": null,
+                  "quote": null,
+                  "refused": {
+                    "field": "file",
+                    "message": "pick a page"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "of": {
+                  "for": "label",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "address": 2352
                 },
                 "pick": {
                   "at": "0x930",
@@ -220739,240 +221545,6 @@
             [
               {
                 "of": {
-                  "for": "global_field",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "at": 65608,
-                  "offset": 0,
-                  "part": "name"
-                },
-                "pick": {
-                  "kind": "model-reading"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "model",
-                    "message": "pick model"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "global_field",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "at": 65608,
-                  "offset": 0,
-                  "part": "name"
-                },
-                "pick": {
-                  "kind": "call-site"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "image",
-                    "message": "pick the image"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "global_field",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "at": 65608,
-                  "offset": 0,
-                  "part": "name"
-                },
-                "pick": {
-                  "kind": "console-run"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "run",
-                    "message": "pick a run"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "global_field",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "at": 65608,
-                  "offset": 0,
-                  "part": "name"
-                },
-                "pick": {
-                  "kind": "sony-string"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "image",
-                    "message": "pick the image"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "global_field",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "at": 65608,
-                  "offset": 0,
-                  "part": "name"
-                },
-                "pick": {
-                  "kind": "argument-flow"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "chain",
-                    "message": "pick chain"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "global_field",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "at": 65608,
-                  "offset": 0,
-                  "part": "name"
-                },
-                "pick": {
-                  "at": "zz",
-                  "image": "libSceTiny.sprx",
-                  "kind": "reading"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "at",
-                    "message": "\"zz\" is not an address: 0x followed by hex digits"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "label",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "address": 2352
-                },
-                "pick": {
-                  "commit": "000000000000",
-                  "kind": "freebsd"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": null,
-                  "line": null,
-                  "quote": null,
-                  "refused": {
-                    "field": "file",
-                    "message": "pick a page"
-                  }
-                }
-              }
-            ],
-            [
-              {
-                "of": {
-                  "for": "label",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_930"
-                  },
-                  "address": 2352
-                },
-                "pick": {
-                  "at": "0x930",
-                  "image": "libSceTiny.sprx",
-                  "kind": "reading"
-                },
-                "also": []
-              },
-              {
-                "Ok": {
-                  "cited": {
-                    "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x930",
-                    "text": "name: reading libSceTiny.sprx 0x930"
-                  },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x930\"}",
-                  "quote": "0x930  930  push   rbp",
-                  "refused": null
-                }
-              }
-            ],
-            [
-              {
-                "of": {
                   "for": "label",
                   "function": {
                     "library": "libSceTiny",
@@ -221175,7 +221747,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0xb60",
+                  "at": "0x10050",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -221185,11 +221757,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0xb60",
-                    "text": "structure: reading libSceTiny.sprx 0xb60"
+                    "label": "reading libSceTiny.sprx 0x10050",
+                    "text": "structure: reading libSceTiny.sprx 0x10050"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0xb60\"}",
-                  "quote": "0xb60  b60  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -221407,7 +221979,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0xb60",
+                  "at": "0x10050",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -221417,11 +221989,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0xb60",
-                    "text": "name: reading libSceTiny.sprx 0xb60"
+                    "label": "reading libSceTiny.sprx 0x10050",
+                    "text": "name: reading libSceTiny.sprx 0x10050"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0xb60\"}",
-                  "quote": "0xb60  b60  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -225335,7 +225907,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10024",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -225345,11 +225917,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "structure: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10024",
+                    "text": "structure: reading libSceTiny.sprx 0x10024"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -225570,7 +226142,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10024",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -225580,11 +226152,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10024",
+                    "text": "name: reading libSceTiny.sprx 0x10024"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10024\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -225811,7 +226383,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10028",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -225821,11 +226393,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10028",
+                    "text": "name: reading libSceTiny.sprx 0x10028"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10028\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -226050,7 +226622,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10030",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -226060,11 +226632,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "structure: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10030",
+                    "text": "structure: reading libSceTiny.sprx 0x10030"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -226285,7 +226857,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10030",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -226295,11 +226867,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10030",
+                    "text": "name: reading libSceTiny.sprx 0x10030"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10030\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -226526,7 +227098,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10034",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -226536,11 +227108,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10034",
+                    "text": "name: reading libSceTiny.sprx 0x10034"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10034\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -226767,7 +227339,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10038",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -226777,11 +227349,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10038",
+                    "text": "name: reading libSceTiny.sprx 0x10038"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10038\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -227006,7 +227578,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10048",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -227016,11 +227588,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "structure: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10048",
+                    "text": "structure: reading libSceTiny.sprx 0x10048"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -227241,7 +227813,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10048",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -227251,11 +227823,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10048",
+                    "text": "name: reading libSceTiny.sprx 0x10048"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10048\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -227482,7 +228054,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x1004c",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -227492,11 +228064,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x1004c",
+                    "text": "name: reading libSceTiny.sprx 0x1004c"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x1004c\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -227721,7 +228293,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10050",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -227731,11 +228303,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "structure: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10050",
+                    "text": "structure: reading libSceTiny.sprx 0x10050"
                   },
-                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -227956,7 +228528,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10050",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -227966,11 +228538,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10050",
+                    "text": "name: reading libSceTiny.sprx 0x10050"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10050\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -228197,7 +228769,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10054",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -228207,11 +228779,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10054",
+                    "text": "name: reading libSceTiny.sprx 0x10054"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10054\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -228438,7 +229010,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10058",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -228448,11 +229020,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10058",
+                    "text": "name: reading libSceTiny.sprx 0x10058"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10058\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -228679,7 +229251,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x1005c",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -228689,11 +229261,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x1005c",
+                    "text": "name: reading libSceTiny.sprx 0x1005c"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x1005c\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -228920,7 +229492,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10060",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -228930,11 +229502,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10060",
+                    "text": "name: reading libSceTiny.sprx 0x10060"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10060\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -229161,7 +229733,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10068",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -229171,11 +229743,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10068",
+                    "text": "name: reading libSceTiny.sprx 0x10068"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10068\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -229402,7 +229974,7 @@
                   "part": "name"
                 },
                 "pick": {
-                  "at": "0x10",
+                  "at": "0x10070",
                   "image": "libSceTiny.sprx",
                   "kind": "reading"
                 },
@@ -229412,11 +229984,11 @@
                 "Ok": {
                   "cited": {
                     "kind": "reading",
-                    "label": "reading libSceTiny.sprx 0x10",
-                    "text": "name: reading libSceTiny.sprx 0x10"
+                    "label": "reading libSceTiny.sprx 0x10070",
+                    "text": "name: reading libSceTiny.sprx 0x10070"
                   },
-                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10\"}",
-                  "quote": "0x10  10  push   rbp",
+                  "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10070\"}",
+                  "quote": null,
                   "refused": null
                 }
               }
@@ -250311,11 +250883,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0x8d0",
+                    "label": "reading libSceTiny.sprx 0x10030",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0x8d0"
+                      "at": "0x10030"
                     }
                   },
                   "candidate": [
@@ -250393,11 +250965,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0x8d0",
+                    "label": "reading libSceTiny.sprx 0x10030",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0x8d0"
+                      "at": "0x10030"
                     }
                   },
                   "candidate": [
@@ -250515,11 +251087,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0x710",
+                    "label": "reading libSceTiny.sprx 0x10024",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0x710"
+                      "at": "0x10024"
                     }
                   },
                   "candidate": [
@@ -250621,11 +251193,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0x710",
+                    "label": "reading libSceTiny.sprx 0x10024",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0x710"
+                      "at": "0x10024"
                     }
                   },
                   "candidate": [
@@ -250743,11 +251315,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0x930",
+                    "label": "reading libSceTiny.sprx 0x10048",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0x930"
+                      "at": "0x10048"
                     }
                   },
                   "candidate": [
@@ -250865,11 +251437,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0x930",
+                    "label": "reading libSceTiny.sprx 0x10048",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0x930"
+                      "at": "0x10048"
                     }
                   },
                   "candidate": [
@@ -251019,11 +251591,11 @@
                     }
                   ],
                   "source": {
-                    "label": "reading libSceTiny.sprx 0xb60",
+                    "label": "reading libSceTiny.sprx 0x10050",
                     "pick": {
                       "kind": "reading",
                       "image": "libSceTiny.sprx",
-                      "at": "0xb60"
+                      "at": "0x10050"
                     }
                   },
                   "candidate": [
