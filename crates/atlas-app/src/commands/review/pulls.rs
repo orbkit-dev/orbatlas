@@ -36,7 +36,7 @@ fn read(
         ));
     }
     let changes = super::entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-    let functions = super::functions(root, &cache, &sides, &changes.changes)?;
+    let functions = super::functions(root, &cache, &sides, &changes)?;
     let functions = super::marks::get(
         &super::marks::path(&cache, root),
         &pull_request.pr,

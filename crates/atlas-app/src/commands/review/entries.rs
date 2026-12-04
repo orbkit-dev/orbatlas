@@ -4,8 +4,8 @@
 //! What a pull request changes in names/, annotations/ and sets/, entry by entry (ATL-51): each
 //! file git says it changes read on both sides by the readers the check reads them with, each
 //! entry keyed by what names it (a function by its name, a structure, a label by its address, a
-//! global by its name, a local by its function and storage, a set by its name), and each part of
-//! an entry that differs said before and after, with the entry's sources.
+//! global by its image address, a local by its function and storage, a set by its name), and each
+//! part of an entry that differs said before and after, with the entry's sources.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -17,6 +17,8 @@ use serde_json::{Map, Value};
 #[derive(Debug, Default)]
 pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
+    /// A global's annotation address, indexed by its change id.
+    global_addresses: BTreeMap<usize, u64>,
     /// Reading identities, independent of the reference-image jump-to-C identities: each
     /// function with its annotation's platform and firmware (or its names' measured image).
     pub reading_functions: BTreeSet<ReadingIdentity>,
@@ -24,6 +26,18 @@ pub(crate) struct Changes {
     pub unreadable: Vec<String>,
     /// The libraries whose names/, annotations/ or measured/ the pull request changes.
     pub libraries: BTreeSet<String>,
+}
+
+impl Changes {
+    /// Review ownership uses the annotation's image/address identity, never a global's name.
+    pub(super) fn key(&self, change: &ReviewChange) -> (String, String, String) {
+        let identity = self
+            .global_addresses
+            .get(&change.id)
+            .filter(|_| change.kind == ChangeKind::Global)
+            .map_or_else(|| change.subject.clone(), |at| format!("{at:#x}"));
+        (change.file.clone(), change.kind.words().into(), identity)
+    }
 }
 
 /// A file of names/, annotations/ or sets/, by its path relative to the project.
@@ -184,7 +198,26 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     files,
                     &mut out.changes,
                 ));
-                for change in &mut out.changes[start..] {
+                for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
+                    change.id = id;
+                    if change.kind == ChangeKind::Global {
+                        let doc = if change.state == ChangeState::Removed {
+                            b.as_ref()
+                        } else {
+                            a.as_ref()
+                        };
+                        if let Some(at) = doc
+                            .and_then(|doc| doc.get("globals"))
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .find(|global| str_of(global, "name") == Some(&change.subject))
+                            .and_then(|global| str_of(global, "at"))
+                            .and_then(address)
+                        {
+                            out.global_addresses.insert(id, at);
+                        }
+                    }
                     if !at_reference {
                         change.function = None;
                     }
@@ -201,7 +234,13 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
     }
     // Library by library, each file's entries in its order.
     out.changes.sort_by(|a, b| a.library.cmp(&b.library));
+    let global_addresses = std::mem::take(&mut out.global_addresses);
     for (id, c) in out.changes.iter_mut().enumerate() {
+        if c.kind == ChangeKind::Global {
+            if let Some(at) = global_addresses.get(&c.id) {
+                out.global_addresses.insert(id, *at);
+            }
+        }
         c.id = id;
     }
     out
@@ -653,6 +692,10 @@ fn annotations(
         let name = str_of(e, "name").unwrap_or("");
         Some((at.to_string(), format!("{name} at {at}")))
     };
+    let global_key = |e: &Value| {
+        let at = address(str_of(e, "at")?)?;
+        Some((format!("{at:#x}"), str_of(e, "name")?.to_string()))
+    };
     let at_function = |e: &Value| addresses.function(str_of(e, "address")?);
     let local_key = |e: &Value| {
         let f = str_of(e, "function")?;
@@ -689,7 +732,7 @@ fn annotations(
         List {
             key: "globals",
             kind: ChangeKind::Global,
-            keyed: &name_key,
+            keyed: &global_key,
             function: &none,
         },
         List {
@@ -757,6 +800,52 @@ fn set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn globals_keep_their_annotation_address_identity_across_a_rename() {
+        let root = std::env::temp_dir().join(format!("atlas-global-review-{}", std::process::id()));
+        let file = "annotations/ps4/11.00/libSynthetic.yaml";
+        let write = |side: &str, name: &str, at: &str| {
+            let path = root.join(side).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let doc = serde_json::json!({"schema": atlas_choices::annotations::SCHEMA,
+                "library": "libSynthetic", "globals": [{"name": name, "at": at, "type": "int32_t"}]});
+            std::fs::write(
+                path,
+                atlas_choices::annotations::write(doc.as_object().unwrap(), ""),
+            )
+            .unwrap();
+        };
+        write("before", "old_global", "0x0030");
+        write("renamed", "new_global", "0x30");
+        write("moved", "new_global", "0x40");
+        let files = [ChangedFile {
+            path: file.into(),
+            status: "M".into(),
+        }];
+        let renamed = changes(&root.join("before"), &root.join("renamed"), &files);
+        assert_eq!(renamed.changes.len(), 1);
+        let change = &renamed.changes[0];
+        assert_eq!(change.state, ChangeState::Changed);
+        assert_eq!(change.subject, "new_global");
+        assert_eq!(renamed.key(change).2, "0x30");
+        let mut other_image = change.clone();
+        other_image.file = "annotations/ps4/9.00/libSynthetic.yaml".into();
+        assert_ne!(renamed.key(change), renamed.key(&other_image));
+        assert!(change.fields.iter().any(|f| f.field == "name"
+            && f.before.as_deref() == Some("old_global")
+            && f.after.as_deref() == Some("new_global")));
+        // Control: a different address with the same name is a removed and an added global.
+        let moved = changes(&root.join("renamed"), &root.join("moved"), &files);
+        assert_eq!(moved.changes.len(), 2);
+        let keys: BTreeSet<_> = moved.changes.iter().map(|c| moved.key(c)).collect();
+        assert_eq!(keys.len(), 2);
+        assert_eq!(
+            keys.iter().map(|k| k.2.as_str()).collect::<Vec<_>>(),
+            ["0x30", "0x40"]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn annotation_reading_identities_use_the_exact_platform_firmware_library_and_address() {
@@ -1053,7 +1142,7 @@ mod tests {
             m.insert("image".into(), serde_json::json!({"sha256": image}));
             m.insert(
                 "globals".into(),
-                serde_json::json!([{"name": "g_state", "type": "int"}]),
+                serde_json::json!([{"name": "g_state", "at": "0x30", "type": "int"}]),
             );
             m
         };
@@ -1083,7 +1172,7 @@ mod tests {
         let mut renamed = a.clone();
         renamed.insert(
             "globals".into(),
-            serde_json::json!([{"name": "g_other", "type": "int"}]),
+            serde_json::json!([{"name": "g_other", "at": "0x30", "type": "int"}]),
         );
         let mut out = Vec::new();
         annotations(

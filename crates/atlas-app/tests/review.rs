@@ -951,11 +951,21 @@ fn model_batch_at(
     limit: usize,
     source: &Path,
 ) -> (atlas_app::model_batch::Batch, atlas_app::api::App) {
+    model_batch_on(name, limit, source, "main", None)
+}
+
+fn model_batch_on(
+    name: &str,
+    limit: usize,
+    source: &Path,
+    base: &str,
+    firmware: Option<&str>,
+) -> (atlas_app::model_batch::Batch, atlas_app::api::App) {
     let config = atlas_app::model_batch::Config {
         model: "Synthetic Model".into(),
         author_email: "model@example.invalid".into(),
         branch: format!("models/{name}"),
-        base: "main".into(),
+        base: base.into(),
         library: tiny::TINY.into(),
         functions_per_batch: std::num::NonZeroUsize::new(limit).expect("nonzero"),
     };
@@ -963,6 +973,7 @@ fn model_batch_at(
         .expect("a model worktree");
     let mut inputs = tiny::inputs(&support::settings());
     inputs.root = batch.worktree().to_path_buf();
+    inputs.firmware = firmware.map(str::to_string);
     let parent = source.parent().expect("review").to_path_buf();
     inputs.modules = parent.join("store");
     inputs.corpora = Some(parent.join("store"));
@@ -1069,6 +1080,11 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     assert_eq!(
         batch_git(&batch, &["log", "-1", "--format=%an <%ae>"]),
         "Synthetic Model <model@example.invalid>"
+    );
+    let message = batch_git(&batch, &["log", "-1", "--format=%B"]);
+    assert!(
+        message.contains("\nPlatform: ps4\nFirmware: 11.00"),
+        "{message}"
     );
     assert!(!batch.ended());
     assert!(prs.calls.is_empty());
@@ -2580,5 +2596,194 @@ fn a_ps5_only_project_reviews_its_functions_without_a_ps4_measurement() {
         .iter()
         .any(|l| l.here.as_ref().is_some_and(|s| s.contains("only_ps5_data"))));
     assert!(!root.join("measured/ps4").exists());
+    repo_git(&root, &["checkout", "--quiet", "main"]);
+}
+
+#[test]
+fn an_older_firmware_model_submission_reviews_its_own_c_and_returns_its_exact_image() {
+    let _l = lock();
+    let mut app = open();
+    let root = repo();
+    let mut measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    let mut bytes =
+        atlas_measure::module_cache::find(&root.join(tiny::STORE), None, &measured).unwrap();
+    // Distinct image bytes keep the two synthetic firmwares' annotations independent.
+    // ELF readers ignore this trailing test marker; both images still contain tiny's C.
+    bytes.extend_from_slice(b"synthetic older image");
+    measured["image"]["sha256"] = atlas_shared::sha256(&bytes).into();
+    measured["image"]["firmware"] = "9.00".into();
+    let image = atlas_measure::module_cache::firmware_dir(&root.join(tiny::STORE), "ps4", "9.00")
+        .join(
+            measured["image"]["source_path"]
+                .as_str()
+                .unwrap()
+                .trim_start_matches('/'),
+        );
+    std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+    std::fs::write(image, bytes).unwrap(); // This test's synthetic store, never the owner's.
+    repo_git(&root, &["checkout", "--quiet", "-b", "older-model-base"]);
+    atlas_format::layout::write(
+        &root.join("measured/ps4/firmware/9.00").join(tiny::TINY),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &atlas_format::layout::unmeasured,
+        None,
+    )
+    .unwrap();
+    repo_git(&root, &["add", "measured/ps4/firmware/9.00"]);
+    repo_git(
+        &root,
+        &[
+            "-c",
+            "user.name=Synthetic Reviewer",
+            "-c",
+            "user.email=reviewer@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Add a synthetic older image",
+        ],
+    );
+    let (mut batch, mut model) =
+        model_batch_on("older-model", 50, &root, "older-model-base", Some("9.00"));
+    let function = atlas_api::FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_MERGED),
+    };
+    let code = model.function_c(model.revision(), &function).unwrap();
+    let listing = model.listing(model.revision(), &function).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .unwrap();
+    let source = atlas_api::Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: listing.image.unwrap(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+            .iter()
+            .map(|t| t.text.as_str())
+            .collect(),
+    };
+    model
+        .command(atlas_api::Command {
+            against: model.revision(),
+            edit: atlas_api::Edit::FunctionName {
+                function: function.clone(),
+                name: tiny::TINY_MERGED.into(),
+            },
+        })
+        .unwrap();
+    model
+        .command(atlas_api::Command {
+            against: model.revision(),
+            edit: atlas_api::Edit::Doc {
+                function: function.clone(),
+                param: None,
+                text: "Description from the older image.".into(),
+                source: source.clone(),
+                also: vec![],
+            },
+        })
+        .unwrap();
+    model
+        .command(atlas_api::Command {
+            against: model.revision(),
+            edit: atlas_api::Edit::Returns {
+                function: function.clone(),
+                ty: "int32_t".into(),
+                source: source.clone(),
+                also: vec![],
+            },
+        })
+        .unwrap();
+    let storage = code
+        .lines
+        .iter()
+        .flat_map(|line| &line.tokens)
+        .find_map(|token| match &token.subject {
+            Some(atlas_api::Subject::Local { storage }) => Some(storage.clone()),
+            _ => None,
+        })
+        .expect("a synthetic local");
+    let local = atlas_api::LocalId {
+        function: function.clone(),
+        storage,
+    };
+    let form = model.customize_form(model.revision(), &local).unwrap();
+    model
+        .command(atlas_api::Command {
+            against: model.revision(),
+            edit: atlas_api::Edit::Local(atlas_api::CustomizeLocal {
+                local,
+                name: "older_review_counter".into(),
+                ty: form.ty,
+                array: form.array,
+                source,
+            }),
+        })
+        .unwrap();
+    let mut publisher = local_publisher(&batch);
+    batch
+        .accepted(
+            &mut model,
+            &function,
+            false,
+            &mut publisher,
+            &mut BatchPrs::default(),
+        )
+        .unwrap();
+    let message = batch_git(&batch, &["log", "-1", "--format=%B"]);
+    assert!(
+        message.contains("\nPlatform: ps4\nFirmware: 9.00"),
+        "{message}"
+    );
+    let pr = batch.worktree().display().to_string();
+    ran(&mut app, Job::Review { pr: pr.clone() }).unwrap();
+    let review = app.review(app.revision()).unwrap();
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    let submitted = &functions[0];
+    assert_eq!(submitted.id.firmware, "9.00");
+    assert_eq!(submitted.id.function, function);
+    assert!(review.changes.iter().any(|c| c.file.starts_with("names/")));
+    assert!(submitted.changes.iter().any(|id| review.changes[*id]
+        .file
+        .starts_with("annotations/ps4/9.00/")));
+    let detail = app
+        .review_function_detail(app.revision(), &submitted.id)
+        .unwrap();
+    assert!(
+        detail.c_rows.iter().any(|line| line
+            .there
+            .as_ref()
+            .is_some_and(|s| s.contains("older_review_counter"))),
+        "{detail:?}"
+    );
+    // Controls: the local name is absent before, and the reference image cannot borrow this review.
+    assert!(!detail.c_rows.iter().any(|line| line
+        .here
+        .as_ref()
+        .is_some_and(|s| s.contains("older_review_counter"))));
+    let mut wrong = submitted.id.clone();
+    wrong.firmware = "11.00".into();
+    assert!(app.review_function_detail(app.revision(), &wrong).is_err());
+    app.mark_review(atlas_api::MarkReview {
+        against: app.revision(),
+        pr: pr.clone(),
+        function: submitted.id.clone(),
+        head: submitted.head.clone(),
+        mark: atlas_api::ReviewMark::Returned {
+            comment: "Recheck the older local.".into(),
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        atlas_app::review::returned(&app).unwrap(),
+        vec![(pr, submitted.id.clone(), "Recheck the older local.".into())]
+    );
     repo_git(&root, &["checkout", "--quiet", "main"]);
 }

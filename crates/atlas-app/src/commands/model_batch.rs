@@ -346,13 +346,20 @@ impl Batch {
             );
         }
         self.verify()?;
+        let submitted = app
+            .submitted_function(function)
+            .map_err(|e| e.to_string())?;
         let job = Job::Commit {
             per_library: false,
             edited: vec![(
                 0,
                 format!(
-                    "data: {} {}\n\nModel: {}\n",
-                    function.library, function.function, self.config.model
+                    "data: {} {}\n\nModel: {}\nPlatform: {}\nFirmware: {}\n",
+                    function.library,
+                    function.function,
+                    self.config.model,
+                    submitted.platform,
+                    submitted.firmware
                 ),
             )],
         };

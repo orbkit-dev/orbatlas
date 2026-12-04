@@ -507,9 +507,12 @@ keeps one decision. A function is identified by its platform, firmware and `Func
 mark by the pull request and the last commit that changed that function. The existing entry
 reader reads each commit as well as the batch diff, so another function's commit in the same file
 does not reset an OK. Model batch commit subjects identify the submitted function, including its
-changes to globals and internal callees.
+changes to globals and internal callees; their `Platform` and `Firmware` fields record the
+submitted image. Review consumes that image instead of the reference identity of a names entry.
 That entry ownership carries into ordinary correction commits too: changing an owned global
 advances the submitting function's head even though the global has no direct function owner.
+A global keeps its annotation image/address identity through a rename; its displayed name is
+never its ownership key.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

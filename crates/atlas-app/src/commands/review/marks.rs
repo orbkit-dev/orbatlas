@@ -134,8 +134,7 @@ pub fn returned(project: &crate::api::App) -> Result<Vec<Returned>, String> {
             Err(why) => return Err(why),
         };
         let changes = super::entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-        let mut functions =
-            super::functions(&ask.place.root, &ask.cache, &sides, &changes.changes)?;
+        let mut functions = super::functions(&ask.place.root, &ask.cache, &sides, &changes)?;
         apply(&store, pr, &mut functions);
         for function in functions {
             if let ReviewMark::Returned { comment } = function.mark {

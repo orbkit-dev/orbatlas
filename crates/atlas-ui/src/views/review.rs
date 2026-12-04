@@ -239,6 +239,29 @@ impl ReviewView {
             });
         }
         crate::blocks::shell::column(ui, cols.material, |ui| {
+            if let Some(review) = &review {
+                let annotation_only = review.mine.is_none()
+                    && atlas
+                        .review_functions(atlas.revision())
+                        .ok()
+                        .and_then(|functions| {
+                            functions
+                                .iter()
+                                .find(|f| self.function.as_ref() == Some(&f.id))
+                                .or(functions.first())
+                                .map(|f| {
+                                    f.changes.iter().all(|id| {
+                                        review.changes.iter().any(|c| {
+                                            c.id == *id && c.file.starts_with("annotations/")
+                                        })
+                                    })
+                                })
+                        })
+                        .unwrap_or(false);
+                if !annotation_only {
+                    self.material_heading(ui, review);
+                }
+            }
             egui::ScrollArea::vertical()
                 .id_salt("review-material")
                 .auto_shrink([false, false])
@@ -836,6 +859,43 @@ impl ReviewView {
         }
     }
 
+    /// Keep the result switch above the scrolling choices and comment form. Its buttons
+    /// must stay visible and accessible even when a function has many sourced choices.
+    fn material_heading(&mut self, ui: &mut Ui, r: &Review) {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        let stops = !gone(r).1.is_empty();
+        let mut tab = self.tab;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.gap;
+            ui.label(
+                RichText::new(words::WHAT_IT_DOES)
+                    .font(t.bold_in(ui.ctx(), t.text.body))
+                    .color(c.bright),
+            );
+            ui.label(
+                RichText::new(words::result_sub(stops, changed(r)))
+                    .font(t.font(t.text.body))
+                    .color(c.muted),
+            );
+        });
+        if !stops {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (w, k) in [
+                    (words::TAB_HEADER, Tab::Header),
+                    (words::TAB_MANUAL, Tab::Manual),
+                    (words::TAB_C, Tab::C),
+                ] {
+                    if crate::blocks::shell::choice(ui, w, tab == k).clicked() {
+                        tab = k;
+                    }
+                }
+            });
+        }
+        self.tab = tab;
+    }
+
     /// The material: what the change open does to the result, or what the pull request adds and
     /// the files it stops being generated.
     fn material(&mut self, ui: &mut Ui, atlas: &dyn Atlas, review: Option<&Review>) {
@@ -851,35 +911,6 @@ impl ReviewView {
         };
         let (gone_files, refused) = gone(r);
         let stops = !refused.is_empty();
-        let mut tab = self.tab;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = t.space.gap;
-            ui.label(
-                RichText::new(words::WHAT_IT_DOES)
-                    .font(t.bold_in(ui.ctx(), t.text.body))
-                    .color(c.bright),
-            );
-            ui.label(
-                RichText::new(words::result_sub(stops, changed(r)))
-                    .font(t.font(t.text.body))
-                    .color(c.muted),
-            );
-            if !stops {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    for (w, k) in [
-                        (words::TAB_C, Tab::C),
-                        (words::TAB_MANUAL, Tab::Manual),
-                        (words::TAB_HEADER, Tab::Header),
-                    ] {
-                        if crate::blocks::shell::choice(ui, w, tab == k).clicked() {
-                            tab = k;
-                        }
-                    }
-                });
-            }
-        });
-        self.tab = tab;
         let open = self
             .open
             .and_then(|id| r.changes.iter().find(|c| c.id == id))

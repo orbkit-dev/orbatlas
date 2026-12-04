@@ -734,3 +734,69 @@ fn the_same_function_in_two_pull_requests_has_distinct_widget_ids() {
     control.run_steps(2);
     assert!(!support::clash::id_clashes(&control).is_empty());
 }
+
+#[test]
+fn the_review_result_switch_keeps_a_visible_button_named_c_above_the_choices() {
+    let mut recording = Fake::tiny().recording().clone();
+    let reviews = Fake::review().recording().clone();
+    recording.project = reviews.project;
+    recording.jobs = reviews.jobs;
+    recording.pull_requests = reviews.pull_requests;
+    let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+    app.show_tab(Tab::Review);
+    // The guide's normal window height, rather than the tall review test window.
+    let mut h = harness_sized(app, support::SIZE);
+    review(&mut h, "pr/name");
+    let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
+    for label in [words::TAB_HEADER, words::TAB_MANUAL, words::TAB_C] {
+        let buttons: Vec<_> = h.query_all_by_role_and_label(Role::Button, label).collect();
+        assert_eq!(buttons.len(), 1, "one accessible button named {label}");
+        assert!(
+            window.contains_rect(buttons[0].rect()),
+            "{label} is clipped"
+        );
+    }
+    let c_button = h.get_by_role_and_label(Role::Button, words::TAB_C).rect();
+    let comment = h
+        .get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+        .rect();
+    assert!(c_button.bottom() < comment.top());
+    fn painted_c(
+        shape: &egui::epaint::Shape,
+        clip: egui::Rect,
+        out: &mut Vec<(egui::Rect, egui::Rect)>,
+    ) {
+        match shape {
+            egui::epaint::Shape::Text(text) if text.galley.text() == words::TAB_C => {
+                out.push((text.galley.rect.translate(text.pos.to_vec2()), clip));
+            }
+            egui::epaint::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    painted_c(shape, clip, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut painted = vec![];
+    for shape in &h.output().shapes {
+        painted_c(&shape.shape, shape.clip_rect, &mut painted);
+    }
+    assert_eq!(
+        painted.len(),
+        1,
+        "the switch's C must not leak beside the comment"
+    );
+    let (label, clip) = painted[0];
+    let visible = |rect| clip.contains_rect(rect) && c_button.contains_rect(rect);
+    assert!(visible(label));
+    // Control: a C painted beside the comment is outside its button, even if on screen.
+    assert!(!visible(
+        label.translate(comment.left_top() - label.left_top())
+    ));
+    button(&mut h, words::TAB_C);
+    assert!(any_contains(&h, "The decompiled C of"));
+    // Control: the Header button selects a different result, removing the C result's label.
+    button(&mut h, words::TAB_HEADER);
+    assert!(!any_contains(&h, "The decompiled C of"));
+}

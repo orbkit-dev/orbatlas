@@ -439,6 +439,11 @@ pub(crate) fn run(
             }
         }
     }
+    let functions = if working.is_none() {
+        functions(&ask.place.root, &cache, &sides, &changed)?
+    } else {
+        Vec::new()
+    };
     let mut review = Review {
         pr,
         head: sides.head.clone(),
@@ -464,7 +469,6 @@ pub(crate) fn run(
     }
     line(review.verdict.words());
     let functions = if working.is_none() {
-        let functions = functions(&ask.place.root, &cache, &sides, &review.changes)?;
         marks::remember(
             &marks::path(&ask.cache, &ask.place.root),
             &review.pr,
@@ -810,19 +814,12 @@ fn functions(
     root: &Path,
     cache: &Path,
     sides: &git::Sides,
-    changes: &[ReviewChange],
+    changes: &entries::Changes,
 ) -> Result<Vec<atlas_api::ReviewFunction>, String> {
     use atlas_api::{ReviewFunction, ReviewFunctionId, ReviewMark};
     let mut functions: BTreeMap<ReviewFunctionId, ReviewFunction> = BTreeMap::new();
     let mut owners = BTreeMap::new();
     let mut model_ids = BTreeSet::new();
-    let key = |c: &ReviewChange| {
-        (
-            c.file.clone(),
-            c.kind.words().to_string(),
-            c.subject.clone(),
-        )
-    };
     for (commit, message, changed) in git::history(root, cache, sides)? {
         let model = model_function(&message, &changed, &sides.head_dir);
         if let Some(id) = &model {
@@ -845,7 +842,7 @@ fn functions(
             // internal callees may belong to the submitted caller rather than themselves.
             let id = model
                 .as_ref()
-                .or(owners.get(&key(change)))
+                .or(owners.get(&changed.key(change)))
                 .or(owner.as_ref())
                 .cloned();
             if let Some(id) = id {
@@ -860,13 +857,13 @@ fn functions(
                         mark: ReviewMark::Unread,
                         history: vec![],
                     });
-                owners.insert(key(change), id);
+                owners.insert(changed.key(change), id);
             }
         }
     }
-    for change in changes {
+    for change in &changes.changes {
         let owner = owner(change);
-        if let Some(id) = owners.get(&key(change)).or(owner.as_ref()) {
+        if let Some(id) = owners.get(&changes.key(change)).or(owner.as_ref()) {
             functions
                 .entry(id.clone())
                 .or_insert_with(|| ReviewFunction {
@@ -883,7 +880,7 @@ fn functions(
     }
     functions.retain(|id, f| !f.changes.is_empty() || model_ids.contains(id));
     for function in functions.values_mut() {
-        if let Some(change) = changes.iter().find(|c| {
+        if let Some(change) = changes.changes.iter().find(|c| {
             owner(c).as_ref() == Some(&function.id) && c.kind == atlas_api::ChangeKind::Function
         }) {
             function.name.clone_from(&change.subject);
@@ -926,14 +923,50 @@ fn model_function(
     if function.contains(char::is_whitespace) {
         return None;
     }
-    if let Some((platform, firmware, _)) = changed
-        .reading_functions
-        .iter()
-        .find(|(_, _, f)| f.library == library)
-    {
+    let field = |key: &str| message.lines().find_map(|line| line.strip_prefix(key));
+    let (platform, firmware) = (field("Platform: "), field("Firmware: "));
+    if platform.is_some() || firmware.is_some() {
         return Some(atlas_api::ReviewFunctionId {
-            platform: platform.clone(),
-            firmware: firmware.clone(),
+            platform: platform.filter(|p| !p.trim().is_empty())?.into(),
+            firmware: firmware.filter(|fw| !fw.trim().is_empty())?.into(),
+            function: atlas_api::FunctionId {
+                library: library.into(),
+                function: function.into(),
+            },
+        });
+    }
+    // Older batches did not record their image. An annotation path is exact; a names
+    // entry's reference-image identity cannot override it. Ambiguous images stay unowned.
+    let images: BTreeSet<_> = changed
+        .changes
+        .iter()
+        .filter_map(|change| {
+            let parts: Vec<_> = change.file.split('/').collect();
+            match parts.as_slice() {
+                ["annotations", platform, firmware, _] => {
+                    Some((platform.to_string(), firmware.to_string()))
+                }
+                _ => None,
+            }
+        })
+        .collect();
+    let images = if images.is_empty() {
+        changed
+            .reading_functions
+            .iter()
+            .filter(|(_, _, f)| f.library == library && f.function == function)
+            .map(|(p, fw, _)| (p.clone(), fw.clone()))
+            .collect()
+    } else {
+        images
+    };
+    if images.len() > 1 {
+        return None;
+    }
+    if let Some((platform, firmware)) = images.into_iter().next() {
+        return Some(atlas_api::ReviewFunctionId {
+            platform,
+            firmware,
             function: atlas_api::FunctionId {
                 library: library.into(),
                 function: function.into(),
@@ -974,18 +1007,71 @@ mod function_tests {
     use super::*;
 
     #[test]
+    fn model_function_uses_the_commits_image_instead_of_the_first_library_identity() {
+        let function = atlas_api::FunctionId {
+            library: "libSynthetic".into(),
+            function: "synthetic-nid".into(),
+        };
+        let mut changed = entries::Changes::default();
+        changed.reading_functions.extend([
+            ("ps4".into(), "11.00".into(), function.clone()),
+            ("ps4".into(), "9.00".into(), function.clone()),
+        ]);
+        let message = "data: libSynthetic synthetic-nid\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 9.00\n";
+        let exact = model_function(message, &changed, Path::new("unused")).unwrap();
+        assert_eq!(exact.firmware, "9.00");
+        assert_eq!(exact.function, function);
+        // Control: another submitted image is authoritative even with the same reading set.
+        assert_eq!(
+            model_function(
+                &message.replace("Firmware: 9.00", "Firmware: 11.00"),
+                &changed,
+                Path::new("unused")
+            )
+            .unwrap()
+            .firmware,
+            "11.00"
+        );
+        // Controls: ambiguous legacy identities, incomplete image metadata, and a person's
+        // commit cannot stand in for an explicitly submitted model/image/function tuple.
+        assert!(model_function(
+            "data: libSynthetic synthetic-nid\n\nModel: synthetic/model",
+            &changed,
+            Path::new("unused")
+        )
+        .is_none());
+        assert!(model_function(
+            &message.replace("Firmware: 9.00\n", ""),
+            &changed,
+            Path::new("unused")
+        )
+        .is_none());
+        assert!(model_function(
+            &message.replace("Model: synthetic/model\n", ""),
+            &changed,
+            Path::new("unused")
+        )
+        .is_none());
+    }
+
+    #[test]
     fn function_heads_follow_entry_commits_and_a_correction_resets_only_its_function() {
-        heads_follow_corrections(false);
+        heads_follow_corrections(false, false);
     }
 
     #[test]
     fn ordinary_global_corrections_reset_the_submitting_functions_approval() {
-        heads_follow_corrections(true);
+        heads_follow_corrections(true, false);
     }
 
-    fn heads_follow_corrections(global: bool) {
+    #[test]
+    fn renaming_a_global_preserves_ownership_for_later_type_corrections() {
+        heads_follow_corrections(true, true);
+    }
+
+    fn heads_follow_corrections(global: bool, rename: bool) {
         let dir = std::env::temp_dir().join(format!(
-            "atlas-function-heads-{global}-{}",
+            "atlas-function-heads-{global}-{rename}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1016,8 +1102,8 @@ mod function_tests {
         let write = |a: &str, b: &str| {
             if global {
                 let annotations = serde_json::json!({"schema": atlas_choices::annotations::SCHEMA,
-                    "library": "libSynthetic", "globals": [{"name": "synthetic_global", "address": "0x30",
-                    "type": if a == "corrected" { "int64_t" } else if a == "first" { "uint32_t" } else { "int32_t" }}]});
+                    "library": "libSynthetic", "globals": [{"name": if rename && ["renamed", "corrected"].contains(&a) { "renamed_global" } else { "synthetic_global" }, "at": "0x30",
+                    "type": if a == "corrected" { "int64_t" } else if ["first", "renamed"].contains(&a) { "uint32_t" } else { "int32_t" }}]});
                 let file = root.join("annotations/ps4/11.00/libSynthetic.yaml");
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
                 std::fs::write(
@@ -1026,7 +1112,7 @@ mod function_tests {
                 )
                 .unwrap();
             }
-            let a = if global && a == "corrected" {
+            let a = if global && ["renamed", "corrected"].contains(&a) {
                 "first"
             } else {
                 a
@@ -1069,15 +1155,21 @@ mod function_tests {
         } else {
             run(&["commit", "--quiet", "-m", "alpha choice"]);
         }
-        let first = run(&["rev-parse", "HEAD"]);
+        let mut first = run(&["rev-parse", "HEAD"]);
         write("first", "second");
         run(&["add", "."]);
         run(&["commit", "--quiet", "-m", "beta choice"]);
         let second = run(&["rev-parse", "HEAD"]);
+        if rename {
+            write("renamed", "second");
+            run(&["add", "."]);
+            run(&["commit", "--quiet", "-m", "Rename the submitted global"]);
+            first = run(&["rev-parse", "HEAD"]);
+        }
         run(&["checkout", "--quiet", "base"]);
         let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-        let before = functions(&root, &cache, &sides, &changes.changes).unwrap();
+        let before = functions(&root, &cache, &sides, &changes).unwrap();
         assert_eq!(before.len(), 2);
         let alpha = before
             .iter()
@@ -1088,6 +1180,12 @@ mod function_tests {
             .find(|f| f.id.function.function == atlas_shared::nid("beta"))
             .unwrap();
         assert_eq!(alpha.head, first);
+        if global {
+            assert!(alpha
+                .changes
+                .iter()
+                .any(|id| changes.changes[*id].kind == atlas_api::ChangeKind::Global));
+        }
         assert_eq!(beta.head, second);
         let path = marks::path(&cache, &root);
         for f in &before {
@@ -1115,7 +1213,7 @@ mod function_tests {
         let after = marks::get(
             &path,
             "batch",
-            functions(&root, &cache, &sides, &changes.changes).unwrap(),
+            functions(&root, &cache, &sides, &changes).unwrap(),
         )
         .unwrap();
         let alpha = after
@@ -1128,6 +1226,16 @@ mod function_tests {
             .unwrap();
         assert_eq!(alpha.head, correction);
         assert_eq!(alpha.mark, atlas_api::ReviewMark::Unread);
+        if global {
+            assert_eq!(
+                alpha
+                    .changes
+                    .iter()
+                    .filter(|id| changes.changes[**id].kind == atlas_api::ChangeKind::Global)
+                    .count(),
+                1
+            );
+        }
         assert_eq!(alpha.history[0].head, first);
         // Control: sharing the very same names file does not reset beta's approval.
         assert_eq!(beta.head, second);

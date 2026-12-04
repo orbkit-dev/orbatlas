@@ -951,6 +951,21 @@ impl App {
         self.held.borrow().inputs.root.clone()
     }
 
+    /// The exact image being described, rather than the newest image used by names/.
+    pub(crate) fn submitted_function(
+        &self,
+        function: &FunctionId,
+    ) -> Result<atlas_api::ReviewFunctionId, Refusal> {
+        self.on(&function.library, |wb| {
+            let selection = wb.session.selection();
+            Ok(atlas_api::ReviewFunctionId {
+                platform: selection.platform.clone(),
+                firmware: selection.firmware.clone(),
+                function: function.clone(),
+            })
+        })
+    }
+
     /// Every function of `lib`, by its NID, and its name where names/ gives one: the list's rows,
     /// read without its marks (ATL-38), which an edit makes again.
     fn rows(&self, lib: &str) -> Vec<(FunctionId, String)> {
