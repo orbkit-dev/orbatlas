@@ -15,6 +15,8 @@ mod checks;
 pub(crate) mod commit;
 mod entries;
 pub(crate) mod marks;
+#[cfg(test)]
+mod ownership_tests;
 pub(crate) mod pulls;
 pub use marks::{returned, Returned};
 pub(crate) mod git;

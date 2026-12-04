@@ -510,9 +510,13 @@ does not reset an OK. Model batch commit subjects identify the submitted functio
 changes to globals and internal callees; their `Platform` and `Firmware` fields record the
 submitted image. Review consumes that image instead of the reference identity of a names entry.
 That entry ownership carries into ordinary correction commits too: changing an owned global
-advances the submitting function's head even though the global has no direct function owner.
-A global keeps its annotation image/address identity through a rename; its displayed name is
-never its ownership key.
+or internal callee advances the submitting function's head. Ownership retains the format key
+used to compare each entry, separately from its displayed subject: annotations use the image
+and address, locals their function and storage (including stack ranges), reading-open reasons
+their function and item, names labels their address, and objects their NID and library.
+Renaming any of these preserves the submitting function's ownership. Structures are types at
+no address and the current format identifies them only by name; their field edits retain the
+type's ownership, but renaming the type requires a format decision about persistent identity.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

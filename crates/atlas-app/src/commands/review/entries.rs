@@ -17,8 +17,8 @@ use serde_json::{Map, Value};
 #[derive(Debug, Default)]
 pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
-    /// A global's annotation address, indexed by its change id.
-    global_addresses: BTreeMap<usize, u64>,
+    /// The format identity used to compare each entry, indexed by its change id.
+    entry_keys: BTreeMap<usize, String>,
     /// Reading identities, independent of the reference-image jump-to-C identities: each
     /// function with its annotation's platform and firmware (or its names' measured image).
     pub reading_functions: BTreeSet<ReadingIdentity>,
@@ -29,13 +29,14 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
-    /// Review ownership uses the annotation's image/address identity, never a global's name.
+    /// Keep ownership on the same identity used to compare entries, never their displayed
+    /// subjects. File and set changes are identified by their path.
     pub(super) fn key(&self, change: &ReviewChange) -> (String, String, String) {
         let identity = self
-            .global_addresses
+            .entry_keys
             .get(&change.id)
-            .filter(|_| change.kind == ChangeKind::Global)
-            .map_or_else(|| change.subject.clone(), |at| format!("{at:#x}"));
+            .cloned()
+            .unwrap_or_else(|| change.file.clone());
         (change.file.clone(), change.kind.words().into(), identity)
     }
 }
@@ -170,6 +171,7 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     &addresses,
                     files,
                     &mut out.changes,
+                    &mut out.entry_keys,
                 ));
             }
             Of::Annotations {
@@ -197,7 +199,7 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     &addresses,
                     files,
                     &mut out.changes,
-                    &mut out.global_addresses,
+                    &mut out.entry_keys,
                 ));
                 for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
                     change.id = id;
@@ -217,12 +219,10 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
     }
     // Library by library, each file's entries in its order.
     out.changes.sort_by(|a, b| a.library.cmp(&b.library));
-    let global_addresses = std::mem::take(&mut out.global_addresses);
+    let entry_keys = std::mem::take(&mut out.entry_keys);
     for (id, c) in out.changes.iter_mut().enumerate() {
-        if c.kind == ChangeKind::Global {
-            if let Some(at) = global_addresses.get(&c.id) {
-                out.global_addresses.insert(id, *at);
-            }
+        if let Some(key) = entry_keys.get(&c.id) {
+            out.entry_keys.insert(id, key.clone());
         }
         c.id = id;
     }
@@ -432,7 +432,7 @@ fn compare(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
-    global_addresses: &mut BTreeMap<usize, u64>,
+    entry_keys: &mut BTreeMap<usize, String>,
 ) -> BTreeSet<ReadingIdentity> {
     let mut readings = BTreeSet::new();
     let (file, before, after) = sides;
@@ -452,7 +452,7 @@ fn compare(
         .collect();
     if before.is_some() != after.is_some() || !fields.is_empty() {
         out.push(ReviewChange {
-            id: 0,
+            id: out.len(),
             library: library.to_string(),
             file: file.to_string(),
             kind: ChangeKind::File,
@@ -489,15 +489,7 @@ fn compare(
                     readings.insert(identity);
                 }
                 change.id = out.len();
-                if l.kind == ChangeKind::Global {
-                    if let Some(at) = now
-                        .or(was)
-                        .and_then(|e| str_of(e.entry, "at"))
-                        .and_then(address)
-                    {
-                        global_addresses.insert(change.id, at);
-                    }
-                }
+                entry_keys.insert(change.id, k.clone());
                 out.push(change);
             }
         }
@@ -582,6 +574,7 @@ fn names(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
+    entry_keys: &mut BTreeMap<usize, String>,
 ) -> BTreeSet<ReadingIdentity> {
     let function_key = |e: &Value| {
         let name = str_of(e, "function")?;
@@ -605,9 +598,9 @@ fn names(
     let by =
         |k: &'static str| move |e: &Value| str_of(e, k).map(|s| (s.to_string(), s.to_string()));
     let label_key = |e: &Value| {
-        let at = str_of(e, "address")?;
+        let at = address(str_of(e, "address")?)?;
         let name = str_of(e, "name").unwrap_or("");
-        Some((at.to_string(), format!("{name} at {at}")))
+        Some((format!("{at:#x}"), format!("{name} at {at:#x}")))
     };
     let label_function = |e: &Value| {
         ids?;
@@ -669,7 +662,7 @@ fn names(
             function: &none,
         },
     ];
-    compare(library, &lists, addresses, sides, out, &mut BTreeMap::new())
+    compare(library, &lists, addresses, sides, out, entry_keys)
 }
 
 /// annotations/<platform>/<firmware>/<library>.yaml compared: its structures, globals, functions
@@ -679,13 +672,13 @@ fn annotations(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
-    global_addresses: &mut BTreeMap<usize, u64>,
+    entry_keys: &mut BTreeMap<usize, String>,
 ) -> BTreeSet<ReadingIdentity> {
     let name_key = |e: &Value| str_of(e, "name").map(|s| (s.to_string(), s.to_string()));
     let function_key = |e: &Value| {
-        let at = str_of(e, "address")?;
+        let at = address(str_of(e, "address")?)?;
         let name = str_of(e, "name").unwrap_or("");
-        Some((at.to_string(), format!("{name} at {at}")))
+        Some((format!("{at:#x}"), format!("{name} at {at:#x}")))
     };
     let global_key = |e: &Value| {
         let at = address(str_of(e, "at")?)?;
@@ -699,17 +692,20 @@ fn annotations(
             .filter_map(|k| e.get(*k).map(|v| format!("{k} {}", words(v))))
             .collect();
         let name = str_of(e, "name").unwrap_or("");
+        let at = address(f)?;
+        let place = atlas_choices::annotations::Storage::of(e.as_object()?).ok()?;
+        let range = atlas_choices::annotations::Local::range_of(e.as_object()?);
         Some((
-            format!("{f} {}", storage.join(" ")),
+            format!("{at:#x} {place} {range:?}"),
             format!("{name} in {f} ({})", storage.join(", ")),
         ))
     };
     let local_function = |e: &Value| addresses.function(str_of(e, "function")?);
     let none = |_: &Value| None;
     let reading_key = |e: &Value| {
-        let f = str_of(e, "function")?;
+        let f = address(str_of(e, "function")?)?;
         let item = str_of(e, "item")?;
-        Some((format!("{f} {item}"), format!("{item} in {f}")))
+        Some((format!("{f:#x} {item}"), format!("{item} in {f:#x}")))
     };
     let lists = [
         List {
@@ -743,7 +739,7 @@ fn annotations(
             function: &local_function,
         },
     ];
-    compare(library, &lists, addresses, sides, out, global_addresses)
+    compare(library, &lists, addresses, sides, out, entry_keys)
 }
 
 /// sets/<name>.list compared: each entry added or removed, with its source.
@@ -776,7 +772,7 @@ fn set(
         })
         .collect();
     out.push(ReviewChange {
-        id: 0,
+        id: out.len(),
         library: format!("sets/{name}"),
         file: file.to_string(),
         kind: ChangeKind::Set,
@@ -933,6 +929,7 @@ mod tests {
             &addresses,
             (file, Some(&before), Some(&after)),
             &mut changes,
+            &mut BTreeMap::new(),
         );
         assert_eq!(
             readings,
@@ -966,7 +963,8 @@ mod tests {
             None,
             &addresses,
             (file, Some(&after), Some(&after)),
-            &mut Vec::new()
+            &mut Vec::new(),
+            &mut BTreeMap::new()
         )
         .is_empty());
         assert!(names(
@@ -974,7 +972,8 @@ mod tests {
             None,
             &Addresses::default(),
             (file, Some(&before), Some(&after)),
-            &mut Vec::new()
+            &mut Vec::new(),
+            &mut BTreeMap::new()
         )
         .is_empty());
     }
@@ -1117,6 +1116,7 @@ mod tests {
             &Addresses::default(),
             ("names/libX.yaml", Some(&a), Some(&b)),
             &mut out,
+            &mut BTreeMap::new(),
         );
         assert_eq!(out.len(), 1, "{out:?}");
         let c = &out[0];
@@ -1144,6 +1144,7 @@ mod tests {
             &Addresses::default(),
             ("names/libX.yaml", Some(&a), Some(&a)),
             &mut same,
+            &mut BTreeMap::new(),
         );
         assert!(same.is_empty(), "{same:?}");
     }

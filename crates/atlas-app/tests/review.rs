@@ -2787,3 +2787,121 @@ fn an_older_firmware_model_submission_reviews_its_own_c_and_returns_its_exact_im
     );
     repo_git(&root, &["checkout", "--quiet", "main"]);
 }
+
+#[test]
+fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_in_history() {
+    use atlas_api::{FunctionId, MarkReview, ReviewMark};
+    let _l = lock();
+    let (batch, model) = model_batch("review-owned-callee", 50);
+    let caller = FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_ERRNO),
+    };
+    // This address belongs to tiny.c's synthetic errno callee, not a console image.
+    let at = tiny::TINY_COPY_ERRNO_CALLEE.0;
+    let callee = FunctionId {
+        library: tiny::TINY.into(),
+        function: format!("fn_{at:x}"),
+    };
+    let listing = model.listing(model.revision(), &callee).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .unwrap();
+    let source = serde_json::json!({"for": ["name"], "kind": "model-reading",
+        "model": "synthetic/model", "image": listing.image.unwrap(),
+        "at": format!("{:#x}", line.address.unwrap()),
+        "insn": line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+            .iter().map(|t| t.text.as_str()).collect::<String>()});
+    let file = format!("annotations/ps4/11.00/{}.yaml", tiny::TINY);
+    let path = batch.worktree().join(&file);
+    let mut annotations =
+        atlas_choices::annotations::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let functions = annotations
+        .entry("functions")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .unwrap();
+    functions.retain(|f| {
+        f["address"]
+            .as_str()
+            .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+            != Some(at)
+    });
+    functions.push(serde_json::json!({"address": format!("{at:#x}"),
+        "name": "review_errno_callee", "sources": [source]}));
+    let write = |doc: &serde_json::Map<String, serde_json::Value>| {
+        std::fs::write(&path, atlas_choices::annotations::write(doc, "")).unwrap();
+    };
+    let commit = |message: &str| {
+        batch_git(&batch, &["add", &file]);
+        batch_git(
+            &batch,
+            &[
+                "-c",
+                "user.name=Synthetic Reviewer",
+                "-c",
+                "user.email=reviewer@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                message,
+            ],
+        );
+        batch_git(&batch, &["rev-parse", "HEAD"])
+    };
+    write(&annotations);
+    let first = commit(&format!(
+        "data: {} {}\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 11.00",
+        tiny::TINY,
+        caller.function
+    ));
+    let pr = batch.worktree().display().to_string();
+    let (_, mut reviewer) = reviewed(&pr);
+    let functions = reviewer.review_functions(reviewer.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0].id.function, caller);
+    assert_eq!(functions[0].head, first);
+    let returned = ReviewMark::Returned {
+        comment: "Recheck the callee name.".into(),
+    };
+    reviewer
+        .mark_review(MarkReview {
+            against: reviewer.revision(),
+            pr: pr.clone(),
+            function: functions[0].id.clone(),
+            head: first.clone(),
+            mark: returned.clone(),
+        })
+        .unwrap();
+    // Control: an unchanged submission really is returned with its comment on the queue path.
+    assert_eq!(
+        atlas_app::review::returned(&reviewer).unwrap(),
+        vec![(
+            pr.clone(),
+            functions[0].id.clone(),
+            "Recheck the callee name.".into()
+        )]
+    );
+    let function = annotations["functions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["name"] == "review_errno_callee")
+        .unwrap();
+    function["name"] = "corrected_errno_callee".into();
+    write(&annotations);
+    let corrected = commit("Rename the submitted internal callee");
+    assert!(atlas_app::review::returned(&reviewer).unwrap().is_empty());
+    let (_, reviewer) = reviewed(&pr);
+    let functions = reviewer.review_functions(reviewer.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0].id.function, caller);
+    assert_eq!(functions[0].head, corrected);
+    assert_eq!(functions[0].mark, ReviewMark::Unread);
+    assert_eq!(functions[0].history[0].head, first);
+    assert_eq!(functions[0].history[0].mark, returned);
+}
