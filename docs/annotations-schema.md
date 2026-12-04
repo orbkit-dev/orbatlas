@@ -177,3 +177,30 @@ as names/: `model`, `image`, `at` and `insn` are required nonempty strings, and 
 hexadecimal address. Internal functions, locals, globals and structures keep that source when
 read and written. Missing address or instruction is `bad-source`, as for names/. These remain
 GUI-only reading aids. The app's source gate checks the same fields before an edit is applied.
+
+## Explicitly open reading items (ATL-107.2)
+
+The additive `reading_open` section of `orbatlas-annotations/1` keeps reasons beside the
+function's annotations, including exported functions (which cannot be named under `functions`).
+Each entry follows [the schema](../schemas/reading-open.schema.json):
+
+```yaml
+reading_open:
+- {"function":"0x100","item":"local:stack:-0x28","reason":"Needs a caller that shows the meaning","sources":[{"for":["reason"],"kind":"reading","image":"synthetic.sprx","at":"0x100"}]}
+```
+
+`function` is the function's entry address in this exact image. `item` is the key returned by
+`Atlas::reading`: `local:stack:<offset>`, `local:register:<register>:<definition address>`,
+`variable:<decompiler spelling>` for a variable without storage, `function:<address>` for an
+internal function, or `global:<address>`. Repeated uses are one item. Reasons must be nonempty
+single lines, sourced through the usual source gate; a model retains its model-reading source.
+There is at most one reason per (function, item). `ReadingOpen` with no reason removes it.
+Stale reasons remain in the file but apply only to matching items; they settle nothing.
+
+The reader, writer and checker in atlas-choices preserve and validate the section. The session
+saves, undoes and reviews it like every annotation. Review shows the reason as an open reading
+item. Nothing here changes export progress, ready, or generated headers and manuals.
+
+A named stack range appends `:from:<address>:to:<address>` to its storage key. A register
+value named by the display alone still uses the annotation's register and definition address,
+so a decompiler temporary is settled when the chosen name is applied to its C tokens.

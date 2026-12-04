@@ -42,7 +42,7 @@ pub const DOC_KINDS: &[&str] = &[
 /// The parts of an entry that are a person's prose, each backed by a source of [`DOC_KINDS`]: the
 /// `doc` (ps4-abi decision-24), the manual page's `returns_doc` and `errors` (ps4-abi decision-33), and a person's
 /// match of a FreeBSD page, `freebsd_page` (ps4-abi decision-40).
-pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
+pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page", "reason"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
     "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain",
     "note", "platform", "firmware", "value", "enum", "flow", "model", "insn",
@@ -228,6 +228,7 @@ pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'s
         .into_iter()
         .filter_map(|(p, needed)| needed.then_some(p))
         .collect(),
+        "reading-open" => vec!["reason"],
         "structure" => vec!["structure"],
         "arity" => vec!["arity"],
         // decision-25: an error's name, by Sony's image.

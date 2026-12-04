@@ -28,9 +28,16 @@ const TOP_KEYS: &[&str] = &[
     "locals",
     "globals",
     "structures",
+    "reading_open",
 ];
 const IMAGE_KEYS: &[&str] = &["path", "sha256"];
-const SECTIONS: &[&str] = &["functions", "locals", "globals", "structures"];
+const SECTIONS: &[&str] = &[
+    "functions",
+    "locals",
+    "globals",
+    "structures",
+    "reading_open",
+];
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
 const STRUCTURE_KEYS: &[&str] = &["kind", "name", "size", "fields", "sources", "note"];
 const FUNCTION_KEYS: &[&str] = &[
@@ -837,6 +844,11 @@ fn order(section: &str, v: &Value) -> (u64, Option<Storage>, String) {
     let at = |k: &str| v[k].as_str().and_then(parse_address).unwrap_or(u64::MAX);
     match section {
         "functions" => (at("address"), None, String::new()),
+        "reading_open" => (
+            at("function"),
+            None,
+            v["item"].as_str().unwrap_or("").to_string(),
+        ),
         "structures" => (0, None, v["name"].as_str().unwrap_or("").to_string()),
         // ATL-45: a slot's ranges in the order of their first instruction.
         "locals" => (
@@ -1064,6 +1076,7 @@ pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
         .flatten()
         .filter_map(|(nid, r)| Some((parse_address(r["address"].as_str()?)?, nid.as_str())))
         .collect();
+    check_reading_open(&mut f, doc);
     check_functions(&mut f, doc, &exports);
     check_structures(&mut f, doc);
     check_locals(&mut f, doc);
@@ -2029,5 +2042,47 @@ pub fn check_global_against(
     Report {
         faults: f.0,
         pending: f.1,
+    }
+}
+
+/// The additive reading_open section of orbatlas-annotations/1 (schemas/reading-open.schema.json).
+fn check_reading_open(f: &mut Faults, doc: &Map<String, Value>) {
+    let mut seen = BTreeSet::new();
+    for (i, entry) in items(doc, "reading_open").iter().enumerate() {
+        let at = format!("reading_open[{i}]");
+        let Some(e) = entry.as_object() else {
+            f.add(&at, "bad-entry", "a reading reason is an object");
+            continue;
+        };
+        f.unknown_keys(
+            &at,
+            e,
+            &["function", "item", "reason", "sources"],
+            "a reading reason",
+        );
+        let function = f.address(&at, e, "function");
+        let item = e
+            .get("item")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty());
+        if item.is_none() {
+            f.add(&at, "bad-entry", "a reading reason names its item");
+        }
+        if e.get("reason")
+            .and_then(Value::as_str)
+            .is_none_or(|s| s.trim().is_empty() || s.contains(['\n', '\r']))
+        {
+            f.add(
+                &at,
+                "bad-entry",
+                "a reading reason is a nonempty line of text",
+            );
+        }
+        if let (Some(a), Some(k)) = (function, item) {
+            if !seen.insert((a, k)) {
+                f.add(&at, "duplicate", "a reading item has two reasons");
+            }
+        }
+        f.sources(&at, "reading-open", e);
     }
 }

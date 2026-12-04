@@ -1201,3 +1201,39 @@ fn model_readings_in_annotations_round_trip_and_require_address_and_instruction(
         }
     }
 }
+
+#[test]
+fn reading_reasons_round_trip_and_require_an_identity_reason_and_source() {
+    let mut d = good();
+    d.insert("reading_open".into(), serde_json::json!([{
+        "function": "0x10", "item": "variable:param_2", "reason": "Needs a caller",
+        "sources": [{"for": ["reason"], "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx", "at": "0x10", "insn": "ret"}]
+    }]));
+    assert!(check(&d, None).faults.is_empty(), "{:?}", check(&d, None));
+    let text = write(&d, "");
+    let back = read(&text).unwrap();
+    assert_eq!(back["reading_open"], d["reading_open"]);
+    assert_eq!(write(&back, ""), text);
+    for key in ["function", "item", "reason", "sources"] {
+        let mut bad = d.clone();
+        bad["reading_open"][0].as_object_mut().unwrap().remove(key);
+        assert!(!check(&bad, None).faults.is_empty(), "missing {key}");
+    }
+    for reason in ["", "  ", "two\nlines"] {
+        let mut bad = d.clone();
+        bad["reading_open"][0]["reason"] = reason.into();
+        assert!(!check(&bad, None).faults.is_empty(), "bad {reason:?}");
+    }
+    let mut duplicate = d.clone();
+    let e = duplicate["reading_open"][0].clone();
+    duplicate
+        .get_mut("reading_open")
+        .unwrap()
+        .as_array_mut()
+        .unwrap()
+        .push(e);
+    assert!(check(&duplicate, None)
+        .faults
+        .iter()
+        .any(|f| f.code == "duplicate"));
+}
