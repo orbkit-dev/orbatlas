@@ -302,7 +302,11 @@ pub(crate) fn faults_at(
     Vec<atlas_choices::names::Fault>,
 ) {
     use atlas_choices::names::Fault;
-    let (mut faults, mut pending) = (Vec::new(), Vec::new());
+    let platform = measurements
+        .first()
+        .and_then(|m| m["image"]["platform"].as_str())
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+    let (mut faults, mut pending) = corpus_faults(doc, store, platform);
     let mut images = std::collections::BTreeMap::new();
     let annotations = doc
         .get("schema")
@@ -430,4 +434,65 @@ pub(crate) fn faults_at(
         }
     }
     (faults, pending)
+}
+
+/// ATL-84: every source of `doc` read in a caller corpus held to the store at `store`
+/// ([`crate::corpus_source`]): what it refuses (`unknown-corpus`, `image-not-in-corpus`,
+/// `address-not-in-code`), and what is not verified (`corpus-source-not-verified`), every one of
+/// them where no store is read: never passed unsaid, never refused for want of a store.
+pub fn corpus_faults(
+    doc: &serde_json::Map<String, Value>,
+    store: Option<&std::path::Path>,
+    platform: &str,
+) -> (
+    Vec<atlas_choices::names::Fault>,
+    Vec<atlas_choices::names::Fault>,
+) {
+    use crate::corpus_source::{Corpora, Verdict};
+    use atlas_choices::names::{self, Fault};
+    let cited = crate::reading::cited(doc);
+    let (mut faults, mut unverified) = (Vec::new(), Vec::new());
+    let mut corpora = store.map(|s| Corpora::of(s, platform));
+    for c in cited {
+        let Some(corpus) = c.source["corpus"].as_str() else {
+            continue;
+        };
+        let kind = c.source["kind"].as_str().unwrap_or("");
+        if !names::CORPUS_KINDS.contains(&kind) {
+            continue;
+        }
+        let image = c.source["image"].as_str().unwrap_or("");
+        let address = c.source["at"].as_str().and_then(crate::reading::at);
+        let place = format!(
+            "{} {} {}",
+            corpus,
+            image,
+            address.map_or_else(|| "?".to_string(), |a| format!("{a:#x}"))
+        );
+        let verdict = match corpora.as_mut() {
+            Some(read) if kind == "reading" => read.reading_about(corpus, image, c.source, c.about),
+            Some(read) => read.verify(corpus, image, address),
+            None => Verdict::Unverified(
+                "no store is read (--store, ORBATLAS_STORE or the configuration's store), and a \
+                 source in a caller corpus is held to the store's corpora"
+                    .into(),
+            ),
+        };
+        match verdict {
+            Verdict::Holds => {}
+            Verdict::Refused { code, why, .. } => faults.push(Fault {
+                arguments: None,
+                at: c.place,
+                code,
+                message: why,
+            }),
+            Verdict::Unverified(why) => unverified.push(Fault {
+                arguments: None,
+                at: c.place,
+                code: names::CORPUS_NOT_VERIFIED,
+                message: format!("{place}: not verified: {why}"),
+            }),
+        }
+    }
+    (faults, unverified)
 }

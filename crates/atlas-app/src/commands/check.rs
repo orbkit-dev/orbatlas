@@ -94,9 +94,6 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         }
         let mut faults = faults(&inputs, report.faults.clone(), settings)?;
         let platform = platform_of(inputs.measured.as_ref());
-        let (held, unverified) = corpus_faults(&inputs.names, store_of(c), &platform);
-        unverified_said(&inputs.names_path, &unverified, io);
-        faults.extend(held);
         let measurements: Vec<_> = inputs
             .measured
             .iter()
@@ -318,9 +315,6 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
         }
     };
     let mut report = atlas_choices::annotations::check(&doc, Some(&measured));
-    let (held, unverified) = corpus_faults(&doc, store_of(c), &platform_of(Some(&measured)));
-    report.faults.extend(held);
-    unverified_said(path, &unverified, io);
     let (held, unverified) = crate::reading::faults_at(
         &doc,
         &[&measured],
@@ -482,61 +476,8 @@ fn platform_of(measured: Option<&Value>) -> String {
         .to_string()
 }
 
-/// ATL-84: every source of `doc` read in a caller corpus held to the store at `store`
-/// ([`crate::corpus_source`]): what it refuses (`unknown-corpus`, `image-not-in-corpus`,
-/// `address-not-in-code`), and what is not verified (`corpus-source-not-verified`), every one of
-/// them where no store is read: never passed unsaid, never refused for want of a store.
-pub fn corpus_faults(
-    doc: &Map<String, Value>,
-    store: Option<&Path>,
-    platform: &str,
-) -> (Vec<Fault>, Vec<Fault>) {
-    use crate::corpus_source::{Corpora, Verdict};
-    let cited = crate::reading::cited(doc);
-    let (mut faults, mut unverified) = (Vec::new(), Vec::new());
-    let mut corpora = store.map(|s| Corpora::of(s, platform));
-    for c in cited {
-        let Some(corpus) = c.source["corpus"].as_str() else {
-            continue;
-        };
-        let kind = c.source["kind"].as_str().unwrap_or("");
-        if !names::CORPUS_KINDS.contains(&kind) {
-            continue;
-        }
-        let image = c.source["image"].as_str().unwrap_or("");
-        let address = c.source["at"].as_str().and_then(crate::reading::at);
-        let place = format!("{} {} {}", corpus, image, address_words(address));
-        let verdict = match corpora.as_mut() {
-            Some(read) if kind == "reading" => read.reading_about(corpus, image, c.source, c.about),
-            Some(read) => read.verify(corpus, image, address),
-            None => Verdict::Unverified(
-                "no store is read (--store, ORBATLAS_STORE or the configuration's store), and a \
-                 source in a caller corpus is held to the store's corpora"
-                    .into(),
-            ),
-        };
-        match verdict {
-            Verdict::Holds => {}
-            Verdict::Refused { code, why, .. } => faults.push(Fault {
-                arguments: None,
-                at: c.place,
-                code,
-                message: why,
-            }),
-            Verdict::Unverified(why) => unverified.push(Fault {
-                arguments: None,
-                at: c.place,
-                code: names::CORPUS_NOT_VERIFIED,
-                message: format!("{place}: not verified: {why}"),
-            }),
-        }
-    }
-    (faults, unverified)
-}
-
-fn address_words(at: Option<u64>) -> String {
-    at.map_or_else(|| "?".to_string(), |a| format!("{a:#x}"))
-}
+// Preserve the CLI helper for callers; every gate runs the shared evidence path.
+pub use crate::reading::corpus_faults;
 
 /// What is not verified, said pending, as what an older version differs in is: exit 0.
 fn unverified_said(path: &str, unverified: &[Fault], io: &mut Io<'_>) {

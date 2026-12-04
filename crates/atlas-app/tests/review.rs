@@ -1536,7 +1536,7 @@ fn failed_publication_retries_completed_batches_and_corrections_without_duplicat
     assert_eq!(publisher.calls, 4);
 }
 
-fn review_sources(annotations: bool) {
+fn review_sources(annotations: bool, corpus: bool) {
     use serde_json::json;
     let _l = lock();
     let function = atlas_api::FunctionId {
@@ -1557,11 +1557,16 @@ fn review_sources(annotations: bool) {
         json!({"kind": "model-reading", "model": "example/model", "image": listing.image.unwrap(),
             "at": format!("{:#x}", line.address.unwrap()), "insn": insn})
     };
-    for broken in [
-        "address-not-instruction",
-        "reading-outside-function",
-        "reading-instruction-mismatch",
-    ] {
+    let broken_sources = if corpus {
+        vec!["address-not-instruction"]
+    } else {
+        vec![
+            "address-not-instruction",
+            "reading-outside-function",
+            "reading-instruction-mismatch",
+        ]
+    };
+    for broken in broken_sources {
         for accepted in [false, true] {
             let mut app = open();
             let mut source = source_at(&app, &function);
@@ -1593,6 +1598,22 @@ fn review_sources(annotations: bool) {
                 &repo().join(format!("measured/ps4/{}", tiny::TINY)),
             )
             .unwrap();
+            if corpus {
+                // This corpus is built from our synthetic module, never the owner's store.
+                let store = repo().join(tiny::STORE);
+                let dir = store.join("ps4/callers/invented-corpus");
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::copy(
+                    store.join("ps4/firmware/11.00/system/common/lib/libSceTiny.sprx"),
+                    dir.join("eboot.bin"),
+                )
+                .unwrap();
+                source["kind"] = json!("reading");
+                source.as_object_mut().unwrap().remove("model");
+                source.as_object_mut().unwrap().remove("insn");
+                source["corpus"] = json!("invented-corpus");
+                source["image"] = json!("eboot.bin");
+            }
             if annotations {
                 source["for"] = json!(["name"]);
                 let fw = measured["image"]["firmware"].as_str().unwrap();
@@ -1656,10 +1677,20 @@ fn review_sources(annotations: bool) {
 
 #[test]
 fn review_and_commit_verify_hand_edited_names_sources() {
-    review_sources(false);
+    review_sources(false, false);
 }
 
 #[test]
 fn review_and_commit_verify_hand_edited_annotation_sources() {
-    review_sources(true);
+    review_sources(true, false);
+}
+
+#[test]
+fn review_and_commit_verify_hand_edited_names_corpus_sources() {
+    review_sources(false, true);
+}
+
+#[test]
+fn review_and_commit_verify_hand_edited_annotation_corpus_sources() {
+    review_sources(true, true);
 }

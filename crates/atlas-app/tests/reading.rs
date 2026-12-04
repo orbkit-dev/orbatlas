@@ -401,6 +401,83 @@ fn corpus_readings_share_the_instruction_start_rule() {
 }
 
 #[test]
+fn save_checks_corpus_readings_in_names_and_annotations() {
+    let f = Fixture::new();
+    let corpus = f.root.join("ps4/callers/invented-corpus");
+    std::fs::create_dir_all(&corpus).unwrap();
+    std::fs::copy(
+        f.root.join("ps4/firmware/test/libSceTiny.sprx"),
+        corpus.join("eboot.bin"),
+    )
+    .unwrap();
+    let function = "sceTinyTakesPath";
+    let starts: Vec<_> = f.lines(function).iter().filter_map(|l| l.address).collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    for annotations in [false, true] {
+        for (address, accepted) in [(pair[0] + 1, false), (pair[0], true)] {
+            let source = json!({"kind": "reading", "corpus": "invented-corpus",
+                "image": "eboot.bin", "at": format!("{address:#x}"), "for": ["doc", "returns"]});
+            let mut session = f.workbench().session.with_images(f.root.clone(), None);
+            let path = if annotations {
+                let target = f
+                    .lines("sceTinyErrnoWrapper")
+                    .iter()
+                    .find_map(|line| match line.jump {
+                        Some(listing::Jump::Function { address, .. }) => Some(address),
+                        _ => None,
+                    })
+                    .unwrap();
+                let mut source = source;
+                source["for"] = json!(["doc"]);
+                session
+                    .set_description(
+                        target,
+                        "A description read in the synthetic corpus.",
+                        Some(source),
+                    )
+                    .unwrap();
+                session.annotations_path(&f.measured).unwrap()
+            } else {
+                let path = f.root.join("names/libSceTiny.yaml");
+                let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny",
+                    "functions": [{"function": function, "returns": "int32_t", "doc": "Synthetic words.", "sources": [source]}]});
+                let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, &text).unwrap();
+                session = Session::from_parts(
+                    NamesPath::new(&path).unwrap(),
+                    f.measured.clone(),
+                    Some(&text),
+                )
+                .unwrap()
+                .with_images(f.root.clone(), None);
+                session
+                    .set_note(&nid(function), "Make the names file dirty.")
+                    .unwrap();
+                path
+            };
+            let before = std::fs::read(&path).ok();
+            let saved = session.save_all();
+            assert_eq!(saved.len(), 1, "{saved:?}");
+            assert_eq!(saved[0].1.is_ok(), accepted, "{saved:?}");
+            if !accepted {
+                assert!(
+                    saved[0]
+                        .1
+                        .as_ref()
+                        .unwrap_err()
+                        .to_string()
+                        .contains("address-not-instruction"),
+                    "{saved:?}"
+                );
+                assert_eq!(std::fs::read(&path).ok(), before);
+                assert!(session.any_dirty());
+            }
+        }
+    }
+}
+
+#[test]
 fn a_model_reading_needs_the_described_functions_address() {
     let mut f = Fixture::new();
     let name = "sceTinyTakesPath";
