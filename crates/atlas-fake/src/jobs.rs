@@ -41,7 +41,7 @@ pub struct ReviewRecord {
     pub review: atlas_api::Review,
     pub details: Vec<(usize, Result<atlas_api::ReviewDetail, Refusal>)>,
     #[serde(default)]
-    pub functions: Vec<atlas_api::ReviewFunction>,
+    pub functions: Option<Vec<atlas_api::ReviewFunction>>,
     #[serde(default)]
     pub function_details: Vec<(
         atlas_api::ReviewFunctionId,
@@ -49,6 +49,15 @@ pub struct ReviewRecord {
     )>,
     #[serde(default)]
     pub marks: Vec<(atlas_api::MarkReview, Result<String, Refusal>)>,
+    #[serde(default)]
+    pub merges: Vec<ReviewMerge>,
+}
+
+/// A merge's recorded answer for this exact set of function decisions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReviewMerge {
+    pub marks: Vec<(atlas_api::ReviewFunctionId, atlas_api::ReviewMark)>,
+    pub answer: Result<String, Refusal>,
 }
 
 /// What a project with no review open answers the review.

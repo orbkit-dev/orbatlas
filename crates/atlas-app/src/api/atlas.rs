@@ -1407,6 +1407,25 @@ impl Atlas for App {
         self.reviewing()?.function_detail(function).map_err(missing)
     }
 
+    fn merge_review(&mut self, merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {
+        self.at(merge.against)?;
+        let review = self.reviewing()?.review();
+        let ask = self.review_ask(crate::review::Of::Pull(merge.pr.clone()))?;
+        let message = crate::review::pulls::merge(
+            &ask.place.root,
+            &ask.cache,
+            review,
+            &merge,
+            self.pull_requests.borrow_mut().as_mut(),
+        )
+        .map_err(refused)?;
+        if let Some(review) = self.review.as_mut() {
+            review.made.review.merged = true;
+        }
+        self.history.changed();
+        self.applied(message)
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.at(at)?;
         let review = self.reviewing()?;
@@ -1429,7 +1448,8 @@ impl Atlas for App {
             });
         }
         let review = self.reviewing()?;
-        if review.review().mine.is_some() || review.review().pr != mark.pr {
+        if review.review().mine.is_some() || review.review().merged || review.review().pr != mark.pr
+        {
             return Err(refused(
                 "open this pull request before marking its function",
             ));

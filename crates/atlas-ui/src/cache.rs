@@ -1316,6 +1316,14 @@ impl Atlas for Cached {
         })
     }
 
+    fn merge_review(&mut self, mut merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {
+        let view = lock(&self.shared.drawn).view;
+        if let Some(shown) = view.and_then(|v| self.views().updating(v)) {
+            merge.against = older(merge.against, shown);
+        }
+        self.change(move |a| a.merge_review(merge))
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.ask(key!("review_functions"), at, move |a| {
             a.review_functions(at)

@@ -1640,6 +1640,13 @@ pub trait Atlas: Send {
             why: "function review details unavailable".into(),
         })
     }
+    /// Revalidate the current heads and marks, then merge through the PR service.
+    fn merge_review(&mut self, _merge: MergeReview) -> Result<Applied, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "pull request merging unavailable".into(),
+        })
+    }
     /// Current decisions and retained history for every function of the opened pull request.
     fn review_functions(&self, _at: Revision) -> Result<Vec<ReviewFunction>, Refusal> {
         Err(Refusal::Refused {

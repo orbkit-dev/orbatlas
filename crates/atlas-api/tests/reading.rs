@@ -46,6 +46,7 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
         files: vec![],
         summary: String::new(),
         mine: None,
+        merged: false,
         readings: vec![Reading {
             function: FunctionId {
                 library: "synthetic".into(),

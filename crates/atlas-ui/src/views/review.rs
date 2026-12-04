@@ -44,7 +44,9 @@ pub struct ReviewView {
     comment: String,
     mark_refusal: Option<String>,
     /// The review the change open is of, by its head: another review opens its first.
-    of: Option<String>,
+    of: Option<(String, String)>,
+    merge_asking: bool,
+    merge_refusal: Option<String>,
     pub tab: Tab,
     /// The pull request asked for, in place in the queue.
     pub asking: bool,
@@ -174,8 +176,14 @@ impl ReviewView {
             Err(_) => None,
         };
         if let Some(r) = &review {
-            if self.of.as_deref() != Some(r.head.as_str()) {
-                self.of = Some(r.head.clone());
+            if self
+                .of
+                .as_ref()
+                .is_none_or(|(pr, head)| pr != &r.pr || head != &r.head)
+            {
+                self.of = Some((r.pr.clone(), r.head.clone()));
+                self.merge_asking = false;
+                self.merge_refusal = None;
                 self.open = r.changes.first().map(|c| c.id);
                 self.own = false;
                 self.edited.clear();
@@ -611,7 +619,11 @@ impl ReviewView {
             &words::function_decision(&function.name, &function.mark),
             Ink::Bright,
         );
-        self.decision(ui, atlas, review, function);
+        if review.merged {
+            small(ui, words::MERGED_REVIEW, Ink::Green);
+        } else {
+            self.decision(ui, atlas, review, function);
+        }
         let entries: Vec<_> = function
             .changes
             .iter()
@@ -878,6 +890,69 @@ impl ReviewView {
         small(ui, in_step, Ink::Muted);
     }
 
+    fn merge(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, review: &Review) {
+        if review.merged {
+            small(ui, words::MERGED_REVIEW, Ink::Green);
+            return;
+        }
+        let offered = matches!(review.verdict, Verdict::Accept)
+            && atlas
+                .pull_requests(atlas.revision())
+                .ok()
+                .is_some_and(|pulls| {
+                    pulls.iter().any(|pull| {
+                        pull.pull_request.pr == review.pr
+                            && pull.pull_request.head == review.head
+                            && pull.all_ok()
+                    })
+                });
+        if !offered {
+            self.merge_asking = false;
+            small(ui, words::MERGE_NOT_READY, Ink::Muted);
+        } else if self.merge_asking {
+            let rows = [vec![
+                crate::blocks::AskButton {
+                    label: words::MERGE_YES,
+                    kind: ButtonKind::Primary,
+                    hint: None,
+                },
+                crate::blocks::AskButton {
+                    label: words::CANCEL,
+                    kind: ButtonKind::Secondary,
+                    hint: None,
+                },
+            ]];
+            match crate::blocks::AskCard::new(crate::blocks::AskLook::Plain, words::MERGE_CONFIRM)
+                .body(Some(words::MERGE_EXPLAIN))
+                .rows(&rows)
+                .show(ui)
+                .button
+            {
+                Some((0, 0)) => {
+                    self.merge_refusal = atlas
+                        .merge_review(atlas_api::MergeReview {
+                            against: atlas.revision(),
+                            pr: review.pr.clone(),
+                            head: review.head.clone(),
+                        })
+                        .err()
+                        .map(|why| words::refusal(&why));
+                    self.merge_asking = false;
+                }
+                Some((0, 1)) => self.merge_asking = false,
+                _ => {}
+            }
+        } else if ui
+            .add(Button::new(words::MERGE_REVIEW, ButtonKind::Primary))
+            .clicked()
+        {
+            self.merge_asking = true;
+        }
+        if let Some(why) = &self.merge_refusal {
+            crate::blocks::Refused::new(why).show(ui);
+        }
+    }
+
     /// The result: the verdict, the checks, why it fails or that nothing is left to fix.
     fn verdict(
         &mut self,
@@ -907,6 +982,7 @@ impl ReviewView {
                 return;
             }
         } else {
+            self.merge(ui, atlas, r);
             self.pull_verdict(ui, r, status);
         }
         if accept {

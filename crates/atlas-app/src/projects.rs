@@ -558,6 +558,26 @@ impl Atlas for Closed {
         none()
     }
 
+    fn pull_requests(&self, _at: Revision) -> Result<Vec<PullRequestReview>, Refusal> {
+        none()
+    }
+    fn review_functions(&self, _at: Revision) -> Result<Vec<ReviewFunction>, Refusal> {
+        none()
+    }
+    fn review_function_detail(
+        &self,
+        _at: Revision,
+        _function: &ReviewFunctionId,
+    ) -> Result<ReviewDetail, Refusal> {
+        none()
+    }
+    fn mark_review(&mut self, _mark: MarkReview) -> Result<Applied, Refusal> {
+        none()
+    }
+    fn merge_review(&mut self, _merge: MergeReview) -> Result<Applied, Refusal> {
+        none()
+    }
+
     fn review_detail(&self, _at: Revision, _change: usize) -> Result<ReviewDetail, Refusal> {
         none()
     }

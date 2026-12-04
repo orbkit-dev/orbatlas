@@ -46,6 +46,9 @@ pub struct Review {
     /// offers and the commits made from it. None for a pull request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mine: Option<Mine>,
+    /// A successful service merge is acceptance; decisions alone do not accept the batch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merged: bool,
 }
 
 impl Review {
@@ -63,6 +66,7 @@ impl Review {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ReviewFunctionId {
     pub platform: String,
+    /// Empty only for a names entry whose library is unmeasured.
     pub firmware: String,
     pub function: FunctionId,
 }
@@ -112,6 +116,20 @@ pub struct PullRequestHead {
 pub struct PullRequestReview {
     pub pull_request: PullRequestHead,
     pub functions: Vec<ReviewFunction>,
+}
+
+/// Merge the reviewed head, after every function at that head has been marked OK.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MergeReview {
+    pub against: crate::Revision,
+    pub pr: String,
+    pub head: String,
+}
+
+impl PullRequestReview {
+    pub fn all_ok(&self) -> bool {
+        !self.functions.is_empty() && self.functions.iter().all(|f| f.mark == ReviewMark::Ok)
+    }
 }
 
 /// Set one function's mark at the head that was read. A moved head is refused.

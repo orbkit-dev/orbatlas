@@ -1557,6 +1557,79 @@
                   "Ok": "function review kept"
                 }
               ]
+            ],
+            "merges": [
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    {
+                      "mark": "unread"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny sceTinyTakesPath (ps4): unread"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    {
+                      "mark": "returned",
+                      "comment": "Please clarify this choice."
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny sceTinyTakesPath (ps4): returned"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    {
+                      "mark": "ok"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Ok": "Merged pull request pr/name"
+                }
+              }
             ]
           }
         }
@@ -2141,6 +2214,79 @@
                   "Ok": "function review kept"
                 }
               ]
+            ],
+            "merges": [
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    {
+                      "mark": "unread"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny sceTinyTakesPath (ps4): unread"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    {
+                      "mark": "returned",
+                      "comment": "Please clarify this choice."
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny sceTinyTakesPath (ps4): returned"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    {
+                      "mark": "ok"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Ok": "Merged pull request pr/model-reading"
+                }
+              }
             ]
           }
         }
@@ -3045,6 +3191,79 @@
                   "Ok": "function review kept"
                 }
               ]
+            ],
+            "merges": [
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "VBbg0Nvry6I"
+                      }
+                    },
+                    {
+                      "mark": "unread"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny VBbg0Nvry6I (ps4): unread"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "VBbg0Nvry6I"
+                      }
+                    },
+                    {
+                      "mark": "returned",
+                      "comment": "Please clarify this choice."
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny VBbg0Nvry6I (ps4): returned"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "VBbg0Nvry6I"
+                      }
+                    },
+                    {
+                      "mark": "ok"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Ok": "Merged pull request pr/annotations"
+                }
+              }
             ]
           }
         }
@@ -3541,6 +3760,84 @@
                   "Ok": "function review kept"
                 }
               ]
+            ],
+            "merges": [
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "RJ49XndouCY"
+                      }
+                    },
+                    {
+                      "mark": "unread"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny sceTinyNoSuchFunction (ps4): unread"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "RJ49XndouCY"
+                      }
+                    },
+                    {
+                      "mark": "returned",
+                      "comment": "Please clarify this choice."
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "functions not ok: libSceTiny sceTinyNoSuchFunction (ps4): returned"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [
+                  [
+                    {
+                      "platform": "ps4",
+                      "firmware": "11.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "RJ49XndouCY"
+                      }
+                    },
+                    {
+                      "mark": "ok"
+                    }
+                  ]
+                ],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "a review check fails: fix it and review again before merging"
+                    }
+                  }
+                }
+              }
             ]
           }
         }
@@ -4270,7 +4567,42 @@
             ],
             "functions": [],
             "function_details": [],
-            "marks": []
+            "marks": [],
+            "merges": [
+              {
+                "marks": [],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "the pull request has no changed functions to approve"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "the pull request has no changed functions to approve"
+                    }
+                  }
+                }
+              },
+              {
+                "marks": [],
+                "answer": {
+                  "Err": {
+                    "refused": {
+                      "field": null,
+                      "why": "the pull request has no changed functions to approve"
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       }
@@ -4862,7 +5194,8 @@
             ],
             "functions": [],
             "function_details": [],
-            "marks": []
+            "marks": [],
+            "merges": []
           }
         }
       }
@@ -5457,7 +5790,8 @@
             ],
             "functions": [],
             "function_details": [],
-            "marks": []
+            "marks": [],
+            "merges": []
           }
         }
       }
@@ -6059,7 +6393,8 @@
             ],
             "functions": [],
             "function_details": [],
-            "marks": []
+            "marks": [],
+            "merges": []
           }
         }
       }

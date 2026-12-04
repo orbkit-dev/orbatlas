@@ -1995,7 +1995,7 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
         atlas_app::review::returned(&app).unwrap(),
         vec![(
             name.into(),
-            functions[0].id.function.clone(),
+            functions[0].id.clone(),
             "Explain why this parameter is a path".into()
         )]
     );
@@ -2187,4 +2187,216 @@ fn a_ps5_pull_function_opens_its_own_images_c_without_a_reference_jump() {
     let mut wrong = functions[0].id.clone();
     wrong.platform = "ps4".into();
     assert!(app.review_function_detail(app.revision(), &wrong).is_err());
+}
+
+#[derive(Default)]
+struct MergeState {
+    pulls: Vec<atlas_api::PullRequestHead>,
+    calls: Vec<(String, String)>,
+    fail: bool,
+}
+
+struct MergeService(std::sync::Arc<Mutex<MergeState>>);
+
+impl atlas_app::model_batch::PullRequests for MergeService {
+    fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
+        Err("this test only lists and merges".into())
+    }
+    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        Ok(self.0.lock().unwrap().pulls.clone())
+    }
+    fn merge(&mut self, _: &Path, pr: &str, head: &str) -> Result<String, String> {
+        let mut state = self.0.lock().unwrap();
+        if !state.pulls.iter().any(|p| p.pr == pr && p.head == head) {
+            return Err("service refused a moved head".into());
+        }
+        state.calls.push((pr.into(), head.into()));
+        if state.fail {
+            return Err("synthetic merge failure".into());
+        }
+        state.pulls.retain(|p| p.pr != pr);
+        Ok(format!("Merged pull request {pr}"))
+    }
+}
+
+#[test]
+fn merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head() {
+    use atlas_api::{MarkReview, MergeReview, ReviewMark};
+    let _l = lock();
+    let (mut batch, mut model) = model_batch("review-merge", 2);
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs::default();
+    let f = model_doc(&mut model, tiny::TINY_PAGE, "First function for review.");
+    batch
+        .accepted(&mut model, &f, false, &mut publisher, &mut prs)
+        .unwrap();
+    let g = model_doc(
+        &mut model,
+        "sceTinyTakesMode",
+        "Second function for review.",
+    );
+    batch
+        .accepted(&mut model, &g, false, &mut publisher, &mut prs)
+        .unwrap();
+    let pr = batch.worktree().display().to_string();
+    let head = batch_git(&batch, &["rev-parse", "HEAD"]);
+    let state = std::sync::Arc::new(Mutex::new(MergeState {
+        pulls: vec![atlas_api::PullRequestHead {
+            pr: pr.clone(),
+            title: "Synthetic batch".into(),
+            head: head.clone(),
+        }],
+        ..Default::default()
+    }));
+    let mut reviewer = open().with_pull_requests(MergeService(state.clone()));
+    ran(&mut reviewer, Job::Review { pr: pr.clone() }).unwrap();
+    let functions = reviewer.review_functions(reviewer.revision()).unwrap();
+    let first = functions.iter().find(|r| r.id.function == f).unwrap();
+    let second = functions.iter().find(|r| r.id.function == g).unwrap();
+    let request = |app: &atlas_app::api::App, head: &str| MergeReview {
+        against: app.revision(),
+        pr: pr.clone(),
+        head: head.into(),
+    };
+    let mark = |app: &mut atlas_app::api::App, function: &atlas_api::ReviewFunction, decision| {
+        app.mark_review(MarkReview {
+            against: app.revision(),
+            pr: pr.clone(),
+            function: function.id.clone(),
+            head: function.head.clone(),
+            mark: decision,
+        })
+        .unwrap();
+    };
+    let why = reviewer
+        .merge_review(request(&reviewer, &head))
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains(&first.name) && why.contains(&second.name) && why.contains("unread"));
+    mark(&mut reviewer, first, ReviewMark::Ok);
+    mark(
+        &mut reviewer,
+        second,
+        ReviewMark::Returned {
+            comment: "Explain the argument".into(),
+        },
+    );
+    let why = reviewer
+        .merge_review(request(&reviewer, &head))
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains(&second.name) && why.contains("returned"));
+    assert_eq!(
+        atlas_app::review::returned(&reviewer).unwrap(),
+        vec![(pr.clone(), second.id.clone(), "Explain the argument".into())]
+    );
+    mark(&mut reviewer, second, ReviewMark::Ok);
+    assert!(reviewer.pull_requests(reviewer.revision()).unwrap()[0].all_ok());
+    // Control: a correction after approval resets only the changed function, before the service is called.
+    model_doc(&mut model, tiny::TINY_PAGE, "A corrected first function.");
+    batch
+        .accepted(&mut model, &f, false, &mut publisher, &mut prs)
+        .unwrap();
+    let corrected = batch_git(&batch, &["rev-parse", "HEAD"]);
+    state.lock().unwrap().pulls[0].head = corrected.clone();
+    let why = reviewer
+        .merge_review(request(&reviewer, &head))
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains(&first.name) && why.contains("unread"));
+    assert!(state.lock().unwrap().calls.is_empty());
+    ran(&mut reviewer, Job::Review { pr: pr.clone() }).unwrap();
+    let functions = reviewer.review_functions(reviewer.revision()).unwrap();
+    assert_eq!(
+        functions.iter().find(|r| r.id.function == g).unwrap().mark,
+        ReviewMark::Ok
+    );
+    let changed = functions.iter().find(|r| r.id.function == f).unwrap();
+    mark(&mut reviewer, changed, ReviewMark::Ok);
+    // A service failure is not acceptance, and the same reviewed head can be retried.
+    state.lock().unwrap().fail = true;
+    let before = reviewer.revision();
+    assert!(reviewer
+        .merge_review(request(&reviewer, &corrected))
+        .unwrap_err()
+        .to_string()
+        .contains("synthetic merge failure"));
+    assert_eq!(reviewer.revision(), before);
+    assert!(!reviewer.review(before).unwrap().merged);
+    state.lock().unwrap().fail = false;
+    reviewer
+        .merge_review(request(&reviewer, &corrected))
+        .unwrap();
+    assert!(reviewer.review(reviewer.revision()).unwrap().merged);
+    assert!(reviewer
+        .pull_requests(reviewer.revision())
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        state.lock().unwrap().calls,
+        vec![
+            (pr.clone(), corrected.clone()),
+            (pr.clone(), corrected.clone())
+        ]
+    );
+    assert!(reviewer
+        .merge_review(request(&reviewer, &corrected))
+        .is_err());
+    let names = batch_git(
+        &batch,
+        &["show", &format!("HEAD:names/{}.yaml", tiny::TINY)],
+    );
+    let names = atlas_choices::names::read(&names).unwrap();
+    assert!(names["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| matches!(
+            f["function"].as_str(),
+            Some(tiny::TINY_PAGE) | Some("sceTinyTakesMode")
+        ))
+        .all(|f| f["ready"] != true));
+}
+
+#[test]
+fn merge_refuses_failing_checks_and_reviews_with_no_functions() {
+    let _l = lock();
+    for (pr, expected) in [
+        (tiny::PR_CONTRADICTION, "check fails"),
+        (tiny::PR_NEW_FILES, "no changed functions"),
+    ] {
+        let (review, app) = reviewed(pr);
+        let state = std::sync::Arc::new(Mutex::new(MergeState {
+            pulls: vec![atlas_api::PullRequestHead {
+                pr: pr.into(),
+                title: "Synthetic request".into(),
+                head: review.head.clone(),
+            }],
+            ..Default::default()
+        }));
+        let mut app = app.with_pull_requests(MergeService(state.clone()));
+        for function in app.review_functions(app.revision()).unwrap() {
+            app.mark_review(atlas_api::MarkReview {
+                against: app.revision(),
+                pr: pr.into(),
+                function: function.id,
+                head: function.head,
+                mark: atlas_api::ReviewMark::Ok,
+            })
+            .unwrap();
+        }
+        let why = app
+            .merge_review(atlas_api::MergeReview {
+                against: app.revision(),
+                pr: pr.into(),
+                head: review.head,
+            })
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains(expected), "{why}");
+        assert!(state.lock().unwrap().calls.is_empty());
+        assert!(!app.review(app.revision()).unwrap().merged);
+    }
+    // The successful counterpart, including the service call, is exercised by
+    // merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head.
 }

@@ -509,3 +509,46 @@ fn annotations_are_collapsed_per_function_and_open_as_aligned_c() {
     assert!(has(&h, atlas_ui::blocks::code_compare::LABEL));
     assert!(any_contains(&h, "review_counter"));
 }
+
+#[test]
+fn merge_is_offered_after_ok_and_requires_confirmation_before_acceptance() {
+    let mut h = over();
+    review(&mut h, "pr/name");
+    assert!(!has(&h, words::MERGE_REVIEW));
+    button(&mut h, words::REVIEW_OK);
+    assert!(has(&h, words::MERGE_REVIEW));
+    type_into(&mut h, words::REVIEW_COMMENT, "Please clarify this choice.");
+    button(&mut h, words::REVIEW_RETURN);
+    assert!(!has(&h, words::MERGE_REVIEW));
+    button(&mut h, words::REVIEW_OK);
+    button(&mut h, words::MERGE_REVIEW);
+    assert!(has(&h, words::MERGE_CONFIRM));
+    assert!(
+        !h.state()
+            .atlas
+            .review(h.state().atlas.revision())
+            .unwrap()
+            .merged
+    );
+    // Control: cancelling leaves the batch unmerged.
+    button(&mut h, words::CANCEL);
+    assert!(!has(&h, words::MERGE_CONFIRM));
+    assert!(
+        !h.state()
+            .atlas
+            .review(h.state().atlas.revision())
+            .unwrap()
+            .merged
+    );
+    button(&mut h, words::MERGE_REVIEW);
+    button(&mut h, words::MERGE_YES);
+    assert!(has(&h, words::MERGED_REVIEW));
+    assert!(
+        h.state()
+            .atlas
+            .review(h.state().atlas.revision())
+            .unwrap()
+            .merged
+    );
+    assert!(!has(&h, words::MERGE_REVIEW));
+}

@@ -256,7 +256,7 @@ use atlas_api::{CodeLine, Followed, GlobalProposal, Listing, TrialAsk, View};
 
 mod constants;
 mod jobs;
-pub use jobs::{job_gaps, JobRecord, ReviewRecord};
+pub use jobs::{job_gaps, JobRecord, ReviewMerge, ReviewRecord};
 mod project;
 pub use project::FakeProjects;
 mod preview;
@@ -498,6 +498,7 @@ pub struct Fake {
     last_save: Option<atlas_api::SaveReport>,
     jobs: jobs::Jobs,
     review_decisions: Vec<KeptReviewDecision>,
+    closed_pulls: Vec<String>,
 }
 
 impl Fake {
@@ -513,6 +514,7 @@ impl Fake {
             last_save: None,
             jobs: jobs::Jobs::default(),
             review_decisions: Vec::new(),
+            closed_pulls: Vec::new(),
         }
     }
 
@@ -2121,7 +2123,11 @@ impl Atlas for Fake {
         self.recording
             .review
             .as_ref()
-            .map(|r| r.review.clone())
+            .map(|r| {
+                let mut review = r.review.clone();
+                review.merged |= self.closed_pulls.contains(&review.pr);
+                review
+            })
             .ok_or_else(|| Refusal::NotFound {
                 why: jobs::NO_REVIEW.into(),
             })
@@ -2160,6 +2166,7 @@ impl Atlas for Fake {
                 .ok_or_else(|| Refusal::NotFound {
                     why: "not recorded: open pull requests".into(),
                 })??;
+        pulls.retain(|p| !self.closed_pulls.contains(&p.pull_request.pr));
         for pull in &mut pulls {
             pull.functions =
                 self.marked_functions(&pull.pull_request.pr, std::mem::take(&mut pull.functions));
@@ -2185,15 +2192,71 @@ impl Atlas for Fake {
             })
     }
 
-    fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
-        self.at(at)?;
-        self.recording
+    fn merge_review(
+        &mut self,
+        merge: atlas_api::MergeReview,
+    ) -> Result<atlas_api::Applied, Refusal> {
+        self.at(merge.against)?;
+        let review = self
+            .recording
             .review
             .as_ref()
-            .map(|r| self.marked_functions(&r.review.pr, r.functions.clone()))
             .ok_or_else(|| Refusal::NotFound {
                 why: jobs::NO_REVIEW.into(),
-            })
+            })?;
+        if review.review.pr != merge.pr
+            || review.review.head != merge.head
+            || review.review.merged
+            || self.closed_pulls.contains(&merge.pr)
+        {
+            return Err(Refusal::Refused {
+                field: None,
+                why: "open and review this pull request's current head before merging it".into(),
+            });
+        }
+        let marks = self
+            .marked_functions(
+                &merge.pr,
+                review.functions.clone().ok_or_else(|| Refusal::NotFound {
+                    why: "not recorded: function decisions".into(),
+                })?,
+            )
+            .into_iter()
+            .map(|f| (f.id, f.mark))
+            .collect::<Vec<_>>();
+        let message = review
+            .merges
+            .iter()
+            .find(|r| r.marks == marks)
+            .ok_or_else(|| Refusal::NotFound {
+                why: "not recorded: merge with these function decisions".into(),
+            })?
+            .answer
+            .clone()?;
+        self.closed_pulls.push(merge.pr);
+        if let Some(review) = self.recording.review.as_mut() {
+            review.review.merged = true;
+        }
+        self.revision = Revision(self.revision.0 + 1);
+        Ok(atlas_api::Applied {
+            revision: self.revision,
+            message,
+        })
+    }
+
+    fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
+        self.at(at)?;
+        let review = self
+            .recording
+            .review
+            .as_ref()
+            .ok_or_else(|| Refusal::NotFound {
+                why: jobs::NO_REVIEW.into(),
+            })?;
+        let functions = review.functions.clone().ok_or_else(|| Refusal::NotFound {
+            why: "not recorded: function decisions".into(),
+        })?;
+        Ok(self.marked_functions(&review.review.pr, functions))
     }
 
     fn mark_review(
@@ -2201,6 +2264,12 @@ impl Atlas for Fake {
         mut mark: atlas_api::MarkReview,
     ) -> Result<atlas_api::Applied, Refusal> {
         self.at(mark.against)?;
+        if self.closed_pulls.contains(&mark.pr) {
+            return Err(Refusal::Refused {
+                field: None,
+                why: "the pull request is merged".into(),
+            });
+        }
         mark.against = Revision(0);
         let review = self
             .recording
@@ -2220,8 +2289,12 @@ impl Atlas for Fake {
             .clone()?;
         review
             .functions
-            .iter()
-            .find(|f| f.id == mark.function && f.head == mark.head)
+            .as_ref()
+            .and_then(|functions| {
+                functions
+                    .iter()
+                    .find(|f| f.id == mark.function && f.head == mark.head)
+            })
             .ok_or_else(|| Refusal::NotFound {
                 why: "not recorded: this function head".into(),
             })?;

@@ -1521,6 +1521,14 @@ pub fn review_history(decision: &atlas_api::ReviewMarkAt) -> String {
     }
 }
 
+pub const MERGE_REVIEW: &str = "Merge pull request";
+pub const MERGE_CONFIRM: &str = "Merge and accept this batch?";
+pub const MERGE_EXPLAIN: &str =
+    "Every function is ok. Merging accepts these choices in the project's data.";
+pub const MERGE_YES: &str = "Merge and accept";
+pub const MERGED_REVIEW: &str = "This batch has been merged and accepted.";
+pub const MERGE_NOT_READY: &str = "Mark every function ok before merging.";
+
 #[cfg(test)]
 mod tests {
     use super::*;

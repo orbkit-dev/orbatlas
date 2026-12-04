@@ -530,3 +530,16 @@ sources; annotations fold under the submitted function and open as its C before 
 made from those rows too. The UI uses the existing CodeCompare block, with Before and After
 columns, and keeps earlier decisions under Review history. Its decisions write the review session
 store, never names/, annotations/ or ready.
+
+`merge_review` re-reads the service's open request and the current per-function heads, and names
+every function still unread or returned. It refuses a moved reviewed head, a failed review check
+and a review with no functions. Only then does it call `PullRequests::merge` with the exact head;
+the gh adapter uses `--match-head-commit`, so a correction racing the service call is refused too.
+A service failure leaves the review unmerged and may be retried. Success sets `Review::merged`
+and is acceptance; it writes no ready flag. The GUI offers Merge only for the current reviewed
+head with every function OK and asks in an AskCard before sending it.
+
+The returned tuple carries `ReviewFunctionId`, retaining the platform and firmware. The describe
+loop asks `returned` of the source project whose review session the owner uses, before opening a
+model's separate batch worktree. A model correction invalidates the return at its new function
+head; the comment remains in review history.

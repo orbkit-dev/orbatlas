@@ -108,7 +108,7 @@ pub(crate) fn set(
 }
 
 /// A returned pull request, function, and the comment the queue shows.
-pub type Returned = (String, atlas_api::FunctionId, String);
+pub type Returned = (String, ReviewFunctionId, String);
 
 /// The describe queue's one path to returned functions and their latest comments.
 /// Its project is the same App the review opened, with the same configured review session store.
@@ -127,7 +127,7 @@ pub fn returned(project: &crate::api::App) -> Result<Vec<Returned>, String> {
         apply(&store, pr, &mut functions);
         for function in functions {
             if let ReviewMark::Returned { comment } = function.mark {
-                out.push((pr.clone(), function.id.function, comment));
+                out.push((pr.clone(), function.id, comment));
             }
         }
     }
@@ -142,7 +142,7 @@ fn returned_at(path: &Path) -> Result<Vec<Returned>, String> {
         apply(&store, &pr, &mut functions);
         for function in functions {
             if let ReviewMark::Returned { comment } = function.mark {
-                out.push((pr.clone(), function.id.function, comment));
+                out.push((pr.clone(), function.id, comment));
             }
         }
     }
@@ -196,11 +196,7 @@ mod tests {
         set(&path, &request, f.clone()).unwrap();
         assert_eq!(
             returned_at(&path).unwrap(),
-            vec![(
-                "7".into(),
-                f[0].id.function.clone(),
-                "Explain the pointer".into()
-            )]
+            vec![("7".into(), f[0].id.clone(), "Explain the pointer".into())]
         );
         // Controls: neither another PR nor a new function head inherits approval or a return.
         assert_eq!(

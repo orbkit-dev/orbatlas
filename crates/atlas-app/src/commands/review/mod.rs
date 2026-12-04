@@ -434,6 +434,7 @@ pub(crate) fn run(
         files: sides.files.clone(),
         summary: String::new(),
         mine: None,
+        merged: false,
     };
     match (&ask.of, &working) {
         (Of::WorkingTree { unsaved }, Some(changed)) => {

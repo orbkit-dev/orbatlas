@@ -1634,11 +1634,14 @@ pub fn open_review(review: &Path, settings: &Settings) -> Result<App, String> {
         ("GIT_COMMITTER_DATE".into(), MINE_DATE.into()),
     ];
     App::open(inputs, Some(PathBuf::from(STORE)), TINY, REVIEW_ROOT)
-        .map(|app| app.with_pull_requests(ReviewPullRequests))
+        .map(|app| app.with_pull_requests(ReviewPullRequests::default()))
 }
 
 /// The review fixture's PR service: local branches stand in for GitHub's open requests.
-pub struct ReviewPullRequests;
+#[derive(Default)]
+pub struct ReviewPullRequests {
+    closed: std::collections::BTreeSet<String>,
+}
 
 impl crate::model_batch::PullRequests for ReviewPullRequests {
     fn create(&mut self, _: &crate::model_batch::PullRequest) -> Result<String, String> {
@@ -1662,6 +1665,17 @@ impl crate::model_batch::PullRequests for ReviewPullRequests {
             })
         })
         .collect()
+    }
+    fn merge(&mut self, project: &Path, pr: &str, head: &str) -> Result<String, String> {
+        if !self
+            .list(project)?
+            .iter()
+            .any(|p| p.pr == pr && p.head == head)
+        {
+            return Err("the synthetic pull request head moved or is closed".into());
+        }
+        self.closed.insert(pr.into());
+        Ok(format!("Merged pull request {pr}"))
     }
 }
 

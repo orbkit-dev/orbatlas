@@ -492,8 +492,10 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
         };
         // ATL-51: a review finished, and each of its changes opened.
         let review = match (&finished, job) {
-            (Ok(_), Job::Review { .. } | Job::ReviewChanges | Job::Commit { .. }) => {
-                b.review(b.revision()).ok().map(|review| {
+            (Ok(_), Job::Review { .. } | Job::ReviewChanges | Job::Commit { .. }) => b
+                .review(b.revision())
+                .ok()
+                .map(|review| -> Result<crate::ReviewRecord, String> {
                     let at = b.revision();
                     let details = review
                         .changes
@@ -531,15 +533,51 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                             }
                         }
                     }
-                    crate::ReviewRecord {
+                    let mut merges = Vec::new();
+                    if review.mine.is_none() {
+                        for mark in [
+                            atlas_api::ReviewMark::Unread,
+                            atlas_api::ReviewMark::Returned {
+                                comment: "Please clarify this choice.".into(),
+                            },
+                            atlas_api::ReviewMark::Ok,
+                        ] {
+                            for function in &functions {
+                                b.mark_review(atlas_api::MarkReview {
+                                    against: b.revision(),
+                                    pr: review.pr.clone(),
+                                    function: function.id.clone(),
+                                    head: function.head.clone(),
+                                    mark: mark.clone(),
+                                })
+                                .map_err(|e| format!("setting up the recorded merge: {e}"))?;
+                            }
+                            let marks = b
+                                .review_functions(b.revision())
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|f| (f.id, f.mark))
+                                .collect();
+                            let answer = b
+                                .merge_review(atlas_api::MergeReview {
+                                    against: b.revision(),
+                                    pr: review.pr.clone(),
+                                    head: review.head.clone(),
+                                })
+                                .map(|a| a.message);
+                            merges.push(crate::ReviewMerge { marks, answer });
+                        }
+                    }
+                    Ok(crate::ReviewRecord {
                         review,
                         details,
-                        functions,
+                        functions: Some(functions),
                         function_details,
                         marks,
-                    }
+                        merges,
+                    })
                 })
-            }
+                .transpose()?,
             _ => None,
         };
         // ATL-59.12: what a Find finished found.

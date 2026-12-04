@@ -516,7 +516,7 @@ pub fn pragmas_folded(lines: usize) -> String {
 
 // ---- Review (board `Review`).
 
-pub const READ_ONLY_REVIEW: &str = "read only: nothing is run, nothing is sent";
+pub const READ_ONLY_REVIEW: &str = "Reviewing is read only. Merge accepts the batch.";
 pub const PULL_REQUEST: &str = "Pull request";
 pub const REVIEW_ANOTHER: &str = "Review another…";
 pub const REVIEW_ONE: &str = "Review a pull request";
@@ -524,7 +524,7 @@ pub const REVIEW_FIELD: &str = "pull request";
 pub const REVIEW_START: &str = "Review it";
 pub const REVIEW_HINT: &str = "a number, a branch or commit, or a clone's path";
 pub const NO_REVIEW: &str = "No pull request is under review.";
-pub const NO_REVIEW_NOTE: &str = "Name one on the left: it is fetched apart from your working tree, read and checked here, and never run. Nothing is sent.";
+pub const NO_REVIEW_NOTE: &str = "Choose a pull request on the left. It is read and checked apart from your working tree. Merge accepts the batch after every function is ok.";
 pub const WHAT_IT_CHANGES: &str = "What it changes";
 pub const BY_WHAT_IT_DOES: &str = "Changes are listed by what they do to a function, a structure or a constant, not by the lines of the YAML file.";
 pub const WHAT_IT_DOES: &str = "What it does to the result";
