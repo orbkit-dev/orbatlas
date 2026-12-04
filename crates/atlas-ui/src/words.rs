@@ -1495,8 +1495,24 @@ pub const NO_OPEN_PULL_REQUESTS: &str = "There are no open pull requests.";
 pub fn pull_request_title(pr: &str, title: &str) -> String {
     format!("Pull request {pr} · {title}")
 }
+pub fn review_function_image(function: &atlas_api::ReviewFunctionId) -> String {
+    if function.firmware.is_empty() {
+        format!("{} · unmeasured", function.platform.to_uppercase())
+    } else {
+        format!("{} {}", function.platform.to_uppercase(), function.firmware)
+    }
+}
+
+pub fn review_function_note(function: &atlas_api::ReviewFunction) -> String {
+    format!(
+        "{} · {}",
+        review_function_image(&function.id),
+        review_mark(&function.mark)
+    )
+}
+
 pub fn review_function_row(function: &atlas_api::ReviewFunction) -> String {
-    format!("{} · {}", function.name, review_mark(&function.mark))
+    format!("{} · {}", function.name, review_function_note(function))
 }
 
 pub const REVIEW_OK: &str = "Mark function ok";
@@ -1542,6 +1558,25 @@ mod tests {
     /// decision-18: what a function returns is said as the board says it, in a list's row and in
     /// the backend's words; the controls: an argument's key as before, and a word that only
     /// begins with `ret` is no key.
+    #[test]
+    fn review_function_images_distinguish_the_same_function_on_each_platform() {
+        let mut function = atlas_api::ReviewFunctionId {
+            platform: "ps4".into(),
+            firmware: "11.00".into(),
+            function: atlas_api::FunctionId {
+                library: "libSynthetic".into(),
+                function: "syntheticNid".into(),
+            },
+        };
+        assert_eq!(review_function_image(&function), "PS4 11.00");
+        function.platform = "ps5".into();
+        function.firmware = "7.00".into();
+        assert_eq!(review_function_image(&function), "PS5 7.00");
+        // Control: an unknown image is labelled unmeasured, without a guessed firmware.
+        function.firmware.clear();
+        assert_eq!(review_function_image(&function), "PS5 · unmeasured");
+    }
+
     #[test]
     fn what_a_function_returns_is_said_in_words() {
         assert_eq!(

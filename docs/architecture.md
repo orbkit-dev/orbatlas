@@ -543,3 +543,8 @@ The returned tuple carries `ReviewFunctionId`, retaining the platform and firmwa
 loop asks `returned` of the source project whose review session the owner uses, before opening a
 model's separate batch worktree. A model correction invalidates the return at its new function
 head; the comment remains in review history.
+
+Review opens its primary sides on a platform measured on both sides (PS4 where present, otherwise
+PS5), independently of the viewer's selection. Each owned function detail opens its exact
+platform and firmware; the function rows and material name that image. A PS5-only project needs
+no PS4 measurement to review its batch.

@@ -2187,6 +2187,62 @@ fn a_ps5_pull_function_opens_its_own_images_c_without_a_reference_jump() {
     let mut wrong = functions[0].id.clone();
     wrong.platform = "ps4".into();
     assert!(app.review_function_detail(app.revision(), &wrong).is_err());
+    // The viewer's selection is not the reviewed function's image: PS4 still opens on PS4
+    // when the project viewer has moved to PS5.
+    let ps4_names = root.join(format!("names/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&ps4_names).unwrap();
+    let renamed = text.replacen("\"name\": \"path\"", "\"name\": \"review_path\"", 1);
+    assert_ne!(renamed, text);
+    repo_git(&root, &["checkout", "--quiet", "-b", "review-ps4-function"]);
+    std::fs::write(&ps4_names, renamed).unwrap();
+    repo_git(&root, &["add", "--all"]);
+    repo_git(
+        &root,
+        &[
+            "-c",
+            "user.name=Synthetic Reviewer",
+            "-c",
+            "user.email=reviewer@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Rename a PS4 parameter",
+        ],
+    );
+    repo_git(&root, &["checkout", "--quiet", "main"]);
+    app.select(atlas_api::Select {
+        against: app.revision(),
+        selection: atlas_api::Selection {
+            platform: "ps5".into(),
+        },
+    })
+    .unwrap();
+    ran(
+        &mut app,
+        Job::Review {
+            pr: "review-ps4-function".into(),
+        },
+    )
+    .unwrap();
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0].id.platform, "ps4");
+    let detail = app
+        .review_function_detail(app.revision(), &functions[0].id)
+        .unwrap();
+    assert!(
+        detail
+            .c_rows
+            .iter()
+            .any(|l| l.there.as_ref().is_some_and(|s| s.contains("review_path"))),
+        "{detail:?}"
+    );
+    assert!(!detail
+        .c_rows
+        .iter()
+        .any(|l| l.here.as_ref().is_some_and(|s| s.contains("review_path"))));
 }
 
 #[derive(Default)]
@@ -2399,4 +2455,78 @@ fn merge_refuses_failing_checks_and_reviews_with_no_functions() {
     }
     // The successful counterpart, including the service call, is exercised by
     // merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head.
+}
+
+#[test]
+fn a_ps5_only_project_reviews_its_functions_without_a_ps4_measurement() {
+    let _l = lock();
+    let dir = both();
+    let root = dir.join(tiny::REPO);
+    repo_git(&root, &["checkout", "--quiet", "-b", "ps5-only-base"]);
+    std::fs::remove_dir_all(root.join("measured/ps4")).unwrap();
+    repo_git(&root, &["add", "--all"]);
+    let commit = |message: &str| {
+        repo_git(
+            &root,
+            &[
+                "-c",
+                "user.name=Synthetic Reviewer",
+                "-c",
+                "user.email=reviewer@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                message,
+            ],
+        );
+    };
+    commit("Synthetic PS5-only project");
+    repo_git(&root, &["checkout", "--quiet", "-b", "review-ps5-only"]);
+    let names = root.join(format!("names/ps5/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&names).unwrap();
+    let renamed = text.replacen("\"name\": \"data\"", "\"name\": \"only_ps5_data\"", 1);
+    assert_ne!(renamed, text);
+    std::fs::write(&names, renamed).unwrap();
+    repo_git(&root, &["add", "--all"]);
+    commit("Rename a PS5-only parameter");
+    repo_git(&root, &["checkout", "--quiet", "ps5-only-base"]);
+    std::env::set_current_dir(&root).unwrap();
+    let mut inputs = tiny::inputs(&support::settings());
+    inputs.platform = Some("ps5".into());
+    let mut app = atlas_app::api::App::open(
+        inputs,
+        Some(PathBuf::from(tiny::STORE)),
+        tiny::TINY,
+        "ps5-only",
+    )
+    .unwrap();
+    ran(
+        &mut app,
+        Job::Review {
+            pr: "review-ps5-only".into(),
+        },
+    )
+    .unwrap();
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0].id.platform, "ps5");
+    let detail = app
+        .review_function_detail(app.revision(), &functions[0].id)
+        .unwrap();
+    assert!(
+        detail.c_rows.iter().any(|l| l
+            .there
+            .as_ref()
+            .is_some_and(|s| s.contains("only_ps5_data"))),
+        "{detail:?}"
+    );
+    // Control: the before image did not have this name. PS4 is absent, not a substitute.
+    assert!(!detail
+        .c_rows
+        .iter()
+        .any(|l| l.here.as_ref().is_some_and(|s| s.contains("only_ps5_data"))));
+    assert!(!root.join("measured/ps4").exists());
+    repo_git(&root, &["checkout", "--quiet", "main"]);
 }

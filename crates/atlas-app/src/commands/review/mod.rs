@@ -218,8 +218,13 @@ fn open_side(inputs: &Inputs, dir: &Path, library: &str, shown: &str) -> Result<
 
 /// The library a side opens at: the first the pull request changes that it measures, else the
 /// first it measures.
-fn first_library(dir: &Path, changed: &std::collections::BTreeSet<String>) -> Option<String> {
-    let measured = atlas_generate::generate::measured_libraries(&dir.join("measured/ps4"));
+fn first_library(
+    dir: &Path,
+    platform: &str,
+    changed: &std::collections::BTreeSet<String>,
+) -> Option<String> {
+    let measured =
+        atlas_generate::generate::measured_libraries(&dir.join("measured").join(platform));
     changed
         .iter()
         .find(|l| measured.contains(l))
@@ -264,11 +269,22 @@ pub(crate) fn run(
     step(2);
     stop()?;
     line("opening each side as a project, read only".into());
-    let library = first_library(&sides.head_dir, &changed.libraries)
+    let primary = [atlas_format::conventions::DEFAULT_PLATFORM, OTHER]
+        .into_iter()
+        .find(|platform| {
+            first_library(&sides.head_dir, platform, &changed.libraries).is_some()
+                && first_library(&sides.base_dir, platform, &changed.libraries).is_some()
+        })
+        .ok_or("no platform measures a library on both sides of the review")?;
+    let library = first_library(&sides.head_dir, primary, &changed.libraries)
         .ok_or("the pull request's side measures no library")?;
-    let base_library =
-        first_library(&sides.base_dir, &changed.libraries).ok_or("the base measures no library")?;
-    let mut inputs = ask.inputs.clone();
+    let base_library = first_library(&sides.base_dir, primary, &changed.libraries)
+        .ok_or("the base measures no library")?;
+    let mut inputs = Inputs {
+        platform: Some(primary.into()),
+        firmware: None,
+        ..ask.inputs.clone()
+    };
     // The sides' cross-references are kept apart from the project's.
     inputs.xrefs_cache = Some(cache.join("xrefs"));
     let base = open_side(&inputs, &sides.base_dir, &base_library, "base")?;
@@ -281,7 +297,7 @@ pub(crate) fn run(
         .filter(|(p, _)| p == OTHER)
         .map(|(_, l)| l)
         .collect();
-    let ps5 = if other.is_empty() {
+    let ps5 = if other.is_empty() || primary == OTHER {
         None
     } else {
         let on = Inputs {
@@ -313,7 +329,7 @@ pub(crate) fn run(
     let mut found: Vec<ReviewCheck> = vec![checks::files(&sides.files, &refused)];
     line("checking each side".into());
     let mut check = checks::contradictions(
-        atlas_format::conventions::DEFAULT_PLATFORM,
+        primary,
         (Some(&base), &sides.base_dir),
         (&head, &sides.head_dir),
         &changed.libraries,
@@ -591,15 +607,12 @@ impl Held {
 
     fn detail_of(&self, change: &ReviewChange) -> ReviewDetail {
         let mut notes = Vec::new();
-        let exact = change.owner.as_ref().filter(|id| {
-            id.platform != "ps4"
-                || (!id.firmware.is_empty() && id.firmware != atlas_format::conventions::REFERENCE)
-        });
+        let exact = change.owner.as_ref();
         let opened = exact
             .map(|id| {
                 let inputs = Inputs {
                     platform: Some(id.platform.clone()),
-                    firmware: Some(id.firmware.clone()),
+                    firmware: (!id.firmware.is_empty()).then(|| id.firmware.clone()),
                     ..self.made.inputs.clone()
                 };
                 Ok::<_, String>((
@@ -624,6 +637,8 @@ impl Held {
         // ATL-72: a change of PS5's files is shown from the sides opened on PS5.
         let (base, head) = if let Some((base, head)) = &opened {
             (base, head)
+        } else if self.made.inputs.platform() == OTHER {
+            (&self.made.base, &self.made.head)
         } else {
             match (change.library.split_once('/'), &self.made.ps5) {
                 (Some((p, _)), Some((Some(b), h))) if p == OTHER => (b, h),

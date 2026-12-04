@@ -488,7 +488,7 @@ impl ReviewView {
                 .zip(&labels)
                 .map(|(f, label)| ListItem {
                     title: &f.name,
-                    note: words::review_mark(&f.mark).into(),
+                    note: words::review_function_note(f),
                     ink: match f.mark {
                         atlas_api::ReviewMark::Ok => Ink::Green,
                         atlas_api::ReviewMark::Returned { .. } => Ink::RedSoft,
@@ -646,6 +646,7 @@ impl ReviewView {
             &words::function_decision(&function.name, &function.mark),
             Ink::Bright,
         );
+        small(ui, &words::review_function_image(&function.id), Ink::Muted);
         if review.merged {
             small(ui, words::MERGED_REVIEW, Ink::Green);
         } else {
