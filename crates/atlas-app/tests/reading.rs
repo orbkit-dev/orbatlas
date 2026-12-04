@@ -318,6 +318,90 @@ fn annotation_save_verifies_sources_before_writing() {
 }
 
 #[test]
+fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
+    let mut f = Fixture::new();
+    let function = "sceTinyTakesPath";
+    let function_nid = nid(function);
+    let key = format!("libSceTiny:{function_nid}:arg0");
+    f.measured["structures"] = json!({key.clone(): {
+        "from": {"function_nid": function_nid, "arg": 0},
+        "write_extent": {"bytes": 4, "method": "synthetic", "assumes": "synthetic", "task": "ATL-107.7"},
+        "accesses": [{"offset": 0, "width": 4, "access": "write", "zero": false, "evidence": "synthetic", "at": f.source(function, false)["at"]}]
+    }});
+    let starts: Vec<_> = f.lines(function).iter().filter_map(|l| l.address).collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    for field in [false, true] {
+        for (address, accepted) in [(pair[0] + 1, false), (pair[0], true)] {
+            let mut source = f.source(function, false);
+            source["at"] = json!(format!("{address:#x}"));
+            let mut structure_source = f.source(function, false);
+            let mut field_source = structure_source.clone();
+            if field {
+                field_source = source;
+            } else {
+                structure_source = source;
+            }
+            structure_source["for"] = json!(["structure"]);
+            field_source["for"] = json!(["name", "type"]);
+            let structure = json!({"structure": "Shape", "measured": key, "sources": [structure_source],
+                "fields": [{"offset": 0, "name": "word", "type": "uint32_t", "sources": [field_source]}]});
+            let mut function_source = f.source(function, false);
+            function_source["for"] = json!(["doc", "returns"]);
+            let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny",
+                "functions": [{"function": function, "returns": "int32_t", "doc": "Synthetic words.", "sources": [function_source]}],
+                "structures": [structure]});
+            let (faults, pending) =
+                reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+            assert!(pending.is_empty(), "{pending:?}");
+            assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+            let mut baseline = doc.as_object().unwrap().clone();
+            baseline.remove("structures");
+            let text = atlas_choices::names::write(&baseline, "");
+            let path = f.root.join("names/libSceTiny.yaml");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &text).unwrap();
+            let mut session = Session::from_parts(
+                NamesPath::new(&path).unwrap(),
+                f.measured.clone(),
+                Some(&text),
+            )
+            .unwrap()
+            .with_images(f.root.clone(), None);
+            // A pre-existing edit must survive a refused take along with the revision.
+            session.set_note(&function_nid, "Keep this edit.").unwrap();
+            let before = session.render();
+            let revision = session.revision();
+            let offer = atlas_app::take::offer(
+                &function_nid,
+                "ps5",
+                doc.as_object().unwrap(),
+                &f.measured,
+                None,
+                &[],
+            )
+            .unwrap();
+            assert_eq!(offer.structures.len(), 1);
+            let taken = session.take_entry(&function_nid, &offer);
+            assert_eq!(taken.is_ok(), accepted, "{taken:?}");
+            if accepted {
+                assert!(session.check_faults().unwrap().is_empty());
+                session.save().unwrap();
+                assert!(session.render().contains("Shape"));
+            } else {
+                assert!(taken.unwrap_err().0.contains("address-not-instruction"));
+                assert!(
+                    faults.iter().all(|f| f.at.starts_with("structures.Shape.")),
+                    "{faults:?}"
+                );
+                assert_eq!(session.render(), before);
+                assert_eq!(session.revision(), revision);
+                assert!(session.any_dirty());
+            }
+        }
+    }
+}
+
+#[test]
 fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transitive_ones() {
     let f = Fixture::new();
     for name in ["sceTinySdkViaCallee", "sceTinySdkGatedCallee"] {

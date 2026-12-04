@@ -249,10 +249,10 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                         .map(binding_subject)
                         .unwrap_or((function, about));
                     let identity = function.or_else(|| value["address"].as_str());
-                    let here = if place == "functions" {
-                        identity.map(|s| format!("{place}.{s}"))
-                    } else {
-                        None
+                    let here = match place {
+                        "functions" => identity.map(|s| format!("{place}.{s}")),
+                        "structures" => value["structure"].as_str().map(|s| format!("{place}.{s}")),
+                        _ => None,
                     }
                     .unwrap_or_else(|| format!("{place}[{i}]"));
                     // Annotations key an internal function by address and a local by function.
