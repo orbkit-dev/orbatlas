@@ -995,6 +995,63 @@ fn source_words(s: &str) -> String {
     super::plain(said)
 }
 
+fn review_source_body(body: &str) -> String {
+    // Model identity, image, address and the instruction are provenance, preserved verbatim.
+    if let Some((prefix, provenance)) = body.split_once("model-reading ") {
+        let prefix = super::plain(prefix);
+        let prefix = prefix.trim();
+        if prefix.is_empty() {
+            format!("model-reading {provenance}")
+        } else {
+            format!("{prefix} model-reading {provenance}")
+        }
+    } else {
+        super::plain(body)
+    }
+}
+
+/// A review source with its target said as words instead of a storage key.
+pub fn review_source_words(source: &str) -> String {
+    let Some((key, body)) = source
+        .split_once(": ")
+        .filter(|(key, _)| !key.contains(' '))
+    else {
+        return review_source_body(source);
+    };
+    let target = if let Some(n) = key
+        .strip_prefix("params.")
+        .and_then(|n| n.parse::<usize>().ok())
+    {
+        super::argument(n)
+    } else {
+        match key {
+            "returns" => "return type".into(),
+            "entry" => "this choice".into(),
+            other => super::plain(&other.replace('.', " ")),
+        }
+    };
+    format!("{target}: {}", review_source_body(body))
+}
+
+/// The source-only field keeps before/after provenance without exposing storage keys.
+pub fn review_choice(field: &atlas_api::FieldChange) -> String {
+    if field.field != "sources" {
+        return field_change(field);
+    }
+    let side = |value: &Option<String>| {
+        value
+            .as_ref()
+            .map(|s| {
+                s.split("; ")
+                    .map(review_source_words)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })
+            .unwrap_or_else(|| "nothing".into())
+    };
+    format!("Sources: {} → {}", side(&field.before), side(&field.after))
+}
+
 /// Why nothing is left to fix: the sources the entries keep.
 pub fn nothing_to_fix(sources: &[String]) -> String {
     match sources {
@@ -1115,4 +1172,37 @@ pub fn header_place(e: &atlas_api::HeaderEvidence) -> String {
         .as_ref()
         .map(super::by)
         .unwrap_or_else(|| super::places(&e.at))
+}
+
+#[cfg(test)]
+mod review_source_tests {
+    use super::*;
+
+    #[test]
+    fn review_sources_hide_storage_keys_and_keep_the_model_and_instruction() {
+        let source = "params.0: name and type: model-reading example/model libSynthetic.sprx 0x10 push   rbp";
+        let shown = review_source_words(source);
+        assert!(shown.starts_with("argument 1:"));
+        assert!(!shown.contains("params.0"));
+        for part in ["example/model", "libSynthetic.sprx", "0x10", "push   rbp"] {
+            assert!(shown.contains(part), "{shown}");
+        }
+        let field = atlas_api::FieldChange {
+            field: "sources".into(),
+            before: None,
+            after: Some(source.into()),
+        };
+        let choice = review_choice(&field);
+        assert!(choice.contains(&shown) && !choice.contains("params.0"));
+        // Control: an actual name change keeps both C names and is not described as a source change.
+        let name = atlas_api::FieldChange {
+            field: "params.0.name".into(),
+            before: Some("before_name".into()),
+            after: Some("after_name".into()),
+        };
+        assert_eq!(
+            review_choice(&name),
+            "argument 1 renamed: before_name → after_name"
+        );
+    }
 }

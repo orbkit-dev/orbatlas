@@ -1516,7 +1516,9 @@ pub fn function_decision(name: &str, mark: &atlas_api::ReviewMark) -> String {
 pub fn review_history(decision: &atlas_api::ReviewMarkAt) -> String {
     let head: String = decision.head.chars().take(12).collect();
     match &decision.mark {
-        atlas_api::ReviewMark::Returned { comment } => format!("{head} · returned: {comment}"),
+        atlas_api::ReviewMark::Returned { comment } => {
+            format!("{head} · returned: {}", plain(comment))
+        }
         mark => format!("{head} · {}", review_mark(mark)),
     }
 }
@@ -1528,6 +1530,10 @@ pub const MERGE_EXPLAIN: &str =
 pub const MERGE_YES: &str = "Merge and accept";
 pub const MERGED_REVIEW: &str = "This batch has been merged and accepted.";
 pub const MERGE_NOT_READY: &str = "Mark every function ok before merging.";
+
+pub fn review_fold(label: &str, open: bool) -> String {
+    format!("{} {label}", if open { "▾" } else { "▸" })
+}
 
 #[cfg(test)]
 mod tests {

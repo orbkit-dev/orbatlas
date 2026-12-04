@@ -47,6 +47,8 @@ pub struct ReviewView {
     of: Option<(String, String)>,
     merge_asking: bool,
     merge_refusal: Option<String>,
+    expanded_c: std::collections::BTreeSet<(String, atlas_api::ReviewFunctionId)>,
+    expanded_history: std::collections::BTreeSet<(String, atlas_api::ReviewFunctionId)>,
     pub tab: Tab,
     /// The pull request asked for, in place in the queue.
     pub asking: bool,
@@ -158,6 +160,31 @@ fn small(ui: &mut Ui, words: &str, ink: Ink) {
         )
         .wrap(),
     );
+}
+
+fn fold(
+    ui: &mut Ui,
+    expanded: &mut std::collections::BTreeSet<(String, atlas_api::ReviewFunctionId)>,
+    key: (String, atlas_api::ReviewFunctionId),
+    label: &str,
+) -> bool {
+    let open = expanded.contains(&key);
+    let shown = words::review_fold(label, open);
+    if ui
+        .add(
+            Button::new(&shown, ButtonKind::Secondary)
+                .named(label)
+                .small(),
+        )
+        .clicked()
+    {
+        if open {
+            expanded.remove(&key);
+        } else {
+            expanded.insert(key.clone());
+        }
+    }
+    expanded.contains(&key)
 }
 
 impl ReviewView {
@@ -630,66 +657,72 @@ impl ReviewView {
             .filter_map(|id| review.changes.iter().find(|c| c.id == *id))
             .collect();
         for entry in entries.iter().filter(|c| c.file.starts_with("names/")) {
+            let sources: Vec<_> = entry
+                .sources
+                .iter()
+                .map(|source| words::review_source_words(source))
+                .collect();
             for field in &entry.fields {
-                let title = words::field_change(field);
+                let title = words::review_choice(field);
                 let mut card = InfoCard::new(CardLook::Plain).title(&title, false);
-                for source in &entry.sources {
+                for source in &sources {
                     card = card.part(CardPart::Text(source, Ink::Muted));
                 }
                 card.show(ui);
             }
         }
-        if entries.iter().any(|c| c.file.starts_with("annotations/")) {
-            egui::CollapsingHeader::new(words::reading_changes(&function.name))
-                .id_salt(("review-function-c", &review.pr, &function.id))
-                .default_open(false)
-                .show(ui, |ui| {
-                    match atlas.review_function_detail(atlas.revision(), &function.id) {
-                        Ok(detail) => {
-                            let lines: Vec<_> = detail
-                                .c_rows
-                                .iter()
-                                .map(|line| crate::blocks::CompareLine {
-                                    here: line.here.as_deref(),
-                                    there: line.there.as_deref(),
-                                    differs: line.differs,
-                                })
-                                .collect();
-                            crate::blocks::CodeCompare::new(
-                                words::REVIEW_C,
-                                Ink::Soft,
-                                &lines,
-                                words::REVIEW_BEFORE,
-                                words::REVIEW_AFTER,
-                            )
-                            .side_by_side(true)
-                            .show(ui);
-                            for note in &detail.notes {
-                                small(ui, &words::plain(note), Ink::Muted);
-                            }
-                        }
-                        Err(why) => {
-                            small(ui, &words::refusal(&why), Ink::Muted);
-                        }
-                    }
-                    for entry in entries
+        let key = (review.pr.clone(), function.id.clone());
+        if entries.iter().any(|c| c.file.starts_with("annotations/"))
+            && fold(
+                ui,
+                &mut self.expanded_c,
+                key.clone(),
+                &words::reading_changes(&function.name),
+            )
+        {
+            match atlas.review_function_detail(atlas.revision(), &function.id) {
+                Ok(detail) => {
+                    let lines: Vec<_> = detail
+                        .c_rows
                         .iter()
-                        .filter(|c| c.file.starts_with("annotations/"))
-                    {
-                        for source in &entry.sources {
-                            small(ui, source, Ink::Muted);
-                        }
+                        .map(|line| crate::blocks::CompareLine {
+                            here: line.here.as_deref(),
+                            there: line.there.as_deref(),
+                            differs: line.differs,
+                        })
+                        .collect();
+                    crate::blocks::CodeCompare::new(
+                        words::REVIEW_C,
+                        Ink::Soft,
+                        &lines,
+                        words::REVIEW_BEFORE,
+                        words::REVIEW_AFTER,
+                    )
+                    .side_by_side(true)
+                    .show(ui);
+                    for note in &detail.notes {
+                        small(ui, &words::plain(note), Ink::Muted);
                     }
-                });
+                }
+                Err(why) => {
+                    small(ui, &words::refusal(&why), Ink::Muted);
+                }
+            }
+            for entry in entries
+                .iter()
+                .filter(|c| c.file.starts_with("annotations/"))
+            {
+                for source in &entry.sources {
+                    small(ui, &words::review_source_words(source), Ink::Muted);
+                }
+            }
         }
-        if !function.history.is_empty() {
-            egui::CollapsingHeader::new(words::REVIEW_DECISIONS)
-                .id_salt(("review-decisions", &review.pr, &function.id))
-                .show(ui, |ui| {
-                    for decision in &function.history {
-                        small(ui, &words::review_history(decision), Ink::Muted);
-                    }
-                });
+        if !function.history.is_empty()
+            && fold(ui, &mut self.expanded_history, key, words::REVIEW_DECISIONS)
+        {
+            for decision in &function.history {
+                small(ui, &words::review_history(decision), Ink::Muted);
+            }
         }
         entries.iter().all(|c| c.file.starts_with("annotations/"))
     }
