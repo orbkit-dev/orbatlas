@@ -2167,6 +2167,24 @@ impl Atlas for Fake {
         Ok(pulls)
     }
 
+    fn review_function_detail(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        self.at(at)?;
+        self.recording
+            .review
+            .as_ref()
+            .and_then(|r| r.function_details.iter().find(|(id, _)| id == function))
+            .map(|(_, answer)| answer.clone())
+            .unwrap_or_else(|| {
+                Err(Refusal::NotFound {
+                    why: "not recorded: this function's review detail".into(),
+                })
+            })
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.at(at)?;
         self.recording

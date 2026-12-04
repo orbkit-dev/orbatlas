@@ -2078,3 +2078,113 @@ fn every_open_pull_request_lists_its_functions_and_marks_without_a_service_page_
         .to_string()
         .contains("changed while listing"));
 }
+
+#[test]
+fn a_functions_annotations_open_as_its_c_before_and_after_through_the_entry_path() {
+    let _l = lock();
+    let (review, app) = reviewed(tiny::PR_ANNOTATIONS);
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    let function = &functions[0];
+    assert_eq!(
+        function.id.function.function,
+        atlas_shared::nid(tiny::TINY_MERGED)
+    );
+    assert!(function
+        .changes
+        .iter()
+        .all(|id| review.changes[*id].file.starts_with("annotations/")));
+    let detail = app
+        .review_function_detail(app.revision(), &function.id)
+        .unwrap();
+    assert!(detail.c_rows.iter().any(|l| l
+        .there
+        .as_ref()
+        .is_some_and(|s| s.contains("review_counter"))));
+    assert!(!detail.c_rows.iter().any(|l| l
+        .here
+        .as_ref()
+        .is_some_and(|s| s.contains("review_counter"))));
+    let local = review
+        .changes
+        .iter()
+        .find(|c| c.kind == ChangeKind::Local)
+        .unwrap();
+    assert!(!local.sources.is_empty());
+    assert_eq!(
+        detail.c,
+        app.review_detail(app.revision(), local.id).unwrap().c
+    );
+    // Controls: a function outside this batch is refused; another image cannot borrow its C.
+    let mut missing = function.id.clone();
+    missing.function.function = "fn_dead".into();
+    assert!(app
+        .review_function_detail(app.revision(), &missing)
+        .is_err());
+    missing = function.id.clone();
+    missing.firmware = "0.00".into();
+    assert!(app
+        .review_function_detail(app.revision(), &missing)
+        .is_err());
+}
+
+#[test]
+fn a_ps5_pull_function_opens_its_own_images_c_without_a_reference_jump() {
+    let _l = lock();
+    let dir = both();
+    let root = dir.join(tiny::REPO);
+    let names = root.join(format!("names/ps5/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&names).unwrap();
+    repo_git(&root, &["checkout", "--quiet", "-b", "review-ps5-function"]);
+    let renamed = text.replacen("\"name\": \"data\"", "\"name\": \"review_bytes\"", 1);
+    assert_ne!(renamed, text);
+    std::fs::write(&names, renamed).unwrap();
+    repo_git(&root, &["add", "--all"]);
+    repo_git(
+        &root,
+        &[
+            "-c",
+            "user.name=Synthetic Reviewer",
+            "-c",
+            "user.email=reviewer@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Rename a PS5 parameter",
+        ],
+    );
+    repo_git(&root, &["checkout", "--quiet", "main"]);
+    let mut app = tiny::open_both(dir, &support::settings()).unwrap();
+    ran(
+        &mut app,
+        Job::Review {
+            pr: "review-ps5-function".into(),
+        },
+    )
+    .unwrap();
+    let review = app.review(app.revision()).unwrap();
+    assert!(review.changes.iter().all(|c| c.function.is_none()));
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0].id.platform, "ps5");
+    let detail = app
+        .review_function_detail(app.revision(), &functions[0].id)
+        .unwrap();
+    assert!(
+        detail
+            .c_rows
+            .iter()
+            .any(|l| l.there.as_ref().is_some_and(|s| s.contains("review_bytes"))),
+        "{detail:?}"
+    );
+    // Control: the before side did not have that name, and PS4 cannot stand in for this image.
+    assert!(!detail
+        .c_rows
+        .iter()
+        .any(|l| l.here.as_ref().is_some_and(|s| s.contains("review_bytes"))));
+    let mut wrong = functions[0].id.clone();
+    wrong.platform = "ps4".into();
+    assert!(app.review_function_detail(app.revision(), &wrong).is_err());
+}

@@ -1202,6 +1202,8 @@ pub const REVIEW_ROOT: &str = "tiny-review";
 pub const PR_NAME: &str = "pr/name";
 /// atl-107.1: a model's source replaces a person's source, with the choice unchanged.
 pub const PR_MODEL: &str = "pr/model-reading";
+/// A local renamed through the ordinary gate, for the function review's C comparison.
+pub const PR_ANNOTATIONS: &str = "pr/annotations";
 pub const PR_CONTRADICTION: &str = "pr/contradiction";
 pub const PR_MEASURED: &str = "pr/measured";
 pub const PR_REGENERATED: &str = "pr/regenerated";
@@ -1411,6 +1413,56 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
         source["insn"] = serde_json::json!(crate::reading::instruction(line));
         std::fs::write(&path, atlas_choices::names::write(&doc, "")).map_err(io(path.display()))
     })?;
+    branch(PR_ANNOTATIONS, &|_| {
+        let settings = Settings::located().map_err(|e| e.to_string())?;
+        let mut app = App::open(
+            inputs(&settings),
+            Some(PathBuf::from(STORE)),
+            TINY,
+            REVIEW_ROOT,
+        )?;
+        let function = FunctionId {
+            library: TINY.into(),
+            function: nid(TINY_MERGED),
+        };
+        let code = app
+            .function_c(app.revision(), &function)
+            .map_err(|e| e.to_string())?;
+        let storage = code
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .find_map(|t| match &t.subject {
+                Some(atlas_api::Subject::Local { storage }) => Some(storage.clone()),
+                _ => None,
+            })
+            .ok_or("tiny's annotation review has no local")?;
+        let local = atlas_api::LocalId { function, storage };
+        let form = app
+            .customize_form(app.revision(), &local)
+            .map_err(|e| e.to_string())?;
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Local(atlas_api::CustomizeLocal {
+                local,
+                name: "review_counter".into(),
+                ty: form.ty,
+                array: form.array,
+                source: Source::Reading {
+                    corpus: None,
+                    image: code.image.ok_or("tiny's C has no image")?,
+                    at: format!("{:#x}", code.address),
+                },
+            }),
+        })
+        .map_err(|e| e.to_string())?;
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })?;
     branch(PR_CONTRADICTION, &|r| {
         edit_text(r, &names, |t| {
             t.replacen(
@@ -1594,16 +1646,22 @@ impl crate::model_batch::PullRequests for ReviewPullRequests {
     }
 
     fn list(&mut self, project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
-        [PR_NAME, PR_MODEL, PR_CONTRADICTION, PR_NEW_FILES]
-            .into_iter()
-            .map(|pr| {
-                Ok(atlas_api::PullRequestHead {
-                    pr: pr.into(),
-                    title: pr.trim_start_matches("pr/").replace('-', " "),
-                    head: review_git(project, &["rev-parse", pr])?.trim().to_string(),
-                })
+        [
+            PR_NAME,
+            PR_MODEL,
+            PR_ANNOTATIONS,
+            PR_CONTRADICTION,
+            PR_NEW_FILES,
+        ]
+        .into_iter()
+        .map(|pr| {
+            Ok(atlas_api::PullRequestHead {
+                pr: pr.into(),
+                title: pr.trim_start_matches("pr/").replace('-', " "),
+                head: review_git(project, &["rev-parse", pr])?.trim().to_string(),
             })
-            .collect()
+        })
+        .collect()
     }
 }
 
@@ -1620,6 +1678,9 @@ pub fn review_jobs() -> Vec<atlas_api::Job> {
         Job::Review { pr: PR_NAME.into() },
         Job::Review {
             pr: PR_MODEL.into(),
+        },
+        Job::Review {
+            pr: PR_ANNOTATIONS.into(),
         },
         Job::Review {
             pr: PR_CONTRADICTION.into(),

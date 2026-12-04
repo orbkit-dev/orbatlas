@@ -60,7 +60,7 @@ impl Review {
 }
 
 /// A function on the image whose choices are being reviewed.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ReviewFunctionId {
     pub platform: String,
     pub firmware: String,
@@ -425,6 +425,9 @@ pub struct ReviewDetail {
     /// The function's C, decompiled with each side's annotations, likewise: the lines that differ
     /// with some around them, empty where it is the same.
     pub c: Vec<DiffLine>,
+    /// The same C, aligned by code_comparison's rule for a before/after view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub c_rows: Vec<crate::ComparedLine>,
     /// What could not be shown, and why.
     pub notes: Vec<String>,
 }

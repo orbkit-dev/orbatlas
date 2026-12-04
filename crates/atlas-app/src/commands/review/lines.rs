@@ -6,6 +6,59 @@
 
 use atlas_api::{DiffKind, DiffLine};
 
+/// The one C alignment used by firmware comparisons and review, preserving the original text.
+pub(crate) fn c_rows(before: &[String], after: &[String]) -> Vec<atlas_api::ComparedLine> {
+    let normalized = |lines: &[String]| {
+        lines
+            .iter()
+            .map(|l| atlas_decomp::compare::normalized_c(l))
+            .collect::<Vec<_>>()
+    };
+    atlas_decomp::compare::align(&normalized(before), &normalized(after))
+        .into_iter()
+        .map(|(i, j)| atlas_api::ComparedLine {
+            here: i.map(|i| before[i].clone()),
+            there: j.map(|j| after[j].clone()),
+            differs: i.is_none() || j.is_none(),
+        })
+        .collect()
+}
+
+/// The aligned C in the legacy unified view. It shares the comparison's alignment, rather than
+/// computing another C diff. Identical functions have no unified change.
+pub(crate) fn c_diff(rows: &[atlas_api::ComparedLine]) -> Vec<DiffLine> {
+    let mut out = Vec::new();
+    let mut changed = false;
+    for row in rows {
+        match (&row.here, &row.there) {
+            (Some(before), Some(after)) if before == after => out.push(DiffLine {
+                kind: DiffKind::Same,
+                text: before.clone(),
+            }),
+            (before, after) => {
+                changed = true;
+                if let Some(text) = before {
+                    out.push(DiffLine {
+                        kind: DiffKind::Removed,
+                        text: text.clone(),
+                    });
+                }
+                if let Some(text) = after {
+                    out.push(DiffLine {
+                        kind: DiffKind::Added,
+                        text: text.clone(),
+                    });
+                }
+            }
+        }
+    }
+    if changed {
+        out
+    } else {
+        Vec::new()
+    }
+}
+
 /// The most cells the longest common subsequence is computed over; two texts that differ in more
 /// are shown as the one replaced by the other.
 const CELLS: usize = 4_000_000;
@@ -164,6 +217,32 @@ mod tests {
 
     fn unified(lines: &[DiffLine]) -> Vec<String> {
         lines.iter().map(DiffLine::unified).collect()
+    }
+
+    #[test]
+    fn c_alignment_keeps_original_text_and_matches_generated_addresses() {
+        let before = vec!["FUN_000010();".into(), "return 1;".into()];
+        let after = vec![
+            "FUN_000020();".into(),
+            "int count = 2;".into(),
+            "return 1;".into(),
+        ];
+        let rows = c_rows(&before, &after);
+        assert_eq!(rows[0].here.as_deref(), Some("FUN_000010();"));
+        assert_eq!(rows[0].there.as_deref(), Some("FUN_000020();"));
+        assert!(
+            !rows[0].differs,
+            "generated addresses align as code_comparison aligns them"
+        );
+        assert!(rows.iter().any(|r| r.here.is_none()
+            && r.there.as_deref() == Some("int count = 2;")
+            && r.differs));
+        assert!(c_diff(&rows)
+            .iter()
+            .any(|l| l.kind == DiffKind::Removed && l.text == before[0]));
+        // Control: an unchanged function has aligned context but no unified change.
+        assert!(c_rows(&before, &before).iter().all(|l| !l.differs));
+        assert!(c_diff(&c_rows(&before, &before)).is_empty());
     }
 
     #[test]

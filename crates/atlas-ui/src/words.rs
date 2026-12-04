@@ -1499,6 +1499,28 @@ pub fn review_function_row(function: &atlas_api::ReviewFunction) -> String {
     format!("{} · {}", function.name, review_mark(&function.mark))
 }
 
+pub const REVIEW_OK: &str = "Mark function ok";
+pub const REVIEW_RETURN: &str = "Return with comment";
+pub const REVIEW_UNREAD: &str = "Mark unread";
+pub const REVIEW_COMMENT: &str = "Comment for the model";
+pub const REVIEW_BEFORE: &str = "Before";
+pub const REVIEW_AFTER: &str = "After";
+pub const REVIEW_DECISIONS: &str = "Review history";
+pub const REVIEW_C: &str = "The function's C before and after";
+pub fn reading_changes(name: &str) -> String {
+    format!("Reading changes · {name}")
+}
+pub fn function_decision(name: &str, mark: &atlas_api::ReviewMark) -> String {
+    format!("{name} · {}", review_mark(mark))
+}
+pub fn review_history(decision: &atlas_api::ReviewMarkAt) -> String {
+    let head: String = decision.head.chars().take(12).collect();
+    match &decision.mark {
+        atlas_api::ReviewMark::Returned { comment } => format!("{head} · returned: {comment}"),
+        mark => format!("{head} · {}", review_mark(mark)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

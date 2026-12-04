@@ -522,3 +522,11 @@ service boundary for creation, listing and merging; the gh adapter names origin 
 requests all pages. `App::with_pull_requests` supplies the synthetic service in tests and in the
 review recording, where local branches stand in for hosted requests. The Review queue opens a
 listed request through the existing Review job.
+
+`review_function_detail` opens one listed function through `Held::detail_of`, including a function
+whose image the original entry row could not navigate to. Names choices keep each field and its
+sources; annotations fold under the submitted function and open as its C before and after.
+`review::lines::c_rows` is the C alignment shared with `code_comparison`; the unified review C is
+made from those rows too. The UI uses the existing CodeCompare block, with Before and After
+columns, and keeps earlier decisions under Review history. Its decisions write the review session
+store, never names/, annotations/ or ready.

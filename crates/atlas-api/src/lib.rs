@@ -1629,6 +1629,17 @@ pub trait Atlas: Send {
             why: "pull request listing unavailable".into(),
         })
     }
+    /// One batch function opened through the existing review detail path, on its own image.
+    fn review_function_detail(
+        &self,
+        _at: Revision,
+        _function: &ReviewFunctionId,
+    ) -> Result<ReviewDetail, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function review details unavailable".into(),
+        })
+    }
     /// Current decisions and retained history for every function of the opened pull request.
     fn review_functions(&self, _at: Revision) -> Result<Vec<ReviewFunction>, Refusal> {
         Err(Refusal::Refused {

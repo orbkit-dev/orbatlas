@@ -52,6 +52,29 @@ fn function_decisions_require_a_recorded_answer_and_keep_their_history() {
         fake.review_functions(before),
         Err(atlas_api::Refusal::Stale { .. })
     ));
+    let started = fake
+        .start_job(atlas_api::StartJob {
+            against: fake.revision(),
+            job: atlas_api::Job::Review {
+                pr: request.pr.clone(),
+            },
+        })
+        .unwrap();
+    while !started.watch.progress().state.ended() {}
+    fake.finish_job(started.id).unwrap();
+    assert_eq!(
+        fake.review_functions(fake.revision())
+            .unwrap()
+            .iter()
+            .find(|f| f.id == request.function)
+            .unwrap()
+            .mark,
+        request.mark
+    );
+    let detail = fake
+        .review_function_detail(fake.revision(), &request.function)
+        .unwrap();
+    assert!(!detail.c_rows.is_empty());
     // Control: removing the recorded answer refuses the decision and leaves the function unread.
     recording.review.as_mut().unwrap().marks.clear();
     let mut missing = Fake::new(recording);

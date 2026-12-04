@@ -61,6 +61,7 @@ pub(crate) struct Ask {
 pub(crate) struct Made {
     pub review: Review,
     pub functions: Vec<atlas_api::ReviewFunction>,
+    pub inputs: Inputs,
     pub base: App,
     pub head: App,
     pub base_dir: PathBuf,
@@ -80,6 +81,7 @@ pub(crate) type Unasked = (Option<&'static str>, String);
 pub(crate) struct Held {
     pub made: Made,
     details: RefCell<BTreeMap<usize, ReviewDetail>>,
+    function_details: RefCell<BTreeMap<atlas_api::ReviewFunctionId, ReviewDetail>>,
 }
 
 impl Held {
@@ -87,6 +89,7 @@ impl Held {
         Held {
             made,
             details: RefCell::default(),
+            function_details: RefCell::default(),
         }
     }
 
@@ -455,6 +458,7 @@ pub(crate) fn run(
         Vec::new()
     };
     Ok(Made {
+        inputs,
         functions,
         review,
         base,
@@ -552,21 +556,90 @@ impl Held {
         Ok(d)
     }
 
+    pub fn function_detail(
+        &self,
+        id: &atlas_api::ReviewFunctionId,
+    ) -> Result<ReviewDetail, String> {
+        if let Some(detail) = self.function_details.borrow().get(id) {
+            return Ok(detail.clone());
+        }
+        let function = self
+            .made
+            .functions
+            .iter()
+            .find(|f| &f.id == id)
+            .ok_or("this review has no such function")?;
+        let change = ReviewChange {
+            id: function.changes.first().copied().unwrap_or(0),
+            library: id.function.library.clone(),
+            file: String::new(),
+            kind: atlas_api::ChangeKind::Function,
+            subject: function.name.clone(),
+            state: atlas_api::ChangeState::Changed,
+            function: Some(id.function.clone()),
+            owner: Some(id.clone()),
+            fields: vec![],
+            sources: vec![],
+        };
+        let detail = self.detail_of(&change);
+        self.function_details
+            .borrow_mut()
+            .insert(id.clone(), detail.clone());
+        Ok(detail)
+    }
+
     fn detail_of(&self, change: &ReviewChange) -> ReviewDetail {
         let mut notes = Vec::new();
-        // ATL-72: a change of PS5's files is shown from the sides opened on PS5.
-        let (base, head) = match (change.library.split_once('/'), &self.made.ps5) {
-            (Some((p, _)), Some((Some(b), h))) if p == OTHER => (b, h),
-            (Some((p, _)), _) if p == OTHER => {
+        let exact = change.owner.as_ref().filter(|id| {
+            id.platform != "ps4"
+                || (!id.firmware.is_empty() && id.firmware != atlas_format::conventions::REFERENCE)
+        });
+        let opened = exact
+            .map(|id| {
+                let inputs = Inputs {
+                    platform: Some(id.platform.clone()),
+                    firmware: Some(id.firmware.clone()),
+                    ..self.made.inputs.clone()
+                };
+                Ok::<_, String>((
+                    open_side(&inputs, &self.made.base_dir, &id.function.library, "base")?,
+                    open_side(&inputs, &self.made.head_dir, &id.function.library, "head")?,
+                ))
+            })
+            .transpose();
+        let opened = match opened {
+            Ok(sides) => sides,
+            Err(why) => {
                 return ReviewDetail {
                     change: change.id,
-                    header: Vec::new(),
-                    manual: Vec::new(),
-                    c: Vec::new(),
-                    notes: vec!["HEAD measures nothing on PS5: there is no before to show".into()],
-                };
+                    header: vec![],
+                    manual: vec![],
+                    c: vec![],
+                    c_rows: vec![],
+                    notes: vec![why],
+                }
             }
-            _ => (&self.made.base, &self.made.head),
+        };
+        // ATL-72: a change of PS5's files is shown from the sides opened on PS5.
+        let (base, head) = if let Some((base, head)) = &opened {
+            (base, head)
+        } else {
+            match (change.library.split_once('/'), &self.made.ps5) {
+                (Some((p, _)), Some((Some(b), h))) if p == OTHER => (b, h),
+                (Some((p, _)), _) if p == OTHER => {
+                    return ReviewDetail {
+                        change: change.id,
+                        header: Vec::new(),
+                        manual: Vec::new(),
+                        c: Vec::new(),
+                        c_rows: Vec::new(),
+                        notes: vec![
+                            "HEAD measures nothing on PS5: there is no before to show".into()
+                        ],
+                    };
+                }
+                _ => (&self.made.base, &self.made.head),
+            }
         };
         // ATL-72: a set of functions has no header of its own.
         if change.kind == atlas_api::ChangeKind::Set {
@@ -575,6 +648,7 @@ impl Held {
                 header: Vec::new(),
                 manual: Vec::new(),
                 c: Vec::new(),
+                c_rows: Vec::new(),
                 notes: vec!["a set of functions is of no one library: no header of its own".into()],
             };
         }
@@ -635,6 +709,7 @@ impl Held {
         }
         let mut manual = Vec::new();
         let mut c = Vec::new();
+        let mut c_rows = Vec::new();
         if let Some(f) = &change.function {
             let page = |side: &App| -> Option<String> {
                 side.with_preview(|p, g| p.manuals(g, library))
@@ -669,11 +744,20 @@ impl Held {
             let before = c_side(base, &self.made.base_dir, "base");
             let after = c_side(head, &self.made.head_dir, "pull request");
             if before.is_some() || after.is_some() {
-                c = lines::diff(
-                    before.as_deref().unwrap_or(""),
-                    after.as_deref().unwrap_or(""),
-                    3,
-                );
+                let before_lines = before
+                    .as_deref()
+                    .unwrap_or("")
+                    .lines()
+                    .map(str::to_string)
+                    .collect::<Vec<_>>();
+                let after_lines = after
+                    .as_deref()
+                    .unwrap_or("")
+                    .lines()
+                    .map(str::to_string)
+                    .collect::<Vec<_>>();
+                c_rows = lines::c_rows(&before_lines, &after_lines);
+                c = lines::c_diff(&c_rows);
                 if c.is_empty() && before.is_some() && after.is_some() {
                     notes.push("its C is the same on both sides".into());
                 }
@@ -698,6 +782,7 @@ impl Held {
             header,
             manual,
             c,
+            c_rows,
             notes,
         }
     }

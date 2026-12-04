@@ -1398,6 +1398,15 @@ impl Atlas for App {
         .map_err(refused)
     }
 
+    fn review_function_detail(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        self.at(at)?;
+        self.reviewing()?.function_detail(function).map_err(missing)
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.at(at)?;
         let review = self.reviewing()?;

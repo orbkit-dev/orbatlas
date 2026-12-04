@@ -501,6 +501,10 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                         .map(|c| (c.id, b.review_detail(at, c.id)))
                         .collect();
                     let functions = b.review_functions(at).unwrap_or_default();
+                    let function_details = functions
+                        .iter()
+                        .map(|f| (f.id.clone(), b.review_function_detail(at, &f.id)))
+                        .collect();
                     let mut marks = Vec::new();
                     if review.mine.is_none() {
                         for function in &functions {
@@ -531,6 +535,7 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                         review,
                         details,
                         functions,
+                        function_details,
                         marks,
                     }
                 })

@@ -623,6 +623,34 @@
       },
       {
         "pull_request": {
+          "pr": "pr/annotations",
+          "title": "annotations",
+          "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea"
+        },
+        "functions": [
+          {
+            "id": {
+              "platform": "ps4",
+              "firmware": "11.00",
+              "function": {
+                "library": "libSceTiny",
+                "function": "VBbg0Nvry6I"
+              }
+            },
+            "name": "VBbg0Nvry6I",
+            "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+            "changes": [
+              0
+            ],
+            "mark": {
+              "mark": "unread"
+            },
+            "history": []
+          }
+        ]
+      },
+      {
+        "pull_request": {
           "pr": "pr/contradiction",
           "title": "contradiction",
           "head": "7722457f6fdcd27cc8c71a31513f4af15521315f"
@@ -1131,12 +1159,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "removed",
-                        "text": "int32_t sceTinyTakesPath(char *path)"
-                      },
-                      {
                         "kind": "added",
                         "text": "int32_t sceTinyTakesPath(char *src)"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
                       },
                       {
                         "kind": "same",
@@ -1151,16 +1179,58 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "removed",
-                        "text": "  return *path + 5;"
-                      },
-                      {
                         "kind": "added",
                         "text": "  return *src + 5;"
                       },
                       {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
                         "kind": "same",
                         "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": null,
+                        "there": "int32_t sceTinyTakesPath(char *src)",
+                        "differs": true
+                      },
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  return *src + 5;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
                       }
                     ],
                     "notes": []
@@ -1188,6 +1258,212 @@
                 },
                 "history": []
               }
+            ],
+            "function_details": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                },
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(const char *path);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(const char *src);"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#if defined(__clang__)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#pragma clang diagnostic pop"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      }
+                    ],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "15 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh SYNOPSIS"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".In orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Ft \"int32_t\""
+                      },
+                      {
+                        "kind": "removed",
+                        "text": ".Fn sceTinyTakesPath \"const char *path\""
+                      },
+                      {
+                        "kind": "added",
+                        "text": ".Fn sceTinyTakesPath \"const char *src\""
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh DESCRIPTION"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "Not described."
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh RETURN VALUES"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "59 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x540"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (src): source of the name and type: reading libSceTiny.sprx 0x540"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c": [
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *src)"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  /* prototype: ours, from names/ */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *src + 5;"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": null,
+                        "there": "int32_t sceTinyTakesPath(char *src)",
+                        "differs": true
+                      },
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  return *src + 5;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
+                      }
+                    ],
+                    "notes": []
+                  }
+                }
+              ]
             ],
             "marks": [
               [
@@ -1623,6 +1899,38 @@
                       }
                     ],
                     "c": [],
+                    "c_rows": [
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": "int32_t sceTinyTakesPath(char *path)",
+                        "differs": false
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": "  return *path + 5;",
+                        "differs": false
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
+                      }
+                    ],
                     "notes": [
                       "libSceTiny's headers are the same on both sides",
                       "its C is the same on both sides"
@@ -1651,6 +1959,95 @@
                 },
                 "history": []
               }
+            ],
+            "function_details": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                },
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "81 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x540"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (path): source of the name and type: model-reading example/model"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "libSceTiny.sprx 0x540 push rbp"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c": [],
+                    "c_rows": [
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": "int32_t sceTinyTakesPath(char *path)",
+                        "differs": false
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": "  return *path + 5;",
+                        "differs": false
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
+                      }
+                    ],
+                    "notes": [
+                      "libSceTiny's headers are the same on both sides",
+                      "its C is the same on both sides"
+                    ]
+                  }
+                }
+              ]
             ],
             "marks": [
               [
@@ -1736,6 +2133,910 @@
                     }
                   },
                   "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "mark": {
+                    "mark": "unread"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "review",
+        "pr": "pr/annotations"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "review",
+              "pr": "pr/annotations"
+            },
+            "lines": [
+              "fetching pr/annotations of the project",
+              "base 11075cc1a711 (the merge base), head 7d6a6a0a66ef",
+              "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
+              "opening each side as a project, read only",
+              "checking each side",
+              "generating include/ and man/ from each side",
+              "measured/ and the console's runs",
+              "accept: every check passes"
+            ],
+            "done": 6,
+            "total": 6,
+            "state": {
+              "state": "succeeded",
+              "message": "the pull request pr/annotations reviewed: accept: every check passes"
+            }
+          },
+          "finished": {
+            "Ok": "the pull request pr/annotations reviewed: accept: every check passes"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/callers/cusa-99999",
+                  "files": 1,
+                  "bytes": 85832
+                },
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 6,
+                  "bytes": 444968
+                },
+                {
+                  "group": "ps5/firmware/7.00",
+                  "files": 2,
+                  "bytes": 102892
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "platforms": [
+              {
+                "platform": "ps4",
+                "firmware": "11.00"
+              },
+              {
+                "platform": "ps5",
+                "firmware": "7.00"
+              }
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 90,
+                "mean_percent": 23.347141,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      4
+                    ],
+                    [
+                      "in_progress",
+                      5
+                    ],
+                    [
+                      "untouched",
+                      57
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      2
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 66,
+                  "permille": 247
+                }
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 6,
+                "mean_percent": 17.195452,
+                "tally": {
+                  "groups": [
+                    [
+                      "ready",
+                      0
+                    ],
+                    [
+                      "exhausted",
+                      0
+                    ],
+                    [
+                      "in_progress",
+                      0
+                    ],
+                    [
+                      "untouched",
+                      5
+                    ],
+                    [
+                      "contradicts",
+                      0
+                    ],
+                    [
+                      "linked",
+                      0
+                    ],
+                    [
+                      "system",
+                      0
+                    ]
+                  ],
+                  "queued": 5,
+                  "permille": 206
+                }
+              }
+            ],
+            "sets": [
+              {
+                "set": "tiny",
+                "tally": {
+                  "groups": [],
+                  "queued": 0,
+                  "permille": 0
+                },
+                "libraries": 0,
+                "refused": "external/ps4libdoc/system: No such file or directory (os error 2)"
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "pr/annotations",
+              "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+              "base": "11075cc1a7115f8401db2d5c654af317a6536dbe",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "1 file(s) changed, each a plain file",
+                  "lines": [
+                    "M annotations/ps4/11.00/libSceTiny.yaml"
+                  ],
+                  "found": {
+                    "found": "files",
+                    "changed": 1,
+                    "not_plain": 0
+                  }
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (0 before, 0 after)",
+                  "lines": [
+                    "checked: libSceTiny, the libraries it changes"
+                  ],
+                  "found": {
+                    "found": "conflicts",
+                    "new": [],
+                    "gone": 0,
+                    "unreadable": 0
+                  }
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
+                  "lines": [],
+                  "found": {
+                    "found": "generated",
+                    "changed": 0,
+                    "added": 0,
+                    "gone": [],
+                    "refused": []
+                  }
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": [],
+                  "found": {
+                    "found": "measured",
+                    "measured": "untouched",
+                    "files": 0
+                  }
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": [],
+                  "found": {
+                    "found": "hardware",
+                    "runs": 0,
+                    "faults": 0
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "annotations/ps4/11.00/libSceTiny.yaml",
+                  "kind": "local",
+                  "subject": "review_counter in 0x860 (register RAX, at 0x864)",
+                  "state": "added",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "VBbg0Nvry6I"
+                  },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "field": "at",
+                      "before": null,
+                      "after": "0x864"
+                    },
+                    {
+                      "field": "function",
+                      "before": null,
+                      "after": "0x860"
+                    },
+                    {
+                      "field": "name",
+                      "before": null,
+                      "after": "review_counter"
+                    },
+                    {
+                      "field": "register",
+                      "before": null,
+                      "after": "RAX"
+                    }
+                  ],
+                  "sources": [
+                    "name: reading libSceTiny.sprx 0x860"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "annotations/ps4/11.00/libSceTiny.yaml"
+                }
+              ],
+              "summary": "Review of pr/annotations: base 11075cc1a711 (the merge base), head 7d6a6a0a66ef\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [],
+                    "manual": [],
+                    "c": [
+                      {
+                        "kind": "same",
+                        "text": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "int4 VBbg0Nvry6I(int4 param_1)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  int4 iVar1;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  int4 review_counter;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  int4 *piVar2;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  "
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "      */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  review_counter = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  if (-1 < review_counter) {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "    return review_counter * 3;"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  iVar1 = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  if (-1 < iVar1) {"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "    return iVar1 * 3;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  }"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  piVar2 = __error();"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  iVar1 = *piVar2 + -0x7ffe0000;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  if (*piVar2 == 0) {"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "    iVar1 = 0;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  }"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  return iVar1;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                        "there": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                        "differs": false
+                      },
+                      {
+                        "here": "int4 VBbg0Nvry6I(int4 param_1)",
+                        "there": "int4 VBbg0Nvry6I(int4 param_1)",
+                        "differs": false
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  int4 iVar1;",
+                        "there": "  int4 iVar1;",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  int4 review_counter;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  int4 *piVar2;",
+                        "there": "  int4 *piVar2;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  ",
+                        "there": "  ",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                        "there": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                        "differs": false
+                      },
+                      {
+                        "here": "      */",
+                        "there": "      */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  review_counter = fn_600(param_1);",
+                        "differs": true
+                      },
+                      {
+                        "here": null,
+                        "there": "  if (-1 < review_counter) {",
+                        "differs": true
+                      },
+                      {
+                        "here": null,
+                        "there": "    return review_counter * 3;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  iVar1 = fn_600(param_1);",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "  if (-1 < iVar1) {",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "    return iVar1 * 3;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "  }",
+                        "there": "  }",
+                        "differs": false
+                      },
+                      {
+                        "here": "  piVar2 = __error();",
+                        "there": "  piVar2 = __error();",
+                        "differs": false
+                      },
+                      {
+                        "here": "  iVar1 = *piVar2 + -0x7ffe0000;",
+                        "there": "  iVar1 = *piVar2 + -0x7ffe0000;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  if (*piVar2 == 0) {",
+                        "there": "  if (*piVar2 == 0) {",
+                        "differs": false
+                      },
+                      {
+                        "here": "    iVar1 = 0;",
+                        "there": "    iVar1 = 0;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  }",
+                        "there": "  }",
+                        "differs": false
+                      },
+                      {
+                        "here": "  return iVar1;",
+                        "there": "  return iVar1;",
+                        "differs": false
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
+                      }
+                    ],
+                    "notes": [
+                      "libSceTiny's headers are the same on both sides",
+                      "no manual page is generated for it on either side"
+                    ]
+                  }
+                }
+              ]
+            ],
+            "functions": [
+              {
+                "id": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "VBbg0Nvry6I"
+                  }
+                },
+                "name": "VBbg0Nvry6I",
+                "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                "changes": [
+                  0
+                ],
+                "mark": {
+                  "mark": "unread"
+                },
+                "history": []
+              }
+            ],
+            "function_details": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "VBbg0Nvry6I"
+                  }
+                },
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [],
+                    "manual": [],
+                    "c": [
+                      {
+                        "kind": "same",
+                        "text": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "int4 VBbg0Nvry6I(int4 param_1)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  int4 iVar1;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  int4 review_counter;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  int4 *piVar2;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  "
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "      */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  review_counter = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  if (-1 < review_counter) {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "    return review_counter * 3;"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  iVar1 = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  if (-1 < iVar1) {"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "    return iVar1 * 3;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  }"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  piVar2 = __error();"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  iVar1 = *piVar2 + -0x7ffe0000;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  if (*piVar2 == 0) {"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "    iVar1 = 0;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  }"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  return iVar1;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                        "there": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                        "differs": false
+                      },
+                      {
+                        "here": "int4 VBbg0Nvry6I(int4 param_1)",
+                        "there": "int4 VBbg0Nvry6I(int4 param_1)",
+                        "differs": false
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  int4 iVar1;",
+                        "there": "  int4 iVar1;",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  int4 review_counter;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  int4 *piVar2;",
+                        "there": "  int4 *piVar2;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  ",
+                        "there": "  ",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                        "there": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                        "differs": false
+                      },
+                      {
+                        "here": "      */",
+                        "there": "      */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  review_counter = fn_600(param_1);",
+                        "differs": true
+                      },
+                      {
+                        "here": null,
+                        "there": "  if (-1 < review_counter) {",
+                        "differs": true
+                      },
+                      {
+                        "here": null,
+                        "there": "    return review_counter * 3;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  iVar1 = fn_600(param_1);",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "  if (-1 < iVar1) {",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "    return iVar1 * 3;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "  }",
+                        "there": "  }",
+                        "differs": false
+                      },
+                      {
+                        "here": "  piVar2 = __error();",
+                        "there": "  piVar2 = __error();",
+                        "differs": false
+                      },
+                      {
+                        "here": "  iVar1 = *piVar2 + -0x7ffe0000;",
+                        "there": "  iVar1 = *piVar2 + -0x7ffe0000;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  if (*piVar2 == 0) {",
+                        "there": "  if (*piVar2 == 0) {",
+                        "differs": false
+                      },
+                      {
+                        "here": "    iVar1 = 0;",
+                        "there": "    iVar1 = 0;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  }",
+                        "there": "  }",
+                        "differs": false
+                      },
+                      {
+                        "here": "  return iVar1;",
+                        "there": "  return iVar1;",
+                        "differs": false
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
+                      }
+                    ],
+                    "notes": [
+                      "libSceTiny's headers are the same on both sides",
+                      "no manual page is generated for it on either side"
+                    ]
+                  }
+                }
+              ]
+            ],
+            "marks": [
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/annotations",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  },
+                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "mark": {
+                    "mark": "ok"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/annotations",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  },
+                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": "Please clarify this choice."
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/annotations",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  },
+                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": " "
+                  }
+                },
+                {
+                  "Err": {
+                    "refused": {
+                      "field": "comment",
+                      "why": "returning a function needs a comment"
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/annotations",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  },
+                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
                   "mark": {
                     "mark": "unread"
                   }
@@ -2121,6 +3422,32 @@
                 },
                 "history": []
               }
+            ],
+            "function_details": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "RJ49XndouCY"
+                  }
+                },
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [],
+                    "manual": [],
+                    "c": [],
+                    "notes": [
+                      "the pull request's headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
+                      "no manual page is generated for it on either side",
+                      "the base's C: not found: libSceTiny measures no function RJ49XndouCY",
+                      "the pull request's C: not found: libSceTiny measures no function RJ49XndouCY"
+                    ]
+                  }
+                }
+              ]
             ],
             "marks": [
               [
@@ -2942,6 +4269,7 @@
               ]
             ],
             "functions": [],
+            "function_details": [],
             "marks": []
           }
         }
@@ -3439,12 +4767,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "removed",
-                        "text": "int32_t sceTinyTakesPath(char *path)"
-                      },
-                      {
                         "kind": "added",
                         "text": "int32_t sceTinyTakesPath(char *from_path)"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
                       },
                       {
                         "kind": "same",
@@ -3459,16 +4787,58 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "removed",
-                        "text": "  return *path + 5;"
-                      },
-                      {
                         "kind": "added",
                         "text": "  return *from_path + 5;"
                       },
                       {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
                         "kind": "same",
                         "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": null,
+                        "there": "int32_t sceTinyTakesPath(char *from_path)",
+                        "differs": true
+                      },
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  return *from_path + 5;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
                       }
                     ],
                     "notes": []
@@ -3491,6 +4861,7 @@
               ]
             ],
             "functions": [],
+            "function_details": [],
             "marks": []
           }
         }
@@ -3991,12 +5362,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "removed",
-                        "text": "int32_t sceTinyTakesPath(char *path)"
-                      },
-                      {
                         "kind": "added",
                         "text": "int32_t sceTinyTakesPath(char *from_path)"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
                       },
                       {
                         "kind": "same",
@@ -4011,16 +5382,58 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "removed",
-                        "text": "  return *path + 5;"
-                      },
-                      {
                         "kind": "added",
                         "text": "  return *from_path + 5;"
                       },
                       {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
                         "kind": "same",
                         "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": null,
+                        "there": "int32_t sceTinyTakesPath(char *from_path)",
+                        "differs": true
+                      },
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  return *from_path + 5;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
                       }
                     ],
                     "notes": []
@@ -4043,6 +5456,7 @@
               ]
             ],
             "functions": [],
+            "function_details": [],
             "marks": []
           }
         }
@@ -4550,12 +5964,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "removed",
-                        "text": "int32_t sceTinyTakesPath(char *path)"
-                      },
-                      {
                         "kind": "added",
                         "text": "int32_t sceTinyTakesPath(char *from_path)"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
                       },
                       {
                         "kind": "same",
@@ -4570,16 +5984,58 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "removed",
-                        "text": "  return *path + 5;"
-                      },
-                      {
                         "kind": "added",
                         "text": "  return *from_path + 5;"
                       },
                       {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
                         "kind": "same",
                         "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": null,
+                        "there": "int32_t sceTinyTakesPath(char *from_path)",
+                        "differs": true
+                      },
+                      {
+                        "here": "int32_t sceTinyTakesPath(char *path)",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: ours, from names/ */",
+                        "there": "  /* prototype: ours, from names/ */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  return *from_path + 5;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  return *path + 5;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
                       }
                     ],
                     "notes": []
@@ -4602,6 +6058,7 @@
               ]
             ],
             "functions": [],
+            "function_details": [],
             "marks": []
           }
         }

@@ -43,6 +43,11 @@ pub struct ReviewRecord {
     #[serde(default)]
     pub functions: Vec<atlas_api::ReviewFunction>,
     #[serde(default)]
+    pub function_details: Vec<(
+        atlas_api::ReviewFunctionId,
+        Result<atlas_api::ReviewDetail, Refusal>,
+    )>,
+    #[serde(default)]
     pub marks: Vec<(atlas_api::MarkReview, Result<String, Refusal>)>,
 }
 

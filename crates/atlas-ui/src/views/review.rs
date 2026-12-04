@@ -40,6 +40,9 @@ pub struct ReviewView {
     /// The change open, by its number in the review.
     pub open: Option<usize>,
     pub function: Option<atlas_api::ReviewFunctionId>,
+    marking: Option<(String, atlas_api::ReviewFunctionId, String)>,
+    comment: String,
+    mark_refusal: Option<String>,
     /// The review the change open is of, by its head: another review opens its first.
     of: Option<String>,
     pub tab: Tab,
@@ -192,7 +195,11 @@ impl ReviewView {
             egui::ScrollArea::vertical()
                 .id_salt("review-material")
                 .auto_shrink([false, false])
-                .show(ui, |ui| self.material(ui, atlas, review.as_ref()));
+                .show(ui, |ui| {
+                    if !self.function_material(ui, atlas, review.as_ref()) {
+                        self.material(ui, atlas, review.as_ref());
+                    }
+                });
         });
         if let (Some(rect), Some(r)) = (cols.result, &review) {
             crate::blocks::shell::column(ui, rect, |ui| {
@@ -340,17 +347,31 @@ impl ReviewView {
             }
         }
         let conflicted: Vec<&str> = conflicts(r).iter().map(|c| c.subject.as_str()).collect();
-        let labels: Vec<String> = r.changes.iter().map(row_label).collect();
+        let grouped: Vec<usize> = if mine.is_none() {
+            atlas
+                .review_functions(atlas.revision())
+                .unwrap_or_default()
+                .into_iter()
+                .flat_map(|f| f.changes)
+                .collect()
+        } else {
+            vec![]
+        };
+        let visible: Vec<_> = r
+            .changes
+            .iter()
+            .filter(|c| !c.file.starts_with("annotations/") || !grouped.contains(&c.id))
+            .collect();
+        let labels: Vec<String> = visible.iter().map(|c| row_label(c)).collect();
         let changes = vec![ListSection {
             title: words::WHAT_IT_CHANGES,
-            count: Some(r.changes.len()),
+            count: Some(visible.len()),
             note: Some(if mine.is_some() {
                 words::head_mine(&r.base)
             } else {
                 words::base_head(&r.base, &r.head)
             }),
-            items: r
-                .changes
+            items: visible
                 .iter()
                 .zip(&labels)
                 .map(|(c, label)| ListItem {
@@ -369,8 +390,17 @@ impl ReviewView {
             more: None,
         }];
         if let Some((_, i)) = ItemList::new(&changes).show(ui) {
-            let id = r.changes[i].id;
+            let id = visible[i].id;
             self.open = Some(id);
+            self.function = atlas
+                .review_functions(atlas.revision())
+                .ok()
+                .and_then(|functions| {
+                    functions
+                        .into_iter()
+                        .find(|f| f.changes.contains(&id))
+                        .map(|f| f.id)
+                });
         }
         small(ui, words::BY_WHAT_IT_DOES, Ink::Muted);
     }
@@ -527,6 +557,194 @@ impl ReviewView {
             if jobs.running() {
                 self.asking = false;
             }
+        }
+    }
+
+    fn function_material(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        review: Option<&Review>,
+    ) -> bool {
+        let Some(review) = review.filter(|r| r.mine.is_none()) else {
+            return false;
+        };
+        let functions = match atlas.review_functions(atlas.revision()) {
+            Ok(functions) => functions,
+            Err(_) => return false,
+        };
+        let Some(function) = self
+            .function
+            .as_ref()
+            .and_then(|id| functions.iter().find(|f| &f.id == id))
+            .or(functions.first())
+        else {
+            return false;
+        };
+        self.function = Some(function.id.clone());
+        let key = (
+            review.pr.clone(),
+            function.id.clone(),
+            function.head.clone(),
+        );
+        if self.marking.as_ref() != Some(&key) {
+            self.marking = Some(key);
+            self.comment = match &function.mark {
+                atlas_api::ReviewMark::Returned { comment } => comment.clone(),
+                _ => String::new(),
+            };
+            self.mark_refusal = None;
+            self.open = function
+                .changes
+                .iter()
+                .find(|id| {
+                    review
+                        .changes
+                        .iter()
+                        .any(|c| c.id == **id && c.file.starts_with("names/"))
+                })
+                .copied()
+                .or_else(|| function.changes.first().copied());
+        }
+        small(
+            ui,
+            &words::function_decision(&function.name, &function.mark),
+            Ink::Bright,
+        );
+        self.decision(ui, atlas, review, function);
+        let entries: Vec<_> = function
+            .changes
+            .iter()
+            .filter_map(|id| review.changes.iter().find(|c| c.id == *id))
+            .collect();
+        for entry in entries.iter().filter(|c| c.file.starts_with("names/")) {
+            for field in &entry.fields {
+                let title = words::field_change(field);
+                let mut card = InfoCard::new(CardLook::Plain).title(&title, false);
+                for source in &entry.sources {
+                    card = card.part(CardPart::Text(source, Ink::Muted));
+                }
+                card.show(ui);
+            }
+        }
+        if entries.iter().any(|c| c.file.starts_with("annotations/")) {
+            egui::CollapsingHeader::new(words::reading_changes(&function.name))
+                .id_salt(("review-function-c", &review.pr, &function.id))
+                .default_open(false)
+                .show(ui, |ui| {
+                    match atlas.review_function_detail(atlas.revision(), &function.id) {
+                        Ok(detail) => {
+                            let lines: Vec<_> = detail
+                                .c_rows
+                                .iter()
+                                .map(|line| crate::blocks::CompareLine {
+                                    here: line.here.as_deref(),
+                                    there: line.there.as_deref(),
+                                    differs: line.differs,
+                                })
+                                .collect();
+                            crate::blocks::CodeCompare::new(
+                                words::REVIEW_C,
+                                Ink::Soft,
+                                &lines,
+                                words::REVIEW_BEFORE,
+                                words::REVIEW_AFTER,
+                            )
+                            .side_by_side(true)
+                            .show(ui);
+                            for note in &detail.notes {
+                                small(ui, &words::plain(note), Ink::Muted);
+                            }
+                        }
+                        Err(why) => {
+                            small(ui, &words::refusal(&why), Ink::Muted);
+                        }
+                    }
+                    for entry in entries
+                        .iter()
+                        .filter(|c| c.file.starts_with("annotations/"))
+                    {
+                        for source in &entry.sources {
+                            small(ui, source, Ink::Muted);
+                        }
+                    }
+                });
+        }
+        if !function.history.is_empty() {
+            egui::CollapsingHeader::new(words::REVIEW_DECISIONS)
+                .id_salt(("review-decisions", &review.pr, &function.id))
+                .show(ui, |ui| {
+                    for decision in &function.history {
+                        small(ui, &words::review_history(decision), Ink::Muted);
+                    }
+                });
+        }
+        entries.iter().all(|c| c.file.starts_with("annotations/"))
+    }
+
+    fn decision(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        review: &Review,
+        function: &atlas_api::ReviewFunction,
+    ) {
+        let out = Field::new(
+            Id::new(("review-comment", &review.pr, &function.id, &function.head)),
+            words::REVIEW_COMMENT,
+            &self.comment,
+        )
+        .label_width(0.0)
+        .show(ui);
+        let mut returning = false;
+        match out.action {
+            Some(FieldAction::Edited(text)) => self.comment = text,
+            Some(FieldAction::Submitted(text)) => {
+                self.comment = text;
+                returning = true;
+            }
+            _ => {}
+        }
+        let mut mark = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add(Button::new(words::REVIEW_OK, ButtonKind::Primary).small())
+                .clicked()
+            {
+                mark = Some(atlas_api::ReviewMark::Ok);
+            }
+            returning |= ui
+                .add_enabled(
+                    !self.comment.trim().is_empty(),
+                    Button::new(words::REVIEW_RETURN, ButtonKind::Secondary).small(),
+                )
+                .clicked();
+            if ui
+                .add(Button::new(words::REVIEW_UNREAD, ButtonKind::Secondary).small())
+                .clicked()
+            {
+                mark = Some(atlas_api::ReviewMark::Unread);
+            }
+        });
+        if returning && !self.comment.trim().is_empty() {
+            mark = Some(atlas_api::ReviewMark::Returned {
+                comment: self.comment.clone(),
+            });
+        }
+        if let Some(mark) = mark {
+            self.mark_refusal = atlas
+                .mark_review(atlas_api::MarkReview {
+                    against: atlas.revision(),
+                    pr: review.pr.clone(),
+                    function: function.id.clone(),
+                    head: function.head.clone(),
+                    mark,
+                })
+                .err()
+                .map(|why| words::refusal(&why));
+        }
+        if let Some(why) = &self.mark_refusal {
+            crate::blocks::Refused::new(why).show(ui);
         }
     }
 

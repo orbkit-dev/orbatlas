@@ -12,7 +12,7 @@ use atlas_fake::Fake;
 use atlas_ui::{words, AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{harness_sized, has};
 
@@ -458,4 +458,54 @@ fn every_open_pull_request_and_its_function_decision_are_in_the_queue() {
     for title in &titles {
         assert!(!has(&h, title));
     }
+}
+
+#[test]
+fn names_show_each_choice_and_its_source_and_a_returned_comment_survives_reopening() {
+    let mut h = over();
+    review(&mut h, "pr/model-reading");
+    assert!(any_contains(
+        &h,
+        &support::model_reading_label("sceTinyTakesPath")
+    ));
+    // A blank return is unavailable, and a decision does not set the function ready.
+    assert!(h
+        .get_by_role_and_label(Role::Button, words::REVIEW_RETURN)
+        .accesskit_node()
+        .is_disabled());
+    type_into(&mut h, words::REVIEW_COMMENT, "Please clarify this choice.");
+    button(&mut h, words::REVIEW_RETURN);
+    assert!(any_contains(&h, "sceTinyTakesPath · returned"));
+    review(&mut h, "pr/model-reading");
+    assert!(any_contains(&h, "sceTinyTakesPath · returned"));
+    assert_eq!(
+        h.get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+            .value()
+            .as_deref(),
+        Some("Please clarify this choice.")
+    );
+    button(&mut h, words::REVIEW_OK);
+    assert!(any_contains(&h, "sceTinyTakesPath · ok"));
+    button(&mut h, words::REVIEW_UNREAD);
+    assert!(any_contains(&h, "sceTinyTakesPath · unread"));
+}
+
+#[test]
+fn annotations_are_collapsed_per_function_and_open_as_aligned_c() {
+    let mut h = over();
+    review(&mut h, "pr/annotations");
+    let function = h
+        .state()
+        .atlas
+        .review_functions(h.state().atlas.revision())
+        .unwrap()[0]
+        .clone();
+    let label = words::reading_changes(&function.name);
+    assert!(has(&h, &label));
+    // Control: the C is not drawn while its function's annotations are collapsed.
+    assert!(!has(&h, atlas_ui::blocks::code_compare::LABEL));
+    h.get_by_label(&label).click();
+    h.run_steps(3);
+    assert!(has(&h, atlas_ui::blocks::code_compare::LABEL));
+    assert!(any_contains(&h, "review_counter"));
 }

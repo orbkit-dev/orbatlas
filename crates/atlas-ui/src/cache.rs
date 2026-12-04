@@ -1305,6 +1305,17 @@ impl Atlas for Cached {
         self.ask(key!("pull_requests"), at, move |a| a.pull_requests(at))
     }
 
+    fn review_function_detail(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        let function = function.clone();
+        self.ask(key!("review_function_detail", &function), at, move |a| {
+            a.review_function_detail(at, &function)
+        })
+    }
+
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.ask(key!("review_functions"), at, move |a| {
             a.review_functions(at)

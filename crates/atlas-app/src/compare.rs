@@ -728,17 +728,12 @@ pub(crate) fn code_rows(
             .map_err(|e| format!("no C at {t}: {e}"))
     };
     let (ca, cb) = (side(da, a, ta)?, side(db, b, tb)?);
-    let norm = |c: &[String]| -> Vec<String> {
-        c.iter()
-            .map(|t| atlas_decomp::compare::normalized_c(t))
-            .collect()
-    };
-    Ok(atlas_decomp::compare::align(&norm(&ca), &norm(&cb))
+    Ok(crate::review::lines::c_rows(&ca, &cb)
         .into_iter()
-        .map(|(i, j)| Row {
-            a: i.map(|i| ca[i].clone()),
-            b: j.map(|j| cb[j].clone()),
-            differs: i.is_none() || j.is_none(),
+        .map(|line| Row {
+            a: line.here,
+            b: line.there,
+            differs: line.differs,
         })
         .collect())
 }
