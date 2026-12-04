@@ -276,6 +276,23 @@ impl Workbench {
                 t.text
             )
         })?;
+        let mut proposal = self.global_at(shown, address)?;
+        let measured = match shown {
+            Shown::Unmeasured(u) => &u.image,
+            _ => self.session.shown_measured()?,
+        };
+        self.label_accesses(measured, &mut proposal.accesses);
+        // ATL-29: the names what the code does with it proposes.
+        proposal.names = self.global_names(shown, &proposal);
+        Ok(proposal)
+    }
+
+    /// The editor's object-aware resolution, also used by reading completeness.
+    pub(crate) fn global_at(
+        &self,
+        shown: &Shown,
+        address: u64,
+    ) -> Result<crate::globals::Proposal, String> {
         // ATL-16: an object the image exports or imports, named in names/ by its NID.
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         let object = match shown {
@@ -297,13 +314,6 @@ impl Workbench {
                 }
             }
         }
-        let measured = match shown {
-            Shown::Unmeasured(u) => &u.image,
-            _ => self.session.shown_measured()?,
-        };
-        self.label_accesses(measured, &mut proposal.accesses);
-        // ATL-29: the names what the code does with it proposes.
-        proposal.names = self.global_names(shown, &proposal);
         Ok(proposal)
     }
 

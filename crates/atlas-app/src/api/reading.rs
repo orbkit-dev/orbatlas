@@ -130,7 +130,7 @@ impl App {
                             }
                             // Exported/imported objects use the same names/ choices as their editor.
                             if g.is_none() {
-                                if let Ok(p) = wb.session.global_proposal(*address) {
+                                if let Ok(p) = wb.global_at(shown, *address) {
                                     if let Some(o) = p.object {
                                         needs.clear();
                                         if !o.person || !chosen(&o.name) {

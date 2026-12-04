@@ -467,3 +467,53 @@ fn a_stack_range_named_by_the_display_is_a_separate_settled_item() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn exported_objects_settle_globals_only_with_both_a_chosen_name_and_type() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_OBJECT_READER);
+    let before = reading(&app, &function);
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let address = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| {
+            if t.text == atlas_shared::nid(tiny::TINY_OBJECT) {
+                match t.subject {
+                    Some(Subject::Global { address }) => Some(address),
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        })
+        .expect("tiny's exported object is a global");
+    let key = format!("global:{address:#x}");
+    assert!(has(&before, &key, Need::Name));
+    assert!(has(&before, &key, Need::Type));
+    let edit = |name: &str, ty: Option<&str>| Edit::Object {
+        function: function.clone(),
+        nid: atlas_shared::nid(tiny::TINY_OBJECT),
+        structure: None,
+        library: None,
+        name: name.into(),
+        ty: ty.map(str::to_string),
+        source: source(&before, true),
+    };
+    run(&mut app, edit("atlas_object", Some("uint32_t")));
+    let now = reading(&app, &function);
+    assert!(
+        now.items.iter().find(|i| i.key == key).unwrap().settled(),
+        "{now:?}"
+    );
+    // Each removed choice independently reopens its need.
+    run(&mut app, edit("atlas_object", None));
+    assert!(has(&reading(&app, &function), &key, Need::Type));
+    assert!(!has(&reading(&app, &function), &key, Need::Name));
+    run(&mut app, Edit::Undo);
+    run(&mut app, edit("", Some("uint32_t")));
+    assert!(has(&reading(&app, &function), &key, Need::Name));
+    std::fs::remove_dir_all(dir).unwrap();
+}
