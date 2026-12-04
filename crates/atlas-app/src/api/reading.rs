@@ -166,6 +166,8 @@ impl App {
                             Subject::Field { .. } | Subject::Call { .. } | Subject::Type { .. },
                         ) => {}
                         _ if matches!(t.kind, TokenKind::Variable | TokenKind::Parameter)
+                            // Ghidra prints the null pointer constant with Variable colouring.
+                            && t.text != "NULL"
                             && !t.text.trim().is_empty() =>
                         {
                             // Temporaries without storage still count; their generated spelling is

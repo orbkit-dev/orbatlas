@@ -517,3 +517,51 @@ fn exported_objects_settle_globals_only_with_both_a_chosen_name_and_type() {
     assert!(has(&reading(&app, &function), &key, Need::Name));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn null_is_a_constant_but_storage_less_unnamed_variables_still_need_names() {
+    let dir = project();
+    let app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyTakesBuffer");
+    let c = app.function_c(app.revision(), &function).unwrap();
+    assert!(
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .any(|t| t.text == "NULL"),
+        "tiny exercises the null constant"
+    );
+    let now = reading(&app, &function);
+    assert!(
+        !now.items.iter().any(|i| i.key == "variable:NULL"),
+        "{now:?}"
+    );
+    assert!(
+        now.complete(),
+        "the buffer parameter is already named: {now:?}"
+    );
+    // Control: a real variable with no storage must not disappear along with the constant.
+    let now = reading(&app, &f(tiny::TINY_PASSES));
+    assert!(
+        now.items
+            .iter()
+            .any(|i| i.key.starts_with("variable:") && i.needs == [Need::Name]),
+        "{now:?}"
+    );
+    let function = f(tiny::TINY_LAYOUT_FUNCTION);
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let temporary = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(|t| t.subject == Some(Subject::Temporary))
+        .expect("tiny has a storage-less temporary");
+    let now = reading(&app, &function);
+    assert!(
+        now.items
+            .iter()
+            .any(|i| i.label == temporary.text && !i.settled()),
+        "a temporary still needs a chosen name: {now:?}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
