@@ -1701,20 +1701,14 @@ pub(crate) fn constant_edit(
 ) -> Result<crate::constants::Edit, Refusal> {
     use crate::constants::Edit as E;
     let name = name.to_string();
+    let (function, about) = match ask {
+        ConstantAsk::Bind { target, .. } => crate::reading::binding_subject(target),
+        _ => (None, crate::reading::ReadingAbout::Data),
+    };
+    let shown = function.map(|function| Shown::Export(atlas_shared::nid(function)));
     let source = |part: &str, s: &Source| {
         workbench
-            .held_source_of(
-                None,
-                if part == "binding" {
-                    crate::reading::ReadingAbout::Code
-                } else {
-                    crate::reading::ReadingAbout::Data
-                },
-                part,
-                &[],
-                &pick_map(s),
-                &|_| None,
-            )
+            .held_source_of(shown.as_ref(), about, part, &[], &pick_map(s), &|_| None)
             .map(|(s, _)| s)
             .map_err(|r| refused(r.message))
     };

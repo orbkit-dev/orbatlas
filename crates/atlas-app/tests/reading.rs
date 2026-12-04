@@ -739,3 +739,178 @@ fn ps5_names_quotes_load_the_ps5_annotations_callee_label() {
         }
     }
 }
+
+fn binding_app(f: &Fixture) -> atlas_app::api::App {
+    let mut source = f.source("sceTinySdkViaCallee", false);
+    source["for"] = json!(["name"]);
+    let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny",
+        "functions": [{"function": "sceTinySdkViaCallee", "returns": "int32_t", "params": [{"name": "mode", "type": "int32_t"}]}],
+        "structures": [{"structure": "Shape", "size": 4, "fields": [{"offset": 0, "size": 4, "name": "mode", "type": "int32_t"}]}],
+        "constants": [{"set": "TinyMode", "kind": "enum", "base": "int32_t", "values": [{"value": 0, "name": "TINY_NONE", "sources": [source]}]}]});
+    let path = f.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        atlas_choices::names::write(doc.as_object().unwrap(), ""),
+    )
+    .unwrap();
+    atlas_format::layout::write(
+        &f.root.join("measured/ps4/libSceTiny"),
+        &f.measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let mut inputs = atlas_app::launch::Inputs::new(
+        &f.root,
+        &f.root,
+        atlas_app::settings::Settings::located().unwrap(),
+    );
+    inputs.pinned_pages = false;
+    atlas_app::api::App::open(inputs, Some(f.root.clone()), "libSceTiny", "synthetic").unwrap()
+}
+
+/// The exact edit is first previewed (and rolled back), then submitted through Atlas.
+fn check_binding(f: &Fixture, target: atlas_api::BindTarget, source: Value, accepted: bool) {
+    use atlas_api::{Atlas, Command, Edit, EditTrial, TrialOf};
+    let mut app = binding_app(f);
+    let function = atlas_api::FunctionId {
+        library: "libSceTiny".into(),
+        function: nid("sceTinySdkViaCallee"),
+    };
+    let edit = Edit::ConstantBind {
+        library: "libSceTiny".into(),
+        set: "TinyMode".into(),
+        target,
+        source: serde_json::from_value(source).unwrap(),
+    };
+    let at = app.revision();
+    let before = app.constant_set(at, "libSceTiny", "TinyMode").unwrap();
+    let preview = app.try_edits(
+        at,
+        &EditTrial {
+            of: TrialOf::Code { function },
+            edits: vec![edit.clone()],
+        },
+    );
+    assert_eq!(preview.is_ok(), accepted, "preview: {preview:?}");
+    assert_eq!(app.revision(), at);
+    assert_eq!(
+        app.constant_set(at, "libSceTiny", "TinyMode").unwrap(),
+        before
+    );
+    let applied = app.command(Command { against: at, edit });
+    assert_eq!(applied.is_ok(), accepted, "edit: {applied:?}");
+    if !accepted {
+        assert_eq!(app.revision(), at);
+        assert_eq!(
+            app.constant_set(at, "libSceTiny", "TinyMode").unwrap(),
+            before
+        );
+    }
+}
+
+#[test]
+fn atlas_api_refuses_overflowing_reading_addresses_in_preview_and_edit() {
+    let f = Fixture::new();
+    let target = atlas_api::BindTarget::Param {
+        function: atlas_api::FunctionId {
+            library: "libSceTiny".into(),
+            function: nid("sceTinySdkViaCallee"),
+        },
+        param: 0,
+    };
+    for model in [false, true] {
+        let good = f.source("sceTinySdkViaCallee", model);
+        let mut broken = good.clone();
+        broken["at"] = json!("0x10000000000000000");
+        if model {
+            broken["insn"] = json!("invented instruction");
+        }
+        check_binding(&f, target.clone(), good.clone(), true);
+        check_binding(&f, target.clone(), broken, false);
+        check_binding(&f, target.clone(), good, true);
+    }
+}
+
+#[test]
+fn function_bindings_preview_and_edit_keep_the_models_function_and_callee_scope() {
+    use atlas_api::{BindTarget, FunctionId};
+    let f = Fixture::new();
+    let function = FunctionId {
+        library: "libSceTiny".into(),
+        function: nid("sceTinySdkViaCallee"),
+    };
+    for target in [
+        BindTarget::Param {
+            function: function.clone(),
+            param: 0,
+        },
+        BindTarget::Returns { function },
+    ] {
+        for (name, accepted) in [
+            ("sceTinySdkViaCallee", true),
+            ("sceTinyTakesPath", false),
+            ("sceTinySdkGatedCallee", true),
+            ("sceKernelGetCompiledSdkVersion", false),
+            ("sceTinySdkViaCallee", true),
+        ] {
+            let source = f.source(name, true);
+            let doc = json!({"bindings": [{"function": "sceTinySdkViaCallee", "param": 0, "sources": [source]}]});
+            let (faults, pending) =
+                reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+            assert!(pending.is_empty(), "{pending:?}");
+            assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+            check_binding(&f, target.clone(), source, accepted);
+        }
+        // A person keeps the instruction rule without the model's scope restriction.
+        check_binding(&f, target, f.source("sceTinyTakesPath", false), true);
+    }
+}
+
+#[test]
+fn field_bindings_preview_edit_and_file_check_accept_data_and_refuse_interiors() {
+    let f = Fixture::new();
+    let data = f
+        .image
+        .module()
+        .segments
+        .iter()
+        .find(|s| !s.executable && s.memsz > 0)
+        .unwrap()
+        .vaddr;
+    let starts: Vec<_> = f
+        .lines("sceTinySdkViaCallee")
+        .iter()
+        .filter_map(|line| line.address)
+        .collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    for model in [false, true] {
+        let good = f.source("sceTinySdkViaCallee", model);
+        for (address, accepted) in [
+            (data, true),
+            (pair[0] + 1, false),
+            (u64::MAX, false),
+            (data, true),
+        ] {
+            let mut source = good.clone();
+            source["at"] = json!(format!("{address:#x}"));
+            let doc =
+                json!({"bindings": [{"structure": "Shape", "field": 0, "sources": [source]}]});
+            let (faults, pending) =
+                reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+            assert!(pending.is_empty(), "{pending:?}");
+            assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+            check_binding(
+                &f,
+                atlas_api::BindTarget::Field {
+                    structure: "Shape".into(),
+                    offset: 0,
+                },
+                source,
+                accepted,
+            );
+        }
+    }
+}

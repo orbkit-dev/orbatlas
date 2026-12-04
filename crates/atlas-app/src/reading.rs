@@ -194,6 +194,20 @@ pub(crate) struct Cited<'a> {
     pub about: ReadingAbout,
 }
 
+/// A binding backs its target: a field is data; a parameter or return describes its function.
+pub(crate) fn binding_subject(
+    target: &atlas_choices::constant_sets::Target,
+) -> (Option<&str>, ReadingAbout) {
+    use atlas_choices::constant_sets::Target;
+    match target {
+        Target::Param { function, .. }
+        | Target::Returns { function }
+        | Target::LibcParam { function, .. } => (Some(function), ReadingAbout::Code),
+        Target::Field { .. } => (None, ReadingAbout::Data),
+        Target::Type(_) => (None, ReadingAbout::Code),
+    }
+}
+
 pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
     fn walk<'a>(
         value: &'a Value,
@@ -223,6 +237,17 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
             Value::Array(values) => {
                 for (i, value) in values.iter().enumerate() {
                     let function = value["function"].as_str().or(function);
+                    let binding = (place == "bindings")
+                        .then(|| {
+                            value
+                                .as_object()
+                                .and_then(|v| atlas_choices::constant_sets::target_of(v).ok())
+                        })
+                        .flatten();
+                    let (function, about) = binding
+                        .as_ref()
+                        .map(binding_subject)
+                        .unwrap_or((function, about));
                     let identity = function.or_else(|| value["address"].as_str());
                     let here = if place == "functions" {
                         identity.map(|s| format!("{place}.{s}"))
