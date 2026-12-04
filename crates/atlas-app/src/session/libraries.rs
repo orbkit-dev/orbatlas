@@ -198,100 +198,49 @@ impl Session {
             .map(|l| l.name().to_string())
             .collect();
         self.forget_beside(&written);
-        // Preflight every file before writing any: both evidence and disk-change checks.
-        let mut faults = std::collections::BTreeMap::new();
-        if self.lib.dirty {
-            faults.insert(
-                self.lib.path.as_path().to_path_buf(),
-                self.faults_of(&self.lib),
-            );
-        }
-        for lib in self
-            .others
-            .borrow()
-            .values()
-            .flatten()
-            .filter(|lib| lib.dirty)
-        {
-            faults.insert(lib.path.as_path().to_path_buf(), self.faults_of(lib));
-        }
-        // Another platform's file is held to its own measurement (ATL-73).
-        for lib in self.across.values().filter(|lib| lib.dirty) {
-            faults.insert(lib.path.as_path().to_path_buf(), self.faults_of(lib));
-        }
-        let mut names = std::collections::BTreeMap::new();
-        for lib in std::iter::once(&mut self.lib)
-            .chain(self.others.get_mut().values_mut().flatten())
-            .chain(self.across.values_mut())
-            .filter(|lib| lib.dirty)
-        {
-            let path = lib.path.as_path().to_path_buf();
-            let faults = faults.remove(&path).unwrap();
-            let checked = lib.check_save(confirmed.contains(&path), faults.clone());
-            names.insert(path, checked.map(|()| faults));
-        }
-        let mut annotations = std::collections::BTreeMap::new();
-        for lib in
-            std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten())
-        {
-            let evidence: Vec<_> = lib
-                .annotations
-                .iter()
-                .filter(|a| a.dirty)
-                .map(|file| {
-                    file.reading_faults(
-                        self.images.as_ref().map(|(store, _)| store.as_path()),
-                        self.annotations_root.as_deref().and_then(Path::parent),
-                        lib,
-                    )
-                })
-                .collect();
-            for (file, evidence) in lib.annotations.iter_mut().filter(|a| a.dirty).zip(evidence) {
-                let path = file.path.as_path().to_path_buf();
-                let checked = file.check_save(confirmed.contains(&path), evidence.clone());
-                annotations.insert(path, checked.map(|()| evidence));
+        // A refusal removes that file's pending contents from the proposed disk state.
+        // Recheck every remaining candidate in that state until refusals stop cascading.
+        let mut refused = std::collections::BTreeMap::new();
+        loop {
+            let mut faults = std::collections::BTreeMap::new();
+            for lib in std::iter::once(&self.lib)
+                .chain(self.others.borrow().values().flatten())
+                .chain(self.across.values())
+            {
+                faults.extend(self.save_faults_of(lib, &refused));
             }
-        }
-        // Write annotations first, so even an I/O failure cannot leave names quoting a label
-        // that was never persisted. Refused files keep their edits and confirmation state.
-        let mut annotation_results = Vec::new();
-        for lib in
-            std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten())
-        {
-            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
-                let path = file.path.as_path().to_path_buf();
-                let checked = annotations.remove(&path).unwrap();
-                let result = checked
-                    .and_then(|evidence| file.save_checked(confirmed.contains(&path), evidence));
-                annotation_results.push((path, result));
-            }
-        }
-        // Check dependent names against what actually remains on disk for any refused
-        // annotation. Unrelated names can still save, as ATL-62 requires.
-        let mut persisted_faults = std::collections::BTreeMap::new();
-        for lib in std::iter::once(&self.lib)
-            .chain(self.others.borrow().values().flatten())
-            .filter(|lib| lib.dirty)
-        {
-            let mut files = lib.annotations.clone();
-            let mut refused = false;
-            let disk = files.iter_mut().try_for_each(|file| {
-                if annotation_results
-                    .iter()
-                    .any(|(path, result)| path == file.path.as_path() && result.is_err())
-                {
-                    refused = true;
-                    file.discard()?;
+            let before = refused.len();
+            for lib in std::iter::once(&mut self.lib)
+                .chain(self.others.get_mut().values_mut().flatten())
+                .chain(self.across.values_mut())
+            {
+                let path = lib.path.as_path().to_path_buf();
+                if let Some(faults) = faults.remove(&path) {
+                    if let Err(why) = lib.check_save(confirmed.contains(&path), faults) {
+                        refused.insert(path, why);
+                    }
                 }
-                Ok::<_, String>(())
-            });
-            if refused {
-                persisted_faults.insert(
-                    lib.path.as_path().to_path_buf(),
-                    disk.map(|()| self.reading_faults_of(lib, &files)),
-                );
+                for file in &mut lib.annotations {
+                    let path = file.path.as_path().to_path_buf();
+                    if let Some(faults) = faults.remove(&path) {
+                        let checked =
+                            faults
+                                .map_err(|why| Refusal(why).into())
+                                .and_then(|evidence| {
+                                    file.check_save(confirmed.contains(&path), evidence)
+                                });
+                        if let Err(why) = checked {
+                            refused.insert(path, why);
+                        }
+                    }
+                }
+            }
+            if refused.len() == before {
+                break;
             }
         }
+        // All candidates now hold against the same final state. Keep the write-time disk
+        // checks and leave refused files' edits and confirmation state in the session.
         let mut out = Vec::new();
         for lib in std::iter::once(&mut self.lib)
             .chain(self.others.get_mut().values_mut().flatten())
@@ -299,20 +248,75 @@ impl Session {
             .filter(|lib| lib.dirty)
         {
             let path = lib.path.as_path().to_path_buf();
-            let result = names.remove(&path).unwrap().and_then(|mut faults| {
-                if let Some(persisted) = persisted_faults.remove(&path) {
-                    match (&mut faults, persisted) {
-                        (Ok(faults), Ok(persisted)) => faults.extend(persisted),
-                        (_, Err(why)) => faults = Err(why),
-                        _ => {}
-                    }
-                }
-                lib.save_checked(confirmed.contains(&path), faults)
-            });
+            let result = match refused.remove(&path) {
+                Some(why) => Err(why),
+                None => lib.save_checked(confirmed.contains(&path), Ok(Vec::new())),
+            };
             out.push((path, result));
         }
-        out.extend(annotation_results);
+        for lib in std::iter::once(&mut self.lib)
+            .chain(self.others.get_mut().values_mut().flatten())
+            .chain(self.across.values_mut())
+        {
+            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
+                let path = file.path.as_path().to_path_buf();
+                let result = match refused.remove(&path) {
+                    Some(why) => Err(why),
+                    None => file.save_checked(confirmed.contains(&path), Vec::new()),
+                };
+                out.push((path, result));
+            }
+        }
         out
+    }
+
+    /// Check pending files against the contents this save still proposes to persist.
+    /// A refused file is read from disk on a copy: its unsaved edits stay available to repair.
+    fn save_faults_of(
+        &self,
+        lib: &Library,
+        refused: &std::collections::BTreeMap<PathBuf, SaveRefusal>,
+    ) -> std::collections::BTreeMap<PathBuf, Result<Vec<Fault>, String>> {
+        if !lib.dirty && !lib.annotations.iter().any(|file| file.dirty) {
+            return Default::default();
+        }
+        let context = (|| {
+            let mut context = lib.clone();
+            if refused.contains_key(lib.path.as_path()) {
+                context.discard()?;
+            }
+            for file in &mut context.annotations {
+                if refused.contains_key(file.path.as_path()) {
+                    file.discard()?;
+                }
+            }
+            Ok::<_, String>(context)
+        })();
+        let mut faults = std::collections::BTreeMap::new();
+        if lib.dirty && !refused.contains_key(lib.path.as_path()) {
+            faults.insert(
+                lib.path.as_path().to_path_buf(),
+                context
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|lib| self.faults_of(lib)),
+            );
+        }
+        for file in lib.annotations.iter().filter(|a| a.dirty) {
+            if !refused.contains_key(file.path.as_path()) {
+                faults.insert(
+                    file.path.as_path().to_path_buf(),
+                    context.as_ref().map_err(Clone::clone).map(|lib| {
+                        file.reading_faults(
+                            self.images.as_ref().map(|(store, _)| store.as_path()),
+                            self.annotations_root.as_deref().and_then(Path::parent),
+                            lib,
+                        )
+                    }),
+                );
+            }
+        }
+        faults
     }
 
     /// Every unsaved edit of every library opened, the current library first, then the others by

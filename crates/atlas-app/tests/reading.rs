@@ -882,6 +882,340 @@ fn save_keeps_unrelated_names_when_an_annotation_changed_on_disk() {
     save_quote_with_refused_annotation(true, false);
 }
 
+/// The mirror of `save_quote_with_refused_annotation`: a local quotes a new export name.
+/// Repairing only the names refusal must let the unchanged quotation save.
+fn save_quote_with_refused_names(dependent: bool) {
+    let f = Fixture::new();
+    let function = "sceTinySdkViaCallee";
+    let callee = "sceTinySdkGatedCallee";
+    let callee_at = f.image.export_address(&nid(callee)).unwrap();
+    let call = f.lines(function).into_iter().find(|line| {
+        matches!(line.jump, Some(listing::Jump::Export { address, .. }) if address == callee_at)
+    }).unwrap();
+    let at = if dependent {
+        call.address.unwrap()
+    } else {
+        f.lines(function)
+            .iter()
+            .filter_map(|line| line.address)
+            .find(|at| Some(*at) != call.address)
+            .unwrap()
+    };
+    let path = f.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let initial = atlas_choices::names::write(
+        json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny"})
+            .as_object()
+            .unwrap(),
+        "",
+    );
+    std::fs::write(&path, &initial).unwrap();
+    let session = Session::from_parts(
+        NamesPath::new(&path).unwrap(),
+        f.measured.clone(),
+        Some(&initial),
+    )
+    .unwrap()
+    .with_images(f.root.clone(), None)
+    .with_annotations(&f.root.join("annotations"))
+    .unwrap();
+    let annotation_path = session.annotations_path(&f.measured).unwrap();
+    let mut wb = Workbench::new(session).with_code(Code::open(&f.root, &f.measured));
+    wb.session.name_function(&nid(callee), callee).unwrap();
+    wb.sourced(
+        &nid(callee),
+        Target::Returns,
+        "int32_t",
+        f.source(callee, false).as_object().unwrap(),
+        &[],
+    )
+    .unwrap();
+    let lines = Code::open(&f.root, &f.measured)
+        .lines(&wb.session, &nid(function))
+        .unwrap();
+    let quote = reading::instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+    assert_eq!(quote.contains(callee), dependent, "{quote}");
+    let address = f.image.export_address(&nid(function)).unwrap();
+    let storage = atlas_choices::annotations::Storage::Stack { offset: -8 };
+    wb.session
+        .set_local(address, storage, atlas_app::Part::Name, "result")
+        .unwrap();
+    let source = json!({"kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+        "at": format!("{at:#x}"), "insn": quote});
+    wb.annotation_sourced(
+        &atlas_app::workbench::Shown::Export(nid(function)),
+        Target::LocalSource {
+            function: address,
+            storage,
+            part: atlas_app::Part::Name,
+        },
+        source.as_object().unwrap(),
+    )
+    .unwrap();
+    let faults = wb.session.check_faults().unwrap();
+    assert!(
+        faults.is_empty(),
+        "the pending names must pass before the disk edit: {faults:?}"
+    );
+    let planted = format!("# concurrent edit\n{initial}");
+    std::fs::write(&path, &planted).unwrap();
+    let saved = wb.session.save_all();
+    assert_eq!(saved.len(), 2, "{saved:?}");
+    let result = |file: &std::path::Path| &saved.iter().find(|(p, _)| p == file).unwrap().1;
+    assert!(
+        matches!(
+            result(&path),
+            Err(atlas_app::SaveRefusal::ChangedOnDisk { .. })
+        ),
+        "{saved:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), planted);
+    if dependent {
+        assert!(
+            result(&annotation_path)
+                .as_ref()
+                .unwrap_err()
+                .to_string()
+                .contains("reading-instruction-mismatch"),
+            "{saved:?}"
+        );
+        assert!(
+            !annotation_path.exists(),
+            "a refused quote must stay unwritten"
+        );
+    } else {
+        assert!(
+            result(&annotation_path).is_ok(),
+            "unrelated annotations still save: {saved:?}"
+        );
+        assert!(std::fs::read_to_string(&annotation_path)
+            .unwrap()
+            .contains(&quote));
+    }
+    assert!(wb.session.any_dirty(), "refused edits remain pending");
+
+    // Passing control: confirm the names file, keeping the local and its quotation unchanged.
+    let saved = wb.session.save_all_overwriting(std::slice::from_ref(&path));
+    assert!(saved.iter().all(|(_, result)| result.is_ok()), "{saved:?}");
+    assert!(!wb.session.any_dirty());
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains(callee));
+    assert!(std::fs::read_to_string(&annotation_path)
+        .unwrap()
+        .contains(&quote));
+    let mut reopened = Session::from_parts(
+        NamesPath::new(&path).unwrap(),
+        f.measured.clone(),
+        Some(&text),
+    )
+    .unwrap()
+    .with_images(f.root.clone(), None)
+    .with_annotations(&f.root.join("annotations"))
+    .unwrap();
+    // Force annotation validation after reopening without changing the saved source.
+    let another = atlas_choices::annotations::Storage::Stack { offset: -16 };
+    reopened
+        .set_local(address, another, atlas_app::Part::Name, "reopened_result")
+        .unwrap();
+    reopened
+        .type_local_source(
+            address,
+            another,
+            atlas_app::Part::Name,
+            &format!("reading libSceTiny.sprx {address:#x}"),
+        )
+        .unwrap();
+    let saved = reopened.save_all();
+    assert!(saved.iter().all(|(_, result)| result.is_ok()), "{saved:?}");
+}
+
+#[test]
+fn save_withholds_annotations_when_a_quoted_names_file_changed_on_disk() {
+    save_quote_with_refused_names(true);
+}
+
+#[test]
+fn save_keeps_unrelated_annotations_when_a_names_file_changed_on_disk() {
+    save_quote_with_refused_names(false);
+}
+
+#[test]
+fn save_refusals_cascade_from_annotations_through_names_to_another_annotation() {
+    let f = Fixture::new();
+    let measured_dir = f.root.join("measured/ps4");
+    let raw = std::fs::read(f.root.join("ps4/firmware/test/libSceTiny.sprx")).unwrap();
+    let mut newer = f.measured.clone();
+    newer["image"]["firmware"] = json!("11.00");
+    let mut older = newer.clone();
+    older["image"]["firmware"] = json!("9.00");
+    // Distinct synthetic images with the same code: a trailing byte changes the image identity.
+    let mut old_raw = raw.clone();
+    old_raw.push(0);
+    older["image"]["sha256"] = json!(atlas_shared::sha256(&old_raw));
+    for (doc, dir, bytes) in [
+        (&newer, measured_dir.clone(), &raw),
+        (&older, measured_dir.join("firmware/9.00"), &old_raw),
+    ] {
+        atlas_format::layout::write(
+            &dir.join("libSceTiny"),
+            doc,
+            atlas_format::layout::Family::Library,
+            &atlas_format::layout::unmeasured,
+            None,
+        )
+        .unwrap();
+        let store = f.root.join(format!(
+            "ps4/firmware/{}",
+            doc["image"]["firmware"].as_str().unwrap()
+        ));
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::write(store.join("libSceTiny.sprx"), bytes).unwrap();
+    }
+    let path = f.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let initial = atlas_choices::names::write(
+        json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny"})
+            .as_object()
+            .unwrap(),
+        "",
+    );
+    std::fs::write(&path, &initial).unwrap();
+    let session = Session::open(
+        NamesPath::new(&path).unwrap(),
+        &measured_dir.join("libSceTiny"),
+    )
+    .unwrap()
+    .with_images(f.root.clone(), None)
+    .with_annotations(&f.root.join("annotations"))
+    .unwrap();
+    let new_path = session.annotations_path(&newer).unwrap();
+    let old_path = session.annotations_path(&older).unwrap();
+    let mut wb = Workbench::new(session).with_code(Code::open(&f.root, &newer));
+    let function = "sceTinyErrnoWrapper";
+    let (at, target) = f
+        .lines(function)
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some((line.address.unwrap(), address)),
+            _ => None,
+        })
+        .unwrap();
+    wb.session.name_function(&nid(function), function).unwrap();
+    wb.session.set_label(target, "worker").unwrap();
+    wb.session.set_returns(&nid(function), "int32_t").unwrap();
+    let lines = Code::open(&f.root, &newer)
+        .lines(&wb.session, &nid(function))
+        .unwrap();
+    let quote = reading::instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+    assert!(quote.contains("worker"), "{quote}");
+    let source = json!({"kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+        "at": format!("{at:#x}"), "insn": quote});
+    wb.sourced(
+        &nid(function),
+        Target::Doc { param: None },
+        "Calls the worker.",
+        source.as_object().unwrap(),
+        &["returns".into()],
+    )
+    .unwrap();
+    let callee = "sceTinySdkGatedCallee";
+    let caller = "sceTinySdkViaCallee";
+    wb.session.name_function(&nid(callee), callee).unwrap();
+    wb.sourced(
+        &nid(callee),
+        Target::Returns,
+        "int32_t",
+        f.source(callee, false).as_object().unwrap(),
+        &[],
+    )
+    .unwrap();
+    let lines = Code::open(&f.root, &older)
+        .lines(&wb.session, &nid(caller))
+        .unwrap();
+    let call = lines.iter().find(|line| matches!(line.jump,
+        Some(listing::Jump::Export { address, .. }) if Some(address) == f.image.export_address(&nid(callee)))).unwrap();
+    let quote = reading::instruction(call);
+    assert!(quote.contains(callee), "{quote}");
+    wb.session
+        .select(atlas_generate::versions::Selection {
+            platform: "ps4".into(),
+            firmware: "9.00".into(),
+            arm: None,
+        })
+        .unwrap();
+    let address = f.image.export_address(&nid(caller)).unwrap();
+    let storage = atlas_choices::annotations::Storage::Stack { offset: -8 };
+    wb.session
+        .set_local(address, storage, atlas_app::Part::Name, "result")
+        .unwrap();
+    wb.session
+        .type_local_source(
+            address,
+            storage,
+            atlas_app::Part::Name,
+            &format!(
+                "model-reading example/model libSceTiny.sprx {:#x} {quote}",
+                call.address.unwrap()
+            ),
+        )
+        .unwrap();
+    let faults = wb.session.check_faults().unwrap();
+    assert!(
+        faults.is_empty(),
+        "only the annotation seeds the refusal: {faults:?}"
+    );
+    let saved = wb.session.save_all();
+    assert_eq!(saved.len(), 3, "{saved:?}");
+    let result = |file: &std::path::Path| &saved.iter().find(|(p, _)| p == file).unwrap().1;
+    assert!(
+        result(&new_path)
+            .as_ref()
+            .unwrap_err()
+            .to_string()
+            .contains("missing-source"),
+        "{saved:?}"
+    );
+    for file in [&path, &old_path] {
+        assert!(
+            result(file)
+                .as_ref()
+                .unwrap_err()
+                .to_string()
+                .contains("reading-instruction-mismatch"),
+            "{saved:?}"
+        );
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), initial);
+    assert!(!new_path.exists());
+    assert!(!old_path.exists());
+    assert!(wb.session.any_dirty());
+    // Passing control: repair only the seed refusal, preserving both dependent quotations.
+    wb.session
+        .select(atlas_generate::versions::Selection {
+            platform: "ps4".into(),
+            firmware: "11.00".into(),
+            arm: None,
+        })
+        .unwrap();
+    wb.session
+        .type_label_source(target, &format!("reading libSceTiny.sprx {target:#x}"))
+        .unwrap();
+    let saved = wb.session.save_all();
+    assert_eq!(saved.len(), 3, "{saved:?}");
+    assert!(saved.iter().all(|(_, result)| result.is_ok()), "{saved:?}");
+    assert!(!wb.session.any_dirty());
+    assert!(std::fs::read_to_string(old_path).unwrap().contains(&quote));
+    let reopened = Session::open(
+        NamesPath::new(&path).unwrap(),
+        &measured_dir.join("libSceTiny"),
+    )
+    .unwrap()
+    .with_images(f.root.clone(), None)
+    .with_annotations(&f.root.join("annotations"))
+    .unwrap();
+    assert!(reopened.check_faults().unwrap().is_empty());
+}
+
 #[test]
 fn a_type_without_an_instance_offers_its_existing_evidence_to_the_field_editor() {
     use atlas_app::workbench::{structures::Change, Shown, SourceWith};

@@ -297,6 +297,7 @@ fn unsource(entry: &mut Map<String, Value>, parts: &[Value]) {
 
 /// One library of the session (ps4-abi doc-5 §3.6): its measurement, its names document and where it is
 /// written, its export names and its hints. Each is held to its own measurement.
+#[derive(Clone)]
 struct Library {
     /// The measurement as `generate::measured_for` lays it over, or as handed in.
     measured: Value,
