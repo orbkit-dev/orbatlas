@@ -286,6 +286,9 @@ pub struct Recording {
     pub steps: Vec<Steps>,
     #[serde(default)]
     pub readings: Vec<atlas_api::Reading>,
+    /// Preconditions for the post-edit readings, captured after each edit's setup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readings_before: Vec<(Edit, Vec<atlas_api::Reading>)>,
     /// Reading answers after recorded edits; replay never guesses the domain computation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub readings_after: Vec<(Edit, Vec<atlas_api::Reading>)>,
@@ -873,37 +876,55 @@ impl Fake {
     /// An applied edit's effect on the in-memory copy. The C is changed as far as a name and a
     /// declared type go; it is not decompiled again, which atlas-app does.
     fn apply(&mut self, edit: &Edit) {
-        if let Some((_, readings)) = self
-            .recording
-            .readings_after
-            .iter()
-            .find(|(e, _)| e == edit)
-        {
-            for mut reading in readings.clone() {
-                if let Some(r) = self
+        // A reason changes no choices. Applying its independently recorded snapshot here
+        // would undo choices made by earlier commands.
+        if !matches!(edit, Edit::ReadingOpen { .. } | Edit::Batch { .. }) {
+            if let Some(affected) = replay::reading_targets(edit, &self.recording.readings) {
+                let before = self
                     .recording
-                    .readings
-                    .iter_mut()
-                    .find(|r| r.function == reading.function)
-                {
-                    for item in &mut reading.items {
-                        if let Some(reason) = r
+                    .readings_before
+                    .iter()
+                    .find(|(e, _)| e == edit);
+                let after = self
+                    .recording
+                    .readings_after
+                    .iter()
+                    .find(|(e, _)| e == edit);
+                self.recording.readings.retain_mut(|current| {
+                    if !affected.contains(&current.function) {
+                        return true;
+                    }
+                    let of_current = |r: &&atlas_api::Reading| r.function == current.function;
+                    let before = before.and_then(|(_, rs)| rs.iter().find(of_current));
+                    let after = after.and_then(|(_, rs)| rs.iter().find(of_current));
+                    let (Some(before), Some(after)) = (before, after) else {
+                        return false;
+                    };
+                    // Only reasons compose freely. If preceding choices differ from this
+                    // transition's precondition, its answer is unavailable rather than stale.
+                    let mut choices = current.clone();
+                    for item in &mut choices.items {
+                        item.left_open = before
                             .items
                             .iter()
                             .find(|i| i.key == item.key)
-                            .and_then(|i| i.left_open.clone())
-                        {
-                            item.left_open = Some(reason);
-                        }
+                            .and_then(|i| i.left_open.clone());
                     }
-                    *r = reading;
-                }
+                    if choices != *before {
+                        return false;
+                    }
+                    let mut next = after.clone();
+                    for item in &mut next.items {
+                        item.left_open = current
+                            .items
+                            .iter()
+                            .find(|i| i.key == item.key)
+                            .and_then(|i| i.left_open.clone());
+                    }
+                    *current = next;
+                    true
+                });
             }
-        } else if let Some(affected) = replay::reading_targets(edit, &self.recording.readings) {
-            // A missing post-edit answer is unavailable, never the stale pre-edit reading.
-            self.recording
-                .readings
-                .retain(|r| !affected.contains(&r.function));
         }
         match edit {
             Edit::ReadingOpen {

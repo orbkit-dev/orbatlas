@@ -253,7 +253,6 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
             .iter()
             .filter(|(e, _)| e == edit)
             .flat_map(|(_, s)| s)
-            .chain(std::iter::once(edit))
         {
             b.command(Command {
                 against: b.revision(),
@@ -261,6 +260,16 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
             })
             .map_err(|r| format!("reading after {edit:?}: {r}"))?;
         }
+        let before = affected
+            .iter()
+            .filter_map(|f| b.reading(b.revision(), f).ok())
+            .collect();
+        r.readings_before.push((edit.clone(), before));
+        b.command(Command {
+            against: b.revision(),
+            edit: edit.clone(),
+        })
+        .map_err(|r| format!("reading after {edit:?}: {r}"))?;
         let readings = affected
             .iter()
             .filter_map(|f| b.reading(b.revision(), f).ok())
@@ -299,11 +308,68 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     Ok(r)
 }
 
+/// Ask a fake's conditional reading answers from their recorded preconditions. Contract
+/// tests use this beside [`ask`]: a fresh decompiler's C can differ from the initial query
+/// session through callee type flow. Runtime replay must refuse such an incompatible
+/// initial reading, while each recorded transition is still held to its exact answer.
+pub fn ask_recorded_readings(recording: &Recording, asked: &mut Recording) -> Result<(), String> {
+    asked.readings_before.clear();
+    asked.readings_after.clear();
+    for (edit, before) in &recording.readings_before {
+        let affected = reading_targets(edit, &recording.readings).ok_or("not a reading edit")?;
+        let mut fake = crate::Fake::new(recording.clone());
+        for first in recording
+            .setups
+            .iter()
+            .filter(|(e, _)| e == edit)
+            .flat_map(|(_, s)| s)
+        {
+            fake.command(Command {
+                against: fake.revision(),
+                edit: first.clone(),
+            })
+            .map_err(|r| format!("reading setup: {r}"))?;
+        }
+        fake.recording
+            .readings
+            .retain(|r| !affected.contains(&r.function));
+        fake.recording.readings.extend(before.iter().cloned());
+        let read = |fake: &crate::Fake| {
+            affected
+                .iter()
+                .filter_map(|f| fake.reading(fake.revision(), f).ok())
+                .collect::<Vec<_>>()
+        };
+        asked.readings_before.push((edit.clone(), read(&fake)));
+        fake.command(Command {
+            against: fake.revision(),
+            edit: edit.clone(),
+        })
+        .map_err(|r| format!("reading transition: {r}"))?;
+        asked.readings_after.push((edit.clone(), read(&fake)));
+    }
+    Ok(())
+}
+
 /// Which recorded answers an edit can invalidate; this computes no reading rules.
 pub(crate) fn reading_targets(
     edit: &Edit,
     readings: &[atlas_api::Reading],
 ) -> Option<Vec<FunctionId>> {
+    if let Edit::Object { function, .. } = edit {
+        // Object choices live in names/, shared by every use of that object in this image.
+        // Without re-resolving NIDs here, all readings touching its globals are affected.
+        return Some(
+            readings
+                .iter()
+                .filter(|r| {
+                    r.function.library == function.library
+                        && r.items.iter().any(|i| i.key.starts_with("global:"))
+                })
+                .map(|r| r.function.clone())
+                .collect(),
+        );
+    }
     let (function, referenced) = match edit {
         Edit::Local(l) => (&l.local.function, None),
         Edit::Param { function, .. }
@@ -828,7 +894,8 @@ mod tests {
         let base = r.clone();
         let mut open =
             || -> Result<Box<dyn Atlas>, String> { Ok(Box::new(Fake::new(base.clone()))) };
-        let asked = ask(&q, &mut open).expect("asked");
+        let mut asked = ask(&q, &mut open).expect("asked");
+        ask_recorded_readings(&r, &mut asked).expect("conditional readings");
         assert_eq!(differences(&r, &asked), Vec::<String>::new());
         // Control: one answer perturbed is found, and only it.
         let mut other = r.clone();

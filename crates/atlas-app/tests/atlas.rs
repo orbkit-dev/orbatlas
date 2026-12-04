@@ -124,7 +124,9 @@ fn atlas_fake_answers_the_committed_questions_as_atlas_app_does() {
     let asked = ask(&q, &mut again).unwrap_or_else(|e| panic!("{e}"));
     let mut fake =
         || -> Result<Box<dyn Atlas>, String> { Ok(Box::new(Fake::new(committed.clone()))) };
-    let replayed = ask(&q, &mut fake).expect("the fake answers the same questions");
+    let mut replayed = ask(&q, &mut fake).expect("the fake answers the same questions");
+    atlas_fake::replay::ask_recorded_readings(&committed, &mut replayed)
+        .expect("the fake answers each reading from its recorded precondition");
     assert!(
         differences(&asked, &replayed).is_empty(),
         "the fake differs from atlas-app: {:?}",

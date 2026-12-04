@@ -65,3 +65,145 @@ fn a_missing_post_edit_reading_never_replays_the_old_answer_as_current() {
     .unwrap();
     assert!(less.reading(less.revision(), &function).is_err());
 }
+
+fn run(fake: &mut Fake, edit: Edit) {
+    fake.command(Command {
+        against: fake.revision(),
+        edit,
+    })
+    .unwrap();
+}
+
+fn consecutive_edits() -> (Edit, Edit, Edit) {
+    let fake = Fake::tiny();
+    let local = fake
+        .recording()
+        .readings_after
+        .iter()
+        .find_map(|(e, _)| match e {
+            Edit::Local(l) if l.name == "atlas_local_21" => Some(e.clone()),
+            _ => None,
+        })
+        .expect("recorded local of fn_600");
+    let Edit::Local(l) = &local else {
+        unreachable!()
+    };
+    let reason = fake
+        .recording()
+        .commands
+        .iter()
+        .find_map(|(e, _)| match e {
+            Edit::ReadingOpen {
+                function,
+                reason: Some(_),
+                ..
+            } if *function == l.local.function => Some(e.clone()),
+            _ => None,
+        })
+        .expect("recorded reason for the same function");
+    let label = fake
+        .recording()
+        .readings_after
+        .iter()
+        .find_map(|(e, _)| match e {
+            Edit::Label { function, .. } if *function == l.local.function => Some(e.clone()),
+            _ => None,
+        })
+        .expect("another recorded choice for the same function");
+    (local, reason, label)
+}
+
+#[test]
+fn a_reason_only_changes_its_reason_after_a_local_choice_and_in_reverse_order() {
+    let (local, reason, _) = consecutive_edits();
+    let Edit::Local(l) = &local else {
+        unreachable!()
+    };
+    let l = l.clone();
+    let Edit::ReadingOpen { item, .. } = &reason else {
+        unreachable!()
+    };
+    let mut fake = Fake::tiny();
+    let before = fake.reading(fake.revision(), &l.local.function).unwrap();
+    run(&mut fake, local.clone());
+    let named = fake.reading(fake.revision(), &l.local.function).unwrap();
+    assert!(named.items.iter().any(|i| i.label == l.name && i.settled()));
+    run(&mut fake, reason.clone());
+    let reasoned = fake.reading(fake.revision(), &l.local.function).unwrap();
+    let mut expected = named.clone();
+    expected
+        .items
+        .iter_mut()
+        .find(|i| i.key == *item)
+        .unwrap()
+        .left_open = match &reason {
+        Edit::ReadingOpen { reason, .. } => reason.clone(),
+        _ => unreachable!(),
+    };
+    assert_eq!(reasoned, expected);
+    // Control: undo the choice too, and the same item needs a name again.
+    run(&mut fake, Edit::Undo);
+    assert_eq!(
+        fake.reading(fake.revision(), &l.local.function).unwrap(),
+        named
+    );
+    run(&mut fake, Edit::Undo);
+    assert_eq!(
+        fake.reading(fake.revision(), &l.local.function).unwrap(),
+        before
+    );
+    run(&mut fake, reason);
+    run(&mut fake, local);
+    assert_eq!(
+        fake.reading(fake.revision(), &l.local.function).unwrap(),
+        reasoned
+    );
+}
+
+#[test]
+fn incompatible_consecutive_choice_snapshots_are_unavailable() {
+    let (local, _, label) = consecutive_edits();
+    let Edit::Local(l) = &local else {
+        unreachable!()
+    };
+    let function = l.local.function.clone();
+    let mut fake = Fake::tiny();
+    run(&mut fake, local);
+    run(&mut fake, label.clone());
+    assert!(fake.reading(fake.revision(), &function).is_err());
+    // Control: without the preceding choice the recorded transition is valid.
+    let mut fake = Fake::tiny();
+    run(&mut fake, label.clone());
+    assert!(fake.reading(fake.revision(), &function).is_ok());
+    let mut less = Fake::tiny().recording().clone();
+    less.readings_before.retain(|(e, _)| *e != label);
+    let mut less = Fake::new(less);
+    run(&mut less, label);
+    assert!(
+        less.reading(less.revision(), &function).is_err(),
+        "missing precondition cannot authorize a snapshot"
+    );
+}
+
+#[test]
+fn object_choices_use_recorded_reading_transitions_and_require_their_preconditions() {
+    let recording = Fake::tiny().recording().clone();
+    let (edit, after) = recording
+        .readings_after
+        .iter()
+        .find(|(e, a)| matches!(e, Edit::Object { .. }) && !a.is_empty())
+        .expect("object choices have recorded readings")
+        .clone();
+    let mut fake = Fake::new(recording.clone());
+    run(&mut fake, edit.clone());
+    for r in &after {
+        assert_eq!(fake.reading(fake.revision(), &r.function).unwrap(), *r);
+    }
+    let mut less = recording;
+    less.readings_before.retain(|(e, _)| *e != edit);
+    let mut less = Fake::new(less);
+    run(&mut less, edit);
+    for r in after {
+        assert!(less.reading(less.revision(), &r.function).is_err());
+    }
+}
