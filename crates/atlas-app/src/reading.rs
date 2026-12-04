@@ -76,8 +76,11 @@ impl Evidence {
         about: ReadingAbout,
     ) -> Verdict {
         let Some(address) = source["at"].as_str().and_then(at) else {
-            // The source form and the schema own malformed addresses.
-            return Verdict::Holds;
+            return refused(
+                "address-not-instruction",
+                "at",
+                "the address cannot be represented as an image address (u64)".into(),
+            );
         };
         match image.module().segment_at(address) {
             Ok(segment) if segment.executable => {}

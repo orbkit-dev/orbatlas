@@ -188,6 +188,23 @@ fn person_and_model_readings_require_instruction_starts() {
 }
 
 #[test]
+fn overflowing_addresses_are_refused_by_direct_edits_and_file_check() {
+    let f = Fixture::new();
+    for model in [false, true] {
+        let good = f.source("sceTinyTakesPath", model);
+        for at in ["0x10000000000000000", "0xffffffffffffffffffffffffffffffff"] {
+            let mut broken = good.clone();
+            broken["at"] = json!(at);
+            if model {
+                broken["insn"] = json!("invented instruction");
+            }
+            f.check("sceTinyTakesPath", &broken, false, "at");
+            f.check("sceTinyTakesPath", &good, true, "");
+        }
+    }
+}
+
+#[test]
 fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transitive_ones() {
     let f = Fixture::new();
     for name in ["sceTinySdkViaCallee", "sceTinySdkGatedCallee"] {
