@@ -10,7 +10,7 @@ pub mod plain;
 pub mod pointer;
 pub mod probe;
 
-use atlas_api::FunctionId;
+use atlas_api::{Atlas, FunctionId};
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::{Event, Modifiers, PointerButton, Pos2};
@@ -25,6 +25,49 @@ pub const OUTSIDE: Pos2 = Pos2::new(26.0, 820.0);
 
 pub fn fake() -> Fake {
     Fake::tiny()
+}
+
+/// The instruction address a seeded reading cites, from the synthetic recording's image.
+pub fn reading_address(function: &str) -> u64 {
+    fake()
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.name == function)
+        .expect("a recorded synthetic function")
+        .address
+}
+
+pub fn reading_label(function: &str) -> String {
+    format!("reading libSceTiny.sprx {:#x}", reading_address(function))
+}
+
+/// The exact instruction used by the synthetic model's review batch.
+pub fn model_reading_label(function: &str) -> String {
+    let fake = fake();
+    let c = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.name == function)
+        .expect("a recorded synthetic function");
+    let listing = fake
+        .listing(fake.revision(), &c.function)
+        .expect("its listing");
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .expect("an instruction");
+    let insn: String = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+        .iter()
+        .map(|t| t.text.as_str())
+        .collect();
+    format!(
+        "model-reading example/model {} {:#x} {insn}",
+        listing.image.expect("its image"),
+        line.address.unwrap()
+    )
 }
 
 /// The function the views are asked about, the first tiny records whole (sceTinyPassesSecond,

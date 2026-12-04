@@ -1569,13 +1569,11 @@ impl App {
                 note: r.note.clone().filter(|n| !n.trim().is_empty()),
             };
             // The source read as the value's is, refused at its row.
-            self.on(library, |wb| {
-                constant_edit(&wb.session, set, &ask).map(|_| ())
-            })
-            .map_err(|e| match e {
-                Refusal::Refused { why, .. } => at_row(i, "source", why),
-                other => other,
-            })?;
+            self.on(library, |wb| constant_edit(wb, set, &ask).map(|_| ()))
+                .map_err(|e| match e {
+                    Refusal::Refused { why, .. } => at_row(i, "source", why),
+                    other => other,
+                })?;
             values.push(ask);
         }
         let needs = of.is_some() || bind.is_some();
@@ -1736,15 +1734,20 @@ impl App {
 /// The edit of set `name` `ask` is, its source read by the session from its pick as a
 /// function's is.
 pub(crate) fn constant_edit(
-    session: &crate::Session,
+    workbench: &crate::workbench::Workbench,
     name: &str,
     ask: &ConstantAsk,
 ) -> Result<crate::constants::Edit, Refusal> {
     use crate::constants::Edit as E;
     let name = name.to_string();
+    let (function, about) = match ask {
+        ConstantAsk::Bind { target, .. } => crate::reading::binding_subject(target),
+        _ => (None, crate::reading::ReadingAbout::Data),
+    };
+    let shown = function.map(|function| Shown::Export(atlas_shared::nid(function)));
     let source = |part: &str, s: &Source| {
-        session
-            .source_of(part, &[], &pick_map(s), &|_| None)
+        workbench
+            .held_source_of(shown.as_ref(), about, part, &[], &pick_map(s), &|_| None)
             .map(|(s, _)| s)
             .map_err(|r| refused(r.message))
     };

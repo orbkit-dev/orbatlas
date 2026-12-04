@@ -183,11 +183,7 @@ fn a_changed_name_marks_it_and_decompiles_again(dir: &Path, cache: &Path, first:
         edit: Edit::Returns {
             function: f(tiny::TINY_PAGE),
             ty: "long".into(),
-            source: atlas_api::Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(&app, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })

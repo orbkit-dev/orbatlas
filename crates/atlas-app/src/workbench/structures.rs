@@ -69,6 +69,7 @@ pub struct StructureView {
     pub path: String,
     /// The image, as a reading names it.
     pub image: String,
+    pub reading_at: Option<u64>,
     pub rows: Vec<Row>,
     /// Each instance: its name, its first byte, its count.
     pub instances: Vec<(String, u64, u64)>,
@@ -502,6 +503,17 @@ impl Workbench {
             }
         }
         Ok(StructureView {
+            reading_at: entry["sources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|s| {
+                    matches!(s["kind"].as_str(), Some("reading" | "model-reading"))
+                        && s.get("corpus").is_none()
+                        && s["image"] == measured["image"]["name"]
+                })
+                .and_then(|s| s["at"].as_str())
+                .and_then(crate::reading::at),
             union: s.union,
             users,
             sized: s.sized,
@@ -630,8 +642,15 @@ impl Workbench {
         }
         let quote = self.quote_address(shown);
         let source = |part: &str, also: &[String], pick: &serde_json::Map<String, _>| {
-            self.held_source_of(part, also, pick, &quote)
-                .map(|(s, _)| s)
+            self.held_source_of(
+                Some(shown),
+                crate::reading::ReadingAbout::Data,
+                part,
+                also,
+                pick,
+                &quote,
+            )
+            .map(|(s, _)| s)
         };
         let reshape = match change {
             Change::Kind { union } => Reshape::Kind { union },

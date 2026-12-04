@@ -192,7 +192,10 @@ fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
     assert!(
         has(
             h,
-            "reading libSceTiny.sprx 0x0 backs path's name, path's type"
+            &format!(
+                "{} backs path's name, path's type",
+                support::reading_label("sceTinyTakesPath")
+            )
         ),
         "the reading the function rests on is not offered"
     );

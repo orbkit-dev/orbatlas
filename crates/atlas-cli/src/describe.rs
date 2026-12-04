@@ -216,24 +216,12 @@ pub(super) fn instructions(listing: &Listing) -> BTreeMap<u64, String> {
         .iter()
         .filter_map(|line| {
             let address = line.address?;
-            let end = line.note_at.unwrap_or(line.line.tokens.len());
-            // The listing renders its address as a leading comment token. ModelReading's
-            // insn is the mnemonic and operands, not that display column or any notes.
-            let start = line
-                .line
-                .tokens
-                .iter()
-                .take(end)
-                .position(|token| token.kind == atlas_api::TokenKind::Keyword)?;
-            let text: String = line
-                .line
-                .tokens
-                .iter()
-                .take(end)
-                .skip(start)
-                .map(|t| t.text.as_str())
-                .collect();
-            Some((address, text.trim().to_string()))
+            let text = atlas_app::reading::instruction_text(
+                line.address,
+                line.note_at,
+                line.line.tokens.iter().map(|t| t.text.as_str()),
+            );
+            Some((address, text))
         })
         .collect()
 }

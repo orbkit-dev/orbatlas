@@ -368,7 +368,9 @@ fn new_reading(h: &mut Harness<'_, AtlasUi>) {
 
 /// The source already on sceTinyTakesPath (its parameter's reading), which its doc's panel
 /// picks first.
-const REUSED: &str = "reading libSceTiny.sprx 0x0";
+fn reused() -> String {
+    support::reading_label("sceTinyTakesPath")
+}
 
 /// Where the selected function starts: the address a new reading of it is offered at.
 fn entry(h: &Harness<'_, AtlasUi>) -> u64 {
@@ -411,7 +413,7 @@ fn the_source_panel_offers_what_it_knows_and_says_what_it_records() {
     }
     // The source already on the function is picked first, and what it records is checked.
     assert!(
-        has(&h, &recorded(REUSED, "doc")),
+        has(&h, &recorded(&reused(), "doc")),
         "the reused source is not checked"
     );
     new_reading(&mut h);
@@ -439,12 +441,12 @@ fn it_also_backs_another_part_and_the_check_says_so() {
     step(&mut h, "description");
     type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
-    let before = recorded(REUSED, "doc");
+    let before = recorded(&reused(), "doc");
     assert!(has(&h, &before));
     h.get_by_role_and_label(Role::CheckBox, "returns").click();
     h.run_steps(3);
     assert!(
-        has(&h, &recorded(REUSED, "doc and returns")),
+        has(&h, &recorded(&reused(), "doc and returns")),
         "the check does not cite returns too"
     );
     // Control: unticked, it backs the doc alone again.

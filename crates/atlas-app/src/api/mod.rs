@@ -1463,6 +1463,16 @@ impl App {
         wb.session.check_faults()
     }
 
+    /// Evidence in a saved file, held to the review side's store and symbol context.
+    pub(crate) fn reading_faults(
+        &self,
+        doc: &Map<String, Value>,
+        measured: &Value,
+    ) -> Vec<atlas_choices::names::Fault> {
+        let held = self.held.borrow();
+        crate::reading::faults_at(doc, &[measured], Some(&held.inputs.modules), Some(&held.at)).0
+    }
+
     /// The review job asked of this project (ATL-51): its pull request, the project's place and
     /// inputs, and the review cache they name.
     pub(crate) fn review_ask(

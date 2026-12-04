@@ -205,8 +205,11 @@ fn a_titles_caller_is_decompiled_when_asked_and_read_only(app: &mut App) {
             ty: "int".into(),
             array: None,
             source: Source::Reading {
-                corpus: None,
-                image: "eboot.bin".into(),
+                corpus: CorpusImage::of(&c.function.library).map(|origin| origin.corpus),
+                image: CorpusImage::of(&c.function.library)
+                    .map(|origin| origin.image)
+                    .or_else(|| c.image.clone())
+                    .expect("the source image"),
                 at: format!("{:#x}", c.address),
             },
         })

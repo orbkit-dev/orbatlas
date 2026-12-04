@@ -3323,6 +3323,7 @@ mod tests {
         assert_eq!("padding, uint8_t pad_34[4]", proposal_value(&pad));
         assert_eq!("4 untouched bytes at +0x34", proposal_label(&pad));
         let s = |size: u64, instances: usize| ImageStructure {
+            reading_at: None,
             union: false,
             at: StructureAt {
                 function: FunctionId {

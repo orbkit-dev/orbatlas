@@ -51,6 +51,7 @@ pub fn recording() -> Recording {
         reading = Some(l.reading(HANDLE_AT));
     }
     let table = ImageStructure {
+        reading_at: None,
         union: false,
         at: StructureAt {
             function: img.clone(),

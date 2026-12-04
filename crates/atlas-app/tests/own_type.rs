@@ -98,12 +98,29 @@ const SET: &str = "SceTinyStatus";
 const NOTE: &str = "what the last call left";
 const DONE_NOTE: &str = "set once the call is finished";
 
-/// A reading of the library's image at `at`, as a row's source.
-fn reading(at: &str) -> Source {
-    Source::Reading {
-        corpus: None,
-        image: "libSceTiny.sprx".into(),
-        at: at.into(),
+/// Three distinct instruction starts for rows whose old fixtures used offsets 0, 4 and 8.
+fn readings(app: &App) -> impl Fn(&str) -> Source + use<> {
+    let listing = app
+        .listing(app.revision(), &function())
+        .expect("synthetic listing");
+    let addresses: Vec<_> = listing
+        .lines
+        .iter()
+        .filter_map(|line| line.address)
+        .collect();
+    let image = listing.image.expect("synthetic image");
+    move |at| {
+        let index = match at {
+            "0x0" => Some(0),
+            "0x4" => Some(1),
+            "0x8" => Some(2),
+            _ => None,
+        };
+        Source::Reading {
+            corpus: None,
+            image: image.clone(),
+            at: index.map_or_else(|| at.to_string(), |i| format!("{:#x}", addresses[i])),
+        }
     }
 }
 
@@ -139,6 +156,7 @@ fn a_type_of_its_own_is_made_from_the_return_type_step_in_one_edit() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = build("made");
     let mut app = opened(&dir);
+    let reading = readings(&app);
     // The return type step offers it, the base the width the return is established at, the type
     // offered to rest on that measurement. The control: the name step offers none.
     let fill = |app: &App, kind: &str| {
@@ -205,8 +223,16 @@ fn a_type_of_its_own_is_made_from_the_return_type_step_in_one_edit() {
         ]
     );
     // Each value with its own source.
-    assert!(s.values[0].from.contains("0x0"), "{}", s.values[0].from);
-    assert!(s.values[1].from.contains("0x4"), "{}", s.values[1].from);
+    assert!(
+        s.values[0].from.contains(&reading("0x0").pick()["at"]),
+        "{}",
+        s.values[0].from
+    );
+    assert!(
+        s.values[1].from.contains(&reading("0x4").pick()["at"]),
+        "{}",
+        s.values[1].from
+    );
     // The notes reach the type's card in the C, the person's, never a source.
     let card = app
         .type_card(
@@ -252,6 +278,7 @@ fn undo_takes_the_type_of_its_own_back_whole() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = build("undo");
     let mut app = opened(&dir);
+    let reading = readings(&app);
     let returns = |app: &App| {
         app.fill_in(
             app.revision(),
@@ -286,6 +313,7 @@ fn a_row_is_refused_at_its_field_and_nothing_is_written() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = build("refused");
     let mut app = opened(&dir);
+    let reading = readings(&app);
     let refused = |r: Result<(), Refusal>| match r {
         Err(Refusal::Refused {
             field: Some(f),
@@ -558,6 +586,7 @@ fn the_return_type_step_proposes_the_values_its_result_takes() {
 
 /// The set made of two values from the return type step, saved: the file holds it.
 fn made_and_saved(app: &mut App) {
+    let reading = readings(app);
     let rows = vec![
         row("0", "SCE_TINY_STATUS_NONE", Some(reading("0x0")), None),
         row(
@@ -622,6 +651,7 @@ fn a_value_of_one_s_own_is_changed_in_place_in_one_edit() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = build("value-edit");
     let mut app = opened(&dir);
+    let reading = readings(&app);
     made_and_saved(&mut app);
     let set = |app: &App| {
         app.constant_set(app.revision(), tiny::TINY, SET)

@@ -217,7 +217,10 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
     assert!(
         has(
             &s.h,
-            &atlas_ui::words::recorded("reading libSceTiny.sprx 0x0", &["doc".into()])
+            &atlas_ui::words::recorded(
+                &support::reading_label("sceTinyTakesPath"),
+                &["doc".into()]
+            )
         ),
         "the source reused is not chosen once the form answers"
     );

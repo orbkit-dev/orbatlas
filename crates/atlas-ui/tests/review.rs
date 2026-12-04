@@ -418,6 +418,6 @@ fn review_shows_a_models_instruction_apart_from_a_persons_source() {
     ));
     assert!(any_contains(
         &h,
-        "model-reading example/model libSceTiny.sprx 0x0 mov eax, 1"
+        &support::model_reading_label("sceTinyTakesPath")
     ));
 }

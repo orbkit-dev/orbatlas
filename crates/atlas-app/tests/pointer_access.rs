@@ -394,7 +394,7 @@ fn synthetic_pointer(exported: bool) {
         source: atlas_api::Source::Reading {
             corpus: None,
             image: "libSceTiny.sprx".into(),
-            at: format!("{global:#x}"),
+            at: format!("{:#x}", c.address),
         },
         structure: Some(atlas_api::NewStructure {
             name: "ObservedState".into(),

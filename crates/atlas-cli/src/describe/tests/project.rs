@@ -463,8 +463,12 @@ fn signature_fixture_with_params(
     (scratch, app, function)
 }
 
-fn signature_proposal(function: &FunctionId, params: &[(&str, &str)]) -> batch::Proposal {
-    let insns = BTreeMap::from([(0x1000, "mov eax, edi".into())]);
+fn signature_proposal(
+    app: &atlas_app::api::App,
+    function: &FunctionId,
+    params: &[(&str, &str)],
+) -> batch::Proposal {
+    let insns = instructions(&app.listing(app.revision(), function).unwrap());
     let mut value = sample(&insns);
     value["signature"]["value"]["parameter_types"] =
         json!(params.iter().map(|(_, ty)| ty).collect::<Vec<_>>());
@@ -515,9 +519,46 @@ fn declared(app: &atlas_app::api::App, function: &FunctionId) -> atlas_api::Decl
 }
 
 #[test]
+fn answer_requires_exact_listing_spacing_and_passes_the_real_gate() {
+    let (_scratch, mut app, function) = signature_fixture("instruction-spacing", 0, 0);
+    let ctx = context(&app, &function).unwrap();
+    let insns = instructions(&ctx.assembly);
+    let printed = &insns[&0x1000];
+    // The prompt carries these very tokens, including the formatter's operand alignment.
+    let prompt = Prompt::new(&ctx);
+    let shown: Value =
+        serde_json::from_str(prompt.function.strip_prefix("FUNCTION_CONTEXT\n").unwrap()).unwrap();
+    let listing: Listing = serde_json::from_value(shown["assembly"].clone()).unwrap();
+    assert_eq!(instructions(&listing)[&0x1000], *printed);
+
+    let proposal = signature_proposal(&app, &function, &[]);
+    let mut broken = serde_json::to_value(&proposal.answer).unwrap();
+    let collapsed = printed.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_ne!(collapsed, *printed, "the control changes only spacing");
+    broken["description"]["evidence"][0]["instruction"] = json!(collapsed);
+    let why = answer::parse(&broken.to_string(), &insns).unwrap_err();
+    assert!(why.contains("answer.description.evidence"), "{why}");
+    assert!(why.contains("0x1000"), "{why}");
+    assert!(
+        why.contains(&format!("the listing prints {printed:?}")),
+        "{why}"
+    );
+
+    // Control: the exact quote parses, converts and is accepted by the image-backed gate.
+    broken["description"]["evidence"][0]["instruction"] = json!(printed);
+    let exact = answer::parse(&broken.to_string(), &insns).unwrap();
+    let proposal = batch::convert(exact, &function, "invented/model", "libInvented.sprx").unwrap();
+    apply(&mut app, proposal.batch).expect("the listing's exact instruction passes the real gate");
+    assert_eq!(
+        declared(&app, &function).in_header.unwrap().c,
+        "int sceInventedFunction(void);"
+    );
+}
+
+#[test]
 fn converted_zero_parameter_batch_passes_the_real_gate_with_redundant_edit_control() {
     let (_scratch, mut app, function) = signature_fixture("zero-batch", 0, 0);
-    let proposal = signature_proposal(&function, &[]);
+    let proposal = signature_proposal(&app, &function, &[]);
     let mut broken = proposal.batch.clone();
     let atlas_api::Edit::Batch { edits } = &mut broken else {
         panic!("a batch")
@@ -563,7 +604,8 @@ fn converted_mixed_parameter_batch_counts_integer_arguments_with_all_integer_con
         ("integer-batch", "int", 2, 0),
     ] {
         let (_scratch, mut app, function) = signature_fixture(name, integers, vectors);
-        let proposal = signature_proposal(&function, &[("scale", first_type), ("value", "int")]);
+        let proposal =
+            signature_proposal(&app, &function, &[("scale", first_type), ("value", "int")]);
         if vectors != 0 {
             let mut broken = proposal.batch.clone();
             let atlas_api::Edit::Batch { edits } = &mut broken else {
@@ -611,7 +653,8 @@ fn converted_batch_creates_parameters_on_an_unnamed_export_and_saves_them() {
         let before = declared(&app, &function);
         assert!(before.in_header.is_none(), "the export starts unnamed");
         assert!(!scratch.0.join("project/names/libInvented.yaml").exists());
-        let proposal = signature_proposal(&function, &params);
+        let proposal = signature_proposal(&app, &function, &params);
+        let insns = instructions(&app.listing(app.revision(), &function).unwrap());
         // This exact converted batch must fail with "no such parameter" if slot creation
         // is removed from Session::set_param (the mutation control run for this regression).
         apply(&mut app, proposal.batch.clone())
@@ -647,7 +690,7 @@ fn converted_batch_creates_parameters_on_an_unnamed_export_and_saves_them() {
                     model: "invented/model".into(),
                     image: "libInvented.sprx".into(),
                     at: "0x1000".into(),
-                    insn: "mov eax, edi".into(),
+                    insn: insns[&0x1000].clone(),
                 },
                 also: vec![],
             });

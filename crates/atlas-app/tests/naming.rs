@@ -594,11 +594,14 @@ fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
     // ps4-abi ABI-136.19: and the file of a pinned tree a source form offers and quotes, a page or
     // syscalls.master. ATL-5.10b: and the manual view's FreeBSD page (api/), which the session
     // lists by name, by the path the page names; ATL-17: its own pages are generated, not read.
+    // atl-107.7: an annotations check also reads its library's exact names/ path, so a model's
+    // instruction quotation uses the same exported names as the code view.
     assert_eq!(
-        6,
+        7,
         count("read_to_string("),
-        "the names file, the hints file, syscalls.master, a FreeBSD page and a pinned tree's file \
-         a source cites, and the manual view's FreeBSD page, nothing else"
+        "the names file, the annotation check's names file, the hints file, syscalls.master, \
+         a FreeBSD page and a pinned tree's file a source cites, and the manual view's \
+         FreeBSD page, nothing else"
     );
     // ATL-66.5: and a library's measurement on another platform the project holds, read the
     // same way.
@@ -1172,8 +1175,9 @@ fn a_doc_without_a_run_address_or_page_is_not_kept() {
     assert_eq!(0, wb.session.unsaved().edits);
     assert_eq!(before, std::fs::read(tree.names()).expect("read"));
 
-    // An empty doc removes it, the file what it was: a doc set with a reading, then removed.
-    let reading = json!({"kind": "reading", "image": "libSceIme.sprx", "at": "0x0"});
+    // An empty doc removes it and its source. This fixture has no image; cite its own
+    // synthetic string here. Image-backed readings are exercised in reading.rs.
+    let reading = json!({"kind": "sony-string", "image": "libSceIme.sprx", "at": "0x0", "text": "A string written for this test."});
     wb.sourced(
         PANEL_SIZE,
         Target::Doc { param: None },

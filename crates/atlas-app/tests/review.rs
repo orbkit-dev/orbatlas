@@ -569,11 +569,13 @@ fn what_i_changed_is_reviewed_against_head_its_unsaved_edits_named_and_left_out(
             },
             param: None,
             text: doc.into(),
-            source: atlas_api::Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(
+                &app,
+                &atlas_api::FunctionId {
+                    library: tiny::TINY.into(),
+                    function: atlas_shared::nid(tiny::TINY_PAGE),
+                },
+            ),
             also: vec![],
         },
     })
@@ -864,7 +866,7 @@ fn a_ps5_file_changed_is_checked_on_ps5() {
 #[test]
 fn review_keeps_a_models_reading_distinct_from_a_persons() {
     let _l = lock();
-    let (review, _) = reviewed(tiny::PR_MODEL);
+    let (review, app) = reviewed(tiny::PR_MODEL);
     assert_eq!(review.verdict, Verdict::Accept, "{}", review.summary);
     assert_eq!(review.changes.len(), 1);
     let change = &review.changes[0];
@@ -873,15 +875,32 @@ fn review_keeps_a_models_reading_distinct_from_a_persons() {
         .iter()
         .find(|f| f.field == "sources")
         .expect("source changed");
-    let model = "model-reading example/model libSceTiny.sprx 0x0 mov eax, 1";
-    assert!(source_change.after.as_deref().unwrap().contains(model));
+    let function = atlas_api::FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_PAGE),
+    };
+    let listing = app.listing(app.revision(), &function).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .unwrap();
+    let insn: String = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+        .iter()
+        .map(|t| t.text.as_str())
+        .collect();
+    let model = format!(
+        "model-reading example/model libSceTiny.sprx {:#x} {insn}",
+        line.address.unwrap()
+    );
+    assert!(source_change.after.as_deref().unwrap().contains(&model));
     assert!(!source_change
         .before
         .as_deref()
         .unwrap()
         .contains("model-reading"));
-    assert!(change.sources.iter().any(|s| s.contains(model)));
-    assert!(review.summary.contains(model));
+    assert!(change.sources.iter().any(|s| s.contains(&model)));
+    assert!(review.summary.contains(&model));
     // Control: a person's renamed parameter has no model attribution.
     let (person, _) = reviewed(tiny::PR_NAME);
     assert!(!person
@@ -1327,6 +1346,17 @@ fn two_ps5_functions_annotations_cannot_be_committed_as_one_function() {
     let source = both().join(tiny::REPO);
     let measured = atlas_format::layout::read(&source.join("measured/ps5"), tiny::TINY)
         .expect("PS5 measurement");
+    let raw = atlas_measure::module_cache::find(&source.join(tiny::STORE), None, &measured)
+        .expect("synthetic PS5 image");
+    let image = atlas_image::image::Image::read(raw).expect("PS5 image reads");
+    let internals: Vec<_> = image.unexported_starts().take(2).collect();
+    assert_eq!(internals.len(), 2);
+    let sources = |lines: Vec<atlas_decomp::listing::Line>| {
+        let line = lines.iter().find(|line| line.address.is_some()).unwrap();
+        serde_json::json!([{"for": ["name"], "kind": "model-reading", "model": "Synthetic Model",
+            "image": "libSceTiny.sprx", "at": format!("{:#x}", line.address.unwrap()),
+            "insn": atlas_app::reading::instruction(line)}])
+    };
     // Locals of two exports and names of two internal functions exercise both scoped kinds.
     for (section, name) in [
         ("locals", "model-ps5-locals"),
@@ -1340,21 +1370,22 @@ fn two_ps5_functions_annotations_cannot_be_committed_as_one_function() {
             function: if section == "locals" {
                 atlas_shared::nid(tiny::TINY_PAGE)
             } else {
-                "fn_cafe".into()
+                format!("fn_{:x}", internals[0])
             },
         };
         let at = |name: &str| measured["functions"][atlas_shared::nid(name)]["address"].clone();
-        let sources = serde_json::json!([{"for": ["name"], "kind": "model-reading", "model": "Synthetic Model", "image": "libSceTiny.sprx", "at": "0x0", "insn": "mov rax, rdi"}]);
         let entries = if section == "locals" {
-            vec![
-                serde_json::json!({"function": at(tiny::TINY_PAGE), "stack": "-0x8", "name": "first_local", "sources": sources}),
-                serde_json::json!({"function": at("sceTinyTakesMode"), "stack": "-0x8", "name": "second_local", "sources": sources}),
-            ]
+            [(tiny::TINY_PAGE, "first_local"), ("sceTinyTakesMode", "second_local")]
+                .into_iter().map(|(function, name)| {
+                    let lines = atlas_decomp::listing::list_export(&image, &atlas_shared::nid(function), &Default::default()).unwrap();
+                    serde_json::json!({"function": at(function), "stack": "-0x8", "name": name, "sources": sources(lines)})
+                }).collect::<Vec<_>>()
         } else {
-            vec![
-                serde_json::json!({"address": "0xcafe", "name": "first_internal", "sources": sources}),
-                serde_json::json!({"address": "0xbeef", "name": "second_internal", "sources": sources}),
-            ]
+            internals.iter().zip(["first_internal", "second_internal"]).map(|(&address, name)| {
+                let (end, _) = image.unexported(address).unwrap();
+                let lines = atlas_decomp::listing::list_range(&image, address, end, &Default::default()).unwrap();
+                serde_json::json!({"address": format!("{address:#x}"), "name": name, "sources": sources(lines)})
+            }).collect()
         };
         let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
         queued_annotations(&batch, &measured, section, &entries);
@@ -1733,4 +1764,163 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         .expect("the settled reason remains listed in the review");
     assert!(retained.settled() && retained.left_open.is_some());
     assert_eq!(settled.open_reading_items(), 0, "{settled:?}");
+}
+
+fn review_sources(annotations: bool, corpus: bool) {
+    use serde_json::json;
+    let _l = lock();
+    let function = atlas_api::FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_PAGE),
+    };
+    let source_at = |app: &atlas_app::api::App, function: &atlas_api::FunctionId| {
+        let listing = app.listing(app.revision(), function).unwrap();
+        let line = listing
+            .lines
+            .iter()
+            .find(|line| line.address.is_some())
+            .unwrap();
+        let insn: String = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+            .iter()
+            .map(|t| t.text.as_str())
+            .collect();
+        json!({"kind": "model-reading", "model": "example/model", "image": listing.image.unwrap(),
+            "at": format!("{:#x}", line.address.unwrap()), "insn": insn})
+    };
+    let broken_sources = if corpus {
+        vec!["address-not-instruction"]
+    } else {
+        vec![
+            "address-not-instruction",
+            "reading-outside-function",
+            "reading-instruction-mismatch",
+        ]
+    };
+    for broken in broken_sources {
+        for accepted in [false, true] {
+            let mut app = open();
+            let mut source = source_at(&app, &function);
+            if !accepted {
+                match broken {
+                    "address-not-instruction" => {
+                        let listing = app.listing(app.revision(), &function).unwrap();
+                        let starts: Vec<_> = listing
+                            .lines
+                            .iter()
+                            .filter_map(|line| line.address)
+                            .collect();
+                        let at = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1;
+                        source["at"] = json!(format!("{at:#x}"));
+                    }
+                    "reading-outside-function" => {
+                        source = source_at(
+                            &app,
+                            &atlas_api::FunctionId {
+                                library: tiny::TINY.into(),
+                                function: atlas_shared::nid(tiny::TINY_ERRNO),
+                            },
+                        )
+                    }
+                    _ => source["insn"] = json!("invented instruction"),
+                }
+            }
+            let measured = atlas_format::layout::read_library(
+                &repo().join(format!("measured/ps4/{}", tiny::TINY)),
+            )
+            .unwrap();
+            if corpus {
+                // This corpus is built from our synthetic module, never the owner's store.
+                let store = repo().join(tiny::STORE);
+                let dir = store.join("ps4/callers/invented-corpus");
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::copy(
+                    store.join("ps4/firmware/11.00/system/common/lib/libSceTiny.sprx"),
+                    dir.join("eboot.bin"),
+                )
+                .unwrap();
+                source["kind"] = json!("reading");
+                source.as_object_mut().unwrap().remove("model");
+                source.as_object_mut().unwrap().remove("insn");
+                source["corpus"] = json!("invented-corpus");
+                source["image"] = json!("eboot.bin");
+            }
+            if annotations {
+                source["for"] = json!(["name"]);
+                let fw = measured["image"]["firmware"].as_str().unwrap();
+                let path = repo().join(format!("annotations/ps4/{fw}/{}.yaml", tiny::TINY));
+                let mut doc = if path.exists() {
+                    atlas_choices::annotations::read(&std::fs::read_to_string(&path).unwrap())
+                        .unwrap()
+                } else {
+                    atlas_choices::annotations::empty(
+                        tiny::TINY,
+                        measured["image"]["source_path"].as_str().unwrap(),
+                        measured["image"]["sha256"].as_str().unwrap(),
+                    )
+                };
+                doc.insert(
+                    "locals".into(),
+                    json!([{"function": measured["functions"][&function.function]["address"],
+                        "stack": "-0x8", "name": "evidence_slot", "sources": [source]}]),
+                );
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, atlas_choices::annotations::write(&doc, "")).unwrap();
+            } else {
+                source["for"] = json!(["doc"]);
+                let path = repo().join(format!("names/{}.yaml", tiny::TINY));
+                let mut doc =
+                    atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+                let entry = doc["functions"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|e| e["function"] == tiny::TINY_PAGE)
+                    .unwrap();
+                entry["doc"] = json!("A hand-edited synthetic description.");
+                entry["sources"].as_array_mut().unwrap().push(source);
+                std::fs::write(path, atlas_choices::names::write(&doc, "")).unwrap();
+            }
+            let r = mine_reviewed(&mut app);
+            assert_eq!(
+                outcome(&r, "check"),
+                if accepted {
+                    Outcome::Pass
+                } else {
+                    Outcome::Fail
+                },
+                "annotations={annotations}, {broken}: {} files={:?}",
+                said(&r, "check"),
+                r.files
+            );
+            if !accepted {
+                assert!(said(&r, "check").contains(broken), "{}", said(&r, "check"));
+                let head = git(&["rev-parse", "HEAD"]);
+                let why = refusal(ran(&mut app, commit_job(false)));
+                assert!(why.contains("check") || why.contains("failed"), "{why}");
+                assert_eq!(git(&["rev-parse", "HEAD"]), head);
+            }
+        }
+    }
+    // Restore the shared synthetic review project for its other tests.
+    let _ = open();
+}
+
+#[test]
+fn review_and_commit_verify_hand_edited_names_sources() {
+    review_sources(false, false);
+}
+
+#[test]
+fn review_and_commit_verify_hand_edited_annotation_sources() {
+    review_sources(true, false);
+}
+
+#[test]
+fn review_and_commit_verify_hand_edited_names_corpus_sources() {
+    review_sources(false, true);
+}
+
+#[test]
+fn review_and_commit_verify_hand_edited_annotation_corpus_sources() {
+    review_sources(true, true);
 }

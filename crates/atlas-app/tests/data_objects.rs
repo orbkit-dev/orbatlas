@@ -252,7 +252,13 @@ fn a_persons_name_for_an_object_wins_and_says_so() {
     let mut pick = serde_json::Map::new();
     pick.insert("kind".into(), "reading".into());
     pick.insert("image".into(), "libSceTiny.sprx".into());
-    pick.insert("at".into(), "0x10018".into());
+    let at = wb
+        .code_lines(&shown)
+        .unwrap()
+        .iter()
+        .find_map(|line| line.address)
+        .unwrap();
+    pick.insert("at".into(), format!("{at:#x}").into());
     let said = wb
         .name_object(
             &shown,

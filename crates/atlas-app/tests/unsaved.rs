@@ -162,7 +162,8 @@ fn the_head_carries_each_manual_field_and_its_source() {
         .is_err());
     let (head, _) = wb.parameters(&open);
     assert!(head.errors.is_empty(), "{:?}", head.errors);
-    let reading = json!({"kind": "reading", "image": "libX.sprx", "at": "0x0"});
+    let reading =
+        json!({"kind": "sony-string", "image": "libX.sprx", "at": "0x0", "text": "fixture"});
     let reading = reading.as_object().expect("a pick");
     wb.sourced(
         &open,
@@ -207,8 +208,9 @@ fn the_head_carries_each_manual_field_and_its_source() {
     .expect("a source");
     let (head, _) = wb.parameters(&open);
     assert!(head.unsourced.is_empty(), "{:?}", head.unsourced);
-    assert_eq!(
-        Some("errors: reading libX.sprx 0x0"),
-        head.sourced.get("errors").map(|c| c.text.as_str())
+    let cited = &head.sourced.get("errors").expect("the error's source").text;
+    assert!(
+        cited.starts_with("errors: sony-string libX.sprx 0x0") && cited.contains("fixture"),
+        "{cited}"
     );
 }

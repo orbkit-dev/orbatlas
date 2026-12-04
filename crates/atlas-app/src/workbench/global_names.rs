@@ -480,7 +480,7 @@ impl Workbench {
                                 .map(|w| format!("{:#x}", w.store))
                         })
                         .collect();
-                    let w = writes.iter().flatten().next().map(|w| w.callee.clone());
+                    let w = writes[0].as_ref().expect("a pattern has a first write");
                     offer(
                         &mut out,
                         NameProposal {
@@ -489,12 +489,12 @@ impl Workbench {
                                 "{n} cells of {width} bytes from {first:#x}, each written with \
                                  {}'s result in {} (at {}): an array of {n}, a structure laid \
                                  over [{first:#x}, {end:#x})",
-                                w.unwrap_or_default(),
+                                w.callee,
                                 function_name(image, naming, function),
                                 stores.join(", ")
                             ),
                             image: image_name.clone(),
-                            at: first,
+                            at: w.store,
                             takes: Takes::Structure {
                                 at: first,
                                 size: end - first,

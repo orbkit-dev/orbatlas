@@ -1658,26 +1658,65 @@ impl File {
         core::write(&self.doc, &self.preamble)
     }
 
-    /// Written where check accepts it and over the file this session read, unless `overwrite`
-    /// confirms the change a refusal reported (as names/ is, ps4-abi ABI-98, ABI-111).
-    pub fn save_checked(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
+    /// Evidence checked against the session's pending names and annotations together.
+    pub fn reading_faults(
+        &self,
+        store: Option<&Path>,
+        root: Option<&Path>,
+        context: &crate::Library,
+    ) -> Vec<Fault> {
+        crate::reading::faults_in(
+            &self.doc,
+            &[&self.image],
+            store,
+            root,
+            Some((context, &context.annotations)),
+        )
+        .0
+    }
+
+    /// Preflight without writing, including evidence and the disk change being confirmed.
+    pub(crate) fn check_save(
+        &mut self,
+        overwrite: bool,
+        evidence: Vec<Fault>,
+    ) -> Result<(), crate::SaveRefusal> {
         let shown = self.shown();
-        if let Some(first) = self.faults().first() {
+        let mut faults = self.faults();
+        faults.extend(evidence);
+        if let Some(first) = faults.first() {
             return Err(Refusal(format!(
                 "not saved {shown}: {} contradiction(s), first {}: {}: {}",
-                self.faults().len(),
+                faults.len(),
                 first.at,
                 first.code,
                 first.message
             ))
             .into());
         }
-        let text = self.render();
+        self.check_save_disk(overwrite)
+    }
+
+    fn check_save_disk(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
+        let shown = self.shown();
         let now = crate::on_disk_at(self.path.as_path()).map_err(Refusal)?;
         if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
             self.reported = Some(now);
             return Err(crate::SaveRefusal::ChangedOnDisk { shown });
         }
+        Ok(())
+    }
+
+    /// Check again after preflight, then write only over the file the check compared.
+    pub fn save_checked(
+        &mut self,
+        overwrite: bool,
+        evidence: Vec<Fault>,
+    ) -> Result<(), crate::SaveRefusal> {
+        self.check_save(overwrite, evidence)?;
+        let shown = self.shown();
+        let text = self.render();
+        self.check_save_disk(overwrite)?;
         if let Some(dir) = self.path.as_path().parent() {
             std::fs::create_dir_all(dir)
                 .map_err(|e| Refusal(format!("not saved {shown}: {}: {e}", dir.display())))?;

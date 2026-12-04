@@ -338,7 +338,10 @@ fn the_result_shows_what_the_header_writes() {
     assert!(contains(&h, "#include <sys/time.h>"));
     assert!(contains(
         &h,
-        "#define SCE_CLOCK_EXAMPLE 16 /* values[0] -- value: reading libSceTiny.sprx 0x0 */"
+        &format!(
+            "#define SCE_CLOCK_EXAMPLE 16 /* values[0] -- value: {} */",
+            support::reading_label("sceTinyTakesMode")
+        )
     ));
     assert!(contains(
         &h,
@@ -463,7 +466,16 @@ fn a_value_of_one_s_own_is_changed_in_place() {
         Some("SCE_CLOCK_EXAMPLE")
     );
     assert_eq!(support::value_of(&h, "value 1").as_deref(), Some("16"));
-    assert!(contains(&h, "libSceTiny.sprx, 0x0"), "its source filled");
+    assert!(
+        contains(
+            &h,
+            &format!(
+                "libSceTiny.sprx, {:#x}",
+                support::reading_address("sceTinyTakesMode")
+            )
+        ),
+        "its source filled"
+    );
     let before = revision(&h);
     type_into(&mut h, "name 1", typed::TAKEN);
     h.run_steps(4);

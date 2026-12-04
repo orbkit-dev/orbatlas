@@ -15,7 +15,7 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use atlas_api::{Asserts, Atlas, Command, Edit, FunctionId, PageId, Part, Source};
+use atlas_api::{Asserts, Atlas, Command, Edit, FunctionId, PageId, Part};
 use atlas_app::commands::generate::Generate;
 use atlas_app::commands::Io;
 use atlas_app::tiny;
@@ -270,11 +270,7 @@ fn rename(a: &mut dyn Atlas, to: &str) {
             index: 0,
             part: Part::Name,
             text: to.into(),
-            source: Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(a, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })
@@ -352,11 +348,7 @@ fn a_contradiction_is_the_generators_refusal() {
             index: 0,
             part: Part::Type,
             text: "char".into(),
-            source: Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(&a, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })
@@ -507,11 +499,7 @@ fn the_pages_refusal_is_asked_once_per_revision() {
             index: 0,
             part: Part::Type,
             text: "char".into(),
-            source: Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(&a, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })
@@ -543,11 +531,7 @@ fn the_result_says_when_its_library_is_not_written() {
                 function: tiny.clone(),
                 param: None,
                 text: "Tried.".into(),
-                source: Source::Reading {
-                    corpus: None,
-                    image: "libSceTiny.sprx".into(),
-                    at: "0x0".into(),
-                },
+                source: support::reading(&a, &f(tiny::TINY_PAGE)),
                 also: vec![],
             },
         )
@@ -566,11 +550,7 @@ fn the_result_says_when_its_library_is_not_written() {
             index: 0,
             part: Part::Type,
             text: "char".into(),
-            source: Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(&a, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })
@@ -649,11 +629,7 @@ fn the_header_s_declarations_are_its_own_lines() {
             index: 0,
             part: Part::Type,
             text: "char".into(),
-            source: Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(&a, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })
@@ -727,11 +703,7 @@ fn a_headers_evidence_changes_with_its_entry() {
             index: 0,
             part: Part::Type,
             text: "uint32_t".into(),
-            source: Source::Reading {
-                corpus: None,
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into(),
-            },
+            source: support::reading(&a, &f(tiny::TINY_PAGE)),
             also: vec![],
         },
     })

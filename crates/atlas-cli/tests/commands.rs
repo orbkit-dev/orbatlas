@@ -118,15 +118,24 @@ fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
     let p = support::project();
     let libraries = named(p);
     assert!(!libraries.is_empty(), "no names file at HEAD");
-    for lib in &libraries {
-        let names = format!("names/{lib}.yaml");
-        let measured = format!("measured/ps4/{lib}");
+    let mut failures = Vec::new();
+    for names in files_ending(&p.join("names"), p, ".yaml") {
+        let lib = Path::new(&names).file_stem().unwrap().to_string_lossy();
+        let platform = if names.starts_with("names/ps5/") {
+            "ps5"
+        } else {
+            "ps4"
+        };
+        let measured = format!("measured/{platform}/{lib}");
         let o = cli(p, &["check", &names, &measured]);
-        assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
+        if o.status.code() != Some(0) {
+            failures.push(format!("{names}: {}{}", out(&o), err(&o)));
+            continue;
+        }
         assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
-        if p.join("measured/ps4/callers").is_dir() {
+        if p.join(format!("measured/{platform}/callers")).is_dir() {
             assert!(
-                out(&o).contains("measured/ps4/callers/"),
+                out(&o).contains(&format!("measured/{platform}/callers/")),
                 "{lib}: the corpora are read: {}",
                 out(&o)
             );
@@ -145,6 +154,7 @@ fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
     assert_eq!(Some(1), done.status.code(), "{}", out(&done));
     assert!(err(&done).contains("not-measured"), "{}", err(&done));
     assert!(err(&done).contains(&misnamed), "{}", err(&done));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// The test names document (atlas-testkit's synthetic/libSceIme.names.yaml) and the measurement

@@ -74,10 +74,18 @@ fn state_set() -> FunctionId {
 }
 
 fn reading() -> Source {
+    let measured = support::ime::read_doc(
+        &scratch()
+            .join(tiny::REPO)
+            .join(format!("measured/ps4/{}", tiny::TINY)),
+    );
     Source::Reading {
         corpus: None,
         image: "libSceTiny.sprx".into(),
-        at: format!("{AT:#x}"),
+        at: measured["functions"][state_set().function]["address"]
+            .as_str()
+            .expect("synthetic function start")
+            .into(),
     }
 }
 

@@ -6,7 +6,8 @@
 //! sweep finds corpora (a directory of `<store>/<platform>/callers`), the image one of its images
 //! (as the sweep lists them, its path below the corpus's root), and the address in that image's
 //! code (an executable segment). One reading for `check` and for the source form's check of a
-//! pick. Nothing of the image is kept but its code's ranges, and nothing is written anywhere.
+//! pick. Readings must also start an instruction in atlas-decomp's listing. The parsed image
+//! and its instruction evidence are kept in memory; nothing is written anywhere.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ pub enum Verdict {
 
 /// An image's code, each executable segment's `[start, end)`, or why it does not read.
 type Code = Result<Vec<(u64, u64)>, String>;
+type Instructions = Result<(atlas_image::image::Image, crate::reading::Evidence), String>;
 
 /// The caller corpora of one platform of a store, `<store>/<platform>/callers`, each corpus's
 /// images and each image's code read once.
@@ -39,6 +41,7 @@ pub struct Corpora {
     platform: String,
     images: BTreeMap<String, Option<Vec<String>>>,
     code: BTreeMap<(String, String), Code>,
+    instructions: BTreeMap<(String, String), Instructions>,
 }
 
 impl Corpora {
@@ -49,6 +52,7 @@ impl Corpora {
             platform: platform.to_string(),
             images: BTreeMap::new(),
             code: BTreeMap::new(),
+            instructions: BTreeMap::new(),
         }
     }
 
@@ -128,6 +132,43 @@ impl Corpora {
                         .join(", ")
                 ),
             },
+        }
+    }
+
+    /// A reading, after ATL-84's corpus and image checks, held to instruction starts too.
+    pub fn reading(&mut self, corpus: &str, image: &str, source: &serde_json::Value) -> Verdict {
+        self.reading_about(corpus, image, source, crate::reading::ReadingAbout::Code)
+    }
+
+    pub(crate) fn reading_about(
+        &mut self,
+        corpus: &str,
+        image: &str,
+        source: &serde_json::Value,
+        about: crate::reading::ReadingAbout,
+    ) -> Verdict {
+        let verdict = self.verify(corpus, image, None);
+        if verdict != Verdict::Holds {
+            return verdict;
+        }
+        let path = module_cache::corpora_dir(&self.store, &self.platform)
+            .join(corpus)
+            .join(image);
+        let read = self
+            .instructions
+            .entry((corpus.into(), image.into()))
+            .or_insert_with(|| {
+                let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+                let elf = atlas_image::sce::unwrap_self(raw)?;
+                let image = atlas_image::image::Image::read(elf.clone())?;
+                let evidence = crate::reading::Evidence::read(&elf, &image)?;
+                Ok((image, evidence))
+            });
+        match read {
+            Ok((image, evidence)) => {
+                evidence.verify(image, &Default::default(), source, Ok(None), about)
+            }
+            Err(why) => Verdict::Unverified(why.clone()),
         }
     }
 }

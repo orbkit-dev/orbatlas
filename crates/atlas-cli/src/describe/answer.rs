@@ -219,10 +219,13 @@ fn check_evidence(
             if let Some(evidence) = object.get("evidence").and_then(Value::as_array) {
                 for item in evidence {
                     let address = item["address"].as_u64().expect("schema validated address");
-                    if instructions.get(&address).map(String::as_str)
-                        != item["instruction"].as_str()
-                    {
-                        return Err(format!("{path}.evidence: instruction does not match the assembly at 0x{address:x}"));
+                    let printed = instructions.get(&address);
+                    if printed.map(String::as_str) != item["instruction"].as_str() {
+                        let detail = match printed {
+                            Some(text) => format!("the listing prints {text:?}"),
+                            None => "the listing has no instruction there".into(),
+                        };
+                        return Err(format!("{path}.evidence: instruction does not match the assembly at 0x{address:x}: {detail}"));
                     }
                 }
             }

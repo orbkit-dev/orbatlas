@@ -282,11 +282,17 @@ fn a_returned_code_is_proposed_with_where_it_is_returned() {
         .join(tiny::REPO)
         .join(format!("measured/ps4/{}", tiny::TINY));
     let mut doc: serde_json::Value = crate::support::ime::read_doc(&file);
+    let instruction_at = doc["functions"][&mode.function]["address"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let instruction_address =
+        u64::from_str_radix(instruction_at.trim_start_matches("0x"), 16).unwrap();
     let unused = tiny::TINY_ERROR_UNUSED.1;
     doc["functions"][&mode.function]["returned_values"] = serde_json::json!({
         "exits": [
             {"at": "0x2650", "in": "0x2370", "value": format!("{unused:#x}"),
-             "signed": i64::from(unused as i32), "bits": 32, "set_at": "0x2646"},
+             "signed": i64::from(unused as i32), "bits": 32, "set_at": instruction_at},
             {"at": "0x2670", "in": "0x2370", "value": "0x0", "signed": 0, "bits": 32,
              "set_at": "0x2668"},
         ],
@@ -302,7 +308,7 @@ fn a_returned_code_is_proposed_with_where_it_is_returned() {
     assert_eq!(
         vec![atlas_api::Where::Code {
             module: "libSceTiny.sprx".into(),
-            address: 0x2646
+            address: instruction_address
         }],
         p.returned
     );
@@ -313,7 +319,7 @@ fn a_returned_code_is_proposed_with_where_it_is_returned() {
         Some(&atlas_api::Source::Reading {
             corpus: None,
             image: "libSceTiny.sprx".into(),
-            at: "0x2646".into()
+            at: instruction_at.clone()
         }),
         returned.as_ref()
     );
@@ -358,7 +364,18 @@ fn reading_names_an_absent_code_with_provenance_and_reuses_it() {
         .join(format!("measured/ps4/{}", tiny::TINY));
     let mut doc: serde_json::Value = support::ime::read_doc(&file);
     let other_function = f(tiny::TINY_PAGE);
-    for (function, set_at) in [(&mode, "0x2646"), (&other_function, "0x2656")] {
+    let mode_at = doc["functions"][&mode.function]["address"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let other_at = doc["functions"][&other_function.function]["address"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (function, set_at) in [
+        (&mode, mode_at.as_str()),
+        (&other_function, other_at.as_str()),
+    ] {
         doc["functions"][&function.function]["returned_values"] = serde_json::json!({
             "exits": [{"at": "0x2650", "in": "0x2370", "value": format!("{code:#x}"),
                 "signed": i64::from(code as i32), "bits": 32, "set_at": set_at}],
@@ -370,7 +387,7 @@ fn reading_names_an_absent_code_with_provenance_and_reuses_it() {
     let source = atlas_api::Source::Reading {
         corpus: None,
         image: "libSceTiny.sprx".into(),
-        at: "0x2646".into(),
+        at: mode_at.clone(),
     };
     let edit = Edit::ErrorName {
         function: mode.clone(),
@@ -392,7 +409,7 @@ fn reading_names_an_absent_code_with_provenance_and_reuses_it() {
         "{header}"
     );
     assert!(
-        header.contains("reading") && header.contains("0x2646"),
+        header.contains("reading") && header.contains(&mode_at),
         "{header}"
     );
     assert!(page.contains("ORBIS_TINY_ERROR_BUSY"), "{page}");
@@ -406,7 +423,7 @@ fn reading_names_an_absent_code_with_provenance_and_reuses_it() {
     };
     assert_eq!(&source, original);
     assert!(
-        matches!(&other[0].edit, Edit::ErrorName { returned: Some(atlas_api::Source::Reading { at, .. }), .. } if at == "0x2656")
+        matches!(&other[0].edit, Edit::ErrorName { returned: Some(atlas_api::Source::Reading { at, .. }), .. } if at == &other_at)
     );
     apply(&mut app, other[0].edit.clone()).unwrap();
     let (header, _) = generated(&app, &mode);
@@ -467,7 +484,7 @@ fn reading_names_an_absent_code_with_provenance_and_reuses_it() {
     );
     let text = std::fs::read_to_string(&saved).unwrap();
     assert!(
-        text.contains("ORBIS_TINY_ERROR_BUSY") && text.contains("0x2646"),
+        text.contains("ORBIS_TINY_ERROR_BUSY") && text.contains(&mode_at),
         "{text}"
     );
     reading_headers_compile_and_repeat(&dir);
@@ -706,11 +723,21 @@ fn a_models_error_name_is_reused_with_the_model_provenance() {
     }
     support::ime::write_doc(&file, &measured);
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let listing = app.listing(app.revision(), &mode).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .unwrap();
+    let insn: String = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+        .iter()
+        .map(|t| t.text.as_str())
+        .collect();
     let source = atlas_api::Source::ModelReading {
         model: "example/model".into(),
         image: "libSceTiny.sprx".into(),
-        at: "0x2646".into(),
-        insn: "mov eax, 0x80ff002a".into(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: insn.clone(),
     };
     // Control: without the model's choice there is no name to reuse or show in C.
     assert!(proposed(&app, &other, "errors").is_empty());
@@ -730,7 +757,7 @@ fn a_models_error_name_is_reused_with_the_model_provenance() {
     assert!(matches!(&proposals[0].edit, Edit::ErrorName { source: kept, .. } if kept == &source));
     let (header, _) = generated(&app, &mode);
     assert!(
-        header.contains("model-reading example/model libSceTiny.sprx 0x2646 mov eax, 0x80ff002a"),
+        header.contains("model-reading example/model libSceTiny.sprx") && header.contains(&insn),
         "{header}"
     );
     app.function_c(app.revision(), &mode)

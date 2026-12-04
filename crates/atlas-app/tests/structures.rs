@@ -138,6 +138,7 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
         .shown("libSceStructures", &nid("sceStructuresInit"))
         .expect("listed");
 
+    let code_at = wb.shown_address(&shown).expect("synthetic function start");
     // Laid with its name field alone, its variable a name of its own.
     named(&mut wb, &shown, Target::Global { at, size: SIZE }, "Cache");
     named(
@@ -151,7 +152,7 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
         },
         "name",
     );
-    wb.place_instance(&shown, at, "Cache", "total", 1, &reading(at))
+    wb.place_instance(&shown, at, "Cache", "total", 1, &reading(code_at))
         .expect("total");
     // The internal function typed: its second parameter is the MIB's.
     let f = lookup(&wb, &shown);
@@ -234,7 +235,7 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
         size,
         name: name.into(),
         ty: ty.map(String::from),
-        pick: reading(at),
+        pick: reading(code_at),
     };
     let refused = wb
         .restructure(&shown, "Cache", field(4, 8, "across", None))
@@ -292,7 +293,7 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
             offset: 0xc,
             at: 0x10,
             name: "rest".into(),
-            pick: reading(at),
+            pick: reading(code_at),
         },
     )
     .expect_err("no access begins at +0x10: the MIB is passed whole");
@@ -324,7 +325,7 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
             offset: 8,
             at: 0xc,
             name: "mib".into(),
-            pick: reading(at),
+            pick: reading(code_at),
         },
     )
     .expect("split where the MIB's address is taken");

@@ -266,7 +266,8 @@ fn two_adjacent_ranges_merge_into_one_structure() {
         .with_tools(support::tools().clone())
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
-    let mut wb = Workbench::new(split);
+    let code = atlas_app::code::Code::open(&dir, split.measured());
+    let mut wb = Workbench::new(split).with_code(code);
     assert!(wb
         .session
         .module_ranges()

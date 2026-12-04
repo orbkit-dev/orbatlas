@@ -38,8 +38,21 @@ impl App {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("a reading reason needs its source"));
                 };
+                // A global's reason may cite its data bytes; every other item is read in code.
+                let about = if item.starts_with("global:") {
+                    crate::reading::ReadingAbout::Data
+                } else {
+                    crate::reading::ReadingAbout::Code
+                };
                 let (source, _) = wb
-                    .held_source_of("reason", &[], pick, &wb.quote_address(shown))
+                    .held_source_of(
+                        Some(shown),
+                        about,
+                        "reason",
+                        &[],
+                        pick,
+                        &wb.quote_address(shown),
+                    )
                     .map_err(field_refused)?;
                 let address = wb.shown_address(shown).map_err(unread)?;
                 wb.session
@@ -131,11 +144,22 @@ impl App {
                     LabelFrom::Shown => wb.label_target(shown, usize::MAX),
                 }
                 .map_err(refused)?;
+                let subject = Shown::Unexported {
+                    start: address,
+                    end: address,
+                };
                 let doc_source = match (description.as_deref(), with) {
                     (Some(text), SourceWith::Pick(pick)) if !text.trim().is_empty() => Some(
-                        wb.held_source_of("doc", &[], pick, &wb.quote_address(shown))
-                            .map_err(field_refused)?
-                            .0,
+                        wb.held_source_of(
+                            Some(&subject),
+                            crate::reading::ReadingAbout::Code,
+                            "doc",
+                            &[],
+                            pick,
+                            &wb.quote_address(shown),
+                        )
+                        .map_err(field_refused)?
+                        .0,
                     ),
                     _ => None,
                 };
@@ -316,8 +340,18 @@ impl App {
                 name,
                 source,
                 returned,
-            } => self.on_session(lib, nid, |s| {
-                s.set_error_name(nid, *value, name, source.clone(), returned.clone())?;
+            } => self.on_function(lib, nid, |wb| {
+                let shown = Shown::Export(nid.clone());
+                for source in std::iter::once(source).chain(returned.iter()) {
+                    if let Some(refusal) =
+                        wb.source_refusal(source, Some(&shown), crate::reading::ReadingAbout::Code)
+                    {
+                        return Err(field_refused(refusal));
+                    }
+                }
+                wb.session
+                    .set_error_name(nid, *value, name, source.clone(), returned.clone())
+                    .map_err(|r| refused(r.0))?;
                 Ok(format!(
                     "{} named {name}, with its source",
                     atlas_choices::names::error_code(*value)
@@ -405,7 +439,7 @@ impl App {
                 self.on_layout(lib, key, |wb| wb.take_freebsd(key).map_err(refused))
             }
             Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
-                let edit = constant_edit(&wb.session, set, ask)?;
+                let edit = constant_edit(wb, set, ask)?;
                 wb.session
                     .edit_constants(&edit)
                     .map_err(|r| Refusal::Refused {
@@ -434,6 +468,15 @@ impl App {
         source: Option<&Source>,
     ) -> Result<String, Refusal> {
         self.on_layout(lib, key, |wb| {
+            if let Some(refusal) = source.and_then(|source| {
+                wb.source_refusal(
+                    &Value::Object(pick_map(source)),
+                    None,
+                    crate::reading::ReadingAbout::Data,
+                )
+            }) {
+                return Err(field_refused(refusal));
+            }
             let on = On::Layout(key);
             let first = wb.commit(on, target, text).map_err(refused)?;
             match (first.then, source) {

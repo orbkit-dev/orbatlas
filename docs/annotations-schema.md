@@ -204,3 +204,9 @@ item. Nothing here changes export progress, ready, or generated headers and manu
 A named stack range appends `:from:<address>:to:<address>` to its storage key. A register
 value named by the display alone still uses the annotation's register and definition address,
 so a decompiler temporary is settled when the chosen name is applied to its C tokens.
+
+The same [image address rules](names-schema.md#reading-addresses-held-to-the-image-atl-1077)
+apply here: internal functions and locals require instruction starts. Globals,
+structures and their fields may cite instruction starts or mapped non-executable
+data bytes. Model instruction citations retain their exact quotation and scope
+checks. The source schema is unchanged.
