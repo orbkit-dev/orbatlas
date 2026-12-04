@@ -1056,22 +1056,27 @@ mod function_tests {
 
     #[test]
     fn function_heads_follow_entry_commits_and_a_correction_resets_only_its_function() {
-        heads_follow_corrections(false, false);
+        heads_follow_corrections(false, false, false);
     }
 
     #[test]
     fn ordinary_global_corrections_reset_the_submitting_functions_approval() {
-        heads_follow_corrections(true, false);
+        heads_follow_corrections(true, false, false);
     }
 
     #[test]
     fn renaming_a_global_preserves_ownership_for_later_type_corrections() {
-        heads_follow_corrections(true, true);
+        heads_follow_corrections(true, true, false);
     }
 
-    fn heads_follow_corrections(global: bool, rename: bool) {
+    #[test]
+    fn renaming_an_owned_global_to_a_duplicate_name_resets_approval() {
+        heads_follow_corrections(true, false, true);
+    }
+
+    fn heads_follow_corrections(global: bool, rename: bool, duplicate: bool) {
         let dir = std::env::temp_dir().join(format!(
-            "atlas-function-heads-{global}-{rename}-{}",
+            "atlas-function-heads-{global}-{rename}-{duplicate}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1101,9 +1106,25 @@ mod function_tests {
         };
         let write = |a: &str, b: &str| {
             if global {
+                let name = if duplicate && a == "corrected" {
+                    "state"
+                } else if rename && ["renamed", "corrected"].contains(&a) {
+                    "renamed_global"
+                } else {
+                    "synthetic_global"
+                };
+                let mut globals = vec![
+                    serde_json::json!({"name": name, "at": if duplicate { "0x40" } else { "0x30" },
+                    "type": if a == "corrected" && !duplicate { "int64_t" } else if ["first", "renamed", "corrected"].contains(&a) { "uint32_t" } else { "int32_t" }}),
+                ];
+                if duplicate {
+                    globals.insert(
+                        0,
+                        serde_json::json!({"name": "state", "at": "0x30", "type": "int32_t"}),
+                    );
+                }
                 let annotations = serde_json::json!({"schema": atlas_choices::annotations::SCHEMA,
-                    "library": "libSynthetic", "globals": [{"name": if rename && ["renamed", "corrected"].contains(&a) { "renamed_global" } else { "synthetic_global" }, "at": "0x30",
-                    "type": if a == "corrected" { "int64_t" } else if ["first", "renamed"].contains(&a) { "uint32_t" } else { "int32_t" }}]});
+                    "library": "libSynthetic", "globals": globals});
                 let file = root.join("annotations/ps4/11.00/libSynthetic.yaml");
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
                 std::fs::write(

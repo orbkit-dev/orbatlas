@@ -292,7 +292,6 @@ impl ReviewView {
     ) {
         let t = Tokens::of(ui.ctx());
         ui.spacing_mut().item_spacing.y = t.space.section;
-        self.pull_requests(ui, atlas, jobs, review, status);
         let reviewing = |j: &Job| matches!(j, Job::Review { .. } | Job::ReviewChanges);
         let failing = review.map_or(0, |r| {
             r.checks
@@ -409,6 +408,8 @@ impl ReviewView {
         if let Some(why) = jobs.refused_of(|j| matches!(j, Job::ReviewChanges)) {
             crate::blocks::Refused::new(why).show(ui);
         }
+        // Keep the request form and its running job reachable before a potentially long list.
+        self.pull_requests(ui, atlas, jobs, review, status);
         let Some(r) = review else { return };
         if let Some(m) = mine {
             small(ui, &words::unsaved_out(m.unsaved.len()), Ink::Soft);
@@ -948,13 +949,34 @@ impl ReviewView {
             small(ui, &words::accept_text(&r.changes), Ink::Soft);
             return;
         };
-        let d = match atlas.review_detail(atlas.revision(), change.id) {
+        // Every result of a selected function shares the annotation fold's exact image request.
+        let function = if r.mine.is_none() {
+            match atlas.review_functions(atlas.revision()) {
+                Ok(functions) => functions
+                    .into_iter()
+                    .find(|f| self.function.as_ref() == Some(&f.id)),
+                Err(why) => {
+                    small(ui, &words::refusal(&why), Ink::Muted);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let detail = match &function {
+            Some(function) => atlas.review_function_detail(atlas.revision(), &function.id),
+            None => atlas.review_detail(atlas.revision(), change.id),
+        };
+        let d = match detail {
             Ok(d) => d,
             Err(e) => {
                 small(ui, &words::refusal(&e), Ink::Muted);
                 return;
             }
         };
+        let subject = function
+            .as_ref()
+            .map_or(change.subject.as_str(), |f| f.name.as_str());
         let (lines, note) = match self.tab {
             Tab::Header => {
                 let (shown, n) = diff(&d.header);
@@ -963,7 +985,7 @@ impl ReviewView {
             }
             Tab::Manual => {
                 let (shown, n) = diff(&d.manual);
-                let file = format!("man/man3/{}.3", change.subject);
+                let file = format!("man/man3/{subject}.3");
                 (
                     shown,
                     format!("{} {}", words::diff_note(&file, n), words::MANUAL_SOURCE),
@@ -973,11 +995,7 @@ impl ReviewView {
                 let (shown, _) = diff(&d.c);
                 (
                     shown,
-                    format!(
-                        "The decompiled C of {}, {}",
-                        change.subject,
-                        words::C_AS_READ
-                    ),
+                    format!("The decompiled C of {}, {}", subject, words::C_AS_READ),
                 )
             }
         };

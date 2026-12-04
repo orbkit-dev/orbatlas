@@ -158,3 +158,54 @@ fn merging_replays_a_recorded_acceptance_only_after_every_function_is_ok() {
     assert!(missing.merge_review(merge(&missing)).is_err());
     assert!(!missing.review(missing.revision()).unwrap().merged);
 }
+
+#[test]
+fn a_name_review_finishes_without_waiting_for_the_pull_list_or_function_marks() {
+    let mut recording = Fake::review().recording().clone();
+    // These queries are independent of running and finishing the recorded job.
+    recording.pull_requests = None;
+    for (_, answer) in &mut recording.jobs {
+        if let Ok(job) = answer {
+            if let Some(review) = &mut job.review {
+                review.marks.clear();
+            }
+        }
+    }
+    let job = atlas_api::Job::Review {
+        pr: "pr/name".into(),
+    };
+    for pace in [1, 4] {
+        let mut fake = Fake::new(recording.clone()).paced(pace);
+        let at = fake.revision();
+        let started = fake
+            .start_job(atlas_api::StartJob {
+                against: at,
+                job: job.clone(),
+            })
+            .unwrap();
+        // Bounded as the guide's frame loop is: a bad replay fails instead of hanging the suite.
+        let ended = (0..400)
+            .map(|_| started.watch.progress())
+            .find(|p| p.state.ended())
+            .expect("pr/name ends within 400 reads");
+        assert!(matches!(ended.state, atlas_api::JobState::Succeeded { .. }));
+        fake.finish_job(started.id).unwrap();
+        assert_ne!(fake.revision(), at);
+        assert_eq!(fake.review(fake.revision()).unwrap().pr, "pr/name");
+        let functions = fake.review_functions(fake.revision()).unwrap();
+        assert!(!functions.is_empty());
+        assert!(fake
+            .review_function_detail(fake.revision(), &functions[0].id)
+            .is_ok());
+    }
+    // Control: removing the job answer refuses the start and leaves no result to show.
+    recording.jobs.retain(|(j, _)| j != &job);
+    let mut fake = Fake::new(recording);
+    let at = fake.revision();
+    assert!(matches!(
+        fake.start_job(atlas_api::StartJob { against: at, job }),
+        Err(atlas_api::Refusal::NotFound { .. })
+    ));
+    assert_eq!(fake.revision(), at);
+    assert!(fake.review(at).is_err());
+}

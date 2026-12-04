@@ -197,27 +197,10 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     &addresses,
                     files,
                     &mut out.changes,
+                    &mut out.global_addresses,
                 ));
                 for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
                     change.id = id;
-                    if change.kind == ChangeKind::Global {
-                        let doc = if change.state == ChangeState::Removed {
-                            b.as_ref()
-                        } else {
-                            a.as_ref()
-                        };
-                        if let Some(at) = doc
-                            .and_then(|doc| doc.get("globals"))
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .find(|global| str_of(global, "name") == Some(&change.subject))
-                            .and_then(|global| str_of(global, "at"))
-                            .and_then(address)
-                        {
-                            out.global_addresses.insert(id, at);
-                        }
-                    }
                     if !at_reference {
                         change.function = None;
                     }
@@ -449,6 +432,7 @@ fn compare(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
+    global_addresses: &mut BTreeMap<usize, u64>,
 ) -> BTreeSet<ReadingIdentity> {
     let mut readings = BTreeSet::new();
     let (file, before, after) = sides;
@@ -503,6 +487,16 @@ fn compare(
                         function: identity.2.clone(),
                     });
                     readings.insert(identity);
+                }
+                change.id = out.len();
+                if l.kind == ChangeKind::Global {
+                    if let Some(at) = now
+                        .or(was)
+                        .and_then(|e| str_of(e.entry, "at"))
+                        .and_then(address)
+                    {
+                        global_addresses.insert(change.id, at);
+                    }
                 }
                 out.push(change);
             }
@@ -675,7 +669,7 @@ fn names(
             function: &none,
         },
     ];
-    compare(library, &lists, addresses, sides, out)
+    compare(library, &lists, addresses, sides, out, &mut BTreeMap::new())
 }
 
 /// annotations/<platform>/<firmware>/<library>.yaml compared: its structures, globals, functions
@@ -685,6 +679,7 @@ fn annotations(
     addresses: &Addresses,
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
+    global_addresses: &mut BTreeMap<usize, u64>,
 ) -> BTreeSet<ReadingIdentity> {
     let name_key = |e: &Value| str_of(e, "name").map(|s| (s.to_string(), s.to_string()));
     let function_key = |e: &Value| {
@@ -748,7 +743,7 @@ fn annotations(
             function: &local_function,
         },
     ];
-    compare(library, &lists, addresses, sides, out)
+    compare(library, &lists, addresses, sides, out, global_addresses)
 }
 
 /// sets/<name>.list compared: each entry added or removed, with its source.
@@ -803,13 +798,33 @@ mod tests {
 
     #[test]
     fn globals_keep_their_annotation_address_identity_across_a_rename() {
-        let root = std::env::temp_dir().join(format!("atlas-global-review-{}", std::process::id()));
+        global_identity(false);
+    }
+
+    #[test]
+    fn duplicate_global_names_do_not_replace_the_compared_entries_addresses() {
+        global_identity(true);
+    }
+
+    fn global_identity(duplicate: bool) {
+        let root = std::env::temp_dir().join(format!(
+            "atlas-global-review-{duplicate}-{}",
+            std::process::id()
+        ));
         let file = "annotations/ps4/11.00/libSynthetic.yaml";
         let write = |side: &str, name: &str, at: &str| {
             let path = root.join(side).join(file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut globals = vec![serde_json::json!({"name": name, "at": at, "type": "int32_t"})];
+            if duplicate {
+                // An unchanged earlier global may have the renamed entry's displayed name.
+                globals.insert(
+                    0,
+                    serde_json::json!({"name": "new_global", "at": "0x20", "type": "int32_t"}),
+                );
+            }
             let doc = serde_json::json!({"schema": atlas_choices::annotations::SCHEMA,
-                "library": "libSynthetic", "globals": [{"name": name, "at": at, "type": "int32_t"}]});
+                "library": "libSynthetic", "globals": globals});
             std::fs::write(
                 path,
                 atlas_choices::annotations::write(doc.as_object().unwrap(), ""),
@@ -1044,6 +1059,7 @@ mod tests {
                 Some(&after),
             ),
             &mut out,
+            &mut BTreeMap::new(),
         );
         assert_eq!(out.len(), 1);
         let change = &out[0];
@@ -1064,6 +1080,7 @@ mod tests {
                 Some(&before),
             ),
             &mut removed,
+            &mut BTreeMap::new(),
         );
         assert_eq!(removed[0].state, ChangeState::Removed);
         let mut control = Vec::new();
@@ -1076,6 +1093,7 @@ mod tests {
                 Some(&before),
             ),
             &mut control,
+            &mut BTreeMap::new(),
         );
         assert!(control.is_empty());
     }
@@ -1154,6 +1172,7 @@ mod tests {
             &Addresses::default(),
             (file, None, Some(&a)),
             &mut out,
+            &mut BTreeMap::new(),
         );
         let said: Vec<(ChangeKind, ChangeState, &str)> = out
             .iter()
@@ -1180,6 +1199,7 @@ mod tests {
             &Addresses::default(),
             (file, Some(&a), Some(&renamed)),
             &mut out,
+            &mut BTreeMap::new(),
         );
         assert!(out.iter().all(|c| c.kind == ChangeKind::Global), "{out:?}");
         // Control: the image's key changed is said, as one change of the file.
@@ -1189,6 +1209,7 @@ mod tests {
             &Addresses::default(),
             (file, Some(&a), Some(&b)),
             &mut out,
+            &mut BTreeMap::new(),
         );
         assert_eq!(out.len(), 1, "{out:?}");
         assert_eq!(

@@ -32,8 +32,9 @@ fn over() -> Harness<'static, AtlasUi> {
 }
 
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    // The result's Header follows the workspace's Header in the accessibility tree.
     h.query_all_by_role_and_label(Role::Button, label)
-        .next()
+        .last()
         .unwrap_or_else(|| panic!("no button {label:?}"))
         .click();
     h.run_steps(2);
@@ -748,15 +749,21 @@ fn the_review_result_switch_keeps_a_visible_button_named_c_above_the_choices() {
     let mut h = harness_sized(app, support::SIZE);
     review(&mut h, "pr/name");
     let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
+    let c_button = h.get_by_role_and_label(Role::Button, words::TAB_C).rect();
     for label in [words::TAB_HEADER, words::TAB_MANUAL, words::TAB_C] {
-        let buttons: Vec<_> = h.query_all_by_role_and_label(Role::Button, label).collect();
+        // Header also names a workspace button above this result switch.
+        let buttons: Vec<_> = h
+            .query_all_by_role_and_label(Role::Button, label)
+            .filter(|button| {
+                (c_button.top()..=c_button.bottom()).contains(&button.rect().center().y)
+            })
+            .collect();
         assert_eq!(buttons.len(), 1, "one accessible button named {label}");
         assert!(
             window.contains_rect(buttons[0].rect()),
             "{label} is clipped"
         );
     }
-    let c_button = h.get_by_role_and_label(Role::Button, words::TAB_C).rect();
     let comment = h
         .get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
         .rect();
@@ -799,4 +806,95 @@ fn the_review_result_switch_keeps_a_visible_button_named_c_above_the_choices() {
     // Control: the Header button selects a different result, removing the C result's label.
     button(&mut h, words::TAB_HEADER);
     assert!(!any_contains(&h, "The decompiled C of"));
+}
+
+#[test]
+fn function_results_share_the_selected_image_for_names_annotations_and_all_tabs() {
+    for (platform, firmware, annotations) in [("ps5", "1.00", false), ("ps4", "9.00", true)] {
+        let mut recording = Fake::review().recording().clone();
+        let mut reviewed = recording
+            .jobs
+            .iter()
+            .find_map(|(job, answer)| {
+                matches!(job, atlas_api::Job::Review { pr } if pr == "pr/name")
+                    .then(|| answer.as_ref().unwrap().review.clone().unwrap())
+            })
+            .unwrap();
+        let mut function = reviewed.functions.as_ref().unwrap()[0].clone();
+        function.id.platform = platform.into();
+        function.id.firmware = firmware.into();
+        // A names-only PS5 row cannot navigate through ReviewChange::function. An older
+        // firmware row may still point at the reference image. Neither is the selected image.
+        for change in &mut reviewed.review.changes {
+            if platform == "ps5" {
+                change.function = None;
+            }
+        }
+        if annotations {
+            let mut annotation = reviewed.review.changes[0].clone();
+            annotation.id = reviewed.review.changes.len();
+            annotation.file = format!("annotations/{platform}/{firmware}/libSceTiny.yaml");
+            annotation.kind = atlas_api::ChangeKind::Local;
+            function.changes.push(annotation.id);
+            reviewed.review.changes.push(annotation);
+        }
+        let mut exact = reviewed.function_details[0].1.as_ref().unwrap().clone();
+        let line = |text: &str| atlas_api::DiffLine {
+            kind: atlas_api::DiffKind::Added,
+            text: text.into(),
+        };
+        exact.header = vec![line("selected image header")];
+        exact.manual = vec![line("selected image manual")];
+        exact.c = vec![line("selected image C")];
+        exact.c_rows = vec![atlas_api::ComparedLine {
+            here: None,
+            there: Some("selected image C".into()),
+            differs: true,
+        }];
+        reviewed.function_details = vec![(function.id.clone(), Ok(exact))];
+        // Control data for the retired entry route: a plausible answer from the wrong image.
+        for (_, answer) in &mut reviewed.details {
+            let detail = answer.as_mut().unwrap();
+            detail.header = vec![line("wrong image header")];
+            detail.manual = vec![line("wrong image manual")];
+            detail.c = vec![line("wrong image C")];
+        }
+        reviewed.functions = Some(vec![function.clone()]);
+        recording.pull_requests = Some(Ok(Vec::new()));
+        for missing in [false, true] {
+            let mut variant = recording.clone();
+            let mut review = reviewed.clone();
+            if missing {
+                review.function_details.clear();
+            }
+            variant.review = Some(review);
+            let mut app = AtlasUi::new(Box::new(Fake::new(variant)));
+            app.show_tab(Tab::Review);
+            let mut h = harness_sized(app, (1440.0, 1500.0));
+            for (tab, text) in [
+                (words::TAB_HEADER, "selected image header"),
+                (words::TAB_MANUAL, "selected image manual"),
+                (words::TAB_C, "selected image C"),
+            ] {
+                button(&mut h, tab);
+                assert_eq!(
+                    any_contains(&h, text),
+                    !missing,
+                    "{platform}/{firmware} {tab}"
+                );
+                assert!(!any_contains(&h, "wrong image"));
+            }
+            if annotations {
+                button(&mut h, &words::reading_changes(&function.name));
+                assert_eq!(any_contains(&h, "selected image C"), !missing);
+            }
+            // Control: an absent exact-image answer refuses rather than using the entry answer.
+            if missing {
+                assert!(any_contains(
+                    &h,
+                    "not recorded: this function's review detail"
+                ));
+            }
+        }
+    }
 }
