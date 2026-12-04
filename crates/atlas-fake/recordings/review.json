@@ -1160,12 +1160,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "added",
-                        "text": "int32_t sceTinyTakesPath(char *src)"
-                      },
-                      {
                         "kind": "removed",
                         "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *src)"
                       },
                       {
                         "kind": "same",
@@ -1180,12 +1180,12 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  return *src + 5;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *src + 5;"
                       },
                       {
                         "kind": "same",
@@ -1387,12 +1387,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "added",
-                        "text": "int32_t sceTinyTakesPath(char *src)"
-                      },
-                      {
                         "kind": "removed",
                         "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *src)"
                       },
                       {
                         "kind": "same",
@@ -1407,12 +1407,12 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  return *src + 5;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *src + 5;"
                       },
                       {
                         "kind": "same",
@@ -2742,18 +2742,6 @@
                         "text": "      */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  review_counter = fn_600(param_1);"
-                      },
-                      {
-                        "kind": "added",
-                        "text": "  if (-1 < review_counter) {"
-                      },
-                      {
-                        "kind": "added",
-                        "text": "    return review_counter * 3;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  iVar1 = fn_600(param_1);"
                       },
@@ -2764,6 +2752,18 @@
                       {
                         "kind": "removed",
                         "text": "    return iVar1 * 3;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  review_counter = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  if (-1 < review_counter) {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "    return review_counter * 3;"
                       },
                       {
                         "kind": "same",
@@ -2976,18 +2976,6 @@
                         "text": "      */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  review_counter = fn_600(param_1);"
-                      },
-                      {
-                        "kind": "added",
-                        "text": "  if (-1 < review_counter) {"
-                      },
-                      {
-                        "kind": "added",
-                        "text": "    return review_counter * 3;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  iVar1 = fn_600(param_1);"
                       },
@@ -2998,6 +2986,18 @@
                       {
                         "kind": "removed",
                         "text": "    return iVar1 * 3;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  review_counter = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  if (-1 < review_counter) {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "    return review_counter * 3;"
                       },
                       {
                         "kind": "same",
@@ -3241,18 +3241,6 @@
                         "text": "      */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  review_counter = fn_600(param_1);"
-                      },
-                      {
-                        "kind": "added",
-                        "text": "  if (-1 < review_counter) {"
-                      },
-                      {
-                        "kind": "added",
-                        "text": "    return review_counter * 3;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  iVar1 = fn_600(param_1);"
                       },
@@ -3263,6 +3251,18 @@
                       {
                         "kind": "removed",
                         "text": "    return iVar1 * 3;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  review_counter = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  if (-1 < review_counter) {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "    return review_counter * 3;"
                       },
                       {
                         "kind": "same",
@@ -5427,12 +5427,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "added",
-                        "text": "int32_t sceTinyTakesPath(char *from_path)"
-                      },
-                      {
                         "kind": "removed",
                         "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *from_path)"
                       },
                       {
                         "kind": "same",
@@ -5447,12 +5447,12 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  return *from_path + 5;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *from_path + 5;"
                       },
                       {
                         "kind": "same",
@@ -6023,12 +6023,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "added",
-                        "text": "int32_t sceTinyTakesPath(char *from_path)"
-                      },
-                      {
                         "kind": "removed",
                         "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *from_path)"
                       },
                       {
                         "kind": "same",
@@ -6043,12 +6043,12 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  return *from_path + 5;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *from_path + 5;"
                       },
                       {
                         "kind": "same",
@@ -6626,12 +6626,12 @@
                     ],
                     "c": [
                       {
-                        "kind": "added",
-                        "text": "int32_t sceTinyTakesPath(char *from_path)"
-                      },
-                      {
                         "kind": "removed",
                         "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *from_path)"
                       },
                       {
                         "kind": "same",
@@ -6646,12 +6646,12 @@
                         "text": "  /* prototype: ours, from names/ */"
                       },
                       {
-                        "kind": "added",
-                        "text": "  return *from_path + 5;"
-                      },
-                      {
                         "kind": "removed",
                         "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *from_path + 5;"
                       },
                       {
                         "kind": "same",

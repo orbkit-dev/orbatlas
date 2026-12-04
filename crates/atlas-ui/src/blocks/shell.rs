@@ -322,7 +322,11 @@ impl<'a> Shell<'a> {
                     }
                     if let Some(b) = self.badge {
                         ui.add_space(t.space.gap);
-                        ui.add(crate::atoms::Tag::new(b, crate::theme::Tone::Neutral).dashed());
+                        ui.add(
+                            crate::atoms::Tag::new(b, crate::theme::Tone::Neutral)
+                                .dashed()
+                                .truncate(),
+                        );
                     }
                     context.rect
                 },

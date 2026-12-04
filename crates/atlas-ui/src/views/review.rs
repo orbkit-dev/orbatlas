@@ -35,13 +35,19 @@ pub enum Tab {
     C,
 }
 
+/// Exactly one subject is selected in the opened review.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Selection {
+    Function(atlas_api::ReviewFunctionId),
+    Change(usize),
+}
+
 #[derive(Default)]
 pub struct ReviewView {
     visible: bool,
     refresh_requested: bool,
-    /// The change open, by its number in the review.
-    pub open: Option<usize>,
-    pub function: Option<atlas_api::ReviewFunctionId>,
+    selection: Option<Selection>,
+    opening: Option<(String, atlas_api::ReviewFunctionId)>,
     marking: Option<(String, atlas_api::ReviewFunctionId, String)>,
     comment: String,
     mark_refusal: Option<String>,
@@ -220,12 +226,24 @@ impl ReviewView {
                 .as_ref()
                 .is_none_or(|(pr, head)| pr != &r.pr || head != &r.head)
             {
-                self.of = Some((r.pr.clone(), r.head.clone()));
-                self.merge_asking = false;
-                self.merge_refusal = None;
-                self.open = r.changes.first().map(|c| c.id);
-                self.own = false;
-                self.edited.clear();
+                let functions = atlas.review_functions(atlas.revision());
+                if matches!(functions, Err(Refusal::Loading)) {
+                    ui.ctx().request_repaint();
+                } else {
+                    let functions = functions.unwrap_or_default();
+                    self.of = Some((r.pr.clone(), r.head.clone()));
+                    self.merge_asking = false;
+                    self.merge_refusal = None;
+                    self.selection = self
+                        .opening
+                        .take()
+                        .filter(|(pr, id)| pr == &r.pr && functions.iter().any(|f| &f.id == id))
+                        .map(|(_, id)| Selection::Function(id))
+                        .or_else(|| functions.first().map(|f| Selection::Function(f.id.clone())))
+                        .or_else(|| r.changes.first().map(|c| Selection::Change(c.id)));
+                    self.own = false;
+                    self.edited.clear();
+                }
             }
         }
         if let Some(q) = cols.queue {
@@ -247,8 +265,7 @@ impl ReviewView {
                         .and_then(|functions| {
                             functions
                                 .iter()
-                                .find(|f| self.function.as_ref() == Some(&f.id))
-                                .or(functions.first())
+                                .find(|f| self.function() == Some(&f.id))
                                 .map(|f| {
                                     f.changes.iter().all(|id| {
                                         review.changes.iter().any(|c| {
@@ -408,70 +425,97 @@ impl ReviewView {
         if let Some(why) = jobs.refused_of(|j| matches!(j, Job::ReviewChanges)) {
             crate::blocks::Refused::new(why).show(ui);
         }
-        // Keep the request form and its running job reachable before a potentially long list.
-        self.pull_requests(ui, atlas, jobs, review, status);
-        let Some(r) = review else { return };
-        if let Some(m) = mine {
-            small(ui, &words::unsaved_out(m.unsaved.len()), Ink::Soft);
-            for edit in &m.unsaved {
-                small(ui, &format!("· {}", words::plain(edit)), Ink::Muted);
+        if let Some(r) = review {
+            if let Some(m) = mine {
+                small(ui, &words::unsaved_out(m.unsaved.len()), Ink::Soft);
+                for edit in &m.unsaved {
+                    small(ui, &format!("· {}", words::plain(edit)), Ink::Muted);
+                }
             }
+            self.changes(ui, atlas, r);
         }
+        // Discovery adds other requests; the opened review's own subjects are always above it.
+        self.pull_requests(ui, atlas, jobs, review, status);
+    }
+
+    fn function(&self) -> Option<&atlas_api::ReviewFunctionId> {
+        match &self.selection {
+            Some(Selection::Function(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    fn changes(&mut self, ui: &mut Ui, atlas: &dyn Atlas, r: &Review) {
+        let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
         let conflicted: Vec<&str> = conflicts(r).iter().map(|c| c.subject.as_str()).collect();
-        let grouped: Vec<usize> = if mine.is_none() {
-            atlas
-                .review_functions(atlas.revision())
-                .unwrap_or_default()
-                .into_iter()
-                .flat_map(|f| f.changes)
-                .collect()
-        } else {
-            vec![]
-        };
+        // Only fold annotations whose function selector is actually drawn here.
         let visible: Vec<_> = r
             .changes
             .iter()
-            .filter(|c| !c.file.starts_with("annotations/") || !grouped.contains(&c.id))
+            .filter(|c| {
+                !c.file.starts_with("annotations/")
+                    || !functions.iter().any(|f| f.changes.contains(&c.id))
+            })
             .collect();
-        let labels: Vec<String> = visible.iter().map(|c| row_label(c)).collect();
-        let changes = vec![ListSection {
+        let names: Vec<_> = functions
+            .iter()
+            .map(|f| words::entry(&f.name, &f.id.function, false))
+            .collect();
+        let mut items: Vec<_> = functions
+            .iter()
+            .zip(&names)
+            .map(|(f, name)| ListItem {
+                title: name,
+                note: words::review_function_note(f),
+                ink: match f.mark {
+                    atlas_api::ReviewMark::Ok => Ink::Green,
+                    atlas_api::ReviewMark::Returned { .. } => Ink::RedSoft,
+                    _ => Ink::Soft,
+                },
+                aside: Some(&f.id.function.library),
+                selected: self.function() == Some(&f.id),
+                label: words::review_function_row(f),
+            })
+            .collect();
+        items.extend(visible.iter().map(|c| ListItem {
+            title: &c.subject,
+            note: words::change_row_note(c, &conflicted),
+            ink: if conflicted.contains(&c.subject.as_str()) {
+                Ink::RedSoft
+            } else {
+                Ink::Soft
+            },
+            aside: Some(&c.library),
+            selected: self.selection == Some(Selection::Change(c.id)),
+            label: row_label(c),
+        }));
+        let sections = [ListSection {
             title: words::WHAT_IT_CHANGES,
-            count: Some(visible.len()),
-            note: Some(if mine.is_some() {
+            count: Some(r.changes.len()),
+            note: Some(if r.mine.is_some() {
                 words::head_mine(&r.base)
             } else {
                 words::base_head(&r.base, &r.head)
             }),
-            items: visible
-                .iter()
-                .zip(&labels)
-                .map(|(c, label)| ListItem {
-                    title: &c.subject,
-                    note: words::change_row_note(c, &conflicted),
-                    ink: if conflicted.contains(&c.subject.as_str()) {
-                        Ink::RedSoft
-                    } else {
-                        Ink::Soft
-                    },
-                    aside: Some(&c.library),
-                    selected: self.open == Some(c.id),
-                    label: label.clone(),
-                })
-                .collect(),
+            items,
             more: None,
         }];
-        if let Some((_, i)) = ItemList::new(&changes).show(ui) {
-            let id = visible[i].id;
-            self.open = Some(id);
-            self.function = atlas
-                .review_functions(atlas.revision())
-                .ok()
-                .and_then(|functions| {
-                    functions
-                        .into_iter()
-                        .find(|f| f.changes.contains(&id))
-                        .map(|f| f.id)
-                });
+        if let Some((_, i)) = ui
+            .push_id(("opened-review", &r.pr), |ui| {
+                ItemList::new(&sections).show(ui)
+            })
+            .inner
+        {
+            self.selection = Some(if let Some(f) = functions.get(i) {
+                Selection::Function(f.id.clone())
+            } else {
+                let c = visible[i - functions.len()];
+                functions
+                    .iter()
+                    .find(|f| f.changes.contains(&c.id))
+                    .map(|f| Selection::Function(f.id.clone()))
+                    .unwrap_or(Selection::Change(c.id))
+            });
         }
         small(ui, words::BY_WHAT_IT_DOES, Ink::Muted);
     }
@@ -502,35 +546,30 @@ impl ReviewView {
         if pulls.is_empty() {
             small(ui, words::NO_OPEN_PULL_REQUESTS, Ink::Muted);
         }
-        for pull in &pulls {
-            let title = words::pull_request_title(&pull.pull_request.pr, &pull.pull_request.title);
-            let mut selected = None;
-            if ui
-                .add(Button::new(&title, ButtonKind::Secondary).small())
-                .clicked()
+        ui.scope(|ui| {
+            let t = Tokens::of(ui.ctx());
+            ui.spacing_mut().item_spacing.y = t.space.tight;
+            for pull in pulls
+                .iter()
+                .filter(|pull| review.is_none_or(|r| r.pr != pull.pull_request.pr))
             {
-                selected = pull.functions.first();
-                if selected.is_none() {
-                    jobs.start(
-                        atlas,
-                        Job::Review {
-                            pr: pull.pull_request.pr.clone(),
-                        },
-                        status,
-                    );
-                }
-            }
-            let labels: Vec<_> = pull
-                .functions
-                .iter()
-                .map(words::review_function_row)
-                .collect();
-            let items = pull
-                .functions
-                .iter()
-                .zip(&labels)
-                .map(|(f, label)| ListItem {
-                    title: &f.name,
+                let title =
+                    words::pull_request_title(&pull.pull_request.pr, &pull.pull_request.title);
+                let names: Vec<_> = pull
+                    .functions
+                    .iter()
+                    .map(|f| words::entry(&f.name, &f.id.function, false))
+                    .collect();
+                let mut items = vec![ListItem {
+                    title: &title,
+                    note: String::new(),
+                    ink: Ink::Soft,
+                    aside: None,
+                    selected: false,
+                    label: title.clone(),
+                }];
+                items.extend(pull.functions.iter().zip(&names).map(|(f, name)| ListItem {
+                    title: name,
                     note: words::review_function_note(f),
                     ink: match f.mark {
                         atlas_api::ReviewMark::Ok => Ink::Green,
@@ -538,33 +577,26 @@ impl ReviewView {
                         _ => Ink::Soft,
                     },
                     aside: Some(&f.id.function.library),
-                    selected: self.function.as_ref() == Some(&f.id)
-                        && review.is_some_and(|r| r.pr == pull.pull_request.pr),
-                    label: label.clone(),
-                })
-                .collect();
-            let sections = [ListSection {
-                title: "",
-                count: None,
-                note: None,
-                items,
-                more: None,
-            }];
-            if let Some((_, index)) = ui
-                .push_id(("pull-request-functions", &pull.pull_request.pr), |ui| {
-                    ItemList::new(&sections).show(ui)
-                })
-                .inner
-            {
-                selected = pull.functions.get(index);
-            }
-            if let Some(function) = selected {
-                self.function = Some(function.id.clone());
-                if review.is_some_and(|r| {
-                    r.pr == pull.pull_request.pr && r.head == pull.pull_request.head
-                }) {
-                    self.open = function.changes.first().copied();
-                } else {
+                    selected: false,
+                    label: words::review_function_row(f),
+                }));
+                let sections = [ListSection {
+                    title: "",
+                    count: None,
+                    note: None,
+                    items,
+                    more: None,
+                }];
+                if let Some((_, index)) = ui
+                    .push_id(("pull-request-functions", &pull.pull_request.pr), |ui| {
+                        ItemList::new(&sections).show(ui)
+                    })
+                    .inner
+                {
+                    self.opening = index
+                        .checked_sub(1)
+                        .and_then(|i| pull.functions.get(i))
+                        .map(|function| (pull.pull_request.pr.clone(), function.id.clone()));
                     jobs.start(
                         atlas,
                         Job::Review {
@@ -574,7 +606,7 @@ impl ReviewView {
                     );
                 }
             }
-        }
+        });
     }
 
     /// A pull request asked for in place: its field, and Review it.
@@ -657,14 +689,11 @@ impl ReviewView {
             Err(_) => return false,
         };
         let Some(function) = self
-            .function
-            .as_ref()
+            .function()
             .and_then(|id| functions.iter().find(|f| &f.id == id))
-            .or(functions.first())
         else {
             return false;
         };
-        self.function = Some(function.id.clone());
         let key = (
             review.pr.clone(),
             function.id.clone(),
@@ -677,17 +706,6 @@ impl ReviewView {
                 _ => String::new(),
             };
             self.mark_refusal = None;
-            self.open = function
-                .changes
-                .iter()
-                .find(|id| {
-                    review
-                        .changes
-                        .iter()
-                        .any(|c| c.id == **id && c.file.starts_with("names/"))
-                })
-                .copied()
-                .or_else(|| function.changes.first().copied());
         }
         small(
             ui,
@@ -912,10 +930,22 @@ impl ReviewView {
         };
         let (gone_files, refused) = gone(r);
         let stops = !refused.is_empty();
-        let open = self
-            .open
-            .and_then(|id| r.changes.iter().find(|c| c.id == id))
-            .or(r.changes.first());
+        let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
+        let open = match &self.selection {
+            Some(Selection::Change(id)) => r.changes.iter().find(|c| c.id == *id),
+            Some(Selection::Function(id)) => functions.iter().find(|f| &f.id == id).and_then(|f| {
+                f.changes
+                    .iter()
+                    .filter_map(|id| r.changes.iter().find(|c| c.id == *id))
+                    .find(|c| c.file.starts_with("names/"))
+                    .or_else(|| {
+                        f.changes
+                            .first()
+                            .and_then(|id| r.changes.iter().find(|c| c.id == *id))
+                    })
+            }),
+            None => None,
+        };
         if stops {
             // The pull request adds an entry the measurements do not have: the library is not
             // written at all.
@@ -954,7 +984,7 @@ impl ReviewView {
             match atlas.review_functions(atlas.revision()) {
                 Ok(functions) => functions
                     .into_iter()
-                    .find(|f| self.function.as_ref() == Some(&f.id)),
+                    .find(|f| self.function() == Some(&f.id)),
                 Err(why) => {
                     small(ui, &words::refusal(&why), Ink::Muted);
                     return;

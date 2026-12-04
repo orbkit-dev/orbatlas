@@ -1514,7 +1514,11 @@ pub fn review_function_note(function: &atlas_api::ReviewFunction) -> String {
 }
 
 pub fn review_function_row(function: &atlas_api::ReviewFunction) -> String {
-    format!("{} · {}", function.name, review_function_note(function))
+    format!(
+        "{} · {}",
+        entry(&function.name, &function.id.function, false),
+        review_function_note(function)
+    )
 }
 
 pub const REVIEW_OK: &str = "Mark function ok";

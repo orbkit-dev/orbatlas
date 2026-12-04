@@ -64,25 +64,27 @@ impl<'a> ItemList<'a> {
                 }
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(section.title)
-                                .font(t.bold_in(ui.ctx(), t.text.body))
-                                .color(c.bright),
-                        );
-                        if let Some(n) = section.count {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.label(
-                                        RichText::new(n.to_string())
-                                            .font(t.bold_in(ui.ctx(), t.text.body))
-                                            .color(c.bright),
-                                    );
-                                },
+                    if !section.title.is_empty() || section.count.is_some() {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(section.title)
+                                    .font(t.bold_in(ui.ctx(), t.text.body))
+                                    .color(c.bright),
                             );
-                        }
-                    });
+                            if let Some(n) = section.count {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            RichText::new(n.to_string())
+                                                .font(t.bold_in(ui.ctx(), t.text.body))
+                                                .color(c.bright),
+                                        );
+                                    },
+                                );
+                            }
+                        });
+                    }
                     if let Some(note) = &section.note {
                         ui.add(
                             egui::Label::new(

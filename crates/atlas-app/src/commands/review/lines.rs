@@ -24,17 +24,21 @@ pub(crate) fn c_rows(before: &[String], after: &[String]) -> Vec<atlas_api::Comp
         .collect()
 }
 
-/// The aligned C in the legacy unified view. It shares the comparison's alignment, rather than
+/// The aligned C in the unified result view. It shares the comparison's alignment, rather than
 /// computing another C diff. Identical functions have no unified change.
 pub(crate) fn c_diff(rows: &[atlas_api::ComparedLine]) -> Vec<DiffLine> {
     let mut out = Vec::new();
+    let mut added = Vec::new();
     let mut changed = false;
     for row in rows {
         match (&row.here, &row.there) {
-            (Some(before), Some(after)) if before == after => out.push(DiffLine {
-                kind: DiffKind::Same,
-                text: before.clone(),
-            }),
+            (Some(before), Some(after)) if before == after => {
+                out.append(&mut added);
+                out.push(DiffLine {
+                    kind: DiffKind::Same,
+                    text: before.clone(),
+                });
+            }
             (before, after) => {
                 changed = true;
                 if let Some(text) = before {
@@ -44,7 +48,7 @@ pub(crate) fn c_diff(rows: &[atlas_api::ComparedLine]) -> Vec<DiffLine> {
                     });
                 }
                 if let Some(text) = after {
-                    out.push(DiffLine {
+                    added.push(DiffLine {
                         kind: DiffKind::Added,
                         text: text.clone(),
                     });
@@ -52,6 +56,8 @@ pub(crate) fn c_diff(rows: &[atlas_api::ComparedLine]) -> Vec<DiffLine> {
             }
         }
     }
+    // Alignment can visit the after side first. A unified change still reads before -> after.
+    out.append(&mut added);
     if changed {
         out
     } else {
@@ -243,6 +249,45 @@ mod tests {
         // Control: an unchanged function has aligned context but no unified change.
         assert!(c_rows(&before, &before).iter().all(|l| !l.differs));
         assert!(c_diff(&c_rows(&before, &before)).is_empty());
+    }
+
+    #[test]
+    fn unified_c_shows_before_then_after_in_each_changed_block() {
+        let before = vec![
+            "int before(void)".into(),
+            "{".into(),
+            "  return 1;".into(),
+            "}".into(),
+        ];
+        let after = vec![
+            "int after(void)".into(),
+            "{".into(),
+            "  return 2;".into(),
+            "}".into(),
+        ];
+        let lines = c_diff(&c_rows(&before, &after));
+        let expected = vec![
+            "-int before(void)",
+            "+int after(void)",
+            " {",
+            "-  return 1;",
+            "+  return 2;",
+            " }",
+        ];
+        assert_eq!(unified(&lines), expected);
+        // Control: the former added-first display is rejected by the same order check.
+        let mut reversed = lines.clone();
+        reversed.swap(0, 1);
+        assert_ne!(unified(&reversed), expected);
+        // One-sided changes keep their direction and order.
+        assert_eq!(
+            unified(&c_diff(&c_rows(&[], &after))),
+            after.iter().map(|l| format!("+{l}")).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            unified(&c_diff(&c_rows(&before, &[]))),
+            before.iter().map(|l| format!("-{l}")).collect::<Vec<_>>()
+        );
     }
 
     #[test]

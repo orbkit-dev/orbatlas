@@ -20,6 +20,7 @@ pub struct Tag<'a> {
     text: &'a str,
     look: LookOf,
     bare: bool,
+    truncate: bool,
     hover: Option<&'a str>,
 }
 
@@ -32,6 +33,7 @@ impl<'a> Tag<'a> {
                 line: Line::Solid,
             }),
             bare: false,
+            truncate: false,
             hover: None,
         }
     }
@@ -42,6 +44,7 @@ impl<'a> Tag<'a> {
             text: kind.words(),
             look: LookOf::Source(kind),
             bare: false,
+            truncate: false,
             hover: None,
         }
     }
@@ -52,6 +55,7 @@ impl<'a> Tag<'a> {
             text,
             look: LookOf::Destination(d),
             bare: false,
+            truncate: false,
             hover: None,
         }
     }
@@ -66,6 +70,12 @@ impl<'a> Tag<'a> {
         if let LookOf::Given(look) = &mut self.look {
             look.line = Line::Dashed;
         }
+        self
+    }
+
+    /// Elide text to fit the available width inside the border.
+    pub fn truncate(mut self) -> Tag<'a> {
+        self.truncate = true;
         self
     }
 
@@ -91,17 +101,25 @@ impl Widget for Tag<'_> {
             LookOf::Destination(d) => t.destination(d),
         };
         let colour = t.tone(look.tone);
-        let galley = WidgetText::from(self.text).into_galley(
-            ui,
-            Some(egui::TextWrapMode::Extend),
-            f32::INFINITY,
-            t.font(t.text.small),
-        );
         let pad = if self.bare {
             egui::Vec2::ZERO
         } else {
             t.space.tag + egui::vec2(1.0, 1.0)
         };
+        let galley = WidgetText::from(self.text).into_galley(
+            ui,
+            Some(if self.truncate {
+                egui::TextWrapMode::Truncate
+            } else {
+                egui::TextWrapMode::Extend
+            }),
+            if self.truncate {
+                (ui.available_width() - 2.0 * pad.x).max(0.0)
+            } else {
+                f32::INFINITY
+            },
+            t.font(t.text.small),
+        );
         let (rect, r) = ui.allocate_exact_size(galley.size() + 2.0 * pad, Sense::hover());
         if ui.is_rect_visible(rect) {
             if !self.bare {
