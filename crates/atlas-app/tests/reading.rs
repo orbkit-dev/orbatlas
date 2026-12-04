@@ -318,6 +318,95 @@ fn annotation_save_verifies_sources_before_writing() {
 }
 
 #[test]
+fn reading_open_file_sources_keep_instruction_scope_and_data_rules() {
+    let f = Fixture::new();
+    let name = "sceTinyTakesPath";
+    let function = f.image.export_address(&nid(name)).unwrap();
+    let lines = f.lines(name);
+    let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
+    let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    let good = f.source(name, true);
+    let mut invented = good.clone();
+    invented["insn"] = json!("invented instruction");
+    let mut interior = good.clone();
+    interior["at"] = json!(format!("{:#x}", pair[0] + 1));
+    let unrelated = f.source("fnNoArgs", true);
+    let data = f
+        .image
+        .module()
+        .segments
+        .iter()
+        .find(|s| !s.executable && s.memsz > 0)
+        .unwrap()
+        .vaddr;
+    let mut bytes = good.clone();
+    bytes["at"] = json!(format!("{data:#x}"));
+    let measured = f.root.join("measured.json");
+    std::fs::write(&measured, f.measured.to_string()).unwrap();
+    let path = f.root.join("reading-open.yaml");
+    for item in ["local:stack:-8".to_string(), format!("global:{data:#x}")] {
+        let data_fault = (!item.starts_with("global:")).then_some("address-not-instruction");
+        for (broken, code) in [
+            (invented.clone(), Some("reading-instruction-mismatch")),
+            (interior.clone(), Some("address-not-instruction")),
+            (unrelated.clone(), Some("reading-outside-function")),
+            (bytes.clone(), data_fault),
+        ] {
+            // Repair only the citation: each control retains the same reason and owner.
+            for (mut source, expected) in [(broken, code), (good.clone(), None)] {
+                source["for"] = json!(["reason"]);
+                let mut doc = atlas_choices::annotations::empty(
+                    "libSceTiny",
+                    "/libSceTiny.sprx",
+                    f.measured["image"]["sha256"].as_str().unwrap(),
+                );
+                doc.insert(
+                    "reading_open".into(),
+                    json!([{
+                        "function": format!("{function:#x}"), "item": item,
+                        "reason": "Needs a synthetic caller", "sources": [source],
+                    }]),
+                );
+                let (faults, pending) = reading::faults(&doc, &[&f.measured], Some(&f.root));
+                assert!(pending.is_empty(), "{pending:?}");
+                assert_eq!(faults.len(), usize::from(expected.is_some()), "{faults:?}");
+                if let Some(code) = expected {
+                    assert_eq!(faults[0].code, code, "{faults:?}");
+                    assert_eq!(faults[0].at, "reading_open[0].sources[0]");
+                }
+                std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
+                let check = atlas_app::commands::check::Check {
+                    positional: vec![path.display().to_string(), measured.display().to_string()],
+                    no_corpora: true,
+                    no_hardware: true,
+                    store: Some(f.root.clone()),
+                    ..Default::default()
+                };
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let status = atlas_app::commands::check::check(
+                    &check,
+                    &atlas_app::settings::Settings::located().unwrap(),
+                    &mut atlas_app::commands::Io {
+                        out: &mut out,
+                        err: &mut err,
+                    },
+                );
+                assert_eq!(
+                    status == 0,
+                    expected.is_none(),
+                    "{}\n{}",
+                    String::from_utf8_lossy(&out),
+                    String::from_utf8_lossy(&err)
+                );
+                if let Some(code) = expected {
+                    assert!(String::from_utf8_lossy(&err).contains(code));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
     let mut f = Fixture::new();
     let function = "sceTinyTakesPath";

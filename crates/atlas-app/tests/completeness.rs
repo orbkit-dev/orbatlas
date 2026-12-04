@@ -2,8 +2,8 @@
 //! the choice it requires; all inputs are synthetic.
 mod support;
 use atlas_api::{
-    Atlas, Command, CustomizeLocal, Edit, FunctionId, InternalPrototype, LocalId, Part, Reading,
-    ReadingNeed as Need, Source, Subject,
+    Atlas, Command, CustomizeLocal, Edit, FunctionId, InternalPrototype, Listing, LocalId, Part,
+    Reading, ReadingNeed as Need, Source, Subject,
 };
 use atlas_app::{api::App, tiny};
 use std::path::PathBuf;
@@ -54,19 +54,30 @@ fn run(app: &mut App, edit: Edit) {
     })
     .unwrap();
 }
-fn source(r: &Reading, model: bool) -> Source {
+fn source(listing: &Listing, model: bool) -> Source {
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address.is_some())
+        .unwrap();
+    let image = listing.image.clone().unwrap();
+    let at = format!("{:#x}", line.address.unwrap());
     if model {
         Source::ModelReading {
             model: "synthetic/model".into(),
-            image: r.image.clone(),
-            at: format!("{:#x}", r.address),
-            insn: "ret".into(),
+            image,
+            at,
+            insn: atlas_app::reading::instruction_text(
+                line.address,
+                line.note_at,
+                line.line.tokens.iter().map(|t| t.text.as_str()),
+            ),
         }
     } else {
         Source::Reading {
             corpus: None,
-            image: r.image.clone(),
-            at: format!("{:#x}", r.address),
+            image,
+            at,
         }
     }
 }
@@ -99,7 +110,7 @@ fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
         storage,
     };
     let form = app.customize_form(app.revision(), &local).unwrap();
-    let before = reading(&app, &function);
+    let listing = app.listing(app.revision(), &function).unwrap();
     let missing = FunctionId {
         function: "fn_ffffffff".into(),
         ..function.clone()
@@ -114,7 +125,7 @@ fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
             name: name.into(),
             ty: form.ty.clone(),
             array: form.array,
-            source: source(&before, model),
+            source: source(&listing, model),
         })
     };
     for (name, model, settled) in [
@@ -136,7 +147,7 @@ fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
     }
     // Parameters use the same local gate, including decompiler param_N spellings.
     let function = f(tiny::TINY_PAGE);
-    let before = reading(&app, &function);
+    let listing = app.listing(app.revision(), &function).unwrap();
     run(
         &mut app,
         Edit::Param {
@@ -144,7 +155,7 @@ fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
             index: 0,
             part: Part::Name,
             text: "param_2".into(),
-            source: source(&before, false),
+            source: source(&listing, false),
             also: vec![],
         },
     );
@@ -159,7 +170,7 @@ fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
             index: 0,
             part: Part::Name,
             text: "path".into(),
-            source: source(&before, true),
+            source: source(&listing, true),
             also: vec![],
         },
     );
@@ -191,13 +202,15 @@ fn called_and_passed_internal_functions_and_their_own_reading_need_all_three_cho
             library: function.library.clone(),
             function: format!("fn_{address:x}"),
         };
+        // A passed function address is not a direct call: cite the internal function itself.
+        let listing = app.listing(app.revision(), &own).unwrap();
         let label = |name: &str, prototype, description, model| Edit::Label {
             function: function.clone(),
             address,
             name: name.into(),
             prototype,
             description,
-            source: source(&before, model),
+            source: source(&listing, model),
         };
         let proto = || {
             Some(InternalPrototype {
@@ -270,6 +283,7 @@ fn globals_need_a_name_and_type_and_reasons_remain_open_saved_reviewed_and_undoa
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f(tiny::TINY_DEVICE);
     let before = reading(&app, &function);
+    let listing = app.listing(app.revision(), &function).unwrap();
     let item = before
         .items
         .iter()
@@ -313,7 +327,7 @@ fn globals_need_a_name_and_type_and_reasons_remain_open_saved_reviewed_and_undoa
         size,
         name: "synthetic_state".into(),
         ty,
-        source: source(&before, true),
+        source: source(&listing, true),
         structure: None,
     };
     run(
@@ -343,7 +357,7 @@ fn globals_need_a_name_and_type_and_reasons_remain_open_saved_reviewed_and_undoa
             function: function.clone(),
             item: i.key.clone(),
             reason: Some("Needs a caller that shows the meaning".into()),
-            source: source(&open, true),
+            source: source(&listing, true),
         })
         .collect();
     run(&mut app, Edit::Batch { edits });
@@ -359,7 +373,7 @@ fn globals_need_a_name_and_type_and_reasons_remain_open_saved_reviewed_and_undoa
         function: function.clone(),
         item: item.key.clone(),
         reason: Some("  ".into()),
-        source: source(&open, false),
+        source: source(&listing, false),
     };
     assert!(app
         .command(Command {
@@ -434,7 +448,7 @@ fn a_stack_range_named_by_the_display_is_a_separate_settled_item() {
         .find(|p| p.ranges.iter().any(|r| !r.tokens.is_empty()))
         .expect("tiny has a stack range");
     let range = panel.ranges.iter().find(|r| !r.tokens.is_empty()).unwrap();
-    let before = reading(&app, &function);
+    let listing = app.listing(app.revision(), &function).unwrap();
     let name = "display_chosen_value";
     run(
         &mut app,
@@ -446,7 +460,7 @@ fn a_stack_range_named_by_the_display_is_a_separate_settled_item() {
                 name: name.into(),
                 ty: None,
             }],
-            source: source(&before, true),
+            source: source(&listing, true),
         },
     );
     let after = reading(&app, &function);
@@ -474,6 +488,7 @@ fn exported_objects_settle_globals_only_with_both_a_chosen_name_and_type() {
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f(tiny::TINY_OBJECT_READER);
     let before = reading(&app, &function);
+    let listing = app.listing(app.revision(), &function).unwrap();
     let c = app.function_c(app.revision(), &function).unwrap();
     let address = c
         .lines
@@ -500,7 +515,7 @@ fn exported_objects_settle_globals_only_with_both_a_chosen_name_and_type() {
         library: None,
         name: name.into(),
         ty: ty.map(str::to_string),
-        source: source(&before, true),
+        source: source(&listing, true),
     };
     run(&mut app, edit("atlas_object", Some("uint32_t")));
     let now = reading(&app, &function);

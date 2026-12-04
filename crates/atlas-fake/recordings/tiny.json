@@ -81665,8 +81665,8 @@
           "kind": "model-reading",
           "model": "example/model",
           "image": "libSceTiny.sprx",
-          "at": "0x540",
-          "insn": "mov eax, 1"
+          "at": "0x550",
+          "insn": "push   rbp"
         }
       },
       [
@@ -84985,7 +84985,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85117,7 +85117,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85150,7 +85150,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85185,7 +85185,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85498,7 +85498,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85567,7 +85567,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85638,7 +85638,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85886,7 +85886,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85919,7 +85919,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -85954,7 +85954,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -87228,7 +87228,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x10058"
+          "at": "0xbf1"
         }
       },
       [
@@ -87484,6 +87484,139 @@
     ],
     [
       {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "at": 65624,
+        "size": 12,
+        "name": "tiny_fds",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xc28"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_ba0"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2976,
+          "items": [
+            {
+              "key": "function:0xba0",
+              "label": "fn_ba0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10050",
+              "label": "xRam0000000000010050",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10054",
+              "label": "iRam0000000000010054",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10058",
+              "label": "iRam0000000000010058",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x1005c",
+              "label": "iRam000000000001005c",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10060",
+              "label": "iRam0000000000010060",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10068",
+              "label": "xRam0000000000010068",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xbdd",
+              "label": "iVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xc70",
+              "label": "extraout_EAX",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x18",
+              "label": "xStack_18",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x38",
+              "label": "acStack_38",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:pcVar1",
+              "label": "pcVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
         "edit": "global_scalar",
         "function": {
           "library": "libSceTiny",
@@ -87493,6 +87626,139 @@
         "size": 4,
         "part": "name",
         "text": "tiny_fd",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xc5f"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_ba0"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2976,
+          "items": [
+            {
+              "key": "function:0xba0",
+              "label": "fn_ba0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10050",
+              "label": "xRam0000000000010050",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10054",
+              "label": "iRam0000000000010054",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10058",
+              "label": "iRam0000000000010058",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x1005c",
+              "label": "iRam000000000001005c",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10060",
+              "label": "iRam0000000000010060",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10068",
+              "label": "xRam0000000000010068",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xbdd",
+              "label": "iVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xc70",
+              "label": "extraout_EAX",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x18",
+              "label": "xStack_18",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x38",
+              "label": "acStack_38",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:pcVar1",
+              "label": "pcVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "at": 65624,
+        "size": 12,
+        "name": "tiny_fds",
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
@@ -99963,7 +100229,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -101177,8 +101443,8 @@
           "kind": "model-reading",
           "model": "example/model",
           "image": "libSceTiny.sprx",
-          "at": "0x540",
-          "insn": "mov eax, 1"
+          "at": "0x550",
+          "insn": "push   rbp"
         }
       },
       [
@@ -104495,7 +104761,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -104627,7 +104893,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -104660,7 +104926,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -104695,7 +104961,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -105008,7 +105274,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -105077,7 +105343,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -105148,7 +105414,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -105396,7 +105662,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -105429,7 +105695,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -105464,7 +105730,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [
@@ -106733,7 +106999,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x10058"
+          "at": "0xbf1"
         }
       },
       [
@@ -106967,6 +107233,118 @@
     ],
     [
       {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "at": 65624,
+        "size": 12,
+        "name": "tiny_fds",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xc28"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_ba0"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2976,
+          "items": [
+            {
+              "key": "function:0xba0",
+              "label": "fn_ba0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10050",
+              "label": "xRam0000000000010050",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10054",
+              "label": "iRam0000000000010054",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10058",
+              "label": "tiny_fds",
+              "needs": [],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10068",
+              "label": "xRam0000000000010068",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xbdd",
+              "label": "iVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xc70",
+              "label": "extraout_EAX",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x18",
+              "label": "xStack_18",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x38",
+              "label": "acStack_38",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:pcVar1",
+              "label": "pcVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
         "edit": "global_scalar",
         "function": {
           "library": "libSceTiny",
@@ -107043,6 +107421,118 @@
               "needs": [
                 "type"
               ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10068",
+              "label": "xRam0000000000010068",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xbdd",
+              "label": "iVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0xc70",
+              "label": "extraout_EAX",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x18",
+              "label": "xStack_18",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:stack:-0x38",
+              "label": "acStack_38",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:pcVar1",
+              "label": "pcVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "at": 65624,
+        "size": 12,
+        "name": "tiny_fds",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xc5f"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_ba0"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2976,
+          "items": [
+            {
+              "key": "function:0xba0",
+              "label": "fn_ba0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10050",
+              "label": "xRam0000000000010050",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10054",
+              "label": "iRam0000000000010054",
+              "needs": [
+                "name",
+                "type"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "global:0x10058",
+              "label": "tiny_fds",
+              "needs": [],
               "left_open": null
             },
             {
@@ -119324,7 +119814,7 @@
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
-          "at": "0x0"
+          "at": "0x540"
         }
       },
       [

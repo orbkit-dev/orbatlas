@@ -1589,10 +1589,11 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
             .iter()
             .find(|line| line.address.is_some())
             .ok_or("the model's function has no instruction")?;
-        let insn = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
-            .iter()
-            .map(|t| t.text.as_str())
-            .collect();
+        let insn = atlas_app::reading::instruction_text(
+            line.address,
+            line.note_at,
+            line.line.tokens.iter().map(|t| t.text.as_str()),
+        );
         Ok(Source::ModelReading {
             model: "example/model".into(),
             image: listing.image.ok_or("the model's image has no name")?,

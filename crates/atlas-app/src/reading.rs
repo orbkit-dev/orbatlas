@@ -252,6 +252,16 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
             Value::Array(values) => {
                 for (i, value) in values.iter().enumerate() {
                     let function = value["function"].as_str().or(function);
+                    // Match ReadingOpen's edit gate: a global's reason may cite its data bytes.
+                    let about = if place == "reading_open"
+                        && value["item"]
+                            .as_str()
+                            .is_some_and(|s| s.starts_with("global:"))
+                    {
+                        ReadingAbout::Data
+                    } else {
+                        about
+                    };
                     let binding = (place == "bindings")
                         .then(|| {
                             value
