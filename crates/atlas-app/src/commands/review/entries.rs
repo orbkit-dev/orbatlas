@@ -769,24 +769,6 @@ mod tests {
             &mut removed,
         );
         assert_eq!(removed[0].state, ChangeState::Removed);
-        let mut review = atlas_api::Review {
-            pr: "synthetic".into(),
-            head: "head".into(),
-            base: "base".into(),
-            verdict: atlas_api::Verdict::Accept,
-            checks: vec![],
-            changes: out,
-            files: vec![],
-            summary: String::new(),
-            mine: None,
-        };
-        assert_eq!(
-            review.open_reading_items(),
-            1,
-            "acceptance does not settle a reason"
-        );
-        review.changes = removed;
-        assert_eq!(review.open_reading_items(), 0, "control: removed reason");
         let mut control = Vec::new();
         annotations(
             "libX",

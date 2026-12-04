@@ -389,6 +389,29 @@ pub(crate) fn run(
         Of::Pull(pr) => pr.trim().to_string(),
         Of::WorkingTree { .. } => atlas_api::WORKING_TREE.to_string(),
     };
+    // Resolve each changed function once from the reviewed head. Reason diffs alone cannot
+    // tell whether a later choice settled an item, or whether an unchanged reason stays open.
+    let mut readings = Vec::new();
+    let mut seen = BTreeSet::new();
+    for change in &changed.changes {
+        let Some(function) = &change.function else {
+            continue;
+        };
+        let platform = mine::of_file(&change.file).map(|(p, _)| p);
+        if !seen.insert((platform.clone(), function.clone())) {
+            continue;
+        }
+        let side = if platform.as_deref() == Some(OTHER) {
+            ps5.as_ref().map(|(_, head, _)| head)
+        } else {
+            Some(&head)
+        };
+        if let Some(reading) = side.and_then(|head| head.reading(head.revision(), function).ok()) {
+            if reading.items.iter().any(|i| i.left_open.is_some()) {
+                readings.push(reading);
+            }
+        }
+    }
     let mut review = Review {
         pr,
         head: sides.head.clone(),
@@ -396,6 +419,7 @@ pub(crate) fn run(
         verdict,
         checks: found,
         changes: changed.changes,
+        readings,
         files: sides.files.clone(),
         summary: String::new(),
         mine: None,

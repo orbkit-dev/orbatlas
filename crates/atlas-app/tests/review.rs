@@ -1504,3 +1504,81 @@ fn failed_publication_retries_completed_batches_and_corrections_without_duplicat
         .expect("already published and open");
     assert_eq!(publisher.calls, 4);
 }
+
+#[test]
+fn a_retained_reason_counts_only_while_the_reviewed_heads_local_is_unresolved() {
+    let _l = lock();
+    let mut app = open();
+    let function = atlas_api::FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_MERGED),
+    };
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let (text, storage) = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| match &t.subject {
+            Some(atlas_api::Subject::Local { storage }) => Some((t.text.clone(), storage.clone())),
+            _ => None,
+        })
+        .expect("tiny has a real local");
+    let local = atlas_api::LocalId {
+        function: function.clone(),
+        storage,
+    };
+    let form = app.customize_form(app.revision(), &local).unwrap();
+    let reading = app.reading(app.revision(), &function).unwrap();
+    let key = reading
+        .items
+        .iter()
+        .find(|i| i.label == text && !i.settled())
+        .unwrap()
+        .key
+        .clone();
+    let source = atlas_api::Source::Reading {
+        corpus: None,
+        image: reading.image,
+        at: format!("{:#x}", reading.address),
+    };
+    let run = |app: &mut atlas_app::api::App, edit| {
+        app.command(atlas_api::Command {
+            against: app.revision(),
+            edit,
+        })
+        .unwrap();
+    };
+    run(
+        &mut app,
+        atlas_api::Edit::ReadingOpen {
+            function: function.clone(),
+            item: key.clone(),
+            reason: Some("Needs another caller".into()),
+            source: source.clone(),
+        },
+    );
+    run(&mut app, atlas_api::Edit::Save { confirmed: vec![] });
+    // Control: a reason without the choice still counts, even when review accepts the files.
+    let open = mine_reviewed(&mut app);
+    assert_eq!(open.open_reading_items(), 1, "{open:?}");
+    run(
+        &mut app,
+        atlas_api::Edit::Local(atlas_api::CustomizeLocal {
+            local,
+            name: "reviewed_local".into(),
+            ty: form.ty,
+            array: form.array,
+            source,
+        }),
+    );
+    run(&mut app, atlas_api::Edit::Save { confirmed: vec![] });
+    let reading = app.reading(app.revision(), &function).unwrap();
+    let item = reading.items.iter().find(|i| i.key == key).unwrap();
+    assert!(item.settled() && item.left_open.is_some());
+    let settled = mine_reviewed(&mut app);
+    assert!(settled
+        .changes
+        .iter()
+        .any(|c| c.kind == ChangeKind::ReadingOpen && c.state == atlas_api::ChangeState::Added));
+    assert_eq!(settled.open_reading_items(), 0, "{settled:?}");
+}

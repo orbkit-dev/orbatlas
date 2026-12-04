@@ -32,6 +32,10 @@ pub struct Review {
     pub checks: Vec<ReviewCheck>,
     /// What it changes, library by library, each entry once.
     pub changes: Vec<ReviewChange>,
+    /// Head readings of changed functions that retain explicit reasons. A retained reason
+    /// is historical evidence; only the reading's remaining needs say it is still open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<crate::Reading>,
     /// Every file it changes, as git says it (`A`, `M`, `D`, a rename's `R`).
     pub files: Vec<ChangedFile>,
     /// The verdict, the checks and a note per change, as text to copy; for the working tree, the
@@ -45,11 +49,12 @@ pub struct Review {
 }
 
 impl Review {
-    /// Reasons introduced or changed by this review stay open, even when all validation passes.
+    /// Explicitly reasoned items still unresolved in the reviewed head's current C.
     pub fn open_reading_items(&self) -> usize {
-        self.changes
+        self.readings
             .iter()
-            .filter(|c| c.kind == ChangeKind::ReadingOpen && c.state != ChangeState::Removed)
+            .flat_map(|r| &r.items)
+            .filter(|i| !i.settled() && i.left_open.is_some())
             .count()
     }
 }
