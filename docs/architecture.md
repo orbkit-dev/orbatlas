@@ -499,3 +499,19 @@ regular expression. Missing C is a refusal, never an empty complete reading.
 for a person or a model: every remaining open item must carry a nonempty explicit reason. A
 reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,
 through the revision cache, and uses `Edit::ReadingOpen` through the same command path as models.
+
+## Function review decisions (ATL-107.6)
+
+`Atlas::review_functions` answers a pull request's functions and their decisions; `mark_review`
+keeps one decision. A function is identified by its platform, firmware and `FunctionId`, and its
+mark by the pull request and the last commit that changed that function. The existing entry
+reader reads each commit as well as the batch diff, so another function's commit in the same file
+does not reset an OK. Model batch commit subjects identify the submitted function, including its
+changes to globals and internal callees.
+
+The configured review cache holds a `session.json` per project, beside the fetched reviews. It
+keeps the decisions and the current function heads of reviewed pull requests. A changed function
+is unread while earlier decisions and return comments remain in its history. Returning requires
+a nonempty comment. `atlas_app::review::returned(project)` is the describe queue's one reader of
+returned functions and their comments. Reopening a review refreshes its current function heads;
+a mark refuses if the pull request changed since the reviewer read it.

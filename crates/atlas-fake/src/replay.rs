@@ -498,7 +498,39 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                         .iter()
                         .map(|c| (c.id, b.review_detail(at, c.id)))
                         .collect();
-                    crate::ReviewRecord { review, details }
+                    let functions = b.review_functions(at).unwrap_or_default();
+                    let mut marks = Vec::new();
+                    if review.mine.is_none() {
+                        for function in &functions {
+                            for mark in [
+                                atlas_api::ReviewMark::Ok,
+                                atlas_api::ReviewMark::Returned {
+                                    comment: "Please clarify this choice.".into(),
+                                },
+                                atlas_api::ReviewMark::Returned {
+                                    comment: " ".into(),
+                                },
+                                atlas_api::ReviewMark::Unread,
+                            ] {
+                                let mut request = atlas_api::MarkReview {
+                                    against: b.revision(),
+                                    pr: review.pr.clone(),
+                                    function: function.id.clone(),
+                                    head: function.head.clone(),
+                                    mark,
+                                };
+                                let answer = b.mark_review(request.clone()).map(|a| a.message);
+                                request.against = atlas_api::Revision(0);
+                                marks.push((request, answer));
+                            }
+                        }
+                    }
+                    crate::ReviewRecord {
+                        review,
+                        details,
+                        functions,
+                        marks,
+                    }
                 })
             }
             _ => None,

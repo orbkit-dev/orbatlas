@@ -40,13 +40,47 @@ pub fn both_file() -> PathBuf {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let check = match args {
-        [] => false,
-        [a] if a == "--check" => true,
-        other => return Err(format!("record takes --check or nothing, not {other:?}")),
+    let (check, review_only) = match args {
+        [] => (false, false),
+        [a] if a == "--check" => (true, false),
+        [a] if a == "--review" => (false, true),
+        [a, b] if (a == "--check" && b == "--review") || (a == "--review" && b == "--check") => {
+            (true, true)
+        }
+        other => return Err(format!("record takes --check and --review, not {other:?}")),
     };
     let scratch = std::env::temp_dir().join(format!("orbatlas-record-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
+    if review_only {
+        let made = (|| {
+            let _open = project(&scratch)?;
+            let recording = review(&scratch)?;
+            let mut text = serde_json::to_string_pretty(&recording).map_err(|e| e.to_string())?;
+            text.push('\n');
+            Ok::<_, String>(text)
+        })();
+        let _ = std::fs::remove_dir_all(&scratch);
+        let text = made?;
+        let path = review_file();
+        if check {
+            let was = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            if was != text {
+                return Err("review recording differs: run `cargo xtask record --review`".into());
+            }
+        } else {
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        }
+        println!(
+            "record: {}{}",
+            path.display(),
+            if check {
+                " is what atlas-app answers"
+            } else {
+                ""
+            }
+        );
+        return Ok(());
+    }
     let made = render(&scratch);
     let _ = std::fs::remove_dir_all(&scratch);
     let (text, stale, review, both, gaps) = made?;

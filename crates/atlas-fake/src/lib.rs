@@ -2117,6 +2117,58 @@ impl Atlas for Fake {
             })
     }
 
+    fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
+        self.at(at)?;
+        self.recording
+            .review
+            .as_ref()
+            .map(|r| r.functions.clone())
+            .ok_or_else(|| Refusal::NotFound {
+                why: jobs::NO_REVIEW.into(),
+            })
+    }
+
+    fn mark_review(
+        &mut self,
+        mut mark: atlas_api::MarkReview,
+    ) -> Result<atlas_api::Applied, Refusal> {
+        self.at(mark.against)?;
+        mark.against = Revision(0);
+        let review = self
+            .recording
+            .review
+            .as_mut()
+            .ok_or_else(|| Refusal::NotFound {
+                why: jobs::NO_REVIEW.into(),
+            })?;
+        let message = review
+            .marks
+            .iter()
+            .find(|(request, _)| request == &mark)
+            .ok_or_else(|| Refusal::NotFound {
+                why: "not recorded: this function review".into(),
+            })?
+            .1
+            .clone()?;
+        let function = review
+            .functions
+            .iter_mut()
+            .find(|f| f.id == mark.function && f.head == mark.head)
+            .ok_or_else(|| Refusal::NotFound {
+                why: "not recorded: this function head".into(),
+            })?;
+        function.mark = mark.mark.clone();
+        function.history.push(atlas_api::ReviewMarkAt {
+            head: mark.head,
+            mark: mark.mark,
+        });
+        self.revision = Revision(self.revision.0 + 1);
+        Ok(atlas_api::Applied {
+            revision: self.revision,
+            message,
+        })
+    }
+
     fn history(&self, at: Revision) -> Result<atlas_api::History, Refusal> {
         self.at(at)?;
         Ok(atlas_api::History {

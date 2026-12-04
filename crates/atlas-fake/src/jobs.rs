@@ -40,6 +40,10 @@ pub struct JobRecord {
 pub struct ReviewRecord {
     pub review: atlas_api::Review,
     pub details: Vec<(usize, Result<atlas_api::ReviewDetail, Refusal>)>,
+    #[serde(default)]
+    pub functions: Vec<atlas_api::ReviewFunction>,
+    #[serde(default)]
+    pub marks: Vec<(atlas_api::MarkReview, Result<String, Refusal>)>,
 }
 
 /// What a project with no review open answers the review.

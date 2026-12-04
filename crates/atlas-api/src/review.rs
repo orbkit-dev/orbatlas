@@ -59,6 +59,54 @@ impl Review {
     }
 }
 
+/// A function on the image whose choices are being reviewed.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ReviewFunctionId {
+    pub platform: String,
+    pub firmware: String,
+    pub function: FunctionId,
+}
+
+/// The person's decision; returning a function requires a comment.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mark", rename_all = "snake_case")]
+pub enum ReviewMark {
+    #[default]
+    Unread,
+    Ok,
+    Returned {
+        comment: String,
+    },
+}
+
+/// A previous decision, kept even after the function changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewMarkAt {
+    pub head: String,
+    pub mark: ReviewMark,
+}
+
+/// One function of the batch, with its own last changing commit and decisions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewFunction {
+    pub id: ReviewFunctionId,
+    pub head: String,
+    /// Entry numbers in Review::changes, including annotations owned by this batch function.
+    pub changes: Vec<usize>,
+    pub mark: ReviewMark,
+    pub history: Vec<ReviewMarkAt>,
+}
+
+/// Set one function's mark at the head that was read. A moved head is refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarkReview {
+    pub against: crate::Revision,
+    pub pr: String,
+    pub function: ReviewFunctionId,
+    pub head: String,
+    pub mark: ReviewMark,
+}
+
 /// ATL-72, Review what I changed: the working tree against HEAD.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mine {
@@ -324,6 +372,9 @@ pub struct ReviewChange {
     pub state: ChangeState,
     /// The function it is of, where it is of one: its C, header and manual page are shown.
     pub function: Option<FunctionId>,
+    /// Ownership independent of whether the current view can navigate to this image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<ReviewFunctionId>,
     /// Each part that differs, before and after.
     pub fields: Vec<FieldChange>,
     /// The sources of the entry as the pull request leaves it (as it was, where it is removed).
@@ -396,6 +447,22 @@ impl DiffLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn function_decisions_serialize_explicitly_and_unknown_marks_are_refused() {
+        let mark = ReviewMark::Returned {
+            comment: "Explain the pointer".into(),
+        };
+        let encoded = serde_json::to_value(&mark).unwrap();
+        assert_eq!(encoded["mark"], "returned");
+        assert_eq!(serde_json::from_value::<ReviewMark>(encoded).unwrap(), mark);
+        assert_eq!(serde_json::to_value(ReviewMark::Ok).unwrap()["mark"], "ok");
+        // Controls: unread is distinct from approval, and an unknown decision is never approval.
+        assert_ne!(ReviewMark::default(), ReviewMark::Ok);
+        assert!(
+            serde_json::from_value::<ReviewMark>(serde_json::json!({"mark": "ready"})).is_err()
+        );
+    }
 
     #[test]
     fn a_verdict_and_an_outcome_serialise_by_name() {

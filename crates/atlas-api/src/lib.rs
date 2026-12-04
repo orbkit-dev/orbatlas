@@ -1622,6 +1622,21 @@ pub trait Atlas: Send {
     /// One change of the review opened: its function's header, manual page and C before and
     /// after.
     fn review_detail(&self, at: Revision, change: usize) -> Result<ReviewDetail, Refusal>;
+    /// Current decisions and retained history for every function of the opened pull request.
+    fn review_functions(&self, _at: Revision) -> Result<Vec<ReviewFunction>, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function reviews unavailable".into(),
+        })
+    }
+    /// Persist one person's decision in the project's review session store.
+    fn mark_review(&mut self, _mark: MarkReview) -> Result<Applied, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function reviews unavailable".into(),
+        })
+    }
+
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
     // ATL-12, the long jobs.

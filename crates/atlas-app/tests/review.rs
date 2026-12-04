@@ -1924,3 +1924,65 @@ fn review_and_commit_verify_hand_edited_names_corpus_sources() {
 fn review_and_commit_verify_hand_edited_annotation_corpus_sources() {
     review_sources(true, true);
 }
+
+#[test]
+fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
+    use atlas_api::{MarkReview, ReviewMark};
+    let _l = lock();
+    // A private review identity keeps these decisions apart from the recording's reviews.
+    let name = "review-marks-session";
+    git(&["branch", name, tiny::PR_NAME]);
+    let (_, mut app) = reviewed(name);
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0].mark, ReviewMark::Unread);
+    let mut request = MarkReview {
+        against: app.revision(),
+        pr: name.into(),
+        function: functions[0].id.clone(),
+        head: functions[0].head.clone(),
+        mark: ReviewMark::Ok,
+    };
+    let old = request.against;
+    app.mark_review(request.clone()).unwrap();
+    assert!(matches!(
+        app.review_functions(old),
+        Err(atlas_api::Refusal::Stale { .. })
+    ));
+    drop(app);
+    let (_, mut app) = reviewed(name);
+    assert_eq!(
+        app.review_functions(app.revision()).unwrap()[0].mark,
+        ReviewMark::Ok
+    );
+    request.against = app.revision();
+    request.mark = ReviewMark::Returned {
+        comment: "Explain why this parameter is a path".into(),
+    };
+    app.mark_review(request.clone()).unwrap();
+    drop(app);
+    let (_, mut app) = reviewed(name);
+    let kept = app.review_functions(app.revision()).unwrap();
+    assert_eq!(kept[0].mark, request.mark);
+    assert_eq!(
+        atlas_app::review::returned(&app).unwrap(),
+        vec![(
+            name.into(),
+            functions[0].id.function.clone(),
+            "Explain why this parameter is a path".into()
+        )]
+    );
+    // Controls: a comment is required; a head the reviewer did not read cannot be approved.
+    request.against = app.revision();
+    request.mark = ReviewMark::Returned {
+        comment: " \n ".into(),
+    };
+    assert!(app.mark_review(request.clone()).is_err());
+    request.mark = ReviewMark::Ok;
+    request.head = "unread-head".into();
+    assert!(app.mark_review(request.clone()).is_err());
+    request.head = functions[0].head.clone();
+    request.mark = ReviewMark::Unread;
+    app.mark_review(request).unwrap();
+    assert!(atlas_app::review::returned(&app).unwrap().is_empty());
+}

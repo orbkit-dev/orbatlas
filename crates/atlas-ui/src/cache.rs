@@ -1301,6 +1301,20 @@ impl Atlas for Cached {
         self.ask(key!("review"), at, move |a| a.review(at))
     }
 
+    fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
+        self.ask(key!("review_functions"), at, move |a| {
+            a.review_functions(at)
+        })
+    }
+
+    fn mark_review(&mut self, mut mark: atlas_api::MarkReview) -> Result<Applied, Refusal> {
+        let view = lock(&self.shared.drawn).view;
+        if let Some(shown) = view.and_then(|v| self.views().updating(v)) {
+            mark.against = older(mark.against, shown);
+        }
+        self.change(move |a| a.mark_review(mark))
+    }
+
     fn review_detail(
         &self,
         at: Revision,

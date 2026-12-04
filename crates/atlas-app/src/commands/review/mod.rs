@@ -14,6 +14,8 @@
 mod checks;
 pub(crate) mod commit;
 mod entries;
+pub(crate) mod marks;
+pub use marks::{returned, Returned};
 pub(crate) mod git;
 pub(crate) mod lines;
 pub(crate) mod mine;
@@ -57,6 +59,7 @@ pub(crate) struct Ask {
 /// A review made: the answer, and the two sides open.
 pub(crate) struct Made {
     pub review: Review,
+    pub functions: Vec<atlas_api::ReviewFunction>,
     pub base: App,
     pub head: App,
     pub base_dir: PathBuf,
@@ -386,7 +389,10 @@ pub(crate) fn run(
         Verdict::Reject { why }
     };
     let pr = match &ask.of {
-        Of::Pull(pr) => pr.trim().to_string(),
+        Of::Pull(pr) => match git::from(pr)? {
+            git::From::Pull(number) => number.to_string(),
+            _ => pr.trim().to_string(),
+        },
         Of::WorkingTree { .. } => atlas_api::WORKING_TREE.to_string(),
     };
     // Resolve each changed function once from the reviewed head. Reason diffs alone cannot
@@ -436,7 +442,19 @@ pub(crate) fn run(
         _ => review.summary = summary(&review),
     }
     line(review.verdict.words());
+    let functions = if working.is_none() {
+        let functions = functions(&ask.place.root, &cache, &sides, &review.changes)?;
+        marks::remember(
+            &marks::path(&ask.cache, &ask.place.root),
+            &review.pr,
+            functions.clone(),
+        )?;
+        functions
+    } else {
+        Vec::new()
+    };
     Ok(Made {
+        functions,
         review,
         base,
         head,
@@ -681,5 +699,255 @@ impl Held {
             c,
             notes,
         }
+    }
+}
+
+/// Group the existing entry diff by function. A model commit describes its submitted function;
+/// its globals and internal callees are owned by that submission too.
+fn functions(
+    root: &Path,
+    cache: &Path,
+    sides: &git::Sides,
+    changes: &[ReviewChange],
+) -> Result<Vec<atlas_api::ReviewFunction>, String> {
+    use atlas_api::{ReviewFunction, ReviewFunctionId, ReviewMark};
+    let mut functions: BTreeMap<ReviewFunctionId, ReviewFunction> = BTreeMap::new();
+    let mut owners = BTreeMap::new();
+    let key = |c: &ReviewChange| {
+        (
+            c.file.clone(),
+            c.kind.words().to_string(),
+            c.subject.clone(),
+        )
+    };
+    for (commit, message, changed) in git::history(root, cache, sides)? {
+        let model = model_function(&message, &changed, &sides.head_dir);
+        if let Some(id) = &model {
+            functions.insert(
+                id.clone(),
+                ReviewFunction {
+                    id: id.clone(),
+                    head: commit.clone(),
+                    changes: vec![],
+                    mark: ReviewMark::Unread,
+                    history: vec![],
+                },
+            );
+        }
+        for change in &changed.changes {
+            if let Some(id) = model.as_ref().or(change.owner.as_ref()) {
+                functions
+                    .entry(id.clone())
+                    .and_modify(|f| f.head.clone_from(&commit))
+                    .or_insert_with(|| ReviewFunction {
+                        id: id.clone(),
+                        head: commit.clone(),
+                        changes: vec![],
+                        mark: ReviewMark::Unread,
+                        history: vec![],
+                    });
+                owners.insert(key(change), id.clone());
+            }
+        }
+    }
+    for change in changes {
+        if let Some(id) = owners.get(&key(change)).or(change.owner.as_ref()) {
+            functions
+                .entry(id.clone())
+                .or_insert_with(|| ReviewFunction {
+                    id: id.clone(),
+                    head: sides.head.clone(),
+                    changes: vec![],
+                    mark: ReviewMark::Unread,
+                    history: vec![],
+                })
+                .changes
+                .push(change.id);
+        }
+    }
+    Ok(functions.into_values().collect())
+}
+
+fn model_function(
+    message: &str,
+    changed: &entries::Changes,
+    head: &Path,
+) -> Option<atlas_api::ReviewFunctionId> {
+    if !message
+        .lines()
+        .any(|l| l.starts_with("Model: ") && !l[7..].trim().is_empty())
+    {
+        return None;
+    }
+    let subject = message.lines().next()?.strip_prefix("data: ")?;
+    let (library, function) = subject.split_once(' ')?;
+    if function.contains(char::is_whitespace) {
+        return None;
+    }
+    if let Some((platform, firmware, _)) = changed
+        .reading_functions
+        .iter()
+        .find(|(_, _, f)| f.library == library)
+    {
+        return Some(atlas_api::ReviewFunctionId {
+            platform: platform.clone(),
+            firmware: firmware.clone(),
+            function: atlas_api::FunctionId {
+                library: library.into(),
+                function: function.into(),
+            },
+        });
+    }
+    let file = &changed.changes.first()?.file;
+    let parts: Vec<_> = file.split('/').collect();
+    let (platform, firmware) = match parts.as_slice() {
+        ["annotations", platform, firmware, _] => {
+            ((*platform).to_string(), (*firmware).to_string())
+        }
+        _ => {
+            let platform = match parts.as_slice() {
+                ["names", p, _] => *p,
+                _ => "ps4",
+            };
+            let measured =
+                atlas_format::layout::read(&head.join("measured").join(platform), library).ok()?;
+            (
+                platform.to_string(),
+                measured["image"]["firmware"].as_str()?.to_string(),
+            )
+        }
+    };
+    Some(atlas_api::ReviewFunctionId {
+        platform,
+        firmware,
+        function: atlas_api::FunctionId {
+            library: library.into(),
+            function: function.into(),
+        },
+    })
+}
+
+#[cfg(test)]
+mod function_tests {
+    use super::*;
+
+    #[test]
+    fn function_heads_follow_entry_commits_and_a_correction_resets_only_its_function() {
+        let dir = std::env::temp_dir().join(format!("atlas-function-heads-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("repo");
+        let cache = dir.join("review");
+        std::fs::create_dir_all(root.join("names")).unwrap();
+        let run = |args: &[&str]| {
+            let out = atlas_shared::git::git()
+                .current_dir(&root)
+                .args([
+                    "-c",
+                    "user.name=Synthetic Reviewer",
+                    "-c",
+                    "user.email=reviewer@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+        let write = |a: &str, b: &str| {
+            let names = serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": "libSynthetic", "functions": [{"function": "alpha", "doc": a}, {"function": "beta", "doc": b}]});
+            std::fs::write(
+                root.join("names/libSynthetic.yaml"),
+                atlas_choices::names::write(names.as_object().unwrap(), ""),
+            )
+            .unwrap();
+        };
+        let library = "libSynthetic";
+        let doc = serde_json::json!({"schema": atlas_format::schema::MEASURED, "library": library, "image": {"firmware": "11.00"}, "functions": { (atlas_shared::nid("alpha")): {"address": "0x10"}, (atlas_shared::nid("beta")): {"address": "0x20"}}});
+        atlas_format::layout::write(
+            &root.join("measured/ps4").join(library),
+            &doc,
+            atlas_format::layout::Family::Library,
+            &atlas_format::layout::unmeasured,
+            None,
+        )
+        .unwrap();
+        run(&["init", "--quiet", "-b", "base"]);
+        write("before", "before");
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "-m", "initial synthetic data"]);
+        run(&["checkout", "--quiet", "-b", "batch"]);
+        write("first", "before");
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "-m", "alpha choice"]);
+        let first = run(&["rev-parse", "HEAD"]);
+        write("first", "second");
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "-m", "beta choice"]);
+        let second = run(&["rev-parse", "HEAD"]);
+        run(&["checkout", "--quiet", "base"]);
+        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
+        let before = functions(&root, &cache, &sides, &changes.changes).unwrap();
+        assert_eq!(before.len(), 2);
+        let alpha = before
+            .iter()
+            .find(|f| f.id.function.function == atlas_shared::nid("alpha"))
+            .unwrap();
+        let beta = before
+            .iter()
+            .find(|f| f.id.function.function == atlas_shared::nid("beta"))
+            .unwrap();
+        assert_eq!(alpha.head, first);
+        assert_eq!(beta.head, second);
+        let path = marks::path(&cache, &root);
+        for f in &before {
+            marks::set(
+                &path,
+                &atlas_api::MarkReview {
+                    against: atlas_api::Revision(0),
+                    pr: "batch".into(),
+                    function: f.id.clone(),
+                    head: f.head.clone(),
+                    mark: atlas_api::ReviewMark::Ok,
+                },
+                before.clone(),
+            )
+            .unwrap();
+        }
+        run(&["checkout", "--quiet", "batch"]);
+        write("corrected", "second");
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "-m", "alpha correction"]);
+        let correction = run(&["rev-parse", "HEAD"]);
+        run(&["checkout", "--quiet", "base"]);
+        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
+        let after = marks::get(
+            &path,
+            "batch",
+            functions(&root, &cache, &sides, &changes.changes).unwrap(),
+        )
+        .unwrap();
+        let alpha = after
+            .iter()
+            .find(|f| f.id.function.function == atlas_shared::nid("alpha"))
+            .unwrap();
+        let beta = after
+            .iter()
+            .find(|f| f.id.function.function == atlas_shared::nid("beta"))
+            .unwrap();
+        assert_eq!(alpha.head, correction);
+        assert_eq!(alpha.mark, atlas_api::ReviewMark::Unread);
+        assert_eq!(alpha.history[0].head, first);
+        // Control: sharing the very same names file does not reset beta's approval.
+        assert_eq!(beta.head, second);
+        assert_eq!(beta.mark, atlas_api::ReviewMark::Ok);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

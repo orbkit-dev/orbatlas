@@ -436,6 +436,7 @@ fn compare(
             subject: file.to_string(),
             state: state(before.is_some(), after.is_some()),
             function: None,
+            owner: None,
             fields,
             sources: Vec::new(),
         });
@@ -452,11 +453,16 @@ fn compare(
         for k in keys {
             let was = b.iter().find(|(x, _)| x == k).map(|(_, e)| e);
             let now = a.iter().find(|(x, _)| x == k).map(|(_, e)| e);
-            if let Some(change) = entry_change(library, file, l, was, now) {
+            if let Some(mut change) = entry_change(library, file, l, was, now) {
                 if let Some(identity) = now
                     .or(was)
                     .and_then(|e| reading_identity(file, addresses, l.kind, e.entry))
                 {
+                    change.owner = Some(atlas_api::ReviewFunctionId {
+                        platform: identity.0.clone(),
+                        firmware: identity.1.clone(),
+                        function: identity.2.clone(),
+                    });
                     readings.insert(identity);
                 }
                 out.push(change);
@@ -524,6 +530,7 @@ fn entry_change(
         subject: shown.subject.clone(),
         state: state(was.is_some(), now.is_some()),
         function: (l.function)(shown.entry),
+        owner: None,
         fields,
         sources: if now.is_some() { s_now } else { s_was },
     })
@@ -738,6 +745,7 @@ fn set(
         subject: name.to_string(),
         state: state(before.is_some(), after.is_some()),
         function: None,
+        owner: None,
         fields,
         sources: if after.is_some() { a } else { b }
             .into_iter()

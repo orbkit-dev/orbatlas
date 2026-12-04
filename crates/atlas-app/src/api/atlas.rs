@@ -1387,6 +1387,51 @@ impl Atlas for App {
         self.reviewing()?.detail(change).map_err(missing)
     }
 
+    fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
+        self.at(at)?;
+        let review = self.reviewing()?;
+        let ask = self.review_ask(crate::review::Of::Pull(review.review().pr.clone()))?;
+        crate::review::marks::get(
+            &crate::review::marks::path(&ask.cache, &ask.place.root),
+            &review.review().pr,
+            review.made.functions.clone(),
+        )
+        .map_err(refused)
+    }
+
+    fn mark_review(&mut self, mark: atlas_api::MarkReview) -> Result<Applied, Refusal> {
+        self.at(mark.against)?;
+        if matches!(&mark.mark, atlas_api::ReviewMark::Returned { comment } if comment.trim().is_empty())
+        {
+            return Err(Refusal::Refused {
+                field: Some("comment".into()),
+                why: "returning a function needs a comment".into(),
+            });
+        }
+        let review = self.reviewing()?;
+        if review.review().mine.is_some() || review.review().pr != mark.pr {
+            return Err(refused(
+                "open this pull request before marking its function",
+            ));
+        }
+        let ask = self.review_ask(crate::review::Of::Pull(mark.pr.clone()))?;
+        // Refresh the fetched head before deciding: an external correction must not be approved
+        // from the C and choices of an earlier commit.
+        let sides = crate::review::git::fetch(&ask.place.root, &mark.pr, &ask.cache, &mut |_| {})
+            .map_err(refused)?;
+        if sides.head != review.review().head {
+            return Err(refused("the pull request changed: review it again"));
+        }
+        crate::review::marks::set(
+            &crate::review::marks::path(&ask.cache, &ask.place.root),
+            &mark,
+            review.made.functions.clone(),
+        )
+        .map_err(refused)?;
+        self.history.changed();
+        self.applied("function review kept".into())
+    }
+
     fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal> {
         self.at(start.against)?;
         if let atlas_api::Job::Review { pr } = &start.job {

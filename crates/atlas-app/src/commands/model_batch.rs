@@ -530,6 +530,7 @@ mod tests {
             subject: "sceTiny (when 1.00)".into(),
             state: atlas_api::ChangeState::Changed,
             function: None,
+            owner: None,
             fields: vec![],
             sources: vec![],
         };

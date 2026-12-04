@@ -698,6 +698,43 @@ fn write_blobs(repo: &Path, blobs: &[(String, String)], dir: &Path) -> Result<()
     done
 }
 
+/// Each commit's entries, read by the same reader as the whole review. Walking oldest first
+/// identifies the last commit that changes each function even when functions share a file.
+pub(super) type CommitEntries = (String, String, super::entries::Changes);
+
+pub(super) fn history(
+    root: &Path,
+    cache: &Path,
+    sides: &Sides,
+) -> Result<Vec<CommitEntries>, String> {
+    let repo = bare(cache, root)?;
+    let trees = sides.head_dir.parent().ok_or("review tree has no parent")?;
+    let commits = text(run(
+        &repo,
+        true,
+        &[
+            "rev-list",
+            "--reverse",
+            "--topo-order",
+            &format!("{}..{}", sides.base, sides.head),
+        ],
+    )?);
+    let mut out = Vec::new();
+    for commit in commits.lines() {
+        let parent = text(run(&repo, true, &["rev-parse", &format!("{commit}^1")])?);
+        let message = text(run(&repo, true, &["show", "-s", "--format=%B", commit])?);
+        let (before, _) = laid_out(&repo, &parent, trees)?;
+        let (after, _) = laid_out(&repo, commit, trees)?;
+        let files = changed(&repo, &parent, commit)?;
+        out.push((
+            commit.to_string(),
+            message,
+            super::entries::changes(&before, &after, &files),
+        ));
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

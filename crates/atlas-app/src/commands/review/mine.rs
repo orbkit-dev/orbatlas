@@ -357,6 +357,7 @@ mod tests {
             subject: subject.into(),
             state,
             function: None,
+            owner: None,
             fields: fields
                 .iter()
                 .map(|(f, b, a)| FieldChange {

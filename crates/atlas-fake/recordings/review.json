@@ -886,6 +886,14 @@
                     "library": "libSceTiny",
                     "function": "MJ0kZzetO8g"
                   },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
                   "fields": [
                     {
                       "field": "params.0.name",
@@ -1061,6 +1069,119 @@
                     ],
                     "notes": []
                   }
+                }
+              ]
+            ],
+            "functions": [
+              {
+                "id": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                },
+                "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
+                "changes": [
+                  0
+                ],
+                "mark": {
+                  "mark": "unread"
+                },
+                "history": []
+              }
+            ],
+            "marks": [
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/name",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
+                  "mark": {
+                    "mark": "ok"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/name",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": "Please clarify this choice."
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/name",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": " "
+                  }
+                },
+                {
+                  "Err": {
+                    "refused": {
+                      "field": "comment",
+                      "why": "returning a function needs a comment"
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/name",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "db6f67f0ab61177781a8083a39fff6da1133950e",
+                  "mark": {
+                    "mark": "unread"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
                 }
               ]
             ]
@@ -1334,6 +1455,14 @@
                     "library": "libSceTiny",
                     "function": "MJ0kZzetO8g"
                   },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
                   "fields": [
                     {
                       "field": "sources",
@@ -1402,6 +1531,119 @@
                       "its C is the same on both sides"
                     ]
                   }
+                }
+              ]
+            ],
+            "functions": [
+              {
+                "id": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                },
+                "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                "changes": [
+                  0
+                ],
+                "mark": {
+                  "mark": "unread"
+                },
+                "history": []
+              }
+            ],
+            "marks": [
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/model-reading",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "mark": {
+                    "mark": "ok"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/model-reading",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": "Please clarify this choice."
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/model-reading",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": " "
+                  }
+                },
+                {
+                  "Err": {
+                    "refused": {
+                      "field": "comment",
+                      "why": "returning a function needs a comment"
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/model-reading",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
+                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "mark": {
+                    "mark": "unread"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
                 }
               ]
             ]
@@ -1709,6 +1951,14 @@
                     "library": "libSceTiny",
                     "function": "RJ49XndouCY"
                   },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "RJ49XndouCY"
+                    }
+                  },
                   "fields": [
                     {
                       "field": "function",
@@ -1750,6 +2000,119 @@
                       "the pull request's C: not found: libSceTiny measures no function RJ49XndouCY"
                     ]
                   }
+                }
+              ]
+            ],
+            "functions": [
+              {
+                "id": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "RJ49XndouCY"
+                  }
+                },
+                "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
+                "changes": [
+                  0
+                ],
+                "mark": {
+                  "mark": "unread"
+                },
+                "history": []
+              }
+            ],
+            "marks": [
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/contradiction",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "RJ49XndouCY"
+                    }
+                  },
+                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
+                  "mark": {
+                    "mark": "ok"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/contradiction",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "RJ49XndouCY"
+                    }
+                  },
+                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": "Please clarify this choice."
+                  }
+                },
+                {
+                  "Ok": "function review kept"
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/contradiction",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "RJ49XndouCY"
+                    }
+                  },
+                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
+                  "mark": {
+                    "mark": "returned",
+                    "comment": " "
+                  }
+                },
+                {
+                  "Err": {
+                    "refused": {
+                      "field": "comment",
+                      "why": "returning a function needs a comment"
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "against": 0,
+                  "pr": "pr/contradiction",
+                  "function": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "RJ49XndouCY"
+                    }
+                  },
+                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
+                  "mark": {
+                    "mark": "unread"
+                  }
+                },
+                {
+                  "Ok": "function review kept"
                 }
               ]
             ]
@@ -2478,7 +2841,9 @@
                   }
                 }
               ]
-            ]
+            ],
+            "functions": [],
+            "marks": []
           }
         }
       }
@@ -2749,6 +3114,14 @@
                     "library": "libSceTiny",
                     "function": "MJ0kZzetO8g"
                   },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
+                  },
                   "fields": [
                     {
                       "field": "params.0.name",
@@ -3017,7 +3390,9 @@
                   }
                 }
               ]
-            ]
+            ],
+            "functions": [],
+            "marks": []
           }
         }
       }
@@ -3283,6 +3658,14 @@
                   "function": {
                     "library": "libSceTiny",
                     "function": "MJ0kZzetO8g"
+                  },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
                   },
                   "fields": [
                     {
@@ -3559,7 +3942,9 @@
                   }
                 }
               ]
-            ]
+            ],
+            "functions": [],
+            "marks": []
           }
         }
       }
@@ -3827,6 +4212,14 @@
                   "function": {
                     "library": "libSceTiny",
                     "function": "MJ0kZzetO8g"
+                  },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    }
                   },
                   "fields": [
                     {
@@ -4108,7 +4501,9 @@
                   }
                 }
               ]
-            ]
+            ],
+            "functions": [],
+            "marks": []
           }
         }
       }
