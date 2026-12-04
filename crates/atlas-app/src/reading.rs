@@ -330,6 +330,10 @@ pub(crate) fn faults_at(
                 let mut session =
                     crate::Session::from_parts(path, (*measured).clone(), Some(&text))?
                         .with_images(store.to_path_buf(), None);
+                session.lib.platform = measured["image"]["platform"]
+                    .as_str()
+                    .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+                    .to_string();
                 let mut code = crate::code::Code::open(store, measured);
                 if let Some(root) = root {
                     session =

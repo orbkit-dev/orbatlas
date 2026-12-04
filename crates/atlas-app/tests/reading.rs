@@ -23,12 +23,18 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::on("ps4")
+    }
+
+    fn on(platform: &str) -> Self {
         let root = std::env::temp_dir().join(format!("atlas-evidence-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let path = atlas_testkit::sce::build(
-            &root.join("build"),
-            &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
-        )
+        let flags = &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+        let path = if platform == "ps5" {
+            atlas_testkit::sce::build_ps5(&root.join("build"), flags)
+        } else {
+            atlas_testkit::sce::build(&root.join("build"), flags)
+        }
         .unwrap();
         let raw = std::fs::read(path).unwrap();
         let image = Image::read(raw.clone()).unwrap();
@@ -40,8 +46,8 @@ impl Fixture {
                     .map(move |nid| (nid.clone(), json!({"address": format!("{at:#x}")})))
             })
             .collect();
-        let measured = json!({"library": "libSceTiny", "image": {"name": "libSceTiny.sprx", "source_path": "/libSceTiny.sprx", "platform": "ps4", "firmware": "test", "sha256": atlas_shared::sha256(&raw)}, "functions": functions});
-        let store = root.join("ps4/firmware/test");
+        let measured = json!({"schema": "orbatlas/1", "library": "libSceTiny", "image": {"name": "libSceTiny.sprx", "source_path": "/libSceTiny.sprx", "platform": platform, "firmware": "test", "sha256": atlas_shared::sha256(&raw)}, "functions": functions});
+        let store = root.join(format!("{platform}/firmware/test"));
         std::fs::create_dir_all(&store).unwrap();
         std::fs::write(store.join("libSceTiny.sprx"), raw).unwrap();
         Self {
@@ -621,6 +627,98 @@ fn a_constant_binding_to_function_parameters_keeps_the_instruction_rule() {
                 reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
             assert!(pending.is_empty(), "{pending:?}");
             assert_eq!(faults.is_empty(), accepted, "{faults:?}");
+        }
+    }
+}
+
+#[test]
+fn ps5_names_quotes_load_the_ps5_annotations_callee_label() {
+    let f = Fixture::on("ps5");
+    let name = "sceTinyErrnoWrapper";
+    let (at, target) = f
+        .lines(name)
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some((line.address.unwrap(), address)),
+            _ => None,
+        })
+        .unwrap();
+    let naming = listing::Naming {
+        image: atlas_image::image::Naming {
+            labels: [(target, "worker".into())].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let lines = listing::list_export(&f.image, &nid(name), &naming).unwrap();
+    let quoted = reading::instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+    assert!(quoted.contains("worker"), "{quoted}");
+    let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny",
+        "functions": [{"function": name, "returns": "int32_t", "doc": "Synthetic words.", "sources": [{"for": ["doc", "returns"],
+            "kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+            "at": format!("{at:#x}"), "insn": quoted}]}]});
+    let names = f.root.join("names/ps5/libSceTiny.yaml");
+    std::fs::create_dir_all(names.parent().unwrap()).unwrap();
+    std::fs::write(
+        &names,
+        atlas_choices::names::write(doc.as_object().unwrap(), ""),
+    )
+    .unwrap();
+    let measured = f.root.join("measured.json");
+    std::fs::write(&measured, f.measured.to_string()).unwrap();
+    // PS4 holds the quoted name throughout. Only PS5's annotation is changed by the control.
+    let mut annotations = atlas_choices::annotations::empty(
+        "libSceTiny",
+        "/libSceTiny.sprx",
+        f.measured["image"]["sha256"].as_str().unwrap(),
+    );
+    for (platform, label, accepted) in [
+        ("ps4", "worker", true),
+        ("ps5", "worker", true),
+        ("ps5", "renamed", false),
+        ("ps5", "worker", true),
+    ] {
+        annotations.insert(
+            "functions".into(),
+            json!([{"address": format!("{target:#x}"), "name": label}]),
+        );
+        let path = f
+            .root
+            .join(format!("annotations/{platform}/test/libSceTiny.yaml"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, atlas_choices::annotations::write(&annotations, "")).unwrap();
+        if platform == "ps4" {
+            continue;
+        }
+        // The CLI's project symbol context is its working directory.
+        let before = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&f.root).unwrap();
+        let check = atlas_app::commands::check::Check {
+            positional: vec![names.display().to_string(), measured.display().to_string()],
+            no_corpora: true,
+            no_hardware: true,
+            store: Some(f.root.clone()),
+            ..Default::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = atlas_app::commands::check::check(
+            &check,
+            &atlas_app::settings::Settings::located().unwrap(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        std::env::set_current_dir(before).unwrap();
+        assert_eq!(
+            status == 0,
+            accepted,
+            "{}\n{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err)
+        );
+        if !accepted {
+            assert!(String::from_utf8_lossy(&err).contains("reading-instruction-mismatch"));
         }
     }
 }
