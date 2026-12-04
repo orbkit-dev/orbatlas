@@ -508,6 +508,8 @@ mark by the pull request and the last commit that changed that function. The exi
 reader reads each commit as well as the batch diff, so another function's commit in the same file
 does not reset an OK. Model batch commit subjects identify the submitted function, including its
 changes to globals and internal callees.
+That entry ownership carries into ordinary correction commits too: changing an owned global
+advances the submitting function's head even though the global has no direct function owner.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function
@@ -515,6 +517,8 @@ is unread while earlier decisions and return comments remain in its history. Ret
 a nonempty comment. `atlas_app::review::returned(project)` is the describe queue's one reader of
 returned functions and their comments. Reopening a review refreshes its current function heads;
 a mark refuses if the pull request changed since the reviewer read it.
+The returned queue fetches only reviews with current return decisions and ignores deleted local
+review references, so a finished historical review cannot block a live return.
 
 `Atlas::pull_requests` lists every open request of the project's orbdata origin and reads its
 functions through that same fetched-tree and entry path. `PullRequests` is the single replaceable
@@ -522,6 +526,8 @@ service boundary for creation, listing and merging; the gh adapter names origin 
 requests all pages. `App::with_pull_requests` supplies the synthetic service in tests and in the
 review recording, where local branches stand in for hosted requests. The Review queue opens a
 listed request through the existing Review job.
+Opening Review and its Refresh pull requests action re-ask that API list, including at the same
+local revision: publication, correction and closure can happen outside the GUI.
 
 `review_function_detail` opens one listed function through `Held::detail_of`, including a function
 whose image the original entry row could not navigate to. Names choices keep each field and its
@@ -530,6 +536,9 @@ sources; annotations fold under the submitted function and open as its C before 
 made from those rows too. The UI uses the existing CodeCompare block, with Before and After
 columns, and keeps earlier decisions under Review history. Its decisions write the review session
 store, never names/, annotations/ or ready.
+The annotation fold also shows each changed reading-open item and its reasons before and after;
+those reasons are not part of C. Each names choice shows only the sources whose `for` covers it,
+and explicitly says when it has none.
 
 `merge_review` re-reads the service's open request and the current per-function heads, and names
 every function still unread or returned. It refuses a moved reviewed head, a failed review check

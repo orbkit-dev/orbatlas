@@ -78,6 +78,28 @@ pub(crate) enum From {
     Clone(PathBuf),
 }
 
+/// A local review reference may be deleted after its review finishes. Distinguish that from
+/// a failed fetch of a live reference; transport and repository errors still reach the caller.
+pub(crate) fn retired(root: &Path, pr: &str) -> Result<bool, String> {
+    let From::Local(reference) = from(pr)? else {
+        return Ok(false);
+    };
+    run(root, false, &["rev-parse", "--git-dir"])?;
+    let out = git()
+        .arg("-C")
+        .arg(root)
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &format!("{reference}^{{commit}}"),
+        ])
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    Ok(out.status.code() == Some(1))
+}
+
 /// What `pr` names: a number is a pull request of the project's origin, an existing directory
 /// another clone, anything else a branch or a commit of the project. One that git would read as an
 /// option is refused.

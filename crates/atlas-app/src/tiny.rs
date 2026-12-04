@@ -1437,7 +1437,10 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
                 _ => None,
             })
             .ok_or("tiny's annotation review has no local")?;
-        let local = atlas_api::LocalId { function, storage };
+        let local = atlas_api::LocalId {
+            function: function.clone(),
+            storage,
+        };
         let form = app
             .customize_form(app.revision(), &local)
             .map_err(|e| e.to_string())?;
@@ -1450,10 +1453,32 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
                 array: form.array,
                 source: Source::Reading {
                     corpus: None,
-                    image: code.image.ok_or("tiny's C has no image")?,
+                    image: code.image.clone().ok_or("tiny's C has no image")?,
                     at: format!("{:#x}", code.address),
                 },
             }),
+        })
+        .map_err(|e| e.to_string())?;
+        let reading = app
+            .reading(app.revision(), &function)
+            .map_err(|e| e.to_string())?;
+        let item = reading
+            .items
+            .iter()
+            .find(|item| !item.settled())
+            .ok_or("tiny's annotation review has no open reading item")?;
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::ReadingOpen {
+                function,
+                item: item.key.clone(),
+                reason: Some("A caller is needed to explain this item.".into()),
+                source: Source::Reading {
+                    corpus: None,
+                    image: code.image.ok_or("tiny's C has no image")?,
+                    at: format!("{:#x}", code.address),
+                },
+            },
         })
         .map_err(|e| e.to_string())?;
         app.command(Command {

@@ -139,6 +139,8 @@ struct Drawn {
 
 #[derive(Default)]
 struct Shared {
+    /// External publication does not move the project's revision. Review explicitly revalidates.
+    pull_requests_generation: AtomicU64,
     slots: Mutex<HashMap<String, Slot>>,
     answered: Condvar,
     jobs: Mutex<Jobs>,
@@ -244,6 +246,15 @@ pub struct Views {
 }
 
 impl Views {
+    /// Re-ask the API's pull request list, including at the same local revision. A distinct key
+    /// also prevents an in-flight answer from before Refresh from replacing the new answer.
+    pub fn refresh_pull_requests(&self) {
+        self.shared
+            .pull_requests_generation
+            .fetch_add(1, Ordering::SeqCst);
+        lock(&self.shared.slots).retain(|key, _| name_of(key) != "pull_requests");
+    }
+
     /// A frame begins.
     pub fn frame(&self) {
         self.shared.frame.fetch_add(1, Ordering::SeqCst);
@@ -1302,7 +1313,10 @@ impl Atlas for Cached {
     }
 
     fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
-        self.ask(key!("pull_requests"), at, move |a| a.pull_requests(at))
+        let generation = self.shared.pull_requests_generation.load(Ordering::SeqCst);
+        self.ask(key!("pull_requests", generation), at, move |a| {
+            a.pull_requests(at)
+        })
     }
 
     fn review_function_detail(

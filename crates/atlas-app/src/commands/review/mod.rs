@@ -841,7 +841,14 @@ fn functions(
         }
         for change in &changed.changes {
             let owner = owner(change);
-            if let Some(id) = model.as_ref().or(owner.as_ref()) {
+            // A correction need not be a model commit. Globals have no direct owner, and
+            // internal callees may belong to the submitted caller rather than themselves.
+            let id = model
+                .as_ref()
+                .or(owners.get(&key(change)))
+                .or(owner.as_ref())
+                .cloned();
+            if let Some(id) = id {
                 functions
                     .entry(id.clone())
                     .and_modify(|f| f.head.clone_from(&commit))
@@ -853,7 +860,7 @@ fn functions(
                         mark: ReviewMark::Unread,
                         history: vec![],
                     });
-                owners.insert(key(change), id.clone());
+                owners.insert(key(change), id);
             }
         }
     }
@@ -968,7 +975,19 @@ mod function_tests {
 
     #[test]
     fn function_heads_follow_entry_commits_and_a_correction_resets_only_its_function() {
-        let dir = std::env::temp_dir().join(format!("atlas-function-heads-{}", std::process::id()));
+        heads_follow_corrections(false);
+    }
+
+    #[test]
+    fn ordinary_global_corrections_reset_the_submitting_functions_approval() {
+        heads_follow_corrections(true);
+    }
+
+    fn heads_follow_corrections(global: bool) {
+        let dir = std::env::temp_dir().join(format!(
+            "atlas-function-heads-{global}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let root = dir.join("repo");
         let cache = dir.join("review");
@@ -995,6 +1014,23 @@ mod function_tests {
             String::from_utf8(out.stdout).unwrap().trim().to_string()
         };
         let write = |a: &str, b: &str| {
+            if global {
+                let annotations = serde_json::json!({"schema": atlas_choices::annotations::SCHEMA,
+                    "library": "libSynthetic", "globals": [{"name": "synthetic_global", "address": "0x30",
+                    "type": if a == "corrected" { "int64_t" } else if a == "first" { "uint32_t" } else { "int32_t" }}]});
+                let file = root.join("annotations/ps4/11.00/libSynthetic.yaml");
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(
+                    file,
+                    atlas_choices::annotations::write(annotations.as_object().unwrap(), ""),
+                )
+                .unwrap();
+            }
+            let a = if global && a == "corrected" {
+                "first"
+            } else {
+                a
+            };
             let names = serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": "libSynthetic", "functions": [{"function": "alpha", "doc": a}, {"function": "beta", "doc": b}]});
             std::fs::write(
                 root.join("names/libSynthetic.yaml"),
@@ -1019,7 +1055,20 @@ mod function_tests {
         run(&["checkout", "--quiet", "-b", "batch"]);
         write("first", "before");
         run(&["add", "."]);
-        run(&["commit", "--quiet", "-m", "alpha choice"]);
+        if global {
+            // The first submission owns both alpha's names and the otherwise ownerless global.
+            run(&[
+                "commit",
+                "--quiet",
+                "-m",
+                &format!(
+                    "data: libSynthetic {}\n\nModel: synthetic/model",
+                    atlas_shared::nid("alpha")
+                ),
+            ]);
+        } else {
+            run(&["commit", "--quiet", "-m", "alpha choice"]);
+        }
         let first = run(&["rev-parse", "HEAD"]);
         write("first", "second");
         run(&["add", "."]);

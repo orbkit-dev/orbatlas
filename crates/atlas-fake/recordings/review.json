@@ -625,7 +625,7 @@
         "pull_request": {
           "pr": "pr/annotations",
           "title": "annotations",
-          "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea"
+          "head": "68f3d7d4318bad8097c168f9598d8354316c08ab"
         },
         "functions": [
           {
@@ -638,9 +638,10 @@
               }
             },
             "name": "VBbg0Nvry6I",
-            "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+            "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
             "changes": [
-              0
+              0,
+              1
             ],
             "mark": {
               "mark": "unread"
@@ -2306,7 +2307,7 @@
             },
             "lines": [
               "fetching pr/annotations of the project",
-              "base 11075cc1a711 (the merge base), head 7d6a6a0a66ef",
+              "base 11075cc1a711 (the merge base), head 68f3d7d4318b",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -2475,7 +2476,7 @@
           "review": {
             "review": {
               "pr": "pr/annotations",
-              "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+              "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
               "base": "11075cc1a7115f8401db2d5c654af317a6536dbe",
               "verdict": {
                 "verdict": "accept"
@@ -2549,6 +2550,46 @@
                   "id": 0,
                   "library": "libSceTiny",
                   "file": "annotations/ps4/11.00/libSceTiny.yaml",
+                  "kind": "reading_open",
+                  "subject": "function:0x600 in 0x860",
+                  "state": "added",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "VBbg0Nvry6I"
+                  },
+                  "owner": {
+                    "platform": "ps4",
+                    "firmware": "11.00",
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "field": "function",
+                      "before": null,
+                      "after": "0x860"
+                    },
+                    {
+                      "field": "item",
+                      "before": null,
+                      "after": "function:0x600"
+                    },
+                    {
+                      "field": "reason",
+                      "before": null,
+                      "after": "A caller is needed to explain this item."
+                    }
+                  ],
+                  "sources": [
+                    "reason: reading libSceTiny.sprx 0x860"
+                  ]
+                },
+                {
+                  "id": 1,
+                  "library": "libSceTiny",
+                  "file": "annotations/ps4/11.00/libSceTiny.yaml",
                   "kind": "local",
                   "subject": "review_counter in 0x860 (register RAX, at 0x864)",
                   "state": "added",
@@ -2591,13 +2632,65 @@
                   ]
                 }
               ],
+              "readings": [
+                {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "VBbg0Nvry6I"
+                  },
+                  "image": "libSceTiny.sprx",
+                  "address": 2144,
+                  "items": [
+                    {
+                      "key": "function:0x600",
+                      "label": "fn_600",
+                      "needs": [
+                        "name",
+                        "prototype",
+                        "description"
+                      ],
+                      "left_open": "A caller is needed to explain this item."
+                    },
+                    {
+                      "key": "local:register:RAX:0x864",
+                      "label": "review_counter",
+                      "needs": [],
+                      "left_open": null
+                    },
+                    {
+                      "key": "local:register:RAX:0x872",
+                      "label": "piVar2",
+                      "needs": [
+                        "name"
+                      ],
+                      "left_open": null
+                    },
+                    {
+                      "key": "variable:iVar1",
+                      "label": "iVar1",
+                      "needs": [
+                        "name"
+                      ],
+                      "left_open": null
+                    },
+                    {
+                      "key": "variable:param_1",
+                      "label": "param_1",
+                      "needs": [
+                        "name"
+                      ],
+                      "left_open": null
+                    }
+                  ]
+                }
+              ],
               "files": [
                 {
                   "status": "M",
                   "path": "annotations/ps4/11.00/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/annotations: base 11075cc1a711 (the merge base), head 7d6a6a0a66ef\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/annotations: base 11075cc1a711 (the merge base), head 68f3d7d4318b\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (2):\n  libSceTiny\n    open reading item function:0x600 in 0x860: added\n      function: (none) -> 0x860\n      item: (none) -> function:0x600\n      reason: (none) -> A caller is needed to explain this item.\n      source: reason: reading libSceTiny.sprx 0x860\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -2605,6 +2698,240 @@
                 {
                   "Ok": {
                     "change": 0,
+                    "header": [],
+                    "manual": [],
+                    "c": [
+                      {
+                        "kind": "same",
+                        "text": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "int4 VBbg0Nvry6I(int4 param_1)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  int4 iVar1;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  int4 review_counter;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  int4 *piVar2;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  "
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "      */"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  review_counter = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  if (-1 < review_counter) {"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "    return review_counter * 3;"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  iVar1 = fn_600(param_1);"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  if (-1 < iVar1) {"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "    return iVar1 * 3;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  }"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  piVar2 = __error();"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  iVar1 = *piVar2 + -0x7ffe0000;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  if (*piVar2 == 0) {"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "    iVar1 = 0;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  }"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "  return iVar1;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
+                    ],
+                    "c_rows": [
+                      {
+                        "here": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                        "there": "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                        "differs": false
+                      },
+                      {
+                        "here": "int4 VBbg0Nvry6I(int4 param_1)",
+                        "there": "int4 VBbg0Nvry6I(int4 param_1)",
+                        "differs": false
+                      },
+                      {
+                        "here": "",
+                        "there": "",
+                        "differs": false
+                      },
+                      {
+                        "here": "{",
+                        "there": "{",
+                        "differs": false
+                      },
+                      {
+                        "here": "  int4 iVar1;",
+                        "there": "  int4 iVar1;",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  int4 review_counter;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  int4 *piVar2;",
+                        "there": "  int4 *piVar2;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  ",
+                        "there": "  ",
+                        "differs": false
+                      },
+                      {
+                        "here": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                        "there": "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                        "differs": false
+                      },
+                      {
+                        "here": "      */",
+                        "there": "      */",
+                        "differs": false
+                      },
+                      {
+                        "here": null,
+                        "there": "  review_counter = fn_600(param_1);",
+                        "differs": true
+                      },
+                      {
+                        "here": null,
+                        "there": "  if (-1 < review_counter) {",
+                        "differs": true
+                      },
+                      {
+                        "here": null,
+                        "there": "    return review_counter * 3;",
+                        "differs": true
+                      },
+                      {
+                        "here": "  iVar1 = fn_600(param_1);",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "  if (-1 < iVar1) {",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "    return iVar1 * 3;",
+                        "there": null,
+                        "differs": true
+                      },
+                      {
+                        "here": "  }",
+                        "there": "  }",
+                        "differs": false
+                      },
+                      {
+                        "here": "  piVar2 = __error();",
+                        "there": "  piVar2 = __error();",
+                        "differs": false
+                      },
+                      {
+                        "here": "  iVar1 = *piVar2 + -0x7ffe0000;",
+                        "there": "  iVar1 = *piVar2 + -0x7ffe0000;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  if (*piVar2 == 0) {",
+                        "there": "  if (*piVar2 == 0) {",
+                        "differs": false
+                      },
+                      {
+                        "here": "    iVar1 = 0;",
+                        "there": "    iVar1 = 0;",
+                        "differs": false
+                      },
+                      {
+                        "here": "  }",
+                        "there": "  }",
+                        "differs": false
+                      },
+                      {
+                        "here": "  return iVar1;",
+                        "there": "  return iVar1;",
+                        "differs": false
+                      },
+                      {
+                        "here": "}",
+                        "there": "}",
+                        "differs": false
+                      }
+                    ],
+                    "notes": [
+                      "libSceTiny's headers are the same on both sides",
+                      "no manual page is generated for it on either side"
+                    ]
+                  }
+                }
+              ],
+              [
+                1,
+                {
+                  "Ok": {
+                    "change": 1,
                     "header": [],
                     "manual": [],
                     "c": [
@@ -2846,9 +3173,10 @@
                   }
                 },
                 "name": "VBbg0Nvry6I",
-                "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
                 "changes": [
-                  0
+                  0,
+                  1
                 ],
                 "mark": {
                   "mark": "unread"
@@ -3112,7 +3440,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
                   "mark": {
                     "mark": "ok"
                   }
@@ -3133,7 +3461,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
                   "mark": {
                     "mark": "returned",
                     "comment": "Please clarify this choice."
@@ -3155,7 +3483,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
                   "mark": {
                     "mark": "returned",
                     "comment": " "
@@ -3182,7 +3510,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "7d6a6a0a66efdd4510c396cfb622111eb50f71ea",
+                  "head": "68f3d7d4318bad8097c168f9598d8354316c08ab",
                   "mark": {
                     "mark": "unread"
                   }

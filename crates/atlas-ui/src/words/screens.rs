@@ -1033,6 +1033,42 @@ pub fn review_source_words(source: &str) -> String {
     format!("{target}: {}", review_source_body(body))
 }
 
+/// Match the entry reader's scoped `for` descriptions to one flattened choice path.
+pub fn review_choice_sources(field: &str, sources: &[String]) -> Vec<String> {
+    sources
+        .iter()
+        .filter(|source| {
+            // Entry flattening prefixes nested sources with their path, then describes the
+            // source's `for` targets joined by " and ". Keep that scope when matching a choice.
+            let Some((first, rest)) = source.split_once(": ") else {
+                return false;
+            };
+            let (scope, targets) = if first.contains('.') {
+                let Some((targets, _)) = rest.split_once(": ") else {
+                    return false;
+                };
+                (Some(first), targets)
+            } else {
+                (None, first)
+            };
+            targets
+                .split(" of ")
+                .next()
+                .unwrap_or(targets)
+                .split(" and ")
+                .any(|target| {
+                    let target = scope
+                        .map_or_else(|| target.to_string(), |scope| format!("{scope}.{target}"));
+                    field == target
+                        || field
+                            .strip_prefix(&target)
+                            .is_some_and(|tail| tail.starts_with('.'))
+                })
+        })
+        .map(|source| review_source_words(source))
+        .collect()
+}
+
 /// The source-only field keeps before/after provenance without exposing storage keys.
 pub fn review_choice(field: &atlas_api::FieldChange) -> String {
     if field.field != "sources" {
@@ -1177,6 +1213,36 @@ pub fn header_place(e: &atlas_api::HeaderEvidence) -> String {
 #[cfg(test)]
 mod review_source_tests {
     use super::*;
+
+    #[test]
+    fn each_review_choice_shows_only_sources_whose_for_covers_its_path() {
+        let sources = vec![
+            "returns: measurement synthetic return fact".into(),
+            "params.0: name and type: reading synthetic.sprx 0x10".into(),
+            "params.1: type: reading synthetic.sprx 0x20".into(),
+            "doc and function: model-reading synthetic/model synthetic.sprx 0x30 ret".into(),
+        ];
+        assert_eq!(
+            review_choice_sources("returns", &sources),
+            vec![review_source_words(&sources[0])]
+        );
+        for field in ["params.0.name", "params.0.type"] {
+            assert_eq!(
+                review_choice_sources(field, &sources),
+                vec![review_source_words(&sources[1])]
+            );
+        }
+        assert_eq!(
+            review_choice_sources("function", &sources),
+            vec![review_source_words(&sources[3])]
+        );
+        // Controls: a sibling argument, a name with no source and a removed source cannot borrow one.
+        for field in ["params.1.name", "params.10.type", "name"] {
+            assert!(review_choice_sources(field, &sources).is_empty());
+        }
+        assert!(review_choice_sources("returns", &sources[1..]).is_empty());
+        assert!(review_choice_sources("returns", &[]).is_empty());
+    }
 
     #[test]
     fn review_sources_hide_storage_keys_and_keep_the_model_and_instruction() {

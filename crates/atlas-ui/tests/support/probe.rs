@@ -11,6 +11,8 @@ use atlas_ui::AtlasUi;
 use egui_kittest::Harness;
 
 pub struct Probe {
+    /// External pull request state can change without a local edit.
+    pub pulls: Option<Arc<Mutex<Vec<atlas_api::PullRequestReview>>>>,
     pub inner: Fake,
     /// Every query that reached the fake.
     pub asked: Arc<AtomicUsize>,
@@ -27,6 +29,7 @@ impl Probe {
     pub fn new(inner: Fake, delay: Duration) -> (Probe, Arc<AtomicUsize>) {
         let asked = Arc::new(AtomicUsize::new(0));
         let p = Probe {
+            pulls: None,
             inner,
             asked: asked.clone(),
             delay,
@@ -89,6 +92,15 @@ macro_rules! via {
 }
 
 impl Atlas for Probe {
+    fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
+        let pulls = self.pulls.as_ref().map(|p| p.lock().unwrap().clone());
+        self.ask("pull_requests");
+        match pulls {
+            Some(pulls) if at == self.inner.revision() => Ok(pulls),
+            _ => self.inner.pull_requests(at),
+        }
+    }
+
     fn revision(&self) -> Revision {
         self.inner.revision()
     }

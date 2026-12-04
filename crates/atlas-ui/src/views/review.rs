@@ -37,6 +37,8 @@ pub enum Tab {
 
 #[derive(Default)]
 pub struct ReviewView {
+    visible: bool,
+    refresh_requested: bool,
     /// The change open, by its number in the review.
     pub open: Option<usize>,
     pub function: Option<atlas_api::ReviewFunctionId>,
@@ -171,12 +173,15 @@ fn fold(
     let open = expanded.contains(&key);
     let shown = words::review_fold(label, open);
     if ui
-        .add(
-            Button::new(&shown, ButtonKind::Secondary)
-                .named(label)
-                .small(),
-        )
-        .clicked()
+        .push_id(("review-fold", &key, label), |ui| {
+            ui.add(
+                Button::new(&shown, ButtonKind::Secondary)
+                    .named(label)
+                    .small(),
+            )
+            .clicked()
+        })
+        .inner
     {
         if open {
             expanded.remove(&key);
@@ -188,6 +193,13 @@ fn fold(
 }
 
 impl ReviewView {
+    /// Opening Review and its Refresh action both revalidate external state through the cache.
+    pub(crate) fn revalidate(&mut self, visible: bool) -> bool {
+        let opened = visible && !self.visible;
+        self.visible = visible;
+        opened | std::mem::take(&mut self.refresh_requested)
+    }
+
     /// The screen, in the queue, the material and the result columns.
     pub fn ui(
         &mut self,
@@ -449,6 +461,13 @@ impl ReviewView {
         status: &mut Option<String>,
     ) {
         small(ui, words::OPEN_PULL_REQUESTS, Ink::Soft);
+        if ui
+            .add(Button::new(words::REFRESH_PULL_REQUESTS, ButtonKind::Secondary).small())
+            .clicked()
+        {
+            self.refresh_requested = true;
+            ui.ctx().request_repaint();
+        }
         let pulls = match atlas.pull_requests(atlas.revision()) {
             Ok(pulls) => pulls,
             Err(e) => {
@@ -507,7 +526,12 @@ impl ReviewView {
                 items,
                 more: None,
             }];
-            if let Some((_, index)) = ItemList::new(&sections).show(ui) {
+            if let Some((_, index)) = ui
+                .push_id(("pull-request-functions", &pull.pull_request.pr), |ui| {
+                    ItemList::new(&sections).show(ui)
+                })
+                .inner
+            {
                 selected = pull.functions.get(index);
             }
             if let Some(function) = selected {
@@ -658,14 +682,13 @@ impl ReviewView {
             .filter_map(|id| review.changes.iter().find(|c| c.id == *id))
             .collect();
         for entry in entries.iter().filter(|c| c.file.starts_with("names/")) {
-            let sources: Vec<_> = entry
-                .sources
-                .iter()
-                .map(|source| words::review_source_words(source))
-                .collect();
             for field in &entry.fields {
+                let sources = words::review_choice_sources(&field.field, &entry.sources);
                 let title = words::review_choice(field);
                 let mut card = InfoCard::new(CardLook::Plain).title(&title, false);
+                if field.field != "sources" && sources.is_empty() {
+                    card = card.part(CardPart::Text(words::REVIEW_NO_CHOICE_SOURCE, Ink::Muted));
+                }
                 for source in &sources {
                     card = card.part(CardPart::Text(source, Ink::Muted));
                 }
@@ -713,6 +736,14 @@ impl ReviewView {
                 .iter()
                 .filter(|c| c.file.starts_with("annotations/"))
             {
+                if entry.kind == atlas_api::ChangeKind::ReadingOpen {
+                    InfoCard::new(CardLook::Plain)
+                        .title(&words::plain(&entry.subject), false)
+                        .show(ui);
+                    for field in &entry.fields {
+                        small(ui, &words::review_choice(field), Ink::Soft);
+                    }
+                }
                 for source in &entry.sources {
                     small(ui, &words::review_source_words(source), Ink::Muted);
                 }
@@ -735,12 +766,23 @@ impl ReviewView {
         review: &Review,
         function: &atlas_api::ReviewFunction,
     ) {
+        let t = Tokens::of(ui.ctx());
+        let label_width = ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(
+                    words::REVIEW_COMMENT.into(),
+                    t.font(t.text.body),
+                    t.colour.muted,
+                )
+                .size()
+                .x
+        });
         let out = Field::new(
             Id::new(("review-comment", &review.pr, &function.id, &function.head)),
             words::REVIEW_COMMENT,
             &self.comment,
         )
-        .label_width(0.0)
+        .label_width(label_width)
         .show(ui);
         let mut returning = false;
         match out.action {

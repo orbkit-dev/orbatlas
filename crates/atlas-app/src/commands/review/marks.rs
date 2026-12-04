@@ -119,8 +119,20 @@ pub fn returned(project: &crate::api::App) -> Result<Vec<Returned>, String> {
     let store_path = path(&ask.cache, &ask.place.root);
     let store = read(&store_path)?;
     let mut out = Vec::new();
-    for (pr, _) in &store.current {
-        let sides = super::git::fetch(&ask.place.root, pr, &ask.cache, &mut |_| {})?;
+    for (pr, remembered) in &store.current {
+        let mut candidates = remembered.clone();
+        apply(&store, pr, &mut candidates);
+        if !candidates
+            .iter()
+            .any(|f| matches!(f.mark, ReviewMark::Returned { .. }))
+        {
+            continue;
+        }
+        let sides = match super::git::fetch(&ask.place.root, pr, &ask.cache, &mut |_| {}) {
+            Ok(sides) => sides,
+            Err(_) if super::git::retired(&ask.place.root, pr)? => continue,
+            Err(why) => return Err(why),
+        };
         let changes = super::entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
         let mut functions =
             super::functions(&ask.place.root, &ask.cache, &sides, &changes.changes)?;

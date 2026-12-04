@@ -10,7 +10,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atlas_api::{FunctionId, Subject, TokenAt};
+use atlas_api::{Atlas, FunctionId, Subject, TokenAt};
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
@@ -59,7 +59,21 @@ fn reviews() -> Fake {
     r.recorded_from = v.recorded_from;
     r.project = v.project;
     r.jobs = v.jobs;
+    r.pull_requests = v.pull_requests;
     Fake::new(r)
+}
+
+#[test]
+fn review_scenarios_keep_the_recorded_open_pull_request_list() {
+    let fake = reviews();
+    let expected = Fake::review()
+        .pull_requests(Fake::review().revision())
+        .unwrap();
+    assert_eq!(fake.pull_requests(fake.revision()).unwrap(), expected);
+    // Control: omitting the review query from the composite fake is a missing recording.
+    let mut missing = fake.recording().clone();
+    missing.pull_requests = None;
+    assert!(Fake::new(missing).pull_requests(fake.revision()).is_err());
 }
 
 /// A function of tiny's by the name its C or its list shows.

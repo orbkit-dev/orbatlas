@@ -1959,6 +1959,11 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     // A private review identity keeps these decisions apart from the recording's reviews.
     let name = "review-marks-session";
     git(&["branch", name, tiny::PR_NAME]);
+    // An opened review with no return must never be fetched by the returned queue.
+    let retired = "review-marks-retired";
+    git(&["branch", retired, tiny::PR_NAME]);
+    let _ = reviewed(retired);
+    git(&["branch", "-D", retired]);
     let (_, mut app) = reviewed(name);
     let functions = app.review_functions(app.revision()).unwrap();
     assert_eq!(functions.len(), 1);
@@ -2012,6 +2017,53 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     request.mark = ReviewMark::Unread;
     app.mark_review(request).unwrap();
     assert!(atlas_app::review::returned(&app).unwrap().is_empty());
+
+    // A deleted reference with an outstanding return cannot block a different live return.
+    let other = "review-marks-live";
+    git(&["branch", other, tiny::PR_NAME]);
+    let (_, mut live) = reviewed(other);
+    let f = live.review_functions(live.revision()).unwrap()[0].clone();
+    live.mark_review(MarkReview {
+        against: live.revision(),
+        pr: other.into(),
+        function: f.id.clone(),
+        head: f.head.clone(),
+        mark: ReviewMark::Returned {
+            comment: "Review this live function".into(),
+        },
+    })
+    .unwrap();
+    let (_, mut old) = reviewed(name);
+    old.mark_review(MarkReview {
+        against: old.revision(),
+        pr: name.into(),
+        function: f.id.clone(),
+        head: f.head,
+        mark: ReviewMark::Returned {
+            comment: "This reference will retire".into(),
+        },
+    })
+    .unwrap();
+    git(&["branch", "-D", name]);
+    assert_eq!(
+        atlas_app::review::returned(&live).unwrap(),
+        vec![(
+            other.into(),
+            f.id.clone(),
+            "Review this live function".into()
+        )]
+    );
+    // Control: removing the remaining current return removes it from the queue.
+    let f = live.review_functions(live.revision()).unwrap()[0].clone();
+    live.mark_review(MarkReview {
+        against: live.revision(),
+        pr: other.into(),
+        function: f.id,
+        head: f.head,
+        mark: ReviewMark::Ok,
+    })
+    .unwrap();
+    assert!(atlas_app::review::returned(&live).unwrap().is_empty());
 }
 
 #[derive(Clone)]

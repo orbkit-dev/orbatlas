@@ -1559,6 +1559,11 @@ impl AtlasUi {
     }
 
     pub fn ui(&mut self, ui: &mut Ui) {
+        if self.review.revalidate(self.workspace == Workspace::Review) {
+            if let Some(views) = &self.views {
+                views.refresh_pull_requests();
+            }
+        }
         if !self.installed {
             theme::install(ui.ctx(), &self.theme);
             self.installed = true;

@@ -552,3 +552,185 @@ fn merge_is_offered_after_ok_and_requires_confirmation_before_acceptance() {
     );
     assert!(!has(&h, words::MERGE_REVIEW));
 }
+
+#[test]
+fn refresh_and_reopening_review_reask_the_external_list_without_a_local_edit() {
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+    let published = Fake::review()
+        .recording()
+        .pull_requests
+        .clone()
+        .unwrap()
+        .unwrap();
+    let external = Arc::new(Mutex::new(Vec::new()));
+    let (mut probe, _) = support::probe::Probe::new(Fake::review(), Duration::ZERO);
+    probe.pulls = Some(external.clone());
+    let mut app = AtlasUi::new(Box::new(probe));
+    app.show_tab(Tab::Review);
+    let mut h = harness_sized(app, (1440.0, 1800.0));
+    assert!(has(&h, words::NO_OPEN_PULL_REQUESTS));
+    let revision = h.state().atlas.revision();
+    *external.lock().unwrap() = published.clone();
+    h.run_steps(3);
+    // Control: another frame alone does not revalidate the revision's cached answer.
+    assert!(has(&h, words::NO_OPEN_PULL_REQUESTS));
+    button(&mut h, words::REFRESH_PULL_REQUESTS);
+    assert!(!has(&h, words::NO_OPEN_PULL_REQUESTS));
+    for pull in &published {
+        assert!(has(
+            &h,
+            &words::pull_request_title(&pull.pull_request.pr, &pull.pull_request.title)
+        ));
+    }
+    external.lock().unwrap().clear();
+    h.state_mut().show_tab(Tab::Project);
+    h.run_steps(2);
+    h.state_mut().show_tab(Tab::Review);
+    h.run_steps(3);
+    assert!(has(&h, words::NO_OPEN_PULL_REQUESTS));
+    assert_eq!(h.state().atlas.revision(), revision);
+}
+
+#[test]
+fn reading_open_items_show_added_changed_and_removed_reasons_inside_the_annotations_fold() {
+    use atlas_api::{ChangeKind, ChangeState, Job};
+    for (before, after) in [
+        (None, Some("A caller is needed to explain this item.")),
+        (Some("The first reason"), Some("The corrected reason")),
+        (Some("The removed reason"), None),
+    ] {
+        let mut recording = Fake::review().recording().clone();
+        let record = recording
+            .jobs
+            .iter_mut()
+            .find_map(|(job, answer)| {
+                matches!(job, Job::Review { pr } if pr == "pr/annotations")
+                    .then(|| answer.as_mut().unwrap().review.as_mut().unwrap())
+            })
+            .unwrap();
+        let entry = record
+            .review
+            .changes
+            .iter_mut()
+            .find(|c| c.kind == ChangeKind::ReadingOpen)
+            .unwrap();
+        let subject = words::plain(&entry.subject);
+        entry.state = if before.is_none() {
+            ChangeState::Added
+        } else if after.is_none() {
+            ChangeState::Removed
+        } else {
+            ChangeState::Changed
+        };
+        let field = entry
+            .fields
+            .iter_mut()
+            .find(|f| f.field == "reason")
+            .unwrap();
+        field.before = before.map(str::to_string);
+        field.after = after.map(str::to_string);
+        let reason = words::review_choice(field);
+        let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+        app.show_tab(Tab::Review);
+        let mut h = harness_sized(app, (1440.0, 1800.0));
+        review(&mut h, "pr/annotations");
+        assert!(
+            !has(&h, &reason),
+            "collapsed reasons must stay inside their function fold"
+        );
+        let function = h
+            .state()
+            .atlas
+            .review_functions(h.state().atlas.revision())
+            .unwrap()[0]
+            .clone();
+        let fold = words::reading_changes(&function.name);
+        button(&mut h, &fold);
+        assert!(has(&h, &subject));
+        assert!(has(&h, &reason));
+        assert!(has(&h, atlas_ui::blocks::code_compare::LABEL));
+        // Control: collapsing again removes the reason alongside C.
+        button(&mut h, &fold);
+        assert!(!has(&h, &reason));
+    }
+}
+
+#[test]
+fn choice_sources_do_not_borrow_another_fields_provenance_and_the_comment_label_fits() {
+    let mut h = over();
+    review(&mut h, "pr/contradiction");
+    assert!(has(&h, words::REVIEW_NO_CHOICE_SOURCE));
+    let source =
+        words::review_source_words("returns: measurement the synthetic module's own source");
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Label, &source).count(),
+        1
+    );
+    let input = h
+        .get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+        .rect();
+    fn labels(
+        shape: &egui::epaint::Shape,
+        clip: egui::Rect,
+        out: &mut Vec<(egui::Rect, egui::Rect)>,
+    ) {
+        match shape {
+            egui::epaint::Shape::Text(t) if t.galley.text() == words::REVIEW_COMMENT => {
+                out.push((t.galley.rect.translate(t.pos.to_vec2()), clip))
+            }
+            egui::epaint::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    labels(shape, clip, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut painted = vec![];
+    for shape in &h.output().shapes {
+        labels(&shape.shape, shape.clip_rect, &mut painted);
+    }
+    assert_eq!(painted.len(), 1);
+    let (label, clip) = painted[0];
+    let fits = |label: egui::Rect| clip.contains_rect(label) && label.right() < input.left();
+    assert!(
+        fits(label),
+        "comment label {label:?} overlaps or is clipped by {clip:?}, input {input:?}"
+    );
+    // Control: the former zero-width label column lets the label overlap the input.
+    assert!(!fits(
+        label.translate(egui::vec2(input.left() - label.left(), 0.0))
+    ));
+    review(&mut h, "pr/name");
+    assert!(!has(&h, words::REVIEW_NO_CHOICE_SOURCE));
+}
+
+#[test]
+fn the_same_function_in_two_pull_requests_has_distinct_widget_ids() {
+    let mut recording = Fake::review().recording().clone();
+    let pulls = recording.pull_requests.as_mut().unwrap().as_mut().unwrap();
+    let first = pulls[0].clone();
+    let mut other = first.clone();
+    other.pull_request.pr = "synthetic-second-review".into();
+    other.pull_request.title = "Same function, another request".into();
+    *pulls = vec![first.clone(), other];
+    let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+    app.show_tab(Tab::Review);
+    let mut h = harness_sized(app, (1440.0, 1800.0));
+    h.run_steps(3);
+    assert_eq!(
+        h.query_all_by_label(&words::review_function_row(&first.functions[0]))
+            .count(),
+        2
+    );
+    assert!(support::clash::id_clashes(&h).is_empty());
+    // Control: the detector reports an intentionally duplicated id.
+    let mut control = egui_kittest::Harness::new_ui(|ui| {
+        let id = egui::Id::new("synthetic-duplicate");
+        ui.add(egui::TextEdit::singleline(&mut String::new()).id(id));
+        ui.add(egui::TextEdit::singleline(&mut String::new()).id(id));
+    });
+    control.run_steps(2);
+    assert!(!support::clash::id_clashes(&control).is_empty());
+}

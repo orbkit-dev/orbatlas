@@ -1491,6 +1491,8 @@ pub fn review_mark(mark: &atlas_api::ReviewMark) -> &'static str {
 }
 
 pub const OPEN_PULL_REQUESTS: &str = "Open pull requests";
+pub const REFRESH_PULL_REQUESTS: &str = "Refresh pull requests";
+pub const REVIEW_NO_CHOICE_SOURCE: &str = "No source for this choice.";
 pub const NO_OPEN_PULL_REQUESTS: &str = "There are no open pull requests.";
 pub fn pull_request_title(pr: &str, title: &str) -> String {
     format!("Pull request {pr} · {title}")
