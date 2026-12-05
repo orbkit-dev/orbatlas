@@ -791,3 +791,309 @@ fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
     );
     submit(&mut app, &function, edits).unwrap();
 }
+
+fn global_address(app: &App, function: &FunctionId) -> u64 {
+    app.function_c(app.revision(), function)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| match t.subject {
+            Some(Subject::Global { address }) => Some(address),
+            _ => None,
+        })
+        .expect("synthetic function references a global")
+}
+
+#[test]
+fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_passes() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let a = f("sceTinyLoneA");
+    let b = f("sceTinyLoneB");
+    let ga = global_address(&app, &a);
+    let gb = global_address(&app, &b);
+    assert_ne!(ga, gb);
+    let source_a = source(&app, &a);
+    let source_b = source(&app, &b);
+    run(
+        &mut app,
+        Edit::Global {
+            function: a.clone(),
+            at: ga,
+            size: 4,
+            name: "SyntheticShared".into(),
+            source: source_a,
+        },
+    );
+    run(
+        &mut app,
+        Edit::GlobalInstance {
+            function: b.clone(),
+            at: gb,
+            structure: "SyntheticShared".into(),
+            name: "gB".into(),
+            count: 1,
+            source: source_b,
+        },
+    );
+    let scalar = |app: &App, function: &FunctionId, at, name: &str| Edit::GlobalVariable {
+        function: function.clone(),
+        at,
+        size: 4,
+        name: name.into(),
+        ty: Some("int32_t".into()),
+        source: source(app, function),
+        structure: None,
+    };
+    let mut edits = reasons(&app, &a, true);
+    edits.extend([
+        Edit::Restructure {
+            function: a.clone(),
+            structure: "SyntheticShared".into(),
+            change: StructureChange::Delete { instances: true },
+        },
+        scalar(&app, &a, ga, "gA"),
+    ]);
+    let before = app.image_structures(app.revision(), &a).unwrap();
+    let revision = app.revision();
+    let found = issues(submit(&mut app, &a, edits.clone()));
+    assert!(
+        found
+            .iter()
+            .any(|i| matches!(i.item, SubmitItem::Choice { .. })
+                && i.label.contains("gB")
+                && i.label.contains(&format!("{gb:#x}"))
+                && i.why.contains("removed")
+                && i.why.contains("not referenced")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.image_structures(revision, &a).unwrap(), before);
+    // Control: B's global stays, but no longer instantiates the deleted type.
+    let repair = scalar(&app, &b, gb, "gB");
+    run(&mut app, repair);
+    let before = app.image_structures(app.revision(), &a).unwrap();
+    let revision = app.revision();
+    let history = app.history(revision).unwrap().undo.len();
+    submit(&mut app, &a, edits).unwrap();
+    assert_eq!(app.revision(), Revision(revision.0 + 1));
+    assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
+    let after = app.image_structures(app.revision(), &a).unwrap();
+    assert!(!after.structures.iter().any(|s| s.name == "SyntheticShared"));
+    assert!(after.globals.iter().any(|g| g.at == gb && g.name == "gB"));
+    run(&mut app, Edit::Undo);
+    assert_eq!(app.image_structures(app.revision(), &a).unwrap(), before);
+    run(&mut app, Edit::Redo);
+    assert_eq!(app.image_structures(app.revision(), &a).unwrap(), after);
+}
+
+#[test]
+fn removing_an_unreferenced_entry_names_it_and_referenced_removal_is_the_control() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let owner = f("sceTinyLoneB");
+    let function = f("sceTinyLoneA");
+    let at = global_address(&app, &owner);
+    let mut removal = Edit::GlobalVariable {
+        function: owner.clone(),
+        at,
+        size: 4,
+        name: "gB".into(),
+        ty: Some("int32_t".into()),
+        source: source(&app, &owner),
+        structure: None,
+    };
+    run(&mut app, removal.clone());
+    let before = app.image_structures(app.revision(), &owner).unwrap();
+    if let Edit::GlobalVariable {
+        function: context,
+        name,
+        source: evidence,
+        ..
+    } = &mut removal
+    {
+        *context = function.clone();
+        name.clear();
+        *evidence = source(&app, &function);
+    }
+    let mut edits = reasons(&app, &function, true);
+    edits.push(removal.clone());
+    let revision = app.revision();
+    let found = issues(submit(&mut app, &function, edits));
+    assert!(
+        found
+            .iter()
+            .any(|i| matches!(i.item, SubmitItem::Choice { .. })
+                && i.label.contains("gB")
+                && i.why.contains("removed")
+                && i.why.contains("not referenced")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.image_structures(revision, &owner).unwrap(), before);
+    // Control: removing the same entry in its referencing function passes with its open reason.
+    if let Edit::GlobalVariable {
+        function,
+        source: evidence,
+        ..
+    } = &mut removal
+    {
+        *function = owner.clone();
+        *evidence = source(&app, &owner);
+    }
+    let mut edits = reasons(&app, &owner, true);
+    edits.push(removal);
+    edits.push(Edit::ReadingOpen {
+        function: owner.clone(),
+        item: format!("global:{at:#x}"),
+        reason: Some("Needs a caller that shows the meaning".into()),
+        source: source(&app, &owner),
+    });
+    submit(&mut app, &owner, edits).unwrap();
+    assert!(!app
+        .image_structures(app.revision(), &owner)
+        .unwrap()
+        .globals
+        .iter()
+        .any(|g| g.at == at));
+}
+
+/// Save only this test's synthetic project, returning the complete names/annotations documents.
+fn saved_choices(app: &mut App, root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let paths = [
+        format!("names/{}.yaml", tiny::TINY),
+        format!("annotations/ps4/11.00/{}.yaml", tiny::TINY),
+    ];
+    let repo = root.join(tiny::REPO);
+    run(app, Edit::Save { confirmed: vec![] });
+    // These sessions deliberately share synthetic files. Confirm the already reported disk
+    // changes when saving the next session's independently computed result for comparison.
+    if !app.unsaved(app.revision()).unwrap().files.is_empty() {
+        run(
+            app,
+            Edit::Save {
+                confirmed: paths.to_vec(),
+            },
+        );
+    }
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    paths
+        .into_iter()
+        .map(|path| {
+            let bytes = std::fs::read(repo.join(&path)).unwrap();
+            (path, bytes)
+        })
+        .collect()
+}
+
+#[test]
+fn sequential_local_types_accept_exact_trial_state_and_second_resolution_control_differs() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let good = complete_internal(&app);
+    let Edit::Local(mut local) = good
+        .iter()
+        .find(|e| matches!(e, Edit::Local(_)))
+        .unwrap()
+        .clone()
+    else {
+        unreachable!()
+    };
+    local.ty = "int32_t".into();
+    run(&mut app, Edit::Local(local.clone()));
+    // Pin the original chosen type on disk so three independent sessions start identically.
+    let _ = saved_choices(&mut app, &dir);
+    let mut trial = tiny::open(&dir, &support::settings()).unwrap();
+    let mut second_resolution = tiny::open(&dir, &support::settings()).unwrap();
+    let before = app.customize_form(app.revision(), &local.local).unwrap();
+    let mut edits = good;
+    local.ty = "uint32_t".into();
+    edits.push(Edit::Local(local.clone()));
+    local.ty = "int32_t".into();
+    edits.push(Edit::Local(local.clone()));
+    // The trial's ordinary edit path resolves each edit against the preceding result.
+    for edit in &edits {
+        run(&mut trial, edit.clone());
+    }
+    let revision = app.revision();
+    let history = app.history(revision).unwrap().undo.len();
+    submit(&mut app, &function, edits.clone()).unwrap();
+    assert_eq!(app.revision(), Revision(revision.0 + 1));
+    assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
+    assert_eq!(
+        app.customize_form(app.revision(), &local.local).unwrap().ty,
+        "int32_t"
+    );
+    // One undo restores every accepted choice, even with pre-existing local annotations.
+    run(&mut app, Edit::Undo);
+    assert_eq!(
+        app.customize_form(app.revision(), &local.local).unwrap(),
+        before
+    );
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    run(&mut app, Edit::Redo);
+    let expected = saved_choices(&mut trial, &dir);
+    assert_eq!(
+        saved_choices(&mut app, &dir),
+        expected,
+        "all applied documents equal the sequential trial"
+    );
+    // Planted old acceptance path: resolving the whole batch against the original state
+    // elides the restoring int32_t assignment. This must differ from the validated trial.
+    run(&mut second_resolution, Edit::Batch { edits });
+    assert_eq!(
+        second_resolution
+            .customize_form(second_resolution.revision(), &local.local)
+            .unwrap()
+            .ty,
+        "uint32_t"
+    );
+    assert_ne!(saved_choices(&mut second_resolution, &dir), expected);
+}
+
+#[test]
+fn unchanged_unreferenced_type_is_no_difference_with_changed_type_control() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let mut ty = Edit::ImageStructure {
+        function: function.clone(),
+        name: "SyntheticUnreferenced".into(),
+        size: 8,
+        source: source(&app, &function),
+    };
+    // A person's existing unrelated type is not owned by the submitted function.
+    run(&mut app, ty.clone());
+    let before = app.image_structures(app.revision(), &function).unwrap();
+    let good = complete_internal(&app);
+    let mut edits = good.clone();
+    edits.push(ty.clone());
+    // Reasserting the exact entry changes nothing there; target descriptions cannot refuse it.
+    submit(&mut app, &function, edits).unwrap();
+    run(&mut app, Edit::Undo);
+    assert_eq!(
+        app.image_structures(app.revision(), &function).unwrap(),
+        before
+    );
+    // Control: the same request with a changed size now has an out-of-scope difference.
+    if let Edit::ImageStructure { size, .. } = &mut ty {
+        *size = 16;
+    }
+    let mut edits = good;
+    edits.push(ty);
+    let revision = app.revision();
+    let found = issues(submit(&mut app, &function, edits));
+    assert!(
+        found
+            .iter()
+            .any(|i| matches!(i.item, SubmitItem::Choice { .. })
+                && i.label.contains("SyntheticUnreferenced")
+                && i.why.contains("changed")
+                && i.why.contains("not referenced")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.image_structures(revision, &function).unwrap(), before);
+}

@@ -1,0 +1,338 @@
+//! Validate the result, including entries removed or rewritten by a cascade.
+use super::*;
+
+impl App {
+    pub(super) fn submit_difference(
+        &self,
+        function: &FunctionId,
+        [before, after]: [&Edits; 2],
+        targets: [&target::Targets; 2],
+        issues: &mut Vec<SubmitIssue>,
+    ) -> Result<(), Refusal> {
+        let empty = Map::new();
+        let mut documents = vec![(
+            "names".to_string(),
+            false,
+            &before.names,
+            &after.names,
+            true,
+        )];
+        let paths: BTreeSet<_> = before
+            .annotations
+            .iter()
+            .chain(&after.annotations)
+            .map(|f| f.path.as_path())
+            .collect();
+        let shown = self.on(&function.library, |wb| {
+            Ok(wb.session.shown_file().map(|f| f.path.clone()))
+        })?;
+        for path in paths {
+            let old = before.annotations.iter().find(|f| f.path.as_path() == path);
+            let new = after.annotations.iter().find(|f| f.path.as_path() == path);
+            documents.push((
+                path.display().to_string(),
+                true,
+                old.map_or(&empty, |f| &f.doc),
+                new.map_or(&empty, |f| &f.doc),
+                shown.as_ref().is_some_and(|p| p.as_path() == path),
+            ));
+        }
+        let platforms: BTreeSet<_> = before
+            .across
+            .iter()
+            .chain(&after.across)
+            .map(|(p, _, _)| p)
+            .collect();
+        for platform in platforms {
+            documents.push((
+                format!("names/{platform}"),
+                false,
+                before
+                    .across
+                    .iter()
+                    .find(|(p, _, _)| p == platform)
+                    .map_or(&empty, |(_, n, _)| n),
+                after
+                    .across
+                    .iter()
+                    .find(|(p, _, _)| p == platform)
+                    .map_or(&empty, |(_, n, _)| n),
+                false,
+            ));
+        }
+        self.on_shown(&function.library, &function.function, |wb, shown| {
+            for (file, annotations, old, new, same_image) in documents {
+                for change in difference(annotations, old, new) {
+                    let entry = change
+                        .after
+                        .or(change.before)
+                        .expect("a difference has an entry");
+                    let key = format!("{file}:{}:{}", change.section, change.identity);
+                    let label = entry_label(annotations, &change.section, entry);
+                    let mut why = Vec::new();
+                    if !same_image
+                        || !change.before.into_iter().chain(change.after).all(|entry| {
+                            targets
+                                .iter()
+                                .any(|t| t.contains(function, annotations, &change.section, entry))
+                        })
+                    {
+                        why.push(format!(
+                            "{} entry is not referenced by function {}",
+                            change.action(),
+                            function.function
+                        ));
+                    }
+                    if change.before.and_then(|e| e.get("ready"))
+                        != change.after.and_then(|e| e.get("ready"))
+                    {
+                        why.push("a model never sets ready or changes ready".to_string());
+                    }
+                    for why in why {
+                        issues.push(SubmitIssue {
+                            item: SubmitItem::Choice { key: key.clone() },
+                            label: label.clone(),
+                            why,
+                            source: None,
+                        });
+                    }
+                    if let Some(entry) = change.after {
+                        let doc = Map::from_iter([(
+                            change.section.clone(),
+                            Value::Array(vec![entry.clone()]),
+                        )]);
+                        let faults = if annotations {
+                            atlas_choices::annotations::check(&doc, None).faults
+                        } else {
+                            atlas_choices::names::document_faults(
+                                &doc,
+                                wb.session.shown_measured().map_err(unread)?,
+                            )
+                        };
+                        for fault in faults.into_iter().filter(|f| f.code == "missing-source") {
+                            issues.push(SubmitIssue {
+                                item: SubmitItem::Choice {
+                                    key: format!("{key}:{}", fault.at),
+                                },
+                                label: label.clone(),
+                                why: atlas_api::words::plain(&fault.message),
+                                source: None,
+                            });
+                        }
+                        let subject = if annotations && change.section == "functions" {
+                            entry["address"]
+                                .as_str()
+                                .and_then(atlas_format::conventions::address)
+                                .map(|at| Shown::Unexported { start: at, end: at })
+                        } else {
+                            None
+                        };
+                        held_sources(
+                            wb,
+                            subject.as_ref().unwrap_or(shown),
+                            if annotations
+                                && (matches!(change.section.as_str(), "globals" | "structures")
+                                    || (change.section == "reading_open"
+                                        && entry["item"]
+                                            .as_str()
+                                            .is_some_and(|s| s.starts_with("global:"))))
+                            {
+                                crate::reading::ReadingAbout::Data
+                            } else {
+                                crate::reading::ReadingAbout::Code
+                            },
+                            entry,
+                            &key,
+                            &label,
+                            issues,
+                        );
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+struct Change<'a> {
+    section: String,
+    identity: String,
+    before: Option<&'a Value>,
+    after: Option<&'a Value>,
+}
+
+impl Change<'_> {
+    fn action(&self) -> &'static str {
+        match (self.before, self.after) {
+            (None, _) => "added",
+            (_, None) => "removed",
+            _ => "changed",
+        }
+    }
+}
+
+/// Identity is independent of array position and mutable choices. Unknown sections are still
+/// diffed (and refused by the scope check), so a future request kind cannot silently bypass it.
+fn identity(annotations: bool, section: &str, entry: &Value) -> String {
+    let keys: &[&str] = match (annotations, section) {
+        (true, "functions") | (false, "labels") => &["address"],
+        (true, "globals") => &["at"],
+        (true, "structures") => &["name"],
+        (true, "locals") => &["function", "stack", "register", "at", "from", "to"],
+        (true, "reading_open") => &["function", "item"],
+        (false, "functions") => &["function", "when"],
+        (false, "structures") => &["structure", "when"],
+        (false, "objects") => &["nid", "library"],
+        (false, "constants") => &["set"],
+        (false, "bindings") => &["set", "function", "param", "structure", "field"],
+        _ => return entry.to_string(),
+    };
+    Value::Array(
+        keys.iter()
+            .map(|k| entry.get(k).cloned().unwrap_or(Value::Null))
+            .collect(),
+    )
+    .to_string()
+}
+
+fn difference<'a>(
+    annotations: bool,
+    before: &'a Map<String, Value>,
+    after: &'a Map<String, Value>,
+) -> Vec<Change<'a>> {
+    let mut changes = Vec::new();
+    let sections: BTreeSet<_> = before.keys().chain(after.keys()).collect();
+    for section in sections {
+        let old = before.get(section);
+        let new = after.get(section);
+        if old == new {
+            continue;
+        }
+        if old.or(new).is_some_and(Value::is_array) {
+            let entries = |value: Option<&'a Value>| -> BTreeMap<String, &'a Value> {
+                value
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|e| (identity(annotations, section, e), e))
+                    .collect()
+            };
+            let old = entries(old);
+            let new = entries(new);
+            let keys: BTreeSet<_> = old.keys().chain(new.keys()).collect();
+            for key in keys {
+                let before = old.get(key).copied();
+                let after = new.get(key).copied();
+                if before != after {
+                    changes.push(Change {
+                        section: section.clone(),
+                        identity: key.clone(),
+                        before,
+                        after,
+                    });
+                }
+            }
+        } else {
+            changes.push(Change {
+                section: section.clone(),
+                identity: section.clone(),
+                before: old,
+                after: new,
+            });
+        }
+    }
+    changes
+}
+
+fn entry_label(annotations: bool, section: &str, entry: &Value) -> String {
+    let identity = match (annotations, section) {
+        (true, "globals") => format!("global {}", entry["at"].as_str().unwrap_or("?")),
+        (true, "locals") => entry
+            .as_object()
+            .and_then(|o| atlas_choices::annotations::Storage::of(o).ok())
+            .map(|s| format!("local {}", code::storage(&s).words()))
+            .unwrap_or_else(|| "local".into()),
+        (_, "structures") => format!(
+            "type {}",
+            entry
+                .get("structure")
+                .or_else(|| entry.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+        ),
+        (_, "functions") => format!(
+            "function {}",
+            entry
+                .get("function")
+                .or_else(|| entry.get("address"))
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+        ),
+        _ => section.to_string(),
+    };
+    atlas_api::words::plain(&match entry["name"].as_str() {
+        Some(name) => format!("{name} ({identity})"),
+        None => identity,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn difference_covers_added_changed_removed_entries_with_reordering_control() {
+        for (annotations, section, id) in [(true, "globals", "at"), (false, "objects", "nid")] {
+            let a = json!({(id): "0x10", "name": "first"});
+            let b = json!({(id): "0x20", "name": "second"});
+            let c = json!({(id): "0x30", "name": "third"});
+            let mut changed = a.clone();
+            changed["name"] = json!("renamed");
+            let before = Map::from_iter([(section.into(), json!([a, b]))]);
+            let after = Map::from_iter([(section.into(), json!([c, changed]))]);
+            let changes = difference(annotations, &before, &after);
+            let actions: Vec<_> = changes.iter().map(Change::action).collect();
+            assert_eq!(actions, ["changed", "removed", "added"]);
+            assert_eq!(changes[0].before.unwrap()["name"], "first");
+            assert_eq!(changes[0].after.unwrap()["name"], "renamed");
+            assert_eq!(changes[1].before.unwrap()["name"], "second");
+            assert_eq!(changes[2].after.unwrap()["name"], "third");
+            // Control: a different array position is no choice change.
+            let reordered = Map::from_iter([(section.into(), json!([b, a]))]);
+            assert!(difference(annotations, &before, &reordered).is_empty());
+            // Reversing the trial reverses add/remove; neither side may be omitted.
+            let reversed = difference(annotations, &after, &before);
+            assert_eq!(
+                reversed.iter().map(Change::action).collect::<Vec<_>>(),
+                ["changed", "added", "removed"]
+            );
+        }
+    }
+
+    #[test]
+    fn difference_keeps_variants_and_local_ranges_distinct_with_unchanged_controls() {
+        let first = json!({"function": "synthetic", "when": {"firmware": "1.00"}, "ready": false});
+        let mut second = first.clone();
+        second["when"] = json!({"firmware": "2.00"});
+        let before = Map::from_iter([("functions".into(), json!([first, second]))]);
+        assert!(difference(false, &before, &before).is_empty());
+        let mut after = before.clone();
+        after["functions"][1]["ready"] = json!(true);
+        let changes = difference(false, &before, &after);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].before.unwrap()["ready"], false);
+        assert_eq!(changes[0].after.unwrap()["ready"], true);
+
+        let first = json!({"function": "0x100", "stack": "-0x10", "from": "0x100", "to": "0x110", "name": "first"});
+        let second = json!({"function": "0x100", "stack": "-0x10", "from": "0x110", "to": "0x120", "name": "second"});
+        let before = Map::from_iter([("locals".into(), json!([first, second]))]);
+        let reordered = Map::from_iter([("locals".into(), json!([second, first]))]);
+        assert!(difference(true, &before, &reordered).is_empty());
+        let after = Map::from_iter([("locals".into(), json!([second]))]);
+        let changes = difference(true, &before, &after);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].action(), "removed");
+        assert_eq!(changes[0].before.unwrap()["name"], "first");
+    }
+}

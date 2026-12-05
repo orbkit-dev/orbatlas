@@ -1,5 +1,6 @@
 //! The model gate: trial the ordinary requests, inspect the resulting steps and reading,
-//! restore everything, then accept through the person's one Edit::Batch path.
+//! validate its complete state difference, then adopt that exact state as one history entry.
+mod difference;
 mod target;
 
 use super::*;
@@ -32,25 +33,23 @@ impl App {
             Ok(())
         })?;
         let library = &function.library;
-        let (point, kept, reader, names_before, annotations_before) = self.on(library, |wb| {
+        let before = self.edits_of(library)?;
+        let targets_before = self.submit_targets(&function)?;
+        let (point, kept, reader) = self.on(library, |wb| {
             Ok((
                 wb.session.trial_point(),
                 wb.kept(),
                 wb.code.as_ref().map(|c| c.trial_reader()),
-                wb.session.names().clone(),
-                wb.session
-                    .shown_file()
-                    .map(|f| f.doc.clone())
-                    .unwrap_or_default(),
             ))
         })?;
         let preview = self.preview.borrow_mut().kept(library);
         let reads = self.reads.borrow_mut().take();
-        let checked = (|| -> Result<Vec<SubmitIssue>, Refusal> {
+        let checked = (|| -> Result<(Vec<SubmitIssue>, Edits, String), Refusal> {
             let mut issues = Vec::new();
-            self.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
+            let (messages, mut target_hints) =
+                self.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
             // A newly created type may first be assigned to a local later in the batch.
-            self.submit_created_types(&function, &batch, &mut Vec::new(), &mut issues)?;
+            self.submit_created_types(&function, &batch, &mut Vec::new(), &mut target_hints)?;
             if !function.function.starts_with("fn_") {
                 let steps = self.steps(against, &function)?;
                 let reasons = self.step_open_reasons(&function)?;
@@ -110,7 +109,8 @@ impl App {
                     );
                 }
                 // Provenance is independent of form/reading state and open reasons. Check the
-                // whole submitted function, plus every other entry this batch actually changed.
+                // submitted function even when its unsourced choices predate the batch. The
+                // difference checker below covers every other added or changed entry.
                 let selected = wb
                     .session
                     .function_entry(&function.function)
@@ -118,10 +118,7 @@ impl App {
                 let mut names = wb.session.names().clone();
                 for (section, entries) in &mut names {
                     if let Some(entries) = entries.as_array_mut() {
-                        entries.retain(|entry| {
-                            (section == "functions" && selected == Some(entry))
-                                || changed_entry(&names_before, section, entry)
-                        });
+                        entries.retain(|entry| section == "functions" && selected == Some(entry));
                     }
                 }
                 for fault in atlas_choices::names::document_faults(
@@ -136,35 +133,32 @@ impl App {
                         let Some(entries) = entries.as_array_mut() else {
                             continue;
                         };
-                        entries.retain(|entry| {
-                            changed_entry(&annotations_before, section, entry)
-                                || match section.as_str() {
-                                    "locals" | "reading_open" => {
-                                        entry["function"]
-                                            .as_str()
-                                            .and_then(atlas_format::conventions::address)
-                                            == Some(reading.address)
-                                    }
-                                    "functions" => entry["address"]
-                                        .as_str()
-                                        .and_then(atlas_format::conventions::address)
-                                        .is_some_and(|at| {
-                                            reading
-                                                .items
-                                                .iter()
-                                                .any(|i| i.key == format!("function:{at:#x}"))
-                                        }),
-                                    "globals" => entry["at"]
-                                        .as_str()
-                                        .and_then(atlas_format::conventions::address)
-                                        .is_some_and(|at| {
-                                            reading
-                                                .items
-                                                .iter()
-                                                .any(|i| i.key == format!("global:{at:#x}"))
-                                        }),
-                                    _ => false,
-                                }
+                        entries.retain(|entry| match section.as_str() {
+                            "locals" | "reading_open" => {
+                                entry["function"]
+                                    .as_str()
+                                    .and_then(atlas_format::conventions::address)
+                                    == Some(reading.address)
+                            }
+                            "functions" => entry["address"]
+                                .as_str()
+                                .and_then(atlas_format::conventions::address)
+                                .is_some_and(|at| {
+                                    reading
+                                        .items
+                                        .iter()
+                                        .any(|i| i.key == format!("function:{at:#x}"))
+                                }),
+                            "globals" => entry["at"]
+                                .as_str()
+                                .and_then(atlas_format::conventions::address)
+                                .is_some_and(|at| {
+                                    reading
+                                        .items
+                                        .iter()
+                                        .any(|i| i.key == format!("global:{at:#x}"))
+                                }),
+                            _ => false,
                         });
                     }
                     for (section, entries) in &doc {
@@ -226,7 +220,20 @@ impl App {
                 }
                 Ok(())
             })?;
-            Ok(issues)
+            let after = self.edits_of(library)?;
+            let targets_after = self.submit_targets(&function)?;
+            self.submit_difference(
+                &function,
+                [&before, &after],
+                [&targets_before, &targets_after],
+                &mut issues,
+            )?;
+            // Legacy nested paths help clients repair a refused request. They never decide
+            // acceptance: only request/source failures, completeness and the actual difference do.
+            if !issues.is_empty() {
+                issues.extend(target_hints);
+            }
+            Ok((issues, after, messages.join(" · ")))
         })();
         // A refused trial must also restore decompiler names and progress caches. Its revision
         // never escaped into history, and nothing was saved to disk.
@@ -240,14 +247,15 @@ impl App {
         })?;
         self.preview.borrow_mut().put_back(preview);
         *self.reads.borrow_mut() = reads;
-        let items = checked?;
+        let (items, after, message) = checked?;
         if !items.is_empty() {
             return Err(SubmitRefusal::Items { items });
         }
-        Ok(self.command(Command {
-            against,
-            edit: batch,
-        })?)
+        // The trial has already resolved and run the ordinary requests. Adopting its snapshot
+        // is the same restore used by Undo/Redo: never resolve the input batch a second time.
+        self.restore(after.clone())?;
+        self.history.edited(before, after, message.clone());
+        Ok(self.applied(message)?)
     }
 
     fn submit_edits(
@@ -257,17 +265,22 @@ impl App {
         edit: &Edit,
         path: &mut Vec<usize>,
         issues: &mut Vec<SubmitIssue>,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(Vec<String>, Vec<SubmitIssue>), Refusal> {
+        let mut messages = Vec::new();
+        let mut target_hints = Vec::new();
         if let Edit::Batch { edits } = edit {
             if edits.is_empty() {
                 issues.push(edit_issue(path, edit, refused("an edit of nothing"), None));
             }
             for (index, edit) in edits.iter().enumerate() {
                 path.push(index);
-                self.submit_edits(function, model, edit, path, issues)?;
+                let (next_messages, next_hints) =
+                    self.submit_edits(function, model, edit, path, issues)?;
+                messages.extend(next_messages);
+                target_hints.extend(next_hints);
                 path.pop();
             }
-            return Ok(());
+            return Ok((messages, target_hints));
         }
         // Keep this typed: a model can edit this function's public choices and the annotations
         // visible from its C. Cross-platform copies can carry ready indirectly and are refused.
@@ -281,7 +294,7 @@ impl App {
                 refused("a model never sets ready"),
                 None,
             ));
-            return Ok(());
+            return Ok((messages, target_hints));
         }
         if submission_function(edit).as_ref() != Some(function) {
             issues.push(edit_issue(
@@ -290,12 +303,13 @@ impl App {
                 refused("one submission changes only its function's choices"),
                 None,
             ));
-            return Ok(());
+            return Ok((messages, target_hints));
         }
         if !matches!(edit, Edit::ImageStructure { .. }) {
             if let Err(refusal) = self.submit_target(function, edit) {
-                issues.push(edit_issue(path, edit, refusal, None));
-                return Ok(());
+                // Diagnostic only: a later edit may restore this target or introduce its
+                // reference. Acceptance is decided by the final difference, never this hint.
+                target_hints.push(edit_issue(path, edit, refusal, None));
             }
         }
         let start = issues.len();
@@ -342,7 +356,7 @@ impl App {
             }
         }
         if issues.len() != start {
-            return Ok(());
+            return Ok((messages, target_hints));
         }
         let requests = match self.requests(edit) {
             Ok(requests) if !requests.is_empty() => requests,
@@ -353,51 +367,29 @@ impl App {
                     refused("a submission cannot save, discard, undo or redo"),
                     None,
                 ));
-                return Ok(());
+                return Ok((messages, target_hints));
             }
             Err(r) => {
                 issues.push(edit_issue(path, edit, r, None));
-                return Ok(());
+                return Ok((messages, target_hints));
             }
         };
-        let (point, before) = self.on(&function.library, |wb| {
-            Ok((wb.session.trial_point(), wb.session.edits()))
-        })?;
+        let point = self.on(&function.library, |wb| Ok(wb.session.trial_point()))?;
         for request in &requests {
             let applied = self.run(request);
             self.reads.borrow_mut().take();
-            if let Err(r) = applied {
-                self.on(&function.library, |wb| {
-                    wb.session.back_to(point).map_err(refused)
-                })?;
-                issues.push(edit_issue(path, edit, r, None));
-                return Ok(());
+            match applied {
+                Ok(message) => messages.push(message),
+                Err(r) => {
+                    self.on(&function.library, |wb| {
+                        wb.session.back_to(point).map_err(refused)
+                    })?;
+                    issues.push(edit_issue(path, edit, r, None));
+                    return Ok((messages, target_hints));
+                }
             }
         }
-        let after = self.edits_of(&function.library)?;
-        if ready_values(&before.names) != ready_values(&after.names)
-            || before
-                .across
-                .iter()
-                .map(|(p, n, _)| (p.clone(), ready_values(n)))
-                .collect::<BTreeMap<_, _>>()
-                != after
-                    .across
-                    .iter()
-                    .map(|(p, n, _)| (p.clone(), ready_values(n)))
-                    .collect::<BTreeMap<_, _>>()
-        {
-            self.on(&function.library, |wb| {
-                wb.session.back_to(point).map_err(refused)
-            })?;
-            issues.push(edit_issue(
-                path,
-                edit,
-                refused("a model never sets ready, including through a copied entry"),
-                None,
-            ));
-        }
-        Ok(())
+        Ok((messages, target_hints))
     }
 }
 
@@ -514,36 +506,6 @@ fn held_sources(
             });
         }
     }
-}
-
-// Compare ready by entry identity, rather than index: adding an earlier entry cannot hide a
-// copied ready flag. An omitted flag and false both mean it is not judged ready.
-fn ready_values(doc: &Map<String, Value>) -> BTreeSet<(String, String)> {
-    doc.iter()
-        .filter_map(|(section, value)| value.as_array().map(|a| (section, a)))
-        .flat_map(|(section, entries)| {
-            entries
-                .iter()
-                .filter(|e| e["ready"].as_bool() == Some(true))
-                .map(move |e| {
-                    (
-                        section.clone(),
-                        e.get("function")
-                            .or_else(|| e.get("structure"))
-                            .unwrap_or(&Value::Null)
-                            .to_string(),
-                    )
-                })
-        })
-        .collect()
-}
-
-// Compare values rather than array positions: inserting an entry must not hide a changed choice.
-fn changed_entry(before: &Map<String, Value>, section: &str, entry: &Value) -> bool {
-    !before
-        .get(section)
-        .and_then(Value::as_array)
-        .is_some_and(|entries| entries.contains(entry))
 }
 
 fn missing_source_issue(
