@@ -574,9 +574,14 @@ no PS4 measurement to review its batch.
 MCP exposes the same query as `next_function`, with either `library` or `libraries`; the describe
 harness uses that API too. The source App reads `review::returned` first, preserving each return's
 pull request, full platform/firmware function identity and owner comment, even for complete readings.
+Each return is validated on its recorded platform and firmware independently of the viewer's
+selection. Components containing returns come first, retaining every member and each member's
+own pull requests and comments. Completeness skips whole components, never individual members.
 Ordinary work uses the image call-site scanner already used by xrefs and the code view's direct
 caller counts. Direct calls and tail calls join internal starts and exports; resolved imports in
 the requested images join the same graph. Unresolved calls add no guessed dependency.
+Every export retains its library. Foreign exports remain graph vertices for ordering but never
+become functions of the requested library; requested libraries of one image share address vertices.
 
 Strongly connected components stay together. Internal components come first, sink levels before
 callers; components containing exports come last with the same ordering. Within a level, the lowest

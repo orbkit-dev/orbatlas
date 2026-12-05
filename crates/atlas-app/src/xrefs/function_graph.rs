@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FunctionGraph {
+    pub image: String,
     pub nodes: BTreeMap<u64, String>,
     pub exports: BTreeSet<u64>,
-    pub export_ids: BTreeMap<String, u64>,
+    pub export_ids: BTreeMap<(String, String), u64>,
     pub imports: Vec<(u64, String, String)>,
     pub edges: BTreeMap<u64, BTreeSet<u64>>,
     pub direct_callers: BTreeMap<u64, usize>,
@@ -18,6 +19,7 @@ impl FunctionGraph {
     pub fn read(elf: &[u8], image: &atlas_image::image::Image) -> Result<Self, String> {
         use atlas_image::callsites::{Class, Image};
         let parsed = Image::parse(elf)?;
+        let exports = atlas_image::sce::SceImage::parse(elf).map_err(|e| e.to_string())?;
         // Use the code view's starts: it already excludes PLT stubs, which are imports and
         // cannot be described as internal functions of this image.
         let mut nodes: BTreeMap<_, _> = image
@@ -34,12 +36,14 @@ impl FunctionGraph {
             &nodes.keys().copied().collect(),
         );
         let mut graph = Self {
+            image: atlas_shared::sha256(elf),
             nodes,
             exports: image.exports().keys().copied().collect(),
-            export_ids: image
-                .exports()
-                .iter()
-                .flat_map(|(a, nids)| nids.iter().map(move |nid| (nid.clone(), *a)))
+            export_ids: exports
+                .exports
+                .into_iter()
+                .filter(|e| e.is_function)
+                .map(|e| ((e.library, e.nid), e.address))
                 .collect(),
             direct_callers: image.exports().keys().map(|a| (*a, 0)).collect(),
             ..Self::default()
@@ -161,155 +165,5 @@ impl FunctionGraph {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn graph(edges: &[(u64, u64)], exports: &[u64]) -> FunctionGraph {
-        FunctionGraph {
-            exports: exports.iter().copied().collect(),
-            nodes: (1..=4)
-                .map(|a| {
-                    (
-                        a,
-                        if exports.contains(&a) {
-                            format!("nid{a}")
-                        } else {
-                            format!("fn_{a:x}")
-                        },
-                    )
-                })
-                .collect(),
-            edges: edges.iter().fold(BTreeMap::new(), |mut m, &(a, b)| {
-                m.entry(a).or_default().insert(b);
-                m
-            }),
-            ..Default::default()
-        }
-    }
-    #[test]
-    fn scanned_starts_exclude_import_stubs_with_a_planted_stub_control() {
-        let dir = std::env::temp_dir().join(format!("atlas-queue-stubs-{}", std::process::id()));
-        let path = atlas_testkit::sce::build_caller(&dir).unwrap();
-        let raw = std::fs::read(path).unwrap();
-        let elf = atlas_image::sce::unwrap_self(raw).unwrap();
-        let image = atlas_image::image::Image::read(elf.clone()).unwrap();
-        let mut graph = FunctionGraph::read(&elf, &image).unwrap();
-        let stub = *image
-            .plt()
-            .keys()
-            .next()
-            .expect("synthetic caller has imports");
-        let only_functions = |graph: &FunctionGraph| {
-            graph
-                .nodes
-                .keys()
-                .all(|a| image.exports().contains_key(a) || image.unexported(*a).is_some())
-        };
-        assert!(only_functions(&graph));
-        assert!(!graph.nodes.contains_key(&stub));
-        graph.nodes.insert(stub, format!("fn_{stub:x}"));
-        assert!(!only_functions(&graph));
-    }
-
-    #[test]
-    fn leaves_before_callers_and_address_order_with_edge_removal_control() {
-        let expected = vec![vec![2], vec![4], vec![3], vec![1]];
-        assert_eq!(
-            graph(&[(1, 3), (3, 4)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-        assert_ne!(
-            graph(&[], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-        assert_ne!(
-            graph(&[(1, 3)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-        assert_eq!(
-            graph(&[(3, 4), (1, 3)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-    }
-    #[test]
-    fn mutual_recursion_is_one_group_with_broken_cycle_control() {
-        let expected = vec![vec![1, 2], vec![3], vec![4]];
-        assert_eq!(
-            graph(&[(1, 2), (2, 1)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-        assert_ne!(
-            graph(&[(1, 2)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-        assert_eq!(
-            graph(&[(1, 1)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            graph(&[], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>()
-        );
-    }
-    #[test]
-    fn a_mixed_cycle_stays_together_in_the_export_phase_with_classification_control() {
-        let groups = |exports: &[u64]| {
-            graph(&[(1, 2), (2, 1)], exports)
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>()
-        };
-        let expected = vec![vec![3], vec![4], vec![1, 2]];
-        assert_eq!(groups(&[1]), expected);
-        assert_ne!(groups(&[]), expected);
-    }
-
-    #[test]
-    fn exports_last_even_when_their_addresses_sort_first_with_export_control() {
-        let expected = vec![vec![3], vec![4], vec![2], vec![1]];
-        assert_eq!(
-            graph(&[(1, 2)], &[1, 2])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-        assert_ne!(
-            graph(&[(1, 2)], &[])
-                .groups()
-                .into_iter()
-                .map(|(_, _, g)| g)
-                .collect::<Vec<_>>(),
-            expected
-        );
-    }
-}
+#[path = "../../tests/next_function/graph.rs"]
+mod tests;

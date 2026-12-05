@@ -1,0 +1,333 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+use super::*;
+use crate::xrefs::FunctionGraph;
+fn image(library: &str, platform: &str, firmware: &str) -> LibraryGraph {
+    (
+        library.into(),
+        platform.into(),
+        firmware.into(),
+        FunctionGraph {
+            image: library.into(),
+            export_ids: [((library.into(), "nid".into()), 2)].into(),
+            nodes: [(1, "fn_1".into()), (2, "nid".into())].into(),
+            exports: [2].into(),
+            edges: [(2, [1].into())].into(),
+            ..Default::default()
+        },
+    )
+}
+#[test]
+fn foreign_exports_are_hidden_but_shared_exports_keep_their_edges_with_controls() {
+    let graph = FunctionGraph {
+        image: "shared-module".into(),
+        // The first spelling is deliberately foreign at a shared address too.
+        nodes: [
+            (1, "foreign".into()),
+            (2, "own".into()),
+            (3, "foreign_alias".into()),
+        ]
+        .into(),
+        exports: [1, 2, 3].into(),
+        export_ids: [
+            (("b".into(), "foreign".into()), 1),
+            (("a".into(), "own".into()), 2),
+            (("b".into(), "foreign_alias".into()), 3),
+            (("a".into(), "shared".into()), 3),
+        ]
+        .into(),
+        edges: [(1, [2].into()), (2, [3].into())].into(),
+        imports: vec![(3, "b".into(), "foreign".into())],
+        ..Default::default()
+    };
+    let image = ("a".into(), "ps4".into(), "test".into(), graph.clone());
+    let groups = queue_groups(vec![image.clone()]);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(
+        groups[0]
+            .iter()
+            .map(|f| f.id.function.function.as_str())
+            .collect::<Vec<_>>(),
+        ["own", "shared"]
+    );
+    assert!(groups[0].iter().all(|f| f.id.function.library == "a"));
+    // Control: falsely assigning the foreign export to A changes the answer.
+    let mut wrong = image.clone();
+    wrong.3.export_ids.insert(("a".into(), "foreign".into()), 1);
+    assert_ne!(queue_groups(vec![wrong]), groups);
+    // Control: removing the shared function's edge breaks the cycle through B's export.
+    let mut broken = image.clone();
+    broken.3.imports.clear();
+    assert_eq!(queue_groups(vec![broken]).len(), 2);
+    // Two requested libraries of one module share address vertices, never two copies of C.
+    let both = queue_groups(vec![
+        image,
+        ("b".into(), "ps4".into(), "test".into(), graph),
+    ]);
+    assert_eq!(both.len(), 1);
+    assert_eq!(both[0].len(), 4);
+    let pending = next_pending(groups, |_| Err(refused("pending")));
+    assert!(pending
+        .functions
+        .iter()
+        .all(|f| f.id.function.function != "foreign"));
+}
+
+#[test]
+fn returned_cycles_keep_each_members_comments_and_complete_members_with_controls() {
+    let mut image = image("a", "ps4", "test");
+    image.3.nodes.insert(3, "fn_3".into());
+    image.3.edges.insert(2, [3].into());
+    image.3.edges.insert(3, [2].into());
+    let groups = queue_groups(vec![image.clone()]);
+    let cycle = groups.iter().find(|g| g.len() == 2).unwrap();
+    let returns: BTreeMap<_, _> = cycle
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            (
+                f.id.clone(),
+                vec![FunctionReturn {
+                    pr: format!("pull-{i}"),
+                    comment: format!("Explain member {i}"),
+                }],
+            )
+        })
+        .collect();
+    let mut prioritized = groups.clone();
+    attach_returns(&mut prioritized, returns.clone()).unwrap();
+    let next = next_pending(prioritized, |_| {
+        panic!("a returned group needs no completeness proof")
+    });
+    assert_eq!(next.functions.len(), 2);
+    for f in &next.functions {
+        assert_eq!(f.returned, returns[&f.id]);
+    }
+    // Removing the return lookup restores the ordinary leaf ahead of the cycle.
+    assert_ne!(
+        next,
+        next_pending(groups.clone(), |_| Err(refused("pending")))
+    );
+    // Removing a cycle edge must split the returned group.
+    image.3.edges.remove(&3);
+    let mut broken = queue_groups(vec![image]);
+    attach_returns(&mut broken, returns.clone()).unwrap();
+    assert_eq!(
+        next_pending(broken, |_| Err(refused("pending")))
+            .functions
+            .len(),
+        1
+    );
+    // One return still brings the entire SCC, including a complete unreturned member.
+    let mut one = groups.clone();
+    attach_returns(&mut one, returns.into_iter().take(1).collect()).unwrap();
+    assert_eq!(
+        next_pending(one, |_| panic!("returned SCC"))
+            .functions
+            .len(),
+        2
+    );
+    let read = |id: &ReviewFunctionId| {
+        Ok(atlas_api::Reading {
+            function: id.function.clone(),
+            image: "synthetic".into(),
+            address: 0,
+            items: Vec::new(),
+        })
+    };
+    assert!(next_pending(groups.clone(), read).functions.is_empty());
+    let mixed = next_pending(groups, |id| {
+        if id.function.function == "nid" {
+            Err(refused("pending"))
+        } else {
+            read(id)
+        }
+    });
+    assert_eq!(mixed.functions.len(), 2);
+}
+
+#[test]
+fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with_controls() {
+    use atlas_format::layout::{self, Family};
+    let dir = std::env::temp_dir().join(format!("atlas-queue-platform-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let module = atlas_testkit::sce::build_ps5(&dir.join("build"), &[]).unwrap();
+    let measured = atlas_measure::ingest::ingest(
+        &module,
+        &atlas_measure::ingest::Options {
+            library: crate::tiny::TINY.into(),
+            firmware: Some("7.00".into()),
+            source_path: Some("/system/common/lib/libSceTiny.sprx".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let store = dir.join("store");
+    let image = atlas_measure::module_cache::Wanted::of(&store, None, &measured)
+        .unwrap()
+        .path;
+    std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+    std::fs::copy(&module, &image).unwrap();
+    layout::write(
+        &dir.join("measured/ps5").join(crate::tiny::TINY),
+        &measured,
+        Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let caller = atlas_testkit::sce::build_caller_ps5(&dir.join("caller")).unwrap();
+    let caller_measurement = atlas_measure::ingest::ingest(
+        &caller,
+        &atlas_measure::ingest::Options {
+            library: crate::tiny::TINY_CALLER.into(),
+            firmware: Some("7.00".into()),
+            source_path: Some("/system/common/lib/libSceTinyCaller.sprx".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let caller_image = atlas_measure::module_cache::Wanted::of(&store, None, &caller_measurement)
+        .unwrap()
+        .path;
+    std::fs::copy(&caller, caller_image).unwrap();
+    layout::write(
+        &dir.join("measured/ps5").join(crate::tiny::TINY_CALLER),
+        &caller_measurement,
+        Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let mut inputs =
+        crate::launch::Inputs::new(&dir, &store, crate::settings::Settings::located().unwrap());
+    inputs.pinned_pages = false;
+    let app = App::opened(inputs, None, None, "synthetic queue").unwrap();
+    let id = ReviewFunctionId {
+        platform: "ps5".into(),
+        firmware: "7.00".into(),
+        function: FunctionId {
+            library: crate::tiny::TINY.into(),
+            function: atlas_shared::nid("sceTinyTakesBuffer"),
+        },
+    };
+    let returned = vec![(
+        "synthetic-pull".into(),
+        id.clone(),
+        "Explain the pointer".into(),
+    )];
+    let libraries = vec![crate::tiny::TINY.into()];
+    assert!(app.on(crate::tiny::TINY, |_| Ok(())).is_err()); // absent on selected PS4
+    let next = app
+        .next_function_returned(&libraries, returned.clone())
+        .unwrap();
+    assert!(next
+        .functions
+        .iter()
+        .any(|f| f.id == id && f.returned[0].comment == "Explain the pointer"));
+    // A requested unreturned library must be read at the return's version as well, so
+    // cross-library recursion can retain its members even while PS4 is selected.
+    assert_eq!(
+        app.next_function_returned(
+            &[crate::tiny::TINY.into(), crate::tiny::TINY_CALLER.into()],
+            returned.clone()
+        )
+        .unwrap(),
+        next
+    );
+    assert_eq!(app.held.borrow().inputs.platform(), "ps4");
+    // Controls: taking away the returned identity, or substituting the viewer's platform,
+    // another firmware or a non-exported NID, cannot borrow PS5's valid measurement.
+    assert!(app.next_function_returned(&libraries, Vec::new()).is_err());
+    for wrong in ["platform", "firmware", "function"] {
+        let mut changed = returned.clone();
+        match wrong {
+            "platform" => changed[0].1.platform = "ps4".into(),
+            "firmware" => changed[0].1.firmware = "6.00".into(),
+            _ => changed[0].1.function.function = "missing-nid".into(),
+        }
+        assert!(app.next_function_returned(&libraries, changed).is_err());
+    }
+    assert!(app
+        .next_function_returned(&[crate::tiny::TINY.into(), "unknown".into()], returned)
+        .is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn library_sets_order_by_address_keep_images_and_join_import_cycles_with_controls() {
+    let a = image("a", "ps4", "test");
+    let b = image("b", "ps5", "test");
+    let groups = queue_groups(vec![b.clone(), a.clone()]);
+    assert_eq!(groups, queue_groups(vec![a.clone(), b.clone()]));
+    assert_eq!(
+        groups
+            .iter()
+            .map(|g| (
+                &*g[0].id.function.library,
+                &*g[0].id.platform,
+                &*g[0].id.function.function
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("a", "ps4", "fn_1"),
+            ("b", "ps5", "fn_1"),
+            ("a", "ps4", "nid"),
+            ("b", "ps5", "nid")
+        ]
+    );
+    assert_ne!(groups, queue_groups(vec![a])); // removing an image changes the set
+    let mut a = image("a", "ps4", "test");
+    let mut b = image("b", "ps4", "test");
+    a.3.imports.push((2, "b".into(), "nid".into()));
+    b.3.imports.push((2, "a".into(), "nid".into()));
+    assert_eq!(
+        queue_groups(vec![a.clone(), b.clone()])
+            .last()
+            .unwrap()
+            .len(),
+        2
+    );
+    b.3.imports.clear();
+    assert_eq!(
+        queue_groups(vec![a.clone(), b.clone()])
+            .last()
+            .unwrap()
+            .len(),
+        1
+    );
+    b.2 = "other-firmware".into();
+    assert!(queue_groups(vec![a, b]).iter().all(|g| g.len() == 1));
+}
+#[test]
+fn complete_readings_are_skipped_missing_c_stays_and_nothing_left_is_plain_with_controls() {
+    let groups = queue_groups(vec![image("a", "ps4", "test")]);
+    let complete = |f: &ReviewFunctionId| {
+        Ok(atlas_api::Reading {
+            function: f.function.clone(),
+            image: "synthetic.sprx".into(),
+            address: 1,
+            items: Vec::new(),
+        })
+    };
+    assert!(next_pending(groups.clone(), complete).functions.is_empty());
+    let open = |f: &ReviewFunctionId| {
+        let mut r = complete(f)?;
+        if f.function.function == "nid" {
+            r.items.push(atlas_api::ReadingItem {
+                key: "variable:value".into(),
+                label: "value".into(),
+                needs: vec![atlas_api::ReadingNeed::Name],
+                left_open: Some("explicitly left open still needs a choice".into()),
+            });
+        }
+        Ok(r)
+    };
+    let next = next_pending(groups.clone(), open);
+    assert_eq!(next.functions[0].id.function.function, "nid");
+    // Taking completeness away restores the lower-address internal function.
+    let unread = next_pending(groups, |_| Err(refused("synthetic missing C")));
+    assert_eq!(unread.functions[0].id.function.function, "fn_1");
+    assert_ne!(next, unread);
+}
