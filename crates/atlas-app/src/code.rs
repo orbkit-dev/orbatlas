@@ -504,13 +504,50 @@ impl Code {
         })
     }
 
-    pub(crate) fn function_graph(
+    /// The call-site graph of every image this library's measured functions live in.
+    pub(crate) fn function_graphs(
         &self,
         session: &Session,
-    ) -> Result<crate::xrefs::FunctionGraph, String> {
-        self.with_opened_of(session, session.shown_measured()?, Vec::new(), |o, _| {
-            o.graph.clone()
-        })
+    ) -> Result<Vec<crate::xrefs::FunctionGraph>, String> {
+        let measured = session.shown_measured()?;
+        let base = record_image(measured, &serde_json::Value::Null);
+        let mut images = BTreeSet::from([base]);
+        images.extend(
+            measured["functions"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(_, record)| record_image(measured, record)),
+        );
+        images
+            .into_iter()
+            .map(|name| {
+                let mut source = measured.clone();
+                if name != base {
+                    let other = measured["other_images"][name]
+                        .as_object()
+                        .ok_or_else(|| format!("no measured image for {name}"))?;
+                    // Alternate images share the base's platform and firmware unless recorded
+                    // otherwise. Open them through the code view's same store and digest gate.
+                    for field in ["name", "source_path", "sha256", "firmware"] {
+                        if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
+                            source["image"][field] = value.clone();
+                        }
+                    }
+                }
+                let mut graph =
+                    self.with_opened_of(session, &source, Vec::new(), |o, _| o.graph.clone())?;
+                // An image may also export this library's base functions. Keep its address
+                // vertices for ordering, but each measured export belongs to its own image.
+                graph.export_ids.retain(|(library, nid), _| {
+                    library != session.library()
+                        || measured["functions"]
+                            .get(nid)
+                            .is_some_and(|record| record_image(measured, record) == name)
+                });
+                Ok(graph)
+            })
+            .collect()
     }
 
     /// `f` over the current library's image, opened when first shown, and the names the code calls.
@@ -1792,4 +1829,18 @@ pub fn image_key(measured: &serde_json::Value) -> String {
 /// one's.
 fn shown(session: &Session) -> &serde_json::Value {
     session.shown_measured().unwrap_or(session.measured())
+}
+
+/// The record's image, falling back to the base only when no alternate is recorded.
+pub(crate) fn record_image<'a>(
+    measured: &'a serde_json::Value,
+    record: &'a serde_json::Value,
+) -> &'a str {
+    record["only_in"].as_str().unwrap_or_else(|| {
+        measured["image"]["source_path"]
+            .as_str()
+            .and_then(|p| std::path::Path::new(p).file_name())
+            .and_then(|p| p.to_str())
+            .unwrap_or_default()
+    })
 }

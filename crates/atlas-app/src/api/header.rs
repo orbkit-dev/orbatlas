@@ -8,6 +8,7 @@
 
 use atlas_api::{DeclarationKind, FunctionId, HeaderDeclaration};
 
+use crate::code::record_image;
 use crate::workbench::Workbench;
 
 /// The name the generator gives a region no access gave a type (`unmeasured8`): its filler.
@@ -333,17 +334,6 @@ fn function_facts(
         }
     }
     out
-}
-
-/// The record's image, falling back to the base only when no alternate is recorded.
-fn record_image<'a>(measured: &'a serde_json::Value, record: &'a serde_json::Value) -> &'a str {
-    record["only_in"].as_str().unwrap_or_else(|| {
-        measured["image"]["source_path"]
-            .as_str()
-            .and_then(|p| std::path::Path::new(p).file_name())
-            .and_then(|p| p.to_str())
-            .unwrap_or_default()
-    })
 }
 
 fn address(text: &str) -> Option<u64> {

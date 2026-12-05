@@ -331,3 +331,6 @@ fn complete_readings_are_skipped_missing_c_stays_and_nothing_left_is_plain_with_
     assert_eq!(unread.functions[0].id.function.function, "fn_1");
     assert_ne!(next, unread);
 }
+
+#[path = "alternate_images.rs"]
+mod alternate_images;

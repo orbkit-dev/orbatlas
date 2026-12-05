@@ -580,8 +580,11 @@ own pull requests and comments. Completeness skips whole components, never indiv
 Ordinary work uses the image call-site scanner already used by xrefs and the code view's direct
 caller counts. Direct calls and tail calls join internal starts and exports; resolved imports in
 the requested images join the same graph. Unresolved calls add no guessed dependency.
-Every export retains its library. Foreign exports remain graph vertices for ordering but never
-become functions of the requested library; requested libraries of one image share address vertices.
+Every export retains its library and the image its measurement names. The queue scans the base
+image and every image its measured functions live in, resolving `only_in` through the same
+record-image rule as header evidence. An export present in several binaries is queued only from
+its recorded image. Foreign exports remain graph vertices for ordering but never become functions
+of the requested library; requested libraries of one image share address vertices.
 
 Strongly connected components stay together. Internal components come first, sink levels before
 callers; components containing exports come last with the same ordering. Within a level, the lowest

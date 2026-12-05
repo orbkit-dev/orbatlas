@@ -59,14 +59,14 @@ impl App {
                 wb.session.select(selection).map_err(refused)?;
                 // Include unreturned libraries at this version too: an import cycle must not
                 // lose a requested member merely because only its caller was returned.
-                images.push(library_graph(library, &wb)?);
+                images.extend(library_graphs(library, &wb)?);
             }
         }
         // Validate every requested library, including misspellings beside valid returns. A
         // library absent on the viewer's platform can still have work on a returned image.
         for library in libraries {
-            match self.on(library, |wb| library_graph(library, wb)) {
-                Ok(image) => images.push(image),
+            match self.on(library, |wb| library_graphs(library, wb)) {
+                Ok(graphs) => images.extend(graphs),
                 Err(_) if images.iter().any(|(name, _, _, _)| name == library) => {}
                 Err(why) => return Err(why),
             }
@@ -74,8 +74,8 @@ impl App {
         let mut groups = queue_groups(images);
         attach_returns(&mut groups, returns)?;
         Ok(next_pending(groups, |id| {
-            // Ordinary groups use the viewer's exact image. Returned groups are selected whole
-            // before completeness is consulted, including their complete members.
+            // Ordinary groups use the viewer's platform and firmware. Returned groups are
+            // selected whole before completeness is consulted, including complete members.
             if self.submitted_function(&id.function)? != *id {
                 return Err(refused("the queue function is on another image"));
             }
@@ -84,18 +84,25 @@ impl App {
     }
 }
 
-fn library_graph(library: &str, wb: &Workbench) -> Result<LibraryGraph, Refusal> {
+fn library_graphs(library: &str, wb: &Workbench) -> Result<Vec<LibraryGraph>, Refusal> {
     let code = wb
         .code
         .as_ref()
         .ok_or_else(|| refused("no image was opened for code"))?;
     let selection = wb.session.selection();
-    Ok((
-        library.into(),
-        selection.platform.clone(),
-        selection.firmware.clone(),
-        code.function_graph(&wb.session).map_err(refused)?,
-    ))
+    Ok(code
+        .function_graphs(&wb.session)
+        .map_err(refused)?
+        .into_iter()
+        .map(|graph| {
+            (
+                library.into(),
+                selection.platform.clone(),
+                selection.firmware.clone(),
+                graph,
+            )
+        })
+        .collect())
 }
 
 /// Remap image addresses to queue-local vertices, sorted by address then full identity. This
